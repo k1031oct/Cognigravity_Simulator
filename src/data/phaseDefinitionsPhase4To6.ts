@@ -118,6 +118,9 @@ export const PHASE_DEFINITIONS_4_TO_6: readonly PhaseDefinition[] = [
     phaseCode: 'Phase VI (第VIII〜IX期)',
     eligibleCheck: (a, humanCount, worldStats) =>
       humanCount === 0 && worldStats.maxHumanPop >= 20 && (a.formerHuman || a.isImmortal),
+    // 元人間・不死個体がすでに絶えていれば、残った海・山の民の誰かが最後の観測者となる
+    fallbackEligibleCheck: (_a, humanCount, worldStats) =>
+      humanCount === 0 && worldStats.maxHumanPop >= 20,
     branches: [
       {
         id: 'last_witness',

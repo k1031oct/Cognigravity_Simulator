@@ -4,6 +4,7 @@
 
 import type { EnvClocks, Point2D } from './types';
 import type { SimulationWorldState } from './WorldState';
+import { isWarEraActive } from './WorldState';
 import type { WorldAgent } from './WorldAgent';
 import type { SeededRandom } from '../utils/prng';
 import { clamp } from '../utils/math';
@@ -84,7 +85,7 @@ export function decideAgentTarget(
   }
 
   // Step 2c: 戦乱期・衰退期の時代環境効果
-  const isWarEra = state.currentPhaseIdx === 2 && !state.activeBranchIds.has('silent_saint');
+  const isWarEra = isWarEraActive(state);
   if (isWarEra && !agent.isLegend) {
     const inBattleZone = agent.y > 0.24 && agent.y < 0.72;
     if (inBattleZone && rng.next() < 0.013) {

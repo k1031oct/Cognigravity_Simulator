@@ -189,6 +189,15 @@ export interface PhaseDefinition {
     humanCount: number,
     worldStats: { totalHybridsBorn: number; maxHumanPop: number }
   ) => boolean;
+  /**
+   * 主条件を満たす候補が誰もいない場合に限り使う救済条件（歴史停止デッドロック防止）。
+   * 例：第VIII期で元人間・不死個体が全滅していても、海・山の民が最後の観測者となりうる。
+   */
+  fallbackEligibleCheck?: (
+    agent: CandidateAgentSnapshot,
+    humanCount: number,
+    worldStats: { totalHybridsBorn: number; maxHumanPop: number }
+  ) => boolean;
   branches: PhaseBranchDefinition[];
 }
 

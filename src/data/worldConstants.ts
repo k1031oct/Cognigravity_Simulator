@@ -13,6 +13,15 @@ export const MAX_POPULATION = 180;
 /** 人間の繁殖ゲート上限（海・山の民はこの上限の外で場所から生まれ続ける） */
 export const HUMAN_POPULATION_CAP = 150;
 
+/** 戦乱期に前線が疲弊して停戦する人間人口の下限（第V期ゲートの人間数条件と一致させる） */
+export const WAR_EXHAUSTION_HUMAN_FLOOR = 8;
+
+/** 停戦中の人間人口がこの数まで回復すると戦火が再燃する */
+export const WAR_RESUME_HUMAN_COUNT = 24;
+
+/** 衰退期にこの人数以下まで人間が減ると、解錠Tickを待たずに次の時代判定を行う（絶滅による停止防止） */
+export const NEAR_EXTINCTION_HUMAN_COUNT = 4;
+
 /** 初期時代名 */
 export const INITIAL_ERA_NAME = '第II期：大干潮と最初の越境';
 

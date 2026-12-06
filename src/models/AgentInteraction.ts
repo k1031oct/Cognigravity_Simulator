@@ -4,6 +4,7 @@
 
 import type { EnvClocks, Point2D } from './types';
 import type { SimulationWorldState } from './WorldState';
+import { isWarEraActive } from './WorldState';
 import type { WorldAgent } from './WorldAgent';
 import type { SeededRandom } from '../utils/prng';
 import { calcAffinity, clamp } from '../utils/math';
@@ -23,7 +24,7 @@ export function applyAgentInteractionsAndMovement(
   const isDeclineEra =
     state.activeBranchIds.has('utopia_architect') ||
     state.activeBranchIds.has('bloodline_tyrant');
-  const isWarEra = state.currentPhaseIdx === 2 && !state.activeBranchIds.has('silent_saint');
+  const isWarEra = isWarEraActive(state);
 
   const dx = target.x - agent.x;
   const dy = target.y - agent.y;

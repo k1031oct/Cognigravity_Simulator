@@ -4,7 +4,8 @@
 
 import type { ChronicleEntry } from '../models/types';
 import type { SimulationWorldState } from '../models/WorldState';
-import { appendWorldLog } from '../models/WorldState';
+import { appendWorldLog, isWarEraActive, isWarPhase } from '../models/WorldState';
+import { WAR_EXHAUSTION_HUMAN_FLOOR, WAR_RESUME_HUMAN_COUNT } from '../data/worldConstants';
 import { WorldAgent } from '../models/WorldAgent';
 import type { WorldConfigRepository } from '../repositories/WorldConfigRepository';
 import type { SeededRandom } from '../utils/prng';
@@ -15,6 +16,35 @@ import {
   emergeCulture,
   forgeProceduralLegendData,
 } from './LegendForger';
+import { countLivingHumans, findPhaseCandidate, isPhaseGateOpen } from './PhaseGate';
+
+/**
+ * Step 1b: 戦乱期の前線疲弊（創発的な一時停戦）を更新する。
+ * 人間が第V期ゲート条件（8人）を割ると前線を維持できず戦火が止み、人口が回復すると再燃する。
+ * これにより「戦乱で人間が減りすぎて第V期の偉人が永久に現れない」デッドロックを防ぐ。
+ */
+export function updateWarExhaustion(state: SimulationWorldState): void {
+  if (!isWarPhase(state)) {
+    state.warExhausted = false;
+    return;
+  }
+  const humans = state.agents.filter((a) => a.species === 'human' && !a.isLegend).length;
+  if (!state.warExhausted && humans < WAR_EXHAUSTION_HUMAN_FLOOR) {
+    state.warExhausted = true;
+    appendWorldLog(
+      state,
+      `🕊️【前線疲弊】戦う人間がわずか${humans}人となり、前線は維持できなくなりました。戦火は一時的に止み、潮間帯に静けさが戻ります。`,
+      'text-slate-200'
+    );
+  } else if (state.warExhausted && humans >= WAR_RESUME_HUMAN_COUNT) {
+    state.warExhausted = false;
+    appendWorldLog(
+      state,
+      `⚔️【戦火再燃】人間が${humans}人まで戻り、忘れられかけた憎しみが再び前線を形づくりました。`,
+      'text-rose-300'
+    );
+  }
+}
 
 /** Step 3: 異種および人間同士の繁殖処理（人間個体数上限でゲート） */
 export function processReproduction(
@@ -30,7 +60,7 @@ export function processReproduction(
   const { humanPopulationCap } = configRepo.getConstants();
   const agentMap = new Map(state.agents.map((a) => [a.id, a]));
   const newBorns: WorldAgent[] = [];
-  const isWarEra = state.currentPhaseIdx === 2 && !state.activeBranchIds.has('silent_saint');
+  const isWarEra = isWarEraActive(state);
   const humanPopNow = state.agents.filter((x) => x.species === 'human').length;
 
   for (const a of state.agents) {
@@ -94,34 +124,14 @@ export function checkProceduralEmergence(
   rng: SeededRandom
 ): { forged: ChronicleEntry; oldId: number } | null {
   const phaseDef = configRepo.getPhaseByIndex(state.currentPhaseIdx);
-  if (!phaseDef || state.tick < state.nextPhaseTick) return null;
+  if (!phaseDef) return null;
+  const humanCount = countLivingHumans(state);
+  if (!isPhaseGateOpen(state, humanCount)) return null;
 
-  const humanCount = state.agents.filter((a) => a.species === 'human' && !a.isLegend).length;
-  const worldStats = {
-    totalHybridsBorn: state.totalHybridsBorn,
-    maxHumanPop: state.maxHumanPop,
-  };
-
-  let candidate: WorldAgent | null = null;
-  let selectedBranch = null;
-
-  for (const b of phaseDef.branches) {
-    let cands = state.agents.filter(
-      (a) => !a.isLegend && phaseDef.eligibleCheck(a, humanCount, worldStats) && b.match(a)
-    );
-    if (b.canonSpecies) {
-      const ofSpecies = cands.filter((a) => a.species === b.canonSpecies);
-      if (ofSpecies.length > 0) cands = ofSpecies;
-    }
-    if (cands.length > 0) {
-      cands.sort((x, y) => y.effCharge - x.effCharge);
-      candidate = cands[0];
-      selectedBranch = b;
-      break;
-    }
-  }
-
-  if (!candidate || !selectedBranch) return null;
+  const found = findPhaseCandidate(state, phaseDef, humanCount);
+  if (!found) return null;
+  const candidate = found.candidate;
+  const selectedBranch = found.branch;
 
   const forgedData = forgeProceduralLegendData(
     candidate,
