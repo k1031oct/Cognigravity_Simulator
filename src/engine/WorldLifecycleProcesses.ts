@@ -2,13 +2,19 @@
  * 環境収容力呼吸・不死/遺物風化還流・原初静寂バイオリズム遷移・文化創発プロセス（DATA_FLOW.md v3.5 Step 7〜10 準拠）
  */
 
-import type { FacilityId, Species } from '../models/types';
+import type { EnvClocks, FacilityId, Species } from '../models/types';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog } from '../models/WorldState';
 import { WorldAgent } from '../models/WorldAgent';
 import type { WorldConfigRepository } from '../repositories/WorldConfigRepository';
 import type { SeededRandom } from '../utils/prng';
 import { clamp } from '../utils/math';
+import {
+  DORMANT_AWAKENING_TIDE,
+  DORMANT_GENERATION_TURNOVER,
+  IMMORTAL_ENDURANCE,
+  REMNANT_ENDURANCE,
+} from '../data/worldConstants';
 import { emergeCulture, emergeFaith } from './LegendForger';
 import { carryRelicsIntoNewWorld } from './NamelessTravelers';
 
@@ -50,10 +56,10 @@ export function processPlaceGeneration(
 }
 
 /** Step 8: 非伝説不死個体・前時代残留遺物・塩像・深海記憶・廃墟施設の長期風化と自然還流 */
-export function processWorldDecayAndHealing(
-  state: SimulationWorldState,
-  rng: SeededRandom
-): void {
+export function processWorldDecayAndHealing(state: SimulationWorldState, env: EnvClocks): void {
+  const humanAliveNow = state.agents.some((a) => a.species === 'human' && !a.isLegend);
+  // 人々が生きて手入れ・参拝している間は、遺物の風化は半分の速さになる
+  const tending = humanAliveNow ? 0.5 : 1;
   const waitingForFinalWitness = state.rediffDone && state.currentPhaseIdx === 5 && !state.isDormantEra;
   const nonLegendImmortals = state.agents.filter((a) => a.isImmortal && !a.isLegend);
 
@@ -61,10 +67,11 @@ export function processWorldDecayAndHealing(
     const a = state.agents[i];
 
     // 1. 永続残留遺物（remnant）の超長期風化・融解（約1〜1.5文明紀後に自然へ還る）
+    //    塩像は白霧の湿りで、深海結晶は潮の流れで少しずつ削られる
     if (a.legendState === 'remnant') {
-      if (a.remnantLimit === undefined) a.remnantLimit = rng.range(1800, 2800);
-      a.remnantTicks++;
-      if (a.remnantTicks >= a.remnantLimit) {
+      const exposure = a.fateType === 'abyss_crystal_remnant' ? env.tideLevel * 0.6 : env.mistLevel;
+      a.remnantTicks += (0.5 + exposure) * tending;
+      if (a.remnantTicks >= REMNANT_ENDURANCE) {
         state.agents.splice(i, 1);
         state.dissolvedCount++;
         if (a.legendEntryId) {
@@ -83,9 +90,15 @@ export function processWorldDecayAndHealing(
     if (!a.isImmortal || a.isLegend) continue;
     if (waitingForFinalWitness && nonLegendImmortals.length <= 1) continue;
 
-    if (a.dissolveLimit === undefined) a.dissolveLimit = rng.range(1000, 1700);
-    a.dissolveTicks++;
-    if (a.dissolveTicks >= a.dissolveLimit) {
+    // 海の個体は潮に、山の個体は霧に、陸の結晶兵は塩の進行に削られて融けていく
+    const exposure =
+      a.species === 'abyssal'
+        ? env.tideLevel * 0.6
+        : a.species === 'highlander'
+          ? env.mistLevel
+          : 0.3 + a.saltLevel / 200;
+    a.dissolveTicks += 0.5 + exposure;
+    if (a.dissolveTicks >= IMMORTAL_ENDURANCE) {
       state.agents.splice(i, 1);
       state.dissolvedCount++;
       state.naturalDeaths++;
@@ -137,12 +150,29 @@ export function processWorldDecayAndHealing(
 }
 
 /**
+ * 静寂期の明け：静寂の始まりに生きていた世代が DORMANT_GENERATION_TURNOVER の割合まで世を去り
+ * （世代交代による記憶の風化）、潮が引き潮の底に達した時（静寂明けの大干潮）。
+ */
+function isDormancyOver(state: SimulationWorldState, tideLevel: number): boolean {
+  if (tideLevel > DORMANT_AWAKENING_TIDE) return false;
+  const generation = state.dormantGenerationIds;
+  if (generation.length === 0) return true;
+  const alive = new Set(state.agents.map((a) => a.id));
+  const survivors = generation.filter((id) => alive.has(id)).length;
+  return survivors <= generation.length * (1 - DORMANT_GENERATION_TURNOVER);
+}
+
+/**
  * Step 9: 原初静寂期（バイオリズムの谷間）から越境再開への連続移行処理
  * 個体ワイプや強制40体リセットは一切行わず、生きている山・海の民のまま次の越境期へ移行する。
  */
-export function processBiorhythmTransition(state: SimulationWorldState): boolean {
+export function processBiorhythmTransition(
+  state: SimulationWorldState,
+  tideLevel: number,
+  force = false
+): boolean {
   if (!state.isDormantEra || state.awakeningLogged) return false;
-  if (state.tick - state.dormantStartTick < state.dormantMinDuration) return false;
+  if (!force && !isDormancyOver(state, tideLevel)) return false;
 
   state.awakeningLogged = true;
   state.legendStatuses['phase4_done'] = false;

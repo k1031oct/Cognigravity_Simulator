@@ -6,6 +6,8 @@ import type { ChronicleEntry, PhaseDefinition } from '../models/types';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog, isWarEraActive, isWarPhase } from '../models/WorldState';
 import {
+  REDIFF_PULL_BASE,
+  REDIFF_PULL_HERITAGE,
   WAR_EXHAUSTION_HUMAN_FLOOR,
   WAR_RESUME_HUMAN_COUNT,
 } from '../data/worldConstants';
@@ -54,10 +56,7 @@ export function updateWarExhaustion(state: SimulationWorldState): void {
 /**
  * 原初静寂期明けに自然な混血誕生をトリガーとして次代文明紀（Cycle + 1）を起動する
  */
-function activateNewCivilizationFromBirth(
-  state: SimulationWorldState,
-  rng: SeededRandom
-): void {
+function activateNewCivilizationFromBirth(state: SimulationWorldState): void {
   if (state.chronicleEntries.length > 0) {
     state.archivedChronicles.push(...state.chronicleEntries);
   }
@@ -72,7 +71,8 @@ function activateNewCivilizationFromBirth(
   state.cycleConflictsCount = 0;
   state.eraName = `第II期（第${state.cycleCount}文明紀）：再来せし交わりと新世代の誕生`;
   state.phaseStartTick = state.tick;
-  state.nextPhaseTick = state.tick + 220 + Math.floor(rng.range(0, 140));
+  state.phasePeakHumans = 0;
+  state.eraTension = 0;
 
   for (const a of state.agents) {
     a.chargeBase = a.scaleCharge;
@@ -129,7 +129,7 @@ export function processReproduction(
 
           if (isCross) {
             if (state.isDormantEra) {
-              activateNewCivilizationFromBirth(state, rng);
+              activateNewCivilizationFromBirth(state);
               newCivilizationStarted = true;
             }
             const hybrid = new WorldAgent(state.nextId++, 'human', childX, childY, state, rng, a, p);
@@ -251,7 +251,8 @@ export function promotePhaseLegend(
     a.chargeBase = a.scaleCharge;
   }
   state.phaseStartTick = state.tick;
-  state.nextPhaseTick = state.tick + 240 + Math.floor(rng.range(0, 160));
+  state.phasePeakHumans = countLivingHumans(state);
+  state.eraTension = 0;
 
   applyBranchEffects(selectedBranch.id, oldId, forgedData, state, rng);
   applyBranchCultureHooks(selectedBranch.id, state);
@@ -262,7 +263,6 @@ export function promotePhaseLegend(
 /** Step 5: 第VII期以降の人間再分化（殻の民・風の民）進行 */
 export function processRedifferentiation(state: SimulationWorldState): void {
   if (!state.rediffActive && !state.rediffDone) return;
-  if (state.tick % 6 !== 0) return;
 
   const humans = state.agents.filter((a) => a.species === 'human' && !a.isLegend);
   if (humans.length === 0) {
@@ -279,7 +279,12 @@ export function processRedifferentiation(state: SimulationWorldState): void {
     return;
   }
 
-  const target = humans[0];
+  // 一人ひとりが海・山へ還る引力を積み上げ、血筋の偏った者（純血に近い者）ほど早く還る
+  const target = humans.find((h) => {
+    h.rediffPull += REDIFF_PULL_BASE + Math.abs(h.heritage) * REDIFF_PULL_HERITAGE;
+    return h.rediffPull >= 1;
+  });
+  if (!target) return;
   if (target.partnerId !== null) {
     const p = state.agents.find((a) => a.id === target.partnerId);
     if (p) p.partnerId = null;
@@ -287,14 +292,16 @@ export function processRedifferentiation(state: SimulationWorldState): void {
   }
   target.formerHuman = true;
   target.job = null;
+  // 不死の結晶兵は結晶の呪いを抱えたまま海・山へ移る（役割は残り、永劫残骸ルートの担い手になりうる）
+  const isCrystal = target.role === '不死の結晶兵';
   if (target.heritage >= 0) {
     target.species = 'abyssal';
-    target.role = '殻の民(深海同化)';
+    if (!isCrystal) target.role = '殻の民(深海同化)';
     target.y = 0.86;
     target.noise = Math.max(target.noise, 40);
   } else {
     target.species = 'highlander';
-    target.role = '風の民(山頂昇華)';
+    if (!isCrystal) target.role = '風の民(山頂昇華)';
     target.y = 0.14;
     target.etherealness = Math.max(target.etherealness, 30);
   }

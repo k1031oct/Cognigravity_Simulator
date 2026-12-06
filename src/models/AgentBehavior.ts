@@ -8,6 +8,14 @@ import { isWarEraActive } from './WorldState';
 import type { WorldAgent } from './WorldAgent';
 import type { SeededRandom } from '../utils/prng';
 import { clamp } from '../utils/math';
+import {
+  ABYSSAL_SHED_NOISE,
+  FRONT_ENERGY_LOSS,
+  FRONT_NOISE_GAIN,
+  TYRANT_BOND_CEILING,
+  UTOPIA_BOND_FLOOR,
+} from '../data/worldConstants';
+import { canReturnHome, feelsExcursionUrge, frontPressure } from './NativeImpulses';
 import { behaveHuman } from './HumanBehavior';
 
 /**
@@ -88,9 +96,11 @@ export function decideAgentTarget(
   const isWarEra = isWarEraActive(state);
   if (isWarEra && !agent.isLegend) {
     const inBattleZone = agent.y > 0.24 && agent.y < 0.72;
-    if (inBattleZone && rng.next() < 0.013) {
-      agent.energy -= 16;
-      agent.noise += 6;
+    if (inBattleZone) {
+      // 前線が混み合うほど消耗は激しくなる
+      const pressure = frontPressure(state);
+      agent.energy -= FRONT_ENERGY_LOSS * pressure;
+      agent.noise += FRONT_NOISE_GAIN * pressure;
     }
   }
 
@@ -101,9 +111,13 @@ export function decideAgentTarget(
     } else {
       agent.w[1] = clamp(agent.w[1] + 0.004, -1, 1);
     }
-    if (agent.partnerId !== null && rng.next() < 0.03) {
+    // 大潮律の時代は他者への関心（w4）が、老王の時代は猜疑（w2）が絆を蝕み、限界を超えた者から破局する
+    const bondBroken = state.activeBranchIds.has('utopia_architect')
+      ? agent.w[3] < UTOPIA_BOND_FLOOR
+      : agent.w[1] > TYRANT_BOND_CEILING;
+    if (agent.partnerId !== null && bondBroken) {
       // 破局直後の者は恨みを抱え、しばらく潮だまりの決闘に応じる（v3_5.md 5.1）
-      if (agent.species === 'human') agent.grudgeUntil = state.tick + 160;
+      if (agent.species === 'human') agent.holdGrudge(state.tick);
       agent.partnerId = null;
       agent.gestationTimer = 0;
     }
@@ -181,12 +195,11 @@ function behaveHighlander(
   if (!agent.isLegend && !isDeclineEra && agent.partnerId === null && currentPhase !== agent.lastCyclePhase) {
     agent.lastCyclePhase = currentPhase;
     if (currentPhase === 'low_tide') {
-      if (agent.cycleState === 'home' && rng.next() < 0.48 + agent.curiosity * 0.35) {
+      if (agent.cycleState === 'home' && feelsExcursionUrge(agent)) {
         agent.cycleState = 'excursion';
       }
     } else if (agent.cycleState === 'excursion' || agent.cycleState === 'stranded') {
-      const failProb = clamp(0.52 + state.returnFailBoost - agent.energy / 300, 0.15, 0.88);
-      if (rng.next() < failProb) {
+      if (!canReturnHome(agent, state)) {
         agent.cycleState = 'stranded';
         agent.strandedCycles++;
         state.strandedEvents++;
@@ -212,7 +225,8 @@ function behaveHighlander(
   }
 
   if (mistLevel > 0.38) {
-    if (rng.next() < 0.03) state.kirimizuStock = Math.min(180, state.kirimizuStock + 2);
+    // 山の民は霧が濃いほど多くの霧水を境界へ恵む
+    state.kirimizuStock = Math.min(180, state.kirimizuStock + 0.1 * mistLevel);
     if (mistLevel > 0.65 && !isDeclineEra) {
       agent.intent = '濃霧に乗りタイダルゾーンへ入り込む';
       return {
@@ -224,8 +238,10 @@ function behaveHighlander(
     return { x: 0.2 + (agent.id % 6) * 0.12, y: 0.24 };
   }
 
-  if (rng.next() < 0.004 && state.sandArts.length < 5) {
+  // 稜線で満ちきった共鳴は砂絵として地に描かれる（描くと力を使う）
+  if (agent.energy >= 100 && state.sandArts.length < 5) {
     state.sandArts.push({ x: agent.x, y: agent.y, life: 100 });
+    agent.energy -= 25;
   }
   agent.energy = Math.min(100, agent.energy + 0.18);
   agent.intent = '無言の稜線で言語外共鳴';
@@ -276,12 +292,11 @@ function behaveAbyssal(
   if (!isDeclineEra && agent.partnerId === null && currentPhase !== agent.lastCyclePhase) {
     agent.lastCyclePhase = currentPhase;
     if (currentPhase === 'high_tide') {
-      if (agent.cycleState === 'home' && rng.next() < 0.48 + agent.curiosity * 0.35) {
+      if (agent.cycleState === 'home' && feelsExcursionUrge(agent)) {
         agent.cycleState = 'excursion';
       }
     } else if (agent.cycleState === 'excursion' || agent.cycleState === 'stranded') {
-      const failProb = clamp(0.52 + state.returnFailBoost - agent.energy / 300, 0.15, 0.88);
-      if (rng.next() < failProb) {
+      if (!canReturnHome(agent, state)) {
         agent.cycleState = 'stranded';
         agent.strandedCycles++;
         state.strandedEvents++;
@@ -299,8 +314,13 @@ function behaveAbyssal(
   }
 
   if (!isDeclineEra && (agent.cycleState === 'excursion' || agent.cycleState === 'stranded')) {
-    if (rng.next() < 0.025 && state.shiohakuNodes.length < 30) {
-      state.shiohakuNodes.push({ x: rng.range(0.15, 0.85), y: rng.range(0.62, 0.72), value: rng.range(16, 26) });
+    // 濁りの溜まった海の民は、越境先の浅瀬でそれを潮珀として吐き出す（濁りが深いほど鉱脈は大きい）
+    if (agent.noise >= ABYSSAL_SHED_NOISE && state.shiohakuNodes.length < 30) {
+      state.shiohakuNodes.push({
+        x: clamp(agent.x, 0.15, 0.85),
+        y: clamp(agent.y, 0.62, 0.72),
+        value: clamp(16 + (agent.noise - ABYSSAL_SHED_NOISE) * 0.5, 16, 26),
+      });
       agent.noise = Math.max(0, agent.noise - 8);
     }
     agent.intent = agent.cycleState === 'stranded' ? `帰還失敗・残留中(${agent.strandedCycles}周期目)` : '満潮のタイダルゾーンへ越境';

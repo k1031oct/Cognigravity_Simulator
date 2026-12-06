@@ -8,6 +8,34 @@ import { WorldAgent } from '../models/WorldAgent';
 import type { SeededRandom } from '../utils/prng';
 import { clamp } from '../utils/math';
 import { concludeWithNamelessTravelers } from './NamelessTravelers';
+import {
+  MIST_CONDENSATION,
+  NATIVE_REBIRTH_CAPACITY,
+  TIDAL_VEIN_RATE,
+} from '../data/worldConstants';
+
+/** 海・山の民が死んだ時、空きに応じて生まれ直す力を溜め、満ちていれば1体が生まれ直す */
+function accumulateRebirth(state: SimulationWorldState, species: 'highlander' | 'abyssal'): boolean {
+  const pop = state.agents.filter((x) => x.species === species && x.legendState !== 'remnant').length;
+  // 山は霧へ、海は深海結晶へ還った命が、空いた分だけ生まれ直す力として溜まる
+  const vacancy = clamp((NATIVE_REBIRTH_CAPACITY - pop) / 10, 0, 0.8);
+  const next = state.rebirthCredit[species] + vacancy;
+  if (next >= 1) {
+    state.rebirthCredit[species] = next - 1;
+    return true;
+  }
+  state.rebirthCredit[species] = next;
+  return false;
+}
+
+/**
+ * 最後の観測者が目を閉じる時：人の営みの痕跡（稼働する施設・塩像）がすべて自然へ還り、
+ * もう見届けるものが残っていない時（固定の寿命は持たない）。
+ */
+function hasWitnessedEverything(state: SimulationWorldState): boolean {
+  const anyFacility = Object.values(state.facilityActive).some((v) => v);
+  return !anyFacility && state.statues.length === 0;
+}
 
 /**
  * Step 11a: 偉人の結末確定と一般個体の寿命・死・環境収容力連動の再出現を処理する
@@ -39,11 +67,12 @@ export function processLifeCycleAndFates(
         continue;
       }
 
-      if (a.fateType !== 'core_melt' && a.age >= a.maxAge) {
+      const lifeEnded =
+        a.fateType === 'final_shore' ? hasWitnessedEverything(state) : a.age >= a.maxAge;
+      if (a.fateType !== 'core_melt' && lifeEnded) {
         if (a.fateType === 'salt_statue_remnant') {
           a.legendState = 'remnant';
           a.remnantTicks = 0;
-          a.remnantLimit = rng.range(1800, 2800);
           a.role = '塩像遺物(残留)';
           state.legendStatuses[a.legendEntryId] = 'remnant';
           state.statues.push({ x: a.x, y: a.y });
@@ -58,7 +87,6 @@ export function processLifeCycleAndFates(
         } else if (a.fateType === 'abyss_crystal_remnant') {
           a.legendState = 'remnant';
           a.remnantTicks = 0;
-          a.remnantLimit = rng.range(1800, 2800);
           a.y = 0.88;
           a.role = '深海結晶遺物(残留)';
           state.legendStatuses[a.legendEntryId] = 'remnant';
@@ -132,7 +160,9 @@ export function processLifeCycleAndFates(
           state.agents.splice(i, 1);
           state.isDormantEra = true;
           state.dormantStartTick = state.tick;
-          state.dormantMinDuration = Math.floor(rng.range(260, 440));
+          state.dormantGenerationIds = state.agents
+            .filter((x) => !x.isLegend && x.legendState !== 'remnant')
+            .map((x) => x.id);
           state.awakeningLogged = false;
           appendWorldLog(
             state,
@@ -160,11 +190,7 @@ export function processLifeCycleAndFates(
         const p = state.agents.find((x) => x.id === a.partnerId);
         if (p) p.partnerId = null;
       }
-      const yamaPop = state.agents.filter(
-        (x) => x.species === 'highlander' && x.legendState !== 'remnant'
-      ).length;
-      const respawnProb = yamaPop < 22 ? 0.80 : yamaPop < 30 ? 0.45 : 0.0;
-      if (rng.next() < respawnProb) {
+      if (accumulateRebirth(state, 'highlander')) {
         state.reemergedCount++;
         state.agents.splice(
           i,
@@ -203,11 +229,7 @@ export function processLifeCycleAndFates(
       });
       if (state.reefNodes.length > 40) state.reefNodes.shift();
 
-      const umiPop = state.agents.filter(
-        (x) => x.species === 'abyssal' && x.legendState !== 'remnant'
-      ).length;
-      const respawnProb = umiPop < 22 ? 0.80 : umiPop < 30 ? 0.45 : 0.0;
-      if (rng.next() < respawnProb) {
+      if (accumulateRebirth(state, 'abyssal')) {
         state.reemergedCount++;
         state.agents.splice(
           i,
@@ -261,6 +283,7 @@ export function processEnvironmentMaintenance(
 ): void {
   const humans = state.agents.filter((a) => a.species === 'human' && !a.isLegend);
   state.maxHumanPop = Math.max(state.maxHumanPop, humans.length);
+  state.phasePeakHumans = Math.max(state.phasePeakHumans, humans.length);
 
   // 塩剥ぎ師の確保は職業見直し（JobAssignment）の需要で行う
 
@@ -276,14 +299,19 @@ export function processEnvironmentMaintenance(
     if (state.sandArts[i].life <= 0) state.sandArts.splice(i, 1);
   }
 
-  if (tideLevel > 0.72 && state.shiohakuNodes.length < 30 && rng.next() < 0.08) {
+  // 満潮の浅瀬には、深海結晶に沈んだ記憶が潮珀となって浮かぶ（記憶が厚いほど多い）
+  if (tideLevel > 0.72 && state.shiohakuNodes.length < 30) {
+    state.veinCredit += TIDAL_VEIN_RATE * clamp(state.coreMemory / 400, 0.5, 1.5);
+  }
+  if (state.veinCredit >= 1) {
+    state.veinCredit -= 1;
     state.shiohakuNodes.push({
       x: rng.range(0.15, 0.85),
       y: rng.range(0.69, 0.78),
       value: rng.range(16, 26),
     });
   }
-  if (mistLevel > 0.40 && state.kirimizuStock < 160 && rng.next() < 0.10) {
-    state.kirimizuStock++;
+  if (mistLevel > 0.40 && state.kirimizuStock < 160) {
+    state.kirimizuStock += MIST_CONDENSATION * mistLevel;
   }
 }

@@ -16,8 +16,74 @@ export const WAR_EXHAUSTION_HUMAN_FLOOR = 8;
 /** 停戦中の人間人口がこの数まで回復すると戦火が再燃する */
 export const WAR_RESUME_HUMAN_COUNT = 24;
 
-/** 衰退期にこの人数以下まで人間が減ると、解錠Tickを待たずに次の時代判定を行う（絶滅による停止防止） */
+/** 衰退期は、最盛期の割合にかかわらずこの人数以下まで人間が減ると次の時代判定を行う（絶滅による停止防止） */
 export const NEAR_EXTINCTION_HUMAN_COUNT = 4;
+
+/**
+ * 時代の臨界（認知重力の臨界質量）。その時代に世界が積み上げた越境チャージの総量を、いま生きている個体の数で
+ * 割った値（時代の張力）がこの値に達すると、世界は次の特異点（偉人）を生む準備が整う。
+ * 固定の時刻ではなく、越境の積み重ねで時代が進む。
+ */
+export const ERA_CRITICAL_CHARGE = 35;
+
+/** 衰退期（大潮律・老王の時代以降）は、人間がその時代の最盛期のこの割合まで減ると次の時代へ進む */
+export const DECLINE_GATE_RATIO = 0.3;
+/** 再分化期は、人だった者（不死を除く）がこの人数まで減ると「最後の観測者」の時代へ進む */
+export const LAST_WITNESS_COUNT = 1;
+
+/**
+ * 風化の耐久値。遺物（塩像・深海結晶）と不死の個体は、毎ティック環境から風化を受けて蓄積し、
+ * この値に達すると自然へ還る。乱数の寿命ではなく、霧・潮にさらされた量と人々に守られた時間で決まる。
+ */
+export const REMNANT_ENDURANCE = 1400;
+export const IMMORTAL_ENDURANCE = 1000;
+
+/** 静寂期は、静寂の始まりに生きていた世代がこの割合まで入れ替わると明ける（世代交代による記憶の風化） */
+export const DORMANT_GENERATION_TURNOVER = 0.5;
+/** 静寂明けは引き潮の底（潮位がこの値以下）で起こる（静寂明けの大干潮） */
+export const DORMANT_AWAKENING_TIDE = 0.15;
+
+/** 再分化期：人間それぞれが海・山へ還る引力の伸び（1ティックあたり、基礎＋血筋の偏りに比例） */
+export const REDIFF_PULL_BASE = 0.004;
+export const REDIFF_PULL_HERITAGE = 0.02;
+
+/**
+ * 越境の衝動：家にいる海・山の民は潮の変わり目ごとに（基礎＋好奇心）だけ衝動を溜め、1 に達すると越境に出る
+ */
+export const EXCURSION_URGE_BASE = 0.48;
+export const EXCURSION_URGE_CURIOSITY = 0.35;
+/**
+ * 帰還の限界：潮が変わった時、故郷までの距離 ÷ (体力/100) がこの値を超える者は帰り損ねて残留する
+ * （遠くまで入り込み、疲れきった者ほど帰れない）。手動刺激の帰還失敗ブーストはこの値を縮める
+ */
+export const RETURN_REACH = 0.5;
+/** 戦場の消耗：戦乱期に前線（潮間帯）にいる者は、前線の混み具合に応じて毎ティック体力と思考の濁りを削られる */
+export const FRONT_ENERGY_LOSS = 0.21;
+export const FRONT_NOISE_GAIN = 0.08;
+/** 衰退期の破局：大潮律では共同体の重み w4 がここを下回ると、老王の時代では w2 がここを超えると絆が切れる */
+export const UTOPIA_BOND_FLOOR = 0.1;
+export const TYRANT_BOND_CEILING = 0.55;
+/** 海の民は思考の濁りがここに達すると、越境先で濁りを潮珀として吐き出す（鉱脈の湧出） */
+export const ABYSSAL_SHED_NOISE = 50;
+/** 海・山の民の生まれ直し：この人数を下回る分だけ、死んだ者が霧・深海結晶から生まれ直す力が溜まる */
+export const NATIVE_REBIRTH_CAPACITY = 30;
+
+/**
+ * 人間の仕事場での越境（1ティックあたりの基礎量）。境界で働くほど、好奇心が強いほど多く溜まる。
+ * 好奇心の平均（約0.725）で割って、平均的な人がこの値を受けるようにしている
+ */
+export const FIELD_TRANSGRESSION = 0.12;
+export const PATROL_TRANSGRESSION = 0.06;
+export const TAVERN_TRANSGRESSION = 0.1;
+export const MEAN_CURIOSITY = 0.725;
+/** 認知重力：その時代に積んだ越境（effCharge）がこの値だけ増えるごとに、境界から受ける越境が基礎分ずつ増える */
+export const COGNITIVE_GRAVITY_SCALE = 25;
+/** 工房での量産：1ティックの作業で進む量（1 で量産品が1つできる） */
+export const CRAFT_PROGRESS_PER_TICK = 0.05;
+/** 満潮の浅瀬に潮珀鉱脈が浮かぶ力（満潮1ティックあたり、深海結晶の記憶 400 を基準に比例） */
+export const TIDAL_VEIN_RATE = 0.08;
+/** 白霧から自然に結露する霧水（霧の濃さ1ティックあたり） */
+export const MIST_CONDENSATION = 0.14;
 
 /** 名もなき旅人が遺物を残すのに必要な思考偏差（W の最大成分の絶対値） */
 export const RELIC_DEVIATION_THRESHOLD = 0.75;

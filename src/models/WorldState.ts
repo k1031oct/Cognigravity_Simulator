@@ -65,11 +65,14 @@ export interface SimulationWorldState {
   cycleConflictsCount: number;
   conflictCounts: Record<ConflictType, number>;
   /** 抗争の種類ごとに次に起こりうるティック */
-  conflictCooldowns: Record<ConflictType, number>;
+  /** 抗争の火種（原因の強さに比例して溜まり、1 で抗争が起きて 0 に戻る） */
+  conflictFuse: Record<ConflictType, number>;
   lastConflictLogTick: number;
   /** 創発中の共同体（v3_5.md 5.2） */
   communities: { type: CommunityTypeId; memberIds: number[] }[];
   lastCommunityLogTick: number;
+  /** 共同体を最後に判定した時代名 */
+  communityEraName: string;
   goodsStock: number;
   sedimentCount: number;
   dispersedCount: number;
@@ -83,11 +86,19 @@ export interface SimulationWorldState {
   selectedId: number | null;
   nextId: number;
   phaseStartTick: number;
-  nextPhaseTick: number;
+  /** 今の時代に入ってからの人間（非偉人）の最多人数 */
+  phasePeakHumans: number;
+  /** この時代に積み上げられた越境チャージの総量（時代の張力） */
+  eraTension: number;
   cycleCount: number;
   isDormantEra: boolean;
   dormantStartTick: number;
-  dormantMinDuration: number;
+  /** 静寂期の始まりに生きていた（偉人・遺物以外の）個体のID。世代交代の進み具合を測る */
+  dormantGenerationIds: number[];
+  /** 海・山の民が生まれ直す力の蓄積（死んだ者が霧・深海結晶へ還った分） */
+  rebirthCredit: { highlander: number; abyssal: number };
+  /** 満潮の浅瀬に潮珀鉱脈が浮かぶ力の蓄積 */
+  veinCredit: number;
   awakeningLogged: boolean;
   pendingCycleReset: boolean;
   cycleResetTick: number;
@@ -156,10 +167,11 @@ export function createInitialWorldState(worldSeed: number): SimulationWorldState
     internalConflictsCount: 0,
     cycleConflictsCount: 0,
     conflictCounts: { mining_skirmish: 0, faction_strife: 0, salt_riot: 0, tidepool_duel: 0 },
-    conflictCooldowns: { mining_skirmish: 0, faction_strife: 0, salt_riot: 0, tidepool_duel: 0 },
+    conflictFuse: { mining_skirmish: 0, faction_strife: 0, salt_riot: 0, tidepool_duel: 0 },
     lastConflictLogTick: -999,
     communities: [],
     lastCommunityLogTick: -999,
+    communityEraName: '',
     goodsStock: 30,
     sedimentCount: 0,
     dispersedCount: 0,
@@ -173,11 +185,14 @@ export function createInitialWorldState(worldSeed: number): SimulationWorldState
     selectedId: null,
     nextId: 1,
     phaseStartTick: 0,
-    nextPhaseTick: 240,
+    phasePeakHumans: 0,
+    eraTension: 0,
     cycleCount: 1,
     isDormantEra: false,
     dormantStartTick: 0,
-    dormantMinDuration: 320,
+    dormantGenerationIds: [],
+    rebirthCredit: { highlander: 0, abyssal: 0 },
+    veinCredit: 0,
     awakeningLogged: false,
     pendingCycleReset: false,
     cycleResetTick: 0,

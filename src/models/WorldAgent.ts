@@ -4,6 +4,7 @@
  */
 
 import type { LifestyleActivity } from './LifestyleFeedback';
+import { GRUDGE_BASE_TICKS } from '../data/conflictsAndCommunities';
 import type {
   AgentCycleState,
   BranchId,
@@ -69,6 +70,11 @@ export class WorldAgent implements CandidateAgentSnapshot {
   public lifestyleDays: Partial<Record<LifestyleActivity, number>> = {};
   /** 破局の恨みが残っている期限（このティックまで決闘に応じる） */
   public grudgeUntil = -1;
+
+  /** 恨みを抱える（同調性の低い者ほど長く引きずる） */
+  public holdGrudge(tick: number): void {
+    this.grudgeUntil = tick + Math.round(GRUDGE_BASE_TICKS * (1.5 - this.conformity));
+  }
   public energy: number;
   public noise: number;
   public wealth: number;
@@ -77,10 +83,12 @@ export class WorldAgent implements CandidateAgentSnapshot {
   public etherealness = 0;
   public isMute = false;
   public isImmortal = false;
-  public dissolveLimit?: number;
+  /** 不死の個体が受けた風化の蓄積（IMMORTAL_ENDURANCE で自然へ還る） */
   public dissolveTicks = 0;
-  public remnantLimit?: number;
+  /** 遺物（塩像・深海結晶）が受けた風化の蓄積（REMNANT_ENDURANCE で自然へ還る） */
   public remnantTicks = 0;
+  /** 再分化期に海・山へ還ろうとする引力の蓄積（1 で再分化する） */
+  public rediffPull = 0;
 
   public partnerId: number | null = null;
   public bondTimer = 0;
@@ -92,6 +100,10 @@ export class WorldAgent implements CandidateAgentSnapshot {
   public cycleState: AgentCycleState = 'home';
   public lastCyclePhase: 'low_tide' | 'high_tide' | null = null;
   public strandedCycles = 0;
+  /** 越境の衝動（潮の変わり目ごとに溜まり、1 で越境に出る） */
+  public excursionUrge = 0;
+  /** 工房での量産の進み（1 で量産品が1つできる） */
+  public craftProgress = 0;
 
   constructor(
     id: number,
@@ -193,7 +205,8 @@ export class WorldAgent implements CandidateAgentSnapshot {
     this.energy = rng.range(75, 98);
     this.noise = rng.range(5, 22);
     this.wealth = species === 'human' ? rng.range(25, 55) : 0;
-    this.hasGloves = rng.next() < 0.25;
+    // 亜鉛手袋は親から子へ受け継がれる（最初の世代は市場で買うまで素手）
+    this.hasGloves = Boolean(parentA?.hasGloves || parentB?.hasGloves);
     this.lastZone = this.getZone();
   }
 
@@ -243,7 +256,10 @@ export class WorldAgent implements CandidateAgentSnapshot {
   /** 越境・特異点チャージを加算し波紋を生成する */
   public gainTransgression(amount: number, state: SimulationWorldState): void {
     if (this.isLegend) return;
+    const before = this.scaleCharge;
     this.scaleCharge = clamp(this.scaleCharge + amount, 0, 100);
+    // 時代の張力：この時代に世界が積み上げた越境の総量（亡くなった者の分も残る）
+    state.eraTension += Math.max(0, this.scaleCharge - before);
     this.scaleFactor = 1.0 + (this.scaleCharge / 100) * 3.5;
 
     if (amount >= 6 && state.ripples.length < 20) {
@@ -311,7 +327,8 @@ export class WorldAgent implements CandidateAgentSnapshot {
     this.scaleFactor = 8.5;
     this.energy = 100;
     this.age = 0;
-    this.maxAge = forgedData.fateType === 'final_shore' ? 150 : 280;
+    // 最後の観測者は寿命ではなく「見届け終えた時」に目を閉じる（FateAndMortalityProcessor）
+    this.maxAge = forgedData.fateType === 'final_shore' ? Number.POSITIVE_INFINITY : 280;
 
     state.legendStatuses[forgedData.entryId] = 'active';
 
