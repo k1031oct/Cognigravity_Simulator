@@ -230,6 +230,17 @@ export class SimulatorView {
       document.getElementById('stat-incidents')!.textContent =
         `${latest.statues}体 / ${latest.naturalDeaths}`;
 
+      document.getElementById('stat-biomass')!.textContent = `${Math.round(latest.wildBiomassIndex)}%`;
+      document.getElementById('stat-food')!.textContent =
+        latest.humanPop > 0 ? `${latest.foodSufficiency.toFixed(2)}（${ui.foodRegimeLabel}）` : '-';
+      document.getElementById('stat-food-stock')!.textContent =
+        `生 ${Math.round(latest.rawFoodStock)} / 保存 ${Math.round(latest.preservedFoodStock)}`;
+      document.getElementById('stat-sectors')!.textContent =
+        `${latest.primarySectorPop} / ${latest.secondarySectorPop} / ${latest.tertiarySectorPop}`;
+      document.getElementById('stat-conflicts')!.textContent = `${latest.internalConflicts}`;
+      document.getElementById('stat-communities')!.textContent =
+        latest.activeCommunityTypes.length > 0 ? latest.activeCommunityTypes.join('・') : 'なし';
+
       document.getElementById('lbl-w1')!.textContent =
         `w1:${latest.w1 >= 0 ? '+' : ''}${latest.w1.toFixed(2)}`;
       document.getElementById('lbl-w2')!.textContent =

@@ -14,7 +14,7 @@
 | `AppEntry (src/main.ts)` | Bootstrapper | DI（依存性注入）による Repository → Engine → ViewModel → View の結線と初期化 |
 | └─ `Repositories` | Data Access | 静的定義・履歴蓄積・ロア記事の取得および変換を担うデータ層 |
 | 　 ├─ `WorldConfigRepository` | Repository | 環境定数・6施設定義・種族別名前プール・全6フェーズ（15分岐）定義を提供 |
-| 　 ├─ `SimulationHistoryRepository` | Repository | 時系列メトリクス（最大4,000件）の保持・集計・23列CSV文字列へのシリアライズ |
+| 　 ├─ `SimulationHistoryRepository` | Repository | 時系列メトリクス（最大4,000件）の保持・集計・32列CSV文字列へのシリアライズ（v3.5 で生態系・食料・産業別就業・人間間抗争・共同体の9列を追加） |
 | 　 └─ `LoreArticleRepository` | Repository | ロアWiki全7カテゴリ・29記事の検索・タイトル/エイリアス解決・逆リンク（Backlinks）算出 |
 | └─ `Models & Engine` | Domain Model | 認知重力 `W` と二元坩堝の自律生態系・歴史創発を演算するドメイン層（DOM非依存） |
 | 　 ├─ `SeededRandom` | Utility/Model | `worldSeed` に基づく決定的疑似乱数生成器（Mulberry32）。同一シードから同一の歴史を完全再現 |

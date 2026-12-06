@@ -34,7 +34,7 @@
 | └─ `DEVELOPMENT_PLAN.md` / `README.md` 策定 | 開発ロードマップ・環境構築手順・未決事項トラッカーの整備 | 完了 |
 | **Milestone 2: TypeScript モジュール分割移植 (v3.4準拠)** | 単体HTML 2本（計4,062行）のモジュラーTypeScript化 | 完了 |
 | └─ ドメインモデル＆シード乱数層 (`src/utils/`, `src/models/`) | `SeededRandom`、エージェント属性・種族別行動・CogniGravity相互作用の分離実装 | 完了 |
-| └─ データ＆リポジトリ層 (`src/data/`, `src/repositories/`) | フェーズ定義（15分岐）、履歴管理＆23列CSV出力、ロアWiki全29記事＆エイリアス解決 | 完了 |
+| └─ データ＆リポジトリ層 (`src/data/`, `src/repositories/`) | フェーズ定義（15分岐）、履歴管理＆32列CSV出力、ロアWiki全29記事＆エイリアス解決 | 完了 |
 | └─ エンジン＆ViewModel層 (`src/engine/`, `src/state/`, `src/viewmodels/`) | 1Tick進行エンジン、`SimulatorViewModel`, `ChronicleViewModel`, `LoreWikiViewModel` 実装 | 完了 |
 | └─ View＆統合シェル層 (`index.html`, `src/views/`) | シミュレーター画面（シード指定UI追加）＋ロアWiki画面のタブ統合・ビルド＆ヘッドレス検証 | 完了 |
 | **Milestone 3: ロア整合性監査と次期仕様決定** | `lore_wiki` 全29記事とシミュレーター実装の突き合わせ・課題整理 | 完了 |
