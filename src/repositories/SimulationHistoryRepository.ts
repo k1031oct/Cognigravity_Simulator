@@ -71,6 +71,7 @@ export class SimulationHistoryRepository {
     let totalWealth = 0;
     let pairs = 0;
     const sectors = { primary: 0, secondary: 0, tertiary: 0 };
+    let fedHumans = 0;
 
     for (const a of state.agents) {
       if (a.species === 'highlander') yamaPop++;
@@ -83,6 +84,7 @@ export class SimulationHistoryRepository {
       sumNoise += a.noise;
       totalWealth += a.wealth;
       if (a.partnerId !== null) pairs++;
+      if (isWorkingHuman(a)) fedHumans++;
       if (a.job && isWorkingHuman(a)) sectors[getJobDefinition(a.job).sector]++;
     }
 
@@ -111,7 +113,7 @@ export class SimulationHistoryRepository {
       w3: Number((sumW[2] / count).toFixed(4)),
       w4: Number((sumW[3] / count).toFixed(4)),
       wildBiomassIndex: Number((wildBiomassIndex(state.ecosystem) * 100).toFixed(1)),
-      foodSufficiency: Number(state.foodSufficiency.toFixed(3)),
+      foodSufficiency: fedHumans > 0 ? Number(state.foodSufficiency.toFixed(3)) : null,
       rawFoodStock: Number(state.warehouse.rawFood.toFixed(1)),
       preservedFoodStock: Number(state.warehouse.preservedFood.toFixed(1)),
       primarySectorPop: sectors.primary,
@@ -173,14 +175,15 @@ export class SimulationHistoryRepository {
         h.w3,
         h.w4,
         h.wildBiomassIndex,
-        h.foodSufficiency,
+        h.foodSufficiency ?? '',
         h.rawFoodStock,
         h.preservedFoodStock,
         h.primarySectorPop,
         h.secondarySectorPop,
         h.tertiarySectorPop,
         h.internalConflicts,
-        `"${h.activeCommunityTypes.join('・')}"`,
+        // 共同体名そのものに「・」が含まれるため、区切りは「 / 」
+        `"${h.activeCommunityTypes.join(' / ')}"`,
       ].join(',')
     );
     return '\uFEFF' + [CSV_HEADERS.join(','), ...rows].join('\n');

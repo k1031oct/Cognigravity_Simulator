@@ -269,8 +269,8 @@ export interface HistoryRecord {
   w4: number;
   /** 野生バイオマス残存率（%） */
   wildBiomassIndex: number;
-  /** 食料充足率 R_food */
-  foodSufficiency: number;
+  /** 食料充足率 R_food（倉庫で食べる人間がいない時は null） */
+  foodSufficiency: number | null;
   rawFoodStock: number;
   preservedFoodStock: number;
   primarySectorPop: number;
