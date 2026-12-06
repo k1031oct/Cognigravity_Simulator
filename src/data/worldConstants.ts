@@ -20,8 +20,9 @@ export const WAR_RESUME_HUMAN_COUNT = 24;
 export const NEAR_EXTINCTION_HUMAN_COUNT = 4;
 
 /**
- * 時代の臨界（認知重力の臨界質量）。生きている個体の越境チャージ（その時代に積み上げた effCharge）の平均が
- * この値に達すると、世界は次の特異点（偉人）を生む準備が整う。固定の時刻ではなく、越境の積み重ねで時代が進む。
+ * 時代の臨界（認知重力の臨界質量）。その時代に世界が積み上げた越境チャージの総量を、いま生きている個体の数で
+ * 割った値（時代の張力）がこの値に達すると、世界は次の特異点（偉人）を生む準備が整う。
+ * 固定の時刻ではなく、越境の積み重ねで時代が進む。
  */
 export const ERA_CRITICAL_CHARGE = 35;
 
@@ -29,6 +30,22 @@ export const ERA_CRITICAL_CHARGE = 35;
 export const DECLINE_GATE_RATIO = 0.3;
 /** 再分化期は、人だった者（不死を除く）がこの人数まで減ると「最後の観測者」の時代へ進む */
 export const LAST_WITNESS_COUNT = 1;
+
+/**
+ * 風化の耐久値。遺物（塩像・深海結晶）と不死の個体は、毎ティック環境から風化を受けて蓄積し、
+ * この値に達すると自然へ還る。乱数の寿命ではなく、霧・潮にさらされた量と人々に守られた時間で決まる。
+ */
+export const REMNANT_ENDURANCE = 1400;
+export const IMMORTAL_ENDURANCE = 1000;
+
+/** 静寂期は、静寂の始まりに生きていた世代がこの割合まで入れ替わると明ける（世代交代による記憶の風化） */
+export const DORMANT_GENERATION_TURNOVER = 0.5;
+/** 静寂明けは引き潮の底（潮位がこの値以下）で起こる（静寂明けの大干潮） */
+export const DORMANT_AWAKENING_TIDE = 0.15;
+
+/** 再分化期：人間それぞれが海・山へ還る引力の伸び（1ティックあたり、基礎＋血筋の偏りに比例） */
+export const REDIFF_PULL_BASE = 0.004;
+export const REDIFF_PULL_HERITAGE = 0.02;
 
 /** 名もなき旅人が遺物を残すのに必要な思考偏差（W の最大成分の絶対値） */
 export const RELIC_DEVIATION_THRESHOLD = 0.75;

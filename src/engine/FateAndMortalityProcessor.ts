@@ -10,6 +10,15 @@ import { clamp } from '../utils/math';
 import { concludeWithNamelessTravelers } from './NamelessTravelers';
 
 /**
+ * 最後の観測者が目を閉じる時：人の営みの痕跡（稼働する施設・塩像）がすべて自然へ還り、
+ * もう見届けるものが残っていない時（固定の寿命は持たない）。
+ */
+function hasWitnessedEverything(state: SimulationWorldState): boolean {
+  const anyFacility = Object.values(state.facilityActive).some((v) => v);
+  return !anyFacility && state.statues.length === 0;
+}
+
+/**
  * Step 11a: 偉人の結末確定と一般個体の寿命・死・環境収容力連動の再出現を処理する
  */
 export function processLifeCycleAndFates(
@@ -39,11 +48,12 @@ export function processLifeCycleAndFates(
         continue;
       }
 
-      if (a.fateType !== 'core_melt' && a.age >= a.maxAge) {
+      const lifeEnded =
+        a.fateType === 'final_shore' ? hasWitnessedEverything(state) : a.age >= a.maxAge;
+      if (a.fateType !== 'core_melt' && lifeEnded) {
         if (a.fateType === 'salt_statue_remnant') {
           a.legendState = 'remnant';
           a.remnantTicks = 0;
-          a.remnantLimit = rng.range(1800, 2800);
           a.role = '塩像遺物(残留)';
           state.legendStatuses[a.legendEntryId] = 'remnant';
           state.statues.push({ x: a.x, y: a.y });
@@ -58,7 +68,6 @@ export function processLifeCycleAndFates(
         } else if (a.fateType === 'abyss_crystal_remnant') {
           a.legendState = 'remnant';
           a.remnantTicks = 0;
-          a.remnantLimit = rng.range(1800, 2800);
           a.y = 0.88;
           a.role = '深海結晶遺物(残留)';
           state.legendStatuses[a.legendEntryId] = 'remnant';
@@ -132,7 +141,9 @@ export function processLifeCycleAndFates(
           state.agents.splice(i, 1);
           state.isDormantEra = true;
           state.dormantStartTick = state.tick;
-          state.dormantMinDuration = Math.floor(rng.range(260, 440));
+          state.dormantGenerationIds = state.agents
+            .filter((x) => !x.isLegend && x.legendState !== 'remnant')
+            .map((x) => x.id);
           state.awakeningLogged = false;
           appendWorldLog(
             state,

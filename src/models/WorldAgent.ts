@@ -77,10 +77,12 @@ export class WorldAgent implements CandidateAgentSnapshot {
   public etherealness = 0;
   public isMute = false;
   public isImmortal = false;
-  public dissolveLimit?: number;
+  /** 不死の個体が受けた風化の蓄積（IMMORTAL_ENDURANCE で自然へ還る） */
   public dissolveTicks = 0;
-  public remnantLimit?: number;
+  /** 遺物（塩像・深海結晶）が受けた風化の蓄積（REMNANT_ENDURANCE で自然へ還る） */
   public remnantTicks = 0;
+  /** 再分化期に海・山へ還ろうとする引力の蓄積（1 で再分化する） */
+  public rediffPull = 0;
 
   public partnerId: number | null = null;
   public bondTimer = 0;
@@ -314,7 +316,8 @@ export class WorldAgent implements CandidateAgentSnapshot {
     this.scaleFactor = 8.5;
     this.energy = 100;
     this.age = 0;
-    this.maxAge = forgedData.fateType === 'final_shore' ? 150 : 280;
+    // 最後の観測者は寿命ではなく「見届け終えた時」に目を閉じる（FateAndMortalityProcessor）
+    this.maxAge = forgedData.fateType === 'final_shore' ? Number.POSITIVE_INFINITY : 280;
 
     state.legendStatuses[forgedData.entryId] = 'active';
 

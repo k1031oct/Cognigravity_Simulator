@@ -148,8 +148,8 @@ export class SimulationEngine {
     processRedifferentiation(state);
     processRebellionAndAttacks(state);
     processPlaceGeneration(state, this.configRepo, rng);
-    processWorldDecayAndHealing(state, rng);
-    processBiorhythmTransition(state);
+    processWorldDecayAndHealing(state, env);
+    processBiorhythmTransition(state, env.tideLevel);
     checkCultureAndFaithEmergence(state);
     addDerivedFigures(state, this.configRepo, rng);
 
@@ -165,8 +165,7 @@ export class SimulationEngine {
     const state = this.state;
     if (state.legendStatuses['phase4_done']) {
       // 静寂期の刺激は越境再開を早める自然現象として機能させる
-      state.dormantMinDuration = Math.min(state.dormantMinDuration, state.tick - state.dormantStartTick);
-      processBiorhythmTransition(state);
+      processBiorhythmTransition(state, computeEnvClocks(state).tideLevel, true);
     }
     state.returnFailBoost = 0.45;
     state.mistBoost = 0.55;

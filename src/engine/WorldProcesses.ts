@@ -6,6 +6,8 @@ import type { ChronicleEntry, PhaseDefinition } from '../models/types';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog, isWarEraActive, isWarPhase } from '../models/WorldState';
 import {
+  REDIFF_PULL_BASE,
+  REDIFF_PULL_HERITAGE,
   WAR_EXHAUSTION_HUMAN_FLOOR,
   WAR_RESUME_HUMAN_COUNT,
 } from '../data/worldConstants';
@@ -261,7 +263,6 @@ export function promotePhaseLegend(
 /** Step 5: 第VII期以降の人間再分化（殻の民・風の民）進行 */
 export function processRedifferentiation(state: SimulationWorldState): void {
   if (!state.rediffActive && !state.rediffDone) return;
-  if (state.tick % 6 !== 0) return;
 
   const humans = state.agents.filter((a) => a.species === 'human' && !a.isLegend);
   if (humans.length === 0) {
@@ -278,7 +279,12 @@ export function processRedifferentiation(state: SimulationWorldState): void {
     return;
   }
 
-  const target = humans[0];
+  // 一人ひとりが海・山へ還る引力を積み上げ、血筋の偏った者（純血に近い者）ほど早く還る
+  const target = humans.find((h) => {
+    h.rediffPull += REDIFF_PULL_BASE + Math.abs(h.heritage) * REDIFF_PULL_HERITAGE;
+    return h.rediffPull >= 1;
+  });
+  if (!target) return;
   if (target.partnerId !== null) {
     const p = state.agents.find((a) => a.id === target.partnerId);
     if (p) p.partnerId = null;

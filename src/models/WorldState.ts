@@ -92,7 +92,8 @@ export interface SimulationWorldState {
   cycleCount: number;
   isDormantEra: boolean;
   dormantStartTick: number;
-  dormantMinDuration: number;
+  /** 静寂期の始まりに生きていた（偉人・遺物以外の）個体のID。世代交代の進み具合を測る */
+  dormantGenerationIds: number[];
   awakeningLogged: boolean;
   pendingCycleReset: boolean;
   cycleResetTick: number;
@@ -184,7 +185,7 @@ export function createInitialWorldState(worldSeed: number): SimulationWorldState
     cycleCount: 1,
     isDormantEra: false,
     dormantStartTick: 0,
-    dormantMinDuration: 320,
+    dormantGenerationIds: [],
     awakeningLogged: false,
     pendingCycleReset: false,
     cycleResetTick: 0,
