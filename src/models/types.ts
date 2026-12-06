@@ -82,6 +82,26 @@ export interface ShiohakuNode extends Point2D {
   value: number;
 }
 
+/** 世界の終わりに残った「名もなき旅人」の記録（偉人・非偉人を問わない） */
+export interface NamelessTraveler {
+  agentId: number;
+  displayName: string;
+  species: Species;
+  isLegend: boolean;
+  w: [number, number, number, number];
+}
+
+/** 名もなき旅人が次の世界へ残した遺物。次の1サイクルの間、周囲の思考偏差を自分の W へ引き寄せる */
+export interface InheritedRelic extends Point2D {
+  relicId: string;
+  name: string;
+  /** 遺物の性質を決めた思考偏差成分（0:w1 過程 / 1:w2 言語 / 2:w3 社会・貨幣 / 3:w4 時間執着） */
+  axis: 0 | 1 | 2 | 3;
+  w: [number, number, number, number];
+  sourceName: string;
+  originCycle: number;
+}
+
 export interface ReefNode extends Point2D {
   size: number;
 }

@@ -32,6 +32,7 @@ import {
   processEnvironmentMaintenance,
   processLifeCycleAndFates,
 } from './FateAndMortalityProcessor';
+import { applyInheritedRelicFields } from './NamelessTravelers';
 
 export interface StepResult {
   forgedLegend: { forged: ChronicleEntry; oldId: number } | null;
@@ -133,6 +134,7 @@ export class SimulationEngine {
     for (let i = 0; i < state.agents.length; i++) {
       state.agents[i].step(env, state, rng);
     }
+    applyInheritedRelicFields(state);
 
     processReproduction(state, this.configRepo, rng);
     const forgedLegend = checkProceduralEmergence(state, this.configRepo, rng);

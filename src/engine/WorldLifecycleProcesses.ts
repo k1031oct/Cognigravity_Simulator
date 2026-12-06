@@ -9,6 +9,7 @@ import { WorldAgent } from '../models/WorldAgent';
 import type { WorldConfigRepository } from '../repositories/WorldConfigRepository';
 import type { SeededRandom } from '../utils/prng';
 import { emergeCulture, emergeFaith } from './LegendForger';
+import { carryRelicsIntoNewWorld } from './NamelessTravelers';
 
 /** Step 7: 海・山の場所からの無上限自然発生 */
 export function processPlaceGeneration(
@@ -147,6 +148,7 @@ export function processCycleReset(
     `♻️【世界サイクル ${state.cycleCount} 開始】海と山だけが残り、新しい歴史が始まります。`,
     'text-white'
   );
+  carryRelicsIntoNewWorld(state);
   return true;
 }
 

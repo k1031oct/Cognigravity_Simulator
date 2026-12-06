@@ -7,6 +7,7 @@ import { appendWorldLog } from '../models/WorldState';
 import { WorldAgent } from '../models/WorldAgent';
 import type { SeededRandom } from '../utils/prng';
 import { clamp } from '../utils/math';
+import { concludeWithNamelessTravelers } from './NamelessTravelers';
 
 /**
  * Step 11a: 偉人の結末確定と一般個体の寿命・死・再出現を処理する
@@ -119,8 +120,9 @@ export function processLifeCycleAndFates(
           state.legendStatuses['phase4_done'] = true;
           state.naturalDeaths++;
           state.eraName = '第IX期：知性社会の消滅と原初の二元坩堝への回帰';
+          const travelersText = concludeWithNamelessTravelers(state, a);
           if (entry) {
-            entry.fateOutcomeText = `【結末：世界の完結（Tick ${state.tick}）】創世の波打ち際で目を閉じ、知性社会の歴史に幕を下ろした。すべては原初の海と山へと還り、静かな完成を迎えた。`;
+            entry.fateOutcomeText = `【結末：世界の完結（Tick ${state.tick}）】創世の波打ち際で目を閉じ、知性社会の歴史に幕を下ろした。すべては原初の海と山へと還り、静かな完成を迎えた。${travelersText}`;
           }
           const remnants = state.agents.filter((rem) => rem.legendState === 'remnant');
           state.agents = [...remnants];
@@ -128,7 +130,7 @@ export function processLifeCycleAndFates(
           state.cycleResetTick = state.tick + 150;
           appendWorldLog(
             state,
-            `🌅【第IX期完結：${a.name}の死】最後の人間が目を閉じ、世界は遺物と原初の「海」「山」だけが在る静寂へ還りました。やがて、また新しい歴史が始まります。`,
+            `🌅【第IX期完結：${a.name}の死】最後に残った者が目を閉じ、世界は遺物と原初の「海」「山」だけが在る静寂へ還りました。やがて、また新しい歴史が始まります。`,
             'text-white'
           );
           break;

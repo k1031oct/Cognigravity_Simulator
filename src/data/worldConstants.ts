@@ -25,6 +25,23 @@ export const WAR_RESUME_HUMAN_COUNT = 24;
 /** 衰退期にこの人数以下まで人間が減ると、解錠Tickを待たずに次の時代判定を行う（絶滅による停止防止） */
 export const NEAR_EXTINCTION_HUMAN_COUNT = 4;
 
+/** 名もなき旅人が遺物を残すのに必要な思考偏差（W の最大成分の絶対値） */
+export const RELIC_DEVIATION_THRESHOLD = 0.75;
+
+/** 遺物を残すには、最大成分が2番目の成分よりこれだけ突出している必要がある（一つの執着に生きた者だけが残す） */
+export const RELIC_FOCUS_MARGIN = 0.3;
+
+/** 次の世界へ渡る遺物の最大数（偏差の強い旅人から順に） */
+export const MAX_INHERITED_RELICS = 4;
+
+/** 思考偏差成分ごとの、次の世界へ残る遺物の名 */
+export const RELIC_NAMES: readonly [string, string, string, string] = [
+  '終わらない道標',
+  '読めない碑文',
+  '埋もれた塩貨壺',
+  '止まった潮時計',
+];
+
 /** 初期時代名 */
 export const INITIAL_ERA_NAME = '第II期：大干潮と最初の越境';
 
