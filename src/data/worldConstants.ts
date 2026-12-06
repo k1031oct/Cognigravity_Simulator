@@ -84,6 +84,10 @@ export const CRAFT_PROGRESS_PER_TICK = 0.05;
 export const TIDAL_VEIN_RATE = 0.08;
 /** 白霧から自然に結露する霧水（霧の濃さ1ティックあたり） */
 export const MIST_CONDENSATION = 0.14;
+/** 掘られずに残った潮珀鉱脈は、満潮のたびに潮に溶かされて痩せていく（満潮1ティックあたりの価値の減り） */
+export const VEIN_TIDAL_EROSION = 0.08;
+/** 貯えた霧水は、霧の晴れた乾いた時間に蒸発していく（1ティックあたり、霧の濃さ0の時の割合） */
+export const KIRIMIZU_EVAPORATION = 0.004;
 
 /** 名もなき旅人が遺物を残すのに必要な思考偏差（W の最大成分の絶対値） */
 export const RELIC_DEVIATION_THRESHOLD = 0.75;

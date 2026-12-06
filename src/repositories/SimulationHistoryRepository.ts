@@ -59,7 +59,6 @@ export class SimulationHistoryRepository {
   /** 現在の世界状態からスナップショットを集計し履歴へ追加する */
   public recordSnapshot(state: SimulationWorldState): HistoryRecord {
     const { day } = computeEnvClocks(state, false);
-    const count = state.agents.length || 1;
     let yamaPop = 0;
     let humanPop = 0;
     let umiPop = 0;
@@ -73,7 +72,10 @@ export class SimulationHistoryRepository {
     const sectors = { primary: 0, secondary: 0, tertiary: 0 };
     let fedHumans = 0;
 
-    for (const a of state.agents) {
+    // 塩像・深海結晶として残留する遺物は生きた個体ではないので、人口や平均には数えない
+    const living = state.agents.filter((a) => a.legendState !== 'remnant');
+    const count = living.length || 1;
+    for (const a of living) {
       if (a.species === 'highlander') yamaPop++;
       else if (a.species === 'human') humanPop++;
       else if (a.species === 'abyssal') umiPop++;
@@ -97,7 +99,7 @@ export class SimulationHistoryRepository {
       rebelCount,
       totalHybridsBorn: state.totalHybridsBorn,
       naturalDeaths: state.naturalDeaths,
-      totalPop: state.agents.length,
+      totalPop: living.length,
       yamaPop,
       humanPop,
       umiPop,
