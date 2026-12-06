@@ -164,6 +164,11 @@ export interface PhaseBranchDefinition {
   canonName?: string;
   canonFullName?: string;
   canonSpecies?: Species;
+  /**
+   * 分岐の選ばれやすさ（省略時 1）。条件を満たす分岐が複数ある場合、
+   * 評価順ではなくこの重みによるシード乱数抽選で時代の分岐を決める。
+   */
+  weight?: number;
   match: (agent: CandidateAgentSnapshot) => boolean;
   eraTitle: string;
   epithetPrefix: string;
