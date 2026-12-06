@@ -70,6 +70,8 @@ export interface SimulationWorldState {
   /** 創発中の共同体（v3_5.md 5.2） */
   communities: { type: CommunityTypeId; memberIds: number[] }[];
   lastCommunityLogTick: number;
+  /** 共同体を最後に判定した時代名 */
+  communityEraName: string;
   goodsStock: number;
   sedimentCount: number;
   dispersedCount: number;
@@ -160,6 +162,7 @@ export function createInitialWorldState(worldSeed: number): SimulationWorldState
     lastConflictLogTick: -999,
     communities: [],
     lastCommunityLogTick: -999,
+    communityEraName: '',
     goodsStock: 30,
     sedimentCount: 0,
     dispersedCount: 0,

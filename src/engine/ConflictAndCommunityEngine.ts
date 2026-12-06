@@ -16,22 +16,25 @@
  * 共同体（COMMUNITY_REVIEW_INTERVAL ごと）の判定と拠点バフは CommunityPatterns.ts。
  */
 
-import type { SimulationWorldState } from '../models/WorldState';
-import { appendWorldLog } from '../models/WorldState';
-import type { WorldAgent } from '../models/WorldAgent';
-import type { SeededRandom } from '../utils/prng';
-import { applyLifestyleDay } from '../models/LifestyleFeedback';
-import { ECOLOGY_MACRO_TICK, getJobDefinition } from '../data/ecologyAndIndustries';
+import type { SimulationWorldState } from "../models/WorldState";
+import { appendWorldLog } from "../models/WorldState";
+import type { WorldAgent } from "../models/WorldAgent";
+import type { SeededRandom } from "../utils/prng";
+import { applyLifestyleDay } from "../models/LifestyleFeedback";
+import {
+  ECOLOGY_MACRO_TICK,
+  getJobDefinition,
+} from "../data/ecologyAndIndustries";
 import {
   COMMUNITY_REVIEW_INTERVAL,
   CONFLICT_CHECK_INTERVAL,
   CONFLICT_COOLDOWN,
   CONFLICT_LABELS,
-} from '../data/conflictsAndCommunities';
-import type { ConflictType } from '../data/conflictsAndCommunities';
-import { isWorkingHuman } from './JobAssignment';
-import { calcAffinity } from '../utils/math';
-import { applyCommunityBuffs, detectCommunities } from './CommunityPatterns';
+} from "../data/conflictsAndCommunities";
+import type { ConflictType } from "../data/conflictsAndCommunities";
+import { isWorkingHuman } from "./JobAssignment";
+import { calcAffinity } from "../utils/math";
+import { applyCommunityBuffs, detectCommunities } from "./CommunityPatterns";
 
 /** 干潮とみなす潮位 */
 const LOW_TIDE = 0.45;
@@ -48,7 +51,7 @@ const CONFLICT_LOG_INTERVAL = 120;
 export function processConflictsAndCommunities(
   state: SimulationWorldState,
   rng: SeededRandom,
-  tideLevel: number
+  tideLevel: number,
 ): void {
   if (state.isDormantEra) return;
   const humans = state.agents.filter(isWorkingHuman);
@@ -56,8 +59,16 @@ export function processConflictsAndCommunities(
     state.communities = [];
     return;
   }
-  if (state.tick % CONFLICT_CHECK_INTERVAL === 0) processConflicts(state, humans, rng, tideLevel);
-  if (state.tick % COMMUNITY_REVIEW_INTERVAL === 0) detectCommunities(state, humans);
+  if (state.tick % CONFLICT_CHECK_INTERVAL === 0)
+    processConflicts(state, humans, rng, tideLevel);
+  // 時代が変わった直後にも判定し直し、前の時代の共同体が残らないようにする
+  if (
+    state.tick % COMMUNITY_REVIEW_INTERVAL === 0 ||
+    state.eraName !== state.communityEraName
+  ) {
+    state.communityEraName = state.eraName;
+    detectCommunities(state, humans);
+  }
   if (state.tick % ECOLOGY_MACRO_TICK === 0) applyCommunityBuffs(state);
 }
 
@@ -67,18 +78,19 @@ function processConflicts(
   state: SimulationWorldState,
   humans: WorldAgent[],
   rng: SeededRandom,
-  tideLevel: number
+  tideLevel: number,
 ): void {
   const lowTide = tideLevel < LOW_TIDE;
   // 大潮律の理想郷では争いが消え、沈黙の聖女の講和の時代は争いが起こりにくい（ロアとの整合）
-  if (state.activeBranchIds.has('utopia_architect')) return;
-  const calm = state.activeBranchIds.has('silent_saint') ? 0.3 : 1;
+  if (state.activeBranchIds.has("utopia_architect")) return;
+  const calm = state.activeBranchIds.has("silent_saint") ? 0.3 : 1;
   const ready = (t: ConflictType): boolean =>
     state.tick >= state.conflictCooldowns[t] && rng.next() < calm;
-  if (lowTide && ready('mining_skirmish')) tryMiningSkirmish(state, humans, rng);
-  if (ready('faction_strife')) tryFactionStrife(state, humans, rng);
-  if (ready('salt_riot')) trySaltRiot(state, humans, rng);
-  if (lowTide && ready('tidepool_duel')) tryTidepoolDuel(state, humans, rng);
+  if (lowTide && ready("mining_skirmish"))
+    tryMiningSkirmish(state, humans, rng);
+  if (ready("faction_strife")) tryFactionStrife(state, humans, rng);
+  if (ready("salt_riot")) trySaltRiot(state, humans, rng);
+  if (lowTide && ready("tidepool_duel")) tryTidepoolDuel(state, humans, rng);
 }
 
 function recordConflict(
@@ -86,13 +98,13 @@ function recordConflict(
   type: ConflictType,
   participants: WorldAgent[],
   message: string,
-  color: string
+  color: string,
 ): void {
   state.internalConflictsCount++;
   state.cycleConflictsCount++;
   state.conflictCounts[type]++;
   state.conflictCooldowns[type] = state.tick + CONFLICT_COOLDOWN[type];
-  for (const a of participants) applyLifestyleDay(a, 'conflict', state.tick);
+  for (const a of participants) applyLifestyleDay(a, "conflict", state.tick);
   if (state.tick - state.lastConflictLogTick >= CONFLICT_LOG_INTERVAL) {
     state.lastConflictLogTick = state.tick;
     appendWorldLog(state, `⚔️【${CONFLICT_LABELS[type]}】${message}`, color);
@@ -100,21 +112,32 @@ function recordConflict(
 }
 
 /** 2人を選ぶ（rng 順） */
-function pickPair(rng: SeededRandom, pool: WorldAgent[]): [WorldAgent, WorldAgent] {
+function pickPair(
+  rng: SeededRandom,
+  pool: WorldAgent[],
+): [WorldAgent, WorldAgent] {
   const i = rng.int(0, pool.length);
   let j = rng.int(0, pool.length - 1);
   if (j >= i) j++;
   return [pool[i], pool[j]];
 }
 
-function tryMiningSkirmish(state: SimulationWorldState, humans: WorldAgent[], rng: SeededRandom): void {
+function tryMiningSkirmish(
+  state: SimulationWorldState,
+  humans: WorldAgent[],
+  rng: SeededRandom,
+): void {
   if (state.shiohakuNodes.length === 0) return;
   const miners = humans.filter(
-    (a) => a.job !== null && getJobDefinition(a.job).behavior === 'market' && a.w[2] > MINING_W3
+    (a) =>
+      a.job !== null &&
+      getJobDefinition(a.job).behavior === "market" &&
+      a.w[2] > MINING_W3,
   );
   if (miners.length < 2 || rng.next() > 0.5) return;
   const [a, b] = pickPair(rng, miners);
-  const power = (x: WorldAgent): number => x.energy + x.w[2] * 30 + rng.range(0, 20);
+  const power = (x: WorldAgent): number =>
+    x.energy + x.w[2] * 30 + rng.range(0, 20);
   const [winner, loser] = power(a) >= power(b) ? [a, b] : [b, a];
   const loot = loser.wealth * 0.3;
   loser.wealth -= loot;
@@ -125,23 +148,41 @@ function tryMiningSkirmish(state: SimulationWorldState, humans: WorldAgent[], rn
   loser.grudgeUntil = state.tick + GRUDGE_TICKS;
   recordConflict(
     state,
-    'mining_skirmish',
+    "mining_skirmish",
     [a, b],
     `干潮の水没市場で #${winner.id} と #${loser.id} が潮珀の鉱脈を奪い合い、敗れた #${loser.id} は上げ潮に押し込まれて半塩化しました。`,
-    'text-orange-300'
+    "text-orange-300",
   );
 }
 
-function tryFactionStrife(state: SimulationWorldState, humans: WorldAgent[], rng: SeededRandom): void {
-  const sea = humans.filter((a) => a.w[1] > 0.55 || a.heritage > FACTION_HERITAGE);
-  const mountain = humans.filter((a) => a.w[1] < -0.55 || a.heritage < -FACTION_HERITAGE);
+function tryFactionStrife(
+  state: SimulationWorldState,
+  humans: WorldAgent[],
+  rng: SeededRandom,
+): void {
+  // 螺旋抗争（代理戦争と二派分裂）の時代は、わずかな偏りでも拝海派・仰山派に割れて衝突する（ロアとの整合）
+  const proxyWar =
+    state.activeBranchIds.has("spiral_admiral") &&
+    !state.activeBranchIds.has("tidal_alchemist") &&
+    !state.activeBranchIds.has("silent_saint") &&
+    !state.activeBranchIds.has("immortal_swordsman");
+  const avgW2 = humans.reduce((s, a) => s + a.w[1], 0) / humans.length;
+  const wGap = proxyWar ? 0.08 : 0.55;
+  const hGap = proxyWar ? FACTION_HERITAGE / 2 : FACTION_HERITAGE;
+  const center = proxyWar ? avgW2 : 0;
+  const sea = humans.filter((a) => a.w[1] > center + wGap || a.heritage > hGap);
+  const mountain = humans.filter(
+    (a) => !sea.includes(a) && (a.w[1] < center - wGap || a.heritage < -hGap),
+  );
   if (sea.length === 0 || mountain.length === 0) return;
   let pair: [WorldAgent, WorldAgent] | null = null;
   for (const s of sea) {
     const m = mountain.find(
       (x) =>
         Math.hypot(x.x - s.x, x.y - s.y) < 0.15 &&
-        (calcAffinity(s.w, x.w) < 0.3 || s.heritage * x.heritage < 0)
+        (proxyWar ||
+          calcAffinity(s.w, x.w) < 0.3 ||
+          s.heritage * x.heritage < 0),
     );
     if (m) {
       pair = [s, m];
@@ -153,7 +194,7 @@ function tryFactionStrife(state: SimulationWorldState, humans: WorldAgent[], rng
     side.filter((x) => Math.hypot(x.x - p.x, x.y - p.y) < 0.2).slice(0, 3);
   const participants = [...near(pair[0], sea), ...near(pair[1], mountain)];
   const wh = state.warehouse;
-  const mercenaries = humans.filter((a) => a.job === 'mercenary');
+  const mercenaries = humans.filter((a) => a.job === "mercenary");
   const suppressed = mercenaries.length > 0;
   const damage = suppressed ? 1 : 2;
   // 風鈴破壊・煙幕筒襲撃
@@ -168,22 +209,28 @@ function tryFactionStrife(state: SimulationWorldState, humans: WorldAgent[], rng
   for (const m of mercenaries.slice(0, 3)) m.wealth += 3;
   recordConflict(
     state,
-    'faction_strife',
+    "faction_strife",
     participants,
     suppressed
       ? `広場で拝海派と仰山派が衝突し風鈴が砕かれましたが、傭兵${mercenaries.length}人が駆けつけて鎮圧しました。`
       : `広場で拝海派と仰山派が衝突し、煙幕筒が焚かれて工房の道具が壊されました。止める傭兵はいません。`,
-    'text-orange-300'
+    "text-orange-300",
   );
 }
 
-function trySaltRiot(state: SimulationWorldState, humans: WorldAgent[], rng: SeededRandom): void {
-  const poor = humans.filter((a) => a.wealth < 10 && a.noise >= 70 && a.w[0] > 0.4);
+function trySaltRiot(
+  state: SimulationWorldState,
+  humans: WorldAgent[],
+  rng: SeededRandom,
+): void {
+  const poor = humans.filter(
+    (a) => a.wealth < 10 && a.noise >= 70 && a.w[0] > 0.4,
+  );
   if (poor.length < 4) return;
   const rich = humans.filter((a) => a.wealth >= 60);
   const wh = state.warehouse;
   if (rich.length === 0 && wh.saltCurrency < 1) return;
-  const guards = humans.filter((a) => a.job === 'mercenary').length;
+  const guards = humans.filter((a) => a.job === "mercenary").length;
   const success = rng.next() < poor.length / (poor.length + guards * 2 + 2);
   if (success) {
     let pool = wh.saltCurrency * 0.5;
@@ -199,14 +246,16 @@ function trySaltRiot(state: SimulationWorldState, humans: WorldAgent[], rng: See
     }
     recordConflict(
       state,
-      'salt_riot',
+      "salt_riot",
       poor,
       `体温破産した${poor.length}人が氷室銀行を襲い、富裕層の塩貨を奪って分け合いました。`,
-      'text-rose-300'
+      "text-rose-300",
     );
     return;
   }
-  const leader = poor.reduce((x, y) => (y.rebellion + y.noise > x.rebellion + x.noise ? y : x));
+  const leader = poor.reduce((x, y) =>
+    y.rebellion + y.noise > x.rebellion + x.noise ? y : x,
+  );
   // 強制塩化刑：首謀者は防波堤の礎石になる
   leader.saltLevel = 100;
   leader.energy = 0;
@@ -214,18 +263,25 @@ function trySaltRiot(state: SimulationWorldState, humans: WorldAgent[], rng: See
   for (const p of poor) p.rebellion = Math.max(0, p.rebellion - 10);
   recordConflict(
     state,
-    'salt_riot',
+    "salt_riot",
     poor,
     `${poor.length}人の塩一揆は鎮圧され、首謀者 #${leader.id} は強制塩化刑に処されて防波堤の礎石となりました。`,
-    'text-rose-300'
+    "text-rose-300",
   );
 }
 
-function tryTidepoolDuel(state: SimulationWorldState, humans: WorldAgent[], rng: SeededRandom): void {
-  const duelists = humans.filter((a) => a.grudgeUntil >= state.tick || a.w[3] > 0.65);
+function tryTidepoolDuel(
+  state: SimulationWorldState,
+  humans: WorldAgent[],
+  rng: SeededRandom,
+): void {
+  const duelists = humans.filter(
+    (a) => a.grudgeUntil >= state.tick || a.w[3] > 0.65,
+  );
   if (duelists.length < 2 || rng.next() > 0.4) return;
   const [a, b] = pickPair(rng, duelists);
-  const power = (x: WorldAgent): number => x.energy + x.w[0] * 30 + rng.range(0, 25);
+  const power = (x: WorldAgent): number =>
+    x.energy + x.w[0] * 30 + rng.range(0, 25);
   const [winner, loser] = power(a) >= power(b) ? [a, b] : [b, a];
   winner.noise = Math.max(0, winner.noise - 30);
   loser.noise = Math.max(0, loser.noise - 15);
@@ -234,9 +290,9 @@ function tryTidepoolDuel(state: SimulationWorldState, humans: WorldAgent[], rng:
   b.grudgeUntil = -1;
   recordConflict(
     state,
-    'tidepool_duel',
+    "tidepool_duel",
     [a, b],
     `干潮の潮だまりで #${a.id} と #${b.id} が満潮までの決闘に臨み、#${winner.id} が因縁を精算しました。`,
-    'text-amber-200'
+    "text-amber-200",
   );
 }

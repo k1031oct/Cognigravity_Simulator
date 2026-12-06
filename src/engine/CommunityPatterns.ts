@@ -28,12 +28,16 @@ const mean = (xs: number[]): number => xs.reduce((s, v) => s + v, 0) / Math.max(
  */
 const ERA_COMMUNITY: Partial<Record<BranchId, CommunityTypeId>> = {
   silent_merchant: 'tidal_guild',
+  nomad_bridge: 'hybrid_nomads',
+  spiral_admiral: 'mercenary_guard',
   salt_theocracy: 'sea_zealots',
   nameless_hermit: 'mist_monastery',
   silent_saint: 'temple_mediation',
   immortal_swordsman: 'mercenary_guard',
   utopia_architect: 'mirror_sterile',
   bloodline_tyrant: 'noble_bloodline',
+  shell_people: 'abyssal_coral_city',
+  wind_people: 'mist_monastery',
 };
 
 /** 平均 W と構成（と時代の分岐）から共同体の類型を判定する */
@@ -54,11 +58,11 @@ export function classifyCommunity(
   if (wealth >= 80) return 'noble_bloodline';
   if (share('mercenary', 'weaponsmith') >= 0.35 || m[0] > 0.55) return 'mercenary_guard';
   if (wealth < 15 && noise >= 45) return 'slum_miners';
-  // いちばん新しい時代の分岐を優先する（activeBranchIds は発火順に並ぶ）
-  for (const b of [...activeBranches].reverse()) {
-    const eraType = ERA_COMMUNITY[b];
-    if (eraType) return eraType;
-  }
+  // いちばん新しい時代の分岐だけが後押しする（activeBranchIds は発火順に並ぶ）。
+  // 後押しのない時代では、前の時代の共同体を引きずらず W と構成で判定する
+  const latest = [...activeBranches].pop();
+  const eraType = latest ? ERA_COMMUNITY[latest] : undefined;
+  if (eraType) return eraType;
   if (heritage > 0.35) return 'abyssal_coral_city';
   if (autonomy < 0.72) return 'hybrid_nomads';
   if (m[1] > 0.45) return 'sea_zealots';
