@@ -5,6 +5,10 @@
 import type { HistoryRecord } from '../models/types';
 import type { SimulationWorldState } from '../models/WorldState';
 import { computeEnvClocks } from '../models/WorldState';
+import { wildBiomassIndex } from '../models/EcosystemGrid';
+import { getJobDefinition } from '../data/ecologyAndIndustries';
+import { getCommunityDefinition } from '../data/conflictsAndCommunities';
+import { isWorkingHuman } from '../engine/JobAssignment';
 
 const MAX_HISTORY_LENGTH = 4000;
 
@@ -32,6 +36,16 @@ export const CSV_HEADERS: readonly string[] = [
   'Avg_w2',
   'Avg_w3',
   'Avg_w4',
+  // v3.5 第6節：生態系・産業・抗争・共同体の指標
+  'Wild_Biomass_Index',
+  'Food_Sufficiency_Ratio',
+  'Raw_Food_Stock',
+  'Preserved_Food_Stock',
+  'Primary_Sector_Pop',
+  'Secondary_Sector_Pop',
+  'Tertiary_Sector_Pop',
+  'Internal_Conflicts_Count',
+  'Active_Community_Types',
 ];
 
 export class SimulationHistoryRepository {
@@ -56,6 +70,8 @@ export class SimulationHistoryRepository {
     let sumNoise = 0;
     let totalWealth = 0;
     let pairs = 0;
+    const sectors = { primary: 0, secondary: 0, tertiary: 0 };
+    let fedHumans = 0;
 
     for (const a of state.agents) {
       if (a.species === 'highlander') yamaPop++;
@@ -68,6 +84,8 @@ export class SimulationHistoryRepository {
       sumNoise += a.noise;
       totalWealth += a.wealth;
       if (a.partnerId !== null) pairs++;
+      if (isWorkingHuman(a)) fedHumans++;
+      if (a.job && isWorkingHuman(a)) sectors[getJobDefinition(a.job).sector]++;
     }
 
     const snapshot: HistoryRecord = {
@@ -94,6 +112,17 @@ export class SimulationHistoryRepository {
       w2: Number((sumW[1] / count).toFixed(4)),
       w3: Number((sumW[2] / count).toFixed(4)),
       w4: Number((sumW[3] / count).toFixed(4)),
+      wildBiomassIndex: Number((wildBiomassIndex(state.ecosystem) * 100).toFixed(1)),
+      foodSufficiency: fedHumans > 0 ? Number(state.foodSufficiency.toFixed(3)) : null,
+      rawFoodStock: Number(state.warehouse.rawFood.toFixed(1)),
+      preservedFoodStock: Number(state.warehouse.preservedFood.toFixed(1)),
+      primarySectorPop: sectors.primary,
+      secondarySectorPop: sectors.secondary,
+      tertiarySectorPop: sectors.tertiary,
+      internalConflicts: state.internalConflictsCount,
+      activeCommunityTypes: [...new Set(state.communities.map((c) => c.type))].map(
+        (t) => getCommunityDefinition(t).label
+      ),
     };
 
     this.records.push(snapshot);
@@ -118,7 +147,7 @@ export class SimulationHistoryRepository {
     return this.records.slice(-count);
   }
 
-  /** BOM付きUTF-8 23列CSV文字列へシリアライズする */
+  /** BOM付きUTF-8 32列CSV文字列へシリアライズする */
   public exportToCsvString(): string {
     const rows = this.records.map((h) =>
       [
@@ -145,6 +174,16 @@ export class SimulationHistoryRepository {
         h.w2,
         h.w3,
         h.w4,
+        h.wildBiomassIndex,
+        h.foodSufficiency ?? '',
+        h.rawFoodStock,
+        h.preservedFoodStock,
+        h.primarySectorPop,
+        h.secondarySectorPop,
+        h.tertiarySectorPop,
+        h.internalConflicts,
+        // 共同体名そのものに「・」が含まれるため、区切りは「 / 」
+        `"${h.activeCommunityTypes.join(' / ')}"`,
       ].join(',')
     );
     return '\uFEFF' + [CSV_HEADERS.join(','), ...rows].join('\n');
