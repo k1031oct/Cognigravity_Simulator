@@ -206,6 +206,7 @@ export function applyBranchEffects(
       if (a.species === 'human' && !a.isLegend && count < 8) {
         a.isImmortal = true;
         a.role = '不死の結晶兵';
+        a.job = null;
         a.w[0] = 0.9;
         count++;
       }
@@ -213,7 +214,7 @@ export function applyBranchEffects(
   } else if (branchId === 'silent_saint') {
     for (const a of state.agents) {
       a.isImmortal = false;
-      if (a.role === '不死の結晶兵') a.role = '商人・採掘';
+      if (a.role === '不死の結晶兵') a.role = '見習い';
       a.noise = 0;
       a.w[1] *= 0.3;
     }

@@ -31,6 +31,10 @@ export interface SpeciesBiomass {
 
 export interface EcosystemState {
   species: SpeciesBiomass[];
+  /** 浅瀬の珊瑚棚（養殖）の開発度 0〜1 */
+  aquacultureLevel: number;
+  /** 段々畑・牧草地の開発度 0〜1 */
+  farmlandLevel: number;
 }
 
 /** 都市倉庫の資源インベントリ（v3_5.md 2.2） */
@@ -87,6 +91,8 @@ export function createInitialEcosystem(): EcosystemState {
       speciesId: d.id,
       patches: Array.from({ length: PATCHES_PER_ZONE }, () => d.carryingCapacity * 0.8),
     })),
+    aquacultureLevel: 0,
+    farmlandLevel: 0,
   };
 }
 

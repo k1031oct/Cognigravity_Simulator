@@ -7,6 +7,7 @@ import type { SimulationWorldState } from './WorldState';
 import type { WorldAgent } from './WorldAgent';
 import type { SeededRandom } from '../utils/prng';
 import { clamp } from '../utils/math';
+import { getJobDefinition } from '../data/ecologyAndIndustries';
 
 /**
  * 人間個体の次の目標座標および施設利用・採掘・クラフト効果を計算する
@@ -79,10 +80,12 @@ export function behaveHuman(
     return { x: agent.homeX, y: agent.homeY };
   }
 
-  if (agent.saltLevel >= 25 && agent.role !== '塩剥ぎ師') {
+  const behavior = agent.job ? getJobDefinition(agent.job).behavior : null;
+
+  if (agent.saltLevel >= 25 && agent.job !== 'salt_scraper') {
     agent.intent = '塩剥ぎ診療所で結晶除去';
     if (Math.hypot(agent.x - 0.80, agent.y - 0.38) < 0.06) {
-      const healer = allAgents.find((a) => a.role === '塩剥ぎ師');
+      const healer = allAgents.find((a) => a.job === 'salt_scraper');
       agent.saltLevel = Math.max(0, agent.saltLevel - (healer ? 0.95 : 0.35));
       if (agent.saltLevel === 0) {
         agent.wealth = Math.max(0, agent.wealth - 10);
@@ -131,7 +134,7 @@ export function behaveHuman(
     }
   }
 
-  if (agent.role === '鈴守り') {
+  if (behavior === 'bell') {
     const lost = allAgents.find(
       (a) => a.species === 'human' && (a.y < 0.26 || a.isMute) && a.id !== agent.id
     );
@@ -148,8 +151,8 @@ export function behaveHuman(
     }
   }
 
-  if (agent.role === '商人・採掘' || agent.role === '塩剥ぎ師') {
-    if (agent.role === '塩剥ぎ師' && allAgents.some((a) => a.saltLevel >= 25)) {
+  if (behavior === 'market' || behavior === 'clinic') {
+    if (behavior === 'clinic' && allAgents.some((a) => a.saltLevel >= 25)) {
       agent.intent = '診療所で半塩化患者を治療';
       return { x: 0.80, y: 0.38 };
     }
@@ -177,7 +180,7 @@ export function behaveHuman(
     return { x: 0.50 + Math.cos(agent.id) * 0.14, y: 0.48 };
   }
 
-  if (agent.role === '量産職人') {
+  if (behavior === 'workshop') {
     agent.intent = '独自人間周期[昼]：工房で量産品クラフト';
     if (Math.hypot(agent.x - 0.32, agent.y - 0.58) < 0.06 && rng.next() < 0.05) {
       state.goodsStock++;
@@ -189,7 +192,21 @@ export function behaveHuman(
     return { x: 0.32, y: 0.58 };
   }
 
-  if (agent.role === '神殿・酒場') {
+  if (behavior === 'field' && agent.job) {
+    // 一次産業：浜・珊瑚棚・段々畑・牧草地・黒木林で働く（作業の合間に小さな越境チャージ）
+    const y = getJobDefinition(agent.job).workY ?? 0.5;
+    agent.intent = `独自人間周期[昼]：${agent.role}として働く`;
+    if (rng.next() < 0.02) agent.gainTransgression(rng.range(1.5, 3.5), state);
+    return { x: 0.22 + (agent.id % 7) * 0.09, y };
+  }
+
+  if (behavior === 'patrol') {
+    agent.intent = '独自人間周期[昼]：広場と前線を見回る';
+    if (rng.next() < 0.02) agent.gainTransgression(rng.range(2.0, 4.0), state);
+    return { x: 0.5 + Math.sin(state.tick * 0.02 + agent.id) * 0.3, y: 0.5 };
+  }
+
+  if (behavior === 'tavern') {
     agent.w[1] = clamp(agent.w[1] + 0.004, -1, 1);
     if (rng.next() < 0.03) agent.gainTransgression(rng.range(2.0, 4.5), state);
   }

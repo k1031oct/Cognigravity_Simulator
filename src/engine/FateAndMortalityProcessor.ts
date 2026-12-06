@@ -262,12 +262,7 @@ export function processEnvironmentMaintenance(
   const humans = state.agents.filter((a) => a.species === 'human' && !a.isLegend);
   state.maxHumanPop = Math.max(state.maxHumanPop, humans.length);
 
-  const afflicted = humans.filter((a) => a.saltLevel >= 25).length;
-  const healers = humans.filter((a) => a.role === '塩剥ぎ師').length;
-  if (state.facilityActive.clinic && afflicted >= 2 && healers < Math.ceil(afflicted / 2)) {
-    const cand = humans.find((a) => a.role === '商人・採掘' && a.saltLevel === 0 && a.wealth < 45);
-    if (cand) cand.role = '塩剥ぎ師';
-  }
+  // 塩剥ぎ師の確保は職業見直し（JobAssignment）の需要で行う
 
   for (let i = state.ripples.length - 1; i >= 0; i--) {
     const rp = state.ripples[i];
