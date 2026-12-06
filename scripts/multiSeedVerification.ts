@@ -8,6 +8,7 @@
 import { WorldConfigRepository } from '../src/repositories/WorldConfigRepository';
 import { SimulationHistoryRepository } from '../src/repositories/SimulationHistoryRepository';
 import { SimulationEngine } from '../src/engine/SimulationEngine';
+import { HUMAN_POPULATION_CAP } from '../src/data/worldConstants';
 
 const SEEDS: readonly number[] = [1000, 1148, 1296, 1333, 1703, 2026, 4242, 7];
 const TICKS_PER_SEED = 20000;
@@ -34,15 +35,22 @@ export function runMultiSeedVerification(): void {
   phases.forEach((p, i) => p.branches.forEach((b) => phaseOfBranch.set(b.id, i)));
 
   const results: SeedResult[] = [];
+  const cyclePeaks: number[] = [];
   for (const seed of SEEDS) {
     const engine = new SimulationEngine(config, new SimulationHistoryRepository(), seed);
     let lastEra = '';
     let lastChange = 0;
     let maxEraGap = 0;
     let stalledEra = '';
+    let cyclePeak = 0;
     for (let t = 0; t < TICKS_PER_SEED; t++) {
       const res = engine.step();
       const st = engine.getState();
+      if (res.cycleResetOccurred) {
+        cyclePeaks.push(cyclePeak);
+        cyclePeak = 0;
+      }
+      cyclePeak = Math.max(cyclePeak, st.agents.filter((a) => a.species === 'human').length);
       if (res.forgedLegend) {
         const bid = res.forgedLegend.forged.branchId;
         const m = counts[phaseOfBranch.get(bid) ?? -1];
@@ -68,10 +76,21 @@ export function runMultiSeedVerification(): void {
     assert(r.cycles >= MIN_CYCLES, `Seed=${r.seed} の世界サイクルが ${r.cycles} 回しか進みません`);
   }
 
+  // ISSUE-03：人間人口のピークは上限（150）に張り付かず、糧の釣り合いで自然に決まること
+  const sortedPeaks = [...cyclePeaks].sort((x, y) => x - y);
+  const cappedCycles = sortedPeaks.filter((p) => p >= HUMAN_POPULATION_CAP - 2).length;
+  assert(
+    cappedCycles * 2 < sortedPeaks.length,
+    `人間人口のピークが上限に張り付いています（${cappedCycles}/${sortedPeaks.length} サイクル）`
+  );
+
   const cycleList = results.map((r) => `${r.seed}:${r.cycles}`).join(', ');
   const worstGap = Math.max(...results.map((r) => r.maxEraGap));
   console.log(
     `[OK] 複数シード全行程検証完了 (${SEEDS.length}シード×${TICKS_PER_SEED}Tick, 最長時代停滞=${worstGap}Tick) サイクル数 ${cycleList}`
+  );
+  console.log(
+    `     サイクル毎の人間人口ピーク: 最小${sortedPeaks[0]} / 中央${sortedPeaks[sortedPeaks.length >> 1]} / 最大${sortedPeaks[sortedPeaks.length - 1]}（上限到達 ${cappedCycles}/${sortedPeaks.length} サイクル）`
   );
   console.log('     フェーズ別 分岐発火率:');
   phases.forEach((p, i) => {
