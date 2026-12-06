@@ -94,6 +94,8 @@ export interface SimulationWorldState {
   dormantStartTick: number;
   /** 静寂期の始まりに生きていた（偉人・遺物以外の）個体のID。世代交代の進み具合を測る */
   dormantGenerationIds: number[];
+  /** 海・山の民が生まれ直す力の蓄積（死んだ者が霧・深海結晶へ還った分） */
+  rebirthCredit: { highlander: number; abyssal: number };
   awakeningLogged: boolean;
   pendingCycleReset: boolean;
   cycleResetTick: number;
@@ -186,6 +188,7 @@ export function createInitialWorldState(worldSeed: number): SimulationWorldState
     isDormantEra: false,
     dormantStartTick: 0,
     dormantGenerationIds: [],
+    rebirthCredit: { highlander: 0, abyssal: 0 },
     awakeningLogged: false,
     pendingCycleReset: false,
     cycleResetTick: 0,

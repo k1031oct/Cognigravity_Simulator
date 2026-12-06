@@ -8,6 +8,21 @@ import { WorldAgent } from '../models/WorldAgent';
 import type { SeededRandom } from '../utils/prng';
 import { clamp } from '../utils/math';
 import { concludeWithNamelessTravelers } from './NamelessTravelers';
+import { NATIVE_REBIRTH_CAPACITY } from '../data/worldConstants';
+
+/** 海・山の民が死んだ時、空きに応じて生まれ直す力を溜め、満ちていれば1体が生まれ直す */
+function accumulateRebirth(state: SimulationWorldState, species: 'highlander' | 'abyssal'): boolean {
+  const pop = state.agents.filter((x) => x.species === species && x.legendState !== 'remnant').length;
+  // 山は霧へ、海は深海結晶へ還った命が、空いた分だけ生まれ直す力として溜まる
+  const vacancy = clamp((NATIVE_REBIRTH_CAPACITY - pop) / 10, 0, 0.8);
+  const next = state.rebirthCredit[species] + vacancy;
+  if (next >= 1) {
+    state.rebirthCredit[species] = next - 1;
+    return true;
+  }
+  state.rebirthCredit[species] = next;
+  return false;
+}
 
 /**
  * 最後の観測者が目を閉じる時：人の営みの痕跡（稼働する施設・塩像）がすべて自然へ還り、
@@ -171,11 +186,7 @@ export function processLifeCycleAndFates(
         const p = state.agents.find((x) => x.id === a.partnerId);
         if (p) p.partnerId = null;
       }
-      const yamaPop = state.agents.filter(
-        (x) => x.species === 'highlander' && x.legendState !== 'remnant'
-      ).length;
-      const respawnProb = yamaPop < 22 ? 0.80 : yamaPop < 30 ? 0.45 : 0.0;
-      if (rng.next() < respawnProb) {
+      if (accumulateRebirth(state, 'highlander')) {
         state.reemergedCount++;
         state.agents.splice(
           i,
@@ -214,11 +225,7 @@ export function processLifeCycleAndFates(
       });
       if (state.reefNodes.length > 40) state.reefNodes.shift();
 
-      const umiPop = state.agents.filter(
-        (x) => x.species === 'abyssal' && x.legendState !== 'remnant'
-      ).length;
-      const respawnProb = umiPop < 22 ? 0.80 : umiPop < 30 ? 0.45 : 0.0;
-      if (rng.next() < respawnProb) {
+      if (accumulateRebirth(state, 'abyssal')) {
         state.reemergedCount++;
         state.agents.splice(
           i,

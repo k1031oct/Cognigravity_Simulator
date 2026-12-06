@@ -47,6 +47,27 @@ export const DORMANT_AWAKENING_TIDE = 0.15;
 export const REDIFF_PULL_BASE = 0.004;
 export const REDIFF_PULL_HERITAGE = 0.02;
 
+/**
+ * 越境の衝動：家にいる海・山の民は潮の変わり目ごとに（基礎＋好奇心）だけ衝動を溜め、1 に達すると越境に出る
+ */
+export const EXCURSION_URGE_BASE = 0.48;
+export const EXCURSION_URGE_CURIOSITY = 0.35;
+/**
+ * 帰還の限界：潮が変わった時、故郷までの距離 ÷ (体力/100) がこの値を超える者は帰り損ねて残留する
+ * （遠くまで入り込み、疲れきった者ほど帰れない）。手動刺激の帰還失敗ブーストはこの値を縮める
+ */
+export const RETURN_REACH = 0.5;
+/** 戦場の消耗：戦乱期に前線（潮間帯）にいる者は、前線の混み具合に応じて毎ティック体力と思考の濁りを削られる */
+export const FRONT_ENERGY_LOSS = 0.21;
+export const FRONT_NOISE_GAIN = 0.08;
+/** 衰退期の破局：大潮律では共同体の重み w4 がここを下回ると、老王の時代では w2 がここを超えると絆が切れる */
+export const UTOPIA_BOND_FLOOR = 0.1;
+export const TYRANT_BOND_CEILING = 0.55;
+/** 海の民は思考の濁りがここに達すると、越境先で濁りを潮珀として吐き出す（鉱脈の湧出） */
+export const ABYSSAL_SHED_NOISE = 50;
+/** 海・山の民の生まれ直し：この人数を下回る分だけ、死んだ者が霧・深海結晶から生まれ直す力が溜まる */
+export const NATIVE_REBIRTH_CAPACITY = 30;
+
 /** 名もなき旅人が遺物を残すのに必要な思考偏差（W の最大成分の絶対値） */
 export const RELIC_DEVIATION_THRESHOLD = 0.75;
 

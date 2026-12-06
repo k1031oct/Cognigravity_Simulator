@@ -94,6 +94,8 @@ export class WorldAgent implements CandidateAgentSnapshot {
   public cycleState: AgentCycleState = 'home';
   public lastCyclePhase: 'low_tide' | 'high_tide' | null = null;
   public strandedCycles = 0;
+  /** 越境の衝動（潮の変わり目ごとに溜まり、1 で越境に出る） */
+  public excursionUrge = 0;
 
   constructor(
     id: number,
