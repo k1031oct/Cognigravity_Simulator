@@ -8,6 +8,7 @@ import {
   appendWorldLog,
   computeEnvClocks,
   createInitialWorldState,
+  isWarEraActive,
 } from '../models/WorldState';
 import { WorldAgent } from '../models/WorldAgent';
 import type { WorldConfigRepository } from '../repositories/WorldConfigRepository';
@@ -19,6 +20,7 @@ import {
   processRebellionAndAttacks,
   processRedifferentiation,
   processReproduction,
+  updateWarExhaustion,
 } from './WorldProcesses';
 import {
   checkCultureAndFaithEmergence,
@@ -125,7 +127,8 @@ export class SimulationEngine {
     state.tick++;
 
     const env = computeEnvClocks(state, true);
-    const isWarEra = state.currentPhaseIdx === 2 && !state.activeBranchIds.has('silent_saint');
+    updateWarExhaustion(state);
+    const isWarEra = isWarEraActive(state);
 
     for (let i = 0; i < state.agents.length; i++) {
       state.agents[i].step(env, state, rng);

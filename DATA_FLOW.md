@@ -91,15 +91,16 @@
 | 実行順序 / ステップ | 入力データ | 状態更新・出力副作用 |
 | :--- | :--- | :--- |
 | **Step 1: 環境クロック算出 (`getEnvClocks`)** | `tick`, `mistBoost` | 120tick周期の `tideLevel` と 240tick周期の `mistLevel` を算出し、`mistBoost` を減衰 |
+| **Step 1b: 前線疲弊判定 (`updateWarExhaustion`)** | `currentPhaseIdx`, 非伝説の人間数 | 戦乱期（第IV期到達〜第V期偉人誕生、聖女停戦前）に人間が `8` 人未満になると `warExhausted = true`（戦闘被害・繁殖抑制を停止）。`24` 人まで回復すると戦火再燃。第V期ゲートとの相互停止を防ぐ |
 | **Step 2: 全個体の自律行動・相互作用 (`agent.step`)** | `env`, `agents`, `state` | 全エージェントの代謝・移動・CogniGravity相互作用を実行 |
 | └─ 2a. 遺物残留磁場 (`legendState === 'remnant'`) | 周囲 `r < 0.09` の他個体 | 周囲個体の `W` を遺物の `W` へ微弱牽引（ネレイス結晶は人間の `noise` も増加） |
 | └─ 2b. 代謝・塩貨溶解・文化反抗判定 | `age`, `energy`, `wealth`, `noise` | 塩貨の体温溶解（手袋で軽減）、高濁り/残留から `rebellion >= 65` で `triggerRebellion()` |
-| └─ 2c. 時代環境効果（戦乱期 / 衰退期） | `currentPhaseIdx`, `activeBranchIds` | 第V期戦乱ダメージ、第VI期大潮律での `w4` 低下（`-0.004/tick`）とペア自然解消 |
+| └─ 2c. 時代環境効果（戦乱期 / 衰退期） | `currentPhaseIdx`, `activeBranchIds` | 第V期戦乱ダメージ（`isWarEraActive`：前線疲弊中は無効）、第VI期大潮律での `w4` 低下（`-0.004/tick`）とペア自然解消 |
 | └─ 2d. 三種族別ターゲット決定 (`AgentBehavior`) | `species`, `tideLevel`, `mistLevel` | 山（濃霧 `>0.65` でタイダル深部侵入・霧散葬）、海（沈殿葬・潮珀排出）、人間（施設利用・採掘・救助） |
 | └─ 2e. 対人斥力・W伝播・反逆蓄積・ボンディング | 近傍個体ペア (`calcAffinity`) | 斥力 `1 - 0.65*w4`、W伝播、低近似(`aff < 0.25`)×`w4` による反逆蓄積、滞在蓄積によるペア成立 |
 | └─ 2f. 境界越境・環境被災判定 | ゾーン変化・深海満潮・高地濃霧 | 越境チャージ加算、人間の半塩化蓄積（`y > 0.70`）、白霧による失語化（`y < 0.26` → `w2 = -0.85`） |
 | **Step 3: 繁殖と非遺伝 `w4` 初期化 (`processReproduction`)** | ペア個体群 (`humanPop < 150`) | 懐胎完了で人間（混血/次世代）誕生。**`w1..w3` は両親継承、`w4` は周囲 `r <= 0.18` の思想環境平均で初期化** |
-| **Step 4: 特異点（偉人）創発判定 (`checkProceduralEmergence`)** | `tick >= nextPhaseTick`, `effCharge` | 現フェーズの適格・分岐条件を満たす最大 `effCharge` 個体を偉人へ昇格し、分岐効果と文化フックを適用 |
+| **Step 4: 特異点（偉人）創発判定 (`checkProceduralEmergence`)** | `tick >= nextPhaseTick`, `effCharge` | 現フェーズの適格・分岐条件を満たす最大 `effCharge` 個体を偉人へ昇格し、分岐効果と文化フックを適用。救済規則（`PhaseGate.ts`）：衰退期に人間が `1..4` 人まで減ったら解錠Tickを待たずに判定／主条件の候補がゼロの時のみ `fallbackEligibleCheck` で選出 |
 | **Step 5: 再分化進行 (`processRedifferentiation`)** | `rediffActive` (6tick周期) | 第VII期以降、人間を `heritage >= 0` なら殻の民（海）、`< 0` なら風の民（山）へ変換し、最後の証人を不死化 |
 | **Step 6: 反逆者襲撃と鎮静 (`processRebellionAndAttacks`)** | `isRebel`, `rebellion >= 40` | 同族襲撃で被害者にダメージ、加害者と周囲 `r < 0.09` の目撃者の反逆思想が低下 |
 | **Step 7: 場所からの自然発生 (`processPlaceGeneration`)** | `tick`（人口段階別周期） | 海・山の民を場所から無上限生成（`<30`: 100T / `<60`: 200T / `>=60`: 400T）。総人口180突破時に1回ログ |
@@ -127,7 +128,7 @@
 | 　 └─ | | 2. `bloodline_tyrant`: フォールバック (`true`) | — | `salt_statue_remnant` |
 | **Phase V (第VII期)** | `human` かつ `maxHumanPop >= 20` かつ `humanCount <= max(4, floor(maxHumanPop * 0.4))` | 1. `shell_people`: `heritage >= 0` または `w3 >= 0` | — | `abyss_crystal_remnant` |
 | 　 └─ | | 2. `wind_people`: フォールバック (`true`) | — | `wind_dispersal` |
-| **Phase VI (第VIII〜IX期)** | `humanCount === 0` かつ `maxHumanPop >= 20` かつ (`formerHuman` または `isImmortal`) | 1. `last_witness`: `formerHuman` または `!isImmortal` | — | `final_shore` |
+| **Phase VI (第VIII〜IX期)** | `humanCount === 0` かつ `maxHumanPop >= 20` かつ (`formerHuman` または `isImmortal`) | 1. `last_witness`: `formerHuman` または `!isImmortal`（救済条件：元人間・不死個体が絶えていれば `humanCount === 0` かつ `maxHumanPop >= 20` の任意個体） | — | `final_shore` |
 | 　 └─ | | 2. `eternal_shell`: フォールバック (`true`) | — | `final_shore` |
 
 ---

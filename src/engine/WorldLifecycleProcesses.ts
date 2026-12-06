@@ -129,6 +129,7 @@ export function processCycleReset(
   state.nextPhaseTick = state.tick + 240 + Math.floor(rng.range(0, 160));
   state.totalHybridsBorn = 0;
   state.maxHumanPop = 0;
+  state.warExhausted = false;
   state.rediffActive = false;
   state.rediffDone = false;
   state.mistBoost = 0;

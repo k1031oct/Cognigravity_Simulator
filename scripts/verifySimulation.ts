@@ -6,6 +6,7 @@ import { WorldConfigRepository } from '../src/repositories/WorldConfigRepository
 import { SimulationHistoryRepository, CSV_HEADERS } from '../src/repositories/SimulationHistoryRepository';
 import { LoreArticleRepository } from '../src/repositories/LoreArticleRepository';
 import { SimulationEngine } from '../src/engine/SimulationEngine';
+import { runMultiSeedVerification } from './multiSeedVerification';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) {
@@ -116,4 +117,5 @@ function runLoreIntegrityTest(): void {
 
 runDeterminismTest();
 runLongEnduranceTest();
+runMultiSeedVerification();
 runLoreIntegrityTest();

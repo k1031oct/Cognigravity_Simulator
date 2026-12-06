@@ -1,0 +1,86 @@
+/**
+ * 複数シードでの全行程進行検証＆時代分岐の発火率集計
+ *
+ * - 各シードで 20,000Tick 回し、時代が長期間停止（デッドロック）していないことを確認する
+ * - フェーズごとの分岐発火回数を集計し、ISSUE-01/02（分岐偏り）の判断材料として表示する
+ */
+
+import { WorldConfigRepository } from '../src/repositories/WorldConfigRepository';
+import { SimulationHistoryRepository } from '../src/repositories/SimulationHistoryRepository';
+import { SimulationEngine } from '../src/engine/SimulationEngine';
+
+const SEEDS: readonly number[] = [1000, 1148, 1296, 1333, 1703, 2026, 4242, 7];
+const TICKS_PER_SEED = 20000;
+/** これを超えて時代名が変わらなければ停止とみなす（通常の最長は約1,100Tick） */
+const MAX_ALLOWED_ERA_GAP = 3000;
+const MIN_CYCLES = 5;
+
+function assert(condition: boolean, message: string): void {
+  if (!condition) throw new Error(`検証失敗: ${message}`);
+}
+
+interface SeedResult {
+  seed: number;
+  cycles: number;
+  maxEraGap: number;
+  stalledEra: string;
+}
+
+export function runMultiSeedVerification(): void {
+  const config = new WorldConfigRepository();
+  const phases = config.getAllPhases();
+  const counts = phases.map((p) => new Map(p.branches.map((b) => [b.id as string, 0])));
+  const phaseOfBranch = new Map<string, number>();
+  phases.forEach((p, i) => p.branches.forEach((b) => phaseOfBranch.set(b.id, i)));
+
+  const results: SeedResult[] = [];
+  for (const seed of SEEDS) {
+    const engine = new SimulationEngine(config, new SimulationHistoryRepository(), seed);
+    let lastEra = '';
+    let lastChange = 0;
+    let maxEraGap = 0;
+    let stalledEra = '';
+    for (let t = 0; t < TICKS_PER_SEED; t++) {
+      const res = engine.step();
+      const st = engine.getState();
+      if (res.forgedLegend) {
+        const bid = res.forgedLegend.forged.branchId;
+        const m = counts[phaseOfBranch.get(bid) ?? -1];
+        if (m) m.set(bid, (m.get(bid) ?? 0) + 1);
+      }
+      const gap = st.tick - lastChange;
+      if (st.eraName !== lastEra) {
+        lastEra = st.eraName;
+        lastChange = st.tick;
+      } else if (gap > maxEraGap) {
+        maxEraGap = gap;
+        stalledEra = st.eraName;
+      }
+    }
+    results.push({ seed, cycles: engine.getState().cycleCount, maxEraGap, stalledEra });
+  }
+
+  for (const r of results) {
+    assert(
+      r.maxEraGap <= MAX_ALLOWED_ERA_GAP,
+      `Seed=${r.seed} で時代が ${r.maxEraGap}Tick 停止しました（${r.stalledEra}）`
+    );
+    assert(r.cycles >= MIN_CYCLES, `Seed=${r.seed} の世界サイクルが ${r.cycles} 回しか進みません`);
+  }
+
+  const cycleList = results.map((r) => `${r.seed}:${r.cycles}`).join(', ');
+  const worstGap = Math.max(...results.map((r) => r.maxEraGap));
+  console.log(
+    `[OK] 複数シード全行程検証完了 (${SEEDS.length}シード×${TICKS_PER_SEED}Tick, 最長時代停滞=${worstGap}Tick) サイクル数 ${cycleList}`
+  );
+  console.log('     フェーズ別 分岐発火率:');
+  phases.forEach((p, i) => {
+    const m = counts[i];
+    const total = [...m.values()].reduce((x, y) => x + y, 0);
+    const parts = [...m.entries()].map(([id, n]) => {
+      const pct = total > 0 ? Math.round((n / total) * 100) : 0;
+      return `${id} ${n} (${pct}%)`;
+    });
+    console.log(`       ${p.phaseCode}: ${parts.join(' / ')}`);
+  });
+}

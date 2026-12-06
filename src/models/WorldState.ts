@@ -60,6 +60,8 @@ export interface SimulationWorldState {
   capBreakLogged: boolean;
   dissolvedCount: number;
   maxHumanPop: number;
+  /** 戦乱期中に人間が減りすぎて前線が停止している状態 */
+  warExhausted: boolean;
   rediffActive: boolean;
   rediffDone: boolean;
   strandedEvents: number;
@@ -128,6 +130,7 @@ export function createInitialWorldState(worldSeed: number): SimulationWorldState
     capBreakLogged: false,
     dissolvedCount: 0,
     maxHumanPop: 0,
+    warExhausted: false,
     rediffActive: false,
     rediffDone: false,
     strandedEvents: 0,
@@ -180,4 +183,14 @@ export function appendWorldLog(
   if (state.logs.length > 90) {
     state.logs.pop();
   }
+}
+
+/** 第IV期〜第V期到達前の戦乱期（聖女による停戦前）に該当するか（疲弊による一時停戦は考慮しない） */
+export function isWarPhase(state: SimulationWorldState): boolean {
+  return state.currentPhaseIdx === 2 && !state.activeBranchIds.has('silent_saint');
+}
+
+/** 戦乱の効果（戦闘被害・繁殖抑制）が現在有効か。前線疲弊中は停止する */
+export function isWarEraActive(state: SimulationWorldState): boolean {
+  return isWarPhase(state) && !state.warExhausted;
 }
