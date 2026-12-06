@@ -54,7 +54,8 @@ export function classifyCommunity(
   if (wealth >= 80) return 'noble_bloodline';
   if (share('mercenary', 'weaponsmith') >= 0.35 || m[0] > 0.55) return 'mercenary_guard';
   if (wealth < 15 && noise >= 45) return 'slum_miners';
-  for (const b of activeBranches) {
+  // いちばん新しい時代の分岐を優先する（activeBranchIds は発火順に並ぶ）
+  for (const b of [...activeBranches].reverse()) {
     const eraType = ERA_COMMUNITY[b];
     if (eraType) return eraType;
   }
