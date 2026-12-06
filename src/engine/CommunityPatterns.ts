@@ -16,12 +16,31 @@ import {
   getCommunityDefinition,
 } from '../data/conflictsAndCommunities';
 import type { CommunityTypeId } from '../data/conflictsAndCommunities';
+import type { BranchId } from '../models/types';
 import { calcAffinity, clamp } from '../utils/math';
 
 const mean = (xs: number[]): number => xs.reduce((s, v) => s + v, 0) / Math.max(1, xs.length);
 
-/** 平均 W と構成から共同体の類型を判定する */
-export function classifyCommunity(members: WorldAgent[]): CommunityTypeId {
+/**
+ * 時代の分岐が後押しする共同体（ロアとの整合）。
+ * 例：大潮律の理想郷の時代には『大潮律・鏡面無菌区画』、無名巡礼の時代には山麓の『無言の霧隠れ修道院』が生まれる。
+ * 富・武装・貧困による類型はこれより優先する。
+ */
+const ERA_COMMUNITY: Partial<Record<BranchId, CommunityTypeId>> = {
+  silent_merchant: 'tidal_guild',
+  salt_theocracy: 'sea_zealots',
+  nameless_hermit: 'mist_monastery',
+  silent_saint: 'temple_mediation',
+  immortal_swordsman: 'mercenary_guard',
+  utopia_architect: 'mirror_sterile',
+  bloodline_tyrant: 'noble_bloodline',
+};
+
+/** 平均 W と構成（と時代の分岐）から共同体の類型を判定する */
+export function classifyCommunity(
+  members: WorldAgent[],
+  activeBranches: ReadonlySet<BranchId> = new Set()
+): CommunityTypeId {
   const m = [0, 1, 2, 3].map((i) => mean(members.map((a) => a.w[i])));
   const norm = Math.hypot(m[0], m[1], m[2], m[3]);
   const wealth = mean(members.map((a) => a.wealth));
@@ -35,6 +54,10 @@ export function classifyCommunity(members: WorldAgent[]): CommunityTypeId {
   if (wealth >= 80) return 'noble_bloodline';
   if (share('mercenary', 'weaponsmith') >= 0.35 || m[0] > 0.55) return 'mercenary_guard';
   if (wealth < 15 && noise >= 45) return 'slum_miners';
+  for (const b of activeBranches) {
+    const eraType = ERA_COMMUNITY[b];
+    if (eraType) return eraType;
+  }
   if (heritage > 0.35) return 'abyssal_coral_city';
   if (autonomy < 0.72) return 'hybrid_nomads';
   if (m[1] > 0.45) return 'sea_zealots';
@@ -54,7 +77,7 @@ export function detectCommunities(state: SimulationWorldState, humans: WorldAgen
     );
     if (members.length < COMMUNITY_MIN_MEMBERS) continue;
     for (const a of members) unassigned.delete(a);
-    found.push({ type: classifyCommunity(members), memberIds: members.map((a) => a.id) });
+    found.push({ type: classifyCommunity(members, state.activeBranchIds), memberIds: members.map((a) => a.id) });
   }
 
   const before = new Set(state.communities.map((c) => c.type));
