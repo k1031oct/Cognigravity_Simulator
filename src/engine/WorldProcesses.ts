@@ -2,10 +2,14 @@
  * 繁殖・特異点創発・再分化・反逆者襲撃プロセス（DATA_FLOW.md Step 3〜6 準拠）
  */
 
-import type { ChronicleEntry } from '../models/types';
+import type { ChronicleEntry, PhaseDefinition } from '../models/types';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog, isWarEraActive, isWarPhase } from '../models/WorldState';
-import { WAR_EXHAUSTION_HUMAN_FLOOR, WAR_RESUME_HUMAN_COUNT } from '../data/worldConstants';
+import {
+  BIRTH_FOOD_COST,
+  WAR_EXHAUSTION_HUMAN_FLOOR,
+  WAR_RESUME_HUMAN_COUNT,
+} from '../data/worldConstants';
 import { WorldAgent } from '../models/WorldAgent';
 import type { WorldConfigRepository } from '../repositories/WorldConfigRepository';
 import type { SeededRandom } from '../utils/prng';
@@ -17,6 +21,7 @@ import {
   forgeProceduralLegendData,
 } from './LegendForger';
 import { countLivingHumans, findPhaseCandidate, isPhaseGateOpen } from './PhaseGate';
+import type { PhaseCandidate } from './PhaseGate';
 
 /**
  * Step 1b: 戦乱期の前線疲弊（創発的な一時停戦）を更新する。
@@ -80,7 +85,14 @@ export function processReproduction(
         a.gestationTimer++;
         const reqTime = isCross ? 34 : isWarEra ? 78 : 44;
 
-        if (a.gestationTimer >= reqTime && humanPopNow + newBorns.length < humanPopulationCap) {
+        // 人間同士の出産は潮間帯の糧（foodStock）を消費する。糧が足りなければ出産を見送る。
+        // これにより人間人口は上限ではなく、糧の回復速度と消費の釣り合いで自然にピークを迎える（ISSUE-03）
+        const fedEnough = isCross || state.foodStock >= BIRTH_FOOD_COST;
+        if (
+          a.gestationTimer >= reqTime &&
+          fedEnough &&
+          humanPopNow + newBorns.length < humanPopulationCap
+        ) {
           const childX = clamp((a.x + p.x) / 2 + rng.range(-0.02, 0.02), 0.12, 0.88);
           const childY = clamp((a.y + p.y) / 2 + rng.range(-0.02, 0.02), 0.34, 0.60);
 
@@ -104,6 +116,7 @@ export function processReproduction(
           } else if (a.species === 'human') {
             const child = new WorldAgent(state.nextId++, 'human', childX, childY, state, rng, a, p);
             newBorns.push(child);
+            state.foodStock -= BIRTH_FOOD_COST;
             state.totalHybridsBorn++;
             a.cooldown = isWarEra ? 115 : 55;
             p.cooldown = isWarEra ? 115 : 55;
@@ -130,6 +143,20 @@ export function checkProceduralEmergence(
 
   const found = findPhaseCandidate(state, phaseDef, humanCount, rng);
   if (!found) return null;
+  return promotePhaseLegend(state, configRepo, rng, phaseDef, found);
+}
+
+/**
+ * 選出済みの候補を偉人へ昇格させ、時代を進めて分岐効果を適用する。
+ * 種族は問わない（例：人間がガレンとなっても炉心潜行の結末は同じく機能する）。
+ */
+export function promotePhaseLegend(
+  state: SimulationWorldState,
+  configRepo: WorldConfigRepository,
+  rng: SeededRandom,
+  phaseDef: PhaseDefinition,
+  found: PhaseCandidate
+): { forged: ChronicleEntry; oldId: number } {
   const candidate = found.candidate;
   const selectedBranch = found.branch;
 

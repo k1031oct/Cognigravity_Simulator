@@ -7,6 +7,7 @@ import { SimulationHistoryRepository, CSV_HEADERS } from '../src/repositories/Si
 import { LoreArticleRepository } from '../src/repositories/LoreArticleRepository';
 import { SimulationEngine } from '../src/engine/SimulationEngine';
 import { runMultiSeedVerification } from './multiSeedVerification';
+import { runLegendFateVerification } from './legendFateVerification';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) {
@@ -118,4 +119,5 @@ function runLoreIntegrityTest(): void {
 runDeterminismTest();
 runLongEnduranceTest();
 runMultiSeedVerification();
+runLegendFateVerification();
 runLoreIntegrityTest();
