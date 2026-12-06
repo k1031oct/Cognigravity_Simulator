@@ -15,12 +15,13 @@
 | └─ `Repositories` | Data Access | 静的定義・履歴蓄積・ロア記事の取得および変換を担うデータ層 |
 | 　 ├─ `WorldConfigRepository` | Repository | 環境定数・6施設定義・種族別名前プール・全6フェーズ（15分岐）定義を提供 |
 | 　 ├─ `SimulationHistoryRepository` | Repository | 時系列メトリクス（最大4,000件）の保持・集計・32列CSV文字列へのシリアライズ（v3.5 で生態系・食料・産業別就業・人間間抗争・共同体の9列を追加。`Food_Sufficiency_Ratio` は倉庫で食べる人間がいない時は空欄、`Active_Community_Types` は「 / 」区切り。人口列と平均値は生きた個体だけを数え、塩像・深海結晶として残る遺物は含めない（`Human_Pop` は生きている偉人を含む）） |
-| 　 └─ `LoreArticleRepository` | Repository | ロアWiki全7カテゴリ・29記事の検索・タイトル/エイリアス解決・逆リンク（Backlinks）算出 |
+| 　 └─ `LoreArticleRepository` | Repository | ロアWiki全7カテゴリ・33記事（`loreArticlesCoreAndCrucible` / `loreArticlesHistoryAndCulture` / `loreArticlesLegends` / `loreArticlesItemsAndEco` / `loreArticlesEcologyAndSociety`）の検索・タイトル/エイリアス解決・逆リンク（Backlinks）算出 |
 | └─ `Models & Engine` | Domain Model | 認知重力 `W` と二元坩堝の自律生態系・歴史創発を演算するドメイン層（DOM非依存） |
 | 　 ├─ `SeededRandom` | Utility/Model | `worldSeed` に基づく決定的疑似乱数生成器（Mulberry32）。同一シードから同一の歴史を完全再現 |
-| 　 ├─ `SimulationWorldState` | State Model | 世界全体の可変シミュレーション状態（Tick・個体群・資源・施設・文化・年代記） |
-| 　 ├─ `WorldAgent` | Entity Model | 個体の座標・認知重力ベクトル `W`・寿命・資産・反逆度・ペアリング状態を保持（行動は `AgentBehavior` / `HumanBehavior`、相互作用は `AgentInteraction` に分離） |
-| 　 └─ `SimulationEngine` | Domain Service | 1 Tick 単位の状態遷移パイプライン（`LegendForger` / `WorldProcesses` / `WorldLifecycleProcesses` / `FateAndMortalityProcessor`）を統合実行 |
+| 　 ├─ `SimulationWorldState` | State Model | 世界全体の可変シミュレーション状態（Tick・個体群・3領域生態系・都市倉庫・共同体・抗争火種・年代記） |
+| 　 ├─ `EcosystemGrid` | Domain Model | 海・山・汽水×4パッチ（主要11種）のロジスティック成長・枯渇・隣接パッチ再定着を管理 |
+| 　 ├─ `WorldAgent` | Entity Model | 個体の座標・認知重力ベクトル `W`・18職業・寿命・資産・反逆度・ペアリング状態を保持（行動は `AgentBehavior` / `HumanBehavior` / `NativeImpulses` / `LifestyleFeedback`、相互作用は `AgentInteraction` に分離） |
+| 　 └─ `SimulationEngine` | Domain Service | 1 Tick 単位の状態遷移パイプライン（`PhaseGate` / `JobAssignment` / `IndustrySupplyChainEngine` / `PopulationCarryingCapacity` / `ConflictAndCommunityEngine` / `CommunityPatterns` / `NamelessTravelers` / `LegendForger` / `WorldProcesses` / `WorldLifecycleProcesses` / `FateAndMortalityProcessor`）を統合実行 |
 | └─ `ViewModels` | ViewModel | View からのユーザー操作を受け取り、Engine / Repository を駆動して不変 `UiState` を発行 |
 | 　 ├─ `SimulatorViewModel` | ViewModel | 再生/停止・速度切替・+300T早送り・シード指定再生成・個体選択・境界刺激を制御 → `SimulatorUiState` 発行 |
 | 　 ├─ `ChronicleViewModel` | ViewModel | 長編編纂年代記モーダル開閉・Markdown形式コピーテキスト生成を制御 → `ChronicleUiState` 発行 |
@@ -59,6 +60,9 @@
 | 　 └─ `isImmortal` / `dissolveTicks` / `dissolveLimit` | `boolean` / `number` | 不死フラグと非伝説不死個体の融解/風化カウンタ（上限 `rand(1000, 1700)`） |
 | └─ `environmentNodes` | Collections | 空間上のオブジェクト群（`shiohakuNodes`, `reefNodes`, `sandArts`, `statues`, `ripples`, `inheritedRelics`） |
 | └─ `namelessTravelers` / `pendingRelics` / `inheritedRelics` | `NamelessTraveler[]` / `InheritedRelic[]` | 世界の終わりに残った『名もなき旅人』の記録、次の世界へ渡す遺物、前の世界から渡ってきた遺物（1サイクルだけ作用） |
+| └─ `ecosystem` / `warehouse` | `EcosystemState` / `CityWarehouse` | 3領域×4パッチの野生11種バイオマス、および生食料・保存食・黒木材・薬草・原石珊瑚等の都市倉庫在庫 |
+| └─ `foodSufficiency` / `foodRegime` | `number` / `FoodRegime` | 食料充足率 `R_food` と食料局面（`'abundance' \| 'balance' \| 'austerity' \| 'famine'`） |
+| └─ `communities` / `conflictFuse` / `conflictCounts` | `CommunityCluster[]` / `Record<ConflictType, number>` | 近接高近似クラスタから創発した共同体（10類型）、4大抗争の火種ゲージと累計発生数（現文明紀分は `cycleConflictsCount`） |
 | └─ `economyAndCounters` | Metrics | `coreMemory`, `kirimizuStock`, `foodStock`, `goodsStock`, 各種累計イベントカウンタ |
 | └─ `facilityActive` / `cultures` / `faiths` | Records | 6施設の稼働フラグ、創発した「失敗の文化」辞書、成立した「信仰」辞書 |
 
@@ -82,7 +86,7 @@
 | └─ `entries` | — | `ModalBody` | `ChronicleEntry[]`（5部構成本文・市井情景・ユニーク遺物・量産品・確定結末・派生記録） |
 | `LoreWikiUiState` | `LoreWikiViewModel` | `LoreWikiView` | インタラクティブ・ロアWikiの描画状態 |
 | └─ `currentArticle` | — | `ArticleViewer` | 現在選択中の記事データ・パンくずカテゴリ情報 |
-| └─ `categoryTree` | — | `WikiSidebar` | 検索クエリでフィルタ済みの7カテゴリ×記事一覧・展開状態・総収録数（29項目） |
+| └─ `categoryTree` | — | `WikiSidebar` | 検索クエリでフィルタ済みの7カテゴリ×記事一覧・展開状態・総収録数（33項目） |
 | └─ `backlinks` / `siblings` | — | `RelatedSection` | 現記事を参照する逆リンク記事一覧と同カテゴリ関連項目一覧 |
 | └─ `navigation` | — | `WikiToolbar` | `canGoBack`, `canGoForward`, `searchQuery` |
 
@@ -123,23 +127,23 @@
 
 **分岐の決定方式（v3.5〜 主人公選出ファースト）**：解錠後、まず適格ゲート条件を満たす個体の `effCharge` 上位群（最大値の72%以上かつ差18以内、最大10名）から `effCharge` 比例の `SeededRandom` 抽選で主人公を1名選ぶ。次に、各フェーズ末尾の分岐を既定ルートとし、末尾以外で主人公が `match` を満たす分岐があればそれらの中から `weight`（省略時 `1`、現在は全分岐 `1`）比例で抽選する（1つだけなら乱数を消費しない）。どれにも合致しなければ末尾の既定ルートとなる。選ばれた分岐に正史種族があり主人公が別種族なら、上位群内で同じ分岐条件を満たす正史種族がいればその個体を昇格させる。実装は `src/engine/PhaseGate.ts`。
 
-| フェーズ | 適格ゲート条件 (`eligibleCheck`) | ブランチと分岐条件 (`match`)（重み付き抽選の対象） | 正史束縛名（種族優先） | 結末タイプ (`fateType`) |
+| フェーズ（時代ゲート） | 適格ゲート条件 (`eligibleCheck` / `fallbackEligibleCheck`) | ブランチ評価順と分岐条件 (`match`、コード上 `w[0..3]` = `w1..w4`) | 正史束縛名（種族優先） | 結末タイプ (`fateType`) |
 | :--- | :--- | :--- | :--- | :--- |
-| **Phase I (第III期)** | `human` かつ (`autonomy >= 0.68` または `effCharge >= 40`) | 1. `lang_translator`: `w2 >= 0.15` | ユナ (`human`) | `fade_mountain` |
-| 　 └─ | | 2. `silent_merchant`: `w3 > w2` | バルガス (`human`) | `salt_statue_remnant` |
-| 　 └─ | | 3. `nomad_bridge`: フォールバック (`true`) | — | `wind_dispersal` |
-| **Phase II (第IV期)** | `effCharge >= 55` かつ (`abyssal` または `isRebel` または `w4 > 0.45`) | 1. `spiral_admiral`: `abyssal` または `w4 >= 0.4` | ネレイス (`abyssal`) | `abyss_crystal_remnant` |
-| 　 └─ | | 2. `salt_theocracy`: `w2 > 0.35` かつ `w3 > 0.35` | — | `salt_statue_remnant` |
-| 　 └─ | | 3. `nameless_hermit`: フォールバック (`true`) | 無名のカイン | `wind_dispersal` |
-| **Phase III (第V期)** | `effCharge >= 65` かつ `humanCount >= 8` | 1. `immortal_swordsman`: `w1 >= 0.25` または `highlander` | ガレン | `core_melt` |
-| 　 └─ | | 2. `silent_saint`: `isMute` または `w2 < 0` | リュシア (`human`) | `peaceful_end` |
-| 　 └─ | | 3. `tidal_alchemist`: フォールバック (`true`) | — | `abyss_crystal_remnant` |
-| **Phase IV (第VI期)** | `human` かつ `effCharge >= 35` かつ (`humanCount >= 25` または `hybridsBorn >= 60`) | 1. `utopia_architect`: `w4 <= 0.1` または `w3 >= 0.2` | ソロン (`human`) | `lonely_control` |
-| 　 └─ | | 2. `bloodline_tyrant`: フォールバック (`true`) | — | `salt_statue_remnant` |
-| **Phase V (第VII期)** | `human` かつ `maxHumanPop >= 20` かつ `humanCount <= max(4, floor(maxHumanPop * 0.4))` | 1. `shell_people`: `heritage >= 0` または `w3 >= 0` | — | `abyss_crystal_remnant` |
-| 　 └─ | | 2. `wind_people`: フォールバック (`true`) | — | `wind_dispersal` |
-| **Phase VI (第VIII〜IX期)** | `humanCount === 0` かつ `maxHumanPop >= 20` かつ (`formerHuman` または `isImmortal`) | 1. `last_witness`: `formerHuman` または `!isImmortal`（救済条件：元人間・不死個体が絶えていれば `humanCount === 0` かつ `maxHumanPop >= 20` の任意個体） | — | `final_shore` |
-| 　 └─ | | 2. `eternal_shell`: フォールバック (`true`) | — | `final_shore` |
+| **Phase I (第III期)**<br>`eraTension/living >= 35` | `human` かつ (`autonomy >= 0.65` または `effCharge >= 36`) | 1. `lang_translator`: `w2 >= 0.06` かつ `w2 >= w3` | ユナ (`human`) | `fade_mountain` |
+| 　 └─ | | 2. `silent_merchant`: `w3 >= 0.05` かつ `w3 > w2` | バルガス (`human`) | `salt_statue_remnant` |
+| 　 └─ | | 3. `nomad_bridge`: 既定ルート (`true`) | — | `wind_dispersal` |
+| **Phase II (第IV期)**<br>`eraTension/living >= 35` | (`human` なら `effCharge >= 22`、他は `>= 58`) かつ (`abyssal` / `isRebel` / `isMute` / `saltLevel >= 6` / `\|w2\| >= 0.12` / `w3 >= 0.14` / `w4 > 0.42`) | 1. `salt_theocracy`: (`human` かつ (`saltLevel >= 4` / `w3 >= 0.38` / (`w2 > 0.05` かつ `w3 > 0.08`))) または (`abyssal` かつ `w3 >= 0.28`) | — | `salt_statue_remnant` |
+| 　 └─ | | 2. `nameless_hermit`: (`human` かつ (`isMute` または `w2 <= -0.10`)) または (`highlander` かつ `isRebel`) | 無名のカイン (`human`) | `wind_dispersal` |
+| 　 └─ | | 3. `spiral_admiral`: 既定ルート (`true`) | ネレイス (`abyssal`) | `abyss_crystal_remnant` |
+| **Phase III (第V期)**<br>`eraTension/living >= 35` | (`human` なら `effCharge >= 26`、他は `>= 68`) かつ (`humanCount >= 8` または (`ticksInPhase > 900` かつ `humanCount >= 2`)) | 1. `silent_saint`: `isMute` または (`human` かつ `w2 < -0.03`) または (`cycleConflicts >= 3` かつ `w1 < 0.35`) | リュシア (`human`) | `peaceful_end` |
+| 　 └─ | | 2. `tidal_alchemist`: (`human` かつ (`w3 >= 0.08` または `saltLevel >= 5`) かつ `w1 < 0.32`) または (`abyssal` かつ `w3 >= 0.2` かつ `w1 < 0.4`) | — | `abyss_crystal_remnant` |
+| 　 └─ | | 3. `immortal_swordsman`: 既定ルート (`true`) | ガレン (`highlander`) | `core_melt` |
+| **Phase IV (第VI期)**<br>`eraTension/living >= 35` | `human` かつ `effCharge >= 32` かつ (`humanCount >= 20` / `cycleHybridsBorn >= 45` / `ticksInPhase > 900`) | 1. `utopia_architect`: (`w4 <= 0.38` または `w3 >= 0.14`) かつ `wealth < 55` | ソロン (`human`) | `lonely_control` |
+| 　 └─ | | 2. `bloodline_tyrant`: 既定ルート (`true`) | — | `salt_statue_remnant` |
+| **Phase V (第VII期)**<br>衰退ゲート `humanCount <= max(4, peak*0.3)` | `human` かつ `maxHumanPop >= 12` かつ `humanCount <= max(4, floor(maxHumanPop * 0.45))` | 1. `shell_people`: `avgHumanHeritage * 0.6 + heritage * 0.4 + w3 * 0.25 >= 0.02` | — | `abyss_crystal_remnant` |
+| 　 └─ | | 2. `wind_people`: 既定ルート (`true`) | — | `wind_dispersal` |
+| **Phase VI (第VIII〜IX期)**<br>再分化完了 `humanCount === 0` かつ死ねる元人間 `<= 1` | `humanCount === 0` かつ `maxHumanPop >= 10` かつ (`formerHuman` または `isImmortal`)<br>※救済: 候補0なら `humanCount === 0` かつ `maxHumanPop >= 10` の任意生存個体 | 1. `eternal_shell`: `role === '不死の結晶兵'` または (`isImmortal && !formerHuman`) または (`abyssal && noise >= 72`) | — | `final_shore` |
+| 　 └─ | | 2. `last_witness`: 既定ルート (`true`) | — | `final_shore` |
 
 ---
 

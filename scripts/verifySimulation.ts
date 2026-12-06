@@ -1,5 +1,5 @@
 /**
- * v3.5 ヘッドレス動作検証＆連続バイオリズム波形・全15分岐創発・ロア整合性検査スクリプト
+ * v3.6 ヘッドレス動作検証＆連続バイオリズム波形・全15分岐創発・ロア整合性検査スクリプト
  */
 
 import { WorldConfigRepository } from '../src/repositories/WorldConfigRepository';
@@ -134,7 +134,7 @@ function runLoreIntegrityTest(): void {
   const articles = loreRepo.getAllArticles();
   const categories = loreRepo.getCategories();
   assert(categories.length === 7, `カテゴリ数が7ではありません: ${categories.length}`);
-  assert(articles.length === 29, `記事数が29ではありません: ${articles.length}`);
+  assert(articles.length === 33, `記事数が33ではありません: ${articles.length}`);
 
   const unresolvedLinks: Array<{ fromId: string; target: string }> = [];
   let totalLinks = 0;
@@ -163,7 +163,7 @@ function runLoreIntegrityTest(): void {
     `未解決のWikiリンクが残っています: ${JSON.stringify(unresolvedLinks)}`
   );
   console.log(
-    `[OK] ロアWikiデータ検証完了: 7カテゴリ・29記事、全${totalLinks}件の[[Wikiリンク]]解決確認（うち親記事エイリアス解決=${aliasResolvedCount}件、未解決=0件）`
+    `[OK] ロアWikiデータ検証完了: 7カテゴリ・33記事、全${totalLinks}件の[[Wikiリンク]]解決確認（うち親記事エイリアス解決=${aliasResolvedCount}件、未解決=0件）`
   );
 }
 

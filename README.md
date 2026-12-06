@@ -9,7 +9,7 @@
 開発・設計にあたっては以下の3文書を常に参照してください。
 
 - [DATA_FLOW.md](file:///c:/Engineering/Cognigravity_Simulator/DATA_FLOW.md) — **Source of Truth**: MVVM + Repository アーキテクチャ、状態モデル、1Tickデータフロー、全6フェーズ分岐仕様
-- [DEVELOPMENT_PLAN.md](file:///c:/Engineering/Cognigravity_Simulator/DEVELOPMENT_PLAN.md) — 開発計画、ファイル分割規約、未決事項トラッカー
+- [DEVELOPMENT_PLAN.md](file:///c:/Engineering/Cognigravity_Simulator/DEVELOPMENT_PLAN.md) — 開発計画、ファイル分割規約、課題トラッカー（ISSUE-01〜10）
 - [README_HANDOFF.md](file:///c:/Engineering/Cognigravity_Simulator/README_HANDOFF.md) — Muse / 単体シミュレーター v3.4 からの引き継ぎ仕様原本
 
 ---
@@ -18,15 +18,17 @@
 
 | パス | 説明 |
 | :--- | :--- |
-| `src/` | TypeScript ソースコード一式（1ファイル約300行目安で責務分割） |
-| └─ `src/models/` | ドメインモデル（`WorldState`, `WorldAgent`, 種族別行動, 個体間相互作用） |
-| └─ `src/data/` | 定数・全6フェーズ（15分岐）長編物語定義・ロアWiki全29記事データ |
+| `src/` | TypeScript ソースコード一式（責務分割・MVVM + Repository） |
+| └─ `src/models/` | ドメインモデル（`WorldState`, `WorldAgent`, `EcosystemGrid`, 種族別行動, 相互作用） |
+| └─ `src/data/` | 定数・生態系11種＆18職業・4抗争＆10共同体・全6フェーズ（15分岐）・ロアWikiデータ |
 | └─ `src/repositories/` | Repository層（`WorldConfigRepository`, `SimulationHistoryRepository`, `LoreArticleRepository`） |
-| └─ `src/engine/` | シミュレーション進行エンジン・特異点鋳造・世界プロセス群 |
+| └─ `src/engine/` | 状態駆動フェーズゲート、産業サプライチェーン、食料収容力、抗争・共同体、名もなき旅人、世界プロセス群 |
 | └─ `src/state/` | 不変UI状態モデル（`SimulatorUiState`, `ChronicleUiState`, `LoreWikiUiState`） |
 | └─ `src/viewmodels/` | ViewModel層（`SimulatorViewModel`, `ChronicleViewModel`, `LoreWikiViewModel`） |
 | └─ `src/views/` | View層（Canvas 2Dレンダラー・DOMバインディング・モーダル・Wikiビューア） |
 | └─ `src/utils/` | シード付きPRNG（`SeededRandom`）および数理ユーティリティ |
+| `electron/` | Windows デスクトップアプリ（Electron Main / Preload） |
+| `scripts/` | ヘッドレス総合検証スイート（シード再現・8シード60文明紀耐久・炉心溶解・ロアリンク検査） |
 | `01_simulator/` | 引き継ぎ原本：`cognigravity_simulator_v3_4.html`（リファレンス保存用） |
 | `02_lore/` | 引き継ぎ原本：`lore_wiki.html`（リファレンス保存用） |
 
@@ -47,16 +49,16 @@ pnpm run dist:win
 # ブラウザ開発サーバーの起動（Web版確認用）
 pnpm run dev
 
-# ヘッドレス・シミュレーション動作検証（シード再現性＆全フェーズ進行確認）
+# ヘッドレス・シミュレーション総合検証（シード再現・バイオリズム・全分岐・ロア検査）
 pnpm run verify:sim
 ```
 
 ---
 
-## 4. 主な機能（v3.5 TypeScript Desktop Edition）
+## 4. 主な機能（v3.6 TypeScript Desktop Edition）
 
-1. **連続バイオリズム生態系（リセットなき歴史循環）**: 人間文明が第IX期で終焉を迎えても世界や海・山の民を強制リセットせず、遺物の風化と世代交代の静寂期を経て、再び自然な異種交配から次の「第N文明紀」が創発する生きたバイオリズムを表現。
-2. **主人公選出ファーストによる多様な歴史分岐**: 各時代の活動蓄積（`effCharge`）上位個体から主役を選出し、その個体の思考偏差 $W$ と生き様に応じて全15ルートへ自然に歴史が分岐。
-3. **シード指定による完全な歴史再現**: `World_Seed` 指定に対応した決定的PRNG（Mulberry32）により、同じシード値から同一の通史と統計波形を完全再現可能。
-4. **通史対応の長編年代記＆32列CSVエクスポート**: 複数文明紀にわたる特異点の物語・遺物伝承を編纂・蓄積し、連続した時系列指標をCSV出力可能。
-5. **統合ロアWikiビューア**: 全7カテゴリ・29記事の世界観設定アーカイブをアプリ内タブでシームレスに閲覧・検索可能。
+1. **状態駆動の完全創発エンジン（v3.6）**: 固定解錠タイマーや固定確率を廃し、時代の張力（`eraTension`）・好奇心衝動・距離と体力・火種蓄積・曝露風化・世代交代と引き潮によって全ての出来事が状態から自律創発。
+2. **3領域生態系・18職業・食料収容力（`R_food`）**: 海・山・汽水×4パッチ（主要11種）のロジスティック生態系と一次〜三次産業（18職業）のサプライチェーンが稼働し、固定人口上限なしで人口が自然収束。
+3. **人間間4大抗争・10共同体・名もなき旅人の遺物継承**: 採掘権争い・二派内紛・塩一揆・潮だまりの決闘と10種の共同体が創発し、終焉時に残った『名もなき旅人』の執着遺物が次の文明紀の思考磁場へ引き継がれる。
+4. **連続バイオリズム循環と32列CSVエクスポート**: リセットなしで何文明紀も続く通史年代記を編纂し、生態系・産業・抗争・共同体を含む32列の時系列CSVを出力可能。
+5. **統合ロアWikiビューア（全7カテゴリ・33記事）**: 根源公理・状態駆動CogniGravity・全15分岐年代記・3領域生態系・18職業サプライチェーン・食料4局面・4抗争10共同体・偉人遺物伝承をアプリ内タブで閲覧・検索・双方向リンク遷移可能。

@@ -207,7 +207,7 @@ export class SimulatorView {
       document.getElementById('hybrid-counter')!.textContent =
         `${latest.rebelCount}人 / ${latest.totalHybridsBorn}人`;
       document.getElementById('total-pop')!.textContent =
-        `総人口: ${latest.totalPop} / 基準上限${ui.maxPopulation}`;
+        `総人口: ${latest.totalPop}（食料自律収束）`;
       document.getElementById('pop-yama')!.textContent = `⛰️ 山の民: ${latest.yamaPop}`;
       document.getElementById('pop-human')!.textContent = `⚖️ 人間(混血系): ${latest.humanPop}`;
       document.getElementById('pop-umi')!.textContent = `🌊 海の民: ${latest.umiPop}`;

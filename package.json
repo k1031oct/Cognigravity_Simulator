@@ -1,6 +1,6 @@
 {
   "name": "cognigravity-simulator",
-  "version": "3.5.0",
+  "version": "3.6.0",
   "private": true,
   "type": "module",
   "description": "二元坩堝・プロシージャル歴史生成シミュレーター & インタラクティブ・ロアWiki (Desktop Edition)",

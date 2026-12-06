@@ -8,6 +8,7 @@ import { LORE_ARTICLES_CORE_AND_CRUCIBLE } from '../data/loreArticlesCoreAndCruc
 import { LORE_ARTICLES_HISTORY_AND_CULTURE } from '../data/loreArticlesHistoryAndCulture';
 import { LORE_ARTICLES_LEGENDS } from '../data/loreArticlesLegends';
 import { LORE_ARTICLES_ITEMS_AND_ECO } from '../data/loreArticlesItemsAndEco';
+import { LORE_ARTICLES_ECOLOGY_AND_SOCIETY } from '../data/loreArticlesEcologyAndSociety';
 
 export class LoreArticleRepository {
   private readonly categories: readonly LoreCategory[];
@@ -22,6 +23,7 @@ export class LoreArticleRepository {
       ...LORE_ARTICLES_HISTORY_AND_CULTURE,
       ...LORE_ARTICLES_LEGENDS,
       ...LORE_ARTICLES_ITEMS_AND_ECO,
+      ...LORE_ARTICLES_ECOLOGY_AND_SOCIETY,
     ];
 
     for (const art of this.articles) {
@@ -51,7 +53,7 @@ export class LoreArticleRepository {
     return this.categories.find((c) => c.id === catId);
   }
 
-  /** 全29記事を取得する */
+  /** 全33記事を取得する */
   public getAllArticles(): readonly LoreArticle[] {
     return this.articles;
   }
