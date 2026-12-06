@@ -2,7 +2,7 @@
  * 繁殖・特異点創発・再分化・反逆者襲撃プロセス（DATA_FLOW.md Step 3〜6 準拠）
  */
 
-import type { ChronicleEntry } from '../models/types';
+import type { ChronicleEntry, PhaseDefinition } from '../models/types';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog, isWarEraActive, isWarPhase } from '../models/WorldState';
 import { WAR_EXHAUSTION_HUMAN_FLOOR, WAR_RESUME_HUMAN_COUNT } from '../data/worldConstants';
@@ -17,6 +17,7 @@ import {
   forgeProceduralLegendData,
 } from './LegendForger';
 import { countLivingHumans, findPhaseCandidate, isPhaseGateOpen } from './PhaseGate';
+import type { PhaseCandidate } from './PhaseGate';
 
 /**
  * Step 1b: 戦乱期の前線疲弊（創発的な一時停戦）を更新する。
@@ -130,6 +131,20 @@ export function checkProceduralEmergence(
 
   const found = findPhaseCandidate(state, phaseDef, humanCount, rng);
   if (!found) return null;
+  return promotePhaseLegend(state, configRepo, rng, phaseDef, found);
+}
+
+/**
+ * 選出済みの候補を偉人へ昇格させ、時代を進めて分岐効果を適用する。
+ * 種族は問わない（例：人間がガレンとなっても炉心潜行の結末は同じく機能する）。
+ */
+export function promotePhaseLegend(
+  state: SimulationWorldState,
+  configRepo: WorldConfigRepository,
+  rng: SeededRandom,
+  phaseDef: PhaseDefinition,
+  found: PhaseCandidate
+): { forged: ChronicleEntry; oldId: number } {
   const candidate = found.candidate;
   const selectedBranch = found.branch;
 
