@@ -69,6 +69,7 @@ function activateNewCivilizationFromBirth(
   state.activeBranchIds.clear();
   state.maxHumanPop = 1;
   state.cycleHybridsBorn = 0;
+  state.cycleConflictsCount = 0;
   state.eraName = `第II期（第${state.cycleCount}文明紀）：再来せし交わりと新世代の誕生`;
   state.phaseStartTick = state.tick;
   state.nextPhaseTick = state.tick + 220 + Math.floor(rng.range(0, 140));

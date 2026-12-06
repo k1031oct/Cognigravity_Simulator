@@ -8,6 +8,7 @@ import type { WorldAgent } from './WorldAgent';
 import type { SeededRandom } from '../utils/prng';
 import { clamp } from '../utils/math';
 import { getJobDefinition } from '../data/ecologyAndIndustries';
+import { applyLifestyleDay } from './LifestyleFeedback';
 
 /**
  * 人間個体の次の目標座標および施設利用・採掘・クラフト効果を計算する
@@ -70,6 +71,7 @@ export function behaveHuman(
         wh.rawFood -= fromRaw;
         wh.preservedFood = Math.max(0, wh.preservedFood - (0.25 - fromRaw));
         agent.energy = Math.min(100, agent.energy + 38);
+        applyLifestyleDay(agent, 'tavern', state.tick);
       }
       return { x: 0.50, y: 0.48 };
     }
@@ -112,7 +114,11 @@ export function behaveHuman(
       agent.intent = '山寄り混血周期：白霧に引かれ山麓へ';
       agent.w[0] = clamp(agent.w[0] + 0.004, -1, 1);
       agent.w[1] = clamp(agent.w[1] - 0.005, -1, 1);
-      return { x: 0.25 + (agent.id % 5) * 0.12, y: 0.27 };
+      const spot = { x: 0.25 + (agent.id % 5) * 0.12, y: 0.27 };
+      if (Math.hypot(agent.x - spot.x, agent.y - spot.y) < 0.06) {
+        applyLifestyleDay(agent, 'mist_bath', state.tick);
+      }
+      return spot;
     }
     if (agent.heritage > 0.25 && tideLevel > 0.50) {
       agent.intent = '海寄り混血周期：満潮の水辺へ引き寄せ';
@@ -130,7 +136,17 @@ export function behaveHuman(
       agent.intent = '独自人間周期[夕]：半塩の酒場で社交';
       agent.noise = Math.max(0, agent.noise - 0.12);
       agent.w[1] = clamp(agent.w[1] + 0.005, -1, 1);
-      return { x: 0.50 + Math.cos(agent.id * 1.3) * 0.13, y: 0.48 + Math.sin(agent.id) * 0.06 };
+      const seat = { x: 0.50 + Math.cos(agent.id * 1.3) * 0.13, y: 0.48 + Math.sin(agent.id) * 0.06 };
+      // 酒場で和音と食事を共有する（倉庫に食料がある時だけ）
+      const wh = state.warehouse;
+      if (
+        Math.hypot(agent.x - seat.x, agent.y - seat.y) < 0.06 &&
+        wh.rawFood + wh.preservedFood >= 1 &&
+        state.facilityActive.tavern
+      ) {
+        applyLifestyleDay(agent, 'tavern', state.tick);
+      }
+      return seat;
     }
   }
 
@@ -161,6 +177,7 @@ export function behaveHuman(
       const node = state.shiohakuNodes[agent.id % state.shiohakuNodes.length];
       agent.intent = '独自人間周期[昼]：水没市場で潮珀採掘';
       if (Math.hypot(agent.x - node.x, agent.y - node.y) < 0.04) {
+        applyLifestyleDay(agent, 'commerce', state.tick);
         agent.wealth += node.value;
         agent.noise += 10;
         agent.w[2] = clamp(agent.w[2] + 0.025, -1, 1);
@@ -176,6 +193,7 @@ export function behaveHuman(
       agent.hasGloves = true;
     }
     agent.noise += 0.12;
+    applyLifestyleDay(agent, 'commerce', state.tick);
     agent.intent = '独自人間周期[昼]：市場・酒場で塩貨取引';
     return { x: 0.50 + Math.cos(agent.id) * 0.14, y: 0.48 };
   }
