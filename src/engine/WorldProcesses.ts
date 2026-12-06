@@ -285,6 +285,7 @@ export function processRedifferentiation(state: SimulationWorldState): void {
     target.partnerId = null;
   }
   target.formerHuman = true;
+  target.job = null;
   if (target.heritage >= 0) {
     target.species = 'abyssal';
     target.role = '殻の民(深海同化)';

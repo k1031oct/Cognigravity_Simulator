@@ -34,6 +34,7 @@ import {
 } from './FateAndMortalityProcessor';
 import { applyInheritedRelicFields } from './NamelessTravelers';
 import { processEcologyAndSupply } from './IndustrySupplyChainEngine';
+import { reviewJobs } from './JobAssignment';
 import { processFoodConsumptionAndRegime } from './PopulationCarryingCapacity';
 
 export interface StepResult {
@@ -137,6 +138,7 @@ export class SimulationEngine {
       state.agents[i].step(env, state, rng);
     }
     applyInheritedRelicFields(state);
+    reviewJobs(state);
     processEcologyAndSupply(state, env.tideLevel, env.mistLevel);
     processFoodConsumptionAndRegime(state);
 
