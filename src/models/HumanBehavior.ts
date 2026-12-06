@@ -196,7 +196,8 @@ export function behaveHuman(
     // 一次産業：浜・珊瑚棚・段々畑・牧草地・黒木林で働く（作業の合間に小さな越境チャージ）
     const y = getJobDefinition(agent.job).workY ?? 0.5;
     agent.intent = `独自人間周期[昼]：${agent.role}として働く`;
-    if (rng.next() < 0.02) agent.gainTransgression(rng.range(1.5, 3.5), state);
+    // 浜・汽水域・山麓の境界で働く者ほど越境に触れる（市場・工房と同程度の蓄積になるよう調整）
+    if (rng.next() < 0.03) agent.gainTransgression(rng.range(2.5, 5.5), state);
     return { x: 0.22 + (agent.id % 7) * 0.09, y };
   }
 

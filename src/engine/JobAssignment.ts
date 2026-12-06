@@ -13,7 +13,7 @@
 
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
-import { JOBS, JOB_REVIEW_INTERVAL } from '../data/ecologyAndIndustries';
+import { JOBS, JOB_REVIEW_INTERVAL, getJobDefinition } from '../data/ecologyAndIndustries';
 import type { JobDefinition, JobId } from '../data/ecologyAndIndustries';
 import { calcAffinity, clamp } from '../utils/math';
 
@@ -92,15 +92,23 @@ export function computeJobDemand(
   workers: WorldAgent[],
   counts: Record<JobId, number>
 ): Record<JobId, number> {
+  const targets = computeJobTargets(state, workers);
+  const demand = {} as Record<JobId, number>;
+  for (const job of JOBS) demand[job.id] = demandFromTarget(targets[job.id], counts[job.id]);
+  return demand;
+}
+
+/** 職業ごとの望ましい就業人数 */
+function computeJobTargets(state: SimulationWorldState, workers: WorldAgent[]): Record<JobId, number> {
   const weights = computeJobTargetWeights(state, workers);
   const total = Object.values(weights).reduce((x, y) => x + y, 0) || 1;
-  const n = workers.length;
-  const demand = {} as Record<JobId, number>;
-  for (const job of JOBS) {
-    const target = (weights[job.id] / total) * n;
-    demand[job.id] = target <= 0 ? 0 : clamp((target + 0.5) / (counts[job.id] + 0.5), 0.15, 4);
-  }
-  return demand;
+  const targets = {} as Record<JobId, number>;
+  for (const job of JOBS) targets[job.id] = (weights[job.id] / total) * workers.length;
+  return targets;
+}
+
+function demandFromTarget(target: number, count: number): number {
+  return target <= 0 ? 0 : clamp((target + 0.5) / (count + 0.5), 0.15, 4);
 }
 
 /** ステータスによる就業条件（満たさなければ 0） */
@@ -134,13 +142,16 @@ export function reviewJobs(state: SimulationWorldState): void {
   const periodic = state.tick % JOB_REVIEW_INTERVAL === 0;
   if (!periodic && workers.every((a) => a.job !== null)) return;
 
-  const demand = computeJobDemand(state, workers, countJobs(state));
+  // 一人が転職するたびに就業人数と需要倍率を更新する（全員が同じ職へ一斉に移るのを防ぐ）
+  const targets = computeJobTargets(state, workers);
+  const counts = countJobs(state);
+  const demandOf = (id: JobId): number => demandFromTarget(targets[id], counts[id]);
   for (const a of workers) {
     if (!periodic && a.job !== null) continue;
     let best: JobDefinition | null = null;
     let bestScore = 0;
     for (const job of JOBS) {
-      const sc = scoreJob(a, job, demand[job.id]);
+      const sc = scoreJob(a, job, demandOf(job.id));
       if (sc > bestScore) {
         bestScore = sc;
         best = job;
@@ -148,11 +159,13 @@ export function reviewJobs(state: SimulationWorldState): void {
     }
     if (!best) continue;
     if (a.job !== null && a.job !== best.id) {
-      const cur = JOBS.find((j) => j.id === a.job)!;
-      const curScore = scoreJob(a, cur, demand[cur.id]);
+      const cur = getJobDefinition(a.job);
+      const curScore = scoreJob(a, cur, demandOf(cur.id));
       if (bestScore < curScore * SWITCH_MARGIN) continue;
     }
     if (a.job !== best.id) {
+      if (a.job !== null) counts[a.job]--;
+      counts[best.id]++;
       a.job = best.id;
       a.role = best.label;
     }
