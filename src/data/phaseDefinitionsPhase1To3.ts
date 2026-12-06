@@ -8,13 +8,13 @@ export const PHASE_DEFINITIONS_1_TO_3: readonly PhaseDefinition[] = [
   {
     phaseIndex: 0,
     phaseCode: 'Phase I (第III期)',
-    eligibleCheck: (a) => a.species === 'human' && (a.humanAutonomy >= 0.68 || a.effCharge >= 40),
+    eligibleCheck: (a) => a.species === 'human' && (a.humanAutonomy >= 0.65 || a.effCharge >= 36),
     branches: [
       {
         id: 'lang_translator',
         canonName: 'ユナ',
         canonSpecies: 'human',
-        match: (a) => a.w[1] >= 0.15,
+        match: (a) => a.w[1] >= 0.06 && a.w[1] >= a.w[2],
         eraTitle: '第III期[言語ルート]：音声言語の発明と両立の盟約',
         epithetPrefix: '最初の翻訳者',
         artifactBase: '双響の貝笛',
@@ -38,7 +38,7 @@ export const PHASE_DEFINITIONS_1_TO_3: readonly PhaseDefinition[] = [
         id: 'silent_merchant',
         canonName: 'バルガス',
         canonSpecies: 'human',
-        match: (a) => a.w[2] > a.w[1],
+        match: (a) => a.w[2] >= 0.05 && a.w[2] > a.w[1],
         eraTitle: '第III期[度量衡ルート]：無言の天秤と静寂の商業都市',
         epithetPrefix: '無言の度量衡師',
         artifactBase: '原初の黒鉄天秤',
@@ -86,35 +86,20 @@ export const PHASE_DEFINITIONS_1_TO_3: readonly PhaseDefinition[] = [
     phaseIndex: 1,
     phaseCode: 'Phase II (第IV期)',
     eligibleCheck: (a) =>
-      a.effCharge >= 55 && (a.species === 'abyssal' || a.isRebel || a.w[3] > 0.45),
+      (a.species === 'human' ? a.effCharge >= 22 : a.effCharge >= 58) &&
+      (a.species === 'abyssal' ||
+        a.isRebel ||
+        a.isMute ||
+        a.saltLevel >= 6 ||
+        Math.abs(a.w[1]) >= 0.12 ||
+        a.w[2] >= 0.14 ||
+        a.w[3] > 0.42),
     branches: [
       {
-        id: 'spiral_admiral',
-        canonName: 'ネレイス',
-        canonSpecies: 'abyssal',
-        match: (a) => a.species === 'abyssal' || a.w[3] >= 0.4,
-        eraTitle: '第IV期[螺旋抗争ルート]：代理戦争の点火と二派分裂',
-        epithetPrefix: '螺旋の点火者',
-        artifactBase: '慟哭の蒼三叉槍',
-        artifactLore:
-          '深海で砕け散った先祖たちの記憶結晶を核に打ち直された蒼い三叉槍。触れた者の脳裏に過去の喪失と因縁の残像を焼き付け、争いの火種を消えにくくする。',
-        massProduct: '潮珀の記憶遮断耳栓',
-        massProductLore:
-          '深海からの強い共鳴波や戦場の怒号・記憶ノイズから耳と意識を守るため、蜜蝋と海綿を練り込んで量産された耳栓。',
-        streetScene:
-          '街は海側の論理を掲げる「拝海派」と山の純粋さを叫ぶ「仰山派」に真っ二つに割れ、決着のつかない小競り合いと報復の連鎖が日常化していった。',
-        fateType: 'abyss_crystal_remnant',
-        color: '#38bdf8',
-        buildLongStory: (l) => [
-          `${l.originDesc}として生きた${l.name}の中には、個人としての記憶だけでなく、過去に失われた同胞たちの痛みや無念（w4）が重く沈殿していた。穏やかな共存の裏側で、奪われたものや踏みにじられた境界の記憶が消えずに疼き続けていたのだ。`,
-          `やがて境界をめぐる摩擦が臨界を超えたとき、${l.name}は抑え込まれていた怒りと執着を解き放ち、潮間帯の均衡を揺るがす大規模な報復と抗争へと踏み切った。この衝突を境に、かつての融和的な空気は崩れ去り、人間社会は海と山のどちらに身を寄せるかで激しく対立する二派へと分裂していく。`,
-          `恐ろしいのは、この争いがどちらかの完全な勝利や終結に向かわず、「両立」や「均衡」という言葉の枠組みに縛られたまま、終わらない螺旋の抗争へと変質していったことだった。報復が次の報復を呼び、傷跡は世代を超えて引き継がれていく。`,
-          `激しい戦乱の渦中で落石と激流に飲まれた${l.name}は、肉体を失った後も深海の底で巨大な「怒りの結晶」となり、長い歳月にわたり周囲へ強い偏差の磁場を放ち続けた。`,
-        ],
-      },
-      {
         id: 'salt_theocracy',
-        match: (a) => a.w[1] > 0.35 && a.w[2] > 0.35,
+        match: (a) =>
+          a.species === 'human' &&
+          (a.saltLevel >= 4 || a.w[2] >= 0.38 || (a.w[1] > 0.05 && a.w[2] > 0.08)),
         eraTitle: '第IV期[塩化神権ルート]：結晶救済教団と生ける防波堤',
         epithetPrefix: '塩化神権の教皇',
         artifactBase: '蒼白の聖典結晶',
@@ -138,7 +123,10 @@ export const PHASE_DEFINITIONS_1_TO_3: readonly PhaseDefinition[] = [
         id: 'nameless_hermit',
         canonName: 'カイン',
         canonFullName: '無名のカイン',
-        match: () => true,
+        canonSpecies: 'human',
+        match: (a) =>
+          (a.species === 'human' && (a.isMute || a.w[1] <= -0.10)) ||
+          (a.species === 'highlander' && a.isRebel),
         eraTitle: '第IV期[無名巡礼ルート]：声帯焼却と山麓修道院の乱立',
         epithetPrefix: '境界を断つ無名賢者',
         artifactBase: '白紙の鉱石板',
@@ -158,41 +146,44 @@ export const PHASE_DEFINITIONS_1_TO_3: readonly PhaseDefinition[] = [
           `すべてを削ぎ落とした${l.name}の最期は、誰に看取られることもなく山頂の白霧へと溶け込むような静かな風化であり、その姿は語られざる伝説として残った。`,
         ],
       },
+      {
+        id: 'spiral_admiral',
+        canonName: 'ネレイス',
+        canonSpecies: 'abyssal',
+        match: () => true,
+        eraTitle: '第IV期[螺旋抗争ルート]：代理戦争の点火と二派分裂',
+        epithetPrefix: '螺旋の点火者',
+        artifactBase: '慟哭の蒼三叉槍',
+        artifactLore:
+          '深海で砕け散った先祖たちの記憶結晶を核に打ち直された蒼い三叉槍。触れた者の脳裏に過去の喪失と因縁の残像を焼き付け、争いの火種を消えにくくする。',
+        massProduct: '潮珀の記憶遮断耳栓',
+        massProductLore:
+          '深海からの強い共鳴波や戦場の怒号・記憶ノイズから耳と意識を守るため、蜜蝋と海綿を練り込んで量産された耳栓。',
+        streetScene:
+          '街は海側の論理を掲げる「拝海派」と山の純粋さを叫ぶ「仰山派」に真っ二つに割れ、決着のつかない小競り合いと報復の連鎖が日常化していった。',
+        fateType: 'abyss_crystal_remnant',
+        color: '#38bdf8',
+        buildLongStory: (l) => [
+          `${l.originDesc}として生きた${l.name}の中には、個人としての記憶だけでなく、過去に失われた同胞たちの痛みや無念（w4）が重く沈殿していた。穏やかな共存の裏側で、奪われたものや踏みにじられた境界の記憶が消えずに疼き続けていたのだ。`,
+          `やがて境界をめぐる摩擦が臨界を超えたとき、${l.name}は抑え込まれていた怒りと執着を解き放ち、潮間帯の均衡を揺るがす大規模な報復と抗争へと踏み切った。この衝突を境に、かつての融和的な空気は崩れ去り、人間社会は海と山のどちらに身を寄せるかで激しく対立する二派へと分裂していく。`,
+          `恐ろしいのは、この争いがどちらかの完全な勝利や終結に向かわず、「両立」や「均衡」という言葉の枠組みに縛られたまま、終わらない螺旋の抗争へと変質していったことだった。報復が次の報復を呼び、傷跡は世代を超えて引き継がれていく。`,
+          `激しい戦乱の渦中で落石と激流に飲まれた${l.name}は、肉体を失った後も深海の底で巨大な「怒りの結晶」となり、長い歳月にわたり周囲へ強い偏差の磁場を放ち続けた。`,
+        ],
+      },
     ],
   },
   {
     phaseIndex: 2,
     phaseCode: 'Phase III (第V期)',
-    eligibleCheck: (a, humanCount) => a.effCharge >= 65 && humanCount >= 8,
+    eligibleCheck: (a, humanCount, worldStats) =>
+      (a.species === 'human' ? a.effCharge >= 26 : a.effCharge >= 68) &&
+      (humanCount >= 8 || (worldStats.ticksInPhase > 900 && humanCount >= 2)),
     branches: [
-      {
-        id: 'immortal_swordsman',
-        canonName: 'ガレン',
-        match: (a) => a.w[0] >= 0.25 || a.species === 'highlander',
-        eraTitle: '第V期[不死兵総力戦ルート]：死を奪われた結晶兵の蹂躙',
-        epithetPrefix: '死を奪われた剣鬼',
-        artifactBase: '未完の折れ黒鉄剣',
-        artifactLore:
-          '半ばで折れたまま結晶の脈動を宿す黒鉄の剣。本来の「死んで完結する理」を奪われた者の執念が込められ、再生の連鎖を断ち切る異様な気配を放つ。',
-        massProduct: '結晶砕きの重戦槌',
-        massProductLore:
-          '硬質化した結晶や障害物を力任せに打ち砕くため、戦乱の中で量産された重厚な槌。戦後は解体や採掘の道具としても転用された。',
-        streetScene:
-          '戦場では何度倒れても起き上がる異形の兵と、それを止めるための激しい衝突が続き、境界の空気は張り詰めた緊張に包まれていた。',
-        fateType: 'core_melt',
-        color: '#fb7185',
-        buildLongStory: (l) => [
-          `本来、生とは終わりの瞬間によってこそ意味と形を得るものだと信じていた${l.originDesc}の${l.name}は、戦乱と技術の歪みの中で「死ぬことすら許されない不死の結晶化」という過酷な運命を背負わされた。`,
-          `傷つき倒れても肉体や結晶が再構成されてしまう状態は、${l.name}にとって救いではなく、終わりのない未完の宙吊りだった。決着をつけたくてもつけられない苛烈な戦場の中で、${l.name}の刃は容赦なく振るわれ、周囲の戦況を大きく塗り替えていった。`,
-          `不死の力が増すほどに、自分の生を自分の手で閉じることができない苦しみは深まっていく。${l.name}が求めていたのは勝利や支配ではなく、ただ静かに過程を完結させる「本当の終わり」だった。`,
-          `やがて深海最深部の灼熱の炉心へと辿り着いた${l.name}は、胸の結晶が熱に溶け落ちていくのを感じながら、穏やかな笑みを浮かべて風のように消えていった。`,
-        ],
-      },
       {
         id: 'silent_saint',
         canonName: 'リュシア',
         canonSpecies: 'human',
-        match: (a) => a.isMute || a.w[1] < 0,
+        match: (a) => a.isMute || (a.species === 'human' && a.w[1] < -0.03),
         eraTitle: '第V期[非言語停戦ルート]：白紙の講和と沈黙の抱擁',
         epithetPrefix: '沈黙の調停聖女',
         artifactBase: '涙染めの麻ショール',
@@ -214,7 +205,7 @@ export const PHASE_DEFINITIONS_1_TO_3: readonly PhaseDefinition[] = [
       },
       {
         id: 'tidal_alchemist',
-        match: () => true,
+        match: (a) => a.species === 'human' && (a.w[2] >= 0.08 || a.saltLevel >= 5) && a.w[0] < 0.32,
         eraTitle: '第V期[坩堝暴走ルート]：潮珀炉の過熱と天変地異',
         epithetPrefix: '坩堝の錬金術師',
         artifactBase: '反転する潮位計',
@@ -232,6 +223,30 @@ export const PHASE_DEFINITIONS_1_TO_3: readonly PhaseDefinition[] = [
           `異なる性質の力を無理やり引き合わせようとした試みは、やがて制御の閾値を超え、潮汐と白霧のバランスを大きく揺さぶる異変を招く。環境そのものが激しくうねる中で、街の秩序もまた大きな試練に立たされた。`,
           `自然の坩堝は人間の計算通りに都合よく従ってはくれず、膨れ上がったエネルギーの反動は実験者自身の身をも激しく締め上げていく。`,
           `暴走した炉心の深淵で結晶に取り込まれた${l.name}は、荒れ狂う境界の記憶を封じた結晶の核となって静まり返った。`,
+        ],
+      },
+      {
+        id: 'immortal_swordsman',
+        canonName: 'ガレン',
+        canonSpecies: 'highlander',
+        match: () => true,
+        eraTitle: '第V期[不死兵総力戦ルート]：死を奪われた結晶兵の蹂躙',
+        epithetPrefix: '死を奪われた剣鬼',
+        artifactBase: '未完の折れ黒鉄剣',
+        artifactLore:
+          '半ばで折れたまま結晶の脈動を宿す黒鉄の剣。本来の「死んで完結する理」を奪われた者の執念が込められ、再生の連鎖を断ち切る異様な気配を放つ。',
+        massProduct: '結晶砕きの重戦槌',
+        massProductLore:
+          '硬質化した結晶や障害物を力任せに打ち砕くため、戦乱の中で量産された重厚な槌。戦後は解体や採掘の道具としても転用された。',
+        streetScene:
+          '戦場では何度倒れても起き上がる異形の兵と、それを止めるための激しい衝突が続き、境界の空気は張り詰めた緊張に包まれていた。',
+        fateType: 'core_melt',
+        color: '#fb7185',
+        buildLongStory: (l) => [
+          `本来、生とは終わりの瞬間によってこそ意味と形を得るものだと信じていた${l.originDesc}の${l.name}は、戦乱と技術の歪みの中で「死ぬことすら許されない不死の結晶化」という過酷な運命を背負わされた。`,
+          `傷つき倒れても肉体や結晶が再構成されてしまう状態は、${l.name}にとって救いではなく、終わりのない未完の宙吊りだった。決着をつけたくてもつけられない苛烈な戦場の中で、${l.name}の刃は容赦なく振るわれ、周囲の戦況を大きく塗り替えていった。`,
+          `不死の力が増すほどに、自分の生を自分の手で閉じることができない苦しみは深まっていく。${l.name}が求めていたのは勝利や支配ではなく、ただ静かに過程を完結させる「本当の終わり」だった。`,
+          `やがて深海最深部の灼熱の炉心へと辿り着いた${l.name}は、胸の結晶が熱に溶け落ちていくのを感じながら、穏やかな笑みを浮かべて風のように消えていった。`,
         ],
       },
     ],

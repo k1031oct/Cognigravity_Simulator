@@ -1,17 +1,18 @@
 /**
- * 場所生成・不死融解・世界ループ・施設/文化/信仰創発プロセス（DATA_FLOW.md Step 7〜10 準拠）
+ * 環境収容力呼吸・不死/遺物風化還流・原初静寂バイオリズム遷移・文化創発プロセス（DATA_FLOW.md v3.5 Step 7〜10 準拠）
  */
 
-import type { Species } from '../models/types';
+import type { FacilityId, Species } from '../models/types';
 import type { SimulationWorldState } from '../models/WorldState';
-import { appendWorldLog, createInitialFacilityState } from '../models/WorldState';
+import { appendWorldLog } from '../models/WorldState';
 import { WorldAgent } from '../models/WorldAgent';
 import type { WorldConfigRepository } from '../repositories/WorldConfigRepository';
 import type { SeededRandom } from '../utils/prng';
+import { clamp } from '../utils/math';
 import { emergeCulture, emergeFaith } from './LegendForger';
 import { carryRelicsIntoNewWorld } from './NamelessTravelers';
 
-/** Step 7: 海・山の場所からの無上限自然発生 */
+/** Step 7: 海・山の場所からの環境収容力に応じた呼吸発生（定常バイオリズム波を形成） */
 export function processPlaceGeneration(
   state: SimulationWorldState,
   configRepo: WorldConfigRepository,
@@ -21,14 +22,17 @@ export function processPlaceGeneration(
   const speciesList: readonly Species[] = ['highlander', 'abyssal'];
 
   for (const sp of speciesList) {
-    const pop = state.agents.filter((a) => a.species === sp).length;
-    const due =
-      pop < 30
-        ? state.tick % 100 === 0
-        : pop < 60
-          ? state.tick % 200 === 0
-          : state.tick % 400 === 0;
-    if (due) {
+    const pop = state.agents.filter((a) => a.species === sp && a.legendState !== 'remnant').length;
+    const interval =
+      pop < 16
+        ? 25
+        : pop < 24
+          ? 50
+          : pop < 32
+            ? 110
+            : 320;
+
+    if (state.tick % interval === 0) {
       const y = sp === 'highlander' ? rng.range(0.08, 0.20) : rng.range(0.80, 0.92);
       state.agents.push(new WorldAgent(state.nextId++, sp, rng.range(0.12, 0.88), y, state, rng));
       state.placeGenCount++;
@@ -39,20 +43,46 @@ export function processPlaceGeneration(
     state.capBreakLogged = true;
     appendWorldLog(
       state,
-      '🌊【上限突破】海と山が生み出し続け、世界の個体数がついに上限を超えました。場所ある限り、民は生まれ続けます。',
+      '🌊【生態系の膨張】繁栄する人間社会と海・山の生命が重なり、世界の総個体数が基準値を超えました。',
       'text-cyan-200'
     );
   }
 }
 
-/** Step 8: 非伝説の不死個体の長期融解・風化消滅 */
-export function processImmortalDissolution(
+/** Step 8: 非伝説不死個体・前時代残留遺物・塩像・深海記憶・廃墟施設の長期風化と自然還流 */
+export function processWorldDecayAndHealing(
   state: SimulationWorldState,
   rng: SeededRandom
 ): void {
+  const waitingForFinalWitness = state.rediffDone && state.currentPhaseIdx === 5 && !state.isDormantEra;
+  const nonLegendImmortals = state.agents.filter((a) => a.isImmortal && !a.isLegend);
+
   for (let i = state.agents.length - 1; i >= 0; i--) {
     const a = state.agents[i];
+
+    // 1. 永続残留遺物（remnant）の超長期風化・融解（約1〜1.5文明紀後に自然へ還る）
+    if (a.legendState === 'remnant') {
+      if (a.remnantLimit === undefined) a.remnantLimit = rng.range(1800, 2800);
+      a.remnantTicks++;
+      if (a.remnantTicks >= a.remnantLimit) {
+        state.agents.splice(i, 1);
+        state.dissolvedCount++;
+        if (a.legendEntryId) {
+          state.legendStatuses[a.legendEntryId] = 'completed';
+        }
+        appendWorldLog(
+          state,
+          `⏳【遺物の風化還流】時代を超えて残っていた『${a.name}』の結晶遺物は、長い歳月の果てに自然の海と風へ還りました。`,
+          'text-slate-400'
+        );
+      }
+      continue;
+    }
+
+    // 2. 非伝説の不死個体の融解・風化（第VIII期証人昇格待ちの最後の1体のみ昇格まで保護）
     if (!a.isImmortal || a.isLegend) continue;
+    if (waitingForFinalWitness && nonLegendImmortals.length <= 1) continue;
+
     if (a.dissolveLimit === undefined) a.dissolveLimit = rng.range(1000, 1700);
     a.dissolveTicks++;
     if (a.dissolveTicks >= a.dissolveLimit) {
@@ -84,69 +114,63 @@ export function processImmortalDissolution(
       }
     }
   }
+
+  // 3. 人間不在の静寂期における塩像・過剰深海記憶・無人の施設の緩やかな自然風化
+  const humanAlive = state.agents.some((a) => a.species === 'human' && !a.isLegend);
+  if (!humanAlive && (state.isDormantEra || state.rediffDone)) {
+    if (state.statues.length > 0 && state.tick % 90 === 0) {
+      state.statues.shift();
+    }
+    if (state.coreMemory > 500 && state.tick % 10 === 0) {
+      state.coreMemory = Math.max(400, state.coreMemory - 8);
+    }
+    if (state.tick % 110 === 0) {
+      const activeKeys = (Object.keys(state.facilityActive) as FacilityId[]).filter(
+        (k) => state.facilityActive[k]
+      );
+      if (activeKeys.length > 0) {
+        const decayingKey = activeKeys[0];
+        state.facilityActive[decayingKey] = false;
+      }
+    }
+  }
 }
 
-/** Step 9: 第IX期完結後の世界サイクルリセット */
-export function processCycleReset(
-  state: SimulationWorldState,
-  configRepo: WorldConfigRepository,
-  rng: SeededRandom
-): boolean {
-  if (!state.pendingCycleReset || state.tick < state.cycleResetTick) return false;
+/**
+ * Step 9: 原初静寂期（バイオリズムの谷間）から越境再開への連続移行処理
+ * 個体ワイプや強制40体リセットは一切行わず、生きている山・海の民のまま次の越境期へ移行する。
+ */
+export function processBiorhythmTransition(state: SimulationWorldState): boolean {
+  if (!state.isDormantEra || state.awakeningLogged) return false;
+  if (state.tick - state.dormantStartTick < state.dormantMinDuration) return false;
 
-  state.pendingCycleReset = false;
-  state.cycleCount++;
-  state.agents = [];
-  for (let s = 0; s < 20; s++) {
-    state.agents.push(
-      new WorldAgent(
-        state.nextId++,
-        'highlander',
-        rng.range(0.10, 0.90),
-        rng.range(0.08, 0.22),
-        state,
-        rng
-      )
-    );
-  }
-  for (let s = 0; s < 20; s++) {
-    state.agents.push(
-      new WorldAgent(
-        state.nextId++,
-        'abyssal',
-        rng.range(0.10, 0.90),
-        rng.range(0.78, 0.94),
-        state,
-        rng
-      )
-    );
-  }
-  state.chronicleEntries = [];
-  state.legendStatuses = {};
+  state.awakeningLogged = true;
+  state.legendStatuses['phase4_done'] = false;
   state.activeBranchIds.clear();
-  state.currentPhaseIdx = 0;
-  state.eraName = configRepo.getConstants().initialEraName;
-  state.phaseStartTick = state.tick;
-  state.nextPhaseTick = state.tick + 240 + Math.floor(rng.range(0, 160));
-  state.totalHybridsBorn = 0;
-  state.maxHumanPop = 0;
   state.warExhausted = false;
   state.rediffActive = false;
   state.rediffDone = false;
-  state.mistBoost = 0;
-  state.returnFailBoost = 0;
   state.cultures = {};
   state.faiths = {};
-  state.facilityActive = createInitialFacilityState();
-  state.statues = [];
-  state.ripples = [];
   state.capBreakLogged = false;
-  state.selectedId = null;
+  state.eraName = '第II期：静寂明けの大干潮と再び始まる越境';
+
+  // 世代交代による記憶の風化：生存個体の前文明ロック（formerHuman・極端な負のw4）を自然状態へ馴染ませる
+  for (const a of state.agents) {
+    if (a.legendState === 'remnant') continue;
+    a.formerHuman = false;
+    a.isRebel = false;
+    a.rebellion = Math.min(a.rebellion, 15);
+    if (a.w[3] < 0.15) {
+      a.w[3] = clamp(a.w[3] + 0.45, 0.15, 0.55);
+    }
+    a.curiosity = Math.max(a.curiosity, 0.65);
+  }
 
   appendWorldLog(
     state,
-    `♻️【世界サイクル ${state.cycleCount} 開始】海と山だけが残り、新しい歴史が始まります。`,
-    'text-white'
+    '🌊【越境の再胎動】長い原初の静寂を経て、山と海の民が再び潮間帯へと足を踏み入れ始めました。',
+    'text-sky-200'
   );
   carryRelicsIntoNewWorld(state);
   return true;
@@ -154,18 +178,19 @@ export function processCycleReset(
 
 /** Step 10: 6施設・失敗文化・信仰の創発条件チェック */
 export function checkCultureAndFaithEmergence(state: SimulationWorldState): void {
+  if (state.isDormantEra) return;
   const fa = state.facilityActive;
-  const humansNow = state.agents.filter((a) => a.species === 'human');
+  const humansNow = state.agents.filter((a) => a.species === 'human' && !a.isLegend);
 
-  if (!fa.tavern && state.totalHybridsBorn >= 1) {
+  if (!fa.tavern && humansNow.length >= 1) {
     fa.tavern = true;
     appendWorldLog(
       state,
-      '🍶【施設の発生：半塩の酒場】最初の混血が生まれ、海と山のあいだを行き交う者たちの憩い場が生まれました。',
+      '🍶【施設の発生：半塩の酒場】混血の民が集い、海と山のあいだを行き交う者たちの憩い場が生まれました。',
       'text-amber-200'
     );
   }
-  if (fa.tavern && state.totalHybridsBorn >= 3) {
+  if (fa.tavern && state.cycleHybridsBorn >= 3) {
     emergeCulture(
       state,
       'half_salt_narrators',
@@ -181,7 +206,7 @@ export function checkCultureAndFaithEmergence(state: SimulationWorldState): void
       'text-cyan-200'
     );
   }
-  if (!fa.workshop && state.chronicleEntries.length >= 1) {
+  if (!fa.workshop && state.chronicleEntries.length >= 1 && humansNow.length >= 3) {
     fa.workshop = true;
     appendWorldLog(
       state,
@@ -203,7 +228,7 @@ export function checkCultureAndFaithEmergence(state: SimulationWorldState): void
       '塩化した身体から結晶を剥がす専門職「塩剥ぎ師」が生まれました。'
     );
   }
-  if (!fa.bellpost && state.strandedEvents >= 12) {
+  if (!fa.bellpost && state.strandedEvents >= 12 && humansNow.length >= 4) {
     fa.bellpost = true;
     appendWorldLog(
       state,
@@ -217,7 +242,7 @@ export function checkCultureAndFaithEmergence(state: SimulationWorldState): void
       '霧のなかで鈴の音を頼りに人を導く「鈴守り」の作法が文化として定着しました。'
     );
   }
-  if (!fa.shrine && state.muteEvents >= 1) {
+  if (!fa.shrine && state.muteEvents >= 1 && humansNow.length >= 2) {
     fa.shrine = true;
     appendWorldLog(
       state,
@@ -225,7 +250,7 @@ export function checkCultureAndFaithEmergence(state: SimulationWorldState): void
       'text-sky-200'
     );
   }
-  if (state.coreMemory >= 700) {
+  if (state.coreMemory >= 700 && humansNow.length >= 5) {
     emergeFaith(
       state,
       'abyssal_circulation',
@@ -233,7 +258,7 @@ export function checkCultureAndFaithEmergence(state: SimulationWorldState): void
       '深海に蓄積した記憶結晶への信仰「深淵環流教」が、海の民と混血のあいだに広がりました。'
     );
   }
-  if (state.muteEvents >= 3) {
+  if (state.muteEvents >= 3 && humansNow.length >= 3) {
     emergeFaith(
       state,
       'silent_ridgeline',
@@ -241,7 +266,7 @@ export function checkCultureAndFaithEmergence(state: SimulationWorldState): void
       '声を失い沈黙を選ぶ者たちのあいだに、信仰なき信仰「無言の稜線」が生まれました。'
     );
   }
-  if (state.totalHybridsBorn >= 10) {
+  if (state.cycleHybridsBorn >= 10) {
     emergeFaith(
       state,
       'dual_poles',

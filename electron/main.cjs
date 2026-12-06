@@ -16,7 +16,7 @@ function createMainWindow() {
     height: 920,
     minWidth: 1024,
     minHeight: 680,
-    title: 'CogniGravity Simulator v3.4 — 二元坩堝・プロシージャル歴史生成エンジン',
+    title: 'CogniGravity Simulator v3.5 — 二元坩堝・プロシージャル歴史生成エンジン',
     backgroundColor: '#090d16',
     autoHideMenuBar: true,
     show: false,

@@ -143,6 +143,7 @@ export interface ForgedWorldContext {
 /** 編纂された長編年代記エントリ */
 export interface ChronicleEntry {
   entryId: string;
+  cycleNumber: number;
   phaseCode: string;
   branchId: BranchId;
   eraTitle: string;
@@ -168,14 +169,26 @@ export interface ChronicleEntry {
 /** 分岐定義における候補個体の最小参照インターフェース */
 export interface CandidateAgentSnapshot {
   species: Species;
+  role: string;
   w: CognitionVector;
   humanAutonomy: number;
   effCharge: number;
   heritage: number;
+  saltLevel: number;
+  noise: number;
   isRebel: boolean;
   isMute: boolean;
   formerHuman: boolean;
   isImmortal: boolean;
+}
+
+/** フェーズ判定時に参照する世界統計コンテキスト */
+export interface PhaseWorldStats {
+  totalHybridsBorn: number;
+  cycleHybridsBorn: number;
+  maxHumanPop: number;
+  avgHumanHeritage: number;
+  ticksInPhase: number;
 }
 
 /** 時代分岐ルート定義 */
@@ -185,11 +198,11 @@ export interface PhaseBranchDefinition {
   canonFullName?: string;
   canonSpecies?: Species;
   /**
-   * 分岐の選ばれやすさ（省略時 1）。条件を満たす分岐が複数ある場合、
+   * 分岐の選ばれやすさ（省略時 1）。選出された主人公が複数の分岐条件を満たす場合、
    * 評価順ではなくこの重みによるシード乱数抽選で時代の分岐を決める。
    */
   weight?: number;
-  match: (agent: CandidateAgentSnapshot) => boolean;
+  match: (agent: CandidateAgentSnapshot, worldStats: PhaseWorldStats) => boolean;
   eraTitle: string;
   epithetPrefix: string;
   artifactBase: string;
@@ -212,7 +225,7 @@ export interface PhaseDefinition {
   eligibleCheck: (
     agent: CandidateAgentSnapshot,
     humanCount: number,
-    worldStats: { totalHybridsBorn: number; maxHumanPop: number }
+    worldStats: PhaseWorldStats
   ) => boolean;
   /**
    * 主条件を満たす候補が誰もいない場合に限り使う救済条件（歴史停止デッドロック防止）。
@@ -221,7 +234,7 @@ export interface PhaseDefinition {
   fallbackEligibleCheck?: (
     agent: CandidateAgentSnapshot,
     humanCount: number,
-    worldStats: { totalHybridsBorn: number; maxHumanPop: number }
+    worldStats: PhaseWorldStats
   ) => boolean;
   branches: PhaseBranchDefinition[];
 }

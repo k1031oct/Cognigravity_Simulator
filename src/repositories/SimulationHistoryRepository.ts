@@ -75,7 +75,7 @@ export class SimulationHistoryRepository {
       tick: state.tick,
       day,
       era: state.eraName,
-      forgedLegends: state.chronicleEntries.length,
+      forgedLegends: state.archivedChronicles.length + state.chronicleEntries.length,
       rebelCount,
       totalHybridsBorn: state.totalHybridsBorn,
       naturalDeaths: state.naturalDeaths,

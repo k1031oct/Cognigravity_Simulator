@@ -1,5 +1,5 @@
 /**
- * 繁殖・特異点創発・再分化・反逆者襲撃プロセス（DATA_FLOW.md Step 3〜6 準拠）
+ * 繁殖・主人公選出型創発・再分化・反逆者襲撃プロセス（DATA_FLOW.md v3.5 Step 3〜6 準拠）
  */
 
 import type { ChronicleEntry, PhaseDefinition } from '../models/types';
@@ -51,22 +51,56 @@ export function updateWarExhaustion(state: SimulationWorldState): void {
   }
 }
 
-/** Step 3: 異種および人間同士の繁殖処理（人間個体数上限でゲート） */
+/**
+ * 原初静寂期明けに自然な混血誕生をトリガーとして次代文明紀（Cycle + 1）を起動する
+ */
+function activateNewCivilizationFromBirth(
+  state: SimulationWorldState,
+  rng: SeededRandom
+): void {
+  if (state.chronicleEntries.length > 0) {
+    state.archivedChronicles.push(...state.chronicleEntries);
+  }
+  state.chronicleEntries = [];
+  state.cycleCount++;
+  state.isDormantEra = false;
+  state.awakeningLogged = false;
+  state.currentPhaseIdx = 0;
+  state.activeBranchIds.clear();
+  state.maxHumanPop = 1;
+  state.cycleHybridsBorn = 0;
+  state.eraName = `第II期（第${state.cycleCount}文明紀）：再来せし交わりと新世代の誕生`;
+  state.phaseStartTick = state.tick;
+  state.nextPhaseTick = state.tick + 220 + Math.floor(rng.range(0, 140));
+
+  for (const a of state.agents) {
+    a.chargeBase = a.scaleCharge;
+  }
+
+  appendWorldLog(
+    state,
+    `🌱【第${state.cycleCount}文明紀の自然創発】静寂を経て生き続けた海と山の民から再び人間が誕生し、新たな歴史の波が始まりました！`,
+    'text-emerald-200'
+  );
+}
+
+/** Step 3: 異種および人間同士の繁殖処理（休眠明けの新文明着火トリガーを兼ねる） */
 export function processReproduction(
   state: SimulationWorldState,
   configRepo: WorldConfigRepository,
   rng: SeededRandom
-): void {
+): boolean {
   const isDeclineEra =
     state.activeBranchIds.has('utopia_architect') ||
     state.activeBranchIds.has('bloodline_tyrant');
-  if (isDeclineEra || state.legendStatuses['phase4_done']) return;
+  if (isDeclineEra || state.legendStatuses['phase4_done']) return false;
 
   const { humanPopulationCap } = configRepo.getConstants();
   const agentMap = new Map(state.agents.map((a) => [a.id, a]));
   const newBorns: WorldAgent[] = [];
   const isWarEra = isWarEraActive(state);
-  const humanPopNow = state.agents.filter((x) => x.species === 'human').length;
+  const humanPopNow = state.agents.filter((x) => x.species === 'human' && !x.isLegend).length;
+  let newCivilizationStarted = false;
 
   for (const a of state.agents) {
     if (a.partnerId === null) continue;
@@ -97,13 +131,18 @@ export function processReproduction(
           const childY = clamp((a.y + p.y) / 2 + rng.range(-0.02, 0.02), 0.34, 0.60);
 
           if (isCross) {
+            if (state.isDormantEra) {
+              activateNewCivilizationFromBirth(state, rng);
+              newCivilizationStarted = true;
+            }
             const hybrid = new WorldAgent(state.nextId++, 'human', childX, childY, state, rng, a, p);
             newBorns.push(hybrid);
             state.totalHybridsBorn++;
-            if (state.totalHybridsBorn <= 3) {
+            state.cycleHybridsBorn++;
+            if (state.cycleHybridsBorn <= 2) {
               appendWorldLog(
                 state,
-                `👶【第1世代混血誕生】山の民と海の民の交わりから『${hybrid.getOriginLabel()} #${hybrid.id}』が産まれました！`,
+                `👶【混血誕生】山の民と海の民の交わりから『${hybrid.getOriginLabel()} #${hybrid.id}』が産まれました！`,
                 'text-pink-400'
               );
             }
@@ -118,6 +157,7 @@ export function processReproduction(
             newBorns.push(child);
             state.foodStock -= BIRTH_FOOD_COST;
             state.totalHybridsBorn++;
+            state.cycleHybridsBorn++;
             a.cooldown = isWarEra ? 115 : 55;
             p.cooldown = isWarEra ? 115 : 55;
           }
@@ -128,18 +168,53 @@ export function processReproduction(
   }
 
   state.agents.push(...newBorns);
+  return newCivilizationStarted;
 }
 
-/** Step 4: フェーズゲートと特異点（偉人）の創発昇格チェック */
+/**
+ * 再分化完了または自然消滅完了時に「最後の観測者」の種となる証人個体を確保する
+ */
+function ensureFinalWitnessSeed(state: SimulationWorldState): void {
+  const existingImmortalNonLegend = state.agents.find((a) => !a.isLegend && a.isImmortal);
+  let witness = state.agents
+    .filter((a) => a.formerHuman && !a.isLegend)
+    .sort((x, y) => y.age - x.age)[0];
+  if (!witness && !existingImmortalNonLegend) {
+    witness = state.agents
+      .filter((a) => !a.isLegend)
+      .sort((x, y) => y.age - x.age)[0];
+    if (witness) witness.formerHuman = true;
+  }
+  if (witness && !witness.isImmortal) {
+    witness.isImmortal = true;
+    appendWorldLog(
+      state,
+      `🌅 個体#${witness.id}が人間の記憶を抱えたまま老いることを止め、「最後の観測者」の種として世界に残りました。`,
+      'text-slate-200'
+    );
+  }
+}
+
+/** Step 4: 主人公選出ファースト方式による特異点（偉人）の創発昇格チェック */
 export function checkProceduralEmergence(
   state: SimulationWorldState,
   configRepo: WorldConfigRepository,
   rng: SeededRandom
 ): { forged: ChronicleEntry; oldId: number } | null {
+  if (state.isDormantEra) return null;
   const phaseDef = configRepo.getPhaseByIndex(state.currentPhaseIdx);
   if (!phaseDef) return null;
   const humanCount = countLivingHumans(state);
   if (!isPhaseGateOpen(state, humanCount)) return null;
+
+  // 第VI期後に人間が全員自然寿命で消滅済みの場合、第VII期を自然通過して第VIII期へ接続する
+  if (state.currentPhaseIdx === 4 && humanCount === 0 && state.maxHumanPop >= 10) {
+    state.rediffActive = false;
+    state.rediffDone = true;
+    ensureFinalWitnessSeed(state);
+    state.currentPhaseIdx = 5;
+    return null;
+  }
 
   const found = findPhaseCandidate(state, phaseDef, humanCount, rng);
   if (!found) return null;
@@ -147,7 +222,7 @@ export function checkProceduralEmergence(
 }
 
 /**
- * 選出済みの候補を偉人へ昇格させ、時代を進めて分岐効果を適用する。
+ * 選出済みの主人公を偉人へ昇格させ、時代を進めて分岐効果を適用する。
  * 種族は問わない（例：人間がガレンとなっても炉心潜行の結末は同じく機能する）。
  */
 export function promotePhaseLegend(
@@ -200,26 +275,10 @@ export function processRedifferentiation(state: SimulationWorldState): void {
       state.rediffDone = true;
       appendWorldLog(
         state,
-        '🌗【再分化の完了】人間は殻の民と風の民へ分かれ、人間という種は歴史から姿を消しました。',
+        '🌗【再分化の完了】人間は殻の民と風の民へ分かれ、人間という種は一度歴史から姿を消しました。',
         'text-teal-200'
       );
-      let witness = state.agents
-        .filter((a) => a.formerHuman && !a.isLegend)
-        .sort((x, y) => y.age - x.age)[0];
-      if (!witness) {
-        witness = state.agents
-          .filter((a) => !a.isLegend)
-          .sort((x, y) => y.age - x.age)[0];
-        if (witness) witness.formerHuman = true;
-      }
-      if (witness) {
-        witness.isImmortal = true;
-        appendWorldLog(
-          state,
-          `🌅 個体#${witness.id}が人間の記憶を抱えたまま老いることを止め、「最後の観測者」の種として世界に残りました。`,
-          'text-slate-200'
-        );
-      }
+      ensureFinalWitnessSeed(state);
     }
     return;
   }

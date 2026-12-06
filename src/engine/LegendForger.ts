@@ -1,5 +1,5 @@
 /**
- * プロシージャル特異点（偉人）鋳造・分岐効果・文化フック・派生記録サービス（DATA_FLOW.md Step 4, 10 準拠）
+ * プロシージャル特異点（偉人）鋳造・分岐効果・文化フック・派生記録サービス（DATA_FLOW.md v3.5 準拠）
  */
 
 import type {
@@ -56,11 +56,24 @@ export function forgeProceduralLegendData(
   rng: SeededRandom
 ): ChronicleEntry {
   const pool = configRepo.getNamePool(agent.species);
-  const usedNames = new Set(state.chronicleEntries.map((e) => e.rawName));
-  const available = pool.filter((n) => !usedNames.has(n));
-  const sourceList = available.length > 0 ? available : pool;
+  const currentCycleUsed = new Set(state.chronicleEntries.map((e) => e.rawName));
+  const allHistoryUsed = new Set([
+    ...state.archivedChronicles.map((e) => e.rawName),
+    ...currentCycleUsed,
+  ]);
+
+  const availableFresh = pool.filter((n) => !allHistoryUsed.has(n));
+  const availableInCycle = pool.filter((n) => !currentCycleUsed.has(n));
+  const sourceList =
+    availableFresh.length > 0
+      ? availableFresh
+      : availableInCycle.length > 0
+        ? availableInCycle
+        : pool;
+
   let rawName = sourceList[Math.floor(rng.next() * sourceList.length)];
-  if (branch.canonName && !usedNames.has(branch.canonName)) {
+  // 正史偉人名は通史を通じて一度だけ優先束縛する（続く世界における歴史の一回性）
+  if (branch.canonName && !allHistoryUsed.has(branch.canonName)) {
     rawName = branch.canonName;
   }
 
@@ -94,7 +107,7 @@ export function forgeProceduralLegendData(
 
   const worldContext = {
     popAtBirth: state.agents.length,
-    hybridsBorn: state.totalHybridsBorn,
+    hybridsBorn: state.cycleHybridsBorn,
     transgressions: state.totalTransgressions,
     saltStatues: state.statues.length,
   };
@@ -102,8 +115,9 @@ export function forgeProceduralLegendData(
   const paragraphs = branch.buildLongStory({ name: fullName, originDesc }, worldContext);
 
   return {
-    entryId: `legend_${state.chronicleEntries.length + 1}`,
-    phaseCode: phaseDef.phaseCode,
+    entryId: `legend_${state.nextLegendSeq++}`,
+    cycleNumber: state.cycleCount,
+    phaseCode: `第${state.cycleCount}文明紀・${phaseDef.phaseCode}`,
     branchId: branch.id,
     eraTitle: branch.eraTitle,
     rawName,
@@ -137,13 +151,14 @@ export function applyBranchEffects(
 ): void {
   appendWorldLog(
     state,
-    `✨【特異点鋳造：${forgedData.eraTitle}】個体#${oldId}（${forgedData.originDesc}）が『${forgedData.fullName}』へ昇格！遺物「${forgedData.artifactName}」誕生。`,
+    `✨【第${state.cycleCount}文明紀・特異点鋳造：${forgedData.eraTitle}】個体#${oldId}（${forgedData.originDesc}）が『${forgedData.fullName}』へ昇格！`,
     'text-amber-300'
   );
 
   if (branchId === 'lang_translator') {
     for (const a of state.agents) {
       if (a.species !== 'human') a.curiosity = Math.min(1.0, a.curiosity + 0.2);
+      else a.w[1] = clamp(a.w[1] + 0.18, -1, 1);
     }
   } else if (branchId === 'silent_merchant') {
     for (const a of state.agents) {
@@ -166,21 +181,21 @@ export function applyBranchEffects(
     for (const a of state.agents) {
       if (a.species === 'human') {
         a.w[1] = clamp(a.w[1] + (a.id % 2 === 0 ? 0.45 : -0.45), -1, 1);
-        a.w[3] = clamp(a.w[3] + 0.35, -1, 1);
+        a.w[3] = clamp(a.w[3] + 0.30, -1, 1);
       }
     }
   } else if (branchId === 'salt_theocracy') {
     for (const a of state.agents) {
       if (a.species === 'human') {
-        a.w[1] = 0.75;
-        a.w[2] = 0.75;
+        a.w[1] = clamp(a.w[1] + 0.45, -1, 1);
+        a.w[2] = clamp(a.w[2] + 0.45, -1, 1);
         a.saltLevel += 18;
       }
     }
   } else if (branchId === 'nameless_hermit') {
     state.mistBoost = 0.75;
     for (const a of state.agents) {
-      if (a.species === 'human' && a.w[1] < 0) {
+      if (a.species === 'human' && a.w[1] < 0.15) {
         a.w[1] = -0.65;
         a.noise = 0;
       }
@@ -232,7 +247,7 @@ export function applyBranchEffects(
   } else if (branchId === 'last_witness' || branchId === 'eternal_shell') {
     appendWorldLog(
       state,
-      '🌅【最後の観測者】人間のいない世界で、かつて人間だった存在が静かに世界を見届け始めました。',
+      '🌅【最後の観測者】人間のいない世界で、かつての記憶を抱えた存在が静かに世界を見届け始めました。',
       'text-slate-200'
     );
   }

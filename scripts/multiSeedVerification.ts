@@ -45,20 +45,26 @@ export function runMultiSeedVerification(): void {
     let maxEraGap = 0;
     let stalledEra = '';
     let cyclePeak = 0;
-    let wasPendingReset = false;
+    let wasDormant = false;
+    let wasAwakened = false;
     for (let t = 0; t < TICKS_PER_SEED; t++) {
       const res = engine.step();
       const st = engine.getState();
-      if (st.pendingCycleReset && !wasPendingReset) {
+      // 文明紀の終わり（最後の観測者の死 → 原初静寂期入り）に名もなき旅人が確定する
+      if (st.isDormantEra && !wasDormant) {
         travelerCounts.push(st.namelessTravelers.length);
-      }
-      wasPendingReset = st.pendingCycleReset;
-      if (res.cycleResetOccurred) {
-        relicCounts.push(st.inheritedRelics.length);
         cyclePeaks.push(cyclePeak);
         cyclePeak = 0;
       }
-      cyclePeak = Math.max(cyclePeak, st.agents.filter((a) => a.species === 'human').length);
+      wasDormant = st.isDormantEra;
+      // 静寂明け（越境の再胎動）で前の文明紀の遺物が世界へ据えられる
+      const awakened = st.isDormantEra && st.awakeningLogged;
+      if (awakened && !wasAwakened) relicCounts.push(st.inheritedRelics.length);
+      wasAwakened = awakened;
+      cyclePeak = Math.max(
+        cyclePeak,
+        st.agents.filter((a) => a.species === 'human' && !a.isLegend).length
+      );
       if (res.forgedLegend) {
         const bid = res.forgedLegend.forged.branchId;
         const m = counts[phaseOfBranch.get(bid) ?? -1];
@@ -99,7 +105,7 @@ export function runMultiSeedVerification(): void {
   const cycleList = results.map((r) => `${r.seed}:${r.cycles}`).join(', ');
   const worstGap = Math.max(...results.map((r) => r.maxEraGap));
   console.log(
-    `[OK] 複数シード全行程検証完了 (${SEEDS.length}シード×${TICKS_PER_SEED}Tick, 最長時代停滞=${worstGap}Tick) サイクル数 ${cycleList}`
+    `[OK] 複数シード全行程検証完了 (${SEEDS.length}シード×${TICKS_PER_SEED}Tick, 最長時代停滞=${worstGap}Tick) 到達文明紀 ${cycleList}`
   );
   console.log(
     `     サイクル毎の人間人口ピーク: 最小${sortedPeaks[0]} / 中央${sortedPeaks[sortedPeaks.length >> 1]} / 最大${sortedPeaks[sortedPeaks.length - 1]}（上限到達 ${cappedCycles}/${sortedPeaks.length} サイクル）`

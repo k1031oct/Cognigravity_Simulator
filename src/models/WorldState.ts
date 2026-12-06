@@ -32,6 +32,8 @@ export interface SimulationWorldState {
   currentPhaseIdx: number;
   activeBranchIds: Set<BranchId>;
   chronicleEntries: ChronicleEntry[];
+  archivedChronicles: ChronicleEntry[];
+  nextLegendSeq: number;
   legendStatuses: Record<string, LegendRecordStatus | boolean>;
   agents: WorldAgent[];
   ripples: RippleEffect[];
@@ -54,6 +56,7 @@ export interface SimulationWorldState {
   warCasualties: number;
   totalTransgressions: number;
   totalHybridsBorn: number;
+  cycleHybridsBorn: number;
   mistBoost: number;
   returnFailBoost: number;
   selectedId: number | null;
@@ -61,6 +64,10 @@ export interface SimulationWorldState {
   phaseStartTick: number;
   nextPhaseTick: number;
   cycleCount: number;
+  isDormantEra: boolean;
+  dormantStartTick: number;
+  dormantMinDuration: number;
+  awakeningLogged: boolean;
   pendingCycleReset: boolean;
   cycleResetTick: number;
   placeGenCount: number;
@@ -107,6 +114,8 @@ export function createInitialWorldState(worldSeed: number): SimulationWorldState
     currentPhaseIdx: 0,
     activeBranchIds: new Set<BranchId>(),
     chronicleEntries: [],
+    archivedChronicles: [],
+    nextLegendSeq: 1,
     legendStatuses: {},
     agents: [],
     ripples: [],
@@ -127,6 +136,7 @@ export function createInitialWorldState(worldSeed: number): SimulationWorldState
     warCasualties: 0,
     totalTransgressions: 0,
     totalHybridsBorn: 0,
+    cycleHybridsBorn: 0,
     mistBoost: 0,
     returnFailBoost: 0,
     selectedId: null,
@@ -134,6 +144,10 @@ export function createInitialWorldState(worldSeed: number): SimulationWorldState
     phaseStartTick: 0,
     nextPhaseTick: 240,
     cycleCount: 1,
+    isDormantEra: false,
+    dormantStartTick: 0,
+    dormantMinDuration: 320,
+    awakeningLogged: false,
     pendingCycleReset: false,
     cycleResetTick: 0,
     placeGenCount: 0,

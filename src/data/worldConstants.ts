@@ -48,6 +48,7 @@ export const INITIAL_ERA_NAME = '第II期：大干潮と最初の越境';
 /** 種族別候補名プール */
 export const NAME_POOLS: Record<Species, readonly string[]> = {
   highlander: [
+    'ガレン',
     'カゼ',
     'トガ',
     'ハヤテ',
