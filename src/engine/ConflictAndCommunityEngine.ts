@@ -70,7 +70,11 @@ function processConflicts(
   tideLevel: number
 ): void {
   const lowTide = tideLevel < LOW_TIDE;
-  const ready = (t: ConflictType): boolean => state.tick >= state.conflictCooldowns[t];
+  // 大潮律の理想郷では争いが消え、沈黙の聖女の講和の時代は争いが起こりにくい（ロアとの整合）
+  if (state.activeBranchIds.has('utopia_architect')) return;
+  const calm = state.activeBranchIds.has('silent_saint') ? 0.3 : 1;
+  const ready = (t: ConflictType): boolean =>
+    state.tick >= state.conflictCooldowns[t] && rng.next() < calm;
   if (lowTide && ready('mining_skirmish')) tryMiningSkirmish(state, humans, rng);
   if (ready('faction_strife')) tryFactionStrife(state, humans, rng);
   if (ready('salt_riot')) trySaltRiot(state, humans, rng);
