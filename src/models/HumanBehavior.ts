@@ -94,6 +94,8 @@ export function behaveHuman(
       agent.wealth -= 8;
       state.kirimizuStock--;
       agent.noise = Math.max(0, agent.noise - 45);
+      agent.w[0] = clamp(agent.w[0] + 0.035, -1, 1);
+      agent.w[2] = clamp(agent.w[2] - 0.030, -1, 1);
     }
     return { x: 0.20, y: 0.36 };
   }
@@ -101,10 +103,14 @@ export function behaveHuman(
   if (agent.humanAutonomy < 0.72) {
     if (agent.heritage < -0.25 && mistLevel > 0.32) {
       agent.intent = '山寄り混血周期：白霧に引かれ山麓へ';
+      agent.w[0] = clamp(agent.w[0] + 0.004, -1, 1);
+      agent.w[1] = clamp(agent.w[1] - 0.005, -1, 1);
       return { x: 0.25 + (agent.id % 5) * 0.12, y: 0.27 };
     }
     if (agent.heritage > 0.25 && tideLevel > 0.50) {
       agent.intent = '海寄り混血周期：満潮の水辺へ引き寄せ';
+      agent.w[1] = clamp(agent.w[1] + 0.003, -1, 1);
+      agent.w[2] = clamp(agent.w[2] + 0.005, -1, 1);
       return { x: 0.3 + (agent.id % 5) * 0.1, y: 0.67 };
     }
   } else {
@@ -116,6 +122,7 @@ export function behaveHuman(
     if (dayProgress >= 0.62 && dayProgress <= 0.82) {
       agent.intent = '独自人間周期[夕]：半塩の酒場で社交';
       agent.noise = Math.max(0, agent.noise - 0.12);
+      agent.w[1] = clamp(agent.w[1] + 0.005, -1, 1);
       return { x: 0.50 + Math.cos(agent.id * 1.3) * 0.13, y: 0.48 + Math.sin(agent.id) * 0.06 };
     }
   }
@@ -149,7 +156,7 @@ export function behaveHuman(
       if (Math.hypot(agent.x - node.x, agent.y - node.y) < 0.04) {
         agent.wealth += node.value;
         agent.noise += 10;
-        agent.w[2] = clamp(agent.w[2] + 0.04, -1, 1);
+        agent.w[2] = clamp(agent.w[2] + 0.025, -1, 1);
         agent.gainTransgression(rng.range(3.5, 8.5), state);
         const idx = state.shiohakuNodes.indexOf(node);
         if (idx !== -1) state.shiohakuNodes.splice(idx, 1);
@@ -172,8 +179,15 @@ export function behaveHuman(
       state.goodsStock++;
       agent.wealth += 6;
       agent.noise += 2;
+      agent.w[1] = clamp(agent.w[1] + 0.02, -1, 1);
+      agent.gainTransgression(rng.range(2.5, 5.5), state);
     }
     return { x: 0.32, y: 0.58 };
+  }
+
+  if (agent.role === '神殿・酒場') {
+    agent.w[1] = clamp(agent.w[1] + 0.004, -1, 1);
+    if (rng.next() < 0.03) agent.gainTransgression(rng.range(2.0, 4.5), state);
   }
 
   agent.intent = '独自人間周期[昼]：中層広場で日常活動';

@@ -71,6 +71,8 @@ export class WorldAgent implements CandidateAgentSnapshot {
   public isImmortal = false;
   public dissolveLimit?: number;
   public dissolveTicks = 0;
+  public remnantLimit?: number;
+  public remnantTicks = 0;
 
   public partnerId: number | null = null;
   public bondTimer = 0;

@@ -1,5 +1,5 @@
 /**
- * シミュレーション進行中核エンジン SimulationEngine（DATA_FLOW.md 第4節パイプライン準拠）
+ * シミュレーション進行中核エンジン SimulationEngine（DATA_FLOW.md v3.5 第4節パイプライン準拠）
  */
 
 import type { ChronicleEntry } from '../models/types';
@@ -24,9 +24,9 @@ import {
 } from './WorldProcesses';
 import {
   checkCultureAndFaithEmergence,
-  processCycleReset,
-  processImmortalDissolution,
+  processBiorhythmTransition,
   processPlaceGeneration,
+  processWorldDecayAndHealing,
 } from './WorldLifecycleProcesses';
 import {
   processEnvironmentMaintenance,
@@ -36,7 +36,7 @@ import { applyInheritedRelicFields } from './NamelessTravelers';
 
 export interface StepResult {
   forgedLegend: { forged: ChronicleEntry; oldId: number } | null;
-  cycleResetOccurred: boolean;
+  newCivilizationStarted: boolean;
 }
 
 export class SimulationEngine {
@@ -115,7 +115,7 @@ export class SimulationEngine {
 
     appendWorldLog(
       this.state,
-      `[World #${this.state.worldSeed}] 新たな二元坩堝が創世されました。どのモブが最初の特異点へ昇格するかによって歴史のルートが分岐します。`,
+      `[World #${this.state.worldSeed}] 二元坩堝が創世されました。海と山の呼吸の狭間で、続く世界の歴史が始まります。`,
       'text-amber-300'
     );
     this.historyRepo.recordSnapshot(this.state);
@@ -136,13 +136,13 @@ export class SimulationEngine {
     }
     applyInheritedRelicFields(state);
 
-    processReproduction(state, this.configRepo, rng);
+    const newCivilizationStarted = processReproduction(state, this.configRepo, rng);
     const forgedLegend = checkProceduralEmergence(state, this.configRepo, rng);
     processRedifferentiation(state);
     processRebellionAndAttacks(state);
     processPlaceGeneration(state, this.configRepo, rng);
-    processImmortalDissolution(state, rng);
-    const cycleResetOccurred = processCycleReset(state, this.configRepo, rng);
+    processWorldDecayAndHealing(state, rng);
+    processBiorhythmTransition(state);
     checkCultureAndFaithEmergence(state);
     addDerivedFigures(state, this.configRepo, rng);
 
@@ -150,20 +150,22 @@ export class SimulationEngine {
     processEnvironmentMaintenance(state, rng, env.tideLevel, env.mistLevel);
 
     this.historyRepo.recordSnapshot(state);
-    return { forgedLegend, cycleResetOccurred };
+    return { forgedLegend, newCivilizationStarted };
   }
 
   /** 境界衝動＆文化反抗の手動刺激を与える */
   public stimulateTransgression(): { ok: boolean; message: string } {
     const state = this.state;
     if (state.legendStatuses['phase4_done']) {
-      return { ok: false, message: '第IX期（原初の静寂）に到達済みです' };
+      // 静寂期の刺激は越境再開を早める自然現象として機能させる
+      state.dormantMinDuration = Math.min(state.dormantMinDuration, state.tick - state.dormantStartTick);
+      processBiorhythmTransition(state);
     }
     state.returnFailBoost = 0.45;
     state.mistBoost = 0.55;
     let affected = 0;
     for (const a of state.agents) {
-      if (a.isLegend) continue;
+      if (a.isLegend || a.legendState === 'remnant') continue;
       if (a.species !== 'human' && a.cycleState === 'home' && affected < 10) {
         a.cycleState = 'excursion';
         a.curiosity = 1.0;
@@ -176,7 +178,7 @@ export class SimulationEngine {
     }
     appendWorldLog(
       state,
-      '【境界衝動＆反抗刺激】潮汐と霧が乱れ、帰還失敗（残留）と種族文化への反抗衝動が高まりました。',
+      '【境界衝動＆反抗刺激】潮汐と霧が大きくうねり、越境と文化反抗の波が高まりました。',
       'text-amber-300'
     );
     return { ok: true, message: '境界衝動と文化反抗を刺激しました' };

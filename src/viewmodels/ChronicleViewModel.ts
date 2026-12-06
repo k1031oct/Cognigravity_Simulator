@@ -50,7 +50,7 @@ export class ChronicleViewModel {
   /** コピー用の長編年代記Markdown文字列を生成する */
   public getCopyableMarkdown(): string | null {
     const world = this.engine.getState();
-    if (world.chronicleEntries.length === 0) return null;
+    if (world.archivedChronicles.length + world.chronicleEntries.length === 0) return null;
     return formatChronicleMarkdown(this.computeUiState());
   }
 
@@ -62,7 +62,7 @@ export class ChronicleViewModel {
       eraName: world.eraName,
       tick: world.tick,
       cycleCount: world.cycleCount,
-      entries: [...world.chronicleEntries],
+      entries: [...world.archivedChronicles, ...world.chronicleEntries],
     };
   }
 

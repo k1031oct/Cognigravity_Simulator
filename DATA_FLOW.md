@@ -38,11 +38,12 @@
 | :--- | :--- | :--- |
 | `SimulationWorldState` | Object | 1つの世界線（サイクル進行含む）の全状態を保持するルートモデル |
 | └─ `worldSeed` | `number` | 世界線シード値（指定可能、初期値 1000〜9999）。`SeededRandom` の初期状態 |
-| └─ `tick` / `cycleCount` | `number` | 経過ティック数（`DAY_TICKS = 240` で1日）および世界ループ周回数（初期値 `1`） |
+| └─ `tick` / `cycleCount` | `number` | 経過ティック数および文明紀カウント（ハードリセットは行わず、原初静寂期を経て新たな混血児が自然誕生した瞬間に次代文明紀へ遷移） |
+| └─ `isDormantEra` / `dormantStartTick` | `boolean` / `number` | 第IX期完結後の「原初静寂・休眠期」フラグと開始Tick（余韻減衰と世代交代を経て再交配が自然解禁される） |
 | └─ `eraName` / `currentPhaseIdx` | `string` / `number` | 現在の時代名称および未到達フェーズインデックス（`0..6`） |
 | └─ `phaseStartTick` / `nextPhaseTick` | `number` | 前フェーズ到達Tickと次フェーズ解錠Tick（`tick + 240 + floor(rand(0, 160))`） |
-| └─ `activeBranchIds` | `Set<BranchId>` | 現在のサイクルで発火済みの時代分岐ID集合 |
-| └─ `chronicleEntries` | `ChronicleEntry[]` | 昇格した特異点（偉人）の編纂記録・遺物伝承・派生人物記録リスト |
+| └─ `activeBranchIds` | `Set<BranchId>` | 現在の文明紀で発火済みの時代分岐ID集合 |
+| └─ `chronicleEntries` / `archivedChronicles` | `ChronicleEntry[]` | 現文明紀の特異点記録（6スロット対応）および過去文明紀を含む全通史アーカイブ |
 | └─ `legendStatuses` | `Record<string, LegendStatus>` | 各偉人の状態（`'active' \| 'remnant' \| 'completed'`）および `'phase4_done'` フラグ |
 | └─ `agents` | `WorldAgent[]` | 生存中（および永続遺物残留中）の全個体リスト |
 | 　 ├─ `id` / `species` / `formerHuman` | `number` / `Species` / `boolean` | 個体識別子、種族（`'highlander' \| 'abyssal' \| 'human'`）、再分化前の人間履歴 |
@@ -100,14 +101,14 @@
 | └─ 2d. 三種族別ターゲット決定 (`AgentBehavior`) | `species`, `tideLevel`, `mistLevel` | 山（濃霧 `>0.65` でタイダル深部侵入・霧散葬）、海（沈殿葬・潮珀排出）、人間（施設利用・採掘・救助） |
 | └─ 2e. 対人斥力・W伝播・反逆蓄積・ボンディング | 近傍個体ペア (`calcAffinity`) | 斥力 `1 - 0.65*w4`、W伝播、低近似(`aff < 0.25`)×`w4` による反逆蓄積、滞在蓄積によるペア成立 |
 | └─ 2f. 境界越境・環境被災判定 | ゾーン変化・深海満潮・高地濃霧 | 越境チャージ加算、人間の半塩化蓄積（`y > 0.70`）、白霧による失語化（`y < 0.26` → `w2 = -0.85`） |
-| **Step 2g: 前世界の遺物の思考磁場 (`applyInheritedRelicFields`)** | `inheritedRelics` | 遺物の半径 `0.1` 内の非偉人個体の `W` を、遺物を残した旅人の `W` へ `0.002/tick` で引き寄せる |
-| **Step 3: 繁殖と非遺伝 `w4` 初期化 (`processReproduction`)** | ペア個体群 (`humanPop < 150`), `foodStock` | 懐胎完了で人間（混血/次世代）誕生。人間同士の出産は糧 `BIRTH_FOOD_COST = 2` を消費し、不足時は出産を見送る（混血は消費なし）。人口ピークは糧の回復と消費の釣り合いで自然に決まり、`150` は安全上限としてのみ残る。**`w1..w3` は両親継承、`w4` は周囲 `r <= 0.18` の思想環境平均で初期化** |
-| **Step 4: 特異点（偉人）創発判定 (`checkProceduralEmergence`)** | `tick >= nextPhaseTick`, `effCharge` | 現フェーズの適格・分岐条件を満たす最大 `effCharge` 個体を偉人へ昇格し、分岐効果と文化フックを適用。救済規則（`PhaseGate.ts`）：衰退期に人間が `1..4` 人まで減ったら解錠Tickを待たずに判定／主条件の候補がゼロの時のみ `fallbackEligibleCheck` で選出 |
-| **Step 5: 再分化進行 (`processRedifferentiation`)** | `rediffActive` (6tick周期) | 第VII期以降、人間を `heritage >= 0` なら殻の民（海）、`< 0` なら風の民（山）へ変換し、最後の証人を不死化 |
+| **Step 2g: 前文明紀の遺物の思考磁場 (`applyInheritedRelicFields`)** | `inheritedRelics` | 遺物の半径 `0.1` 内の非偉人個体の `W` を、遺物を残した旅人の `W` へ `0.002/tick` で引き寄せる |
+| **Step 3: 繁殖と非遺伝 `w4` 初期化 (`processReproduction`)** | ペア個体群 (`humanPop < 150`), `foodStock`, `isDormantEra` | 懐胎完了で人間（混血/次世代）誕生。人間同士の出産は糧 `BIRTH_FOOD_COST = 2` を消費し、不足時は出産を見送る（混血は消費なし）。人口ピークは糧の回復と消費の釣り合いで自然に決まり、`150` は安全上限としてのみ残る。原初静寂期の混血誕生は次の文明紀を始動する（Step 9）。**`w1..w3` は両親継承、`w4` は周囲 `r <= 0.18` の思想環境平均で初期化** |
+| **Step 4: 特異点（偉人）創発判定 (`checkProceduralEmergence` / `PhaseGate.ts`)** | `tick >= nextPhaseTick`, `effCharge` | **主人公選出ファースト方式**：適格者の `effCharge` 上位群から `effCharge` 重み付きで主人公を選出し、その主人公の種族・偏差 `W` に合致する分岐を発火（第5節）。救済規則：衰退期に人間が `1..4` 人まで減ったら解錠Tickを待たずに判定／主条件の候補がゼロの時のみ `fallbackEligibleCheck` で選出／第VI期後に人間が `0` になった場合は第VII期を自然通過し第VIII期へ接続 |
+| **Step 5: 再分化進行 (`processRedifferentiation`)** | `rediffActive` (6tick周期) | 第VII期以降、人間を `heritage` に応じて殻の民（海）/ 風の民（山）へ変換し、最後の証人を残す |
 | **Step 6: 反逆者襲撃と鎮静 (`processRebellionAndAttacks`)** | `isRebel`, `rebellion >= 40` | 同族襲撃で被害者にダメージ、加害者と周囲 `r < 0.09` の目撃者の反逆思想が低下 |
-| **Step 7: 場所からの自然発生 (`processPlaceGeneration`)** | `tick`（人口段階別周期） | 海・山の民を場所から無上限生成（`<30`: 100T / `<60`: 200T / `>=60`: 400T）。総人口180突破時に1回ログ |
-| **Step 8: 不死個体の融解・風化 (`processImmortalDissolution`)** | 非伝説 `isImmortal` 個体 | `dissolveLimit`（`1000..1700` tick）到達で海・人間は融解、山は風化して完全消滅 |
-| **Step 9: 世界サイクルリセット (`processCycleReset`)** | `pendingCycleReset`, `cycleResetTick` | 第IX期完結から `150 tick` の静寂後、`cycleCount++` して初期40体（山20・海20）から新歴史を開始。`pendingRelics` を `inheritedRelics` として新しい世界に据える（`carryRelicsIntoNewWorld`、w3 の塩貨壺は塩珀ノードも生む） |
+| **Step 7: 場所からの環境収容力呼吸 (`processPlaceGeneration`)** | `tick`, 種族別人口 | 海・山の民が環境収容力（各約30体前後）を軸に自然発生と寿命死を繰り返し、連続的な定常波を形成 |
+| **Step 8: 不死個体・残留遺物・遺跡の風化還流 (`processWorldDecayAndHealing`)** | 非伝説 `isImmortal`, `remnant`, `statues` | 非伝説不死個体（`1000..1700T`）に加え、前時代の残留遺物（`1800..2800T`）・塩像礎石・過剰な深海記憶・廃墟施設も長期的に融解/風化して自然へ還る |
+| **Step 9: 原初静寂からの新文明自然創発 (`processBiorhythmTransition`)** | `isDormantEra`, 新規混血誕生 | **ワイプ・リセットなし**：第IX期完結後も山・海の民はそのまま生き続ける。静寂期（`260..440T`）が明けると越境が再開し、`pendingRelics` を `inheritedRelics` として世界に据える（`carryRelicsIntoNewWorld`、w3 の塩貨壺は塩珀ノードも生む）。再び自然な異種交配で最初の人間が生まれた瞬間、第 `cycleCount + 1` 文明紀が始動する |
 | **Step 10: 施設・文化・信仰創発 & 派生人物追記** | 各種累計イベント・偉人完結状態 | 条件到達で6施設・失敗文化・信仰を創発ログ出力。退場/遺物化済み偉人の章末に市井の継承者を追記 |
 | **Step 11: 寿命・結末処理と履歴記録 (`recordHistory`)** | 全個体の寿命/塩化/炉心到達 | 偉人の運命確定（炉心溶解・塩像化・深海結晶化・風化・世界の完結）、モブの死と海山再出現、履歴保存。世界の完結（`final_shore`）時は `concludeWithNamelessTravelers` が、その瞬間に残る偉人全員と人の系譜（人間・元人間・不死）を『名もなき旅人』として確定し、W の最大成分が `0.75` 以上かつ2番目より `0.3` 以上突出した旅人（最大4人）から遺物を選ぶ |
 
@@ -115,7 +116,7 @@
 
 ## 5. 全6フェーズ（第III期〜第IX期）創発ゲート・分岐ツリー
 
-**分岐の決定方式（v3.4.2〜）**：下表の番号は定義順であり、優先順位ではない。解錠後、適格ゲート条件と `match` を満たす候補が1体以上いる分岐をすべて集め、分岐の `weight`（省略時 `1`、現在は全分岐 `1`）に比例した `SeededRandom` 抽選で1つを選ぶ（候補のいる分岐が1つだけなら乱数を消費しない）。選ばれた分岐内では正史種族を優先し `effCharge` 最大の個体を昇格させる。実装は `src/engine/PhaseGate.ts`。
+**分岐の決定方式（v3.5〜 主人公選出ファースト）**：解錠後、まず適格ゲート条件を満たす個体の `effCharge` 上位群（最大値の72%以上かつ差18以内、最大10名）から `effCharge` 比例の `SeededRandom` 抽選で主人公を1名選ぶ。次に、各フェーズ末尾の分岐を既定ルートとし、末尾以外で主人公が `match` を満たす分岐があればそれらの中から `weight`（省略時 `1`、現在は全分岐 `1`）比例で抽選する（1つだけなら乱数を消費しない）。どれにも合致しなければ末尾の既定ルートとなる。選ばれた分岐に正史種族があり主人公が別種族なら、上位群内で同じ分岐条件を満たす正史種族がいればその個体を昇格させる。実装は `src/engine/PhaseGate.ts`。
 
 | フェーズ | 適格ゲート条件 (`eligibleCheck`) | ブランチと分岐条件 (`match`)（重み付き抽選の対象） | 正史束縛名（種族優先） | 結末タイプ (`fateType`) |
 | :--- | :--- | :--- | :--- | :--- |
@@ -142,5 +143,5 @@
 1. **`w4`（時間執着）は遺伝しない**: 新生児の `w4` は出生地周辺の思想環境平均のみで決まり、以後は周囲個体からの `W` 伝播で後天形成される。
 2. **時代と環境は創発式**: ユーザーが時代や天候を直接切り替えるのではなく、個体群の活動蓄積から自律的に遷移する。
 3. **海・山の民は「場所」から自然発生する**: 場所が存続する限り、死滅・衰退しても海と山から再出現し続ける。
-4. **世界はループする**: 第IX期の完結後、`150 tick` の静止期間を経て全状態がリセットされ次のサイクルが始まる。
-5. **非伝説の不死個体には消滅機会がある**: `1000〜1700 tick` の長期スパンで融解または風化して完全消滅する。
+4. **世界はリセットではなく連続バイオリズムとして循環する (v3.5更新)**: 第IX期で人間社会が終焉を迎えても山・海の個体や世界状態を強制消去（ハードリセット）せず、遺物風化と世代交代の静寂期を経て、自然な異種交配による人間の再誕生から次の文明紀が創発する。
+5. **不死個体および残留遺物には消滅・還流機会がある**: 非伝説の不死個体（`1000〜1700 tick`）や前時代の残留遺物（`1800〜2800 tick`）は長期的に海へ融解または山へ風化して自然へ還る。

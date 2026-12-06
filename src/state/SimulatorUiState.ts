@@ -164,7 +164,7 @@ export function buildSimulatorUiState(params: {
     running,
     speed,
     eraName: worldState.eraName,
-    chronicleCount: worldState.chronicleEntries.length,
+    chronicleCount: worldState.archivedChronicles.length + worldState.chronicleEntries.length,
     maxPopulation,
     envClocks,
     sandArtCount: worldState.sandArts.length,

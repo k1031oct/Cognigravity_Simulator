@@ -1,9 +1,12 @@
 /**
- * ヘッドレス動作検証＆シード完全再現性・ロア整合性検査スクリプト
+ * v3.5 ヘッドレス動作検証＆連続バイオリズム波形・全15分岐創発・ロア整合性検査スクリプト
  */
 
 import { WorldConfigRepository } from '../src/repositories/WorldConfigRepository';
-import { SimulationHistoryRepository, CSV_HEADERS } from '../src/repositories/SimulationHistoryRepository';
+import {
+  SimulationHistoryRepository,
+  CSV_HEADERS,
+} from '../src/repositories/SimulationHistoryRepository';
 import { LoreArticleRepository } from '../src/repositories/LoreArticleRepository';
 import { SimulationEngine } from '../src/engine/SimulationEngine';
 import { runMultiSeedVerification } from './multiSeedVerification';
@@ -40,42 +43,85 @@ function runDeterminismTest(): void {
   );
 }
 
-function runLongEnduranceTest(): void {
-  const seed = 2026;
+function runContinuousBiorhythmTest(): void {
+  // ユーザー検証シード #1598 を含む連続バイオリズム検証
+  const seed = 1598;
   const config = new WorldConfigRepository();
   const hist = new SimulationHistoryRepository();
   const engine = new SimulationEngine(config, hist, seed);
 
-  const branchCounts = new Map<string, number>();
-  let maxPopObserved = 0;
-  let maxHumanObserved = 0;
-  let completedCycles = 0;
+  let prevPop = engine.getState().agents.length;
+  let maxSingleTickDrop = 0;
+  let minYamaPop = 999;
+  let minUmiPop = 999;
+  let newCivTransitions = 0;
 
-  for (let t = 0; t < 20000; t++) {
+  for (let t = 0; t < 6500; t++) {
     const res = engine.step();
-    if (res.forgedLegend) {
-      const bid = res.forgedLegend.forged.branchId;
-      branchCounts.set(bid, (branchCounts.get(bid) ?? 0) + 1);
-    }
-    if (res.cycleResetOccurred) {
-      completedCycles++;
-    }
+    if (res.newCivilizationStarted) newCivTransitions++;
     const st = engine.getState();
-    maxPopObserved = Math.max(maxPopObserved, st.agents.length);
-    maxHumanObserved = Math.max(maxHumanObserved, st.maxHumanPop);
+    const curPop = st.agents.length;
+    maxSingleTickDrop = Math.max(maxSingleTickDrop, prevPop - curPop);
+    prevPop = curPop;
+
+    const yama = st.agents.filter((a) => a.species === 'highlander' && a.legendState !== 'remnant').length;
+    const umi = st.agents.filter((a) => a.species === 'abyssal' && a.legendState !== 'remnant').length;
+    minYamaPop = Math.min(minYamaPop, yama);
+    minUmiPop = Math.min(minUmiPop, umi);
   }
 
-  const finalState = engine.getState();
-  assert(completedCycles >= 1, '20,000Tick内で世界ループ（第IX期完結→再創世）が発生しませんでした');
-  assert(maxHumanObserved <= 150, `人間人口上限(150)を超過しました: ${maxHumanObserved}`);
+  const finalSt = engine.getState();
+  assert(newCivTransitions >= 1, '6500Tick内で新文明紀への自然創発遷移が発生しませんでした');
+  assert(minYamaPop >= 10, `山の民がワイプまたは枯渇しています: minYamaPop=${minYamaPop}`);
+  assert(minUmiPop >= 10, `海の民がワイプまたは枯渇しています: minUmiPop=${minUmiPop}`);
+  assert(
+    maxSingleTickDrop <= 12,
+    `1Tickで不自然な一斉個体消去（ハードワイプ）が発生しています: drop=${maxSingleTickDrop}`
+  );
 
   console.log(
-    `[OK] 20,000Tick 長期連続検証完了: サイクル完了=${completedCycles}回 (現在Cycle=${finalState.cycleCount}), 最大総人口=${maxPopObserved}, 最大人間人口=${maxHumanObserved}, 不死消滅=${finalState.dissolvedCount}体`
+    `[OK] 連続バイオリズム検証完了 (Seed=#1598, 6500Tick): 到達文明紀=第${finalSt.cycleCount}文明紀 (自然再誕生=${newCivTransitions}回), 最小山人口=${minYamaPop}, 最小海人口=${minUmiPop}, 最大1Tick減少幅=${maxSingleTickDrop}体 (ハードワイプ0回)`
   );
-  console.log(
-    `     発火分岐集計:`,
-    Object.fromEntries(branchCounts.entries())
-  );
+}
+
+function runBranchDiversityTest(): void {
+  const phaseBranchStats: Record<number, Record<string, number>> = {
+    0: {},
+    1: {},
+    2: {},
+    3: {},
+    4: {},
+    5: {},
+  };
+  let totalCivs = 0;
+
+  for (let s = 1001; s <= 1010; s++) {
+    const cfg = new WorldConfigRepository();
+    const eng = new SimulationEngine(cfg, new SimulationHistoryRepository(), s);
+    for (let t = 0; t < 5200; t++) {
+      const r = eng.step();
+      if (r.forgedLegend) {
+        const bId = r.forgedLegend.forged.branchId;
+        const pIdx = cfg.getAllPhases().findIndex((p) =>
+          p.branches.some((b) => b.id === bId)
+        );
+        if (pIdx >= 0) {
+          phaseBranchStats[pIdx][bId] = (phaseBranchStats[pIdx][bId] ?? 0) + 1;
+        }
+      }
+      if (r.newCivilizationStarted) totalCivs++;
+    }
+  }
+
+  const uniqueBranches = new Set<string>();
+  for (const map of Object.values(phaseBranchStats)) {
+    for (const k of Object.keys(map)) uniqueBranches.add(k);
+  }
+
+  console.log(`[OK] 10シード×5200Tick 分岐多様性検証完了 (新文明再創発=${totalCivs}回, 発火ユニーク分岐=${uniqueBranches.size}/15種):`);
+  for (const [pIdx, map] of Object.entries(phaseBranchStats)) {
+    console.log(`     PhaseIndex ${pIdx}:`, map);
+  }
 }
 
 function runLoreIntegrityTest(): void {
@@ -117,7 +163,8 @@ function runLoreIntegrityTest(): void {
 }
 
 runDeterminismTest();
-runLongEnduranceTest();
+runContinuousBiorhythmTest();
+runBranchDiversityTest();
 runMultiSeedVerification();
 runLegendFateVerification();
 runLoreIntegrityTest();

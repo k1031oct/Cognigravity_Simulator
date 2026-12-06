@@ -10,14 +10,14 @@ export const PHASE_DEFINITIONS_4_TO_6: readonly PhaseDefinition[] = [
     phaseCode: 'Phase IV (第VI期)',
     eligibleCheck: (a, humanCount, worldStats) =>
       a.species === 'human' &&
-      a.effCharge >= 35 &&
-      (humanCount >= 25 || worldStats.totalHybridsBorn >= 60),
+      a.effCharge >= 32 &&
+      (humanCount >= 20 || worldStats.cycleHybridsBorn >= 45 || worldStats.ticksInPhase > 900),
     branches: [
       {
         id: 'utopia_architect',
         canonName: 'ソロン',
         canonSpecies: 'human',
-        match: (a) => a.w[3] <= 0.1 || a.w[2] >= 0.2,
+        match: (a) => a.w[3] <= 0.38 || a.w[2] >= 0.14,
         eraTitle: '第VI期[大潮律ユートピアルート]：完全管理と静かな大少子化',
         epithetPrefix: '大潮律の設計者',
         artifactBase: '無記憶の鏡面立方体',
@@ -66,12 +66,13 @@ export const PHASE_DEFINITIONS_4_TO_6: readonly PhaseDefinition[] = [
     phaseCode: 'Phase V (第VII期)',
     eligibleCheck: (a, humanCount, worldStats) =>
       a.species === 'human' &&
-      worldStats.maxHumanPop >= 20 &&
-      humanCount <= Math.max(4, Math.floor(worldStats.maxHumanPop * 0.4)),
+      worldStats.maxHumanPop >= 12 &&
+      humanCount <= Math.max(4, Math.floor(worldStats.maxHumanPop * 0.45)),
     branches: [
       {
         id: 'shell_people',
-        match: (a) => a.heritage >= 0 || a.w[2] >= 0,
+        match: (a, worldStats) =>
+          worldStats.avgHumanHeritage * 0.6 + a.heritage * 0.4 + a.w[2] * 0.25 >= 0.02,
         eraTitle: '第VII期[殻の民ルート]：深海への同化と再分化',
         epithetPrefix: '殻への帰還者',
         artifactBase: '二重殻の潮珀核',
@@ -117,14 +118,37 @@ export const PHASE_DEFINITIONS_4_TO_6: readonly PhaseDefinition[] = [
     phaseIndex: 5,
     phaseCode: 'Phase VI (第VIII〜IX期)',
     eligibleCheck: (a, humanCount, worldStats) =>
-      humanCount === 0 && worldStats.maxHumanPop >= 20 && (a.formerHuman || a.isImmortal),
+      humanCount === 0 && worldStats.maxHumanPop >= 10 && (a.formerHuman || a.isImmortal),
     // 元人間・不死個体がすでに絶えていれば、残った海・山の民の誰かが最後の観測者となる
     fallbackEligibleCheck: (_a, humanCount, worldStats) =>
-      humanCount === 0 && worldStats.maxHumanPop >= 20,
+      humanCount === 0 && worldStats.maxHumanPop >= 10,
     branches: [
       {
+        id: 'eternal_shell',
+        match: (a) =>
+          a.role === '不死の結晶兵' ||
+          (a.isImmortal && !a.formerHuman) ||
+          (a.species === 'abyssal' && a.noise >= 72),
+        eraTitle: '第VIII〜IX期[永劫残骸ルート]：死ねない殻の観測者',
+        epithetPrefix: '終わらない殻の残骸',
+        artifactBase: '砕けぬ原初潮珀の核',
+        artifactLore:
+          '長い年月を経てもなお微かな脈動を保つ結晶の核。終わりの時を待ち続ける孤独な存在の象徴。',
+        massProduct: '塩に溶けた貨幣の枠',
+        massProductLore: '中身が溶け落ち、金属の輪郭だけが残ったかつての通貨の残骸。',
+        streetScene:
+          'すべてが静まり返った海と山の境界で、時間の流れだけがゆっくりと続いていた。',
+        fateType: 'final_shore',
+        color: '#94a3b8',
+        buildLongStory: (l) => [
+          `あらゆる営みが過ぎ去った後の世界で、不死や結晶の呪いを抱えたまま最後に残された${l.originDesc}の${l.name}は、終わりのない時間の流れの中で静かに時を重ねていた。`,
+          `かつての争いも繁栄も遠い記憶となり、残されたのは海と山の広大な呼吸だけだった。${l.name}は抗うことをやめ、自らの存在が少しずつ風化し塩分へと溶け入っていく長い時間をただ受け入れていた。`,
+          `やがてすべての過程が静寂へと収束し、世界は再び原初の二元坩堝として穏やかな均衡を取り戻していった。`,
+        ],
+      },
+      {
         id: 'last_witness',
-        match: (a) => a.formerHuman || !a.isImmortal,
+        match: () => true,
         eraTitle: '第VIII〜IX期[原初帰還ルート]：最後の観測者と静寂の完成',
         epithetPrefix: '最後の観測者',
         artifactBase: '空っぽの観測日誌',
@@ -142,26 +166,6 @@ export const PHASE_DEFINITIONS_4_TO_6: readonly PhaseDefinition[] = [
           `そこにはもはや商談の声も、教義の叫びも、争いの雄叫びもない。あるのは潮の満ち引きと、山から吹き下ろす白霧、そしてそれぞれの形で長い過程を終えていく海と山の存在だけだった。`,
           `${l.name}は言葉を発する代わりに、ただ波打ち際に立ち、風の通り道に座り、世界が辿ってきたすべての「途中」を静かに受け止めた。何かを成し遂げるためではなく、ただそこに在りて見届けるためだけの時間だった。`,
           `やがて${l.name}自身も創世の気配を感じる波打ち際で静かに目を閉じ、すべての過程は完了して、世界は原初の海と山へと還っていった。`,
-        ],
-      },
-      {
-        id: 'eternal_shell',
-        match: () => true,
-        eraTitle: '第VIII〜IX期[永劫残骸ルート]：死ねない殻の観測者',
-        epithetPrefix: '終わらない殻の残骸',
-        artifactBase: '砕けぬ原初潮珀の核',
-        artifactLore:
-          '長い年月を経てもなお微かな脈動を保つ結晶の核。終わりの時を待ち続ける孤独な存在の象徴。',
-        massProduct: '塩に溶けた貨幣の枠',
-        massProductLore: '中身が溶け落ち、金属の輪郭だけが残ったかつての通貨の残骸。',
-        streetScene:
-          'すべてが静まり返った海と山の境界で、時間の流れだけがゆっくりと続いていた。',
-        fateType: 'final_shore',
-        color: '#94a3b8',
-        buildLongStory: (l) => [
-          `あらゆる営みが過ぎ去った後の世界で、不死や結晶の呪いを抱えたまま最後に残された${l.originDesc}の${l.name}は、終わりのない時間の流れの中で静かに時を重ねていた。`,
-          `かつての争いも繁栄も遠い記憶となり、残されたのは海と山の広大な呼吸だけだった。${l.name}は抗うことをやめ、自らの存在が少しずつ風化し塩分へと溶け入っていく長い時間をただ受け入れていた。`,
-          `やがてすべての過程が静寂へと収束し、世界は再び原初の二元坩堝として穏やかな均衡を取り戻していった。`,
         ],
       },
     ],

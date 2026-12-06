@@ -1,5 +1,5 @@
 /**
- * 偉人の結末確定・一般個体の死生/再出現・環境メンテナンス処理（DATA_FLOW.md Step 11 準拠）
+ * 偉人の結末確定・連続生態系の死生/再出現・環境メンテナンス処理（DATA_FLOW.md v3.5 Step 11 準拠）
  */
 
 import type { SimulationWorldState } from '../models/WorldState';
@@ -10,7 +10,7 @@ import { clamp } from '../utils/math';
 import { concludeWithNamelessTravelers } from './NamelessTravelers';
 
 /**
- * Step 11a: 偉人の結末確定と一般個体の寿命・死・再出現を処理する
+ * Step 11a: 偉人の結末確定と一般個体の寿命・死・環境収容力連動の再出現を処理する
  */
 export function processLifeCycleAndFates(
   state: SimulationWorldState,
@@ -42,28 +42,32 @@ export function processLifeCycleAndFates(
       if (a.fateType !== 'core_melt' && a.age >= a.maxAge) {
         if (a.fateType === 'salt_statue_remnant') {
           a.legendState = 'remnant';
-          a.role = '塩像遺物(永続残留)';
+          a.remnantTicks = 0;
+          a.remnantLimit = rng.range(1800, 2800);
+          a.role = '塩像遺物(残留)';
           state.legendStatuses[a.legendEntryId] = 'remnant';
           state.statues.push({ x: a.x, y: a.y });
           if (entry) {
-            entry.fateOutcomeText = `【結末：塩像遺物化（Tick ${state.tick}）】死を許されず蒼白い潮珀の彫像となり、境界の礎石として永続残留した。後の世代にもその姿と磁場を残し続けている。`;
+            entry.fateOutcomeText = `【結末：塩像遺物化（Tick ${state.tick}）】死を許されず蒼白い潮珀の彫像となり、境界の礎石として残留した。後の世代にもその姿と磁場を残し続ける。`;
           }
           appendWorldLog(
             state,
-            `🗿【偉人の結末：${a.name}】全身が蒼白い塩の彫像となり、遺物として永続残留しました。`,
+            `🗿【偉人の結末：${a.name}】全身が蒼白い塩の彫像となり、遺物として残留しました。`,
             'text-amber-300'
           );
         } else if (a.fateType === 'abyss_crystal_remnant') {
           a.legendState = 'remnant';
+          a.remnantTicks = 0;
+          a.remnantLimit = rng.range(1800, 2800);
           a.y = 0.88;
-          a.role = '深海結晶遺物(永続残留)';
+          a.role = '深海結晶遺物(残留)';
           state.legendStatuses[a.legendEntryId] = 'remnant';
           if (entry) {
-            entry.fateOutcomeText = `【結末：深海結晶化（Tick ${state.tick}）】深海の底で巨大な記憶結晶となり、周囲へ強い偏差の磁場を放ち続けた。沈黙の海底に刻まれた記憶は消えず残った。`;
+            entry.fateOutcomeText = `【結末：深海結晶化（Tick ${state.tick}）】深海の底で巨大な記憶結晶となり、周囲へ強い偏差の磁場を放ち続けた。沈黙の海底に刻まれた記憶は長く残った。`;
           }
           appendWorldLog(
             state,
-            `💎【偉人の結末：${a.name}】深海の底で記憶結晶となり永続残留しました。`,
+            `💎【偉人の結末：${a.name}】深海の底で記憶結晶となり残留しました。`,
             'text-sky-300'
           );
         } else if (a.fateType === 'fade_mountain') {
@@ -116,24 +120,26 @@ export function processLifeCycleAndFates(
           );
           state.agents.splice(i, 1);
         } else if (a.fateType === 'final_shore') {
+          // v3.5 バイオリズム化: 山・海の民をワイプせず、観測者自身のみが退場し世界は原初静寂の呼吸へ入る
           state.legendStatuses[a.legendEntryId] = 'completed';
           state.legendStatuses['phase4_done'] = true;
           state.naturalDeaths++;
-          state.eraName = '第IX期：知性社会の消滅と原初の二元坩堝への回帰';
+          state.eraName = '第IX期：原初の二元坩堝（静寂の呼吸）';
           const travelersText = concludeWithNamelessTravelers(state, a);
           if (entry) {
-            entry.fateOutcomeText = `【結末：世界の完結（Tick ${state.tick}）】創世の波打ち際で目を閉じ、知性社会の歴史に幕を下ろした。すべては原初の海と山へと還り、静かな完成を迎えた。${travelersText}`;
+            entry.fateOutcomeText = `【結末：一文明紀の完結（Tick ${state.tick}）】波打ち際で目を閉じ、第${state.cycleCount}文明紀の歴史に幕を下ろした。海と山の民は変わらず息づき、世界は次の交わりの季節まで静かな呼吸を続ける。${travelersText}`;
           }
-          const remnants = state.agents.filter((rem) => rem.legendState === 'remnant');
-          state.agents = [...remnants];
-          state.pendingCycleReset = true;
-          state.cycleResetTick = state.tick + 150;
+          state.agents.splice(i, 1);
+          state.isDormantEra = true;
+          state.dormantStartTick = state.tick;
+          state.dormantMinDuration = Math.floor(rng.range(260, 440));
+          state.awakeningLogged = false;
           appendWorldLog(
             state,
-            `🌅【第IX期完結：${a.name}の死】最後に残った者が目を閉じ、世界は遺物と原初の「海」「山」だけが在る静寂へ還りました。やがて、また新しい歴史が始まります。`,
+            `🌅【第${state.cycleCount}文明紀の完結：${a.name}の死】最後の観測者が目を閉じ、人間文明は土と潮へ還りました。海と山の民はそのまま生き続け、静かな季節が巡ります。`,
             'text-white'
           );
-          break;
+          continue;
         }
         continue;
       }
@@ -150,19 +156,31 @@ export function processLifeCycleAndFates(
     ) {
       state.dispersedCount++;
       state.naturalDeaths++;
-      state.reemergedCount++;
-      state.agents.splice(
-        i,
-        1,
-        new WorldAgent(
-          state.nextId++,
-          'highlander',
-          rng.range(0.12, 0.88),
-          isPrimordialEra ? 0.16 : 0.24,
-          state,
-          rng
-        )
-      );
+      if (a.partnerId !== null) {
+        const p = state.agents.find((x) => x.id === a.partnerId);
+        if (p) p.partnerId = null;
+      }
+      const yamaPop = state.agents.filter(
+        (x) => x.species === 'highlander' && x.legendState !== 'remnant'
+      ).length;
+      const respawnProb = yamaPop < 22 ? 0.80 : yamaPop < 30 ? 0.45 : 0.0;
+      if (rng.next() < respawnProb) {
+        state.reemergedCount++;
+        state.agents.splice(
+          i,
+          1,
+          new WorldAgent(
+            state.nextId++,
+            'highlander',
+            rng.range(0.12, 0.88),
+            isPrimordialEra ? 0.16 : 0.24,
+            state,
+            rng
+          )
+        );
+      } else {
+        state.agents.splice(i, 1);
+      }
       continue;
     }
 
@@ -174,6 +192,10 @@ export function processLifeCycleAndFates(
       state.sedimentCount++;
       state.naturalDeaths++;
       state.coreMemory += 25;
+      if (a.partnerId !== null) {
+        const p = state.agents.find((x) => x.id === a.partnerId);
+        if (p) p.partnerId = null;
+      }
       state.reefNodes.push({
         x: clamp(a.x + rng.range(-0.08, 0.08), 0.1, 0.9),
         y: rng.range(0.84, 0.96),
@@ -181,25 +203,37 @@ export function processLifeCycleAndFates(
       });
       if (state.reefNodes.length > 40) state.reefNodes.shift();
 
-      state.reemergedCount++;
-      state.agents.splice(
-        i,
-        1,
-        new WorldAgent(
-          state.nextId++,
-          'abyssal',
-          0.5 + rng.range(-0.2, 0.2),
-          isPrimordialEra ? 0.86 : 0.90,
-          state,
-          rng
-        )
-      );
+      const umiPop = state.agents.filter(
+        (x) => x.species === 'abyssal' && x.legendState !== 'remnant'
+      ).length;
+      const respawnProb = umiPop < 22 ? 0.80 : umiPop < 30 ? 0.45 : 0.0;
+      if (rng.next() < respawnProb) {
+        state.reemergedCount++;
+        state.agents.splice(
+          i,
+          1,
+          new WorldAgent(
+            state.nextId++,
+            'abyssal',
+            0.5 + rng.range(-0.2, 0.2),
+            isPrimordialEra ? 0.86 : 0.90,
+            state,
+            rng
+          )
+        );
+      } else {
+        state.agents.splice(i, 1);
+      }
       continue;
     }
 
     if (a.species === 'human' && (a.saltLevel >= 100 || a.wealth > 135)) {
       if (state.statues.length < 70) state.statues.push({ x: a.x, y: 0.68 });
       state.naturalDeaths++;
+      if (a.partnerId !== null) {
+        const p = state.agents.find((x) => x.id === a.partnerId);
+        if (p) p.partnerId = null;
+      }
       state.agents.splice(i, 1);
       continue;
     }
@@ -207,6 +241,10 @@ export function processLifeCycleAndFates(
     if (a.species === 'human' && !a.isImmortal && (a.energy <= 0 || a.age >= a.maxAge)) {
       state.naturalDeaths++;
       if (a.energy <= 0 && isWarEra) state.warCasualties++;
+      if (a.partnerId !== null) {
+        const p = state.agents.find((x) => x.id === a.partnerId);
+        if (p) p.partnerId = null;
+      }
       state.agents.splice(i, 1);
     }
   }
