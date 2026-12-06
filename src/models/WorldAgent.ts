@@ -96,6 +96,8 @@ export class WorldAgent implements CandidateAgentSnapshot {
   public strandedCycles = 0;
   /** 越境の衝動（潮の変わり目ごとに溜まり、1 で越境に出る） */
   public excursionUrge = 0;
+  /** 工房での量産の進み（1 で量産品が1つできる） */
+  public craftProgress = 0;
 
   constructor(
     id: number,
@@ -197,7 +199,8 @@ export class WorldAgent implements CandidateAgentSnapshot {
     this.energy = rng.range(75, 98);
     this.noise = rng.range(5, 22);
     this.wealth = species === 'human' ? rng.range(25, 55) : 0;
-    this.hasGloves = rng.next() < 0.25;
+    // 亜鉛手袋は親から子へ受け継がれる（最初の世代は市場で買うまで素手）
+    this.hasGloves = Boolean(parentA?.hasGloves || parentB?.hasGloves);
     this.lastZone = this.getZone();
   }
 

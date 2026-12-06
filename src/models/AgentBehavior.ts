@@ -10,14 +10,12 @@ import type { SeededRandom } from '../utils/prng';
 import { clamp } from '../utils/math';
 import {
   ABYSSAL_SHED_NOISE,
-  EXCURSION_URGE_BASE,
-  EXCURSION_URGE_CURIOSITY,
   FRONT_ENERGY_LOSS,
   FRONT_NOISE_GAIN,
-  RETURN_REACH,
   TYRANT_BOND_CEILING,
   UTOPIA_BOND_FLOOR,
 } from '../data/worldConstants';
+import { canReturnHome, feelsExcursionUrge, frontPressure } from './NativeImpulses';
 import { behaveHuman } from './HumanBehavior';
 
 /**
@@ -336,36 +334,4 @@ function behaveAbyssal(
   agent.noise += 0.14;
   agent.intent = '深海大結晶と記憶振動を同期';
   return { x: 0.5 + Math.cos(state.tick * 0.02 + agent.id) * 0.28, y: 0.88 + Math.sin(agent.id) * 0.05 };
-}
-
-/** 潮の変わり目ごとに越境の衝動を溜め、満ちた時に越境へ出る */
-function feelsExcursionUrge(agent: WorldAgent): boolean {
-  agent.excursionUrge += EXCURSION_URGE_BASE + agent.curiosity * EXCURSION_URGE_CURIOSITY;
-  if (agent.excursionUrge < 1) return false;
-  agent.excursionUrge -= 1;
-  return true;
-}
-
-/** 潮が変わった時、故郷までの距離を残りの体力で帰りきれるか */
-function canReturnHome(agent: WorldAgent, state: SimulationWorldState): boolean {
-  const homeY = agent.species === 'highlander' ? 0.15 : 0.88;
-  const strain = Math.abs(agent.y - homeY) / Math.max(0.05, agent.energy / 100);
-  return strain <= RETURN_REACH * (1 - state.returnFailBoost);
-}
-
-let frontCache = { tick: -1, state: null as SimulationWorldState | null, value: 0 };
-
-/** 前線（潮間帯）の混み具合 0〜1.5：前線にいる者の割合の2倍 */
-function frontPressure(state: SimulationWorldState): number {
-  if (frontCache.tick === state.tick && frontCache.state === state) return frontCache.value;
-  let total = 0;
-  let front = 0;
-  for (const a of state.agents) {
-    if (a.isLegend || a.legendState === 'remnant') continue;
-    total++;
-    if (a.y > 0.24 && a.y < 0.72) front++;
-  }
-  const value = total > 0 ? Math.min(1.5, (front / total) * 2) : 0;
-  frontCache = { tick: state.tick, state, value };
-  return value;
 }

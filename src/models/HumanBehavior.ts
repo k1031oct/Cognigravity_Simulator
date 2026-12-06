@@ -8,6 +8,13 @@ import type { WorldAgent } from './WorldAgent';
 import type { SeededRandom } from '../utils/prng';
 import { clamp } from '../utils/math';
 import { getJobDefinition } from '../data/ecologyAndIndustries';
+import {
+  CRAFT_PROGRESS_PER_TICK,
+  FIELD_TRANSGRESSION,
+  MEAN_CURIOSITY,
+  PATROL_TRANSGRESSION,
+  TAVERN_TRANSGRESSION,
+} from '../data/worldConstants';
 import { applyLifestyleDay } from './LifestyleFeedback';
 
 /**
@@ -200,7 +207,9 @@ export function behaveHuman(
 
   if (behavior === 'workshop') {
     agent.intent = '独自人間周期[昼]：工房で量産品クラフト';
-    if (Math.hypot(agent.x - 0.32, agent.y - 0.58) < 0.06 && rng.next() < 0.05) {
+    if (Math.hypot(agent.x - 0.32, agent.y - 0.58) < 0.06) agent.craftProgress += CRAFT_PROGRESS_PER_TICK;
+    if (agent.craftProgress >= 1) {
+      agent.craftProgress -= 1;
       state.goodsStock++;
       agent.wealth += 6;
       agent.noise += 2;
@@ -215,21 +224,26 @@ export function behaveHuman(
     const y = getJobDefinition(agent.job).workY ?? 0.5;
     agent.intent = `独自人間周期[昼]：${agent.role}として働く`;
     // 浜・汽水域・山麓の境界で働く者ほど越境に触れる（市場・工房と同程度の蓄積になるよう調整）
-    if (rng.next() < 0.03) agent.gainTransgression(rng.range(2.5, 5.5), state);
+    agent.gainTransgression(boundaryTouch(agent, FIELD_TRANSGRESSION), state);
     return { x: 0.22 + (agent.id % 7) * 0.09, y };
   }
 
   if (behavior === 'patrol') {
     agent.intent = '独自人間周期[昼]：広場と前線を見回る';
-    if (rng.next() < 0.02) agent.gainTransgression(rng.range(2.0, 4.0), state);
+    agent.gainTransgression(boundaryTouch(agent, PATROL_TRANSGRESSION), state);
     return { x: 0.5 + Math.sin(state.tick * 0.02 + agent.id) * 0.3, y: 0.5 };
   }
 
   if (behavior === 'tavern') {
     agent.w[1] = clamp(agent.w[1] + 0.004, -1, 1);
-    if (rng.next() < 0.03) agent.gainTransgression(rng.range(2.0, 4.5), state);
+    agent.gainTransgression(boundaryTouch(agent, TAVERN_TRANSGRESSION), state);
   }
 
   agent.intent = '独自人間周期[昼]：中層広場で日常活動';
   return { x: 0.40 + (agent.id % 5) * 0.06, y: 0.44 };
+}
+
+/** 仕事場で境界に触れて得る越境（好奇心が強い者ほど多く感じ取る） */
+function boundaryTouch(agent: WorldAgent, base: number): number {
+  return base * (agent.curiosity / MEAN_CURIOSITY);
 }

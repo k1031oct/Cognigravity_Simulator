@@ -8,7 +8,11 @@ import { WorldAgent } from '../models/WorldAgent';
 import type { SeededRandom } from '../utils/prng';
 import { clamp } from '../utils/math';
 import { concludeWithNamelessTravelers } from './NamelessTravelers';
-import { NATIVE_REBIRTH_CAPACITY } from '../data/worldConstants';
+import {
+  MIST_CONDENSATION,
+  NATIVE_REBIRTH_CAPACITY,
+  TIDAL_VEIN_RATE,
+} from '../data/worldConstants';
 
 /** 海・山の民が死んだ時、空きに応じて生まれ直す力を溜め、満ちていれば1体が生まれ直す */
 function accumulateRebirth(state: SimulationWorldState, species: 'highlander' | 'abyssal'): boolean {
@@ -295,14 +299,19 @@ export function processEnvironmentMaintenance(
     if (state.sandArts[i].life <= 0) state.sandArts.splice(i, 1);
   }
 
-  if (tideLevel > 0.72 && state.shiohakuNodes.length < 30 && rng.next() < 0.08) {
+  // 満潮の浅瀬には、深海結晶に沈んだ記憶が潮珀となって浮かぶ（記憶が厚いほど多い）
+  if (tideLevel > 0.72 && state.shiohakuNodes.length < 30) {
+    state.veinCredit += TIDAL_VEIN_RATE * clamp(state.coreMemory / 400, 0.5, 1.5);
+  }
+  if (state.veinCredit >= 1) {
+    state.veinCredit -= 1;
     state.shiohakuNodes.push({
       x: rng.range(0.15, 0.85),
       y: rng.range(0.69, 0.78),
       value: rng.range(16, 26),
     });
   }
-  if (mistLevel > 0.40 && state.kirimizuStock < 160 && rng.next() < 0.10) {
-    state.kirimizuStock++;
+  if (mistLevel > 0.40 && state.kirimizuStock < 160) {
+    state.kirimizuStock += MIST_CONDENSATION * mistLevel;
   }
 }

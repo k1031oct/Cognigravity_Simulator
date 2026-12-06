@@ -96,6 +96,8 @@ export interface SimulationWorldState {
   dormantGenerationIds: number[];
   /** 海・山の民が生まれ直す力の蓄積（死んだ者が霧・深海結晶へ還った分） */
   rebirthCredit: { highlander: number; abyssal: number };
+  /** 満潮の浅瀬に潮珀鉱脈が浮かぶ力の蓄積 */
+  veinCredit: number;
   awakeningLogged: boolean;
   pendingCycleReset: boolean;
   cycleResetTick: number;
@@ -189,6 +191,7 @@ export function createInitialWorldState(worldSeed: number): SimulationWorldState
     dormantStartTick: 0,
     dormantGenerationIds: [],
     rebirthCredit: { highlander: 0, abyssal: 0 },
+    veinCredit: 0,
     awakeningLogged: false,
     pendingCycleReset: false,
     cycleResetTick: 0,

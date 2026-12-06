@@ -68,6 +68,21 @@ export const ABYSSAL_SHED_NOISE = 50;
 /** 海・山の民の生まれ直し：この人数を下回る分だけ、死んだ者が霧・深海結晶から生まれ直す力が溜まる */
 export const NATIVE_REBIRTH_CAPACITY = 30;
 
+/**
+ * 人間の仕事場での越境（1ティックあたりの基礎量）。境界で働くほど、好奇心が強いほど多く溜まる。
+ * 好奇心の平均（約0.725）で割って、平均的な人がこの値を受けるようにしている
+ */
+export const FIELD_TRANSGRESSION = 0.12;
+export const PATROL_TRANSGRESSION = 0.06;
+export const TAVERN_TRANSGRESSION = 0.1;
+export const MEAN_CURIOSITY = 0.725;
+/** 工房での量産：1ティックの作業で進む量（1 で量産品が1つできる） */
+export const CRAFT_PROGRESS_PER_TICK = 0.05;
+/** 満潮の浅瀬に潮珀鉱脈が浮かぶ力（満潮1ティックあたり、深海結晶の記憶 400 を基準に比例） */
+export const TIDAL_VEIN_RATE = 0.08;
+/** 白霧から自然に結露する霧水（霧の濃さ1ティックあたり） */
+export const MIST_CONDENSATION = 0.14;
+
 /** 名もなき旅人が遺物を残すのに必要な思考偏差（W の最大成分の絶対値） */
 export const RELIC_DEVIATION_THRESHOLD = 0.75;
 
