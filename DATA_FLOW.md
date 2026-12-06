@@ -113,7 +113,9 @@
 
 ## 5. 全6フェーズ（第III期〜第IX期）創発ゲート・分岐ツリー
 
-| フェーズ | 適格ゲート条件 (`eligibleCheck`) | 優先順ブランチと分岐条件 (`match`) | 正史束縛名（種族優先） | 結末タイプ (`fateType`) |
+**分岐の決定方式（v3.4.2〜）**：下表の番号は定義順であり、優先順位ではない。解錠後、適格ゲート条件と `match` を満たす候補が1体以上いる分岐をすべて集め、分岐の `weight`（省略時 `1`、現在は全分岐 `1`）に比例した `SeededRandom` 抽選で1つを選ぶ（候補のいる分岐が1つだけなら乱数を消費しない）。選ばれた分岐内では正史種族を優先し `effCharge` 最大の個体を昇格させる。実装は `src/engine/PhaseGate.ts`。
+
+| フェーズ | 適格ゲート条件 (`eligibleCheck`) | ブランチと分岐条件 (`match`)（重み付き抽選の対象） | 正史束縛名（種族優先） | 結末タイプ (`fateType`) |
 | :--- | :--- | :--- | :--- | :--- |
 | **Phase I (第III期)** | `human` かつ (`autonomy >= 0.68` または `effCharge >= 40`) | 1. `lang_translator`: `w2 >= 0.15` | ユナ (`human`) | `fade_mountain` |
 | 　 └─ | | 2. `silent_merchant`: `w3 > w2` | バルガス (`human`) | `salt_statue_remnant` |

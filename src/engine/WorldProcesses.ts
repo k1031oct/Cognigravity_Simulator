@@ -128,7 +128,7 @@ export function checkProceduralEmergence(
   const humanCount = countLivingHumans(state);
   if (!isPhaseGateOpen(state, humanCount)) return null;
 
-  const found = findPhaseCandidate(state, phaseDef, humanCount);
+  const found = findPhaseCandidate(state, phaseDef, humanCount, rng);
   if (!found) return null;
   const candidate = found.candidate;
   const selectedBranch = found.branch;
