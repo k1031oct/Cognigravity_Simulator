@@ -1,0 +1,181 @@
+/**
+ * 人間（Human）の昼夜生活周期・施設利用・職能別行動ロジック（DATA_FLOW.md Step 2d 準拠）
+ */
+
+import type { Point2D } from './types';
+import type { SimulationWorldState } from './WorldState';
+import type { WorldAgent } from './WorldAgent';
+import type { SeededRandom } from '../utils/prng';
+import { clamp } from '../utils/math';
+
+/**
+ * 人間個体の次の目標座標および施設利用・採掘・クラフト効果を計算する
+ */
+export function behaveHuman(
+  agent: WorldAgent,
+  dayProgress: number,
+  tideLevel: number,
+  mistLevel: number,
+  state: SimulationWorldState,
+  rng: SeededRandom
+): Point2D {
+  const allAgents = state.agents;
+  if (agent.isLegend) {
+    if (agent.fateType === 'final_shore') {
+      agent.intent = '最後の観測者として終焉を見届ける';
+      return {
+        x: 0.5 + Math.sin(state.tick * 0.01) * 0.35,
+        y: 0.5 + Math.cos(state.tick * 0.008) * 0.38,
+      };
+    }
+    if (agent.fateType === 'wind_dispersal' && agent.age > agent.maxAge * 0.80) {
+      agent.intent = '山頂の白霧へ歩き出す（風化の旅）';
+      return { x: 0.5, y: 0.03 };
+    }
+    if (agent.branchId === 'silent_saint') {
+      for (let i = 0; i < allAgents.length; i++) {
+        const a = allAgents[i];
+        if (Math.abs(a.x - agent.x) < 0.2 && Math.abs(a.y - agent.y) < 0.2) {
+          a.noise = Math.max(0, a.noise - 2);
+          a.isImmortal = false;
+        }
+      }
+    }
+    agent.intent = `${agent.name}として時代の磁場を放つ`;
+    return { x: 0.45 + Math.sin(state.tick * 0.015 + agent.id) * 0.15, y: 0.46 };
+  }
+
+  if (agent.isImmortal) {
+    agent.intent = '不死の結晶兵として境界を徘徊';
+    return {
+      x: 0.5 + Math.sin(state.tick * 0.03 + agent.id) * 0.38,
+      y: 0.55 + Math.cos(agent.id) * 0.2,
+    };
+  }
+
+  if (agent.partnerId !== null) {
+    agent.intent = '伴侶と境界の営みを共にする';
+    return { x: 0.32 + (Math.min(agent.id, agent.partnerId) % 5) * 0.09, y: 0.49 };
+  }
+
+  if (agent.energy < 35) {
+    if (agent.wealth >= 6 && state.foodStock > 0) {
+      agent.intent = '酒場で塩魚と山菜を摂取';
+      if (Math.hypot(agent.x - 0.50, agent.y - 0.48) < 0.06) {
+        agent.wealth -= 6;
+        state.foodStock--;
+        agent.energy = Math.min(100, agent.energy + 38);
+      }
+      return { x: 0.50, y: 0.48 };
+    }
+    agent.intent = '高床の自宅で睡眠回復';
+    if (Math.hypot(agent.x - agent.homeX, agent.y - agent.homeY) < 0.05) {
+      agent.energy = Math.min(100, agent.energy + 0.55);
+    }
+    return { x: agent.homeX, y: agent.homeY };
+  }
+
+  if (agent.saltLevel >= 25 && agent.role !== '塩剥ぎ師') {
+    agent.intent = '塩剥ぎ診療所で結晶除去';
+    if (Math.hypot(agent.x - 0.80, agent.y - 0.38) < 0.06) {
+      const healer = allAgents.find((a) => a.role === '塩剥ぎ師');
+      agent.saltLevel = Math.max(0, agent.saltLevel - (healer ? 0.95 : 0.35));
+      if (agent.saltLevel === 0) {
+        agent.wealth = Math.max(0, agent.wealth - 10);
+        if (healer) healer.wealth += 10;
+      }
+    }
+    return { x: 0.80, y: 0.38 };
+  }
+
+  if (agent.noise >= 62 && state.kirimizuStock > 0 && agent.wealth >= 8) {
+    agent.intent = '神殿で霧水を買い思考を浄化';
+    if (Math.hypot(agent.x - 0.20, agent.y - 0.36) < 0.06) {
+      agent.wealth -= 8;
+      state.kirimizuStock--;
+      agent.noise = Math.max(0, agent.noise - 45);
+    }
+    return { x: 0.20, y: 0.36 };
+  }
+
+  if (agent.humanAutonomy < 0.72) {
+    if (agent.heritage < -0.25 && mistLevel > 0.32) {
+      agent.intent = '山寄り混血周期：白霧に引かれ山麓へ';
+      return { x: 0.25 + (agent.id % 5) * 0.12, y: 0.27 };
+    }
+    if (agent.heritage > 0.25 && tideLevel > 0.50) {
+      agent.intent = '海寄り混血周期：満潮の水辺へ引き寄せ';
+      return { x: 0.3 + (agent.id % 5) * 0.1, y: 0.67 };
+    }
+  } else {
+    if (dayProgress < 0.22 || dayProgress > 0.82) {
+      agent.intent = '独自人間周期[夜]：高床の自宅で休息';
+      agent.energy = Math.min(100, agent.energy + 0.35);
+      return { x: agent.homeX, y: agent.homeY };
+    }
+    if (dayProgress >= 0.62 && dayProgress <= 0.82) {
+      agent.intent = '独自人間周期[夕]：半塩の酒場で社交';
+      agent.noise = Math.max(0, agent.noise - 0.12);
+      return { x: 0.50 + Math.cos(agent.id * 1.3) * 0.13, y: 0.48 + Math.sin(agent.id) * 0.06 };
+    }
+  }
+
+  if (agent.role === '鈴守り') {
+    const lost = allAgents.find(
+      (a) => a.species === 'human' && (a.y < 0.26 || a.isMute) && a.id !== agent.id
+    );
+    if (lost && mistLevel > 0.25) {
+      agent.intent = `白霧の迷子(#${lost.id})を救助`;
+      if (Math.hypot(agent.x - lost.x, agent.y - lost.y) < 0.05) {
+        lost.y = 0.36;
+        if (lost.isMute) {
+          lost.isMute = false;
+          lost.w = [0, 0, 0, 0.2];
+        }
+      }
+      return { x: lost.x, y: lost.y };
+    }
+  }
+
+  if (agent.role === '商人・採掘' || agent.role === '塩剥ぎ師') {
+    if (agent.role === '塩剥ぎ師' && allAgents.some((a) => a.saltLevel >= 25)) {
+      agent.intent = '診療所で半塩化患者を治療';
+      return { x: 0.80, y: 0.38 };
+    }
+    const tideLimit = agent.w[2] > 0.45 ? 0.72 : 0.55;
+    if (tideLevel < tideLimit && state.shiohakuNodes.length > 0) {
+      const node = state.shiohakuNodes[agent.id % state.shiohakuNodes.length];
+      agent.intent = '独自人間周期[昼]：水没市場で潮珀採掘';
+      if (Math.hypot(agent.x - node.x, agent.y - node.y) < 0.04) {
+        agent.wealth += node.value;
+        agent.noise += 10;
+        agent.w[2] = clamp(agent.w[2] + 0.04, -1, 1);
+        agent.gainTransgression(rng.range(3.5, 8.5), state);
+        const idx = state.shiohakuNodes.indexOf(node);
+        if (idx !== -1) state.shiohakuNodes.splice(idx, 1);
+      }
+      return { x: node.x, y: node.y };
+    }
+    if (!agent.hasGloves && agent.wealth > 35 && state.goodsStock > 0) {
+      agent.wealth -= 18;
+      state.goodsStock--;
+      agent.hasGloves = true;
+    }
+    agent.noise += 0.12;
+    agent.intent = '独自人間周期[昼]：市場・酒場で塩貨取引';
+    return { x: 0.50 + Math.cos(agent.id) * 0.14, y: 0.48 };
+  }
+
+  if (agent.role === '量産職人') {
+    agent.intent = '独自人間周期[昼]：工房で量産品クラフト';
+    if (Math.hypot(agent.x - 0.32, agent.y - 0.58) < 0.06 && rng.next() < 0.05) {
+      state.goodsStock++;
+      agent.wealth += 6;
+      agent.noise += 2;
+    }
+    return { x: 0.32, y: 0.58 };
+  }
+
+  agent.intent = '独自人間周期[昼]：中層広場で日常活動';
+  return { x: 0.40 + (agent.id % 5) * 0.06, y: 0.44 };
+}

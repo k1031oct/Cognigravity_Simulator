@@ -1,0 +1,245 @@
+/**
+ * CogniGravity Simulator ドメイン型定義（DATA_FLOW.md 準拠）
+ */
+
+/** 三種族識別子 */
+export type Species = 'highlander' | 'abyssal' | 'human';
+
+/** 空間領域識別子 */
+export type ZoneType = 'yama' | 'tidal' | 'umi';
+
+/** 4次元思考偏差ベクトル W = (w1:過程・終焉, w2:言語・枠組み, w3:社会・貨幣, w4:時間執着) */
+export type CognitionVector = [number, number, number, number];
+
+/** 個体の回遊・残留サイクル状態 */
+export type AgentCycleState = 'home' | 'excursion' | 'stranded';
+
+/** 偉人（特異点）の状態 */
+export type LegendAgentState = 'none' | 'active' | 'remnant';
+
+/** 年代記上の偉人ステータス */
+export type LegendRecordStatus = 'active' | 'remnant' | 'completed';
+
+/** 偉人の終焉運命タイプ */
+export type FateType =
+  | 'fade_mountain'
+  | 'salt_statue_remnant'
+  | 'wind_dispersal'
+  | 'abyss_crystal_remnant'
+  | 'core_melt'
+  | 'peaceful_end'
+  | 'lonely_control'
+  | 'final_shore';
+
+/** 時代分岐ID */
+export type BranchId =
+  | 'lang_translator'
+  | 'silent_merchant'
+  | 'nomad_bridge'
+  | 'spiral_admiral'
+  | 'salt_theocracy'
+  | 'nameless_hermit'
+  | 'immortal_swordsman'
+  | 'silent_saint'
+  | 'tidal_alchemist'
+  | 'utopia_architect'
+  | 'bloodline_tyrant'
+  | 'shell_people'
+  | 'wind_people'
+  | 'last_witness'
+  | 'eternal_shell';
+
+/** 施設ID */
+export type FacilityId = 'shrine' | 'tavern' | 'clinic' | 'workshop' | 'bellpost' | 'market';
+
+/** 施設マスターデータ */
+export interface FacilityDefinition {
+  id: FacilityId;
+  name: string;
+  rx: number;
+  ry: number;
+  color: string;
+}
+
+/** 施設稼働マップ */
+export type FacilityActiveMap = Record<FacilityId, boolean>;
+
+/** 環境クロック情報 */
+export interface EnvClocks {
+  day: number;
+  dayProgress: number;
+  tideLevel: number;
+  mistLevel: number;
+}
+
+/** 空間オブジェクト群 */
+export interface Point2D {
+  x: number;
+  y: number;
+}
+
+export interface ShiohakuNode extends Point2D {
+  value: number;
+}
+
+export interface ReefNode extends Point2D {
+  size: number;
+}
+
+export interface SandArtNode extends Point2D {
+  life: number;
+}
+
+export interface RippleEffect extends Point2D {
+  r: number;
+  maxR: number;
+  alpha: number;
+  color: string;
+}
+
+/** 文化・信仰の創発記録 */
+export interface EmergedPractice {
+  name: string;
+  tick: number;
+}
+
+/** イベントログエントリ */
+export interface SimulationLogEntry {
+  id: number;
+  day: number;
+  tick: number;
+  message: string;
+  colorClass: string;
+}
+
+/** 偉人昇格時の世界コンテキスト */
+export interface ForgedWorldContext {
+  popAtBirth: number;
+  hybridsBorn: number;
+  transgressions: number;
+  saltStatues: number;
+}
+
+/** 編纂された長編年代記エントリ */
+export interface ChronicleEntry {
+  entryId: string;
+  phaseCode: string;
+  branchId: BranchId;
+  eraTitle: string;
+  rawName: string;
+  fullName: string;
+  originDesc: string;
+  species: Species;
+  w: CognitionVector;
+  artifactName: string;
+  artifactLore: string;
+  massProduct: string;
+  massProductLore: string;
+  streetScene: string;
+  fateType: FateType;
+  color: string;
+  birthTick: number;
+  worldContext: ForgedWorldContext;
+  fateOutcomeText: string;
+  paragraphs: string[];
+  derivedAdded?: boolean;
+}
+
+/** 分岐定義における候補個体の最小参照インターフェース */
+export interface CandidateAgentSnapshot {
+  species: Species;
+  w: CognitionVector;
+  humanAutonomy: number;
+  effCharge: number;
+  heritage: number;
+  isRebel: boolean;
+  isMute: boolean;
+  formerHuman: boolean;
+  isImmortal: boolean;
+}
+
+/** 時代分岐ルート定義 */
+export interface PhaseBranchDefinition {
+  id: BranchId;
+  canonName?: string;
+  canonFullName?: string;
+  canonSpecies?: Species;
+  match: (agent: CandidateAgentSnapshot) => boolean;
+  eraTitle: string;
+  epithetPrefix: string;
+  artifactBase: string;
+  artifactLore: string;
+  massProduct: string;
+  massProductLore: string;
+  streetScene: string;
+  fateType: FateType;
+  color: string;
+  buildLongStory: (
+    legend: { name: string; originDesc: string },
+    ctx: ForgedWorldContext
+  ) => string[];
+}
+
+/** フェーズ定義 */
+export interface PhaseDefinition {
+  phaseIndex: number;
+  phaseCode: string;
+  eligibleCheck: (
+    agent: CandidateAgentSnapshot,
+    humanCount: number,
+    worldStats: { totalHybridsBorn: number; maxHumanPop: number }
+  ) => boolean;
+  branches: PhaseBranchDefinition[];
+}
+
+/** 時系列履歴スナップショット（CSV23列対応） */
+export interface HistoryRecord {
+  worldSeed: number;
+  tick: number;
+  day: number;
+  era: string;
+  forgedLegends: number;
+  rebelCount: number;
+  totalHybridsBorn: number;
+  naturalDeaths: number;
+  totalPop: number;
+  yamaPop: number;
+  humanPop: number;
+  umiPop: number;
+  totalWealth: number;
+  coreMemory: number;
+  kirimizuStock: number;
+  avgNoise: number;
+  activePairs: number;
+  avgRepulsion: number;
+  statues: number;
+  w1: number;
+  w2: number;
+  w3: number;
+  w4: number;
+}
+
+/** ロアWiki カテゴリ定義 */
+export interface LoreCategory {
+  id: string;
+  title: string;
+  icon: string;
+}
+
+/** ロアWiki セクション定義 */
+export interface LoreSection {
+  heading: string;
+  body?: string;
+  list?: string[];
+}
+
+/** ロアWiki 記事データ */
+export interface LoreArticle {
+  id: string;
+  category: string;
+  title: string;
+  tags: string[];
+  summary: string;
+  meta?: Record<string, string>;
+  sections: LoreSection[];
+}

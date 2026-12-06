@@ -1,0 +1,141 @@
+# DATA_FLOW.md — CogniGravity Simulator データフロー定義書（Source of Truth）
+
+本書は **CogniGravity（二元坩堝・プロシージャル歴史生成シミュレーター & ロアWiki）** における実装の唯一の情報源（Source of Truth）である。すべてのコードは本書のツリー構造および型契約に準拠しなければならない。
+
+---
+
+## 1. アーキテクチャ全体像（MVVM + Repository パターン）
+
+| レイヤー / クラス・モジュール | 種別 | 責務とデータの流れ |
+| :--- | :--- | :--- |
+| `DesktopHost (electron/)` | Native Shell | Electron メインプロセス（ウィンドウ生成・ネイティブCSV保存ダイアログIPC）と Preload ブリッジ |
+| └─ `main.cjs` | Main Process | BrowserWindow 管理（ダークテーマ `#090d16`）、`dist/index.html` 読み込み、`dialog:save-csv` IPC 処理 |
+| └─ `preload.cjs` | Preload Bridge | `contextBridge` により `window.desktopApi.saveCsv(filename, content)` を安全に公開（Web起動時は未定義で自動フォールバック） |
+| `AppEntry (src/main.ts)` | Bootstrapper | DI（依存性注入）による Repository → Engine → ViewModel → View の結線と初期化 |
+| └─ `Repositories` | Data Access | 静的定義・履歴蓄積・ロア記事の取得および変換を担うデータ層 |
+| 　 ├─ `WorldConfigRepository` | Repository | 環境定数・6施設定義・種族別名前プール・全6フェーズ（15分岐）定義を提供 |
+| 　 ├─ `SimulationHistoryRepository` | Repository | 時系列メトリクス（最大4,000件）の保持・集計・23列CSV文字列へのシリアライズ |
+| 　 └─ `LoreArticleRepository` | Repository | ロアWiki全7カテゴリ・29記事の検索・タイトル/エイリアス解決・逆リンク（Backlinks）算出 |
+| └─ `Models & Engine` | Domain Model | 認知重力 `W` と二元坩堝の自律生態系・歴史創発を演算するドメイン層（DOM非依存） |
+| 　 ├─ `SeededRandom` | Utility/Model | `worldSeed` に基づく決定的疑似乱数生成器（Mulberry32）。同一シードから同一の歴史を完全再現 |
+| 　 ├─ `SimulationWorldState` | State Model | 世界全体の可変シミュレーション状態（Tick・個体群・資源・施設・文化・年代記） |
+| 　 ├─ `WorldAgent` | Entity Model | 個体の座標・認知重力ベクトル `W`・寿命・資産・反逆度・ペアリング状態を保持（行動は `AgentBehavior` / `HumanBehavior`、相互作用は `AgentInteraction` に分離） |
+| 　 └─ `SimulationEngine` | Domain Service | 1 Tick 単位の状態遷移パイプライン（`LegendForger` / `WorldProcesses` / `WorldLifecycleProcesses` / `FateAndMortalityProcessor`）を統合実行 |
+| └─ `ViewModels` | ViewModel | View からのユーザー操作を受け取り、Engine / Repository を駆動して不変 `UiState` を発行 |
+| 　 ├─ `SimulatorViewModel` | ViewModel | 再生/停止・速度切替・+300T早送り・シード指定再生成・個体選択・境界刺激を制御 → `SimulatorUiState` 発行 |
+| 　 ├─ `ChronicleViewModel` | ViewModel | 長編編纂年代記モーダル開閉・Markdown形式コピーテキスト生成を制御 → `ChronicleUiState` 発行 |
+| 　 └─ `LoreWikiViewModel` | ViewModel | 記事遷移・履歴戻る/進む・キーワード/タグ検索・カテゴリ開閉を制御 → `LoreWikiUiState` 発行 |
+| └─ `Views` | View (UI/Canvas) | `UiState` を購読して DOM / Canvas 2D を描画し、DOMイベントを ViewModel のコマンドへ委譲 |
+| 　 ├─ `SimulatorView` | View | ヘッダー・メトリクス・個体インスペクタ・偉人スロット・イベントログのDOM更新（Canvas描画器を内包） |
+| 　 ├─ `ChronicleModalView` | View | 長編年代記モーダルのレンダリングとクリップボード操作の仲介 |
+| 　 └─ `LoreWikiView` | View | サイドバー階層ツリー・パンくず・Wikiリンク変換済み本文・逆リンク一覧のレンダリング |
+
+---
+
+## 2. ドメインモデル＆状態データ構造ツリー
+
+| データモデル | 型 / 構造 | 説明・不変条件 |
+| :--- | :--- | :--- |
+| `SimulationWorldState` | Object | 1つの世界線（サイクル進行含む）の全状態を保持するルートモデル |
+| └─ `worldSeed` | `number` | 世界線シード値（指定可能、初期値 1000〜9999）。`SeededRandom` の初期状態 |
+| └─ `tick` / `cycleCount` | `number` | 経過ティック数（`DAY_TICKS = 240` で1日）および世界ループ周回数（初期値 `1`） |
+| └─ `eraName` / `currentPhaseIdx` | `string` / `number` | 現在の時代名称および未到達フェーズインデックス（`0..6`） |
+| └─ `phaseStartTick` / `nextPhaseTick` | `number` | 前フェーズ到達Tickと次フェーズ解錠Tick（`tick + 240 + floor(rand(0, 160))`） |
+| └─ `activeBranchIds` | `Set<BranchId>` | 現在のサイクルで発火済みの時代分岐ID集合 |
+| └─ `chronicleEntries` | `ChronicleEntry[]` | 昇格した特異点（偉人）の編纂記録・遺物伝承・派生人物記録リスト |
+| └─ `legendStatuses` | `Record<string, LegendStatus>` | 各偉人の状態（`'active' \| 'remnant' \| 'completed'`）および `'phase4_done'` フラグ |
+| └─ `agents` | `WorldAgent[]` | 生存中（および永続遺物残留中）の全個体リスト |
+| 　 ├─ `id` / `species` / `formerHuman` | `number` / `Species` / `boolean` | 個体識別子、種族（`'highlander' \| 'abyssal' \| 'human'`）、再分化前の人間履歴 |
+| 　 ├─ `x`, `y`, `vx`, `vy`, `homeX`, `homeY` | `number` (`0.04..0.96`) | 正規化2D空間座標（山 `y < 0.28` / タイダル `0.28..0.68` / 海 `y > 0.68`） |
+| 　 ├─ `w` | `[number, number, number, number]` | 思考偏差ベクトル `(w1:過程, w2:言語, w3:社会/貨幣, w4:時間執着)` 各 `[-1, 1]` |
+| 　 ├─ `generation` / `heritage` / `humanAutonomy` | `number` | 世代数、出自バイアス（山 `-1` ⇄ 海 `+1`）、人間独自性（`0.0..1.0`） |
+| 　 ├─ `scaleCharge` / `chargeBase` / `effCharge` | `number` | 累計特異点チャージ（`0..100`）、現フェーズ開始時基準値、実効チャージ（`scaleCharge - chargeBase`） |
+| 　 ├─ `age` / `maxAge` / `energy` | `number` | 年齢・寿命・生命エネルギー（`0..100`） |
+| 　 ├─ `wealth` / `hasGloves` / `saltLevel` | `number` / `boolean` / `number` | 保有塩貨（体温溶解あり）、亜鉛手袋有無、半塩化進行度（`>=100` または `wealth > 135` で塩像化） |
+| 　 ├─ `noise` / `etherealness` / `isMute` | `number` / `number` / `boolean` | 思考の濁り（海/人間）、希薄化度（山）、白霧による失語状態 |
+| 　 ├─ `conformity` / `rebellion` / `isRebel` | `number` / `number` / `boolean` | 文化同調性、反逆思想蓄積値（`0..100`）、文化反抗者フラグ |
+| 　 ├─ `partnerId` / `bondTimer` / `gestationTimer` | `number \| null` / `number` | 伴侶ID、近接滞在蓄積タイマー、懐胎進行タイマー |
+| 　 └─ `isImmortal` / `dissolveTicks` / `dissolveLimit` | `boolean` / `number` | 不死フラグと非伝説不死個体の融解/風化カウンタ（上限 `rand(1000, 1700)`） |
+| └─ `environmentNodes` | Collections | 空間上のオブジェクト群（`shiohakuNodes`, `reefNodes`, `sandArts`, `statues`, `ripples`） |
+| └─ `economyAndCounters` | Metrics | `coreMemory`, `kirimizuStock`, `foodStock`, `goodsStock`, 各種累計イベントカウンタ |
+| └─ `facilityActive` / `cultures` / `faiths` | Records | 6施設の稼働フラグ、創発した「失敗の文化」辞書、成立した「信仰」辞書 |
+
+---
+
+## 3. UI State データフロー構造ツリー
+
+| State 名称 | 発行元 ViewModel | 購読先 View | 保持フィールド構造 |
+| :--- | :--- | :--- | :--- |
+| `SimulatorUiState` | `SimulatorViewModel` | `SimulatorView` | シミュレーター画面全体の描画スナップショット |
+| └─ `activeTab` | — | `AppHeader` | `'simulator' \| 'lore'`（統合アプリの画面モード） |
+| └─ `controls` | — | `SimulatorHeader` | `worldSeed`, `tick`, `cycleCount`, `running`, `speed`, `eraName`, `chronicleCount` |
+| └─ `envClocks` | — | `EnvBar` | `day`, `dayProgress`, `tideLevel`, `mistLevel` |
+| └─ `latestMetrics` | — | `MetricsPanel` | 人口内訳・塩貨総量・深海記憶・霧水/砂絵/霧散・濁り・ペア数/斥力・塩像/死者・平均 `w1..w4` |
+| └─ `selectedAgent` | — | `InspectorPanel` | 選択中個体の詳細ステータス（未選択時は `null`） |
+| └─ `legendSlots` | — | `LegendCardsGrid` | 全6フェーズ分の昇格済み偉人情報または未確定スロット状態 |
+| └─ `logs` | — | `EventLogPanel` | 最新90件のイベントログ配列（`id`, `day`, `tick`, `message`, `colorClass`） |
+| `ChronicleUiState` | `ChronicleViewModel` | `ChronicleModalView` | 長編編纂年代記モーダルの描画状態 |
+| └─ `isOpen` | — | `ModalContainer` | モーダル表示フラグ |
+| └─ `worldSeed` / `eraName` / `tick` | — | `ModalHeader` | 対象世界線のメタ情報 |
+| └─ `entries` | — | `ModalBody` | `ChronicleEntry[]`（5部構成本文・市井情景・ユニーク遺物・量産品・確定結末・派生記録） |
+| `LoreWikiUiState` | `LoreWikiViewModel` | `LoreWikiView` | インタラクティブ・ロアWikiの描画状態 |
+| └─ `currentArticle` | — | `ArticleViewer` | 現在選択中の記事データ・パンくずカテゴリ情報 |
+| └─ `categoryTree` | — | `WikiSidebar` | 検索クエリでフィルタ済みの7カテゴリ×記事一覧・展開状態・総収録数（29項目） |
+| └─ `backlinks` / `siblings` | — | `RelatedSection` | 現記事を参照する逆リンク記事一覧と同カテゴリ関連項目一覧 |
+| └─ `navigation` | — | `WikiToolbar` | `canGoBack`, `canGoForward`, `searchQuery` |
+
+---
+
+## 4. 1 Tick シミュレーション実行パイプライン（`SimulationEngine.step`）
+
+| 実行順序 / ステップ | 入力データ | 状態更新・出力副作用 |
+| :--- | :--- | :--- |
+| **Step 1: 環境クロック算出 (`getEnvClocks`)** | `tick`, `mistBoost` | 120tick周期の `tideLevel` と 240tick周期の `mistLevel` を算出し、`mistBoost` を減衰 |
+| **Step 2: 全個体の自律行動・相互作用 (`agent.step`)** | `env`, `agents`, `state` | 全エージェントの代謝・移動・CogniGravity相互作用を実行 |
+| └─ 2a. 遺物残留磁場 (`legendState === 'remnant'`) | 周囲 `r < 0.09` の他個体 | 周囲個体の `W` を遺物の `W` へ微弱牽引（ネレイス結晶は人間の `noise` も増加） |
+| └─ 2b. 代謝・塩貨溶解・文化反抗判定 | `age`, `energy`, `wealth`, `noise` | 塩貨の体温溶解（手袋で軽減）、高濁り/残留から `rebellion >= 65` で `triggerRebellion()` |
+| └─ 2c. 時代環境効果（戦乱期 / 衰退期） | `currentPhaseIdx`, `activeBranchIds` | 第V期戦乱ダメージ、第VI期大潮律での `w4` 低下（`-0.004/tick`）とペア自然解消 |
+| └─ 2d. 三種族別ターゲット決定 (`AgentBehavior`) | `species`, `tideLevel`, `mistLevel` | 山（濃霧 `>0.65` でタイダル深部侵入・霧散葬）、海（沈殿葬・潮珀排出）、人間（施設利用・採掘・救助） |
+| └─ 2e. 対人斥力・W伝播・反逆蓄積・ボンディング | 近傍個体ペア (`calcAffinity`) | 斥力 `1 - 0.65*w4`、W伝播、低近似(`aff < 0.25`)×`w4` による反逆蓄積、滞在蓄積によるペア成立 |
+| └─ 2f. 境界越境・環境被災判定 | ゾーン変化・深海満潮・高地濃霧 | 越境チャージ加算、人間の半塩化蓄積（`y > 0.70`）、白霧による失語化（`y < 0.26` → `w2 = -0.85`） |
+| **Step 3: 繁殖と非遺伝 `w4` 初期化 (`processReproduction`)** | ペア個体群 (`humanPop < 150`) | 懐胎完了で人間（混血/次世代）誕生。**`w1..w3` は両親継承、`w4` は周囲 `r <= 0.18` の思想環境平均で初期化** |
+| **Step 4: 特異点（偉人）創発判定 (`checkProceduralEmergence`)** | `tick >= nextPhaseTick`, `effCharge` | 現フェーズの適格・分岐条件を満たす最大 `effCharge` 個体を偉人へ昇格し、分岐効果と文化フックを適用 |
+| **Step 5: 再分化進行 (`processRedifferentiation`)** | `rediffActive` (6tick周期) | 第VII期以降、人間を `heritage >= 0` なら殻の民（海）、`< 0` なら風の民（山）へ変換し、最後の証人を不死化 |
+| **Step 6: 反逆者襲撃と鎮静 (`processRebellionAndAttacks`)** | `isRebel`, `rebellion >= 40` | 同族襲撃で被害者にダメージ、加害者と周囲 `r < 0.09` の目撃者の反逆思想が低下 |
+| **Step 7: 場所からの自然発生 (`processPlaceGeneration`)** | `tick`（人口段階別周期） | 海・山の民を場所から無上限生成（`<30`: 100T / `<60`: 200T / `>=60`: 400T）。総人口180突破時に1回ログ |
+| **Step 8: 不死個体の融解・風化 (`processImmortalDissolution`)** | 非伝説 `isImmortal` 個体 | `dissolveLimit`（`1000..1700` tick）到達で海・人間は融解、山は風化して完全消滅 |
+| **Step 9: 世界サイクルリセット (`processCycleReset`)** | `pendingCycleReset`, `cycleResetTick` | 第IX期完結から `150 tick` の静寂後、`cycleCount++` して初期40体（山20・海20）から新歴史を開始 |
+| **Step 10: 施設・文化・信仰創発 & 派生人物追記** | 各種累計イベント・偉人完結状態 | 条件到達で6施設・失敗文化・信仰を創発ログ出力。退場/遺物化済み偉人の章末に市井の継承者を追記 |
+| **Step 11: 寿命・結末処理と履歴記録 (`recordHistory`)** | 全個体の寿命/塩化/炉心到達 | 偉人の運命確定（炉心溶解・塩像化・深海結晶化・風化・世界の完結）、モブの死と海山再出現、履歴保存 |
+
+---
+
+## 5. 全6フェーズ（第III期〜第IX期）創発ゲート・分岐ツリー
+
+| フェーズ | 適格ゲート条件 (`eligibleCheck`) | 優先順ブランチと分岐条件 (`match`) | 正史束縛名（種族優先） | 結末タイプ (`fateType`) |
+| :--- | :--- | :--- | :--- | :--- |
+| **Phase I (第III期)** | `human` かつ (`autonomy >= 0.68` または `effCharge >= 40`) | 1. `lang_translator`: `w2 >= 0.15` | ユナ (`human`) | `fade_mountain` |
+| 　 └─ | | 2. `silent_merchant`: `w3 > w2` | バルガス (`human`) | `salt_statue_remnant` |
+| 　 └─ | | 3. `nomad_bridge`: フォールバック (`true`) | — | `wind_dispersal` |
+| **Phase II (第IV期)** | `effCharge >= 55` かつ (`abyssal` または `isRebel` または `w4 > 0.45`) | 1. `spiral_admiral`: `abyssal` または `w4 >= 0.4` | ネレイス (`abyssal`) | `abyss_crystal_remnant` |
+| 　 └─ | | 2. `salt_theocracy`: `w2 > 0.35` かつ `w3 > 0.35` | — | `salt_statue_remnant` |
+| 　 └─ | | 3. `nameless_hermit`: フォールバック (`true`) | 無名のカイン | `wind_dispersal` |
+| **Phase III (第V期)** | `effCharge >= 65` かつ `humanCount >= 8` | 1. `immortal_swordsman`: `w1 >= 0.25` または `highlander` | ガレン | `core_melt` |
+| 　 └─ | | 2. `silent_saint`: `isMute` または `w2 < 0` | リュシア (`human`) | `peaceful_end` |
+| 　 └─ | | 3. `tidal_alchemist`: フォールバック (`true`) | — | `abyss_crystal_remnant` |
+| **Phase IV (第VI期)** | `human` かつ `effCharge >= 35` かつ (`humanCount >= 25` または `hybridsBorn >= 60`) | 1. `utopia_architect`: `w4 <= 0.1` または `w3 >= 0.2` | ソロン (`human`) | `lonely_control` |
+| 　 └─ | | 2. `bloodline_tyrant`: フォールバック (`true`) | — | `salt_statue_remnant` |
+| **Phase V (第VII期)** | `human` かつ `maxHumanPop >= 20` かつ `humanCount <= max(4, floor(maxHumanPop * 0.4))` | 1. `shell_people`: `heritage >= 0` または `w3 >= 0` | — | `abyss_crystal_remnant` |
+| 　 └─ | | 2. `wind_people`: フォールバック (`true`) | — | `wind_dispersal` |
+| **Phase VI (第VIII〜IX期)** | `humanCount === 0` かつ `maxHumanPop >= 20` かつ (`formerHuman` または `isImmortal`) | 1. `last_witness`: `formerHuman` または `!isImmortal` | — | `final_shore` |
+| 　 └─ | | 2. `eternal_shell`: フォールバック (`true`) | — | `final_shore` |
+
+---
+
+## 6. 確定済みの設計不変条件（変更禁止事項）
+
+1. **`w4`（時間執着）は遺伝しない**: 新生児の `w4` は出生地周辺の思想環境平均のみで決まり、以後は周囲個体からの `W` 伝播で後天形成される。
+2. **時代と環境は創発式**: ユーザーが時代や天候を直接切り替えるのではなく、個体群の活動蓄積から自律的に遷移する。
+3. **海・山の民は「場所」から自然発生する**: 場所が存続する限り、死滅・衰退しても海と山から再出現し続ける。
+4. **世界はループする**: 第IX期の完結後、`150 tick` の静止期間を経て全状態がリセットされ次のサイクルが始まる。
+5. **非伝説の不死個体には消滅機会がある**: `1000〜1700 tick` の長期スパンで融解または風化して完全消滅する。

@@ -1,0 +1,179 @@
+/**
+ * シミュレーション進行中核エンジン SimulationEngine（DATA_FLOW.md 第4節パイプライン準拠）
+ */
+
+import type { ChronicleEntry } from '../models/types';
+import type { SimulationWorldState } from '../models/WorldState';
+import {
+  appendWorldLog,
+  computeEnvClocks,
+  createInitialWorldState,
+} from '../models/WorldState';
+import { WorldAgent } from '../models/WorldAgent';
+import type { WorldConfigRepository } from '../repositories/WorldConfigRepository';
+import type { SimulationHistoryRepository } from '../repositories/SimulationHistoryRepository';
+import { generateRandomSeed, SeededRandom } from '../utils/prng';
+import { addDerivedFigures } from './LegendForger';
+import {
+  checkProceduralEmergence,
+  processRebellionAndAttacks,
+  processRedifferentiation,
+  processReproduction,
+} from './WorldProcesses';
+import {
+  checkCultureAndFaithEmergence,
+  processCycleReset,
+  processImmortalDissolution,
+  processPlaceGeneration,
+} from './WorldLifecycleProcesses';
+import {
+  processEnvironmentMaintenance,
+  processLifeCycleAndFates,
+} from './FateAndMortalityProcessor';
+
+export interface StepResult {
+  forgedLegend: { forged: ChronicleEntry; oldId: number } | null;
+  cycleResetOccurred: boolean;
+}
+
+export class SimulationEngine {
+  private readonly configRepo: WorldConfigRepository;
+  private readonly historyRepo: SimulationHistoryRepository;
+  private state: SimulationWorldState;
+  private rng: SeededRandom;
+
+  constructor(
+    configRepo: WorldConfigRepository,
+    historyRepo: SimulationHistoryRepository,
+    initialSeed?: number
+  ) {
+    this.configRepo = configRepo;
+    this.historyRepo = historyRepo;
+    const seed = initialSeed ?? generateRandomSeed();
+    this.rng = new SeededRandom(seed);
+    this.state = createInitialWorldState(seed);
+    this.initSimulation(seed);
+  }
+
+  /** 現在の世界状態を取得する */
+  public getState(): SimulationWorldState {
+    return this.state;
+  }
+
+  /** 指定シード（省略時は新ランダムシード）で世界を創世初期化する */
+  public initSimulation(customSeed?: number): void {
+    const seed = customSeed ?? generateRandomSeed();
+    this.rng.reset(seed);
+    this.state = createInitialWorldState(seed);
+    this.state.nextPhaseTick = 240 + Math.floor(this.rng.range(0, 160));
+    this.historyRepo.clear();
+
+    for (let i = 0; i < 20; i++) {
+      this.state.agents.push(
+        new WorldAgent(
+          this.state.nextId++,
+          'highlander',
+          this.rng.range(0.10, 0.90),
+          this.rng.range(0.08, 0.28),
+          this.state,
+          this.rng
+        )
+      );
+    }
+    for (let i = 0; i < 20; i++) {
+      this.state.agents.push(
+        new WorldAgent(
+          this.state.nextId++,
+          'abyssal',
+          this.rng.range(0.10, 0.90),
+          this.rng.range(0.68, 0.94),
+          this.state,
+          this.rng
+        )
+      );
+    }
+
+    for (let i = 0; i < 14; i++) {
+      this.state.reefNodes.push({
+        x: this.rng.range(0.15, 0.85),
+        y: this.rng.range(0.84, 0.96),
+        size: this.rng.range(6, 12),
+      });
+      this.state.shiohakuNodes.push({
+        x: this.rng.range(0.15, 0.85),
+        y: this.rng.range(0.69, 0.78),
+        value: this.rng.range(16, 26),
+      });
+    }
+    this.state.sandArts.push(
+      { x: 0.35, y: 0.16, life: 90 },
+      { x: 0.68, y: 0.14, life: 75 }
+    );
+
+    appendWorldLog(
+      this.state,
+      `[World #${this.state.worldSeed}] 新たな二元坩堝が創世されました。どのモブが最初の特異点へ昇格するかによって歴史のルートが分岐します。`,
+      'text-amber-300'
+    );
+    this.historyRepo.recordSnapshot(this.state);
+  }
+
+  /** 1ティック分のシミュレーションを進行させる */
+  public step(): StepResult {
+    const state = this.state;
+    const rng = this.rng;
+    state.tick++;
+
+    const env = computeEnvClocks(state, true);
+    const isWarEra = state.currentPhaseIdx === 2 && !state.activeBranchIds.has('silent_saint');
+
+    for (let i = 0; i < state.agents.length; i++) {
+      state.agents[i].step(env, state, rng);
+    }
+
+    processReproduction(state, this.configRepo, rng);
+    const forgedLegend = checkProceduralEmergence(state, this.configRepo, rng);
+    processRedifferentiation(state);
+    processRebellionAndAttacks(state);
+    processPlaceGeneration(state, this.configRepo, rng);
+    processImmortalDissolution(state, rng);
+    const cycleResetOccurred = processCycleReset(state, this.configRepo, rng);
+    checkCultureAndFaithEmergence(state);
+    addDerivedFigures(state, this.configRepo, rng);
+
+    processLifeCycleAndFates(state, rng, isWarEra);
+    processEnvironmentMaintenance(state, rng, env.tideLevel, env.mistLevel);
+
+    this.historyRepo.recordSnapshot(state);
+    return { forgedLegend, cycleResetOccurred };
+  }
+
+  /** 境界衝動＆文化反抗の手動刺激を与える */
+  public stimulateTransgression(): { ok: boolean; message: string } {
+    const state = this.state;
+    if (state.legendStatuses['phase4_done']) {
+      return { ok: false, message: '第IX期（原初の静寂）に到達済みです' };
+    }
+    state.returnFailBoost = 0.45;
+    state.mistBoost = 0.55;
+    let affected = 0;
+    for (const a of state.agents) {
+      if (a.isLegend) continue;
+      if (a.species !== 'human' && a.cycleState === 'home' && affected < 10) {
+        a.cycleState = 'excursion';
+        a.curiosity = 1.0;
+        affected++;
+      }
+      if (!a.isRebel && this.rng.next() < 0.28) {
+        a.rebellion += 38;
+      }
+      a.gainTransgression(8, state);
+    }
+    appendWorldLog(
+      state,
+      '【境界衝動＆反抗刺激】潮汐と霧が乱れ、帰還失敗（残留）と種族文化への反抗衝動が高まりました。',
+      'text-amber-300'
+    );
+    return { ok: true, message: '境界衝動と文化反抗を刺激しました' };
+  }
+}

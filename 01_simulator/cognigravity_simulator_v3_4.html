@@ -1,0 +1,2882 @@
+<!DOCTYPE html>
+<html lang="ja" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>二元坩堝・プロシージャル偉人＆動的歴史生成シミュレーター v3.4</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Serif+JP:wght@500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        serif: ['Noto Serif JP', 'serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        slate: {
+                            850: '#151e2e',
+                            900: '#0f172a',
+                            950: '#090d16',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #090d16; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #475569; }
+        canvas { display: block; width: 100%; height: 100%; }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-200 font-sans antialiased min-h-screen flex flex-col selection:bg-amber-500/30">
+
+    <!-- トップヘッダー -->
+    <header class="border-b border-slate-800 bg-slate-900/90 backdrop-blur-md sticky top-0 z-20 px-4 py-2.5">
+        <div class="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-500 via-rose-500 to-cyan-600 flex items-center justify-center shadow-lg shadow-amber-500/20 text-base font-bold text-white">
+                    📜
+                </div>
+                <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h1 class="font-serif text-base sm:text-lg font-bold tracking-tight text-white">二元坩堝・プロシージャル歴史生成エンジン v3.1</h1>
+                        <span id="era-badge" class="px-2 py-0.5 text-[11px] font-serif font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 rounded">
+                            第II期：大干潮と最初の越境
+                        </span>
+                    </div>
+                    <p class="text-[11px] text-slate-400">モブの履歴・偏差・反抗から毎回違う偉人と長編年代記・遺物伝承・文化情景が自動鋳造されるストーリー生成基盤</p>
+                </div>
+            </div>
+
+            <!-- 制御コントロール＆ストーリー閲覧・CSV出力 -->
+            <div class="flex flex-wrap items-center gap-2">
+                <div class="bg-slate-850 border border-slate-700/80 rounded-lg px-2.5 py-1.5 flex items-center gap-2.5 text-xs font-mono">
+                    <div><span class="text-slate-400">World:</span> <span id="world-seed-lbl" class="text-amber-300 font-bold">#1001</span></div>
+                    <div class="w-px h-3.5 bg-slate-700"></div>
+                    <div><span class="text-slate-400">Tick:</span> <span id="tick-counter" class="text-sky-400 font-bold">0</span></div>
+                </div>
+
+                <button id="btn-toggle" class="px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs sm:text-sm font-medium transition shadow-sm">
+                    <span id="icon-play">▶ 開始</span>
+                </button>
+                <button id="btn-speed" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-mono transition">
+                    1x
+                </button>
+                <button id="btn-fast-sim" class="px-2.5 py-1.5 rounded-lg bg-indigo-600/30 hover:bg-indigo-600/40 border border-indigo-500/40 text-indigo-300 text-xs font-medium transition" title="一気に歴史を進めて物語を生成">
+                    ⏩ 歴史早送り(+300T)
+                </button>
+                <button id="btn-chronicle" class="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/50 text-amber-300 text-xs font-bold transition flex items-center gap-1">
+                    <span>📖 長編ストーリーを読む</span>
+                    <span id="chronicle-count-badge" class="px-1.5 py-0.2 bg-amber-500/30 rounded-full text-[10px]">0</span>
+                </button>
+                <button id="btn-reset" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs transition">
+                    新世界生成
+                </button>
+                <button id="btn-export" class="px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs font-medium transition">
+                    CSV
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- メインコンテンツ -->
+    <main class="flex-1 max-w-[1440px] w-full mx-auto p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
+
+        <!-- 左カラム：統合空間キャンバス & プロシージャル偉人履歴 (7 cols) -->
+        <div class="lg:col-span-7 flex flex-col gap-3.5">
+            
+            <!-- 空間フィールドカード -->
+            <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 flex flex-col shadow-xl">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-2 px-1">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">連続フィールド（山 / タイダルゾーン / 海）＆ プロシージャル特異点</span>
+                    <div class="flex flex-wrap items-center gap-2 text-[11px]">
+                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-300 inline-block"></span>山の民</span>
+                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span>人間</span>
+                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-cyan-400 inline-block"></span>海の民</span>
+                        <span class="flex items-center gap-1 text-purple-300">◌ 文化反抗</span>
+                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rotate-45 bg-yellow-300 border border-white inline-block"></span>鋳造された偉人/遺物</span>
+                    </div>
+                </div>
+
+                <!-- 環境クロックバー -->
+                <div class="grid grid-cols-3 gap-2 mb-2 px-1 text-[11px]">
+                    <div class="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1 flex items-center justify-between">
+                        <span class="text-slate-400">🌫️ 白霧:</span>
+                        <span id="mist-status" class="font-mono font-bold text-slate-300">晴天</span>
+                    </div>
+                    <div class="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1 flex items-center justify-between">
+                        <span class="text-slate-400">🌊 潮位:</span>
+                        <span id="tide-status" class="font-mono font-bold text-cyan-400">干潮</span>
+                    </div>
+                    <div class="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1 flex items-center justify-between">
+                        <span class="text-slate-400">🔥 反抗者 / 混血:</span>
+                        <span id="hybrid-counter" class="font-mono font-bold text-purple-300">0人 / 0人</span>
+                    </div>
+                </div>
+                
+                <div class="relative w-full h-[440px] sm:h-[490px] bg-slate-950 rounded-lg border border-slate-800/80 overflow-hidden" id="world-canvas-container">
+                    <canvas id="world-canvas"></canvas>
+
+                    <!-- 個体インスペクタ -->
+                    <div id="agent-inspector" class="hidden absolute bottom-3 left-3 right-3 sm:right-auto sm:w-80 bg-slate-900/95 backdrop-blur border border-slate-700 rounded-lg p-3 text-xs shadow-2xl">
+                        <div class="flex justify-between items-center border-b border-slate-800 pb-1.5 mb-2">
+                            <div>
+                                <span class="font-bold text-white" id="insp-name">個体 #1</span>
+                                <span class="text-[10px] text-slate-400 ml-1" id="insp-species">種族</span>
+                            </div>
+                            <span class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 font-medium text-[11px]" id="insp-role">役割</span>
+                        </div>
+                        
+                        <div class="space-y-1.5 mb-2">
+                            <div>
+                                <div class="flex justify-between text-[10px] mb-0.5">
+                                    <span class="text-amber-400">影響スケール (履歴蓄積 → 偉人鋳造臨界)</span>
+                                    <span id="insp-scale-val" class="font-mono">1.0x (0/100)</span>
+                                </div>
+                                <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                                    <div id="insp-scale-bar" class="h-full bg-amber-400 transition-all" style="width: 5%"></div>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <div class="flex justify-between text-[10px] mb-0.5">
+                                        <span class="text-emerald-400">寿命 / 生命力 E</span>
+                                        <span id="insp-energy-val" class="font-mono">0/300 | 80</span>
+                                    </div>
+                                    <div class="w-full h-1 bg-slate-800 rounded-full overflow-hidden">
+                                        <div id="insp-energy-bar" class="h-full bg-emerald-400" style="width: 80%"></div>
+                                    </div>
+                                </div>
+                                <div>
+                                    <div class="flex justify-between text-[10px] mb-0.5">
+                                        <span class="text-purple-400">文化反抗度 / 濁り</span>
+                                        <span id="insp-noise-val" class="font-mono">0 / 20</span>
+                                    </div>
+                                    <div class="w-full h-1 bg-slate-800 rounded-full overflow-hidden">
+                                        <div id="insp-noise-bar" class="h-full bg-purple-400" style="width: 20%"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-[10px] pt-1 border-t border-slate-800">
+                            <div class="flex justify-between"><span class="text-amber-400">出自/姿勢:</span><span id="insp-heritage">遵守</span></div>
+                            <div class="flex justify-between"><span class="text-sky-400">固有遺物:</span><span id="insp-artifact" class="truncate ml-1">なし</span></div>
+                            <div class="flex justify-between"><span class="text-amber-300">w1過程/w2言語:</span><span id="insp-w12">0.0 / 0.0</span></div>
+                            <div class="flex justify-between"><span class="text-rose-400">w3社会/w4執着:</span><span id="insp-w34">0.0 / 0.0</span></div>
+                        </div>
+                        <div class="mt-1.5 pt-1 border-t border-slate-800 text-[11px] text-slate-400 flex justify-between">
+                            <span>行動・運命:</span>
+                            <span id="insp-intent" class="text-amber-300 font-medium truncate ml-2">-</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- プロシージャル鋳造された偉人＆分岐世界線スロット -->
+            <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5 shadow-xl">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                    <div>
+                        <h2 class="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                            <span>🎭 この世界線で鋳造された偉人たち（毎回名前・能力・時代分岐・遺物が変化）</span>
+                        </h2>
+                        <p class="text-[11px] text-slate-400">その時最も極端に振り切れたモブが固有の二つ名・遺物・結末を持って昇格し、時代ルートを分岐させます。</p>
+                    </div>
+                    <button onclick="stimulateTransgression()" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-[11px] font-semibold transition">
+                        ⚡ 境界衝動＆反抗刺激
+                    </button>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2" id="legend-cards-container">
+                    <!-- JSで動的に鋳造された偉人カードを描画 -->
+                </div>
+            </div>
+
+        </div>
+
+        <!-- 右カラム：三種族メトリクス & 思考偏差推移 & 歴史ログ (5 cols) -->
+        <div class="lg:col-span-5 flex flex-col gap-3.5">
+            
+            <!-- 三種族・経済・代謝メトリクス -->
+            <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5 shadow-xl">
+                <div class="flex items-center justify-between mb-2.5">
+                    <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">世界全体の生態系・経済・認知重力メトリクス</h2>
+                    <span class="text-[11px] font-mono text-white font-bold" id="total-pop">総人口: 40 / 上限180</span>
+                </div>
+
+                <!-- 種族別人口バー -->
+                <div class="mb-3 bg-slate-950 border border-slate-800 rounded-lg p-2">
+                    <div class="flex justify-between text-[11px] font-mono mb-1">
+                        <span class="text-emerald-300" id="pop-yama">⛰️ 山の民: 20</span>
+                        <span class="text-amber-300" id="pop-human">⚖️ 人間(混血系): 0</span>
+                        <span class="text-cyan-300" id="pop-umi">🌊 海の民: 20</span>
+                    </div>
+                    <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden flex">
+                        <div id="bar-yama" class="bg-emerald-400 transition-all" style="width: 50%"></div>
+                        <div id="bar-human" class="bg-amber-400 transition-all" style="width: 0%"></div>
+                        <div id="bar-umi" class="bg-cyan-400 transition-all" style="width: 50%"></div>
+                    </div>
+                </div>
+
+                <!-- 6指標 -->
+                <div class="grid grid-cols-3 gap-2 mb-3">
+                    <div class="bg-slate-950 border border-slate-800 rounded-lg p-2">
+                        <div class="text-[10px] text-amber-400 font-semibold">流通塩貨総量</div>
+                        <div id="stat-wealth" class="font-mono text-sm font-bold text-white mt-0.5">0</div>
+                        <div class="text-[9px] text-slate-500">過剰蓄積で塩像化</div>
+                    </div>
+                    <div class="bg-slate-950 border border-slate-800 rounded-lg p-2">
+                        <div class="text-[10px] text-cyan-400 font-semibold">深海・大結晶記憶</div>
+                        <div id="stat-core-mem" class="font-mono text-sm font-bold text-white mt-0.5">400</div>
+                        <div class="text-[9px] text-slate-500">沈殿葬と採取で増減</div>
+                    </div>
+                    <div class="bg-slate-950 border border-slate-800 rounded-lg p-2">
+                        <div class="text-[10px] text-emerald-400 font-semibold">霧水 / 砂絵 / 霧散</div>
+                        <div id="stat-yama-metrics" class="font-mono text-sm font-bold text-white mt-0.5">50 / 2 / 0</div>
+                        <div class="text-[9px] text-slate-500">在庫 / 芸術 / 完結</div>
+                    </div>
+                    <div class="bg-slate-950 border border-slate-800 rounded-lg p-2">
+                        <div class="text-[10px] text-purple-400 font-semibold">平均思考の濁り</div>
+                        <div id="stat-noise" class="font-mono text-sm font-bold text-white mt-0.5">18%</div>
+                        <div class="text-[9px] text-slate-500">高止まりで文化反抗</div>
+                    </div>
+                    <div class="bg-slate-950 border border-slate-800 rounded-lg p-2">
+                        <div class="text-[10px] text-pink-400 font-semibold">伴侶ペア / 対人斥力</div>
+                        <div id="stat-repel" class="font-mono text-sm font-bold text-white mt-0.5">0組 / 0.90x</div>
+                        <div class="text-[9px] text-slate-500">w4低下で斥力増大</div>
+                    </div>
+                    <div class="bg-slate-950 border border-slate-800 rounded-lg p-2">
+                        <div class="text-[10px] text-rose-400 font-semibold">塩化礎石 / 累計死</div>
+                        <div id="stat-incidents" class="font-mono text-sm font-bold text-white mt-0.5">0体 / 0</div>
+                        <div class="text-[9px] text-slate-500">防波堤彫像 / 死去</div>
+                    </div>
+                </div>
+
+                <!-- 平均思考偏差ベクトル W(t) 推移チャート -->
+                <div class="bg-slate-950 border border-slate-800 rounded-lg p-2">
+                    <div class="flex flex-wrap justify-between items-center text-[10px] mb-1 px-1">
+                        <span class="text-slate-400 font-semibold">世界平均の思考偏差 W(t) 推移</span>
+                        <div class="flex gap-2 font-mono">
+                            <span class="text-amber-400" id="lbl-w1">w1:+0.00</span>
+                            <span class="text-sky-400" id="lbl-w2">w2:+0.00</span>
+                            <span class="text-emerald-400" id="lbl-w3">w3:+0.00</span>
+                            <span class="text-rose-400" id="lbl-w4">w4:+0.00</span>
+                        </div>
+                    </div>
+                    <div class="w-full h-24" id="chart-container">
+                        <canvas id="chart-canvas"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 歴史年代記＆出来事ログ -->
+            <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5 shadow-xl flex-1 flex flex-col min-h-[220px]">
+                <div class="flex items-center justify-between mb-2">
+                    <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">年代記・世界線分岐・遺物伝承ログ</h2>
+                    <button onclick="clearLogs()" class="text-[11px] text-slate-500 hover:text-slate-300">クリア</button>
+                </div>
+                <div id="event-log" class="flex-1 bg-slate-950 rounded-lg border border-slate-800/80 p-2.5 font-mono text-[11px] space-y-1.5 overflow-y-auto max-h-64">
+                    <div class="text-amber-300">[World #1001] 新たな二元坩堝が創世されました。どのモブが最初の特異点へ昇格するかによって歴史のルートが分岐します。</div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- 自動生成長編ストーリー（編纂された年代記・アイテム伝承）モーダル -->
+    <div id="chronicle-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-40 flex items-center justify-center p-3 sm:p-5">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-4xl w-full max-h-[88vh] flex flex-col shadow-2xl">
+            <div class="p-4 sm:p-5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h2 class="font-serif text-lg sm:text-xl font-bold text-amber-300" id="modal-world-title">世界線 #1001 長編編纂年代記</h2>
+                    <p class="text-xs text-slate-400 mt-0.5">この周回の生態系・越境・反抗・偏差から自動生成された「生い立ち〜転機〜葛藤〜結末〜遺物伝承」の長編記録</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="copyChronicleText()" class="px-3 py-1.5 rounded-lg bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/40 text-sky-300 text-xs font-medium transition">
+                        📋 長編テキストをコピー
+                    </button>
+                    <button onclick="closeChronicleModal()" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm">
+                        ✕
+                    </button>
+                </div>
+            </div>
+            <div id="chronicle-body" class="p-4 sm:p-6 overflow-y-auto space-y-6 text-sm leading-relaxed">
+                <!-- JSで自動生成された長編物語とアイテム伝承をレンダリング -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 通知トースト -->
+    <div id="toast" class="fixed bottom-4 right-4 bg-slate-800 border border-slate-700 text-white px-4 py-2.5 rounded-lg shadow-2xl text-xs font-medium transform translate-y-20 opacity-0 transition-all duration-300 z-50">
+        通知
+    </div>
+
+    <script>
+        /**
+         * 二元坩堝・プロシージャル偉人＆動的歴史生成シミュレーター v3.2
+         * - 1偉人あたり「前史・生い立ち」「転機と葛藤」「時代への波及と市井の風景」「遺物・量産品の来歴」「結末（運命の確定）」の5部構成で長編ストーリーを自動生成
+         * - v3.1.1変更点：w4（時間執着）は遺伝しない。新生児のw4は出生地の周辺個体の平均（思想環境）で初期化され、以後は周辺個体からのW伝播で形成される
+         * - v3.4変更点：(1)濃霧（mistLevel > 0.65）の際、山の民は霧に乗ってタイダルゾーン深く（y≈0.44）まで入り込む (2)世界ループ：最終フェイズ完結後、150tickの静寂を置いて世界がリセットされ新しいサイクルの歴史が始まる（cycleCountで数える） (3)海と山は長期スパンで個体を生み出し続ける（個体数が増えるほど間隔は開くが上限なし）。繁殖の上限は人間個体数（150）に分離され、海・山の民は上限の外にいるため、総人口は上限180を突破していく (4)不死の個体（結晶兵・観測者の種など偉人以外）は1,000〜1,700tick（通常寿命の最大約3倍）の長期スパンで融解（海・人間）または風化（山）して完全に消滅する
+         * - v3.3変更点：(1)定型行動にランダム性（個体ごとの速度係数、越境・採掘・残留などのチャージ獲得量のばらつき）を入れ、時代の長さが自然にばらつくように (2)反逆思想メカニクス：w4が高く近似率の低い個体同士が接近すると、自種族への反逆思想が蓄積し、閾値を超えると文化反抗（反逆者化）する。反逆思想の高い反逆者は同族を襲い、その場に居合わせた個体の反逆思想は下がる（理不尽は反逆思想が生み出し、反逆を鎮める） (3)第VI期の適格を人間に限定（大潮律ルートが発火可能に） (4)最後の観測者ブランチは元・人間も対象に
+         * - v3.2変更点：(a)異種結びつきは滞在蓄積で条件が緩む形にし人間が人口として生まれるように (b)フェイズゲートを前フェイズ以降の蓄積（effCharge）＋最小持続120tickに相対化し時代カスケードを解消 (c)最終フェイズに「人間がかつて栄えた」条件を追加 (d)偉人候補はeffCharge最大の個体、ブランチ優先＋正典種族を優先 (e)海・山の民は場所から再発生する（衰退期でも補充） (f)偉人に正典名（ユナ/バルガス/ネレイス/ガレン/リュシア/ソロン/無名のカイン）を紐づけ (g)第VII期（再分化）を独立フェイズ化 (h)大潮律フェイズに人間社会の規模条件を追加 (i)施設・失敗の文化は失敗の蓄積から発生 (j)信仰の成立を実装
+         */
+
+        const DAY_TICKS = 240;
+        const MAX_POPULATION = 180;
+        const HUMAN_POPULATION_CAP = 150; // v3.4: 繁殖の上限は人間個体数に対してのみ適用。海・山の民は場所から上限の外で生まれ続ける
+
+        const NAME_POOLS = {
+            highlander: ['カゼ', 'トガ', 'ハヤテ', 'スズ', 'キリ', 'ミネ', 'イワオ', 'シラネ', 'カゲロウ', 'ツムジ', 'タカネ', 'ユキナ'],
+            abyssal:    ['ネレイス', 'シオン', 'オルカ', 'ルミナ', 'アビス', 'ウシオ', 'サンゴ', 'ミナモ', 'ワダツミ', 'ウズシオ', 'ナギサ', 'ミオ'],
+            human:      ['ユナ', 'バルガス', 'カイン', 'リュシア', 'ソロン', 'レン', 'ミア', 'ゼノ', 'セナ', 'トオル', 'エレナ', 'ギル', 'アリア', 'レオン']
+        };
+
+        const PHASE_DEFINITIONS = [
+            {
+                phaseIndex: 0,
+                phaseCode: 'Phase I (第III期)',
+                eligibleCheck: (a) => a.species === 'human' && (a.humanAutonomy >= 0.68 || a.effCharge >= 40),
+                branches: [
+                    {
+                        id: 'lang_translator',
+                        canonName: 'ユナ',
+                        canonSpecies: 'human',
+                        match: (a) => a.w[1] >= 0.15,
+                        eraTitle: '第III期[言語ルート]：音声言語の発明と両立の盟約',
+                        epithetPrefix: '最初の翻訳者',
+                        artifactBase: '双響の貝笛',
+                        artifactLore: '母から受け継いだ青黒い潮珀と、父が山から持ち帰った白銀の獣骨を削り合わせて作られた調停の笛。息を吹き込む強さによって空気振動の言葉・水中の共鳴波・高地の微細振動を同時に奏でるが、使う者の心の濁りが強いと不協和音を響かせる。',
+                        massProduct: '旅人の骨笛（敵意なし・取引の2音笛）',
+                        massProductLore: '貝笛の仕組みを簡略化して境界の職人たちが量産した安価な笛。言葉が通じない相手と出会った際、最初に吹く2音の合図として全商人の懐に収められるようになった。',
+                        streetScene: '干潮の桟橋では「言葉で名前を与えること」への期待と戸惑いが入り混じり、夕暮れの酒場では初めての歌と口論が同時に生まれ始めていた。',
+                        fateType: 'fade_mountain',
+                        color: '#facc15',
+                        buildLongStory: (l, ctx) => [
+                            `${l.originDesc}として潮間帯のざわめきの中で育った${l.name}は、幼い頃から「空気を震わせる声」と「言葉にならない気配」の狭間で生きていた。海と山の両方の血を引きながらも、どちらの完全な同胞にもなりきれなかったその孤独が、${l.name}の観察眼を鋭く研ぎ澄ませていた。`,
+                            `転機は干潟の風と潮鳴りが重なる夕暮れに訪れた。${l.name}は喉の奥から絞り出す音に一定の節と意味を与え、海側の交易者と山側の巡礼者の双方に伝わる『50の原初語』を体系化したのである。それまで身振りと匂いと気配だけで手探りしていた境界の営みは、言葉を得たことで一気に輪郭を持ち、人々の結びつきは劇的な速さで広がっていった。`,
+                            `しかし、言葉が広まるほどに『音声言語（w2）』の影もまた濃くなっていく。同じ言葉を使っているはずなのに、行間の意図や約束の重さが食い違い、言葉巧みな者たちが「嘘」や「契約の罠」を覚えたことで、境界の広場には小さな疑心暗鬼と誇張が芽生え始めた。${l.name}は言葉が世界を照らす灯火であると同時に、人の感覚を縛る檻にもなり得ることに深く苦悩する。`,
+                            `やがて役目を終えた${l.name}は、自らが編んだ言葉の記録を半分は潮の満ちる海へ沈め、残りの半分を白紙のまま山の風へと晒した。晩年は白霧の山麓へ静かに退き、誰に名指されることもなく沈黙のうちに息を引き取った。`
+                        ]
+                    },
+                    {
+                        id: 'silent_merchant',
+                        canonName: 'バルガス',
+                        canonSpecies: 'human',
+                        match: (a) => a.w[2] > a.w[1],
+                        eraTitle: '第III期[度量衡ルート]：無言の天秤と静寂の商業都市',
+                        epithetPrefix: '無言の度量衡師',
+                        artifactBase: '原初の黒鉄天秤',
+                        artifactLore: '言葉の装飾を一切排し、純粋な重量と等価交換だけを測るために鍛えられた黒鉄の天秤。皿の傾きはわずかな湿気や体温すら拾い上げ、無言の取引における絶対の審判者として崇められた。',
+                        massProduct: '減り止めの断熱革袋',
+                        massProductLore: '体温で少しずつ溶けて軽くなる塩貨を守るため、厚手の海獣皮と乾いた苔を二重に縫い合わせて作られた商人の懐袋。',
+                        streetScene: '市場では怒号も商談の口上も聞こえず、天秤の鎖が鳴る金属音と指折りの乾いた音だけが絶え間なく響き渡っていた。',
+                        fateType: 'salt_statue_remnant',
+                        color: '#f59e0b',
+                        buildLongStory: (l, ctx) => [
+                            `${l.originDesc}である${l.name}は、言葉で飾られた約束ほど当てにならないものはないと早くから見抜いていた。感情や美辞麗句を交わす代わりに、目の前にある潮珀の純度、霧水の量、そして指先が触れる確かな重さだけを信じる現実主義者だった。`,
+                            `${l.name}は一言も発することなく、天秤と指の折り方だけで「重さと価値の等価交換ルール」を確立した。言語のすれ違いによる無用な争いを省いたことで、境界の交易は驚くほど滑らかに回り始め、水没市場と桟橋の周囲には無数の倉庫と露店が立ち並ぶ静寂の商業都市が形作られていった。`,
+                            `だが、重さと数値ですべてを測る仕組みが洗練されるほど、都市の空気は乾き、富と塩貨が特定の場所へ吸い寄せられる歪みが生まれる。${l.name}自身もまた、誰よりも膨大な潮珀と塩貨に触れ続けた代償として、肉体の末端からゆっくりと蒼白い結晶へと侵食されていった。`,
+                            `死ぬことすら許されぬまま全身が塩の彫像へと変わった${l.name}は、中央金庫の玉座に動かぬ姿のまま残され、以降も長きにわたり街の富と執着を見つめ続ける生ける象徴となった。`
+                        ]
+                    },
+                    {
+                        id: 'nomad_bridge',
+                        match: (a) => true,
+                        eraTitle: '第III期[遊牧ルート]：回遊する混血氏族の時代',
+                        epithetPrefix: '越境の回遊王',
+                        artifactBase: '潮と風の羅針盤',
+                        artifactLore: '磁針の代わりに潮位の干満と山の白霧の傾きを示す円盤。定住の壁を持たない遊牧氏族が、季節の変わり目に安全に境界を渡り切るための道標となった。',
+                        massProduct: '結い紐の組紐腕輪',
+                        massProductLore: '移動中に仲間とはぐれないよう、同じ色の麻紐と海藻繊維を編み込んで手首に結んだ回遊氏族の共通の目印。',
+                        streetScene: '季節が巡るたびに数百の焚き火と仮設の幕舎が海岸から山麓へと移動し、固定された城壁を持たない開かれた暮らしが続いていた。',
+                        fateType: 'wind_dispersal',
+                        color: '#34d399',
+                        buildLongStory: (l, ctx) => [
+                            `一つの場所に留まり、壁や境界線を引いて囲い込むことを窮屈に感じていた${l.originDesc}の${l.name}は、海と山のどちらにも縛られない「移動そのもの」を生き方として選んだ。`,
+                            `満潮の時期には波打ち際の恵みを拾い、干潮と白霧が訪れる頃には風向きの変化に合わせて山麓へと居を移す。${l.name}が率いた回遊の群れは、定住都市のような巨大な富は持たない代わりに、環境の荒波を軽やかに受け流すしなやかさを身につけていった。`,
+                            `もっとも、定住と制度を持たない暮らしは、世代を重ねるごとに知識や記憶を形として残しにくいという危うさも抱えていた。誰もが「今この旅路の過程」を大切に生き、過去の栄光を石に刻むことをよしとしなかった。`,
+                            `歳月を重ねた${l.name}は、ある嵐の夜に仲間に別れの合図を残すと、一人山頂の白霧へと歩み入り、そのまま一陣の風となって跡形もなく消えていった。`
+                        ]
+                    }
+                ]
+            },
+            {
+                phaseIndex: 1,
+                phaseCode: 'Phase II (第IV期)',
+                eligibleCheck: (a) => a.effCharge >= 55 && (a.species === 'abyssal' || a.isRebel || a.w[3] > 0.45),
+                branches: [
+                    {
+                        id: 'spiral_admiral',
+                        canonName: 'ネレイス',
+                        canonSpecies: 'abyssal',
+                        match: (a) => a.species === 'abyssal' || a.w[3] >= 0.4,
+                        eraTitle: '第IV期[螺旋抗争ルート]：代理戦争の点火と二派分裂',
+                        epithetPrefix: '螺旋の点火者',
+                        artifactBase: '慟哭の蒼三叉槍',
+                        artifactLore: '深海で砕け散った先祖たちの記憶結晶を核に打ち直された蒼い三叉槍。触れた者の脳裏に過去の喪失と因縁の残像を焼き付け、争いの火種を消えにくくする。',
+                        massProduct: '潮珀の記憶遮断耳栓',
+                        massProductLore: '深海からの強い共鳴波や戦場の怒号・記憶ノイズから耳と意識を守るため、蜜蝋と海綿を練り込んで量産された耳栓。',
+                        streetScene: '街は海側の論理を掲げる「拝海派」と山の純粋さを叫ぶ「仰山派」に真っ二つに割れ、決着のつかない小競り合いと報復の連鎖が日常化していった。',
+                        fateType: 'abyss_crystal_remnant',
+                        color: '#38bdf8',
+                        buildLongStory: (l, ctx) => [
+                            `${l.originDesc}として生きた${l.name}の中には、個人としての記憶だけでなく、過去に失われた同胞たちの痛みや無念（w4）が重く沈殿していた。穏やかな共存の裏側で、奪われたものや踏みにじられた境界の記憶が消えずに疼き続けていたのだ。`,
+                            `やがて境界をめぐる摩擦が臨界を超えたとき、${l.name}は抑え込まれていた怒りと執着を解き放ち、潮間帯の均衡を揺るがす大規模な報復と抗争へと踏み切った。この衝突を境に、かつての融和的な空気は崩れ去り、人間社会は海と山のどちらに身を寄せるかで激しく対立する二派へと分裂していく。`,
+                            `恐ろしいのは、この争いがどちらかの完全な勝利や終結に向かわず、「両立」や「均衡」という言葉の枠組みに縛られたまま、終わらない螺旋の抗争へと変質していったことだった。報復が次の報復を呼び、傷跡は世代を超えて引き継がれていく。`,
+                            `激しい戦乱の渦中で落石と激流に飲まれた${l.name}は、肉体を失った後も深海の底で巨大な「怒りの結晶」となり、長い歳月にわたり周囲へ強い偏差の磁場を放ち続けた。`
+                        ]
+                    },
+                    {
+                        id: 'salt_theocracy',
+                        match: (a) => a.w[1] > 0.35 && a.w[2] > 0.35,
+                        eraTitle: '第IV期[塩化神権ルート]：結晶救済教団と生ける防波堤',
+                        epithetPrefix: '塩化神権の教皇',
+                        artifactBase: '蒼白の聖典結晶',
+                        artifactLore: '肉体の有限性を乗り越え、塩と結晶の永遠へと至る教義が刻まれた蒼白の結晶板。信仰に熱狂する者たちの手によって幾重にも模写され、街の祭壇に祀られた。',
+                        massProduct: '冷感の亜鉛手袋',
+                        massProductLore: '塩貨の溶解や結晶化への恐怖を和らげるため、冷たい金属箔を編み込んで作られた職人・商人向けの保護手袋。',
+                        streetScene: '海岸の防波堤には塩化を受け入れた者たちの彫像が並び、祈りと結晶化の音が混ざり合う独特の厳粛さと狂気が漂っていた。',
+                        fateType: 'salt_statue_remnant',
+                        color: '#e879f9',
+                        buildLongStory: (l, ctx) => [
+                            `移ろいやすく壊れやすい生身の肉体と、溶けて消えてしまう儚い日々に強い不安を抱いていた${l.originDesc}の${l.name}は、海の結晶が持つ「変わらなさ」と「保存の力」に絶対的な救済を見出した。`,
+                            `${l.name}は「肉体を塩の結晶へと変え、永遠の秩序の一部となることこそが真の完成である」と説き、独自の教義と儀式を打ち立てた。不安や迷いを抱えていた多くの市民がその言葉に救いを求め、教団は急速に勢力を拡大していく。`,
+                            `教義が絶対化するにつれ、生身の揺らぎや変化（w1）は「未熟さ」や「迷い」として退けられ、人々は競うように結晶の理へと身を委ねるようになった。救済を求めた果てに、自らの自由や感情の揺れ幅さえも固めてしまう危うさが街全体を覆っていく。`,
+                            `${l.name}自身もまた、教義の極致に至る過程で全身が純白と蒼穹の塩の彫像へと変わり、街を見下ろす巨大な聖像として永続残留した。`
+                        ]
+                    },
+                    {
+                        id: 'nameless_hermit',
+                        canonName: 'カイン',
+                        canonFullName: '無名のカイン',
+                        match: (a) => true,
+                        eraTitle: '第IV期[無名巡礼ルート]：声帯焼却と山麓修道院の乱立',
+                        epithetPrefix: '境界を断つ無名賢者',
+                        artifactBase: '白紙の鉱石板',
+                        artifactLore: 'どれほど鋭い刃やインクを当てても文字を刻むことができない純白の石板。言葉や肩書きを手放して原点へ還ろうとする巡礼者たちの象徴となった。',
+                        massProduct: '無言の石鳴子（風鈴）',
+                        massProductLore: '言葉の争いを持ち込まない境界の印として山麓や軒先に吊るされる薄い石の風鈴。風が吹くたびに静かな音だけを返す。',
+                        streetScene: '都市の喧騒を背にして山麓の霧へ登る巡礼者の列が絶えず、古い石段の脇には無言の修行場がいくつも築かれていった。',
+                        fateType: 'wind_dispersal',
+                        color: '#6ee7b7',
+                        buildLongStory: (l, ctx) => [
+                            `言葉が飛び交い、損得や立場や過去の名声が絡み合う都市の暮らしに息苦しさを覚えていた${l.originDesc}の${l.name}は、ある日「そもそも名前や言葉がなければ、人はこれほどまでに傷つけ合わないのではないか」という問いに突き当たる。`,
+                            `${l.name}は自らの財産も肩書きも捨て去り、白霧の漂う高地へと向かって言語の呪縛から距離を取る道を選んだ。その徹底した手放しの姿は、言葉や争いに疲れた人々の心を強く揺さぶり、山麓には無言で共に過ごす隠れ里や巡礼の道筋が生まれていった。`,
+                            `もっとも、言葉と制度を捨て去ることは、社会的な約束や記録による守りもまた手放すことを意味していた。静寂の中で心は澄み渡る一方、外界の嵐や現実の生活基盤とは常に緊張感をはらんでいた。`,
+                            `すべてを削ぎ落とした${l.name}の最期は、誰に看取られることもなく山頂の白霧へと溶け込むような静かな風化であり、その姿は語られざる伝説として残った。`
+                        ]
+                    }
+                ]
+            },
+            {
+                phaseIndex: 2,
+                phaseCode: 'Phase III (第V期)',
+                eligibleCheck: (a, humanCount) => a.effCharge >= 65 && humanCount >= 8,
+                branches: [
+                    {
+                        id: 'immortal_swordsman',
+                        canonName: 'ガレン',
+                        match: (a) => a.w[0] >= 0.25 || a.species === 'highlander',
+                        eraTitle: '第V期[不死兵総力戦ルート]：死を奪われた結晶兵の蹂躙',
+                        epithetPrefix: '死を奪われた剣鬼',
+                        artifactBase: '未完の折れ黒鉄剣',
+                        artifactLore: '半ばで折れたまま結晶の脈動を宿す黒鉄の剣。本来の「死んで完結する理」を奪われた者の執念が込められ、再生の連鎖を断ち切る異様な気配を放つ。',
+                        massProduct: '結晶砕きの重戦槌',
+                        massProductLore: '硬質化した結晶や障害物を力任せに打ち砕くため、戦乱の中で量産された重厚な槌。戦後は解体や採掘の道具としても転用された。',
+                        streetScene: '戦場では何度倒れても起き上がる異形の兵と、それを止めるための激しい衝突が続き、境界の空気は張り詰めた緊張に包まれていた。',
+                        fateType: 'core_melt',
+                        color: '#fb7185',
+                        buildLongStory: (l, ctx) => [
+                            `本来、生とは終わりの瞬間によってこそ意味と形を得るものだと信じていた${l.originDesc}の${l.name}は、戦乱と技術の歪みの中で「死ぬことすら許されない不死の結晶化」という過酷な運命を背負わされた。`,
+                            `傷つき倒れても肉体や結晶が再構成されてしまう状態は、${l.name}にとって救いではなく、終わりのない未完の宙吊りだった。決着をつけたくてもつけられない苛烈な戦場の中で、${l.name}の刃は容赦なく振るわれ、周囲の戦況を大きく塗り替えていった。`,
+                            `不死の力が増すほどに、自分の生を自分の手で閉じることができない苦しみは深まっていく。${l.name}が求めていたのは勝利や支配ではなく、ただ静かに過程を完結させる「本当の終わり」だった。`,
+                            `やがて深海最深部の灼熱の炉心へと辿り着いた${l.name}は、胸の結晶が熱に溶け落ちていくのを感じながら、穏やかな笑みを浮かべて風のように消えていった。`
+                        ]
+                    },
+                    {
+                        id: 'silent_saint',
+                        canonName: 'リュシア',
+                        canonSpecies: 'human',
+                        match: (a) => a.isMute || a.w[1] < 0,
+                        eraTitle: '第V期[非言語停戦ルート]：白紙の講和と沈黙の抱擁',
+                        epithetPrefix: '沈黙の調停聖女',
+                        artifactBase: '涙染めの麻ショール',
+                        artifactLore: '戦火と白霧の露を吸い込んだ粗末な麻の布。言葉の応酬が途絶えた場で、ただ寄り添い体温を伝える象徴として語り継がれた。',
+                        massProduct: '二色編みの連帯腕輪',
+                        massProductLore: '言葉を使わずに互いの無事を確かめ合うため、異なる色合いの糸を編み合わせて手首に巻かれた組紐の腕輪。',
+                        streetScene: '激しい応酬が止まった広場では、言葉のない身振りと食事の分け合いによって、少しずつ緊張が解けていく静かな時間が流れていた。',
+                        fateType: 'peaceful_end',
+                        color: '#f472b6',
+                        buildLongStory: (l, ctx) => [
+                            `言葉による交渉や主張が限界に達し、互いの正義がぶつかり合う戦乱の中で、${l.originDesc}の${l.name}は音声言語という枠組みそのものを失う出来事に遭遇する。`,
+                            `言葉を失ったことで、${l.name}は「どちらが正しいか」「どの陣営か」というラベルの応酬から解き放たれた。声を出せない代わりに、相手の呼吸の乱れや震え、目の奥の怯えを直接肌で感じ取り、言葉を介さない静かな歩み寄りを始めたのである。`,
+                            `武器や罵声ではなく、無言のまま寄り添い手を差し伸べる${l.name}の姿は、張り詰めていた対立の糸を少しずつ緩めていった。言葉で言い負かすことでは決して届かなかった場所に、沈黙の共感が静かに染み込んでいったのだ。`,
+                            `戦乱が静まり返った後、${l.name}は海辺の穏やかな集落で言葉を持たない幼い命たちを見守りながら、安らかな老衰の時を迎えた。`
+                        ]
+                    },
+                    {
+                        id: 'tidal_alchemist',
+                        match: (a) => true,
+                        eraTitle: '第V期[坩堝暴走ルート]：潮珀炉の過熱と天変地異',
+                        epithetPrefix: '坩堝の錬金術師',
+                        artifactBase: '反転する潮位計',
+                        artifactLore: '満潮と干潮、白霧の濃淡を狂った針で刻み続ける真鍮の計器。自然のリズムが大きく揺らいだ時代の記憶を留めている。',
+                        massProduct: '芳香の忘却結晶',
+                        massProductLore: '荒れた環境や不安定な気配の中で心を鎮めるため、微かな香りとともに焚かれた小さな結晶片。',
+                        streetScene: '突然の濃霧と荒れる潮位が重なり、沿岸の住民たちは空と海の気配を絶えず見上げながら暮らす不安定な日々を送っていた。',
+                        fateType: 'abyss_crystal_remnant',
+                        color: '#22d3ee',
+                        buildLongStory: (l, ctx) => [
+                            `海の結晶が持つ膨大なエネルギーと、山の白霧が持つ未知の作用を掛け合わせれば、既存の限界を超える新たな力を引き出せると信じていた${l.originDesc}の${l.name}は、危険な実験へと踏み出した。`,
+                            `異なる性質の力を無理やり引き合わせようとした試みは、やがて制御の閾値を超え、潮汐と白霧のバランスを大きく揺さぶる異変を招く。環境そのものが激しくうねる中で、街の秩序もまた大きな試練に立たされた。`,
+                            `自然の坩堝は人間の計算通りに都合よく従ってはくれず、膨れ上がったエネルギーの反動は実験者自身の身をも激しく締め上げていく。`,
+                            `暴走した炉心の深淵で結晶に取り込まれた${l.name}は、荒れ狂う境界の記憶を封じた結晶の核となって静まり返った。`
+                        ]
+                    }
+                ]
+            },
+            {
+                phaseIndex: 3,
+                phaseCode: 'Phase IV (第VI期)',
+                eligibleCheck: (a, humanCount) => a.species === 'human' && a.effCharge >= 35 && (humanCount >= 25 || state.totalHybridsBorn >= 60),
+                branches: [
+                    {
+                        id: 'utopia_architect',
+                        canonName: 'ソロン',
+                        canonSpecies: 'human',
+                        match: (a) => a.w[3] <= 0.1 || a.w[2] >= 0.2,
+                        eraTitle: '第VI期[大潮律ユートピアルート]：完全管理と静かな大少子化',
+                        epithetPrefix: '大潮律の設計者',
+                        artifactBase: '無記憶の鏡面立方体',
+                        artifactLore: 'すべてを映し返しながらも何も留めない完全な鏡面の立方体。争いや不安を鎮める仕組みの象徴として制御室に置かれていた。',
+                        massProduct: '安眠の忘却アロマ',
+                        massProductLore: '深い眠りと心の凪をもたらすため都市全体に普及した結晶アロマ。穏やかな夜をもたらす一方、強い執着や渇望を薄れさせた。',
+                        streetScene: '飢えも争いも消えた整然とした街並みには静けさが満ちていたが、通りを行き交う人々の歩幅にはどこか淡々とした距離感が漂っていた。',
+                        fateType: 'lonely_control',
+                        color: '#a78bfa',
+                        buildLongStory: (l, ctx) => [
+                            `終わらない対立や欠乏の苦しみを根絶するため、${l.originDesc}である${l.name}は、過去の傷や未来への過度な不安を和らげ、生活と秩序を精密に整える管理体系『大潮律』を築き上げた。`,
+                            `制度が整い、衣食住や安全が滞りなく巡るようになると、かつてのような激しい争いや飢えは姿を消した。街は穏やかで清潔な均衡を手に入れ、一見すると理想郷の完成のように見えた。`,
+                            `しかし、痛みや欠乏、そして「何かを求めて強く執着する衝動（w4）」が薄れていくにつれ、人と人とが深く寄り添い、新たな命を未来へ繋ごうとする動きもまた静かに細っていく。誰も傷つけない代わりに、誰も深く絡み合わなくなっていたのだ。`,
+                            `人口が少しずつ減り続け、広間に静寂が広がっていく中、${l.name}は制御室の机に向かい数式を追い続けながら、誰にも看取られずにその生を終えた。`
+                        ]
+                    },
+                    {
+                        id: 'bloodline_tyrant',
+                        match: (a) => true,
+                        eraTitle: '第VI期[過剰執着ルート]：閉鎖血統の老王と孤立自壊',
+                        epithetPrefix: '因縁に囚われた老王',
+                        artifactBase: '血塗られた系譜の印章',
+                        artifactLore: '純粋さと由緒を過度に重んじた一族の印章。内向きの誇りと排他性が極限まで高まった時代の痕跡を刻んでいる。',
+                        massProduct: '乖離よけの双子石',
+                        massProductLore: '価値観や歩調のズレを察知し、同調の限界を知らせるために作られた一対の石。',
+                        streetScene: '高い壁と厳格な選別によって守られた区画では、異質なものを遠ざける緊張が続き、やがて内側のつながりまでも細くなっていった。',
+                        fateType: 'salt_statue_remnant',
+                        color: '#fb923c',
+                        buildLongStory: (l, ctx) => [
+                            `受け継いだ系譜や過去の誇り、そして「混ざり合わない純粋さ（+w4）」に強く惹かれた${l.originDesc}の${l.name}は、秩序を守るためには異質な要素を徹底して遠ざけるべきだと考えた。`,
+                            `基準に合わないものや思考の異なる者を退け、身内と定められた枠組みだけで固めた社会は、一時的には強い結束を見せた。`,
+                            `だが、外からの風や多様な揺らぎを遮断し続けたことで、共同体は次第に硬直し、新しい血や変化を生み出す力を失っていく。閉ざされた完璧さは、やがて内側から静かに脆くなっていった。`,
+                            `孤立と硬直が極まった末に、${l.name}は玉座の傍らで塩の彫像へと姿を変え、閉ざされた時代の終幕を無言で見届けた。`
+                        ]
+                    }
+                ]
+            },
+            {
+                phaseIndex: 4,
+                phaseCode: 'Phase V (第VII期)',
+                eligibleCheck: (a, humanCount) => a.species === 'human' && state.maxHumanPop >= 20 && humanCount <= Math.max(4, Math.floor(state.maxHumanPop * 0.4)),
+                branches: [
+                    {
+                        id: 'shell_people',
+                        match: (a) => a.heritage >= 0 || a.w[2] >= 0,
+                        eraTitle: '第VII期[殻の民ルート]：深海への同化と再分化',
+                        epithetPrefix: '殻への帰還者',
+                        artifactBase: '二重殻の潮珀核',
+                        artifactLore: '人間だった頃の記憶を内側に封じ、深海の圧力に耐える二重の殻を持つ潮珀の核。再分化した殻の民が、自らの出自の証として抱き続けた。',
+                        massProduct: '殻守りの貝殻鎧',
+                        massProductLore: '殻の民の抜け殻を加工した軽い鎧。境界に残った氏族や旅人が身を守るために用いた。',
+                        streetScene: '干潟の集落では、海へ還る者と山へ昇る者の別れの儀式が静かに繰り返され、人間の言葉で書かれた看板が一つずつ外されていった。',
+                        fateType: 'abyss_crystal_remnant',
+                        color: '#2dd4bf',
+                        buildLongStory: (l, ctx) => [
+                            `人の世の重さに耐えかねた${l.originDesc}の${l.name}は、ある干潮の朝、自分の身体に海の殻が静かに生え始めていることに気づいた。それは病ではなく、世界の側からの呼び戻しだった。`,
+                            `${l.name}は抵抗しなかった。同胞たちが次々に海と山へ分かれていく再分化のうねりのなかで、${l.name}は海へ還る者たちの先頭に立ち、人間だった頃の言葉と作法を、持てる者だけが持てる形で深海へ運んだ。`,
+                            `やがて境界の集落から人間の姿は消え、海の底には殻をまとった新しい民の営みが静かに根づいた。${l.name}の名は、人間としての最後の記録者として、殻の民の記憶結晶の奥に封じられた。`
+                        ]
+                    },
+                    {
+                        id: 'wind_people',
+                        match: (a) => true,
+                        eraTitle: '第VII期[風の民ルート]：山頂への昇華と再分化',
+                        epithetPrefix: '風への昇華者',
+                        artifactBase: '風読みの骨笛柱',
+                        artifactLore: '山道の要所に立てられた骨笛の柱。風が通るたびに低い音を鳴らし、昇華した風の民の存在を麓の人々に知らせた。',
+                        massProduct: '山道の石鳴子標',
+                        massProductLore: '風の民の柱を模して山道に吊るされた石の鳴子標。旅人の道しるべと魔除けを兼ねた。',
+                        streetScene: '山麓の集落では、霧に溶けるように姿を消す隣人たちを見送る「二度目の誕生日」の祝いが、新しい作法として根づき始めていた。',
+                        fateType: 'wind_dispersal',
+                        color: '#a3e635',
+                        buildLongStory: (l, ctx) => [
+                            `人の世の重さに耐えかねた${l.originDesc}の${l.name}は、ある濃霧の朝、自分の身体が少しずつ軽く、透けていくのを感じた。それは衰えではなく、世界の側からの呼び戻しだった。`,
+                            `${l.name}は同胞たちを導き、山へ昇る者たちの先頭に立った。再分化のうねりのなかで、人間だった頃の記憶は一つずつ風に返され、残ったのは言葉を持たない静かな共鳴だけだった。`,
+                            `やがて境界の集落から人間の姿は消え、山頂の白霧のなかに風の民の営みが溶け込んだ。${l.name}の名は、麓に残された骨笛柱の音色のなかにだけ、かすかに残り続けた。`
+                        ]
+                    }
+                ]
+            },
+            {
+                phaseIndex: 5,
+                phaseCode: 'Phase VI (第VIII〜IX期)',
+                eligibleCheck: (a, humanCount) => humanCount === 0 && state.maxHumanPop >= 20 && (a.formerHuman || a.isImmortal),
+                branches: [
+                    {
+                        id: 'last_witness',
+                        match: (a) => a.formerHuman || !a.isImmortal,
+                        eraTitle: '第VIII〜IX期[原初帰還ルート]：最後の観測者と静寂の完成',
+                        epithetPrefix: '最後の観測者',
+                        artifactBase: '空っぽの観測日誌',
+                        artifactLore: '文字は一切記されておらず、旅の途中で拾われた海藻の押し花や山の鉱石片、錆びた塩貨だけが挟み込まれた革表紙の帳面。',
+                        massProduct: '遺跡の風化した遺物群',
+                        massProductLore: 'かつての時代に量産された骨笛や風鈴、腕輪などが長い時間を経て朽ち果て、自然の地形へと還りつつある残骸群。',
+                        streetScene: '人影の消えた桟橋と山道には波音と風の音だけが響き、かつての営みの跡が静かに苔と塩と霧に包まれていた。',
+                        fateType: 'final_shore',
+                        color: '#f8fafc',
+                        buildLongStory: (l, ctx) => [
+                            `長い歴史のうねりと変遷を経て、人の営みが静まり返った世界に最後に一人残された${l.originDesc}の${l.name}は、誰に命じられることもなく海辺と山道を歩き続けた。`,
+                            `そこにはもはや商談の声も、教義の叫びも、争いの雄叫びもない。あるのは潮の満ち引きと、山から吹き下ろす白霧、そしてそれぞれの形で長い過程を終えていく海と山の存在だけだった。`,
+                            `${l.name}は言葉を発する代わりに、ただ波打ち際に立ち、風の通り道に座り、世界が辿ってきたすべての「途中」を静かに受け止めた。何かを成し遂げるためではなく、ただそこに在りて見届けるためだけの時間だった。`,
+                            `やがて${l.name}自身も創世の気配を感じる波打ち際で静かに目を閉じ、すべての過程は完了して、世界は原初の海と山へと還っていった。`
+                        ]
+                    },
+                    {
+                        id: 'eternal_shell',
+                        match: (a) => true,
+                        eraTitle: '第VIII〜IX期[永劫残骸ルート]：死ねない殻の観測者',
+                        epithetPrefix: '終わらない殻の残骸',
+                        artifactBase: '砕けぬ原初潮珀の核',
+                        artifactLore: '長い年月を経てもなお微かな脈動を保つ結晶の核。終わりの時を待ち続ける孤独な存在の象徴。',
+                        massProduct: '塩に溶けた貨幣の枠',
+                        massProductLore: '中身が溶け落ち、金属の輪郭だけが残ったかつての通貨の残骸。',
+                        streetScene: 'すべてが静まり返った海と山の境界で、時間の流れだけがゆっくりと続いていた。',
+                        fateType: 'final_shore',
+                        color: '#94a3b8',
+                        buildLongStory: (l, ctx) => [
+                            `あらゆる営みが過ぎ去った後の世界で、不死や結晶の呪いを抱えたまま最後に残された${l.originDesc}の${l.name}は、終わりのない時間の流れの中で静かに時を重ねていた。`,
+                            `かつての争いも繁栄も遠い記憶となり、残されたのは海と山の広大な呼吸だけだった。${l.name}は抗うことをやめ、自らの存在が少しずつ風化し塩分へと溶け入っていく長い時間をただ受け入れていた。`,
+                            `やがてすべての過程が静寂へと収束し、世界は再び原初の二元坩堝として穏やかな均衡を取り戻していった。`
+                        ]
+                    }
+                ]
+            }
+        ];
+
+        const FACILITIES = [
+            { id: 'shrine',   name: '霧水の神殿',   rx: 0.20, ry: 0.36, color: '#38bdf8' },
+            { id: 'tavern',   name: '半塩の酒場',   rx: 0.50, ry: 0.48, color: '#f59e0b' },
+            { id: 'clinic',   name: '塩剥ぎ診療所', rx: 0.80, ry: 0.38, color: '#fb7185' },
+            { id: 'workshop', name: '量産品工房',   rx: 0.32, ry: 0.58, color: '#a78bfa' },
+            { id: 'bellpost', name: '鈴守り詰所',   rx: 0.74, ry: 0.28, color: '#34d399' },
+            { id: 'market',   name: '水没市場',     rx: 0.50, ry: 0.73, color: '#22d3ee' }
+        ];
+
+        let state = {
+            worldSeed: 1001,
+            tick: 0,
+            running: false,
+            speed: 1,
+            eraName: '第II期：大干潮と最初の越境',
+            currentPhaseIdx: 0,
+            activeBranchIds: new Set(),
+            chronicleEntries: [],
+            legendStatuses: {},
+            agents: [],
+            ripples: [],
+            shiohakuNodes: [],
+            reefNodes: [],
+            sandArts: [],
+            statues: [],
+            coreMemory: 400,
+            kirimizuStock: 50,
+            foodStock: 65,
+            goodsStock: 30,
+            sedimentCount: 0,
+            dispersedCount: 0,
+            naturalDeaths: 0,
+            warCasualties: 0,
+            totalTransgressions: 0,
+            totalHybridsBorn: 0,
+            mistBoost: 0,
+            returnFailBoost: 0,
+            selectedId: null,
+            history: [],
+            lastTime: 0,
+            stepInterval: 80,
+            nextId: 1,
+            phaseStartTick: 0,
+            nextPhaseTick: 240,
+            cycleCount: 1,
+            pendingCycleReset: false,
+            cycleResetTick: 0,
+            placeGenCount: 0,
+            capBreakLogged: false,
+            dissolvedCount: 0,
+            maxHumanPop: 0,
+            rediffActive: false,
+            rediffDone: false,
+            strandedEvents: 0,
+            muteEvents: 0,
+            reemergedCount: 0,
+            cultures: {},
+            faiths: {},
+            facilityActive: { shrine: false, tavern: false, clinic: false, workshop: false, bellpost: false, market: false }
+        };
+
+        const worldCanvas = document.getElementById('world-canvas');
+        const worldCtx = worldCanvas.getContext('2d');
+        const chartCanvas = document.getElementById('chart-canvas');
+        const chartCtx = chartCanvas.getContext('2d');
+
+        function clamp(v, min, max) {
+            if (!Number.isFinite(v)) return min;
+            return Math.max(min, Math.min(max, v));
+        }
+        function rand(min, max) { return Math.random() * (max - min) + min; }
+
+        function calcAffinity(wA, wB) {
+            let dot = 0, mA = 0, mB = 0;
+            for (let i = 0; i < 4; i++) {
+                dot += wA[i] * wB[i];
+                mA += wA[i] * wA[i];
+                mB += wB[i] * wB[i];
+            }
+            const d = Math.sqrt(mA) * Math.sqrt(mB);
+            return d < 1e-6 ? 0.5 : (1 + clamp(dot / d, -1, 1)) / 2;
+        }
+
+        function getEnvClocks() {
+            const day = Math.floor(state.tick / DAY_TICKS) + 1;
+            const tickInDay = state.tick % DAY_TICKS;
+            const dayProgress = tickInDay / DAY_TICKS;
+            const tideLevel = 0.5 - 0.5 * Math.cos(((tickInDay % 120) / 120) * Math.PI * 2);
+            let mistLevel = Math.max(0, Math.sin((dayProgress - 0.55) * Math.PI * 2.2));
+            if (state.mistBoost > 0) {
+                mistLevel = clamp(mistLevel + state.mistBoost, 0, 1);
+                state.mistBoost = Math.max(0, state.mistBoost - 0.004);
+            }
+            return { day, dayProgress, tideLevel, mistLevel };
+        }
+
+        function addLog(msg, colorClass = 'text-slate-300') {
+            const logEl = document.getElementById('event-log');
+            if (!logEl) return;
+            const { day } = getEnvClocks();
+            const div = document.createElement('div');
+            div.className = colorClass;
+            div.textContent = `[Day ${day} / T${state.tick}] ${msg}`;
+            logEl.prepend(div);
+            while (logEl.children.length > 90) logEl.removeChild(logEl.lastChild);
+        }
+
+        window.clearLogs = function() {
+            document.getElementById('event-log').innerHTML = '';
+        };
+
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.textContent = msg;
+            t.classList.remove('translate-y-20', 'opacity-0');
+            setTimeout(() => t.classList.add('translate-y-20', 'opacity-0'), 3000);
+        }
+
+        function forgeProceduralLegendData(agent, phaseDef, branch) {
+            const pool = NAME_POOLS[agent.species] || NAME_POOLS.human;
+            const usedNames = new Set(state.chronicleEntries.map(e => e.rawName));
+            const available = pool.filter(n => !usedNames.has(n));
+            let rawName = (available.length > 0 ? available : pool)[Math.floor(Math.random() * (available.length || pool.length))];
+            if (branch.canonName && !usedNames.has(branch.canonName)) rawName = branch.canonName;
+
+            let originPrefix = '';
+            if (agent.isRebel && agent.species === 'abyssal') originPrefix = '陸上がりの';
+            else if (agent.isRebel && agent.species === 'highlander') originPrefix = '下山せし';
+            else if (agent.saltLevel >= 25) originPrefix = '半塩の';
+            else if (agent.isMute) originPrefix = '声なき';
+            else if (agent.wealth > 65) originPrefix = '黄金の';
+            else if (agent.species === 'highlander') originPrefix = '白嶺の';
+            else if (agent.species === 'abyssal') originPrefix = '深淵の';
+            else originPrefix = '狭間の';
+
+            const fullName = (branch.canonFullName && rawName === branch.canonName) ? branch.canonFullName : `${originPrefix}${branch.epithetPrefix}・${rawName}`;
+            const originDesc = `${agent.getOriginLabel()}（越境${agent.transgressionCount}回 / 世代Gen${agent.generation}）`;
+
+            const forgedW = agent.w.map((v, idx) => {
+                if (branch.id === 'lang_translator' && idx === 1) return clamp(Math.max(0.75, v + 0.4), -1, 1);
+                if (branch.id === 'silent_merchant' && idx === 2) return clamp(Math.max(0.85, v + 0.4), -1, 1);
+                if (branch.id === 'spiral_admiral' && idx === 3) return clamp(Math.max(0.85, v + 0.4), -1, 1);
+                if (branch.id === 'nameless_hermit' && idx === 1) return -0.92;
+                if (branch.id === 'immortal_swordsman' && idx === 0) return 0.96;
+                if (branch.id === 'silent_saint' && idx === 1) return -0.88;
+                if (branch.id === 'utopia_architect' && idx === 3) return -0.92;
+                if (branch.id === 'bloodline_tyrant' && idx === 3) return 0.94;
+                return clamp(v * 1.25, -1, 1);
+            });
+
+            const worldContext = {
+                popAtBirth: state.agents.length,
+                hybridsBorn: state.totalHybridsBorn,
+                transgressions: state.totalTransgressions,
+                saltStatues: state.statues.length
+            };
+
+            const paragraphs = branch.buildLongStory({ name: fullName, originDesc }, worldContext);
+
+            return {
+                entryId: `legend_${state.chronicleEntries.length + 1}`,
+                phaseCode: phaseDef.phaseCode,
+                branchId: branch.id,
+                eraTitle: branch.eraTitle,
+                rawName,
+                fullName,
+                originDesc,
+                species: agent.species,
+                w: forgedW,
+                artifactName: `${rawName}の『${branch.artifactBase}』`,
+                artifactLore: branch.artifactLore,
+                massProduct: branch.massProduct,
+                massProductLore: branch.massProductLore,
+                streetScene: branch.streetScene,
+                fateType: branch.fateType,
+                color: branch.color,
+                birthTick: state.tick,
+                worldContext,
+                fateOutcomeText: '現在、時代の特異点として活動中…（結末はまだ確定していません）',
+                paragraphs
+            };
+        }
+
+        class WorldAgent {
+            constructor(id, species, x, y, parentA = null, parentB = null) {
+                this.id = id;
+                this.species = species;
+                this.x = clamp(x, 0.05, 0.95);
+                this.y = clamp(y, 0.05, 0.95);
+                this.vx = 0;
+                this.vy = 0;
+                this.homeX = this.x;
+                this.homeY = clamp(this.y, 0.34, 0.60);
+
+                this.isLegend = false;
+                this.legendState = 'none';
+                this.legendEntryId = null;
+                this.branchId = null;
+                this.fateType = null;
+                this.name = null;
+                this.artifactName = null;
+                this.legendColor = null;
+
+                this.scaleCharge = rand(0, 14);
+                this.chargeBase = 0;
+                this.formerHuman = false;
+                this.rebellion = 0;
+                this.attackCooldown = 0;
+                this.speedFactor = rand(0.8, 1.25);
+                this.scaleFactor = 1.0;
+                this.transgressionCount = 0;
+                this.curiosity = rand(0.45, 1.0);
+
+                this.conformity = rand(0.40, 0.95);
+                this.rebellion = rand(0, 22);
+                this.isRebel = false;
+
+                if (parentA && parentB) {
+                    this.generation = Math.max(parentA.generation, parentB.generation) + 1;
+                    this.heritage = clamp((parentA.heritage + parentB.heritage) / 2 + rand(-0.24, 0.24), -1, 1);
+                    const parentAutonomy = ((parentA.humanAutonomy || 0) + (parentB.humanAutonomy || 0)) / 2;
+                    this.humanAutonomy = clamp(parentAutonomy + 0.38 + rand(0.05, 0.22), 0.25, 1.0);
+
+                    const rawMidW = parentA.w.map((v, idx) => (v + parentB.w[idx]) / 2);
+                    const retainBias = 1.0 - this.humanAutonomy * 0.72;
+                    this.w = rawMidW.map(v => clamp(v * retainBias + rand(-0.18, 0.18), -1, 1));
+                    // v3.1.1: w4（時間執着）は遺伝しない。出生地の周辺個体の平均（思想環境）を初期値とし、
+                    // 以後は周辺個体からのW伝播（思想影響）によって形成される。
+                    let envW4Sum = 0, envW4Count = 0;
+                    for (const nb of state.agents) {
+                        const d = Math.hypot(nb.x - this.x, nb.y - this.y);
+                        if (d <= 0.18) { envW4Sum += nb.w[3]; envW4Count++; }
+                    }
+                    this.w[3] = envW4Count > 0 ? clamp(envW4Sum / envW4Count + rand(-0.05, 0.05), -1, 1) : 0;
+                    this.scaleCharge = 24 + this.humanAutonomy * 25;
+                    this.chargeBase = this.scaleCharge;
+                } else {
+                    this.generation = 0;
+                    if (species === 'highlander') {
+                        this.heritage = -1.0;
+                        this.humanAutonomy = 0.0;
+                        this.w = [rand(0.45, 0.90), rand(-0.90, -0.45), rand(-0.90, -0.45), rand(0.10, 0.45)];
+                    } else if (species === 'abyssal') {
+                        this.heritage = 1.0;
+                        this.humanAutonomy = 0.0;
+                        this.w = [rand(-0.60, -0.15), rand(0.45, 0.90), rand(0.50, 0.90), rand(0.25, 0.70)];
+                    } else {
+                        this.heritage = 0.0;
+                        this.humanAutonomy = 1.0;
+                        this.w = [rand(-0.2, 0.2), rand(-0.2, 0.2), rand(-0.2, 0.2), rand(0.25, 0.50)];
+                    }
+                }
+
+                this.age = 0;
+                if (species === 'highlander') {
+                    this.maxAge = Math.floor(rand(420, 560));
+                    this.role = '山の流動氏族';
+                } else if (species === 'abyssal') {
+                    this.maxAge = Math.floor(rand(450, 600));
+                    this.role = '深海結晶民';
+                } else {
+                    this.maxAge = Math.floor(rand(280, 400));
+                    const roles = (state.facilityActive && state.facilityActive.bellpost) ? ['商人・採掘', '商人・採掘', '量産職人', '神殿・酒場', '鈴守り'] : ['商人・採掘', '商人・採掘', '量産職人', '神殿・酒場', '商人・採掘'];
+                    this.role = roles[id % roles.length];
+                }
+
+                this.energy = rand(75, 98);
+                this.noise = rand(5, 22);
+                this.wealth = species === 'human' ? rand(25, 55) : 0;
+                this.hasGloves = Math.random() < 0.25;
+                this.saltLevel = 0;
+                this.etherealness = 0;
+                this.isMute = false;
+                this.isImmortal = false;
+                this.partnerId = null;
+                this.bondTimer = 0;
+                this.gestationTimer = 0;
+                this.cooldown = 0;
+                this.intent = '環境適応中';
+                this.lastZone = this.getZone();
+
+                this.cycleState = 'home';
+                this.lastCyclePhase = null;
+                this.strandedCycles = 0;
+            }
+
+            getOriginLabel() {
+                const rebelTag = this.isRebel ? '・反抗異端' : '';
+                if (this.species === 'highlander') return `山民${rebelTag}`;
+                if (this.species === 'abyssal') return `海民${rebelTag}`;
+                if (this.humanAutonomy >= 0.72) return `独自人間(Gen${this.generation})${rebelTag}`;
+                if (this.heritage < -0.25) return `山寄り混血(Gen${this.generation})`;
+                if (this.heritage > 0.25) return `海寄り混血(Gen${this.generation})`;
+                return `均衡混血(Gen${this.generation})`;
+            }
+
+            getZone() {
+                if (this.y < 0.28) return 'yama';
+                if (this.y > 0.68) return 'umi';
+                return 'tidal';
+            }
+
+            getRepulsion() {
+                return clamp(1.0 - 0.65 * this.w[3], 0.25, 1.85);
+            }
+
+            get effCharge() {
+                return this.scaleCharge - (this.chargeBase || 0);
+            }
+
+            getColor() {
+                if (this.isLegend) return this.legendColor || '#facc15';
+                if (this.isImmortal) return '#f43f5e';
+                if (this.species === 'highlander') return this.isRebel ? '#a7f3d0' : '#6ee7b7';
+                if (this.species === 'abyssal') return this.isRebel ? '#67e8f9' : '#22d3ee';
+                if (this.role === '鈴守り' || this.role === '塩剥ぎ師') return '#fb7185';
+                if (this.isMute) return '#cbd5e1';
+                if (this.humanAutonomy < 0.72) {
+                    if (this.heritage < -0.25) return '#bef264';
+                    if (this.heritage > 0.25) return '#5eead4';
+                }
+                return '#fbbf24';
+            }
+
+            gainTransgression(amount) {
+                if (this.isLegend) return;
+                this.scaleCharge = clamp(this.scaleCharge + amount, 0, 100);
+                this.scaleFactor = 1.0 + (this.scaleCharge / 100) * 3.5;
+
+                if (amount >= 6 && state.ripples.length < 20) {
+                    state.ripples.push({
+                        x: this.x,
+                        y: this.y,
+                        r: 0.01,
+                        maxR: Math.max(0.02, 0.05 * this.scaleFactor),
+                        alpha: 0.5,
+                        color: this.getColor()
+                    });
+                }
+            }
+
+            triggerRebellion() {
+                if (this.isRebel || this.isLegend) return;
+                if (state.legendStatuses['phase4_done'] || state.activeBranchIds.has('utopia_architect') || state.activeBranchIds.has('bloodline_tyrant')) return;
+                this.isRebel = true;
+                this.gainTransgression(26);
+                if (this.species === 'highlander') {
+                    this.w[1] = clamp(this.w[1] + 0.65, -1, 1);
+                    this.w[2] = clamp(this.w[2] + 0.65, -1, 1);
+                    this.cycleState = 'stranded';
+                    addLog(`🔥【山民の文化反抗】ハイランダー#${this.id}が無所有の戒律に反抗し、タイダルゾーンへ降りました！`, 'text-purple-300');
+                } else if (this.species === 'abyssal') {
+                    this.w[1] = clamp(this.w[1] - 0.75, -1, 1);
+                    this.w[0] = clamp(this.w[0] + 0.70, -1, 1);
+                    this.cycleState = 'stranded';
+                    addLog(`🔥【海民の文化反抗】アビサル#${this.id}が大結晶の同調圧力に反抗し、陸上へ脱走しました！`, 'text-purple-300');
+                } else {
+                    if (this.w[2] > 0) this.w[2] = 0.85;
+                    else this.w[1] = -0.85;
+                }
+            }
+
+            promoteToProceduralLegend(forgedData) {
+                this.isLegend = true;
+                this.legendState = 'active';
+                this.legendEntryId = forgedData.entryId;
+                this.branchId = forgedData.branchId;
+                this.fateType = forgedData.fateType;
+                this.name = forgedData.fullName;
+                this.role = forgedData.eraTitle.split('：')[0];
+                this.artifactName = forgedData.artifactName;
+                this.legendColor = forgedData.color;
+                this.w = [...forgedData.w];
+                this.scaleCharge = 100;
+                this.scaleFactor = 8.5;
+                this.energy = 100;
+                this.age = 0;
+                this.maxAge = forgedData.fateType === 'final_shore' ? 150 : 280;
+
+                state.legendStatuses[forgedData.entryId] = 'active';
+
+                if (state.ripples.length < 24) {
+                    state.ripples.push({
+                        x: this.x,
+                        y: this.y,
+                        r: 0.02,
+                        maxR: 0.45,
+                        alpha: 0.95,
+                        color: forgedData.color
+                    });
+                }
+            }
+
+            step(env, allAgents) {
+                const isPrimordialEra = state.legendStatuses['phase4_done'] === true;
+
+                if (this.legendState === 'remnant') {
+                    this.vx = 0;
+                    this.vy = 0;
+                    if (!isPrimordialEra) {
+                        const influenceRadius = 0.09;
+                        for (let i = 0; i < allAgents.length; i++) {
+                            const other = allAgents[i];
+                            if (other.id === this.id || other.legendState === 'remnant') continue;
+                            if (Math.abs(other.x - this.x) > influenceRadius || Math.abs(other.y - this.y) > influenceRadius) continue;
+                            if (Math.hypot(other.x - this.x, other.y - this.y) < influenceRadius) {
+                                for (let k = 0; k < 4; k++) {
+                                    other.w[k] = clamp(other.w[k] + (this.w[k] - other.w[k]) * 0.004, -1, 1);
+                                }
+                                if (this.branchId === 'spiral_admiral' && other.species === 'human') {
+                                    other.noise += 0.25;
+                                }
+                            }
+                        }
+                    }
+                    return;
+                }
+
+                const { dayProgress, tideLevel, mistLevel } = env;
+                this.age++;
+                if (this.cooldown > 0) this.cooldown--;
+                this.energy -= this.isImmortal ? 0.04 : 0.10;
+                this.rebellion = Math.max(0, (this.rebellion || 0) - 0.015);
+                if (this.attackCooldown > 0) this.attackCooldown--;
+
+                if (state.returnFailBoost > 0 && this.id === 1) {
+                    state.returnFailBoost = Math.max(0, state.returnFailBoost - 0.004);
+                }
+
+                if (this.species === 'human' && this.wealth > 0) {
+                    const meltFactor = this.hasGloves ? 0.25 : 0.65;
+                    this.wealth = Math.max(0, this.wealth - this.wealth * 0.0012 * meltFactor);
+                }
+
+                const isDeclineEra = state.activeBranchIds.has('utopia_architect') || state.activeBranchIds.has('bloodline_tyrant');
+
+                if (!this.isLegend && !this.isRebel && !isPrimordialEra && !isDeclineEra) {
+                    if (this.species === 'abyssal' && this.noise > 52) {
+                        this.rebellion += (1.0 - this.conformity) * 0.70;
+                    } else if (this.species === 'highlander' && (this.strandedCycles > 0 || this.curiosity > 0.70)) {
+                        this.rebellion += (1.0 - this.conformity) * 0.50;
+                    } else if (this.species === 'human' && this.noise > 65) {
+                        this.rebellion += (1.0 - this.conformity) * 0.45;
+                    }
+                    if (this.rebellion >= 65) {
+                        this.triggerRebellion();
+                    }
+                }
+
+                const isWarEra = (state.currentPhaseIdx === 2) && !state.activeBranchIds.has('silent_saint');
+
+                if (isWarEra && !this.isLegend) {
+                    const inBattleZone = (this.y > 0.24 && this.y < 0.72);
+                    if (inBattleZone && Math.random() < 0.013) {
+                        this.energy -= 16;
+                        this.noise += 6;
+                    }
+                }
+
+                if (isDeclineEra && !isPrimordialEra && !this.isLegend) {
+                    this.energy = Math.min(100, this.energy + 0.12);
+                    if (state.activeBranchIds.has('utopia_architect')) {
+                        this.w[3] = clamp(this.w[3] - 0.0040, -0.95, 1);
+                    } else {
+                        this.w[1] = clamp(this.w[1] + 0.004, -1, 1);
+                    }
+                    if (this.partnerId && Math.random() < 0.03) {
+                        this.partnerId = null;
+                        this.gestationTimer = 0;
+                    }
+                    if (this.species === 'highlander') this.etherealness += 0.28;
+                    if (this.species === 'abyssal') this.noise += 0.28;
+                }
+
+                let target = { x: this.x, y: this.y };
+                if (this.species === 'highlander') target = this.behaveHighlander(tideLevel, mistLevel, isPrimordialEra, isDeclineEra);
+                else if (this.species === 'abyssal') target = this.behaveAbyssal(tideLevel, mistLevel, isPrimordialEra, isDeclineEra);
+                else target = this.behaveHuman(dayProgress, tideLevel, mistLevel, allAgents);
+
+                const dx = target.x - this.x;
+                const dy = target.y - this.y;
+                const dist = Math.hypot(dx, dy) || 0.001;
+                const speed = (this.isImmortal ? 0.0055 : (this.saltLevel > 30 ? 0.0024 : 0.0045)) * (this.speedFactor || 1);
+
+                if (dist > 0.015) {
+                    this.vx += (dx / dist) * speed;
+                    this.vy += (dy / dist) * speed;
+                }
+
+                const myRepel = this.getRepulsion();
+                const influenceRadius = 0.075 * Math.sqrt(Math.max(0.1, this.scaleFactor));
+                const maxCheckBox = Math.max(0.09, influenceRadius);
+
+                for (let i = 0; i < allAgents.length; i++) {
+                    const other = allAgents[i];
+                    if (other.id === this.id) continue;
+
+                    const odx = other.x - this.x;
+                    const ody = other.y - this.y;
+                    if (Math.abs(odx) > maxCheckBox || Math.abs(ody) > maxCheckBox) continue;
+
+                    const odist = Math.hypot(odx, ody) || 0.001;
+                    const aff = calcAffinity(this.w, other.w);
+                    const isCrossSpecies = (this.species !== other.species) &&
+                        ((this.species === 'highlander' && other.species === 'abyssal') ||
+                         (this.species === 'abyssal' && other.species === 'highlander'));
+
+                    if (this.partnerId === other.id) {
+                        if (odist > 0.022) {
+                            this.vx += (odx / odist) * 0.0032;
+                            this.vy += (ody / odist) * 0.0032;
+                        }
+                        continue;
+                    }
+
+                    const minSpace = (0.020 + (1 - aff) * 0.032) * myRepel;
+                    if (odist < minSpace) {
+                        const push = ((minSpace - odist) / minSpace) * 0.0030 * myRepel;
+                        this.vx -= (odx / odist) * push;
+                        this.vy -= (ody / odist) * push;
+                    }
+
+                    if (odist < influenceRadius && !isPrimordialEra && !isDeclineEra) {
+                        const bothStranded = (this.cycleState === 'stranded' && other.cycleState === 'stranded');
+                        const tidalPair = bothStranded || ((this.cycleState === 'stranded' || other.cycleState === 'stranded') && this.getZone() === 'tidal' && other.getZone() === 'tidal');
+                        const transferRate = (isCrossSpecies && tidalPair) ? 0.03 : (0.0020 * this.scaleFactor);
+                        for (let k = 0; k < 4; k++) {
+                            other.w[k] = clamp(other.w[k] + (this.w[k] - other.w[k]) * transferRate, -1, 1);
+                        }
+
+                        // v3.3: 理不尽の蓄積——近似率の低い相手との接近が、自種族への反逆思想を育てる（w4が高いほど育ちやすい）
+                        if ((this.species === 'highlander' || this.species === 'abyssal') && aff < 0.25) {
+                            const w4Factor = 0.4 + 0.6 * Math.max(0, this.w[3]);
+                            this.rebellion = clamp((this.rebellion || 0) + (0.25 - aff) * 1.4 * w4Factor, 0, 100);
+                        }
+
+                        if (isCrossSpecies && tidalPair && odist < 0.085) {
+                            this.gainTransgression(rand(0.3, 0.8));
+                            if (!state.rediffDone && !this.formerHuman && !other.formerHuman && this.partnerId === null && other.partnerId === null && this.cooldown === 0 && other.cooldown === 0) {
+                                // v3.2: 近似率が低くても、滞在の蓄積そのものが縁になる（蓄積速度は近似率で変わる）
+                                this.bondTimer += (0.35 + aff * 1.7) * (bothStranded ? 1 : 0.6);
+                                if (this.bondTimer >= 20) {
+                                    this.partnerId = other.id;
+                                    other.partnerId = this.id;
+                                    this.bondTimer = 0;
+                                    other.bondTimer = 0;
+                                    this.gestationTimer = 0;
+                                }
+                            }
+                        }
+
+                        if (this.species === 'human' && other.species === 'human' && odist < 0.085 && !this.isLegend && !other.isLegend) {
+                            const heritageSim = 1.0 - Math.abs(this.heritage - other.heritage) * 0.5;
+                            const effectiveAff = clamp(aff * 0.65 + heritageSim * 0.35, 0, 1);
+
+                            if (!state.rediffDone && this.partnerId === null && other.partnerId === null && this.w[3] > 0.08 && other.w[3] > 0.08 && this.cooldown === 0 && other.cooldown === 0) {
+                                // v3.2: 人間同士も滞在の蓄積が縁になる（速度は実効近似率で変わる）。w4>0.08の条件は少子化メカニズムとして維持
+                                this.bondTimer += (0.5 + effectiveAff) * (1.2 + heritageSim * 0.8);
+                                if (this.bondTimer >= 26) {
+                                    this.partnerId = other.id;
+                                    other.partnerId = this.id;
+                                    this.bondTimer = 0;
+                                    other.bondTimer = 0;
+                                    this.gestationTimer = 0;
+                                }
+                            }
+                        }
+                    }
+
+                    if (odist < 0.045 && isWarEra && this.species !== other.species && !other.isLegend) {
+                        other.energy -= 0.85;
+                        this.noise += 0.35;
+                    }
+                }
+
+                this.vx *= 0.84;
+                this.vy *= 0.84;
+                this.x = clamp(this.x + this.vx, 0.04, 0.96);
+                this.y = clamp(this.y + this.vy, 0.04, 0.96);
+
+                const currentZone = this.getZone();
+                if (currentZone !== this.lastZone) {
+                    this.transgressionCount++;
+                    state.totalTransgressions++;
+                    this.gainTransgression(rand(6, 11));
+                    this.lastZone = currentZone;
+                }
+
+                if (this.species === 'human' && !this.isLegend && !this.isImmortal) {
+                    if (this.y > 0.70 && tideLevel > 0.60) {
+                        this.saltLevel += 0.85;
+                        this.noise += 0.4;
+                        this.gainTransgression(0.5);
+                    }
+                    if (this.y < 0.26 && mistLevel > 0.45 && !this.isMute) {
+                        this.isMute = true;
+                        state.muteEvents++;
+                        this.w[1] = -0.85;
+                        this.noise = 0;
+                        this.gainTransgression(20);
+                    }
+                }
+            }
+
+            behaveHighlander(tideLevel, mistLevel, isPrimordialEra, isDeclineEra) {
+                if (this.isLegend) {
+                    if (this.fateType === 'core_melt') {
+                        if (state.currentPhaseIdx >= 3 || this.age > this.maxAge * 0.65) {
+                            this.intent = '結晶を溶かすため深海熱水炉心へ潜行';
+                            return { x: 0.5, y: 0.96 };
+                        }
+                        this.intent = '不死の呪いを背負い戦場を逆行';
+                        return { x: 0.5 + Math.sin(state.tick * 0.03) * 0.35, y: 0.84 };
+                    }
+                    if (this.fateType === 'wind_dispersal') {
+                        if (this.age > this.maxAge * 0.80) {
+                            this.intent = '使命を終え白霧の山頂へ歩き出す（風化の旅）';
+                            return { x: 0.5, y: 0.03 };
+                        }
+                        this.intent = '境界で新たな秩序を導く';
+                        return { x: 0.5 + Math.cos(state.tick * 0.015) * 0.25, y: 0.36 };
+                    }
+                }
+
+                if (isPrimordialEra) {
+                    if (this.age > this.maxAge * 0.88) {
+                        this.etherealness += 0.5;
+                        this.intent = '原初の山：静寂の風化へ還る';
+                        return { x: this.x, y: 0.05 };
+                    }
+                    this.energy = Math.min(100, this.energy + 0.2);
+                    this.intent = '原初の山：無言の稜線で静かに息づく';
+                    return {
+                        x: clamp(0.15 + ((this.id * 13) % 70) * 0.01 + Math.sin(state.tick * 0.015 + this.id) * 0.06, 0.08, 0.92),
+                        y: clamp(0.10 + (this.id % 4) * 0.035, 0.06, 0.22)
+                    };
+                }
+
+                if (!this.isLegend && (this.age > this.maxAge * 0.88 || this.etherealness > 85)) {
+                    this.etherealness += 0.45;
+                    this.intent = '霧散葬（山頂の白霧へ還る）';
+                    return { x: this.x, y: 0.04 };
+                }
+
+                if (!this.isLegend && this.isRebel && !isDeclineEra) {
+                    this.intent = '文化反抗：無所有を破りタイダルゾーンで活動';
+                    return {
+                        x: clamp(0.30 + ((this.id * 17) % 40) * 0.01 + Math.sin(state.tick * 0.02 + this.id) * 0.12, 0.15, 0.85),
+                        y: 0.52 + Math.cos(state.tick * 0.02 + this.id) * 0.08
+                    };
+                }
+
+                const currentPhase = tideLevel < 0.48 ? 'low_tide' : 'high_tide';
+                if (!this.isLegend && !isDeclineEra && this.partnerId === null && currentPhase !== this.lastCyclePhase) {
+                    this.lastCyclePhase = currentPhase;
+                    if (currentPhase === 'low_tide') {
+                        if (this.cycleState === 'home' && Math.random() < (0.48 + this.curiosity * 0.35)) {
+                            this.cycleState = 'excursion';
+                        }
+                    } else {
+                        if (this.cycleState === 'excursion' || this.cycleState === 'stranded') {
+                            const failProb = clamp(0.52 + state.returnFailBoost - (this.energy / 300), 0.15, 0.88);
+                            if (Math.random() < failProb) {
+                                this.cycleState = 'stranded';
+                                this.strandedCycles++;
+                                state.strandedEvents++;
+                                this.gainTransgression(rand(7, 13));
+                            } else {
+                                this.cycleState = 'home';
+                                this.strandedCycles = 0;
+                            }
+                        }
+                    }
+                }
+
+                if (this.partnerId !== null) {
+                    this.intent = 'タイダルゾーンで海の伴侶と寄り添う';
+                    return { x: 0.32 + (Math.min(this.id, this.partnerId || this.id) % 5) * 0.09, y: 0.48 };
+                }
+
+                if (!this.isLegend && !isDeclineEra && (this.cycleState === 'excursion' || this.cycleState === 'stranded')) {
+                    this.intent = this.cycleState === 'stranded' ? `帰還失敗・残留中(${this.strandedCycles}周期目)` : '干潮のタイダルゾーンへ下山';
+                    return {
+                        x: clamp(0.22 + ((this.id * 19) % 56) * 0.01 + Math.sin(state.tick * 0.025 + this.id) * 0.14, 0.12, 0.88),
+                        y: 0.46 + Math.cos(state.tick * 0.02 + this.id) * 0.09
+                    };
+                }
+
+                if (mistLevel > 0.38) {
+                    if (Math.random() < 0.03) state.kirimizuStock = Math.min(180, state.kirimizuStock + 2);
+                    if (mistLevel > 0.65 && !isDeclineEra) {
+                        // v3.4: 濃霧に乗ってタイダルゾーン深くまで入り込む
+                        this.intent = '濃霧に乗りタイダルゾーンへ入り込む';
+                        return {
+                            x: clamp(0.24 + ((this.id * 11) % 52) * 0.01 + Math.sin(state.tick * 0.02 + this.id) * 0.10, 0.12, 0.88),
+                            y: 0.44 + Math.cos(state.tick * 0.017 + this.id) * 0.07
+                        };
+                    }
+                    this.intent = '白霧と共に境界へ霧水を恵む';
+                    return { x: 0.2 + (this.id % 6) * 0.12, y: 0.24 };
+                }
+
+                if (Math.random() < 0.004 && state.sandArts.length < 5) {
+                    state.sandArts.push({ x: this.x, y: this.y, life: 100 });
+                }
+                this.energy = Math.min(100, this.energy + 0.18);
+                this.intent = '無言の稜線で言語外共鳴';
+                return {
+                    x: clamp(this.x + Math.sin(state.tick * 0.02 + this.id) * 0.08, 0.08, 0.92),
+                    y: clamp(0.10 + (this.id % 4) * 0.04, 0.06, 0.22)
+                };
+            }
+
+            behaveAbyssal(tideLevel, mistLevel, isPrimordialEra, isDeclineEra) {
+                if (this.isLegend) {
+                    this.intent = '深淵の意志を体現し境界へ干渉';
+                    return { x: 0.5 + Math.cos(state.tick * 0.025) * 0.3, y: 0.64 };
+                }
+
+                if (isPrimordialEra) {
+                    this.energy = Math.min(100, this.energy + 0.2);
+                    this.noise += 0.15;
+                    this.intent = '原初の海：深淵の波の中で静かに環流';
+                    return {
+                        x: 0.5 + Math.cos(state.tick * 0.015 + this.id) * 0.32,
+                        y: 0.85 + Math.sin(this.id) * 0.06
+                    };
+                }
+
+                if (!this.isLegend && (this.age > this.maxAge * 0.88 || this.noise > 94)) {
+                    this.intent = '沈殿葬（深海大結晶の土台へ同化）';
+                    return { x: 0.5, y: 0.94 };
+                }
+
+                if (!this.isLegend && this.isRebel && !isDeclineEra) {
+                    this.intent = '文化反抗：同調網を離脱し陸上へ脱走';
+                    return {
+                        x: clamp(0.28 + ((this.id * 23) % 44) * 0.01 + Math.cos(state.tick * 0.02 + this.id) * 0.12, 0.15, 0.85),
+                        y: 0.44 + Math.sin(state.tick * 0.02 + this.id) * 0.08
+                    };
+                }
+
+                const currentPhase = tideLevel > 0.52 ? 'high_tide' : 'low_tide';
+                if (!this.isLegend && !isDeclineEra && this.partnerId === null && currentPhase !== this.lastCyclePhase) {
+                    this.lastCyclePhase = currentPhase;
+                    if (currentPhase === 'high_tide') {
+                        if (this.cycleState === 'home' && Math.random() < (0.48 + this.curiosity * 0.35)) {
+                            this.cycleState = 'excursion';
+                        }
+                    } else {
+                        if (this.cycleState === 'excursion' || this.cycleState === 'stranded') {
+                            const failProb = clamp(0.52 + state.returnFailBoost - (this.energy / 300), 0.15, 0.88);
+                            if (Math.random() < failProb) {
+                                this.cycleState = 'stranded';
+                                this.strandedCycles++;
+                                state.strandedEvents++;
+                                this.gainTransgression(rand(7, 13));
+                            } else {
+                                this.cycleState = 'home';
+                                this.strandedCycles = 0;
+                            }
+                        }
+                    }
+                }
+
+                if (this.partnerId !== null) {
+                    this.intent = 'タイダルゾーンで山の伴侶と寄り添う';
+                    return { x: 0.32 + (Math.min(this.id, this.partnerId || this.id) % 5) * 0.09, y: 0.50 };
+                }
+
+                if (!this.isLegend && !isDeclineEra && (this.cycleState === 'excursion' || this.cycleState === 'stranded')) {
+                    if (Math.random() < 0.025 && state.shiohakuNodes.length < 30) {
+                        state.shiohakuNodes.push({ x: rand(0.15, 0.85), y: rand(0.62, 0.72), value: rand(16, 26) });
+                        this.noise = Math.max(0, this.noise - 8);
+                    }
+                    this.intent = this.cycleState === 'stranded' ? `帰還失敗・残留中(${this.strandedCycles}周期目)` : '満潮のタイダルゾーンへ越境';
+                    return {
+                        x: clamp(0.24 + ((this.id * 23) % 54) * 0.01 + Math.cos(state.tick * 0.025 + this.id) * 0.14, 0.12, 0.88),
+                        y: 0.50 + Math.sin(state.tick * 0.02 + this.id) * 0.09
+                    };
+                }
+
+                this.energy = Math.min(100, this.energy + 0.18);
+                this.noise += 0.14;
+                this.intent = '深海大結晶と記憶振動を同期';
+                return {
+                    x: 0.5 + Math.cos(state.tick * 0.02 + this.id) * 0.28,
+                    y: 0.88 + Math.sin(this.id) * 0.05
+                };
+            }
+
+            behaveHuman(dayProgress, tideLevel, mistLevel, allAgents) {
+                if (this.isLegend) {
+                    if (this.fateType === 'final_shore') {
+                        this.intent = '最後の観測者として終焉を見届ける';
+                        return { x: 0.5 + Math.sin(state.tick * 0.01) * 0.35, y: 0.5 + Math.cos(state.tick * 0.008) * 0.38 };
+                    }
+                    if (this.fateType === 'wind_dispersal' && this.age > this.maxAge * 0.80) {
+                        this.intent = '山頂の白霧へ歩き出す（風化の旅）';
+                        return { x: 0.5, y: 0.03 };
+                    }
+                    if (this.branchId === 'silent_saint') {
+                        for (let i = 0; i < allAgents.length; i++) {
+                            const a = allAgents[i];
+                            if (Math.abs(a.x - this.x) < 0.2 && Math.abs(a.y - this.y) < 0.2) {
+                                a.noise = Math.max(0, a.noise - 2);
+                                a.isImmortal = false;
+                            }
+                        }
+                    }
+                    this.intent = `${this.name}として時代の磁場を放つ`;
+                    return { x: 0.45 + Math.sin(state.tick * 0.015 + this.id) * 0.15, y: 0.46 };
+                }
+
+                if (this.isImmortal) {
+                    this.intent = '不死の結晶兵として境界を徘徊';
+                    return { x: 0.5 + Math.sin(state.tick * 0.03 + this.id) * 0.38, y: 0.55 + Math.cos(this.id) * 0.2 };
+                }
+
+                if (this.partnerId !== null) {
+                    this.intent = '伴侶と境界の営みを共にする';
+                    return { x: 0.32 + (Math.min(this.id, this.partnerId || this.id) % 5) * 0.09, y: 0.49 };
+                }
+
+                if (this.energy < 35) {
+                    if (this.wealth >= 6 && state.foodStock > 0) {
+                        this.intent = '酒場で塩魚と山菜を摂取';
+                        if (Math.hypot(this.x - 0.50, this.y - 0.48) < 0.06) {
+                            this.wealth -= 6;
+                            state.foodStock--;
+                            this.energy = Math.min(100, this.energy + 38);
+                        }
+                        return { x: 0.50, y: 0.48 };
+                    }
+                    this.intent = '高床の自宅で睡眠回復';
+                    if (Math.hypot(this.x - this.homeX, this.y - this.homeY) < 0.05) {
+                        this.energy = Math.min(100, this.energy + 0.55);
+                    }
+                    return { x: this.homeX, y: this.homeY };
+                }
+
+                if (this.saltLevel >= 25 && this.role !== '塩剥ぎ師') {
+                    this.intent = '塩剥ぎ診療所で結晶除去';
+                    if (Math.hypot(this.x - 0.80, this.y - 0.38) < 0.06) {
+                        const healer = allAgents.find(a => a.role === '塩剥ぎ師');
+                        this.saltLevel = Math.max(0, this.saltLevel - (healer ? 0.95 : 0.35));
+                        if (this.saltLevel === 0) {
+                            this.wealth = Math.max(0, this.wealth - 10);
+                            if (healer) healer.wealth += 10;
+                        }
+                    }
+                    return { x: 0.80, y: 0.38 };
+                }
+
+                if (this.noise >= 62 && state.kirimizuStock > 0 && this.wealth >= 8) {
+                    this.intent = '神殿で霧水を買い思考を浄化';
+                    if (Math.hypot(this.x - 0.20, this.y - 0.36) < 0.06) {
+                        this.wealth -= 8;
+                        state.kirimizuStock--;
+                        this.noise = Math.max(0, this.noise - 45);
+                    }
+                    return { x: 0.20, y: 0.36 };
+                }
+
+                if (this.humanAutonomy < 0.72) {
+                    if (this.heritage < -0.25 && mistLevel > 0.32) {
+                        this.intent = '山寄り混血周期：白霧に引かれ山麓へ';
+                        return { x: 0.25 + (this.id % 5) * 0.12, y: 0.27 };
+                    } else if (this.heritage > 0.25 && tideLevel > 0.50) {
+                        this.intent = '海寄り混血周期：満潮の水辺へ引き寄せ';
+                        return { x: 0.3 + (this.id % 5) * 0.1, y: 0.67 };
+                    }
+                } else {
+                    if (dayProgress < 0.22 || dayProgress > 0.82) {
+                        this.intent = '独自人間周期[夜]：高床の自宅で休息';
+                        this.energy = Math.min(100, this.energy + 0.35);
+                        return { x: this.homeX, y: this.homeY };
+                    }
+                    if (dayProgress >= 0.62 && dayProgress <= 0.82) {
+                        this.intent = '独自人間周期[夕]：半塩の酒場で社交';
+                        this.noise = Math.max(0, this.noise - 0.12);
+                        return { x: 0.50 + Math.cos(this.id * 1.3) * 0.13, y: 0.48 + Math.sin(this.id) * 0.06 };
+                    }
+                }
+
+                if (this.role === '鈴守り') {
+                    const lost = allAgents.find(a => a.species === 'human' && (a.y < 0.26 || a.isMute) && a.id !== this.id);
+                    if (lost && mistLevel > 0.25) {
+                        this.intent = `白霧の迷子(#${lost.id})を救助`;
+                        if (Math.hypot(this.x - lost.x, this.y - lost.y) < 0.05) {
+                            lost.y = 0.36;
+                            if (lost.isMute) {
+                                lost.isMute = false;
+                                lost.w = [0, 0, 0, 0.2];
+                            }
+                        }
+                        return { x: lost.x, y: lost.y };
+                    }
+                }
+
+                if (this.role === '商人・採掘' || this.role === '塩剥ぎ師') {
+                    if (this.role === '塩剥ぎ師' && allAgents.some(a => a.saltLevel >= 25)) {
+                        this.intent = '診療所で半塩化患者を治療';
+                        return { x: 0.80, y: 0.38 };
+                    }
+                    const tideLimit = this.w[2] > 0.45 ? 0.72 : 0.55;
+                    if (tideLevel < tideLimit && state.shiohakuNodes.length > 0) {
+                        const node = state.shiohakuNodes[this.id % state.shiohakuNodes.length];
+                        this.intent = '独自人間周期[昼]：水没市場で潮珀採掘';
+                        if (Math.hypot(this.x - node.x, this.y - node.y) < 0.04) {
+                            this.wealth += node.value;
+                            this.noise += 10;
+                            this.w[2] = clamp(this.w[2] + 0.04, -1, 1);
+                            this.gainTransgression(rand(3.5, 8.5));
+                            const idx = state.shiohakuNodes.indexOf(node);
+                            if (idx !== -1) state.shiohakuNodes.splice(idx, 1);
+                        }
+                        return { x: node.x, y: node.y };
+                    }
+                    if (!this.hasGloves && this.wealth > 35 && state.goodsStock > 0) {
+                        this.wealth -= 18;
+                        state.goodsStock--;
+                        this.hasGloves = true;
+                    }
+                    this.noise += 0.12;
+                    this.intent = '独自人間周期[昼]：市場・酒場で塩貨取引';
+                    return { x: 0.50 + Math.cos(this.id) * 0.14, y: 0.48 };
+                }
+
+                if (this.role === '量産職人') {
+                    this.intent = '独自人間周期[昼]：工房で量産品クラフト';
+                    if (Math.hypot(this.x - 0.32, this.y - 0.58) < 0.06 && Math.random() < 0.05) {
+                        state.goodsStock++;
+                        this.wealth += 6;
+                        this.noise += 2;
+                    }
+                    return { x: 0.32, y: 0.58 };
+                }
+
+                this.intent = '独自人間周期[昼]：中層広場で日常活動';
+                return { x: 0.40 + (this.id % 5) * 0.06, y: 0.44 };
+            }
+        }
+
+        function processReproduction() {
+            const isDeclineEra = state.activeBranchIds.has('utopia_architect') || state.activeBranchIds.has('bloodline_tyrant');
+            if (isDeclineEra || state.legendStatuses['phase4_done']) return;
+
+            const agentMap = new Map(state.agents.map(a => [a.id, a]));
+            const newBorns = [];
+            const isWarEra = (state.currentPhaseIdx === 2) && !state.activeBranchIds.has('silent_saint');
+
+            state.agents.forEach(a => {
+                if (a.partnerId === null) return;
+                const p = agentMap.get(a.partnerId);
+                if (!p) {
+                    a.partnerId = null;
+                    a.gestationTimer = 0;
+                    return;
+                }
+
+                if (a.id < p.id) {
+                    const dist = Math.hypot(a.x - p.x, a.y - p.y);
+                    const isCross = a.species !== p.species;
+
+                    if (dist < 0.085) {
+                        a.gestationTimer++;
+                        const reqTime = isCross ? 34 : (isWarEra ? 78 : 44);
+
+                        const humanPopNow = state.agents.filter(x => x.species === 'human').length;
+                        if (a.gestationTimer >= reqTime && humanPopNow + newBorns.length < HUMAN_POPULATION_CAP) {
+                            const childX = clamp((a.x + p.x) / 2 + rand(-0.02, 0.02), 0.12, 0.88);
+                            const childY = clamp((a.y + p.y) / 2 + rand(-0.02, 0.02), 0.34, 0.60);
+
+                            if (isCross) {
+                                const hybrid = new WorldAgent(state.nextId++, 'human', childX, childY, a, p);
+                                newBorns.push(hybrid);
+                                state.totalHybridsBorn++;
+                                if (state.totalHybridsBorn <= 3) {
+                                    addLog(`👶【第1世代混血誕生】山の民と海の民の交わりから『${hybrid.getOriginLabel()} #${hybrid.id}』が産まれました！`, 'text-pink-400');
+                                }
+                                a.partnerId = null;
+                                p.partnerId = null;
+                                a.cycleState = 'stranded';
+                                p.cycleState = 'stranded';
+                                a.cooldown = 70;
+                                p.cooldown = 70;
+                            } else if (a.species === 'human') {
+                                const child = new WorldAgent(state.nextId++, 'human', childX, childY, a, p);
+                                newBorns.push(child);
+                                state.totalHybridsBorn++;
+                                a.cooldown = isWarEra ? 115 : 55;
+                                p.cooldown = isWarEra ? 115 : 55;
+                            }
+                            a.gestationTimer = 0;
+                        }
+                    }
+                }
+            });
+
+            state.agents.push(...newBorns);
+        }
+
+        function emergeCulture(id, name, desc) {
+            if (state.cultures[id]) return;
+            state.cultures[id] = { name, tick: state.tick };
+            addLog(`🕯️【失敗の文化：${name}】${desc}`, 'text-lime-300');
+        }
+
+        function emergeFaith(id, name, desc) {
+            if (state.faiths[id]) return;
+            state.faiths[id] = { name, tick: state.tick };
+            addLog(`⛩️【信仰の成立：${name}】${desc}`, 'text-violet-300');
+        }
+
+        function applyBranchCultureHooks(branchId) {
+            if (branchId === 'silent_merchant') emergeCulture('finger_counting', '指折り語', '言葉を持たない取引の作法として、指折りで数と意思を示す文化が広がりました。');
+            if (branchId === 'nameless_hermit') {
+                emergeCulture('blank_registry', '白紙の戸籍', '名と記録を残さない生き方が広がり、白紙の戸籍が静かに受け入れられました。');
+                emergeFaith('nameless_pilgrims', '無名巡礼団', '名を捨てた巡礼者たちが、信仰なき信仰の徒として山麓を歩き始めました。');
+            }
+            if (branchId === 'salt_theocracy') emergeFaith('salt_saints', '塩化聖者派', '結晶化を救済とみなす塩化聖者派が、教団として形を持ちました。');
+            if (branchId === 'lang_translator' || branchId === 'silent_saint') emergeFaith('tidal_mediation', '潮汐の調停教', '海と山のあいだを調停する潮汐の調停教が、人々のあいだに根づきました。');
+        }
+
+        function checkCultureAndFaithEmergence() {
+            const fa = state.facilityActive;
+            const humansNow = state.agents.filter(a => a.species === 'human');
+            if (!fa.tavern && state.totalHybridsBorn >= 1) { fa.tavern = true; addLog('🍶【施設の発生：半塩の酒場】最初の混血が生まれ、海と山のあいだを行き交う者たちの憩い場が生まれました。', 'text-amber-200'); }
+            if (fa.tavern && state.totalHybridsBorn >= 3) emergeCulture('half_salt_narrators', '半塩の語り部', '酒場に集う混血の語り部たちが、海と山双方の物語を伝える文化が生まれました。');
+            if (!fa.market && humansNow.length >= 8) { fa.market = true; addLog('🏪【施設の発生：水没市場】人間の集住が進み、潮珀と塩貨を扱う市場が常設化しました。', 'text-cyan-200'); }
+            if (!fa.workshop && state.chronicleEntries.length >= 1) { fa.workshop = true; addLog('⚒️【施設の発生：量産品工房】偉人の遺物の量産が始まり、工房が立ち上がりました。', 'text-violet-200'); }
+            if (!fa.clinic && humansNow.some(a => a.saltLevel >= 25)) { fa.clinic = true; addLog('🩺【施設の発生：塩剥ぎ診療所】半塩化に苦しむ者が現れ、結晶を剥ぐ診療所が開かれました。', 'text-rose-200'); emergeCulture('salt_peelers', '塩剥ぎ師', '塩化した身体から結晶を剥がす専門職「塩剥ぎ師」が生まれました。'); }
+            if (!fa.bellpost && state.strandedEvents >= 12) { fa.bellpost = true; addLog('🔔【施設の発生：鈴守り詰所】帰還失敗と迷子が重なり、白霧で迷う者を導く鈴守りの詰所が置かれました。', 'text-emerald-200'); emergeCulture('bell_keepers', '鈴守り', '霧のなかで鈴の音を頼りに人を導く「鈴守り」の作法が文化として定着しました。'); }
+            if (!fa.shrine && state.muteEvents >= 1) { fa.shrine = true; addLog('⛲【施設の発生：霧水の神殿】声を失う者が現れ、霧水で思考を浄化する神殿が整えられました。', 'text-sky-200'); }
+            if (state.coreMemory >= 700) emergeFaith('abyssal_circulation', '深淵環流教', '深海に蓄積した記憶結晶への信仰「深淵環流教」が、海の民と混血のあいだに広がりました。');
+            if (state.muteEvents >= 3) emergeFaith('silent_ridgeline', '無言の稜線', '声を失い沈黙を選ぶ者たちのあいだに、信仰なき信仰「無言の稜線」が生まれました。');
+            if (state.totalHybridsBorn >= 10) emergeFaith('dual_poles', '双極信仰', '海と山の双方を拝する双極信仰が、混血の世代に根づきました。');
+        }
+
+        function processPlaceGeneration() {
+            // 場所からの生成は上限を持たない。個体数が増えるほど間隔が開く（減速するが止まらない）
+            ['highlander', 'abyssal'].forEach(sp => {
+                const pop = state.agents.filter(a => a.species === sp).length;
+                const due = pop < 30 ? state.tick % 100 === 0 : pop < 60 ? state.tick % 200 === 0 : state.tick % 400 === 0;
+                if (due) {
+                    const y = sp === 'highlander' ? rand(0.08, 0.20) : rand(0.80, 0.92);
+                    state.agents.push(new WorldAgent(state.nextId++, sp, rand(0.12, 0.88), y));
+                    state.placeGenCount++;
+                }
+            });
+            if (!state.capBreakLogged && state.agents.length > MAX_POPULATION) {
+                state.capBreakLogged = true;
+                addLog('🌊【上限突破】海と山が生み出し続け、世界の個体数がついに上限を超えました。場所ある限り、民は生まれ続けます。', 'text-cyan-200');
+            }
+        }
+
+        function processImmortalDissolution() {
+            for (let i = state.agents.length - 1; i >= 0; i--) {
+                const a = state.agents[i];
+                if (!a.isImmortal || a.isLegend) continue;
+                if (a.dissolveLimit === undefined) a.dissolveLimit = rand(1000, 1700);
+                a.dissolveTicks = (a.dissolveTicks || 0) + 1;
+                if (a.dissolveTicks >= a.dissolveLimit) {
+                    state.agents.splice(i, 1);
+                    state.dissolvedCount++;
+                    state.naturalDeaths++;
+                    if (a.partnerId !== null) {
+                        const p = state.agents.find(x => x.id === a.partnerId);
+                        if (p) p.partnerId = null;
+                    }
+                    if (a.species === 'abyssal') addLog(`🌊【融解】不死の個体#${a.id}は、長い時の果てに海へ融けて完全に消滅しました。`, 'text-sky-300');
+                    else if (a.species === 'highlander') addLog(`🍃【風化】不死の個体#${a.id}は、長い時の果てに風化して白霧へ消えました。`, 'text-emerald-300');
+                    else addLog(`💠【融解】不死の結晶兵#${a.id}は、長い時の果てに結晶が融けて完全に消滅しました。`, 'text-rose-300');
+                }
+            }
+        }
+
+        function processCycleReset() {
+            if (!state.pendingCycleReset || state.tick < state.cycleResetTick) return;
+            state.pendingCycleReset = false;
+            state.cycleCount++;
+            state.agents = [];
+            for (let s = 0; s < 20; s++) state.agents.push(new WorldAgent(state.nextId++, 'highlander', rand(0.10, 0.90), rand(0.08, 0.22)));
+            for (let s = 0; s < 20; s++) state.agents.push(new WorldAgent(state.nextId++, 'abyssal', rand(0.10, 0.90), rand(0.78, 0.94)));
+            state.chronicleEntries = [];
+            state.legendStatuses = {};
+            state.activeBranchIds.clear();
+            state.currentPhaseIdx = 0;
+            state.eraName = '第II期：大干潮と最初の越境';
+            state.phaseStartTick = state.tick;
+            state.nextPhaseTick = state.tick + 240 + Math.floor(rand(0, 160));
+            state.totalHybridsBorn = 0;
+            state.maxHumanPop = 0;
+            state.rediffActive = false;
+            state.rediffDone = false;
+            state.reproductionHalt = false;
+            state.mistBoost = 0;
+            state.returnFailBoost = 0;
+            state.cultures = {};
+            state.faiths = {};
+            state.facilityActive = { shrine: false, tavern: false, clinic: false, workshop: false, bellpost: false, market: false };
+            state.statues = [];
+            state.ripples = [];
+            state.capBreakLogged = false;
+            state.selectedId = null;
+            renderLegendCards();
+            document.getElementById('chronicle-count-badge').textContent = '0';
+            addLog(`♻️【世界サイクル ${state.cycleCount} 開始】海と山だけが残り、新しい歴史が始まります。`, 'text-white');
+        }
+
+        function processRebellionAndAttacks() {
+            state.agents.forEach(a => {
+                if ((a.species === 'highlander' || a.species === 'abyssal') && !a.isRebel && !a.isLegend && (a.rebellion || 0) >= 60) {
+                    a.triggerRebellion();
+                    if (a.isRebel) a.rebellion = 45;
+                }
+            });
+            state.agents.forEach(a => {
+                if (!a.isRebel || a.isLegend || (a.rebellion || 0) < 40 || a.attackCooldown > 0) return;
+                const victim = state.agents.find(v => v.id !== a.id && v.species === a.species && !v.isLegend && Math.hypot(v.x - a.x, v.y - a.y) < 0.06);
+                if (!victim) return;
+                victim.energy = Math.max(1, victim.energy - 12);
+                if (victim.species === 'abyssal') victim.noise = clamp(victim.noise + 6, 0, 100);
+                else victim.etherealness = clamp(victim.etherealness + 6, 0, 100);
+                a.rebellion = Math.max(0, a.rebellion - 15);
+                a.attackCooldown = 40;
+                state.agents.forEach(b => {
+                    if (b.id !== a.id && (b.species === 'highlander' || b.species === 'abyssal') && Math.hypot(b.x - a.x, b.y - a.y) < 0.09) {
+                        b.rebellion = Math.max(0, (b.rebellion || 0) - 8);
+                    }
+                });
+                if (state.tick - (state.lastAttackLogTick || -999) > 60) {
+                    state.lastAttackLogTick = state.tick;
+                    addLog(`⚔️【反逆者の襲撃】反逆者#${a.id}が同族#${victim.id}を襲いました。その場にいた者たちの反逆思想は、目の前の理不尽を前に静まっていきます。`, 'text-red-300');
+                }
+            });
+        }
+
+        function processRedifferentiation() {
+            if (!state.rediffActive && !state.rediffDone) return;
+            if (state.tick % 6 !== 0) return;
+            const humans = state.agents.filter(a => a.species === 'human' && !a.isLegend);
+            if (humans.length === 0) {
+                if (state.rediffActive) {
+                    state.rediffActive = false;
+                    state.rediffDone = true;
+                    addLog('🌗【再分化の完了】人間は殻の民と風の民へ分かれ、人間という種は歴史から姿を消しました。', 'text-teal-200');
+                    // 最後の観測者の種を残す：最も長く生きた元・人間を不死の証人として世界に留める
+                    let witness = state.agents.filter(a => a.formerHuman && !a.isLegend).sort((x, y) => y.age - x.age)[0];
+                    if (!witness) {
+                        witness = state.agents.filter(a => !a.isLegend).sort((x, y) => y.age - x.age)[0];
+                        if (witness) witness.formerHuman = true;
+                    }
+                    if (witness) {
+                        witness.isImmortal = true;
+                        addLog(`🌅 個体#${witness.id}が人間の記憶を抱えたまま老いることを止め、「最後の観測者」の種として世界に残りました。`, 'text-slate-200');
+                    }
+                }
+                return;
+            }
+            const target = humans[0];
+            if (target.partnerId !== null) {
+                const p = state.agents.find(a => a.id === target.partnerId);
+                if (p) p.partnerId = null;
+                target.partnerId = null;
+            }
+            target.formerHuman = true;
+            if (target.heritage >= 0) {
+                target.species = 'abyssal';
+                target.role = '殻の民(深海同化)';
+                target.y = 0.86;
+                target.noise = Math.max(target.noise, 40);
+            } else {
+                target.species = 'highlander';
+                target.role = '風の民(山頂昇華)';
+                target.y = 0.14;
+                target.etherealness = Math.max(target.etherealness, 30);
+            }
+            target.cycleState = 'home';
+            emergeCulture('second_birthday', '二度目の誕生日', '再分化した者たちは、人間として生まれた日とは別に「二度目の誕生日」を祝うようになりました。');
+        }
+
+        function addDerivedFigures() {
+            state.chronicleEntries.forEach(e => {
+                const st = state.legendStatuses[e.entryId];
+                if ((st === 'completed' || st === 'remnant') && !e.derivedAdded) {
+                    e.derivedAdded = true;
+                    const used = new Set(state.chronicleEntries.map(x => x.rawName));
+                    const cand = NAME_POOLS.human.filter(n => !used.has(n));
+                    const name = cand.length ? cand[Math.floor(Math.random() * cand.length)] : '名もなき継承者';
+                    e.paragraphs.push(`【派生の記録】${e.fullName}の時代が終わった後、その遺した「${e.massProduct}」を受け継いだ${name}の名が、市井の記録に残っている。偉人ではない。しかし量産品とともにその作法が広がったことで、${name}もまた時代を形づくった一人として数えられるようになった。`);
+                }
+            });
+        }
+
+        function checkProceduralEmergence() {
+            if (state.currentPhaseIdx >= PHASE_DEFINITIONS.length) return;
+            if (state.tick < state.nextPhaseTick) return;
+
+            const phaseDef = PHASE_DEFINITIONS[state.currentPhaseIdx];
+            const humanCount = state.agents.filter(a => a.species === 'human' && !a.isLegend).length;
+
+            let candidate = null;
+            let branch = null;
+            for (const b of phaseDef.branches) {
+                let cands = state.agents.filter(a => !a.isLegend && phaseDef.eligibleCheck(a, humanCount) && b.match(a));
+                if (b.canonSpecies) {
+                    const ofSpecies = cands.filter(a => a.species === b.canonSpecies);
+                    if (ofSpecies.length > 0) cands = ofSpecies;
+                }
+                if (cands.length > 0) {
+                    cands.sort((x, y) => y.effCharge - x.effCharge);
+                    candidate = cands[0];
+                    branch = b;
+                    break;
+                }
+            }
+            if (!candidate || !branch) return;
+
+            const forgedData = forgeProceduralLegendData(candidate, phaseDef, branch);
+
+            const oldId = candidate.id;
+            candidate.promoteToProceduralLegend(forgedData);
+
+            state.currentPhaseIdx++;
+            state.activeBranchIds.add(branch.id);
+            state.chronicleEntries.push(forgedData);
+            state.eraName = branch.eraTitle;
+
+            state.agents.forEach(a => { a.chargeBase = a.scaleCharge; });
+            state.phaseStartTick = state.tick;
+            state.nextPhaseTick = state.tick + 240 + Math.floor(rand(0, 160));
+
+            applyBranchEffects(branch.id, candidate, oldId, forgedData);
+            applyBranchCultureHooks(branch.id);
+
+            renderLegendCards();
+            document.getElementById('chronicle-count-badge').textContent = state.chronicleEntries.length;
+            showToast(`🎭 個体#${oldId}が「${forgedData.fullName}」へ昇格！`);
+        }
+
+        function applyBranchEffects(branchId, legendAgent, oldId, forgedData) {
+            addLog(`✨【特異点鋳造：${forgedData.eraTitle}】個体#${oldId}（${forgedData.originDesc}）が『${forgedData.fullName}』へ昇格！遺物「${forgedData.artifactName}」誕生。`, 'text-amber-300');
+
+            if (branchId === 'lang_translator') {
+                state.agents.forEach(a => { if (a.species !== 'human') a.curiosity = Math.min(1.0, a.curiosity + 0.2); });
+            } else if (branchId === 'silent_merchant') {
+                state.agents.forEach(a => { if (a.species === 'human') { a.wealth += 55; a.w[2] = clamp(a.w[2] + 0.35, -1, 1); a.w[1] -= 0.2; } });
+                for (let i = 0; i < 16; i++) state.shiohakuNodes.push({ x: rand(0.15, 0.85), y: rand(0.69, 0.78), value: 26 });
+            } else if (branchId === 'nomad_bridge') {
+                state.returnFailBoost = 0.35;
+                state.agents.forEach(a => { a.w[0] = clamp(a.w[0] + 0.3, -1, 1); a.curiosity = 1.0; });
+            } else if (branchId === 'spiral_admiral') {
+                state.agents.forEach(a => { if (a.species === 'human') { a.w[1] += (a.id % 2 === 0 ? 0.45 : -0.45); a.w[3] = clamp(a.w[3] + 0.35, -1, 1); } });
+            } else if (branchId === 'salt_theocracy') {
+                state.agents.forEach(a => { if (a.species === 'human') { a.w[1] = 0.75; a.w[2] = 0.75; a.saltLevel += 18; } });
+            } else if (branchId === 'nameless_hermit') {
+                state.mistBoost = 0.75;
+                state.agents.forEach(a => { if (a.species === 'human' && a.w[1] < 0) { a.w[1] = -0.65; a.noise = 0; } });
+            } else if (branchId === 'immortal_swordsman') {
+                let c = 0;
+                state.agents.forEach(a => { if (a.species === 'human' && !a.isLegend && c < 8) { a.isImmortal = true; a.role = '不死の結晶兵'; a.w[0] = 0.9; c++; } });
+            } else if (branchId === 'silent_saint') {
+                state.agents.forEach(a => { a.isImmortal = false; if (a.role === '不死の結晶兵') a.role = '商人・採掘'; a.noise = 0; a.w[1] *= 0.3; });
+            } else if (branchId === 'tidal_alchemist') {
+                state.mistBoost = 0.85;
+                for (let i = 0; i < 20; i++) state.shiohakuNodes.push({ x: rand(0.15, 0.85), y: rand(0.65, 0.78), value: 30 });
+            } else if (branchId === 'utopia_architect') {
+                state.foodStock = 220; state.kirimizuStock = 220;
+                state.agents.forEach(a => { a.energy = 100; a.noise = 0; a.w[3] = -0.78; a.partnerId = null; });
+            } else if (branchId === 'bloodline_tyrant') {
+                state.agents.forEach(a => { a.w[3] = 0.92; a.w[1] += (a.id % 2 === 0 ? 0.6 : -0.6); a.partnerId = null; });
+            } else if (branchId === 'shell_people' || branchId === 'wind_people') {
+                state.rediffActive = true;
+                addLog('🌗【再分化の開始】人間社会の解体が始まり、殻の民と風の民への再分化が進みます。', 'text-teal-300');
+            } else if (branchId === 'last_witness' || branchId === 'eternal_shell') {
+                addLog('🌅【最後の観測者】人間のいない世界で、かつて人間だった存在が静かに世界を見届け始めました。', 'text-slate-200');
+            }
+        }
+
+        window.stimulateTransgression = function() {
+            if (state.legendStatuses['phase4_done']) {
+                showToast('第IX期（原初の静寂）に到達済みです');
+                return;
+            }
+            state.returnFailBoost = 0.45;
+            state.mistBoost = 0.55;
+            let affected = 0;
+            state.agents.forEach(a => {
+                if (a.isLegend) return;
+                if (a.species !== 'human' && a.cycleState === 'home' && affected < 10) {
+                    a.cycleState = 'excursion';
+                    a.curiosity = 1.0;
+                    affected++;
+                }
+                if (!a.isRebel && Math.random() < 0.28) {
+                    a.rebellion += 38;
+                }
+                a.gainTransgression(8);
+            });
+            addLog('【境界衝動＆反抗刺激】潮汐と霧が乱れ、帰還失敗（残留）と種族文化への反抗衝動が高まりました。', 'text-amber-300');
+            showToast('境界衝動と文化反抗を刺激しました');
+        };
+
+        function initSimulation() {
+            state.worldSeed = Math.floor(1000 + Math.random() * 9000);
+            state.tick = 0;
+            state.eraName = '第II期：大干潮と最初の越境';
+            state.currentPhaseIdx = 0;
+            state.activeBranchIds.clear();
+            state.chronicleEntries = [];
+            state.legendStatuses = {};
+            state.agents = [];
+            state.ripples = [];
+            state.shiohakuNodes = [];
+            state.reefNodes = [];
+            state.sandArts = [];
+            state.statues = [];
+            state.coreMemory = 400;
+            state.kirimizuStock = 50;
+            state.foodStock = 65;
+            state.goodsStock = 30;
+            state.sedimentCount = 0;
+            state.dispersedCount = 0;
+            state.naturalDeaths = 0;
+            state.warCasualties = 0;
+            state.totalTransgressions = 0;
+            state.totalHybridsBorn = 0;
+            state.mistBoost = 0;
+            state.returnFailBoost = 0;
+            state.phaseStartTick = 0;
+            state.nextPhaseTick = 240 + Math.floor(rand(0, 160));
+            state.maxHumanPop = 0;
+            state.rediffActive = false;
+            state.rediffDone = false;
+            state.strandedEvents = 0;
+            state.muteEvents = 0;
+            state.reemergedCount = 0;
+            state.cultures = {};
+            state.faiths = {};
+            state.facilityActive = { shrine: false, tavern: false, clinic: false, workshop: false, bellpost: false, market: false };
+            state.selectedId = null;
+            state.history = [];
+            state.nextId = 1;
+
+            document.getElementById('world-seed-lbl').textContent = `#${state.worldSeed}`;
+            document.getElementById('chronicle-count-badge').textContent = '0';
+            document.getElementById('agent-inspector').classList.add('hidden');
+
+            for (let i = 0; i < 20; i++) {
+                state.agents.push(new WorldAgent(state.nextId++, 'highlander', rand(0.10, 0.90), rand(0.08, 0.28)));
+            }
+            for (let i = 0; i < 20; i++) {
+                state.agents.push(new WorldAgent(state.nextId++, 'abyssal', rand(0.10, 0.90), rand(0.68, 0.94)));
+            }
+
+            for (let i = 0; i < 14; i++) {
+                state.reefNodes.push({ x: rand(0.15, 0.85), y: rand(0.84, 0.96), size: rand(6, 12) });
+                state.shiohakuNodes.push({ x: rand(0.15, 0.85), y: rand(0.69, 0.78), value: rand(16, 26) });
+            }
+            state.sandArts.push({ x: 0.35, y: 0.16, life: 90 }, { x: 0.68, y: 0.14, life: 75 });
+
+            renderLegendCards();
+            recordHistory();
+            updateUI();
+            drawWorld();
+            drawChart();
+        }
+
+        function stepSimulation() {
+            try {
+                state.tick++;
+                const env = getEnvClocks();
+                const isWarEra = (state.currentPhaseIdx === 2) && !state.activeBranchIds.has('silent_saint');
+                const isDeclineEra = state.activeBranchIds.has('utopia_architect') || state.activeBranchIds.has('bloodline_tyrant');
+
+                for (let i = 0; i < state.agents.length; i++) {
+                    state.agents[i].step(env, state.agents);
+                }
+
+                processReproduction();
+                checkProceduralEmergence();
+                processRedifferentiation();
+                processRebellionAndAttacks();
+                processPlaceGeneration();
+                processImmortalDissolution();
+                processCycleReset();
+                checkCultureAndFaithEmergence();
+                addDerivedFigures();
+
+                for (let i = state.agents.length - 1; i >= 0; i--) {
+                    const a = state.agents[i];
+                    if (!a) continue;
+
+                    if (a.isLegend && a.legendState === 'active') {
+                        const entry = state.chronicleEntries.find(e => e.entryId === a.legendEntryId);
+
+                        if (a.fateType === 'core_melt' && a.y >= 0.94) {
+                            state.legendStatuses[a.legendEntryId] = 'completed';
+                            state.naturalDeaths++;
+                            if (entry) entry.fateOutcomeText = `【結末：炉心溶解（Tick ${state.tick}）】深海最深部の熱水炉心へ到達し、胸の潮珀が溶けて満面の笑みで風化消滅した。永きにわたる未完の過程がここに完結した。`;
+                            addLog(`⚔️【偉人の結末：${a.name}】深海最深部の炉心に到達し、胸の結晶が溶解して笑顔で消えました。`, 'text-rose-300');
+                            state.agents.splice(i, 1);
+                            renderLegendCards();
+                            continue;
+                        }
+
+                        if (a.fateType !== 'core_melt' && a.age >= a.maxAge) {
+                            if (a.fateType === 'salt_statue_remnant') {
+                                a.legendState = 'remnant';
+                                a.role = '塩像遺物(永続残留)';
+                                state.legendStatuses[a.legendEntryId] = 'remnant';
+                                state.statues.push({ x: a.x, y: a.y });
+                                if (entry) entry.fateOutcomeText = `【結末：塩像遺物化（Tick ${state.tick}）】死を許されず蒼白い潮珀の彫像となり、境界の礎石として永続残留した。後の世代にもその姿と磁場を残し続けている。`;
+                                addLog(`🗿【偉人の結末：${a.name}】全身が蒼白い塩の彫像となり、遺物として永続残留しました。`, 'text-amber-300');
+                            } else if (a.fateType === 'abyss_crystal_remnant') {
+                                a.legendState = 'remnant';
+                                a.y = 0.88;
+                                a.role = '深海結晶遺物(永続残留)';
+                                state.legendStatuses[a.legendEntryId] = 'remnant';
+                                if (entry) entry.fateOutcomeText = `【結末：深海結晶化（Tick ${state.tick}）】深海の底で巨大な記憶結晶となり、周囲へ強い偏差の磁場を放ち続けた。沈黙の海底に刻まれた記憶は消えず残った。`;
+                                addLog(`💎【偉人の結末：${a.name}】深海の底で記憶結晶となり永続残留しました。`, 'text-sky-300');
+                            } else if (a.fateType === 'fade_mountain') {
+                                state.legendStatuses[a.legendEntryId] = 'completed';
+                                state.naturalDeaths++;
+                                if (entry) entry.fateOutcomeText = `【結末：沈黙の老衰（Tick ${state.tick}）】白霧の山麓へ退き、言葉を発さず静かに息を引き取った。言葉の檻と自由の狭間を生きた生涯の幕が静かに下りた。`;
+                                addLog(`🕊️【偉人の結末：${a.name}】白霧の山麓で沈黙のうちに寿命を迎えました。`, 'text-amber-200');
+                                state.agents.splice(i, 1);
+                            } else if (a.fateType === 'wind_dispersal') {
+                                state.legendStatuses[a.legendEntryId] = 'completed';
+                                state.dispersedCount++;
+                                state.naturalDeaths++;
+                                if (entry) entry.fateOutcomeText = `【結末：山頂への風化（Tick ${state.tick}）】白霧の山頂へ歩き出し、一陣の風となって消えた。名前も痕跡も手放したその姿は、山の静寂へと溶け込んでいった。`;
+                                addLog(`🍃【偉人の結末：${a.name}】白霧の山頂へ歩き出し、風化して消えました。`, 'text-emerald-300');
+                                state.agents.splice(i, 1);
+                            } else if (a.fateType === 'peaceful_end') {
+                                state.legendStatuses[a.legendEntryId] = 'completed';
+                                state.naturalDeaths++;
+                                if (entry) entry.fateOutcomeText = `【結末：穏やかな終焉（Tick ${state.tick}）】戦後の海辺で言葉のない孤児たちに見守られ穏やかに寿命を迎えた。静かな波音の中で一つの時代が落ち着きを取り戻した。`;
+                                addLog(`🤍【偉人の結末：${a.name}】戦後の海辺で穏やかに寿命を迎えました。`, 'text-fuchsia-300');
+                                state.agents.splice(i, 1);
+                            } else if (a.fateType === 'lonely_control') {
+                                state.legendStatuses[a.legendEntryId] = 'completed';
+                                state.naturalDeaths++;
+                                if (entry) entry.fateOutcomeText = `【結末：制御室の孤独死（Tick ${state.tick}）】無人化していく都市の制御室で数式を解き続けながら孤独死した。整いすぎた静けさの中で、最後の問いだけが宙に残された。`;
+                                addLog(`🏛️【偉人の結末：${a.name}】無人化する制御室で孤独死しました。`, 'text-purple-300');
+                                state.agents.splice(i, 1);
+                            } else if (a.fateType === 'final_shore') {
+                                state.legendStatuses[a.legendEntryId] = 'completed';
+                                state.legendStatuses['phase4_done'] = true;
+                                state.naturalDeaths++;
+                                state.eraName = '第IX期：知性社会の消滅と原初の二元坩堝への回帰';
+                                if (entry) entry.fateOutcomeText = `【結末：世界の完結（Tick ${state.tick}）】創世の波打ち際で目を閉じ、知性社会の歴史に幕を下ろした。すべては原初の海と山へと還り、静かな完成を迎えた。`;
+                                const remnants = state.agents.filter(rem => rem.legendState === 'remnant');
+                                state.agents = [...remnants];
+                                state.pendingCycleReset = true;
+                                state.cycleResetTick = state.tick + 150;
+                                addLog(`🌅【第IX期完結：${a.name}の死】最後の人間が目を閉じ、世界は遺物と原初の「海」「山」だけが在る静寂へ還りました。やがて、また新しい歴史が始まります。`, 'text-white');
+                                renderLegendCards();
+                                break;
+                            }
+                            renderLegendCards();
+                            continue;
+                        }
+                    }
+
+                    if (a.isLegend) continue;
+
+                    const isPrimordialEra = state.legendStatuses['phase4_done'] === true;
+
+                    if (a.species === 'highlander' && !a.isImmortal && (a.etherealness >= 100 || a.age >= a.maxAge || a.energy <= 0)) {
+                        state.dispersedCount++;
+                        state.naturalDeaths++;
+                        // v3.2: 山の民は「山」という場所から自然発生する。個体が消えても、場所から新たな原初の個体が発生する（時代を問わない）
+                        state.reemergedCount++;
+                        state.agents.splice(i, 1, new WorldAgent(state.nextId++, 'highlander', rand(0.12, 0.88), isPrimordialEra ? 0.16 : 0.24));
+                        continue;
+                    }
+
+                    if (a.species === 'abyssal' && !a.isImmortal && (a.noise >= 98 || a.age >= a.maxAge || a.energy <= 0)) {
+                        state.sedimentCount++;
+                        state.naturalDeaths++;
+                        state.coreMemory += 25;
+                        state.reefNodes.push({ x: clamp(a.x + rand(-0.08, 0.08), 0.1, 0.9), y: rand(0.84, 0.96), size: rand(7, 13) });
+                        if (state.reefNodes.length > 40) state.reefNodes.shift();
+
+                        // v3.2: 海の民は「海」という場所から自然発生する。個体が消えても、場所から新たな原初の個体が発生する（時代を問わない）
+                        state.reemergedCount++;
+                        state.agents.splice(i, 1, new WorldAgent(state.nextId++, 'abyssal', 0.5 + rand(-0.2, 0.2), isPrimordialEra ? 0.86 : 0.90));
+                        continue;
+                    }
+
+                    if (a.species === 'human' && (a.saltLevel >= 100 || a.wealth > 135)) {
+                        if (state.statues.length < 70) state.statues.push({ x: a.x, y: 0.68 });
+                        state.naturalDeaths++;
+                        state.agents.splice(i, 1);
+                        continue;
+                    }
+
+                    if (a.species === 'human' && !a.isImmortal && (a.energy <= 0 || a.age >= a.maxAge)) {
+                        state.naturalDeaths++;
+                        if (a.energy <= 0 && isWarEra) state.warCasualties++;
+                        state.agents.splice(i, 1);
+                    }
+                }
+
+                const humans = state.agents.filter(a => a.species === 'human' && !a.isLegend);
+                state.maxHumanPop = Math.max(state.maxHumanPop, humans.length);
+                const afflicted = humans.filter(a => a.saltLevel >= 25).length;
+                const healers = humans.filter(a => a.role === '塩剥ぎ師').length;
+                if (state.facilityActive.clinic && afflicted >= 2 && healers < Math.ceil(afflicted / 2)) {
+                    const cand = humans.find(a => a.role === '商人・採掘' && a.saltLevel === 0 && a.wealth < 45);
+                    if (cand) cand.role = '塩剥ぎ師';
+                }
+
+                for (let i = state.ripples.length - 1; i >= 0; i--) {
+                    const rp = state.ripples[i];
+                    rp.r += 0.008;
+                    rp.alpha -= 0.025;
+                    if (rp.r >= rp.maxR || rp.alpha <= 0) state.ripples.splice(i, 1);
+                }
+                for (let i = state.sandArts.length - 1; i >= 0; i--) {
+                    state.sandArts[i].life -= (0.4 + env.mistLevel * 0.8);
+                    if (state.sandArts[i].life <= 0) state.sandArts.splice(i, 1);
+                }
+                if (env.tideLevel > 0.72 && state.shiohakuNodes.length < 30 && Math.random() < 0.08) {
+                    state.shiohakuNodes.push({ x: rand(0.15, 0.85), y: rand(0.69, 0.78), value: rand(16, 26) });
+                }
+                if (env.mistLevel > 0.40 && state.kirimizuStock < 160 && Math.random() < 0.10) {
+                    state.kirimizuStock++;
+                }
+                if (state.foodStock < 140 && Math.random() < 0.08) {
+                    state.foodStock++;
+                }
+
+                recordHistory();
+            } catch (err) {
+                console.error('Simulation step recovered:', err);
+            }
+        }
+
+        // --- 長編編纂年代記モーダル ---
+        window.openChronicleModal = function() {
+            document.getElementById('modal-world-title').textContent = `世界線 #${state.worldSeed} 長編編纂年代記（現在：${state.eraName}）`;
+            const body = document.getElementById('chronicle-body');
+
+            if (state.chronicleEntries.length === 0) {
+                body.innerHTML = `
+                    <div class="text-center py-10 text-slate-400">
+                        <p class="text-base font-serif mb-2">まだこの世界線では特異点（偉人）が鋳造されていません。</p>
+                        <p class="text-xs">「▶ 開始」または「⏩ 歴史早送り(+300T)」を押して、モブたちの越境と反抗から長編の歴史を創発させてください。</p>
+                    </div>
+                `;
+            } else {
+                const introHtml = `
+                    <div class="bg-slate-950/80 border border-amber-500/30 rounded-xl p-4 text-xs sm:text-sm text-slate-300 space-y-1.5">
+                        <div class="font-serif font-bold text-amber-300 text-sm">【世界線 #${state.worldSeed} 序章：二元坩堝の記録】</div>
+                        <p>海と山の境界に立ち上がる潮間帯において、名もなき個体たちの越境と帰還の揺らぎ、そして文化への同調と反抗が積み重なった結果、この世界だけの固有の系譜が紡がれた。以下に刻まれるのは、各時代で臨界を超えた特異点たちの歩みとその余韻である。</p>
+                    </div>
+                `;
+
+                const chaptersHtml = state.chronicleEntries.map((e, idx) => `
+                    <div class="bg-slate-950 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-3.5">
+                        <div class="flex flex-wrap items-start justify-between gap-2 border-b border-slate-800 pb-3">
+                            <div>
+                                <span class="text-[11px] font-mono text-slate-400">${e.phaseCode} / Tick ${e.birthTick} 昇格</span>
+                                <h3 class="font-serif text-base sm:text-lg font-bold mt-0.5" style="color:${e.color}">${idx + 1}. ${e.fullName}</h3>
+                                <div class="text-xs text-slate-300 font-medium mt-0.5">${e.eraTitle}</div>
+                            </div>
+                            <div class="text-right font-mono text-[10px] text-slate-400 space-y-0.5">
+                                <div>偏差 W: (${e.w.map(v => v.toFixed(2)).join(', ')})</div>
+                                <div>出自: ${e.originDesc}</div>
+                                <div>昇格時人口: ${e.worldContext.popAtBirth}名 / 混血累計: ${e.worldContext.hybridsBorn}名</div>
+                            </div>
+                        </div>
+
+                        <div class="space-y-2.5 text-slate-300 text-xs sm:text-sm leading-relaxed">
+                            ${e.paragraphs.map(p => `<p>${p}</p>`).join('')}
+                        </div>
+
+                        <div class="bg-slate-900/90 border border-slate-800/90 rounded-lg p-3.5 text-xs space-y-2">
+                            <div class="text-slate-300"><span class="text-teal-300 font-semibold">🏙️ 時代の市井・情景：</span>${e.streetScene}</div>
+                            <div class="text-amber-300 font-semibold">🗡️ ユニーク遺物：${e.artifactName}</div>
+                            <div class="text-slate-300 pl-3 border-l-2 border-amber-500/40 text-[11px]">${e.artifactLore}</div>
+                            <div class="text-sky-300 font-semibold pt-1">⚒️ 派生した量産品：${e.massProduct}</div>
+                            <div class="text-slate-300 pl-3 border-l-2 border-sky-500/40 text-[11px]">${e.massProductLore}</div>
+                            <div class="text-slate-300 pt-1.5 border-t border-slate-800/80 font-medium">${e.fateOutcomeText}</div>
+                        </div>
+                    </div>
+                `).join('');
+
+                body.innerHTML = introHtml + chaptersHtml;
+            }
+
+            document.getElementById('chronicle-modal').classList.remove('hidden');
+        };
+
+        window.closeChronicleModal = function() {
+            document.getElementById('chronicle-modal').classList.add('hidden');
+        };
+
+        window.copyChronicleText = function() {
+            if (state.chronicleEntries.length === 0) return;
+            const lines = [
+                `# 二元坩堝 世界線 #${state.worldSeed} 長編編纂年代記`,
+                `到達時代: ${state.eraName} (Tick ${state.tick})`,
+                ''
+            ];
+            state.chronicleEntries.forEach((e, idx) => {
+                lines.push(`## ${idx + 1}. ${e.fullName}（${e.eraTitle}）`);
+                lines.push(`- 出自: ${e.originDesc} / 思考偏差 W: (${e.w.map(v => v.toFixed(2)).join(', ')}) / 昇格時人口: ${e.worldContext.popAtBirth}名`);
+                lines.push('');
+                e.paragraphs.forEach(p => lines.push(p));
+                lines.push('');
+                lines.push(`- 時代の市井・情景: ${e.streetScene}`);
+                lines.push(`- ユニーク遺物: ${e.artifactName} ── ${e.artifactLore}`);
+                lines.push(`- 派生量産品: ${e.massProduct} ── ${e.massProductLore}`);
+                lines.push(`- ${e.fateOutcomeText}`);
+                lines.push('');
+            });
+            navigator.clipboard.writeText(lines.join('\n')).then(() => {
+                showToast('自動生成された長編年代記テキストをクリップボードにコピーしました！');
+            });
+        };
+
+        document.getElementById('btn-chronicle').addEventListener('click', openChronicleModal);
+
+        function recordHistory() {
+            const { day } = getEnvClocks();
+            const count = state.agents.length || 1;
+            const yamaPop = state.agents.filter(a => a.species === 'highlander').length;
+            const humans = state.agents.filter(a => a.species === 'human');
+            const humanPop = humans.length;
+            const umiPop = state.agents.filter(a => a.species === 'abyssal').length;
+            const rebelCount = state.agents.filter(a => a.isRebel).length;
+
+            let sumW = [0, 0, 0, 0];
+            let sumRepel = 0, sumNoise = 0, totalWealth = 0, pairs = 0;
+
+            state.agents.forEach(a => {
+                for (let k = 0; k < 4; k++) sumW[k] += a.w[k];
+                sumRepel += a.getRepulsion();
+                sumNoise += a.noise;
+                totalWealth += a.wealth;
+                if (a.partnerId) pairs++;
+            });
+
+            state.history.push({
+                worldSeed: state.worldSeed,
+                tick: state.tick,
+                day,
+                era: state.eraName,
+                forgedLegends: state.chronicleEntries.length,
+                rebelCount,
+                totalHybridsBorn: state.totalHybridsBorn,
+                naturalDeaths: state.naturalDeaths,
+                totalPop: state.agents.length,
+                yamaPop,
+                humanPop,
+                umiPop,
+                totalWealth: Math.round(totalWealth),
+                coreMemory: state.coreMemory,
+                kirimizuStock: state.kirimizuStock,
+                avgNoise: Number((sumNoise / count).toFixed(2)),
+                activePairs: Math.floor(pairs / 2),
+                avgRepulsion: Number((sumRepel / count).toFixed(3)),
+                statues: state.statues.length,
+                w1: Number((sumW[0] / count).toFixed(4)),
+                w2: Number((sumW[1] / count).toFixed(4)),
+                w3: Number((sumW[2] / count).toFixed(4)),
+                w4: Number((sumW[3] / count).toFixed(4))
+            });
+
+            if (state.history.length > 4000) state.history.shift();
+        }
+
+        document.getElementById('btn-export').addEventListener('click', () => {
+            if (state.history.length === 0) return;
+            const headers = [
+                'World_Seed', 'Tick', 'Day', 'Era', 'Forged_Legends', 'Culture_Rebels', 'Total_Hybrids_Born', 'Natural_Deaths',
+                'Total_Pop', 'Yama_Pop', 'Human_Pop', 'Umi_Pop',
+                'Circulating_Salt_Wealth', 'Deep_Core_Memory', 'Kirimizu_Stock',
+                'Avg_Thought_Noise', 'Active_Pairs', 'Avg_Repulsion', 'Salt_Statues',
+                'Avg_w1', 'Avg_w2', 'Avg_w3', 'Avg_w4'
+            ];
+            const rows = state.history.map(h => [
+                h.worldSeed, h.tick, h.day, `"${h.era}"`, h.forgedLegends, h.rebelCount, h.totalHybridsBorn, h.naturalDeaths,
+                h.totalPop, h.yamaPop, h.humanPop, h.umiPop,
+                h.totalWealth, h.coreMemory, h.kirimizuStock,
+                h.avgNoise, h.activePairs, h.avgRepulsion, h.statues,
+                h.w1, h.w2, h.w3, h.w4
+            ].join(','));
+
+            const csvContent = 'data:text/csv;charset=utf-8,\uFEFF' + [headers.join(','), ...rows].join('\n');
+            const link = document.createElement('a');
+            link.setAttribute('href', encodeURI(csvContent));
+            link.setAttribute('download', `procedural_world_${state.worldSeed}_tick_${state.tick}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            showToast(`世界線#${state.worldSeed} のデータをCSV出力しました`);
+        });
+
+        function renderLegendCards() {
+            const container = document.getElementById('legend-cards-container');
+            const slots = [];
+
+            for (let i = 0; i < PHASE_DEFINITIONS.length; i++) {
+                const entry = state.chronicleEntries[i];
+                const phaseDef = PHASE_DEFINITIONS[i];
+
+                if (entry) {
+                    const st = state.legendStatuses[entry.entryId];
+                    let badge = '降臨中';
+                    let badgeCls = 'bg-amber-500/20 text-amber-300';
+                    if (st === 'remnant') { badge = '遺物残留'; badgeCls = 'bg-cyan-500/20 text-cyan-300'; }
+                    else if (st === 'completed') { badge = '完結・退場'; badgeCls = 'bg-slate-700/70 text-slate-300'; }
+
+                    slots.push(`
+                        <div onclick="openChronicleModal()" class="cursor-pointer p-2.5 rounded-lg bg-slate-950 border border-slate-700/90 hover:border-amber-500/60 transition flex flex-col justify-between">
+                            <div>
+                                <div class="flex items-center justify-between gap-1">
+                                    <span class="text-[10px] font-mono text-slate-400">${entry.phaseCode}</span>
+                                    <span class="text-[9px] font-mono px-1.5 py-0.2 rounded ${badgeCls}">${badge}</span>
+                                </div>
+                                <div class="font-serif text-xs font-bold mt-0.5 truncate" style="color:${entry.color}">${entry.fullName}</div>
+                                <div class="text-[10px] text-slate-300 truncate mt-0.5">${entry.eraTitle.split('：')[1] || entry.eraTitle}</div>
+                            </div>
+                            <div class="mt-1.5 pt-1 border-t border-slate-800/80 text-[9px] text-amber-300/90 truncate">
+                                🗡️ ${entry.artifactName}
+                            </div>
+                        </div>
+                    `);
+                } else {
+                    const isNext = i === state.currentPhaseIdx;
+                    slots.push(`
+                        <div class="p-2.5 rounded-lg border ${isNext ? 'bg-slate-850 border-sky-500/40' : 'bg-slate-950/50 border-slate-800/60 opacity-50'} flex flex-col justify-between">
+                            <div>
+                                <div class="flex items-center justify-between">
+                                    <span class="text-[10px] font-mono text-slate-400">${phaseDef.phaseCode}</span>
+                                    <span class="text-[9px] font-mono ${isNext ? 'text-sky-400' : 'text-slate-600'}">${isNext ? '特異点蓄積中…' : '未確定'}</span>
+                                </div>
+                                <div class="text-xs font-bold text-slate-500 mt-1">？？？</div>
+                            </div>
+                            <p class="text-[9px] text-slate-500 mt-1.5 leading-tight">
+                                ${isNext ? '昇格したモブの出自と偏差(W)により3ルートへ分岐します' : '前の時代の帰結待ち'}
+                            </p>
+                        </div>
+                    `);
+                }
+            }
+            container.innerHTML = slots.join('');
+        }
+
+        function updateUI() {
+            const { tideLevel, mistLevel } = getEnvClocks();
+            document.getElementById('tick-counter').textContent = state.tick;
+            document.getElementById('era-badge').textContent = state.eraName;
+
+            const mistEl = document.getElementById('mist-status');
+            mistEl.textContent = mistLevel > 0.45 ? `濃霧 ${Math.round(mistLevel * 100)}%` : `晴天 ${Math.round(mistLevel * 100)}%`;
+            mistEl.className = mistLevel > 0.45 ? 'font-mono font-bold text-sky-300' : 'font-mono font-bold text-slate-300';
+
+            const tideEl = document.getElementById('tide-status');
+            tideEl.textContent = tideLevel > 0.62 ? `満潮 ${Math.round(tideLevel * 100)}%` : `干潮 ${Math.round(tideLevel * 100)}%`;
+            tideEl.className = tideLevel > 0.62 ? 'font-mono font-bold text-rose-400' : 'font-mono font-bold text-cyan-400';
+
+            const latest = state.history[state.history.length - 1];
+            if (latest) {
+                document.getElementById('hybrid-counter').textContent = `${latest.rebelCount}人 / ${latest.totalHybridsBorn}人`;
+                document.getElementById('total-pop').textContent = `総人口: ${latest.totalPop} / 上限${MAX_POPULATION}`;
+                document.getElementById('pop-yama').textContent = `⛰️ 山の民: ${latest.yamaPop}`;
+                document.getElementById('pop-human').textContent = `⚖️ 人間(混血系): ${latest.humanPop}`;
+                document.getElementById('pop-umi').textContent = `🌊 海の民: ${latest.umiPop}`;
+
+                const tot = latest.totalPop || 1;
+                document.getElementById('bar-yama').style.width = `${(latest.yamaPop / tot) * 100}%`;
+                document.getElementById('bar-human').style.width = `${(latest.humanPop / tot) * 100}%`;
+                document.getElementById('bar-umi').style.width = `${(latest.umiPop / tot) * 100}%`;
+
+                document.getElementById('stat-wealth').textContent = latest.totalWealth.toLocaleString();
+                document.getElementById('stat-core-mem').textContent = latest.coreMemory.toLocaleString();
+                document.getElementById('stat-yama-metrics').textContent = `${latest.kirimizuStock} / ${state.sandArts.length} / ${state.dispersedCount}`;
+                document.getElementById('stat-noise').textContent = `${Math.round(latest.avgNoise)}%`;
+                document.getElementById('stat-repel').textContent = `${latest.activePairs}組 / ${latest.avgRepulsion.toFixed(2)}x`;
+                document.getElementById('stat-incidents').textContent = `${latest.statues}体 / ${latest.naturalDeaths}`;
+
+                document.getElementById('lbl-w1').textContent = `w1:${latest.w1 >= 0 ? '+' : ''}${latest.w1.toFixed(2)}`;
+                document.getElementById('lbl-w2').textContent = `w2:${latest.w2 >= 0 ? '+' : ''}${latest.w2.toFixed(2)}`;
+                document.getElementById('lbl-w3').textContent = `w3:${latest.w3 >= 0 ? '+' : ''}${latest.w3.toFixed(2)}`;
+                document.getElementById('lbl-w4').textContent = `w4:${latest.w4 >= 0 ? '+' : ''}${latest.w4.toFixed(2)}`;
+            }
+
+            if (state.selectedId !== null) {
+                const target = state.agents.find(a => a.id === state.selectedId);
+                const insp = document.getElementById('agent-inspector');
+                if (target) {
+                    insp.classList.remove('hidden');
+                    document.getElementById('insp-name').textContent = target.name || `個体 #${target.id}`;
+                    document.getElementById('insp-species').textContent = `(${target.getOriginLabel()})`;
+                    document.getElementById('insp-role').textContent = target.role;
+                    document.getElementById('insp-scale-val').textContent = `${target.scaleFactor.toFixed(1)}x (${Math.round(target.scaleCharge)}/100)`;
+                    document.getElementById('insp-scale-bar').style.width = `${clamp(target.scaleCharge, 0, 100)}%`;
+                    document.getElementById('insp-energy-val').textContent = `${target.age}/${target.maxAge} | ${Math.round(target.energy)}`;
+                    document.getElementById('insp-energy-bar').style.width = `${clamp(target.energy, 0, 100)}%`;
+                    document.getElementById('insp-noise-val').textContent = `${Math.round(target.rebellion)} / ${Math.round(target.noise)}`;
+                    document.getElementById('insp-noise-bar').style.width = `${clamp(target.rebellion, 0, 100)}%`;
+                    document.getElementById('insp-heritage').textContent = target.isRebel ? '文化反抗(異端)' : '文化遵守';
+                    document.getElementById('insp-artifact').textContent = target.artifactName || 'なし';
+                    document.getElementById('insp-w12').textContent = `${target.w[0].toFixed(2)} / ${target.w[1].toFixed(2)}`;
+                    document.getElementById('insp-w34').textContent = `${target.w[2].toFixed(2)} / ${target.w[3].toFixed(2)}`;
+                    document.getElementById('insp-intent').textContent = target.intent;
+                } else {
+                    insp.classList.add('hidden');
+                }
+            }
+        }
+
+        function drawWorld() {
+            const container = document.getElementById('world-canvas-container');
+            const dpr = window.devicePixelRatio || 1;
+            const w = Math.max(300, container.clientWidth || 600);
+            const h = Math.max(300, container.clientHeight || 460);
+
+            if (worldCanvas.width !== w * dpr || worldCanvas.height !== h * dpr) {
+                worldCanvas.width = w * dpr;
+                worldCanvas.height = h * dpr;
+            }
+
+            const { tideLevel, mistLevel } = getEnvClocks();
+            const yamaEnd = h * 0.27;
+            const seaStart = h * 0.68;
+
+            worldCtx.save();
+            worldCtx.scale(dpr, dpr);
+            worldCtx.clearRect(0, 0, w, h);
+
+            const gradYama = worldCtx.createLinearGradient(0, 0, 0, yamaEnd);
+            gradYama.addColorStop(0, '#334155');
+            gradYama.addColorStop(1, '#1e293b');
+            worldCtx.fillStyle = gradYama;
+            worldCtx.fillRect(0, 0, w, yamaEnd);
+
+            worldCtx.fillStyle = '#0f172a';
+            worldCtx.fillRect(0, yamaEnd, w, seaStart - yamaEnd);
+
+            const gradSea = worldCtx.createLinearGradient(0, seaStart, 0, h);
+            gradSea.addColorStop(0, '#082f49');
+            gradSea.addColorStop(1, '#04121e');
+            worldCtx.fillStyle = gradSea;
+            worldCtx.fillRect(0, seaStart, w, h - seaStart);
+
+            const waterTop = seaStart + (h - seaStart) * 0.35 * (1 - tideLevel) - (h * 0.05 * tideLevel);
+            worldCtx.fillStyle = 'rgba(6, 182, 212, 0.26)';
+            worldCtx.fillRect(0, waterTop, w, Math.max(0, h - waterTop));
+
+            worldCtx.beginPath();
+            worldCtx.moveTo(0, waterTop);
+            for (let x = 0; x <= w; x += 20) {
+                worldCtx.lineTo(x, waterTop + Math.sin(x * 0.03 + state.tick * 0.12) * 2.5);
+            }
+            worldCtx.strokeStyle = 'rgba(34, 211, 238, 0.65)';
+            worldCtx.lineWidth = 1.5;
+            worldCtx.stroke();
+
+            const mistBottom = yamaEnd + (h * 0.24 * mistLevel);
+            const gradMist = worldCtx.createLinearGradient(0, 0, 0, Math.max(1, mistBottom));
+            gradMist.addColorStop(0, `rgba(241, 245, 249, ${0.32 + mistLevel * 0.38})`);
+            gradMist.addColorStop(1, 'rgba(241, 245, 249, 0)');
+            worldCtx.fillStyle = gradMist;
+            worldCtx.fillRect(0, 0, w, mistBottom);
+
+            worldCtx.font = '10px Inter, sans-serif';
+            worldCtx.fillStyle = 'rgba(203, 213, 225, 0.65)';
+            worldCtx.textAlign = 'left';
+            worldCtx.fillText('▲ 山の領域（白霧・無言の稜線・霧散葬）', 10, 16);
+            worldCtx.fillText('◆ タイダルゾーン（残留交わり・文化反抗・桟橋都市）', 10, yamaEnd + 14);
+            worldCtx.fillText('▼ 海の領域（水没市場・深海記憶結晶都市・熱水炉心）', 10, seaStart + 14);
+
+            state.sandArts.forEach(art => {
+                const alpha = clamp(art.life / 100, 0, 1) * 0.6;
+                worldCtx.strokeStyle = `rgba(253, 224, 71, ${alpha})`;
+                worldCtx.lineWidth = 1.2;
+                worldCtx.beginPath();
+                worldCtx.arc(art.x * w, art.y * h, 14, 0, Math.PI * 2);
+                worldCtx.stroke();
+            });
+
+            const coreX = w * 0.5, coreY = h * 0.90;
+            state.reefNodes.forEach(n => {
+                worldCtx.fillStyle = 'rgba(59, 130, 246, 0.35)';
+                worldCtx.fillRect(n.x * w - 4, n.y * h - 4, 8, 8);
+            });
+            worldCtx.beginPath();
+            worldCtx.moveTo(coreX, coreY - 14);
+            worldCtx.lineTo(coreX + 11, coreY);
+            worldCtx.lineTo(coreX, coreY + 14);
+            worldCtx.lineTo(coreX - 11, coreY);
+            worldCtx.closePath();
+            worldCtx.fillStyle = '#0284c7';
+            worldCtx.fill();
+            worldCtx.strokeStyle = '#bae6fd';
+            worldCtx.lineWidth = 1.2;
+            worldCtx.stroke();
+
+            state.shiohakuNodes.forEach(node => {
+                const nx = node.x * w, ny = node.y * h;
+                worldCtx.beginPath();
+                worldCtx.moveTo(nx, ny - 4);
+                worldCtx.lineTo(nx + 3.5, ny);
+                worldCtx.lineTo(nx, ny + 4);
+                worldCtx.lineTo(nx - 3.5, ny);
+                worldCtx.closePath();
+                worldCtx.fillStyle = '#38bdf8';
+                worldCtx.fill();
+            });
+
+            if (state.currentPhaseIdx >= 1 || state.agents.some(a => a.species === 'human')) {
+                FACILITIES.forEach(fac => {
+                    const isActive = !state.facilityActive || state.facilityActive[fac.id];
+                    worldCtx.globalAlpha = isActive ? 1 : 0.22;
+                    const fx = fac.rx * w, fy = fac.ry * h;
+                    worldCtx.beginPath();
+                    worldCtx.arc(fx, fy, 13, 0, Math.PI * 2);
+                    worldCtx.fillStyle = fac.color + '18';
+                    worldCtx.fill();
+                    worldCtx.strokeStyle = fac.color + '55';
+                    worldCtx.lineWidth = 1;
+                    worldCtx.stroke();
+
+                    worldCtx.font = '600 9px Inter, sans-serif';
+                    worldCtx.fillStyle = fac.color;
+                    worldCtx.textAlign = 'center';
+                    worldCtx.fillText(isActive ? fac.name : fac.name + '（未発生）', fx, fy - 16);
+                    worldCtx.globalAlpha = 1;
+                });
+            }
+
+            state.statues.forEach(st => {
+                worldCtx.fillStyle = '#e2e8f0';
+                worldCtx.fillRect(st.x * w - 3.5, st.y * h - 7, 7, 12);
+                worldCtx.strokeStyle = '#38bdf8';
+                worldCtx.lineWidth = 0.8;
+                worldCtx.strokeRect(st.x * w - 3.5, st.y * h - 7, 7, 12);
+            });
+
+            state.ripples.forEach(rp => {
+                const rad = Math.max(0.5, rp.r * Math.min(w, h));
+                worldCtx.beginPath();
+                worldCtx.arc(rp.x * w, rp.y * h, rad, 0, Math.PI * 2);
+                worldCtx.strokeStyle = rp.color;
+                worldCtx.globalAlpha = clamp(rp.alpha, 0, 1);
+                worldCtx.lineWidth = 1.5;
+                worldCtx.stroke();
+                worldCtx.globalAlpha = 1.0;
+            });
+
+            const agentMap = new Map(state.agents.map(a => [a.id, a]));
+            state.agents.forEach(a => {
+                if (a.partnerId && a.id < a.partnerId) {
+                    const p = agentMap.get(a.partnerId);
+                    if (p) {
+                        const isCross = a.species !== p.species;
+                        worldCtx.beginPath();
+                        worldCtx.moveTo(a.x * w, a.y * h);
+                        worldCtx.lineTo(p.x * w, p.y * h);
+                        worldCtx.strokeStyle = isCross ? 'rgba(244, 114, 182, 0.90)' : 'rgba(244, 114, 182, 0.50)';
+                        worldCtx.lineWidth = isCross ? 2.4 : 1.4;
+                        worldCtx.stroke();
+                    }
+                }
+            });
+
+            state.agents.forEach(a => {
+                const ax = a.x * w;
+                const ay = a.y * h;
+                const baseR = a.isLegend ? 8.5 : (a.species === 'human' ? clamp(3.8 + a.wealth / 40, 3.8, 6.8) : 4.8);
+                const r = Math.max(2.0, baseR + (a.isLegend ? 0 : (a.scaleCharge / 100) * 2.2));
+
+                if (a.id === state.selectedId) {
+                    worldCtx.beginPath();
+                    worldCtx.arc(ax, ay, r + 6, 0, Math.PI * 2);
+                    worldCtx.strokeStyle = '#ffffff';
+                    worldCtx.lineWidth = 1.5;
+                    worldCtx.stroke();
+                }
+
+                if (a.isLegend || a.scaleCharge >= 35) {
+                    const auraR = Math.max(1.0, 0.055 * Math.sqrt(Math.max(0.1, a.scaleFactor)) * Math.min(w, h));
+                    worldCtx.beginPath();
+                    worldCtx.arc(ax, ay, auraR, 0, Math.PI * 2);
+                    worldCtx.strokeStyle = a.isLegend ? ((a.legendColor || '#facc15') + '55') : 'rgba(251, 191, 36, 0.22)';
+                    worldCtx.setLineDash([3, 3]);
+                    worldCtx.lineWidth = 1;
+                    worldCtx.stroke();
+                    worldCtx.setLineDash([]);
+                }
+
+                if (a.isLegend) {
+                    worldCtx.beginPath();
+                    worldCtx.moveTo(ax, ay - r);
+                    worldCtx.lineTo(ax + r, ay);
+                    worldCtx.lineTo(ax, ay + r);
+                    worldCtx.lineTo(ax - r, ay);
+                    worldCtx.closePath();
+                    worldCtx.fillStyle = a.legendState === 'remnant' ? '#94a3b8' : (a.legendColor || '#facc15');
+                    worldCtx.fill();
+                    worldCtx.strokeStyle = a.legendColor || '#facc15';
+                    worldCtx.lineWidth = 1.5;
+                    worldCtx.stroke();
+
+                    worldCtx.font = 'bold 10px Inter, sans-serif';
+                    worldCtx.fillStyle = '#ffffff';
+                    worldCtx.textAlign = 'center';
+                    const suffix = a.legendState === 'remnant' ? ' [遺物残留]' : '';
+                    worldCtx.fillText((a.name || '') + suffix, ax, ay - r - 6);
+                } else {
+                    const alpha = a.species === 'highlander' ? clamp(1 - a.etherealness / 115, 0.2, 1) : 1;
+                    worldCtx.save();
+                    worldCtx.globalAlpha = alpha;
+                    worldCtx.beginPath();
+                    worldCtx.arc(ax, ay, r, 0, Math.PI * 2);
+                    worldCtx.fillStyle = a.getColor();
+                    worldCtx.fill();
+
+                    if (a.isRebel) {
+                        worldCtx.beginPath();
+                        worldCtx.arc(ax, ay, r + 3.5, 0, Math.PI * 2);
+                        worldCtx.strokeStyle = '#c084fc';
+                        worldCtx.setLineDash([2, 2]);
+                        worldCtx.lineWidth = 1.4;
+                        worldCtx.stroke();
+                        worldCtx.setLineDash([]);
+                    } else if (a.cycleState === 'stranded') {
+                        worldCtx.beginPath();
+                        worldCtx.arc(ax, ay, r + 3.0, 0, Math.PI * 2);
+                        worldCtx.strokeStyle = 'rgba(244, 114, 182, 0.75)';
+                        worldCtx.setLineDash([2, 2]);
+                        worldCtx.lineWidth = 1.2;
+                        worldCtx.stroke();
+                        worldCtx.setLineDash([]);
+                    }
+
+                    if (a.saltLevel >= 25) {
+                        worldCtx.strokeStyle = '#e0f2fe';
+                        worldCtx.lineWidth = 1.8;
+                        worldCtx.stroke();
+                    }
+                    worldCtx.restore();
+                }
+            });
+
+            worldCtx.restore();
+        }
+
+        function drawChart() {
+            const container = document.getElementById('chart-container');
+            const dpr = window.devicePixelRatio || 1;
+            const w = Math.max(100, container.clientWidth || 300);
+            const h = Math.max(50, container.clientHeight || 96);
+
+            if (chartCanvas.width !== w * dpr || chartCanvas.height !== h * dpr) {
+                chartCanvas.width = w * dpr;
+                chartCanvas.height = h * dpr;
+            }
+
+            chartCtx.save();
+            chartCtx.scale(dpr, dpr);
+            chartCtx.clearRect(0, 0, w, h);
+
+            const midY = h / 2;
+            chartCtx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
+            chartCtx.lineWidth = 1;
+            chartCtx.beginPath();
+            chartCtx.moveTo(0, midY);
+            chartCtx.lineTo(w, midY);
+            chartCtx.stroke();
+
+            if (state.history.length < 2) {
+                chartCtx.restore();
+                return;
+            }
+
+            const slice = state.history.slice(-160);
+            const stepX = w / (slice.length - 1);
+            const lines = [
+                { key: 'w1', color: '#fbbf24' },
+                { key: 'w2', color: '#38bdf8' },
+                { key: 'w3', color: '#34d399' },
+                { key: 'w4', color: '#fb7185' }
+            ];
+
+            lines.forEach(line => {
+                chartCtx.beginPath();
+                chartCtx.strokeStyle = line.color;
+                chartCtx.lineWidth = line.key === 'w4' ? 2.2 : 1.5;
+                slice.forEach((pt, idx) => {
+                    const x = idx * stepX;
+                    const y = midY - pt[line.key] * (midY - 6);
+                    if (idx === 0) chartCtx.moveTo(x, y);
+                    else chartCtx.lineTo(x, y);
+                });
+                chartCtx.stroke();
+            });
+
+            chartCtx.restore();
+        }
+
+        function loop(timestamp) {
+            if (state.running) {
+                const interval = state.stepInterval / state.speed;
+                if (timestamp - state.lastTime >= interval) {
+                    stepSimulation();
+                    updateUI();
+                    drawWorld();
+                    drawChart();
+                    state.lastTime = timestamp;
+                }
+            }
+            requestAnimationFrame(loop);
+        }
+
+        document.getElementById('btn-toggle').addEventListener('click', () => {
+            state.running = !state.running;
+            const btn = document.getElementById('btn-toggle');
+            const icon = document.getElementById('icon-play');
+            if (state.running) {
+                icon.textContent = '⏸ 一時停止';
+                btn.classList.replace('bg-sky-600', 'bg-amber-600');
+                btn.classList.replace('hover:bg-sky-500', 'hover:bg-amber-500');
+                state.lastTime = performance.now();
+            } else {
+                icon.textContent = '▶ 開始';
+                btn.classList.replace('bg-amber-600', 'bg-sky-600');
+                btn.classList.replace('hover:bg-amber-500', 'hover:bg-sky-500');
+            }
+        });
+
+        document.getElementById('btn-speed').addEventListener('click', (e) => {
+            const speeds = [1, 2, 4];
+            state.speed = speeds[(speeds.indexOf(state.speed) + 1) % speeds.length];
+            e.target.textContent = `${state.speed}x`;
+        });
+
+        document.getElementById('btn-fast-sim').addEventListener('click', () => {
+            for (let k = 0; k < 300; k++) {
+                stepSimulation();
+            }
+            updateUI();
+            drawWorld();
+            drawChart();
+            showToast(`300ティック分の歴史を進めました（現在の鋳造偉人: ${state.chronicleEntries.length}名）`);
+        });
+
+        document.getElementById('btn-reset').addEventListener('click', () => {
+            state.running = false;
+            document.getElementById('icon-play').textContent = '▶ 開始';
+            const btn = document.getElementById('btn-toggle');
+            btn.classList.remove('bg-amber-600', 'hover:bg-amber-500');
+            btn.classList.add('bg-sky-600', 'hover:bg-sky-500');
+            clearLogs();
+            initSimulation();
+            addLog(`[World #${state.worldSeed}] 新たな二元坩堝が創世されました。前回とは異なる偉人と世界線が展開されます。`, 'text-amber-300');
+        });
+
+        worldCanvas.addEventListener('click', (e) => {
+            const rect = worldCanvas.getBoundingClientRect();
+            const cx = (e.clientX - rect.left) / rect.width;
+            const cy = (e.clientY - rect.top) / rect.height;
+
+            let closest = null;
+            let minDist = 0.045;
+            state.agents.forEach(a => {
+                const d = Math.hypot(a.x - cx, a.y - cy);
+                if (d < minDist) {
+                    minDist = d;
+                    closest = a;
+                }
+            });
+
+            if (closest) {
+                state.selectedId = closest.id;
+            } else {
+                state.selectedId = null;
+                document.getElementById('agent-inspector').classList.add('hidden');
+            }
+            updateUI();
+            drawWorld();
+        });
+
+        window.addEventListener('resize', () => {
+            drawWorld();
+            drawChart();
+        });
+
+        window.onload = function() {
+            initSimulation();
+            requestAnimationFrame(loop);
+        };
+    </script>
+</body>
+</html>

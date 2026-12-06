@@ -1,0 +1,193 @@
+/**
+ * 個体間の認知重力相互作用・斥力・W伝播・反逆蓄積・ボンディング・物理移動（DATA_FLOW.md Step 2e〜2f 準拠）
+ */
+
+import type { EnvClocks, Point2D } from './types';
+import type { SimulationWorldState } from './WorldState';
+import type { WorldAgent } from './WorldAgent';
+import type { SeededRandom } from '../utils/prng';
+import { calcAffinity, clamp } from '../utils/math';
+
+/**
+ * ターゲットへの推進力・近傍個体との相互作用・座標更新・境界越境判定を適用する
+ */
+export function applyAgentInteractionsAndMovement(
+  agent: WorldAgent,
+  target: Point2D,
+  env: EnvClocks,
+  state: SimulationWorldState,
+  rng: SeededRandom
+): void {
+  const allAgents = state.agents;
+  const isPrimordialEra = state.legendStatuses['phase4_done'] === true;
+  const isDeclineEra =
+    state.activeBranchIds.has('utopia_architect') ||
+    state.activeBranchIds.has('bloodline_tyrant');
+  const isWarEra = state.currentPhaseIdx === 2 && !state.activeBranchIds.has('silent_saint');
+
+  const dx = target.x - agent.x;
+  const dy = target.y - agent.y;
+  const dist = Math.hypot(dx, dy) || 0.001;
+  const speed =
+    (agent.isImmortal ? 0.0055 : agent.saltLevel > 30 ? 0.0024 : 0.0045) *
+    (agent.speedFactor || 1);
+
+  if (dist > 0.015) {
+    agent.vx += (dx / dist) * speed;
+    agent.vy += (dy / dist) * speed;
+  }
+
+  const myRepel = agent.getRepulsion();
+  const influenceRadius = 0.075 * Math.sqrt(Math.max(0.1, agent.scaleFactor));
+  const maxCheckBox = Math.max(0.09, influenceRadius);
+
+  for (let i = 0; i < allAgents.length; i++) {
+    const other = allAgents[i];
+    if (other.id === agent.id) continue;
+
+    const odx = other.x - agent.x;
+    const ody = other.y - agent.y;
+    if (Math.abs(odx) > maxCheckBox || Math.abs(ody) > maxCheckBox) continue;
+
+    const odist = Math.hypot(odx, ody) || 0.001;
+    const aff = calcAffinity(agent.w, other.w);
+    const isCrossSpecies =
+      agent.species !== other.species &&
+      ((agent.species === 'highlander' && other.species === 'abyssal') ||
+        (agent.species === 'abyssal' && other.species === 'highlander'));
+
+    // 伴侶との接近維持
+    if (agent.partnerId === other.id) {
+      if (odist > 0.022) {
+        agent.vx += (odx / odist) * 0.0032;
+        agent.vy += (ody / odist) * 0.0032;
+      }
+      continue;
+    }
+
+    // 精神的近似率と w4 斥力に基づくパーソナルスペース反発
+    const minSpace = (0.020 + (1 - aff) * 0.032) * myRepel;
+    if (odist < minSpace) {
+      const push = ((minSpace - odist) / minSpace) * 0.0030 * myRepel;
+      agent.vx -= (odx / odist) * push;
+      agent.vy -= (ody / odist) * push;
+    }
+
+    // 影響圏内での W 伝播・反逆思想蓄積・滞在ボンディング
+    if (odist < influenceRadius && !isPrimordialEra && !isDeclineEra) {
+      const bothStranded =
+        agent.cycleState === 'stranded' && other.cycleState === 'stranded';
+      const tidalPair =
+        bothStranded ||
+        ((agent.cycleState === 'stranded' || other.cycleState === 'stranded') &&
+          agent.getZone() === 'tidal' &&
+          other.getZone() === 'tidal');
+      const transferRate =
+        isCrossSpecies && tidalPair ? 0.03 : 0.0020 * agent.scaleFactor;
+
+      for (let k = 0; k < 4; k++) {
+        other.w[k] = clamp(other.w[k] + (agent.w[k] - other.w[k]) * transferRate, -1, 1);
+      }
+
+      // 理不尽の蓄積：低近似（aff < 0.25）× 高w4 で自種族への反逆思想が育つ
+      if ((agent.species === 'highlander' || agent.species === 'abyssal') && aff < 0.25) {
+        const w4Factor = 0.4 + 0.6 * Math.max(0, agent.w[3]);
+        agent.rebellion = clamp(
+          (agent.rebellion || 0) + (0.25 - aff) * 1.4 * w4Factor,
+          0,
+          100
+        );
+      }
+
+      // 異種間（海×山）の取り残され滞在ボンディング
+      if (isCrossSpecies && tidalPair && odist < 0.085) {
+        agent.gainTransgression(rng.range(0.3, 0.8), state);
+        if (
+          !state.rediffDone &&
+          !agent.formerHuman &&
+          !other.formerHuman &&
+          agent.partnerId === null &&
+          other.partnerId === null &&
+          agent.cooldown === 0 &&
+          other.cooldown === 0
+        ) {
+          agent.bondTimer += (0.35 + aff * 1.7) * (bothStranded ? 1 : 0.6);
+          if (agent.bondTimer >= 20) {
+            agent.partnerId = other.id;
+            other.partnerId = agent.id;
+            agent.bondTimer = 0;
+            other.bondTimer = 0;
+            agent.gestationTimer = 0;
+          }
+        }
+      }
+
+      // 人間同士の滞在ボンディング（w4 > 0.08 が少子化ゲートとして機能）
+      if (
+        agent.species === 'human' &&
+        other.species === 'human' &&
+        odist < 0.085 &&
+        !agent.isLegend &&
+        !other.isLegend
+      ) {
+        const heritageSim = 1.0 - Math.abs(agent.heritage - other.heritage) * 0.5;
+        const effectiveAff = clamp(aff * 0.65 + heritageSim * 0.35, 0, 1);
+
+        if (
+          !state.rediffDone &&
+          agent.partnerId === null &&
+          other.partnerId === null &&
+          agent.w[3] > 0.08 &&
+          other.w[3] > 0.08 &&
+          agent.cooldown === 0 &&
+          other.cooldown === 0
+        ) {
+          agent.bondTimer += (0.5 + effectiveAff) * (1.2 + heritageSim * 0.8);
+          if (agent.bondTimer >= 26) {
+            agent.partnerId = other.id;
+            other.partnerId = agent.id;
+            agent.bondTimer = 0;
+            other.bondTimer = 0;
+            agent.gestationTimer = 0;
+          }
+        }
+      }
+    }
+
+    // 第V期戦乱中の異種近接摩耗
+    if (odist < 0.045 && isWarEra && agent.species !== other.species && !other.isLegend) {
+      other.energy -= 0.85;
+      agent.noise += 0.35;
+    }
+  }
+
+  // 速度減衰と座標クランプ
+  agent.vx *= 0.84;
+  agent.vy *= 0.84;
+  agent.x = clamp(agent.x + agent.vx, 0.04, 0.96);
+  agent.y = clamp(agent.y + agent.vy, 0.04, 0.96);
+
+  // Step 2f: 領域越境カウントと境界事故（半塩化・白霧失語）
+  const currentZone = agent.getZone();
+  if (currentZone !== agent.lastZone) {
+    agent.transgressionCount++;
+    state.totalTransgressions++;
+    agent.gainTransgression(rng.range(6, 11), state);
+    agent.lastZone = currentZone;
+  }
+
+  if (agent.species === 'human' && !agent.isLegend && !agent.isImmortal) {
+    if (agent.y > 0.70 && env.tideLevel > 0.60) {
+      agent.saltLevel += 0.85;
+      agent.noise += 0.4;
+      agent.gainTransgression(0.5, state);
+    }
+    if (agent.y < 0.26 && env.mistLevel > 0.45 && !agent.isMute) {
+      agent.isMute = true;
+      state.muteEvents++;
+      agent.w[1] = -0.85;
+      agent.noise = 0;
+      agent.gainTransgression(20, state);
+    }
+  }
+}

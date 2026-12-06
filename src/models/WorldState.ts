@@ -1,0 +1,183 @@
+/**
+ * シミュレーション世界全体の状態モデル（DATA_FLOW.md 準拠）
+ */
+
+import type {
+  BranchId,
+  ChronicleEntry,
+  EmergedPractice,
+  EnvClocks,
+  FacilityActiveMap,
+  LegendRecordStatus,
+  Point2D,
+  ReefNode,
+  RippleEffect,
+  SandArtNode,
+  ShiohakuNode,
+  SimulationLogEntry,
+} from './types';
+import type { WorldAgent } from './WorldAgent';
+import { clamp } from '../utils/math';
+import { DAY_TICKS, INITIAL_ERA_NAME } from '../data/worldConstants';
+
+/**
+ * 1つの世界線（サイクル進行含む）の全可変状態を保持するルートモデル
+ */
+export interface SimulationWorldState {
+  worldSeed: number;
+  tick: number;
+  eraName: string;
+  currentPhaseIdx: number;
+  activeBranchIds: Set<BranchId>;
+  chronicleEntries: ChronicleEntry[];
+  legendStatuses: Record<string, LegendRecordStatus | boolean>;
+  agents: WorldAgent[];
+  ripples: RippleEffect[];
+  shiohakuNodes: ShiohakuNode[];
+  reefNodes: ReefNode[];
+  sandArts: SandArtNode[];
+  statues: Point2D[];
+  coreMemory: number;
+  kirimizuStock: number;
+  foodStock: number;
+  goodsStock: number;
+  sedimentCount: number;
+  dispersedCount: number;
+  naturalDeaths: number;
+  warCasualties: number;
+  totalTransgressions: number;
+  totalHybridsBorn: number;
+  mistBoost: number;
+  returnFailBoost: number;
+  selectedId: number | null;
+  nextId: number;
+  phaseStartTick: number;
+  nextPhaseTick: number;
+  cycleCount: number;
+  pendingCycleReset: boolean;
+  cycleResetTick: number;
+  placeGenCount: number;
+  capBreakLogged: boolean;
+  dissolvedCount: number;
+  maxHumanPop: number;
+  rediffActive: boolean;
+  rediffDone: boolean;
+  strandedEvents: number;
+  muteEvents: number;
+  reemergedCount: number;
+  lastAttackLogTick: number;
+  cultures: Record<string, EmergedPractice>;
+  faiths: Record<string, EmergedPractice>;
+  facilityActive: FacilityActiveMap;
+  logs: SimulationLogEntry[];
+  nextLogId: number;
+}
+
+/**
+ * 施設稼働フラグの初期値を生成する
+ */
+export function createInitialFacilityState(): FacilityActiveMap {
+  return {
+    shrine: false,
+    tavern: false,
+    clinic: false,
+    workshop: false,
+    bellpost: false,
+    market: false,
+  };
+}
+
+/**
+ * 新規世界状態の初期インスタンスを生成する
+ */
+export function createInitialWorldState(worldSeed: number): SimulationWorldState {
+  return {
+    worldSeed,
+    tick: 0,
+    eraName: INITIAL_ERA_NAME,
+    currentPhaseIdx: 0,
+    activeBranchIds: new Set<BranchId>(),
+    chronicleEntries: [],
+    legendStatuses: {},
+    agents: [],
+    ripples: [],
+    shiohakuNodes: [],
+    reefNodes: [],
+    sandArts: [],
+    statues: [],
+    coreMemory: 400,
+    kirimizuStock: 50,
+    foodStock: 65,
+    goodsStock: 30,
+    sedimentCount: 0,
+    dispersedCount: 0,
+    naturalDeaths: 0,
+    warCasualties: 0,
+    totalTransgressions: 0,
+    totalHybridsBorn: 0,
+    mistBoost: 0,
+    returnFailBoost: 0,
+    selectedId: null,
+    nextId: 1,
+    phaseStartTick: 0,
+    nextPhaseTick: 240,
+    cycleCount: 1,
+    pendingCycleReset: false,
+    cycleResetTick: 0,
+    placeGenCount: 0,
+    capBreakLogged: false,
+    dissolvedCount: 0,
+    maxHumanPop: 0,
+    rediffActive: false,
+    rediffDone: false,
+    strandedEvents: 0,
+    muteEvents: 0,
+    reemergedCount: 0,
+    lastAttackLogTick: -999,
+    cultures: {},
+    faiths: {},
+    facilityActive: createInitialFacilityState(),
+    logs: [],
+    nextLogId: 1,
+  };
+}
+
+/**
+ * 現在のTickから潮汐・白霧クロックを算出する（mistBoost減衰を含む場合は consumeBoost=true）
+ */
+export function computeEnvClocks(state: SimulationWorldState, consumeBoost = false): EnvClocks {
+  const day = Math.floor(state.tick / DAY_TICKS) + 1;
+  const tickInDay = state.tick % DAY_TICKS;
+  const dayProgress = tickInDay / DAY_TICKS;
+  const tideLevel = 0.5 - 0.5 * Math.cos(((tickInDay % 120) / 120) * Math.PI * 2);
+  let mistLevel = Math.max(0, Math.sin((dayProgress - 0.55) * Math.PI * 2.2));
+
+  if (state.mistBoost > 0) {
+    mistLevel = clamp(mistLevel + state.mistBoost, 0, 1);
+    if (consumeBoost) {
+      state.mistBoost = Math.max(0, state.mistBoost - 0.004);
+    }
+  }
+  return { day, dayProgress, tideLevel, mistLevel };
+}
+
+/**
+ * 世界状態へイベントログを追加する（最新90件を保持）
+ */
+export function appendWorldLog(
+  state: SimulationWorldState,
+  message: string,
+  colorClass = 'text-slate-300'
+): void {
+  const { day } = computeEnvClocks(state, false);
+  state.logs.unshift({
+    id: state.nextLogId++,
+    day,
+    tick: state.tick,
+    message,
+    colorClass,
+  });
+  if (state.logs.length > 90) {
+    state.logs.pop();
+  }
+}

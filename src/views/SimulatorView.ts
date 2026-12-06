@@ -1,0 +1,334 @@
+/**
+ * シミュレーターメイン画面 View: SimulatorView（DATA_FLOW.md 準拠）
+ */
+
+import '../models/desktopBridge';
+import type { SimulationWorldState } from '../models/WorldState';
+import type { WorldConfigRepository } from '../repositories/WorldConfigRepository';
+import type { SimulatorViewModel } from '../viewmodels/SimulatorViewModel';
+import type { ChronicleViewModel } from '../viewmodels/ChronicleViewModel';
+import type { SimulatorUiState } from '../state/SimulatorUiState';
+import { WorldCanvasRenderer } from './WorldCanvasRenderer';
+import { ChartCanvasRenderer } from './ChartCanvasRenderer';
+
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+export class SimulatorView {
+  private readonly viewModel: SimulatorViewModel;
+  private readonly chronicleViewModel: ChronicleViewModel;
+  private readonly worldRenderer: WorldCanvasRenderer;
+  private readonly chartRenderer: ChartCanvasRenderer;
+  private toastTimer: number | null = null;
+
+  constructor(
+    viewModel: SimulatorViewModel,
+    chronicleViewModel: ChronicleViewModel,
+    configRepo: WorldConfigRepository
+  ) {
+    this.viewModel = viewModel;
+    this.chronicleViewModel = chronicleViewModel;
+
+    const worldCanvas = document.getElementById('world-canvas') as HTMLCanvasElement;
+    const worldContainer = document.getElementById('world-canvas-container')!;
+    const chartCanvas = document.getElementById('chart-canvas') as HTMLCanvasElement;
+    const chartContainer = document.getElementById('chart-container')!;
+
+    this.worldRenderer = new WorldCanvasRenderer(
+      worldCanvas,
+      worldContainer,
+      configRepo.getFacilities()
+    );
+    this.chartRenderer = new ChartCanvasRenderer(chartCanvas, chartContainer);
+
+    this.bindEvents(worldCanvas);
+    this.viewModel.subscribe((uiState, worldState) => {
+      this.render(uiState, worldState);
+      this.chronicleViewModel.refreshIfOpen();
+    });
+  }
+
+  private bindEvents(worldCanvas: HTMLCanvasElement): void {
+    document.getElementById('tab-simulator')?.addEventListener('click', () => {
+      this.viewModel.setActiveTab('simulator');
+    });
+    document.getElementById('tab-lore')?.addEventListener('click', () => {
+      this.viewModel.setActiveTab('lore');
+    });
+
+    document.getElementById('btn-toggle')?.addEventListener('click', () => {
+      this.viewModel.toggleRunning(performance.now());
+    });
+    document.getElementById('btn-speed')?.addEventListener('click', () => {
+      this.viewModel.cycleSpeed();
+    });
+    document.getElementById('btn-fast-sim')?.addEventListener('click', () => {
+      this.viewModel.fastForward(300);
+    });
+    document.getElementById('btn-chronicle')?.addEventListener('click', () => {
+      this.chronicleViewModel.openModal();
+    });
+    document.getElementById('btn-reset')?.addEventListener('click', () => {
+      const seedInput = document.getElementById('seed-input') as HTMLInputElement | null;
+      const raw = seedInput?.value.trim() ?? '';
+      const parsed = raw ? Number.parseInt(raw, 10) : Number.NaN;
+      if (Number.isFinite(parsed) && parsed > 0) {
+        this.viewModel.resetWorld(parsed);
+      } else {
+        this.viewModel.resetWorld();
+      }
+    });
+    document.getElementById('btn-export')?.addEventListener('click', async () => {
+      const csv = this.viewModel.buildCsvExport();
+      if (!csv) return;
+      if (window.desktopApi?.saveCsv) {
+        const res = await window.desktopApi.saveCsv(csv.filename, csv.content);
+        if (res.saved) {
+          this.viewModel.notifyToast(`CSVを保存しました: ${res.filePath}`);
+        }
+        return;
+      }
+      const blob = new Blob([csv.content], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = csv.filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    });
+    document.getElementById('btn-stimulate')?.addEventListener('click', () => {
+      this.viewModel.stimulateTransgression();
+    });
+    document.getElementById('btn-clear-logs')?.addEventListener('click', () => {
+      this.viewModel.clearLogs();
+    });
+
+    const cardsContainer = document.getElementById('legend-cards-container');
+    cardsContainer?.addEventListener('click', (e) => {
+      const target = (e.target as HTMLElement).closest('[data-forged-card="true"]');
+      if (target) {
+        this.chronicleViewModel.openModal();
+      }
+    });
+
+    worldCanvas.addEventListener('click', (e) => {
+      const rect = worldCanvas.getBoundingClientRect();
+      const cx = (e.clientX - rect.left) / rect.width;
+      const cy = (e.clientY - rect.top) / rect.height;
+      this.viewModel.selectAgentAt(cx, cy);
+    });
+
+    window.addEventListener('resize', () => {
+      const ui = this.viewModel.getUiState();
+      if (ui.activeTab === 'simulator') {
+        this.worldRenderer.render(this.viewModel.getWorldState(), ui.envClocks);
+        this.chartRenderer.render(ui.recentHistory);
+      }
+    });
+  }
+
+  private render(ui: SimulatorUiState, world: SimulationWorldState): void {
+    // タブ表示切替
+    const simPane = document.getElementById('pane-simulator')!;
+    const lorePane = document.getElementById('pane-lore')!;
+    const simCtrl = document.getElementById('sim-header-controls')!;
+    const tabSimBtn = document.getElementById('tab-simulator')!;
+    const tabLoreBtn = document.getElementById('tab-lore')!;
+
+    if (ui.activeTab === 'simulator') {
+      simPane.classList.remove('hidden');
+      simCtrl.classList.remove('hidden');
+      lorePane.classList.add('hidden');
+      tabSimBtn.className =
+        'px-3 py-1 rounded-md text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/40 transition';
+      tabLoreBtn.className =
+        'px-3 py-1 rounded-md text-xs font-medium text-slate-400 hover:text-slate-200 transition';
+    } else {
+      simPane.classList.add('hidden');
+      simCtrl.classList.add('hidden');
+      lorePane.classList.remove('hidden');
+      tabLoreBtn.className =
+        'px-3 py-1 rounded-md text-xs font-semibold bg-sky-500/20 text-sky-300 border border-sky-500/40 transition';
+      tabSimBtn.className =
+        'px-3 py-1 rounded-md text-xs font-medium text-slate-400 hover:text-slate-200 transition';
+    }
+
+    if (ui.toastMessage) {
+      this.showToast(ui.toastMessage);
+    }
+
+    // ヘッダー状態更新
+    document.getElementById('world-seed-lbl')!.textContent = `#${ui.worldSeed} (C${ui.cycleCount})`;
+    document.getElementById('tick-counter')!.textContent = String(ui.tick);
+    document.getElementById('era-badge')!.textContent = ui.eraName;
+    document.getElementById('chronicle-count-badge')!.textContent = String(ui.chronicleCount);
+    document.getElementById('btn-speed')!.textContent = `${ui.speed}x`;
+
+    const toggleBtn = document.getElementById('btn-toggle')!;
+    const playIcon = document.getElementById('icon-play')!;
+    if (ui.running) {
+      playIcon.textContent = '⏸ 一時停止';
+      toggleBtn.className =
+        'px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs sm:text-sm font-medium transition shadow-sm';
+    } else {
+      playIcon.textContent = '▶ 開始';
+      toggleBtn.className =
+        'px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs sm:text-sm font-medium transition shadow-sm';
+    }
+
+    // 環境クロック
+    const { tideLevel, mistLevel } = ui.envClocks;
+    const mistEl = document.getElementById('mist-status')!;
+    mistEl.textContent =
+      mistLevel > 0.45
+        ? `濃霧 ${Math.round(mistLevel * 100)}%`
+        : `晴天 ${Math.round(mistLevel * 100)}%`;
+    mistEl.className =
+      mistLevel > 0.45 ? 'font-mono font-bold text-sky-300' : 'font-mono font-bold text-slate-300';
+
+    const tideEl = document.getElementById('tide-status')!;
+    tideEl.textContent =
+      tideLevel > 0.62
+        ? `満潮 ${Math.round(tideLevel * 100)}%`
+        : `干潮 ${Math.round(tideLevel * 100)}%`;
+    tideEl.className =
+      tideLevel > 0.62 ? 'font-mono font-bold text-rose-400' : 'font-mono font-bold text-cyan-400';
+
+    // メトリクス更新
+    const latest = ui.latestMetrics;
+    if (latest) {
+      document.getElementById('hybrid-counter')!.textContent =
+        `${latest.rebelCount}人 / ${latest.totalHybridsBorn}人`;
+      document.getElementById('total-pop')!.textContent =
+        `総人口: ${latest.totalPop} / 基準上限${ui.maxPopulation}`;
+      document.getElementById('pop-yama')!.textContent = `⛰️ 山の民: ${latest.yamaPop}`;
+      document.getElementById('pop-human')!.textContent = `⚖️ 人間(混血系): ${latest.humanPop}`;
+      document.getElementById('pop-umi')!.textContent = `🌊 海の民: ${latest.umiPop}`;
+
+      const tot = latest.totalPop || 1;
+      (document.getElementById('bar-yama') as HTMLElement).style.width =
+        `${(latest.yamaPop / tot) * 100}%`;
+      (document.getElementById('bar-human') as HTMLElement).style.width =
+        `${(latest.humanPop / tot) * 100}%`;
+      (document.getElementById('bar-umi') as HTMLElement).style.width =
+        `${(latest.umiPop / tot) * 100}%`;
+
+      document.getElementById('stat-wealth')!.textContent = latest.totalWealth.toLocaleString();
+      document.getElementById('stat-core-mem')!.textContent = latest.coreMemory.toLocaleString();
+      document.getElementById('stat-yama-metrics')!.textContent =
+        `${latest.kirimizuStock} / ${ui.sandArtCount} / ${ui.dispersedCount}`;
+      document.getElementById('stat-noise')!.textContent = `${Math.round(latest.avgNoise)}%`;
+      document.getElementById('stat-repel')!.textContent =
+        `${latest.activePairs}組 / ${latest.avgRepulsion.toFixed(2)}x`;
+      document.getElementById('stat-incidents')!.textContent =
+        `${latest.statues}体 / ${latest.naturalDeaths}`;
+
+      document.getElementById('lbl-w1')!.textContent =
+        `w1:${latest.w1 >= 0 ? '+' : ''}${latest.w1.toFixed(2)}`;
+      document.getElementById('lbl-w2')!.textContent =
+        `w2:${latest.w2 >= 0 ? '+' : ''}${latest.w2.toFixed(2)}`;
+      document.getElementById('lbl-w3')!.textContent =
+        `w3:${latest.w3 >= 0 ? '+' : ''}${latest.w3.toFixed(2)}`;
+      document.getElementById('lbl-w4')!.textContent =
+        `w4:${latest.w4 >= 0 ? '+' : ''}${latest.w4.toFixed(2)}`;
+    }
+
+    // 個体インスペクタ
+    const insp = document.getElementById('agent-inspector')!;
+    if (ui.selectedAgent) {
+      const sa = ui.selectedAgent;
+      insp.classList.remove('hidden');
+      document.getElementById('insp-name')!.textContent = sa.displayName;
+      document.getElementById('insp-species')!.textContent = sa.speciesLabel;
+      document.getElementById('insp-role')!.textContent = sa.role;
+      document.getElementById('insp-scale-val')!.textContent = sa.scaleText;
+      (document.getElementById('insp-scale-bar') as HTMLElement).style.width = `${sa.scalePercent}%`;
+      document.getElementById('insp-energy-val')!.textContent = sa.energyText;
+      (document.getElementById('insp-energy-bar') as HTMLElement).style.width = `${sa.energyPercent}%`;
+      document.getElementById('insp-noise-val')!.textContent = sa.noiseText;
+      (document.getElementById('insp-noise-bar') as HTMLElement).style.width =
+        `${sa.rebellionPercent}%`;
+      document.getElementById('insp-heritage')!.textContent = sa.heritagePosture;
+      document.getElementById('insp-artifact')!.textContent = sa.artifactName;
+      document.getElementById('insp-w12')!.textContent = sa.w12Text;
+      document.getElementById('insp-w34')!.textContent = sa.w34Text;
+      document.getElementById('insp-intent')!.textContent = sa.intent;
+    } else {
+      insp.classList.add('hidden');
+    }
+
+    // 偉人スロット・ログ・Canvas描画
+    this.renderLegendSlots(ui);
+    this.renderLogs(ui);
+    if (ui.activeTab === 'simulator') {
+      this.worldRenderer.render(world, ui.envClocks);
+      this.chartRenderer.render(ui.recentHistory);
+    }
+  }
+
+  private renderLegendSlots(ui: SimulatorUiState): void {
+    const container = document.getElementById('legend-cards-container')!;
+    container.innerHTML = ui.legendSlots
+      .map((slot) => {
+        if (slot.isForged) {
+          return `
+            <div data-forged-card="true" class="cursor-pointer p-2.5 rounded-lg bg-slate-950 border border-slate-700/90 hover:border-amber-500/60 transition flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between gap-1">
+                  <span class="text-[10px] font-mono text-slate-400">${escapeHtml(slot.phaseCode)}</span>
+                  <span class="text-[9px] font-mono px-1.5 py-0.2 rounded ${slot.badgeClass}">${escapeHtml(slot.badgeText)}</span>
+                </div>
+                <div class="font-serif text-xs font-bold mt-0.5 truncate" style="color:${escapeHtml(slot.color)}">${escapeHtml(slot.fullName)}</div>
+                <div class="text-[10px] text-slate-300 truncate mt-0.5">${escapeHtml(slot.eraShortTitle)}</div>
+              </div>
+              <div class="mt-1.5 pt-1 border-t border-slate-800/80 text-[9px] text-amber-300/90 truncate">
+                🗡️ ${escapeHtml(slot.artifactName)}
+              </div>
+            </div>
+          `;
+        }
+        return `
+          <div class="p-2.5 rounded-lg border ${slot.isNext ? 'bg-slate-850 border-sky-500/40' : 'bg-slate-950/50 border-slate-800/60 opacity-50'} flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between">
+                <span class="text-[10px] font-mono text-slate-400">${escapeHtml(slot.phaseCode)}</span>
+                <span class="text-[9px] font-mono ${slot.badgeClass}">${escapeHtml(slot.badgeText)}</span>
+              </div>
+              <div class="text-xs font-bold text-slate-500 mt-1">？？？</div>
+            </div>
+            <p class="text-[9px] text-slate-500 mt-1.5 leading-tight">${escapeHtml(slot.eraShortTitle)}</p>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  private renderLogs(ui: SimulatorUiState): void {
+    const logEl = document.getElementById('event-log')!;
+    logEl.innerHTML = ui.logs
+      .map(
+        (item) =>
+          `<div class="${item.colorClass}">[Day ${item.day} / T${item.tick}] ${escapeHtml(item.message)}</div>`
+      )
+      .join('');
+  }
+
+  private showToast(msg: string): void {
+    const t = document.getElementById('toast')!;
+    t.textContent = msg;
+    t.classList.remove('translate-y-20', 'opacity-0');
+    if (this.toastTimer !== null) {
+      window.clearTimeout(this.toastTimer);
+    }
+    this.toastTimer = window.setTimeout(() => {
+      t.classList.add('translate-y-20', 'opacity-0');
+    }, 3000);
+  }
+}
