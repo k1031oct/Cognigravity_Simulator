@@ -10,7 +10,6 @@ import type {
 import {
   DAY_TICKS,
   FACILITIES,
-  HUMAN_POPULATION_CAP,
   INITIAL_ERA_NAME,
   MAX_POPULATION,
   NAME_POOLS,
@@ -49,13 +48,11 @@ export class WorldConfigRepository {
   public getConstants(): {
     dayTicks: number;
     maxPopulation: number;
-    humanPopulationCap: number;
     initialEraName: string;
   } {
     return {
       dayTicks: DAY_TICKS,
       maxPopulation: MAX_POPULATION,
-      humanPopulationCap: HUMAN_POPULATION_CAP,
       initialEraName: INITIAL_ERA_NAME,
     };
   }

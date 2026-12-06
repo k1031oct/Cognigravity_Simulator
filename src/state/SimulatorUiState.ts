@@ -13,6 +13,7 @@ import { computeEnvClocks } from '../models/WorldState';
 import type { WorldConfigRepository } from '../repositories/WorldConfigRepository';
 import type { SimulationHistoryRepository } from '../repositories/SimulationHistoryRepository';
 import { clamp } from '../utils/math';
+import { FOOD_REGIME_LABELS } from '../engine/PopulationCarryingCapacity';
 
 export type AppTabMode = 'simulator' | 'lore';
 
@@ -63,6 +64,8 @@ export interface SimulatorUiState {
   envClocks: EnvClocks;
   sandArtCount: number;
   dispersedCount: number;
+  /** 食料局面の表示名（v3_5.md 第4節） */
+  foodRegimeLabel: string;
   latestMetrics: HistoryRecord | null;
   recentHistory: readonly HistoryRecord[];
   selectedAgent: SelectedAgentUiData | null;
@@ -169,6 +172,7 @@ export function buildSimulatorUiState(params: {
     envClocks,
     sandArtCount: worldState.sandArts.length,
     dispersedCount: worldState.dispersedCount,
+    foodRegimeLabel: FOOD_REGIME_LABELS[worldState.foodRegime],
     latestMetrics: historyRepo.getLatestRecord(),
     recentHistory: historyRepo.getRecentRecords(160),
     selectedAgent,

@@ -102,6 +102,8 @@ export function decideAgentTarget(
       agent.w[1] = clamp(agent.w[1] + 0.004, -1, 1);
     }
     if (agent.partnerId !== null && rng.next() < 0.03) {
+      // 破局直後の者は恨みを抱え、しばらく潮だまりの決闘に応じる（v3_5.md 5.1）
+      if (agent.species === 'human') agent.grudgeUntil = state.tick + 160;
       agent.partnerId = null;
       agent.gestationTimer = 0;
     }

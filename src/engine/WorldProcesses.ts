@@ -6,7 +6,6 @@ import type { ChronicleEntry, PhaseDefinition } from '../models/types';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog, isWarEraActive, isWarPhase } from '../models/WorldState';
 import {
-  BIRTH_FOOD_COST,
   WAR_EXHAUSTION_HUMAN_FLOOR,
   WAR_RESUME_HUMAN_COUNT,
 } from '../data/worldConstants';
@@ -22,6 +21,7 @@ import {
 } from './LegendForger';
 import { countLivingHumans, findPhaseCandidate, isPhaseGateOpen } from './PhaseGate';
 import type { PhaseCandidate } from './PhaseGate';
+import { humanGestationRate, payBirthFood } from './PopulationCarryingCapacity';
 
 /**
  * Step 1b: 戦乱期の前線疲弊（創発的な一時停戦）を更新する。
@@ -69,6 +69,7 @@ function activateNewCivilizationFromBirth(
   state.activeBranchIds.clear();
   state.maxHumanPop = 1;
   state.cycleHybridsBorn = 0;
+  state.cycleConflictsCount = 0;
   state.eraName = `第II期（第${state.cycleCount}文明紀）：再来せし交わりと新世代の誕生`;
   state.phaseStartTick = state.tick;
   state.nextPhaseTick = state.tick + 220 + Math.floor(rng.range(0, 140));
@@ -87,7 +88,7 @@ function activateNewCivilizationFromBirth(
 /** Step 3: 異種および人間同士の繁殖処理（休眠明けの新文明着火トリガーを兼ねる） */
 export function processReproduction(
   state: SimulationWorldState,
-  configRepo: WorldConfigRepository,
+  _configRepo: WorldConfigRepository,
   rng: SeededRandom
 ): boolean {
   const isDeclineEra =
@@ -95,12 +96,14 @@ export function processReproduction(
     state.activeBranchIds.has('bloodline_tyrant');
   if (isDeclineEra || state.legendStatuses['phase4_done']) return false;
 
-  const { humanPopulationCap } = configRepo.getConstants();
   const agentMap = new Map(state.agents.map((a) => [a.id, a]));
   const newBorns: WorldAgent[] = [];
   const isWarEra = isWarEraActive(state);
-  const humanPopNow = state.agents.filter((x) => x.species === 'human' && !x.isLegend).length;
   let newCivilizationStarted = false;
+  // 食料充足率による懐胎の進み（v3_5.md 第4節）。人間同士は豊穣期1.3倍・緊縮期以下で停止。
+  // 海・山の民の異種交配も、生まれる子を養えない緊縮期以下では進まない（豊穣による加速はない）。
+  const humanGestation = humanGestationRate(state.foodRegime);
+  const crossGestation = Math.min(1, humanGestation);
 
   for (const a of state.agents) {
     if (a.partnerId === null) continue;
@@ -116,17 +119,11 @@ export function processReproduction(
       const isCross = a.species !== p.species;
 
       if (dist < 0.085) {
-        a.gestationTimer++;
+        a.gestationTimer += isCross ? crossGestation : humanGestation;
         const reqTime = isCross ? 34 : isWarEra ? 78 : 44;
 
-        // 人間同士の出産は潮間帯の糧（foodStock）を消費する。糧が足りなければ出産を見送る。
-        // これにより人間人口は上限ではなく、糧の回復速度と消費の釣り合いで自然にピークを迎える（ISSUE-03）
-        const fedEnough = isCross || state.foodStock >= BIRTH_FOOD_COST;
-        if (
-          a.gestationTimer >= reqTime &&
-          fedEnough &&
-          humanPopNow + newBorns.length < humanPopulationCap
-        ) {
+        // 人口に固定の上限はない。食料充足率が下がると懐胎が止まり、人口は糧の釣り合いで自然に収束する
+        if (a.gestationTimer >= reqTime && (isCross || payBirthFood(state))) {
           const childX = clamp((a.x + p.x) / 2 + rng.range(-0.02, 0.02), 0.12, 0.88);
           const childY = clamp((a.y + p.y) / 2 + rng.range(-0.02, 0.02), 0.34, 0.60);
 
@@ -155,7 +152,6 @@ export function processReproduction(
           } else if (a.species === 'human') {
             const child = new WorldAgent(state.nextId++, 'human', childX, childY, state, rng, a, p);
             newBorns.push(child);
-            state.foodStock -= BIRTH_FOOD_COST;
             state.totalHybridsBorn++;
             state.cycleHybridsBorn++;
             a.cooldown = isWarEra ? 115 : 55;
@@ -290,6 +286,7 @@ export function processRedifferentiation(state: SimulationWorldState): void {
     target.partnerId = null;
   }
   target.formerHuman = true;
+  target.job = null;
   if (target.heritage >= 0) {
     target.species = 'abyssal';
     target.role = '殻の民(深海同化)';

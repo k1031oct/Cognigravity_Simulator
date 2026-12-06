@@ -33,6 +33,10 @@ import {
   processLifeCycleAndFates,
 } from './FateAndMortalityProcessor';
 import { applyInheritedRelicFields } from './NamelessTravelers';
+import { processEcologyAndSupply } from './IndustrySupplyChainEngine';
+import { processConflictsAndCommunities } from './ConflictAndCommunityEngine';
+import { reviewJobs } from './JobAssignment';
+import { processFoodConsumptionAndRegime } from './PopulationCarryingCapacity';
 
 export interface StepResult {
   forgedLegend: { forged: ChronicleEntry; oldId: number } | null;
@@ -135,6 +139,10 @@ export class SimulationEngine {
       state.agents[i].step(env, state, rng);
     }
     applyInheritedRelicFields(state);
+    reviewJobs(state);
+    processEcologyAndSupply(state, env.tideLevel, env.mistLevel);
+    processFoodConsumptionAndRegime(state);
+    processConflictsAndCommunities(state, rng, env.tideLevel);
 
     const newCivilizationStarted = processReproduction(state, this.configRepo, rng);
     const forgedLegend = checkProceduralEmergence(state, this.configRepo, rng);

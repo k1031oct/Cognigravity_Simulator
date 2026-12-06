@@ -206,6 +206,7 @@ export function applyBranchEffects(
       if (a.species === 'human' && !a.isLegend && count < 8) {
         a.isImmortal = true;
         a.role = '不死の結晶兵';
+        a.job = null;
         a.w[0] = 0.9;
         count++;
       }
@@ -213,7 +214,7 @@ export function applyBranchEffects(
   } else if (branchId === 'silent_saint') {
     for (const a of state.agents) {
       a.isImmortal = false;
-      if (a.role === '不死の結晶兵') a.role = '商人・採掘';
+      if (a.role === '不死の結晶兵') a.role = '見習い';
       a.noise = 0;
       a.w[1] *= 0.3;
     }
@@ -223,7 +224,7 @@ export function applyBranchEffects(
       state.shiohakuNodes.push({ x: rng.range(0.15, 0.85), y: rng.range(0.65, 0.78), value: 30 });
     }
   } else if (branchId === 'utopia_architect') {
-    state.foodStock = 220;
+    state.warehouse.preservedFood = Math.max(state.warehouse.preservedFood, 220);
     state.kirimizuStock = 220;
     for (const a of state.agents) {
       a.energy = 100;

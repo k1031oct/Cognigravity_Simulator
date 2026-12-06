@@ -7,6 +7,8 @@ import type { SimulationWorldState } from './WorldState';
 import type { WorldAgent } from './WorldAgent';
 import type { SeededRandom } from '../utils/prng';
 import { clamp } from '../utils/math';
+import { getJobDefinition } from '../data/ecologyAndIndustries';
+import { applyLifestyleDay } from './LifestyleFeedback';
 
 /**
  * 人間個体の次の目標座標および施設利用・採掘・クラフト効果を計算する
@@ -59,12 +61,17 @@ export function behaveHuman(
   }
 
   if (agent.energy < 35) {
-    if (agent.wealth >= 6 && state.foodStock > 0) {
+    const wh = state.warehouse;
+    if (agent.wealth >= 6 && wh.rawFood + wh.preservedFood >= 0.25) {
       agent.intent = '酒場で塩魚と山菜を摂取';
       if (Math.hypot(agent.x - 0.50, agent.y - 0.48) < 0.06) {
         agent.wealth -= 6;
-        state.foodStock--;
+        // 酒場の一皿（日々の食事とは別の滋養食）。生食料から先に使う
+        const fromRaw = Math.min(wh.rawFood, 0.25);
+        wh.rawFood -= fromRaw;
+        wh.preservedFood = Math.max(0, wh.preservedFood - (0.25 - fromRaw));
         agent.energy = Math.min(100, agent.energy + 38);
+        applyLifestyleDay(agent, 'tavern', state.tick);
       }
       return { x: 0.50, y: 0.48 };
     }
@@ -75,10 +82,12 @@ export function behaveHuman(
     return { x: agent.homeX, y: agent.homeY };
   }
 
-  if (agent.saltLevel >= 25 && agent.role !== '塩剥ぎ師') {
+  const behavior = agent.job ? getJobDefinition(agent.job).behavior : null;
+
+  if (agent.saltLevel >= 25 && agent.job !== 'salt_scraper') {
     agent.intent = '塩剥ぎ診療所で結晶除去';
     if (Math.hypot(agent.x - 0.80, agent.y - 0.38) < 0.06) {
-      const healer = allAgents.find((a) => a.role === '塩剥ぎ師');
+      const healer = allAgents.find((a) => a.job === 'salt_scraper');
       agent.saltLevel = Math.max(0, agent.saltLevel - (healer ? 0.95 : 0.35));
       if (agent.saltLevel === 0) {
         agent.wealth = Math.max(0, agent.wealth - 10);
@@ -105,7 +114,11 @@ export function behaveHuman(
       agent.intent = '山寄り混血周期：白霧に引かれ山麓へ';
       agent.w[0] = clamp(agent.w[0] + 0.004, -1, 1);
       agent.w[1] = clamp(agent.w[1] - 0.005, -1, 1);
-      return { x: 0.25 + (agent.id % 5) * 0.12, y: 0.27 };
+      const spot = { x: 0.25 + (agent.id % 5) * 0.12, y: 0.27 };
+      if (Math.hypot(agent.x - spot.x, agent.y - spot.y) < 0.06) {
+        applyLifestyleDay(agent, 'mist_bath', state.tick);
+      }
+      return spot;
     }
     if (agent.heritage > 0.25 && tideLevel > 0.50) {
       agent.intent = '海寄り混血周期：満潮の水辺へ引き寄せ';
@@ -123,11 +136,21 @@ export function behaveHuman(
       agent.intent = '独自人間周期[夕]：半塩の酒場で社交';
       agent.noise = Math.max(0, agent.noise - 0.12);
       agent.w[1] = clamp(agent.w[1] + 0.005, -1, 1);
-      return { x: 0.50 + Math.cos(agent.id * 1.3) * 0.13, y: 0.48 + Math.sin(agent.id) * 0.06 };
+      const seat = { x: 0.50 + Math.cos(agent.id * 1.3) * 0.13, y: 0.48 + Math.sin(agent.id) * 0.06 };
+      // 酒場で和音と食事を共有する（倉庫に食料がある時だけ）
+      const wh = state.warehouse;
+      if (
+        Math.hypot(agent.x - seat.x, agent.y - seat.y) < 0.06 &&
+        wh.rawFood + wh.preservedFood >= 1 &&
+        state.facilityActive.tavern
+      ) {
+        applyLifestyleDay(agent, 'tavern', state.tick);
+      }
+      return seat;
     }
   }
 
-  if (agent.role === '鈴守り') {
+  if (behavior === 'bell') {
     const lost = allAgents.find(
       (a) => a.species === 'human' && (a.y < 0.26 || a.isMute) && a.id !== agent.id
     );
@@ -144,8 +167,8 @@ export function behaveHuman(
     }
   }
 
-  if (agent.role === '商人・採掘' || agent.role === '塩剥ぎ師') {
-    if (agent.role === '塩剥ぎ師' && allAgents.some((a) => a.saltLevel >= 25)) {
+  if (behavior === 'market' || behavior === 'clinic') {
+    if (behavior === 'clinic' && allAgents.some((a) => a.saltLevel >= 25)) {
       agent.intent = '診療所で半塩化患者を治療';
       return { x: 0.80, y: 0.38 };
     }
@@ -154,6 +177,7 @@ export function behaveHuman(
       const node = state.shiohakuNodes[agent.id % state.shiohakuNodes.length];
       agent.intent = '独自人間周期[昼]：水没市場で潮珀採掘';
       if (Math.hypot(agent.x - node.x, agent.y - node.y) < 0.04) {
+        applyLifestyleDay(agent, 'commerce', state.tick);
         agent.wealth += node.value;
         agent.noise += 10;
         agent.w[2] = clamp(agent.w[2] + 0.025, -1, 1);
@@ -169,11 +193,12 @@ export function behaveHuman(
       agent.hasGloves = true;
     }
     agent.noise += 0.12;
+    applyLifestyleDay(agent, 'commerce', state.tick);
     agent.intent = '独自人間周期[昼]：市場・酒場で塩貨取引';
     return { x: 0.50 + Math.cos(agent.id) * 0.14, y: 0.48 };
   }
 
-  if (agent.role === '量産職人') {
+  if (behavior === 'workshop') {
     agent.intent = '独自人間周期[昼]：工房で量産品クラフト';
     if (Math.hypot(agent.x - 0.32, agent.y - 0.58) < 0.06 && rng.next() < 0.05) {
       state.goodsStock++;
@@ -185,7 +210,22 @@ export function behaveHuman(
     return { x: 0.32, y: 0.58 };
   }
 
-  if (agent.role === '神殿・酒場') {
+  if (behavior === 'field' && agent.job) {
+    // 一次産業：浜・珊瑚棚・段々畑・牧草地・黒木林で働く（作業の合間に小さな越境チャージ）
+    const y = getJobDefinition(agent.job).workY ?? 0.5;
+    agent.intent = `独自人間周期[昼]：${agent.role}として働く`;
+    // 浜・汽水域・山麓の境界で働く者ほど越境に触れる（市場・工房と同程度の蓄積になるよう調整）
+    if (rng.next() < 0.03) agent.gainTransgression(rng.range(2.5, 5.5), state);
+    return { x: 0.22 + (agent.id % 7) * 0.09, y };
+  }
+
+  if (behavior === 'patrol') {
+    agent.intent = '独自人間周期[昼]：広場と前線を見回る';
+    if (rng.next() < 0.02) agent.gainTransgression(rng.range(2.0, 4.0), state);
+    return { x: 0.5 + Math.sin(state.tick * 0.02 + agent.id) * 0.3, y: 0.5 };
+  }
+
+  if (behavior === 'tavern') {
     agent.w[1] = clamp(agent.w[1] + 0.004, -1, 1);
     if (rng.next() < 0.03) agent.gainTransgression(rng.range(2.0, 4.5), state);
   }

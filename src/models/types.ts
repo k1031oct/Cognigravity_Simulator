@@ -176,6 +176,7 @@ export interface CandidateAgentSnapshot {
   heritage: number;
   saltLevel: number;
   noise: number;
+  wealth: number;
   isRebel: boolean;
   isMute: boolean;
   formerHuman: boolean;
@@ -189,6 +190,8 @@ export interface PhaseWorldStats {
   maxHumanPop: number;
   avgHumanHeritage: number;
   ticksInPhase: number;
+  /** 今の文明紀に起きた人間間抗争の回数（v3_5.md 5.1） */
+  cycleConflicts: number;
 }
 
 /** 時代分岐ルート定義 */
@@ -264,6 +267,19 @@ export interface HistoryRecord {
   w2: number;
   w3: number;
   w4: number;
+  /** 野生バイオマス残存率（%） */
+  wildBiomassIndex: number;
+  /** 食料充足率 R_food（倉庫で食べる人間がいない時は null） */
+  foodSufficiency: number | null;
+  rawFoodStock: number;
+  preservedFoodStock: number;
+  primarySectorPop: number;
+  secondarySectorPop: number;
+  tertiarySectorPop: number;
+  /** 人間間抗争・一揆・決闘の累計 */
+  internalConflicts: number;
+  /** 創発中の共同体パターン名（重複なし） */
+  activeCommunityTypes: string[];
 }
 
 /** ロアWiki カテゴリ定義 */

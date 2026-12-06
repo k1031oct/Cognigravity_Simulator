@@ -98,8 +98,10 @@ export const PHASE_DEFINITIONS_1_TO_3: readonly PhaseDefinition[] = [
       {
         id: 'salt_theocracy',
         match: (a) =>
-          a.species === 'human' &&
-          (a.saltLevel >= 4 || a.w[2] >= 0.38 || (a.w[1] > 0.05 && a.w[2] > 0.08)),
+          (a.species === 'human' &&
+            (a.saltLevel >= 4 || a.w[2] >= 0.38 || (a.w[1] > 0.05 && a.w[2] > 0.08))) ||
+          // 結晶に救いを見る海の民（ISSUE-08：第IV期の主人公はほぼ海の民のため）
+          (a.species === 'abyssal' && a.w[2] >= 0.28),
         eraTitle: '第IV期[塩化神権ルート]：結晶救済教団と生ける防波堤',
         epithetPrefix: '塩化神権の教皇',
         artifactBase: '蒼白の聖典結晶',
@@ -183,7 +185,11 @@ export const PHASE_DEFINITIONS_1_TO_3: readonly PhaseDefinition[] = [
         id: 'silent_saint',
         canonName: 'リュシア',
         canonSpecies: 'human',
-        match: (a) => a.isMute || (a.species === 'human' && a.w[1] < -0.03),
+        // 人間どうしの抗争が続いた文明紀では、言葉に依らない調停者が現れやすい（v3_5.md 5.1 と連動）
+        match: (a, worldStats) =>
+          a.isMute ||
+          (a.species === 'human' && a.w[1] < -0.03) ||
+          (worldStats.cycleConflicts >= 3 && a.w[0] < 0.35),
         eraTitle: '第V期[非言語停戦ルート]：白紙の講和と沈黙の抱擁',
         epithetPrefix: '沈黙の調停聖女',
         artifactBase: '涙染めの麻ショール',
@@ -205,7 +211,10 @@ export const PHASE_DEFINITIONS_1_TO_3: readonly PhaseDefinition[] = [
       },
       {
         id: 'tidal_alchemist',
-        match: (a) => a.species === 'human' && (a.w[2] >= 0.08 || a.saltLevel >= 5) && a.w[0] < 0.32,
+        match: (a) =>
+          (a.species === 'human' && (a.w[2] >= 0.08 || a.saltLevel >= 5) && a.w[0] < 0.32) ||
+          // 潮珀の力に魅せられた海の民（ISSUE-08：第V期の主人公はほぼ海の民のため）
+          (a.species === 'abyssal' && a.w[2] >= 0.2 && a.w[0] < 0.4),
         eraTitle: '第V期[坩堝暴走ルート]：潮珀炉の過熱と天変地異',
         epithetPrefix: '坩堝の錬金術師',
         artifactBase: '反転する潮位計',

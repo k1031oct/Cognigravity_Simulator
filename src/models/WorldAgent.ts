@@ -3,6 +3,7 @@
  * 属性初期化・非遺伝w4計算・文化反抗・偉人昇格を担当する。
  */
 
+import type { LifestyleActivity } from './LifestyleFeedback';
 import type {
   AgentCycleState,
   BranchId,
@@ -18,6 +19,7 @@ import type {
 import type { SimulationWorldState } from './WorldState';
 import { appendWorldLog } from './WorldState';
 import type { SeededRandom } from '../utils/prng';
+import type { JobId } from '../data/ecologyAndIndustries';
 import { clamp } from '../utils/math';
 import { decideAgentTarget } from './AgentBehavior';
 import { applyAgentInteractionsAndMovement } from './AgentInteraction';
@@ -61,6 +63,12 @@ export class WorldAgent implements CandidateAgentSnapshot {
   public age = 0;
   public maxAge: number;
   public role: string;
+  /** 人間の職業（v3_5.md 第3節）。海・山の民・不死・偉人は null */
+  public job: JobId | null = null;
+  /** 生活スタイルの効果を最後に受けた生活日（v3_5.md 5.3） */
+  public lifestyleDays: Partial<Record<LifestyleActivity, number>> = {};
+  /** 破局の恨みが残っている期限（このティックまで決闘に応じる） */
+  public grudgeUntil = -1;
   public energy: number;
   public noise: number;
   public wealth: number;
@@ -178,10 +186,8 @@ export class WorldAgent implements CandidateAgentSnapshot {
       this.role = '深海結晶民';
     } else {
       this.maxAge = Math.floor(rng.range(280, 400));
-      const roles = state.facilityActive.bellpost
-        ? ['商人・採掘', '商人・採掘', '量産職人', '神殿・酒場', '鈴守り']
-        : ['商人・採掘', '商人・採掘', '量産職人', '神殿・酒場', '商人・採掘'];
-      this.role = roles[id % roles.length];
+      // 職業は次の職業見直し（JobAssignment.reviewJobs）で W と都市の需要から決まる
+      this.role = '見習い';
     }
 
     this.energy = rng.range(75, 98);
@@ -225,7 +231,7 @@ export class WorldAgent implements CandidateAgentSnapshot {
     if (this.isImmortal) return '#f43f5e';
     if (this.species === 'highlander') return this.isRebel ? '#a7f3d0' : '#6ee7b7';
     if (this.species === 'abyssal') return this.isRebel ? '#67e8f9' : '#22d3ee';
-    if (this.role === '鈴守り' || this.role === '塩剥ぎ師') return '#fb7185';
+    if (this.job === 'bell_warden' || this.job === 'salt_scraper') return '#fb7185';
     if (this.isMute) return '#cbd5e1';
     if (this.humanAutonomy < 0.72) {
       if (this.heritage < -0.25) return '#bef264';
@@ -297,6 +303,7 @@ export class WorldAgent implements CandidateAgentSnapshot {
     this.fateType = forgedData.fateType;
     this.name = forgedData.fullName;
     this.role = forgedData.eraTitle.split('：')[0];
+    this.job = null;
     this.artifactName = forgedData.artifactName;
     this.legendColor = forgedData.color;
     this.w = [...forgedData.w] as CognitionVector;
