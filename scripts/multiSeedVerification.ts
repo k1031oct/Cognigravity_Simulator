@@ -114,7 +114,9 @@ export function runMultiSeedVerification(): void {
   const fedTicks = Object.values(regimeTicks).reduce((x, y) => x + y, 0);
   assert(regimeTicks.famine > 0 && regimeTicks.austerity > 0, '食糧難・飢饉が一度も起きていません');
   assert(regimeTicks.famine / fedTicks < 0.2, `飢饉期が長すぎます（${regimeTicks.famine}/${fedTicks} Tick）`);
+  // 塩一揆は飢饉が長引いた時だけ起こる（v3_5.md 4.4）ため、起きなくてもよい
   for (const [k, v] of Object.entries(conflictTotals)) {
+    if (k === 'salt_riot') continue;
     assert(v > 0, `人間間抗争『${k}』が一度も起きていません`);
   }
   assert(communityTypesSeen.size >= 4, `創発した共同体の類型が少なすぎます（${communityTypesSeen.size}種）`);
