@@ -8,6 +8,7 @@ import { isWarEraActive } from './WorldState';
 import type { WorldAgent } from './WorldAgent';
 import type { SeededRandom } from '../utils/prng';
 import { calcAffinity, clamp } from '../utils/math';
+import { humanBondingAllowed } from '../engine/PopulationCarryingCapacity';
 
 /**
  * ターゲットへの推進力・近傍個体との相互作用・座標更新・境界越境判定を適用する
@@ -136,6 +137,7 @@ export function applyAgentInteractionsAndMovement(
 
         if (
           !state.rediffDone &&
+          humanBondingAllowed(state.foodRegime) &&
           agent.partnerId === null &&
           other.partnerId === null &&
           agent.w[3] > 0.08 &&

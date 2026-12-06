@@ -19,6 +19,9 @@ import type {
   SimulationLogEntry,
 } from './types';
 import type { WorldAgent } from './WorldAgent';
+import type { EcosystemState, WarehouseInventory } from './EcosystemGrid';
+import { createInitialEcosystem, createInitialWarehouse } from './EcosystemGrid';
+import type { FoodRegime } from '../engine/PopulationCarryingCapacity';
 import { clamp } from '../utils/math';
 import { DAY_TICKS, INITIAL_ERA_NAME } from '../data/worldConstants';
 
@@ -48,7 +51,13 @@ export interface SimulationWorldState {
   pendingRelics: InheritedRelic[];
   coreMemory: number;
   kirimizuStock: number;
-  foodStock: number;
+  /** 三領域の野生動植物バイオマス（v3_5.md 第2節） */
+  ecosystem: EcosystemState;
+  /** 都市倉庫の資源在庫（v3_5.md 2.2） */
+  warehouse: WarehouseInventory;
+  /** 食料充足率 R_food（v3_5.md 第4節） */
+  foodSufficiency: number;
+  foodRegime: FoodRegime;
   goodsStock: number;
   sedimentCount: number;
   dispersedCount: number;
@@ -128,7 +137,10 @@ export function createInitialWorldState(worldSeed: number): SimulationWorldState
     pendingRelics: [],
     coreMemory: 400,
     kirimizuStock: 50,
-    foodStock: 65,
+    ecosystem: createInitialEcosystem(),
+    warehouse: createInitialWarehouse(),
+    foodSufficiency: 0,
+    foodRegime: 'abundance',
     goodsStock: 30,
     sedimentCount: 0,
     dispersedCount: 0,
