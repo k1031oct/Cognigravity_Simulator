@@ -40,6 +40,8 @@ export function runMultiSeedVerification(): void {
   const travelerCounts: number[] = [];
   const regimeTicks: Record<FoodRegime, number> = { abundance: 0, balance: 0, austerity: 0, famine: 0 };
   let minWildBiomass = 1;
+  const conflictTotals: Record<string, number> = {};
+  const communityTypesSeen = new Set<string>();
   let maxHumans = 0;
   const relicCounts: number[] = [];
   for (const seed of SEEDS) {
@@ -69,7 +71,10 @@ export function runMultiSeedVerification(): void {
       cyclePeak = Math.max(cyclePeak, humansNow);
       maxHumans = Math.max(maxHumans, humansNow);
       if (humansNow > 0) regimeTicks[st.foodRegime]++;
-      if (t % 100 === 0) minWildBiomass = Math.min(minWildBiomass, wildBiomassIndex(st.ecosystem));
+      if (t % 100 === 0) {
+        minWildBiomass = Math.min(minWildBiomass, wildBiomassIndex(st.ecosystem));
+        for (const c of st.communities) communityTypesSeen.add(c.type);
+      }
       if (res.forgedLegend) {
         const bid = res.forgedLegend.forged.branchId;
         const m = counts[phaseOfBranch.get(bid) ?? -1];
@@ -85,6 +90,9 @@ export function runMultiSeedVerification(): void {
       }
     }
     results.push({ seed, cycles: engine.getState().cycleCount, maxEraGap, stalledEra });
+    for (const [k, v] of Object.entries(engine.getState().conflictCounts)) {
+      conflictTotals[k] = (conflictTotals[k] ?? 0) + v;
+    }
   }
 
   for (const r of results) {
@@ -106,6 +114,16 @@ export function runMultiSeedVerification(): void {
   const fedTicks = Object.values(regimeTicks).reduce((x, y) => x + y, 0);
   assert(regimeTicks.famine > 0 && regimeTicks.austerity > 0, '食糧難・飢饉が一度も起きていません');
   assert(regimeTicks.famine / fedTicks < 0.2, `飢饉期が長すぎます（${regimeTicks.famine}/${fedTicks} Tick）`);
+  for (const [k, v] of Object.entries(conflictTotals)) {
+    assert(v > 0, `人間間抗争『${k}』が一度も起きていません`);
+  }
+  assert(communityTypesSeen.size >= 4, `創発した共同体の類型が少なすぎます（${communityTypesSeen.size}種）`);
+  for (const p of phases) {
+    const idx = phases.indexOf(p);
+    for (const b of p.branches) {
+      assert((counts[idx].get(b.id) ?? 0) > 0, `分岐 ${b.id} が一度も選ばれていません（ISSUE-08）`);
+    }
+  }
   assert(minWildBiomass > 0.2, `野生バイオマスが回復不能なまで枯渇しました: ${minWildBiomass.toFixed(2)}`);
 
   // ISSUE-05：世界の終わりには必ず1人以上の名もなき旅人がいて、遺物は次の世界へ持ち越されること
@@ -127,6 +145,9 @@ export function runMultiSeedVerification(): void {
   const avg = (xs: number[]): string => (xs.reduce((x, y) => x + y, 0) / Math.max(1, xs.length)).toFixed(1);
   console.log(
     `     名もなき旅人: 世界の終わり${travelerCounts.length}回、1回あたり平均${avg(travelerCounts)}人（${Math.min(...travelerCounts)}〜${Math.max(...travelerCounts)}人）、持ち越し遺物 平均${avg(relicCounts)}個（遺物なしの再創世 ${relicCounts.filter((n) => n === 0).length}/${relicCounts.length}回）`
+  );
+  console.log(
+    `     人間間抗争: ${Object.entries(conflictTotals).map(([k, v]) => `${k} ${v}`).join(' / ')}、共同体の類型 ${communityTypesSeen.size}種（${[...communityTypesSeen].join(', ')}）`
   );
   console.log('     フェーズ別 分岐発火率:');
   phases.forEach((p, i) => {

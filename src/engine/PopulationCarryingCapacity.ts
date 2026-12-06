@@ -30,6 +30,17 @@ export const BIRTH_FOOD_COST = 2;
 /** 飢饉期の毎ティック飢餓ダメージ（v3_5.md 4. の基準値） */
 export const FAMINE_ENERGY_DAMAGE = 1.2;
 
+/**
+ * 食料難の暮らしの重さ（毎ティック）。値上がりした食料に塩貨が溶け（体温破産）、空腹で思考が濁る。
+ * 飢饉が長引くほど貧困層が増え、塩一揆（ConflictAndCommunityEngine）の火種になる。
+ */
+const SCARCITY_STRESS: Record<FoodRegime, { wealth: number; noise: number }> = {
+  abundance: { wealth: 0, noise: 0 },
+  balance: { wealth: 0, noise: 0 },
+  austerity: { wealth: 0.1, noise: 0.15 },
+  famine: { wealth: 0.25, noise: 0.6 },
+};
+
 export type FoodRegime = 'abundance' | 'balance' | 'austerity' | 'famine';
 
 export const FOOD_REGIME_LABELS: Record<FoodRegime, string> = {
@@ -101,12 +112,17 @@ export function processFoodConsumptionAndRegime(state: SimulationWorldState): vo
     state.foodRegime = regime;
   }
 
-  if (regime === 'famine') {
+  const stress = SCARCITY_STRESS[regime];
+  if (stress.noise > 0) {
     for (const a of state.agents) {
       if (a.species !== 'human' || a.isLegend || a.isImmortal) continue;
-      // 高齢個体・虚弱個体ほど飢えに弱い
-      const frailty = 0.6 + 0.8 * Math.min(1, a.age / Math.max(1, a.maxAge));
-      a.energy -= FAMINE_ENERGY_DAMAGE * frailty;
+      a.wealth = Math.max(0, a.wealth - stress.wealth);
+      a.noise = Math.min(100, a.noise + stress.noise);
+      if (regime === 'famine') {
+        // 高齢個体・虚弱個体ほど飢えに弱い
+        const frailty = 0.6 + 0.8 * Math.min(1, a.age / Math.max(1, a.maxAge));
+        a.energy -= FAMINE_ENERGY_DAMAGE * frailty;
+      }
     }
   }
 }

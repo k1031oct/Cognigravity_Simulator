@@ -17,7 +17,8 @@ export const PHASE_DEFINITIONS_4_TO_6: readonly PhaseDefinition[] = [
         id: 'utopia_architect',
         canonName: 'ソロン',
         canonSpecies: 'human',
-        match: (a) => a.w[3] <= 0.38 || a.w[2] >= 0.14,
+        // 富を溜め込んだ者は管理より血統の存続に執着する（ISSUE-08：老王ルートが一度も選ばれないため）
+        match: (a) => (a.w[3] <= 0.38 || a.w[2] >= 0.14) && a.wealth < 55,
         eraTitle: '第VI期[大潮律ユートピアルート]：完全管理と静かな大少子化',
         epithetPrefix: '大潮律の設計者',
         artifactBase: '無記憶の鏡面立方体',

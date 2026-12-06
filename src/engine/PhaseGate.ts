@@ -54,6 +54,7 @@ export function buildPhaseWorldStats(state: SimulationWorldState): PhaseWorldSta
     maxHumanPop: state.maxHumanPop,
     avgHumanHeritage,
     ticksInPhase: state.tick - state.phaseStartTick,
+    cycleConflicts: state.cycleConflictsCount,
   };
 }
 

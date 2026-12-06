@@ -176,6 +176,7 @@ export interface CandidateAgentSnapshot {
   heritage: number;
   saltLevel: number;
   noise: number;
+  wealth: number;
   isRebel: boolean;
   isMute: boolean;
   formerHuman: boolean;
@@ -189,6 +190,8 @@ export interface PhaseWorldStats {
   maxHumanPop: number;
   avgHumanHeritage: number;
   ticksInPhase: number;
+  /** 今の文明紀に起きた人間間抗争の回数（v3_5.md 5.1） */
+  cycleConflicts: number;
 }
 
 /** 時代分岐ルート定義 */

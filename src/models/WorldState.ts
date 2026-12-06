@@ -22,6 +22,7 @@ import type { WorldAgent } from './WorldAgent';
 import type { EcosystemState, WarehouseInventory } from './EcosystemGrid';
 import { createInitialEcosystem, createInitialWarehouse } from './EcosystemGrid';
 import type { FoodRegime } from '../engine/PopulationCarryingCapacity';
+import type { CommunityTypeId, ConflictType } from '../data/conflictsAndCommunities';
 import { clamp } from '../utils/math';
 import { DAY_TICKS, INITIAL_ERA_NAME } from '../data/worldConstants';
 
@@ -58,6 +59,17 @@ export interface SimulationWorldState {
   /** 食料充足率 R_food（v3_5.md 第4節） */
   foodSufficiency: number;
   foodRegime: FoodRegime;
+  /** 人間間抗争・一揆・決闘の累計（v3_5.md 5.1） */
+  internalConflictsCount: number;
+  /** 今の文明紀の抗争回数（新しい文明紀の誕生で 0 に戻る） */
+  cycleConflictsCount: number;
+  conflictCounts: Record<ConflictType, number>;
+  /** 抗争の種類ごとに次に起こりうるティック */
+  conflictCooldowns: Record<ConflictType, number>;
+  lastConflictLogTick: number;
+  /** 創発中の共同体（v3_5.md 5.2） */
+  communities: { type: CommunityTypeId; memberIds: number[] }[];
+  lastCommunityLogTick: number;
   goodsStock: number;
   sedimentCount: number;
   dispersedCount: number;
@@ -141,6 +153,13 @@ export function createInitialWorldState(worldSeed: number): SimulationWorldState
     warehouse: createInitialWarehouse(),
     foodSufficiency: 0,
     foodRegime: 'abundance',
+    internalConflictsCount: 0,
+    cycleConflictsCount: 0,
+    conflictCounts: { mining_skirmish: 0, faction_strife: 0, salt_riot: 0, tidepool_duel: 0 },
+    conflictCooldowns: { mining_skirmish: 0, faction_strife: 0, salt_riot: 0, tidepool_duel: 0 },
+    lastConflictLogTick: -999,
+    communities: [],
+    lastCommunityLogTick: -999,
     goodsStock: 30,
     sedimentCount: 0,
     dispersedCount: 0,

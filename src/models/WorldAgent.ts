@@ -3,6 +3,7 @@
  * 属性初期化・非遺伝w4計算・文化反抗・偉人昇格を担当する。
  */
 
+import type { LifestyleActivity } from './LifestyleFeedback';
 import type {
   AgentCycleState,
   BranchId,
@@ -64,6 +65,10 @@ export class WorldAgent implements CandidateAgentSnapshot {
   public role: string;
   /** 人間の職業（v3_5.md 第3節）。海・山の民・不死・偉人は null */
   public job: JobId | null = null;
+  /** 生活スタイルの効果を最後に受けた生活日（v3_5.md 5.3） */
+  public lifestyleDays: Partial<Record<LifestyleActivity, number>> = {};
+  /** 破局の恨みが残っている期限（このティックまで決闘に応じる） */
+  public grudgeUntil = -1;
   public energy: number;
   public noise: number;
   public wealth: number;
