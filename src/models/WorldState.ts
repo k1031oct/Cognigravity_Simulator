@@ -65,7 +65,8 @@ export interface SimulationWorldState {
   cycleConflictsCount: number;
   conflictCounts: Record<ConflictType, number>;
   /** 抗争の種類ごとに次に起こりうるティック */
-  conflictCooldowns: Record<ConflictType, number>;
+  /** 抗争の火種（原因の強さに比例して溜まり、1 で抗争が起きて 0 に戻る） */
+  conflictFuse: Record<ConflictType, number>;
   lastConflictLogTick: number;
   /** 創発中の共同体（v3_5.md 5.2） */
   communities: { type: CommunityTypeId; memberIds: number[] }[];
@@ -166,7 +167,7 @@ export function createInitialWorldState(worldSeed: number): SimulationWorldState
     internalConflictsCount: 0,
     cycleConflictsCount: 0,
     conflictCounts: { mining_skirmish: 0, faction_strife: 0, salt_riot: 0, tidepool_duel: 0 },
-    conflictCooldowns: { mining_skirmish: 0, faction_strife: 0, salt_riot: 0, tidepool_duel: 0 },
+    conflictFuse: { mining_skirmish: 0, faction_strife: 0, salt_riot: 0, tidepool_duel: 0 },
     lastConflictLogTick: -999,
     communities: [],
     lastCommunityLogTick: -999,

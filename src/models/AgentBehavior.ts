@@ -117,7 +117,7 @@ export function decideAgentTarget(
       : agent.w[1] > TYRANT_BOND_CEILING;
     if (agent.partnerId !== null && bondBroken) {
       // 破局直後の者は恨みを抱え、しばらく潮だまりの決闘に応じる（v3_5.md 5.1）
-      if (agent.species === 'human') agent.grudgeUntil = state.tick + 160;
+      if (agent.species === 'human') agent.holdGrudge(state.tick);
       agent.partnerId = null;
       agent.gestationTimer = 0;
     }

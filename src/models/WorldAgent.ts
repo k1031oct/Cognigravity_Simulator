@@ -4,6 +4,7 @@
  */
 
 import type { LifestyleActivity } from './LifestyleFeedback';
+import { GRUDGE_BASE_TICKS } from '../data/conflictsAndCommunities';
 import type {
   AgentCycleState,
   BranchId,
@@ -69,6 +70,11 @@ export class WorldAgent implements CandidateAgentSnapshot {
   public lifestyleDays: Partial<Record<LifestyleActivity, number>> = {};
   /** 破局の恨みが残っている期限（このティックまで決闘に応じる） */
   public grudgeUntil = -1;
+
+  /** 恨みを抱える（同調性の低い者ほど長く引きずる） */
+  public holdGrudge(tick: number): void {
+    this.grudgeUntil = tick + Math.round(GRUDGE_BASE_TICKS * (1.5 - this.conformity));
+  }
   public energy: number;
   public noise: number;
   public wealth: number;

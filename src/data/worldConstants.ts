@@ -76,6 +76,8 @@ export const FIELD_TRANSGRESSION = 0.12;
 export const PATROL_TRANSGRESSION = 0.06;
 export const TAVERN_TRANSGRESSION = 0.1;
 export const MEAN_CURIOSITY = 0.725;
+/** 認知重力：その時代に積んだ越境（effCharge）がこの値だけ増えるごとに、境界から受ける越境が基礎分ずつ増える */
+export const COGNITIVE_GRAVITY_SCALE = 25;
 /** 工房での量産：1ティックの作業で進む量（1 で量産品が1つできる） */
 export const CRAFT_PROGRESS_PER_TICK = 0.05;
 /** 満潮の浅瀬に潮珀鉱脈が浮かぶ力（満潮1ティックあたり、深海結晶の記憶 400 を基準に比例） */

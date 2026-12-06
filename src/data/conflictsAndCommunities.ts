@@ -24,13 +24,24 @@ export const CONFLICT_TYPES: readonly ConflictType[] = [
 /** 抗争判定の間隔（ティック） */
 export const CONFLICT_CHECK_INTERVAL = 20;
 
-/** 同じ種類の抗争が再び起こるまでの最短間隔（ティック） */
-export const CONFLICT_COOLDOWN: Record<ConflictType, number> = {
-  mining_skirmish: 60,
-  faction_strife: 80,
-  salt_riot: 240,
-  tidepool_duel: 60,
+/**
+ * 抗争の火種（判定1回あたりの溜まり方の係数）。火種は原因の強さに比例して溜まり、1 に達して
+ * きっかけ（相手・場所・潮）がそろった時に抗争が起き、0 に戻る。固定の再発間隔や確率は持たない。
+ *  - 採掘権：採掘者の数 ÷ 鉱脈の数（奪い合いの激しさ、最大2）
+ *  - 派閥：拝海派と仰山派の割れ具合（4·海·山/n²、0〜1）に基礎分を足したもの
+ *  - 塩一揆：貧困層の人数 ÷ 4
+ *  - 決闘：恨みを抱えた者の人数 ÷ 2（最大3）
+ */
+export const CONFLICT_FUSE_RATE: Record<ConflictType, number> = {
+  mining_skirmish: 0.25,
+  faction_strife: 0.5,
+  salt_riot: 0.1,
+  tidepool_duel: 0.2,
 };
+/** 沈黙の聖女の講和の時代は、火種の溜まり方がこの割合に鈍る */
+export const PEACE_FUSE_FACTOR = 0.3;
+/** 恨みの長さの基準（ティック）。同調性の低い者ほど長く恨みを抱える（×(1.5 − 同調性)） */
+export const GRUDGE_BASE_TICKS = 190;
 
 /** 創発する10種の共同体パターン（v3_5.md 5.2） */
 export type CommunityTypeId =

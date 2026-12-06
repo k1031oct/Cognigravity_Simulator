@@ -9,6 +9,7 @@ import type { SeededRandom } from '../utils/prng';
 import { clamp } from '../utils/math';
 import { getJobDefinition } from '../data/ecologyAndIndustries';
 import {
+  COGNITIVE_GRAVITY_SCALE,
   CRAFT_PROGRESS_PER_TICK,
   FIELD_TRANSGRESSION,
   MEAN_CURIOSITY,
@@ -243,7 +244,11 @@ export function behaveHuman(
   return { x: 0.40 + (agent.id % 5) * 0.06, y: 0.44 };
 }
 
-/** 仕事場で境界に触れて得る越境（好奇心が強い者ほど多く感じ取る） */
+/**
+ * 仕事場で境界に触れて得る越境。好奇心が強い者ほど多く感じ取り、すでに越境を重ねた者ほど
+ * さらに引き寄せる（認知重力：重さが重さを呼び、やがて特異点が生まれる）
+ */
 function boundaryTouch(agent: WorldAgent, base: number): number {
-  return base * (agent.curiosity / MEAN_CURIOSITY);
+  const gravity = 1 + Math.max(0, agent.effCharge) / COGNITIVE_GRAVITY_SCALE;
+  return base * (agent.curiosity / MEAN_CURIOSITY) * gravity;
 }
