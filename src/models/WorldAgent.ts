@@ -243,7 +243,10 @@ export class WorldAgent implements CandidateAgentSnapshot {
   /** 越境・特異点チャージを加算し波紋を生成する */
   public gainTransgression(amount: number, state: SimulationWorldState): void {
     if (this.isLegend) return;
+    const before = this.scaleCharge;
     this.scaleCharge = clamp(this.scaleCharge + amount, 0, 100);
+    // 時代の張力：この時代に世界が積み上げた越境の総量（亡くなった者の分も残る）
+    state.eraTension += Math.max(0, this.scaleCharge - before);
     this.scaleFactor = 1.0 + (this.scaleCharge / 100) * 3.5;
 
     if (amount >= 6 && state.ripples.length < 20) {

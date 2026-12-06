@@ -85,7 +85,10 @@ export interface SimulationWorldState {
   selectedId: number | null;
   nextId: number;
   phaseStartTick: number;
-  nextPhaseTick: number;
+  /** 今の時代に入ってからの人間（非偉人）の最多人数 */
+  phasePeakHumans: number;
+  /** この時代に積み上げられた越境チャージの総量（時代の張力） */
+  eraTension: number;
   cycleCount: number;
   isDormantEra: boolean;
   dormantStartTick: number;
@@ -176,7 +179,8 @@ export function createInitialWorldState(worldSeed: number): SimulationWorldState
     selectedId: null,
     nextId: 1,
     phaseStartTick: 0,
-    nextPhaseTick: 240,
+    phasePeakHumans: 0,
+    eraTension: 0,
     cycleCount: 1,
     isDormantEra: false,
     dormantStartTick: 0,

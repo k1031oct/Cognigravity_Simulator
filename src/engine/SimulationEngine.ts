@@ -72,7 +72,6 @@ export class SimulationEngine {
     const seed = customSeed ?? generateRandomSeed();
     this.rng.reset(seed);
     this.state = createInitialWorldState(seed);
-    this.state.nextPhaseTick = 240 + Math.floor(this.rng.range(0, 160));
     this.historyRepo.clear();
 
     for (let i = 0; i < 20; i++) {

@@ -19,7 +19,12 @@
 import type { PhaseBranchDefinition, PhaseDefinition, PhaseWorldStats } from '../models/types';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
-import { NEAR_EXTINCTION_HUMAN_COUNT } from '../data/worldConstants';
+import {
+  DECLINE_GATE_RATIO,
+  ERA_CRITICAL_CHARGE,
+  NEAR_EXTINCTION_HUMAN_COUNT,
+  LAST_WITNESS_COUNT,
+} from '../data/worldConstants';
 import type { SeededRandom } from '../utils/prng';
 
 type EligibleCheck = PhaseDefinition['eligibleCheck'];
@@ -34,13 +39,40 @@ export function countLivingHumans(state: SimulationWorldState): number {
   return state.agents.filter((a) => a.species === 'human' && !a.isLegend).length;
 }
 
-/** 解錠Tickを満たすか、衰退期の絶滅寸前特例に該当すればゲートを開く */
+/**
+ * 時代の張力：この時代に世界が積み上げた越境チャージの総量を、いま生きている個体（偉人・残骸を除く）の数で割ったもの。
+ * 亡くなった者の越境も時代の記憶として残るため、何かが起き続ける限り張力は必ず高まっていく。
+ */
+export function computeEraTension(state: SimulationWorldState): number {
+  const living = state.agents.filter((a) => !a.isLegend && a.legendState !== 'remnant').length;
+  return state.eraTension / Math.max(1, living);
+}
+
+/**
+ * 時代のゲート（固定の時刻は持たない）。
+ *  - 興隆期（第II〜V期）：時代の張力が臨界 ERA_CRITICAL_CHARGE に達すると開く
+ *  - 衰退期（大潮律・老王）：人間がその時代の最盛期の DECLINE_GATE_RATIO まで減ると開く
+ *  - 再分化期（殻の民・風の民）：人が絶え、元人間が最後の一人まで減ると開く
+ *    （静かな大少子化・孤立自壊 → 再分化 → 最後の観測者、というロアの流れ）
+ */
 export function isPhaseGateOpen(state: SimulationWorldState, humanCount: number): boolean {
-  if (state.tick >= state.nextPhaseTick) return true;
-  const isDeclineEra =
-    state.activeBranchIds.has('utopia_architect') ||
-    state.activeBranchIds.has('bloodline_tyrant');
-  return isDeclineEra && humanCount > 0 && humanCount <= NEAR_EXTINCTION_HUMAN_COUNT;
+  const latest = [...state.activeBranchIds].pop();
+  if (latest === 'shell_people' || latest === 'wind_people') return isRedifferentiationSettled(state, humanCount);
+  const isDeclineEra = latest === 'utopia_architect' || latest === 'bloodline_tyrant';
+  if (isDeclineEra) {
+    return humanCount <= Math.max(NEAR_EXTINCTION_HUMAN_COUNT, state.phasePeakHumans * DECLINE_GATE_RATIO);
+  }
+  return computeEraTension(state) >= ERA_CRITICAL_CHARGE;
+}
+
+/**
+ * 再分化期（第VII期）の終わり：人間が一人もいなくなり、海・山へ還った元人間（死ねる者）も寿命を迎えて
+ * LAST_WITNESS_COUNT 人まで減った時。そこに不死の個体が残っていれば、それが永劫残骸ルートの担い手になる。
+ */
+function isRedifferentiationSettled(state: SimulationWorldState, humanCount: number): boolean {
+  if (humanCount > 0) return false;
+  const mortalFormer = state.agents.filter((a) => a.formerHuman && !a.isLegend && !a.isImmortal).length;
+  return mortalFormer <= LAST_WITNESS_COUNT;
 }
 
 /** フェーズ判定に渡す世界統計を集計する */

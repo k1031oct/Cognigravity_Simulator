@@ -19,6 +19,17 @@ export const WAR_RESUME_HUMAN_COUNT = 24;
 /** 衰退期にこの人数以下まで人間が減ると、解錠Tickを待たずに次の時代判定を行う（絶滅による停止防止） */
 export const NEAR_EXTINCTION_HUMAN_COUNT = 4;
 
+/**
+ * 時代の臨界（認知重力の臨界質量）。生きている個体の越境チャージ（その時代に積み上げた effCharge）の平均が
+ * この値に達すると、世界は次の特異点（偉人）を生む準備が整う。固定の時刻ではなく、越境の積み重ねで時代が進む。
+ */
+export const ERA_CRITICAL_CHARGE = 35;
+
+/** 衰退期（大潮律・老王の時代以降）は、人間がその時代の最盛期のこの割合まで減ると次の時代へ進む */
+export const DECLINE_GATE_RATIO = 0.3;
+/** 再分化期は、人だった者（不死を除く）がこの人数まで減ると「最後の観測者」の時代へ進む */
+export const LAST_WITNESS_COUNT = 1;
+
 /** 名もなき旅人が遺物を残すのに必要な思考偏差（W の最大成分の絶対値） */
 export const RELIC_DEVIATION_THRESHOLD = 0.75;
 

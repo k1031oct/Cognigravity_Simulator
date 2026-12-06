@@ -261,6 +261,7 @@ export function processEnvironmentMaintenance(
 ): void {
   const humans = state.agents.filter((a) => a.species === 'human' && !a.isLegend);
   state.maxHumanPop = Math.max(state.maxHumanPop, humans.length);
+  state.phasePeakHumans = Math.max(state.phasePeakHumans, humans.length);
 
   // 塩剥ぎ師の確保は職業見直し（JobAssignment）の需要で行う
 
