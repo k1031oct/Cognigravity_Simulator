@@ -9,9 +9,11 @@ import type { SeededRandom } from '../utils/prng';
 import { clamp } from '../utils/math';
 import { concludeWithNamelessTravelers } from './NamelessTravelers';
 import {
+  KIRIMIZU_EVAPORATION,
   MIST_CONDENSATION,
   NATIVE_REBIRTH_CAPACITY,
   TIDAL_VEIN_RATE,
+  VEIN_TIDAL_EROSION,
 } from '../data/worldConstants';
 
 /** 海・山の民が死んだ時、空きに応じて生まれ直す力を溜め、満ちていれば1体が生まれ直す */
@@ -311,7 +313,12 @@ export function processEnvironmentMaintenance(
       value: rng.range(16, 26),
     });
   }
+  if (tideLevel > 0.72) {
+    for (const node of state.shiohakuNodes) node.value -= VEIN_TIDAL_EROSION;
+    state.shiohakuNodes = state.shiohakuNodes.filter((node) => node.value > 0);
+  }
   if (mistLevel > 0.40 && state.kirimizuStock < 160) {
     state.kirimizuStock += MIST_CONDENSATION * mistLevel;
   }
+  state.kirimizuStock -= state.kirimizuStock * KIRIMIZU_EVAPORATION * (1 - mistLevel);
 }
