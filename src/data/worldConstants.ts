@@ -16,7 +16,7 @@ export const WAR_EXHAUSTION_HUMAN_FLOOR = 8;
 /** 停戦中の人間人口がこの数まで回復すると戦火が再燃する */
 export const WAR_RESUME_HUMAN_COUNT = 24;
 
-/** 衰退期にこの人数以下まで人間が減ると、解錠Tickを待たずに次の時代判定を行う（絶滅による停止防止） */
+/** 衰退期は、最盛期の割合にかかわらずこの人数以下まで人間が減ると次の時代判定を行う（絶滅による停止防止） */
 export const NEAR_EXTINCTION_HUMAN_COUNT = 4;
 
 /**
