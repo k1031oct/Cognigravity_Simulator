@@ -36,6 +36,8 @@ export function runMultiSeedVerification(): void {
 
   const results: SeedResult[] = [];
   const cyclePeaks: number[] = [];
+  const travelerCounts: number[] = [];
+  const relicCounts: number[] = [];
   for (const seed of SEEDS) {
     const engine = new SimulationEngine(config, new SimulationHistoryRepository(), seed);
     let lastEra = '';
@@ -43,10 +45,16 @@ export function runMultiSeedVerification(): void {
     let maxEraGap = 0;
     let stalledEra = '';
     let cyclePeak = 0;
+    let wasPendingReset = false;
     for (let t = 0; t < TICKS_PER_SEED; t++) {
       const res = engine.step();
       const st = engine.getState();
+      if (st.pendingCycleReset && !wasPendingReset) {
+        travelerCounts.push(st.namelessTravelers.length);
+      }
+      wasPendingReset = st.pendingCycleReset;
       if (res.cycleResetOccurred) {
+        relicCounts.push(st.inheritedRelics.length);
         cyclePeaks.push(cyclePeak);
         cyclePeak = 0;
       }
@@ -84,6 +92,10 @@ export function runMultiSeedVerification(): void {
     `人間人口のピークが上限に張り付いています（${cappedCycles}/${sortedPeaks.length} サイクル）`
   );
 
+  // ISSUE-05：世界の終わりには必ず1人以上の名もなき旅人がいて、遺物は次の世界へ持ち越されること
+  assert(travelerCounts.length > 0 && travelerCounts.every((n) => n >= 1), '名もなき旅人のいない世界の終わりがありました');
+  assert(relicCounts.some((n) => n > 0), '次の世界へ持ち越された遺物が一度もありません');
+
   const cycleList = results.map((r) => `${r.seed}:${r.cycles}`).join(', ');
   const worstGap = Math.max(...results.map((r) => r.maxEraGap));
   console.log(
@@ -91,6 +103,10 @@ export function runMultiSeedVerification(): void {
   );
   console.log(
     `     サイクル毎の人間人口ピーク: 最小${sortedPeaks[0]} / 中央${sortedPeaks[sortedPeaks.length >> 1]} / 最大${sortedPeaks[sortedPeaks.length - 1]}（上限到達 ${cappedCycles}/${sortedPeaks.length} サイクル）`
+  );
+  const avg = (xs: number[]): string => (xs.reduce((x, y) => x + y, 0) / Math.max(1, xs.length)).toFixed(1);
+  console.log(
+    `     名もなき旅人: 世界の終わり${travelerCounts.length}回、1回あたり平均${avg(travelerCounts)}人（${Math.min(...travelerCounts)}〜${Math.max(...travelerCounts)}人）、持ち越し遺物 平均${avg(relicCounts)}個（遺物なしの再創世 ${relicCounts.filter((n) => n === 0).length}/${relicCounts.length}回）`
   );
   console.log('     フェーズ別 分岐発火率:');
   phases.forEach((p, i) => {

@@ -166,6 +166,23 @@ export class WorldCanvasRenderer {
       ctx.strokeRect(st.x * w - 3.5, st.y * h - 7, 7, 12);
     }
 
+    // 7b. 前の世界の名もなき旅人が残した遺物（金色の菱形）
+    for (const r of state.inheritedRelics) {
+      const rx = r.x * w;
+      const ry = r.y * h;
+      ctx.beginPath();
+      ctx.moveTo(rx, ry - 7);
+      ctx.lineTo(rx + 5, ry);
+      ctx.lineTo(rx, ry + 7);
+      ctx.lineTo(rx - 5, ry);
+      ctx.closePath();
+      ctx.fillStyle = '#fcd34d';
+      ctx.fill();
+      ctx.strokeStyle = '#78350f';
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+    }
+
     for (const rp of state.ripples) {
       const rad = Math.max(0.5, rp.r * Math.min(w, h));
       ctx.beginPath();

@@ -7,6 +7,8 @@ import type {
   ChronicleEntry,
   EmergedPractice,
   EnvClocks,
+  InheritedRelic,
+  NamelessTraveler,
   FacilityActiveMap,
   LegendRecordStatus,
   Point2D,
@@ -37,6 +39,11 @@ export interface SimulationWorldState {
   reefNodes: ReefNode[];
   sandArts: SandArtNode[];
   statues: Point2D[];
+  /** 前の世界の名もなき旅人が残した遺物（このサイクル中だけ作用する） */
+  inheritedRelics: InheritedRelic[];
+  /** 現サイクルの終わりに確定した名もなき旅人と、次の世界へ渡す遺物 */
+  namelessTravelers: NamelessTraveler[];
+  pendingRelics: InheritedRelic[];
   coreMemory: number;
   kirimizuStock: number;
   foodStock: number;
@@ -107,6 +114,9 @@ export function createInitialWorldState(worldSeed: number): SimulationWorldState
     reefNodes: [],
     sandArts: [],
     statues: [],
+    inheritedRelics: [],
+    namelessTravelers: [],
+    pendingRelics: [],
     coreMemory: 400,
     kirimizuStock: 50,
     foodStock: 65,

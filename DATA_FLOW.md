@@ -56,7 +56,8 @@
 | 　 ├─ `conformity` / `rebellion` / `isRebel` | `number` / `number` / `boolean` | 文化同調性、反逆思想蓄積値（`0..100`）、文化反抗者フラグ |
 | 　 ├─ `partnerId` / `bondTimer` / `gestationTimer` | `number \| null` / `number` | 伴侶ID、近接滞在蓄積タイマー、懐胎進行タイマー |
 | 　 └─ `isImmortal` / `dissolveTicks` / `dissolveLimit` | `boolean` / `number` | 不死フラグと非伝説不死個体の融解/風化カウンタ（上限 `rand(1000, 1700)`） |
-| └─ `environmentNodes` | Collections | 空間上のオブジェクト群（`shiohakuNodes`, `reefNodes`, `sandArts`, `statues`, `ripples`） |
+| └─ `environmentNodes` | Collections | 空間上のオブジェクト群（`shiohakuNodes`, `reefNodes`, `sandArts`, `statues`, `ripples`, `inheritedRelics`） |
+| └─ `namelessTravelers` / `pendingRelics` / `inheritedRelics` | `NamelessTraveler[]` / `InheritedRelic[]` | 世界の終わりに残った『名もなき旅人』の記録、次の世界へ渡す遺物、前の世界から渡ってきた遺物（1サイクルだけ作用） |
 | └─ `economyAndCounters` | Metrics | `coreMemory`, `kirimizuStock`, `foodStock`, `goodsStock`, 各種累計イベントカウンタ |
 | └─ `facilityActive` / `cultures` / `faiths` | Records | 6施設の稼働フラグ、創発した「失敗の文化」辞書、成立した「信仰」辞書 |
 
@@ -99,15 +100,16 @@
 | └─ 2d. 三種族別ターゲット決定 (`AgentBehavior`) | `species`, `tideLevel`, `mistLevel` | 山（濃霧 `>0.65` でタイダル深部侵入・霧散葬）、海（沈殿葬・潮珀排出）、人間（施設利用・採掘・救助） |
 | └─ 2e. 対人斥力・W伝播・反逆蓄積・ボンディング | 近傍個体ペア (`calcAffinity`) | 斥力 `1 - 0.65*w4`、W伝播、低近似(`aff < 0.25`)×`w4` による反逆蓄積、滞在蓄積によるペア成立 |
 | └─ 2f. 境界越境・環境被災判定 | ゾーン変化・深海満潮・高地濃霧 | 越境チャージ加算、人間の半塩化蓄積（`y > 0.70`）、白霧による失語化（`y < 0.26` → `w2 = -0.85`） |
+| **Step 2g: 前世界の遺物の思考磁場 (`applyInheritedRelicFields`)** | `inheritedRelics` | 遺物の半径 `0.1` 内の非偉人個体の `W` を、遺物を残した旅人の `W` へ `0.002/tick` で引き寄せる |
 | **Step 3: 繁殖と非遺伝 `w4` 初期化 (`processReproduction`)** | ペア個体群 (`humanPop < 150`), `foodStock` | 懐胎完了で人間（混血/次世代）誕生。人間同士の出産は糧 `BIRTH_FOOD_COST = 2` を消費し、不足時は出産を見送る（混血は消費なし）。人口ピークは糧の回復と消費の釣り合いで自然に決まり、`150` は安全上限としてのみ残る。**`w1..w3` は両親継承、`w4` は周囲 `r <= 0.18` の思想環境平均で初期化** |
 | **Step 4: 特異点（偉人）創発判定 (`checkProceduralEmergence`)** | `tick >= nextPhaseTick`, `effCharge` | 現フェーズの適格・分岐条件を満たす最大 `effCharge` 個体を偉人へ昇格し、分岐効果と文化フックを適用。救済規則（`PhaseGate.ts`）：衰退期に人間が `1..4` 人まで減ったら解錠Tickを待たずに判定／主条件の候補がゼロの時のみ `fallbackEligibleCheck` で選出 |
 | **Step 5: 再分化進行 (`processRedifferentiation`)** | `rediffActive` (6tick周期) | 第VII期以降、人間を `heritage >= 0` なら殻の民（海）、`< 0` なら風の民（山）へ変換し、最後の証人を不死化 |
 | **Step 6: 反逆者襲撃と鎮静 (`processRebellionAndAttacks`)** | `isRebel`, `rebellion >= 40` | 同族襲撃で被害者にダメージ、加害者と周囲 `r < 0.09` の目撃者の反逆思想が低下 |
 | **Step 7: 場所からの自然発生 (`processPlaceGeneration`)** | `tick`（人口段階別周期） | 海・山の民を場所から無上限生成（`<30`: 100T / `<60`: 200T / `>=60`: 400T）。総人口180突破時に1回ログ |
 | **Step 8: 不死個体の融解・風化 (`processImmortalDissolution`)** | 非伝説 `isImmortal` 個体 | `dissolveLimit`（`1000..1700` tick）到達で海・人間は融解、山は風化して完全消滅 |
-| **Step 9: 世界サイクルリセット (`processCycleReset`)** | `pendingCycleReset`, `cycleResetTick` | 第IX期完結から `150 tick` の静寂後、`cycleCount++` して初期40体（山20・海20）から新歴史を開始 |
+| **Step 9: 世界サイクルリセット (`processCycleReset`)** | `pendingCycleReset`, `cycleResetTick` | 第IX期完結から `150 tick` の静寂後、`cycleCount++` して初期40体（山20・海20）から新歴史を開始。`pendingRelics` を `inheritedRelics` として新しい世界に据える（`carryRelicsIntoNewWorld`、w3 の塩貨壺は塩珀ノードも生む） |
 | **Step 10: 施設・文化・信仰創発 & 派生人物追記** | 各種累計イベント・偉人完結状態 | 条件到達で6施設・失敗文化・信仰を創発ログ出力。退場/遺物化済み偉人の章末に市井の継承者を追記 |
-| **Step 11: 寿命・結末処理と履歴記録 (`recordHistory`)** | 全個体の寿命/塩化/炉心到達 | 偉人の運命確定（炉心溶解・塩像化・深海結晶化・風化・世界の完結）、モブの死と海山再出現、履歴保存 |
+| **Step 11: 寿命・結末処理と履歴記録 (`recordHistory`)** | 全個体の寿命/塩化/炉心到達 | 偉人の運命確定（炉心溶解・塩像化・深海結晶化・風化・世界の完結）、モブの死と海山再出現、履歴保存。世界の完結（`final_shore`）時は `concludeWithNamelessTravelers` が、その瞬間に残る偉人全員と人の系譜（人間・元人間・不死）を『名もなき旅人』として確定し、W の最大成分が `0.75` 以上かつ2番目より `0.3` 以上突出した旅人（最大4人）から遺物を選ぶ |
 
 ---
 
