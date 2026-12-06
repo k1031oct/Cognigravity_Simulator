@@ -223,7 +223,7 @@ export function applyBranchEffects(
       state.shiohakuNodes.push({ x: rng.range(0.15, 0.85), y: rng.range(0.65, 0.78), value: 30 });
     }
   } else if (branchId === 'utopia_architect') {
-    state.foodStock = 220;
+    state.warehouse.preservedFood = Math.max(state.warehouse.preservedFood, 220);
     state.kirimizuStock = 220;
     for (const a of state.agents) {
       a.energy = 100;

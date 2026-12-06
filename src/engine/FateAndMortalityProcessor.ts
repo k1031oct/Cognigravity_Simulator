@@ -291,7 +291,4 @@ export function processEnvironmentMaintenance(
   if (mistLevel > 0.40 && state.kirimizuStock < 160 && rng.next() < 0.10) {
     state.kirimizuStock++;
   }
-  if (state.foodStock < 140 && rng.next() < 0.08) {
-    state.foodStock++;
-  }
 }

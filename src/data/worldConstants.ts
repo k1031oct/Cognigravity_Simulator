@@ -10,12 +10,6 @@ export const DAY_TICKS = 240;
 /** 表示上の基準総人口上限（場所からの自然発生により突破しうる） */
 export const MAX_POPULATION = 180;
 
-/** 人間の繁殖ゲート上限（海・山の民はこの上限の外で場所から生まれ続ける） */
-export const HUMAN_POPULATION_CAP = 150;
-
-/** 人間同士の出産1回で消費する潮間帯の糧（foodStock）。人口ピークを糧の供給で自然に決めるための係数 */
-export const BIRTH_FOOD_COST = 2;
-
 /** 戦乱期に前線が疲弊して停戦する人間人口の下限（第V期ゲートの人間数条件と一致させる） */
 export const WAR_EXHAUSTION_HUMAN_FLOOR = 8;
 

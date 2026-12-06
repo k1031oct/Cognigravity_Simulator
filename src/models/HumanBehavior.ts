@@ -59,11 +59,15 @@ export function behaveHuman(
   }
 
   if (agent.energy < 35) {
-    if (agent.wealth >= 6 && state.foodStock > 0) {
+    const wh = state.warehouse;
+    if (agent.wealth >= 6 && wh.rawFood + wh.preservedFood >= 0.25) {
       agent.intent = '酒場で塩魚と山菜を摂取';
       if (Math.hypot(agent.x - 0.50, agent.y - 0.48) < 0.06) {
         agent.wealth -= 6;
-        state.foodStock--;
+        // 酒場の一皿（日々の食事とは別の滋養食）。生食料から先に使う
+        const fromRaw = Math.min(wh.rawFood, 0.25);
+        wh.rawFood -= fromRaw;
+        wh.preservedFood = Math.max(0, wh.preservedFood - (0.25 - fromRaw));
         agent.energy = Math.min(100, agent.energy + 38);
       }
       return { x: 0.50, y: 0.48 };
