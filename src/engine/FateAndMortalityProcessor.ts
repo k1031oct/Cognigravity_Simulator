@@ -36,7 +36,7 @@ function accumulateRebirth(state: SimulationWorldState, species: 'highlander' | 
  */
 function hasWitnessedEverything(state: SimulationWorldState): boolean {
   const anyFacility = Object.values(state.facilityActive).some((v) => v);
-  return !anyFacility && state.statues.length === 0;
+  return !anyFacility && state.statues.length === 0 && state.warehouse.preservedFood <= 0.1;
 }
 
 /**
@@ -301,17 +301,23 @@ export function processEnvironmentMaintenance(
     if (state.sandArts[i].life <= 0) state.sandArts.splice(i, 1);
   }
 
-  // 満潮の浅瀬には、深海結晶に沈んだ記憶が潮珀となって浮かぶ（記憶が厚いほど多い）
+  // 満潮の浅瀬には、深海結晶に沈んだ記憶が潮珀となって浮かぶ（結晶片として切り出されるぶん深海記憶も消費される）
   if (tideLevel > 0.72 && state.shiohakuNodes.length < 30) {
     state.veinCredit += TIDAL_VEIN_RATE * clamp(state.coreMemory / 400, 0.5, 1.5);
   }
   if (state.veinCredit >= 1) {
     state.veinCredit -= 1;
+    const nodeValue = rng.range(16, 26);
     state.shiohakuNodes.push({
       x: rng.range(0.15, 0.85),
       y: rng.range(0.69, 0.78),
-      value: rng.range(16, 26),
+      value: nodeValue,
     });
+    state.coreMemory = Math.max(240, state.coreMemory - nodeValue * 0.55);
+  }
+  // 基準容量(400)を超えて堆積した深海記憶は、海流へと少しずつ自然還流して定常域に収束する
+  if (state.coreMemory > 400) {
+    state.coreMemory = Math.max(400, state.coreMemory - (state.coreMemory - 400) * 0.0014);
   }
   if (tideLevel > 0.72) {
     for (const node of state.shiohakuNodes) node.value -= VEIN_TIDAL_EROSION;

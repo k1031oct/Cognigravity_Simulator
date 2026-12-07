@@ -43,8 +43,12 @@ pnpm install
 # デスクトップアプリとして開発起動（Viteビルド + Electron起動）
 pnpm run electron:start
 
-# Windows用スタンドアロン .exe のビルド（release/ 配下に出力）
+# Windows用スタンドアロン .exe（GUI版 + 20,000Tick高速デバッグ版）のビルド（release/ 配下に出力）
 pnpm run dist:win
+
+# 描画なしヘッドレスで 20,000 Tick 一括実行し CSV/ にCSV＋全推移デバッグログを出力（約1〜2秒）
+pnpm run debug:sim
+# （SeedやTick数を指定する場合: pnpm run debug:sim -- --seed=9378 --ticks=20000）
 
 # ブラウザ開発サーバーの起動（Web版確認用）
 pnpm run dev

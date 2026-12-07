@@ -172,7 +172,7 @@ export function createInitialWorldState(worldSeed: number): SimulationWorldState
     communities: [],
     lastCommunityLogTick: -999,
     communityEraName: '',
-    goodsStock: 30,
+    goodsStock: 0,
     sedimentCount: 0,
     dispersedCount: 0,
     naturalDeaths: 0,
@@ -255,9 +255,12 @@ export function appendWorldLog(
   }
 }
 
-/** 第IV期〜第V期到達前の戦乱期（聖女による停戦前）に該当するか（疲弊による一時停戦は考慮しない） */
+/** 第IV期〜第V期不死兵総力戦期（聖女による停戦前、かつ第VI期秩序再建前）の戦乱期に該当するか */
 export function isWarPhase(state: SimulationWorldState): boolean {
-  return state.currentPhaseIdx === 2 && !state.activeBranchIds.has('silent_saint');
+  if (state.activeBranchIds.has('silent_saint')) return false;
+  if (state.currentPhaseIdx === 2) return true;
+  // 第V期で『不死兵総力戦ルート』に分岐した場合も、第VI期へ進むまで総力戦の戦火が続く
+  return state.currentPhaseIdx === 3 && state.activeBranchIds.has('immortal_swordsman');
 }
 
 /** 戦乱の効果（戦闘被害・繁殖抑制）が現在有効か。前線疲弊中は停止する */

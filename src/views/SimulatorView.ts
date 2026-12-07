@@ -85,11 +85,16 @@ export class SimulatorView {
     });
     document.getElementById('btn-export')?.addEventListener('click', async () => {
       const csv = this.viewModel.buildCsvExport();
-      if (!csv) return;
+      if (!csv) {
+        this.viewModel.notifyToast('まだ履歴データがありません（1Tick以上進めてから保存してください）');
+        return;
+      }
       if (window.desktopApi?.saveCsv) {
         const res = await window.desktopApi.saveCsv(csv.filename, csv.content);
         if (res.saved) {
           this.viewModel.notifyToast(`CSVを保存しました: ${res.filePath}`);
+        } else {
+          this.viewModel.notifyToast(`CSV保存エラー: ${res.error ?? '不明なエラー'}`);
         }
         return;
       }
@@ -102,6 +107,7 @@ export class SimulatorView {
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
+      this.viewModel.notifyToast(`CSVをダウンロードしました: ${csv.filename}`);
     });
     document.getElementById('btn-stimulate')?.addEventListener('click', () => {
       this.viewModel.stimulateTransgression();

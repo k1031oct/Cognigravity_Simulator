@@ -98,8 +98,8 @@ export function createInitialEcosystem(): EcosystemState {
 
 export function createInitialWarehouse(): WarehouseInventory {
   return {
-    rawFood: 20,
-    preservedFood: 40,
+    rawFood: 0,
+    preservedFood: 0,
     rawShiohaku: 0,
     saltCurrency: 0,
     materials: 0,
@@ -194,6 +194,18 @@ export function harvestProduct(eco: EcosystemState, product: EcoProduct, effort:
 export function decayWarehouse(wh: WarehouseInventory): void {
   wh.rawFood *= RAW_KEEP_PER_MACRO;
   wh.preservedFood *= PRESERVED_KEEP_PER_MACRO;
+  if (wh.rawFood < 0.02) wh.rawFood = 0;
+  if (wh.preservedFood < 0.02) wh.preservedFood = 0;
+}
+
+/** 人間不在の廃墟となった都市倉庫が雨風と潮で風化し土へ還る処理（毎ティック） */
+export function weatherAbandonedWarehouse(wh: WarehouseInventory): void {
+  const keys = Object.keys(wh) as (keyof WarehouseInventory)[];
+  for (const k of keys) {
+    if (wh[k] <= 0) continue;
+    wh[k] = wh[k] * 0.985 - 0.04;
+    if (wh[k] < 0.05) wh[k] = 0;
+  }
 }
 
 /** 野生バイオマス残存率（全種・全パッチの B/K 平均、0〜1） */

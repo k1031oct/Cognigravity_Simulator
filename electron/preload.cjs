@@ -7,7 +7,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('desktopApi', {
   /**
-   * ネイティブ保存ダイアログを開いてCSVを保存する
+   * ワークスペースの CSV/ ディレクトリへCSVファイルを直接保存する
    */
   saveCsv: (filename, content) =>
     ipcRenderer.invoke('dialog:save-csv', { filename, content }),

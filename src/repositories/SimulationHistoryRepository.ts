@@ -10,7 +10,7 @@ import { getJobDefinition } from '../data/ecologyAndIndustries';
 import { getCommunityDefinition } from '../data/conflictsAndCommunities';
 import { isWorkingHuman } from '../engine/JobAssignment';
 
-const MAX_HISTORY_LENGTH = 4000;
+const MAX_HISTORY_LENGTH = 50000;
 
 export const CSV_HEADERS: readonly string[] = [
   'World_Seed',
@@ -104,8 +104,8 @@ export class SimulationHistoryRepository {
       humanPop,
       umiPop,
       totalWealth: Math.round(totalWealth),
-      coreMemory: state.coreMemory,
-      kirimizuStock: state.kirimizuStock,
+      coreMemory: Math.round(state.coreMemory),
+      kirimizuStock: Number(state.kirimizuStock.toFixed(1)),
       avgNoise: Number((sumNoise / count).toFixed(2)),
       activePairs: Math.floor(pairs / 2),
       avgRepulsion: Number((sumRepel / count).toFixed(3)),

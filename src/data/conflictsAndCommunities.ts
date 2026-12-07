@@ -89,6 +89,8 @@ export function getCommunityDefinition(id: CommunityTypeId): CommunityDefinition
 /** 共同体を判定し直す間隔（ティック） */
 export const COMMUNITY_REVIEW_INTERVAL = 100;
 
-/** 共同体として数える最小人数と、構成員どうしの近似率 S の下限（v3_5.md 5.2） */
+/** 共同体として数える最小人数・最大地区人数・空間半径・構成員どうしの近似率 S の下限（v3_5.md 5.2） */
 export const COMMUNITY_MIN_MEMBERS = 4;
+export const COMMUNITY_MAX_MEMBERS = 14;
+export const COMMUNITY_MAX_RADIUS = 0.24;
 export const COMMUNITY_MIN_AFFINITY = 0.65;

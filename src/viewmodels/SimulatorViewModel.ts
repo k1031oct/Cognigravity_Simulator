@@ -130,13 +130,12 @@ export class SimulatorViewModel {
     this.emitChange();
   }
 
-  /** 23列時系列CSV文字列と推奨ファイル名を生成する */
+  /** 32列時系列CSV文字列と推奨ファイル名を生成する */
   public buildCsvExport(): { filename: string; content: string } | null {
     if (this.historyRepo.getAllRecords().length === 0) return null;
     const world = this.engine.getState();
     const content = this.historyRepo.exportToCsvString();
     const filename = `procedural_world_${world.worldSeed}_tick_${world.tick}.csv`;
-    this.notifyToast(`世界線#${world.worldSeed} のデータをCSV出力しました`);
     return { filename, content };
   }
 

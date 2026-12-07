@@ -17,6 +17,7 @@ import {
 } from '../data/worldConstants';
 import { emergeCulture, emergeFaith } from './LegendForger';
 import { carryRelicsIntoNewWorld } from './NamelessTravelers';
+import { createInitialWarehouse, weatherAbandonedWarehouse } from '../models/EcosystemGrid';
 
 /** Step 7: 海・山の場所からの環境収容力に応じた呼吸発生（定常バイオリズム波を形成） */
 export function processPlaceGeneration(
@@ -128,14 +129,19 @@ export function processWorldDecayAndHealing(state: SimulationWorldState, env: En
     }
   }
 
-  // 3. 人間不在の静寂期における塩像・過剰深海記憶・無人の施設の緩やかな自然風化
+  // 3. 人間不在の黄昏・静寂期における塩像・過剰深海記憶・無人の施設・廃墟倉庫の自然風化
   const humanAlive = state.agents.some((a) => a.species === 'human' && !a.isLegend);
   if (!humanAlive && (state.isDormantEra || state.rediffDone)) {
     if (state.statues.length > 0 && state.tick % 90 === 0) {
       state.statues.shift();
     }
-    if (state.coreMemory > 500 && state.tick % 10 === 0) {
-      state.coreMemory = Math.max(400, state.coreMemory - 8);
+    if (state.coreMemory > 400) {
+      state.coreMemory = Math.max(400, state.coreMemory - ((state.coreMemory - 400) * 0.008 + 1.4));
+    }
+    weatherAbandonedWarehouse(state.warehouse);
+    if (state.goodsStock > 0) {
+      state.goodsStock = Math.max(0, state.goodsStock * 0.98 - 0.1);
+      if (state.goodsStock < 0.1) state.goodsStock = 0;
     }
     if (state.tick % 110 === 0) {
       const activeKeys = (Object.keys(state.facilityActive) as FacilityId[]).filter(
@@ -183,6 +189,8 @@ export function processBiorhythmTransition(
   state.cultures = {};
   state.faiths = {};
   state.capBreakLogged = false;
+  state.warehouse = createInitialWarehouse();
+  state.goodsStock = 0;
   state.eraName = '第II期：静寂明けの大干潮と再び始まる越境';
 
   // 世代交代による記憶の風化：生存個体の前文明ロック（formerHuman・極端な負のw4）を自然状態へ馴染ませる

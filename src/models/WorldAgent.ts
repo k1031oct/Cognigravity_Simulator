@@ -204,7 +204,21 @@ export class WorldAgent implements CandidateAgentSnapshot {
 
     this.energy = rng.range(75, 98);
     this.noise = rng.range(5, 22);
-    this.wealth = species === 'human' ? rng.range(25, 55) : 0;
+    // 無からの塩貨発行は行わない。両親が塩貨を持つ場合のみ各15%を生前分与（仕送り）として受け継ぐ
+    let inheritedWealth = 0;
+    if (species === 'human') {
+      if (parentA && parentA.wealth > 0) {
+        const giftA = parentA.wealth * 0.15;
+        parentA.wealth -= giftA;
+        inheritedWealth += giftA;
+      }
+      if (parentB && parentB.wealth > 0) {
+        const giftB = parentB.wealth * 0.15;
+        parentB.wealth -= giftB;
+        inheritedWealth += giftB;
+      }
+    }
+    this.wealth = inheritedWealth;
     // 亜鉛手袋は親から子へ受け継がれる（最初の世代は市場で買うまで素手）
     this.hasGloves = Boolean(parentA?.hasGloves || parentB?.hasGloves);
     this.lastZone = this.getZone();

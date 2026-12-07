@@ -160,12 +160,12 @@ function tryMiningSkirmish(
 }
 
 function tryFactionStrife(state: SimulationWorldState, humans: WorldAgent[]): void {
-  // 螺旋抗争（代理戦争と二派分裂）の時代は、わずかな偏りでも拝海派・仰山派に割れて衝突する（ロアとの整合）
+  // 螺旋抗争（代理戦争）および不死兵総力戦の時代は、第VI期の秩序再建や聖女の講和が来るまで二派衝突が激化する
   const proxyWar =
+    state.currentPhaseIdx <= 3 &&
     state.activeBranchIds.has("spiral_admiral") &&
     !state.activeBranchIds.has("tidal_alchemist") &&
-    !state.activeBranchIds.has("silent_saint") &&
-    !state.activeBranchIds.has("immortal_swordsman");
+    !state.activeBranchIds.has("silent_saint");
   const avgW2 = humans.reduce((s, a) => s + a.w[1], 0) / humans.length;
   const wGap = proxyWar ? 0.08 : 0.55;
   const hGap = proxyWar ? FACTION_HERITAGE / 2 : FACTION_HERITAGE;
@@ -227,13 +227,17 @@ function tryFactionStrife(state: SimulationWorldState, humans: WorldAgent[]): vo
 }
 
 function trySaltRiot(state: SimulationWorldState, humans: WorldAgent[]): void {
+  const isScarcity = state.foodRegime === "austerity" || state.foodRegime === "famine";
+  const avgWealth = humans.reduce((s, a) => s + a.wealth, 0) / Math.max(1, humans.length);
   const poor = humans.filter(
-    (a) => a.wealth < 10 && a.noise >= 70 && a.w[0] > 0.4,
+    (a) => a.wealth < 8 && a.noise >= (isScarcity ? 25 : 33) && a.w[0] > 0.22,
   );
-  if (!fuseLit(state, "salt_riot", poor.length / 4) || poor.length < 4) return;
-  const rich = humans.filter((a) => a.wealth >= 60);
+  const rich = humans.filter((a) => a.wealth >= Math.max(26, avgWealth * 1.8));
   const wh = state.warehouse;
-  if (rich.length === 0 && wh.saltCurrency < 1) return;
+  const hasTargetWealth = rich.length >= 1 || wh.saltCurrency >= 8;
+  if (!fuseLit(state, "salt_riot", hasTargetWealth && poor.length >= 4 ? poor.length / 2.5 : 0) || poor.length < 4 || !hasTargetWealth) {
+    return;
+  }
   const guards = humans.filter((a) => a.job === "mercenary").length;
   // 一揆の勢い（人数と怒り）が衛兵と銀行の守りを上回れば成功する
   const fury = poor.reduce((s, a) => s + (a.rebellion + a.noise) / 100, 0);

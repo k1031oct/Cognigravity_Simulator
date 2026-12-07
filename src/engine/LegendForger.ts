@@ -201,15 +201,15 @@ export function applyBranchEffects(
       }
     }
   } else if (branchId === 'immortal_swordsman') {
-    let count = 0;
-    for (const a of state.agents) {
-      if (a.species === 'human' && !a.isLegend && count < 8) {
-        a.isImmortal = true;
-        a.role = '不死の結晶兵';
-        a.job = null;
-        a.w[0] = 0.9;
-        count++;
-      }
+    // 全労働者が消滅しないよう、生身の人間を最低4人残して最大35%（上限6人）までを不死の結晶兵へ改造する
+    const candidates = state.agents.filter((a) => a.species === 'human' && !a.isLegend && !a.isImmortal);
+    const maxConvert = Math.min(6, Math.max(1, Math.min(candidates.length - 4, Math.floor(candidates.length * 0.35))));
+    for (let i = 0; i < Math.max(0, maxConvert); i++) {
+      const a = candidates[i];
+      a.isImmortal = true;
+      a.role = '不死の結晶兵';
+      a.job = null;
+      a.w[0] = 0.9;
     }
   } else if (branchId === 'silent_saint') {
     for (const a of state.agents) {

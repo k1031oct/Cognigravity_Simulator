@@ -6,7 +6,7 @@ export interface DesktopBridgeApi {
   saveCsv: (
     filename: string,
     content: string
-  ) => Promise<{ saved: boolean; filePath?: string }>;
+  ) => Promise<{ saved: boolean; filePath?: string; error?: string }>;
 }
 
 declare global {

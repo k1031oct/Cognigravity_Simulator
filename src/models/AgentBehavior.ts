@@ -70,9 +70,10 @@ export function decideAgentTarget(
     state.returnFailBoost = Math.max(0, state.returnFailBoost - 0.004);
   }
 
-  if (agent.species === 'human' && agent.wealth > 0) {
-    const meltFactor = agent.hasGloves ? 0.25 : 0.65;
+  if (agent.wealth > 0) {
+    const meltFactor = agent.species === 'human' ? (agent.hasGloves ? 0.25 : 0.65) : 1.5;
     agent.wealth = Math.max(0, agent.wealth - agent.wealth * 0.0012 * meltFactor);
+    if (agent.wealth < 0.05) agent.wealth = 0;
   }
 
   const isDeclineEra =

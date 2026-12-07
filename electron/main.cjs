@@ -1,11 +1,47 @@
 /**
  * Electron メインプロセス（Desktop Host）
- * ウィンドウ生成・dist/index.html 読み込み・ネイティブCSV保存ダイアログを担当する。
+ * ウィンドウ生成・dist/index.html 読み込み・ワークスペース CSV/ ディレクトリへのワンクリック直接保存を担当する。
  */
 
-const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, shell } = require('electron');
+const fsSync = require('node:fs');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+
+/** 優先保存先となる開発ワークスペースのルートパス */
+const WORKSPACE_ROOT = 'C:\\Engineering\\Cognigravity_Simulator';
+
+/**
+ * CSV保存先ディレクトリ（C:\Engineering\Cognigravity_Simulator\CSV）を解決する。
+ * ポータブル版（%TEMP%展開）・win-unpacked版・開発起動のいずれでもワークスペース直下の CSV/ を優先し、
+ * 別環境へ持ち出された場合はプロジェクトルートまたは実行ファイル隣の CSV/ へフォールバックする。
+ */
+function resolveCsvOutputDir() {
+  if (fsSync.existsSync(WORKSPACE_ROOT)) {
+    return path.join(WORKSPACE_ROOT, 'CSV');
+  }
+
+  const startDirs = [
+    process.env.PORTABLE_EXECUTABLE_DIR,
+    path.dirname(process.execPath),
+    path.resolve(__dirname, '..'),
+  ].filter(Boolean);
+
+  for (const startDir of startDirs) {
+    let dir = startDir;
+    for (let depth = 0; depth < 4; depth++) {
+      if (fsSync.existsSync(path.join(dir, 'DATA_FLOW.md'))) {
+        return path.join(dir, 'CSV');
+      }
+      const parent = path.dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+  }
+
+  const fallbackBase = process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(process.execPath);
+  return path.join(fallbackBase, 'CSV');
+}
 
 /**
  * メインウィンドウを生成する
@@ -50,27 +86,28 @@ function createMainWindow() {
   }
 }
 
-// ネイティブ保存ダイアログによるCSVファイル書き出しIPC
-ipcMain.handle('dialog:save-csv', async (event, payload) => {
-  const win = BrowserWindow.fromWebContents(event.sender);
-  const defaultFilename =
-    payload && typeof payload.filename === 'string'
-      ? payload.filename
-      : 'cognigravity_history.csv';
-  const content = payload && typeof payload.content === 'string' ? payload.content : '';
+// ダイアログを表示せず CSV/ ディレクトリへワンクリック直接書き出しするIPC
+ipcMain.handle('dialog:save-csv', async (_event, payload) => {
+  try {
+    const rawFilename =
+      payload && typeof payload.filename === 'string'
+        ? payload.filename
+        : 'cognigravity_history.csv';
+    const safeFilename = path.basename(rawFilename);
+    const content = payload && typeof payload.content === 'string' ? payload.content : '';
 
-  const result = await dialog.showSaveDialog(win, {
-    title: 'シミュレーション履歴CSVを保存',
-    defaultPath: defaultFilename,
-    filters: [{ name: 'CSV ファイル', extensions: ['csv'] }],
-  });
+    const csvDir = resolveCsvOutputDir();
+    await fs.mkdir(csvDir, { recursive: true });
 
-  if (result.canceled || !result.filePath) {
-    return { saved: false };
+    const filePath = path.join(csvDir, safeFilename);
+    await fs.writeFile(filePath, content, 'utf8');
+    return { saved: true, filePath };
+  } catch (err) {
+    return {
+      saved: false,
+      error: err instanceof Error ? err.message : String(err),
+    };
   }
-
-  await fs.writeFile(result.filePath, content, 'utf8');
-  return { saved: true, filePath: result.filePath };
 });
 
 app.whenReady().then(() => {

@@ -186,6 +186,16 @@ function runTertiaryIndustry(
     for (const a of workers) if (a.job === 'merchant') a.wealth += perMacro(4);
   }
 
+  // 鋳造された塩貨を都市の働き手へ賃金・売上として流通させる（無からの発行ではなく鋳造庫からの払い出し）
+  if (wh.saltCurrency > 0.2 && workers.length > 0) {
+    const payout = wh.saltCurrency * 0.28;
+    wh.saltCurrency -= payout;
+    const perWorker = payout / workers.length;
+    for (const a of workers) {
+      a.wealth += a.job === 'minter' ? perWorker * 1.6 : perWorker;
+    }
+  }
+
   // 氷室銀行の番頭：預かり証で富裕層の塩貨を守り利子を払う（格差が広がる）
   if (jobs.banker > 0) {
     for (const a of workers) if (a.wealth >= 60) a.wealth += perMacro(1.5);

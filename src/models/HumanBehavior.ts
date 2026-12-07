@@ -4,6 +4,7 @@
 
 import type { Point2D } from './types';
 import type { SimulationWorldState } from './WorldState';
+import { isWarEraActive } from './WorldState';
 import type { WorldAgent } from './WorldAgent';
 import type { SeededRandom } from '../utils/prng';
 import { clamp } from '../utils/math';
@@ -57,6 +58,17 @@ export function behaveHuman(
 
   if (agent.isImmortal) {
     agent.intent = '不死の結晶兵として境界を徘徊';
+    // 総力戦の戦火が続く間、結晶兵は敵味方を問わず近傍の生身個体を蹂躙・消耗させる
+    if (agent.role === '不死の結晶兵' && isWarEraActive(state)) {
+      for (const other of allAgents) {
+        if (other.id === agent.id || other.isLegend || other.isImmortal) continue;
+        if (Math.hypot(other.x - agent.x, other.y - agent.y) < 0.055) {
+          other.energy -= 0.22;
+          other.noise = clamp(other.noise + 0.18, 0, 100);
+          other.gainTransgression(0.08, state);
+        }
+      }
+    }
     return {
       x: 0.5 + Math.sin(state.tick * 0.03 + agent.id) * 0.38,
       y: 0.55 + Math.cos(agent.id) * 0.2,

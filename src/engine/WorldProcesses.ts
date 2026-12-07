@@ -134,6 +134,8 @@ export function processReproduction(
             }
             const hybrid = new WorldAgent(state.nextId++, 'human', childX, childY, state, rng, a, p);
             newBorns.push(hybrid);
+            // 海と山の親が我が子の揺りかごに境界の自然から摘んだ生の糧だけを添える（人工保存食は0のまま）
+            state.warehouse.rawFood += 2.2;
             state.totalHybridsBorn++;
             state.cycleHybridsBorn++;
             if (state.cycleHybridsBorn <= 2) {
@@ -292,6 +294,9 @@ export function processRedifferentiation(state: SimulationWorldState): void {
   }
   target.formerHuman = true;
   target.job = null;
+  // 人間の貨幣と所有物を手放して元の海・山へ還る
+  target.wealth = 0;
+  target.hasGloves = false;
   // 不死の結晶兵は結晶の呪いを抱えたまま海・山へ移る（役割は残り、永劫残骸ルートの担い手になりうる）
   const isCrystal = target.role === '不死の結晶兵';
   if (target.heritage >= 0) {

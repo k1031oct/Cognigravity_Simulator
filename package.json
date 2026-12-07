@@ -11,7 +11,9 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "electron:start": "pnpm run build && electron .",
-    "dist:win": "pnpm run build && electron-builder --win portable dir",
+    "build:debug": "vite build --config vite.debug.config.ts && node scripts/buildDebugExe.mjs",
+    "debug:sim": "tsx scripts/debugRunCli.mjs",
+    "dist:win": "pnpm run build && electron-builder --win dir && pnpm run build:debug",
     "verify:sim": "tsx scripts/verifySimulation.ts"
   },
   "build": {
@@ -27,13 +29,9 @@
     ],
     "win": {
       "target": [
-        "portable",
         "dir"
       ],
       "signAndEditExecutable": false
-    },
-    "portable": {
-      "artifactName": "CogniGravity-Simulator-${version}-portable.exe"
     }
   },
   "pnpm": {
