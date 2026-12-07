@@ -64,11 +64,25 @@ export interface FacilityDefinition {
 /** 施設稼働マップ */
 export type FacilityActiveMap = Record<FacilityId, boolean>;
 
-/** 環境クロック情報 */
+/**
+ * 環境クロック情報
+ * - day / gameHour / physicalTide / physicalMist はゲーム時間（1 tick = 2 ゲーム時間）
+ * - rhythmProgress / tideLevel / mistLevel は歴史クロック側の「社会のリズム」で、個体の行動判定はこちらを使う
+ */
 export interface EnvClocks {
+  /** ゲーム内の日付（1始まり、TICKS_PER_GAME_DAY tick で1日） */
   day: number;
-  dayProgress: number;
+  /** ゲーム内の時刻（0〜24 時間） */
+  gameHour: number;
+  /** ゲーム時間の潮位（表示・ゲーム側の境界条件用） */
+  physicalTide: number;
+  /** ゲーム時間の白霧の濃さ（表示・ゲーム側の境界条件用） */
+  physicalMist: number;
+  /** 社会のリズム1巡（SOCIAL_RHYTHM_TICKS）の進み [0, 1)。日中の行き先などを決める */
+  rhythmProgress: number;
+  /** 社会のリズムの潮律（SOCIAL_TIDE_TICKS 周期）。越境の衝動・帰還判定に使う */
   tideLevel: number;
+  /** 社会のリズムの霧律（SOCIAL_RHYTHM_TICKS 周期＋mistBoost） */
   mistLevel: number;
 }
 

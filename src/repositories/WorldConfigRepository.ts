@@ -8,7 +8,7 @@ import type {
   Species,
 } from '../models/types';
 import {
-  DAY_TICKS,
+  TICKS_PER_GAME_DAY,
   FACILITIES,
   INITIAL_ERA_NAME,
   MAX_POPULATION,
@@ -46,12 +46,13 @@ export class WorldConfigRepository {
 
   /** 基本シミュレーション定数を取得する */
   public getConstants(): {
-    dayTicks: number;
+    /** ゲーム内1日あたりのティック数（歴史クロック） */
+    ticksPerGameDay: number;
     maxPopulation: number;
     initialEraName: string;
   } {
     return {
-      dayTicks: DAY_TICKS,
+      ticksPerGameDay: TICKS_PER_GAME_DAY,
       maxPopulation: MAX_POPULATION,
       initialEraName: INITIAL_ERA_NAME,
     };

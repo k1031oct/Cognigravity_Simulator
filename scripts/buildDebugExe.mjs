@@ -1,5 +1,5 @@
 /**
- * Windows ネイティブコンソール用デバッグ実行ファイル (release/CogniGravity-Debug-20000T.exe) 生成スクリプト
+ * Windows ネイティブコンソール用デバッグ実行ファイル (release/CogniGravity-Debug-12000T.exe) 生成スクリプト
  *
  * Windows 標準の C# コンパイラ (csc.exe) を用いて、ダブルクリックまたはCLI引数付きで
  * release/debug-runner.cjs を即座に実行する軽量コンソール .exe を出力する。
@@ -14,7 +14,7 @@ const releaseDir = path.resolve('release');
 fs.mkdirSync(releaseDir, { recursive: true });
 
 const csSourcePath = path.join(releaseDir, '_DebugLauncher.cs');
-const exeOutputPath = path.join(releaseDir, 'CogniGravity-Debug-20000T.exe');
+const exeOutputPath = path.join(releaseDir, 'CogniGravity-Debug-12000T.exe');
 
 const csLines = [
   'using System;',
@@ -28,7 +28,7 @@ const csLines = [
   '    }',
   '    static int Main(string[] args) {',
   '        Console.OutputEncoding = Encoding.UTF8;',
-  '        Console.Title = "CogniGravity Simulator v3.6 — 20,000 Tick Debug Runner";',
+  '        Console.Title = "CogniGravity Simulator v3.6 — 12,000 Tick (3 World Loops) Debug Runner";',
   '',
   '        string exeDir = AppDomain.CurrentDomain.BaseDirectory;',
   '        string scriptPath = Path.Combine(exeDir, "debug-runner.cjs");',

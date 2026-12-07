@@ -24,7 +24,8 @@ import { createInitialEcosystem, createInitialWarehouse } from './EcosystemGrid'
 import type { FoodRegime } from '../engine/PopulationCarryingCapacity';
 import type { CommunityTypeId, ConflictType } from '../data/conflictsAndCommunities';
 import { clamp } from '../utils/math';
-import { DAY_TICKS, INITIAL_ERA_NAME } from '../data/worldConstants';
+import { INITIAL_ERA_NAME, SOCIAL_RHYTHM_TICKS, SOCIAL_TIDE_TICKS } from '../data/worldConstants';
+import { computeGameTimeClock } from './GameTimeClock';
 
 /**
  * 1つの世界線（サイクル進行含む）の全可変状態を保持するルートモデル
@@ -216,14 +217,15 @@ export function createInitialWorldState(worldSeed: number): SimulationWorldState
 }
 
 /**
- * 現在のTickから潮汐・白霧クロックを算出する（mistBoost減衰を含む場合は consumeBoost=true）
+ * 現在のTickからゲーム時間クロックと社会のリズム（潮律・霧律）を算出する（mistBoost減衰を含む場合は consumeBoost=true）
  */
 export function computeEnvClocks(state: SimulationWorldState, consumeBoost = false): EnvClocks {
-  const day = Math.floor(state.tick / DAY_TICKS) + 1;
-  const tickInDay = state.tick % DAY_TICKS;
-  const dayProgress = tickInDay / DAY_TICKS;
-  const tideLevel = 0.5 - 0.5 * Math.cos(((tickInDay % 120) / 120) * Math.PI * 2);
-  let mistLevel = Math.max(0, Math.sin((dayProgress - 0.55) * Math.PI * 2.2));
+  const { gameDay, gameHour, physicalTide, physicalMist } = computeGameTimeClock(state.tick);
+  const tickInRhythm = state.tick % SOCIAL_RHYTHM_TICKS;
+  const rhythmProgress = tickInRhythm / SOCIAL_RHYTHM_TICKS;
+  const tideLevel =
+    0.5 - 0.5 * Math.cos(((tickInRhythm % SOCIAL_TIDE_TICKS) / SOCIAL_TIDE_TICKS) * Math.PI * 2);
+  let mistLevel = Math.max(0, Math.sin((rhythmProgress - 0.55) * Math.PI * 2.2));
 
   if (state.mistBoost > 0) {
     mistLevel = clamp(mistLevel + state.mistBoost, 0, 1);
@@ -231,7 +233,15 @@ export function computeEnvClocks(state: SimulationWorldState, consumeBoost = fal
       state.mistBoost = Math.max(0, state.mistBoost - 0.004);
     }
   }
-  return { day, dayProgress, tideLevel, mistLevel };
+  return {
+    day: gameDay,
+    gameHour,
+    physicalTide,
+    physicalMist,
+    rhythmProgress,
+    tideLevel,
+    mistLevel,
+  };
 }
 
 /**

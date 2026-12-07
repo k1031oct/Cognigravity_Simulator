@@ -24,7 +24,7 @@ import { applyLifestyleDay } from './LifestyleFeedback';
  */
 export function behaveHuman(
   agent: WorldAgent,
-  dayProgress: number,
+  rhythmProgress: number,
   tideLevel: number,
   mistLevel: number,
   state: SimulationWorldState,
@@ -147,12 +147,12 @@ export function behaveHuman(
       return { x: 0.3 + (agent.id % 5) * 0.1, y: 0.67 };
     }
   } else {
-    if (dayProgress < 0.22 || dayProgress > 0.82) {
+    if (rhythmProgress < 0.22 || rhythmProgress > 0.82) {
       agent.intent = '独自人間周期[夜]：高床の自宅で休息';
       agent.energy = Math.min(100, agent.energy + 0.35);
       return { x: agent.homeX, y: agent.homeY };
     }
-    if (dayProgress >= 0.62 && dayProgress <= 0.82) {
+    if (rhythmProgress >= 0.62 && rhythmProgress <= 0.82) {
       agent.intent = '独自人間周期[夕]：半塩の酒場で社交';
       agent.noise = Math.max(0, agent.noise - 0.12);
       agent.w[1] = clamp(agent.w[1] + 0.005, -1, 1);

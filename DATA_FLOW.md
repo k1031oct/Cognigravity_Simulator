@@ -11,7 +11,7 @@
 | `DesktopHost (electron/)` | Native Shell | Electron メインプロセス（ウィンドウ生成・`CSV/` ディレクトリへのワンクリック直接CSV保存IPC）と Preload ブリッジ |
 | └─ `main.cjs` | Main Process | BrowserWindow 管理（ダークテーマ `#090d16`）、`dist/index.html` 読み込み、`dialog:save-csv` IPC 処理（ダイアログなしでプロジェクト直下 `CSV/` へ直接書き出し） |
 | └─ `preload.cjs` | Preload Bridge | `contextBridge` により `window.desktopApi.saveCsv(filename, content)` を安全に公開（Web起動時は未定義で自動フォールバック） |
-| `HeadlessDebugRunner (scripts/debugRun.ts)` | CLI / Console `.exe` | 画面描画を介さず `SimulationEngine` を直接駆動（デフォルト 20,000 Tick）し、`CSV/` へ全32列CSVと全イベント・時代推移デバッグログ（`*_debug.log`）を高速一括出力（`release/CogniGravity-Debug-20000T.exe`） |
+| `HeadlessDebugRunner (scripts/debugRun.ts)` | CLI / Console `.exe` | 画面描画を介さず `SimulationEngine` を直接駆動（デフォルト 12,000 Tick ＝ 1,000 ゲーム日。40シード実測で世界ループ3周が 7,055〜10,220 Tick に収まる）し、`CSV/` へ全32列CSVと全イベント・時代推移デバッグログ（`*_debug.log`）を高速一括出力（`release/CogniGravity-Debug-12000T.exe`） |
 | `AppEntry (src/main.ts)` | Bootstrapper | DI（依存性注入）による Repository → Engine → ViewModel → View の結線と初期化 |
 | └─ `Repositories` | Data Access | 静的定義・履歴蓄積・ロア記事の取得および変換を担うデータ層 |
 | 　 ├─ `WorldConfigRepository` | Repository | 環境定数・6施設定義・種族別名前プール・全6フェーズ（15分岐）定義を提供 |
@@ -76,7 +76,7 @@
 | `SimulatorUiState` | `SimulatorViewModel` | `SimulatorView` | シミュレーター画面全体の描画スナップショット |
 | └─ `activeTab` | — | `AppHeader` | `'simulator' \| 'lore'`（統合アプリの画面モード） |
 | └─ `controls` | — | `SimulatorHeader` | `worldSeed`, `tick`, `cycleCount`, `running`, `speed`, `eraName`, `chronicleCount` |
-| └─ `envClocks` | — | `EnvBar` | `day`, `dayProgress`, `tideLevel`, `mistLevel` |
+| └─ `envClocks` | — | `EnvBar` | ゲーム時間の `day`, `gameHour`, `physicalTide`, `physicalMist` と、社会のリズムの `rhythmProgress`, `tideLevel`, `mistLevel`（ヘッダーの Day 表示はゲーム時間、白霧・潮位の表示は社会のリズム） |
 | └─ `latestMetrics` | — | `MetricsPanel` | 人口内訳・塩貨総量・深海記憶・霧水/砂絵/霧散・濁り・ペア数/斥力・塩像/死者・平均 `w1..w4` |
 | └─ `selectedAgent` | — | `InspectorPanel` | 選択中個体の詳細ステータス（未選択時は `null`） |
 | └─ `legendSlots` | — | `LegendCardsGrid` | 全6フェーズ分の昇格済み偉人情報または未確定スロット状態 |
@@ -95,9 +95,12 @@
 
 ## 4. 1 Tick シミュレーション実行パイプライン（`SimulationEngine.step`）
 
+**時間の二つのクロック（ゲーム統合仕様：現実1時間 = ゲーム内1日）**：1 tick はゲーム内 2 時間（`TICKS_PER_GAME_DAY = 12`）。寿命・時代・社会の変化は tick（歴史クロック）で進み、比率は変えていないため、人間の寿命 280〜400 tick は 23〜33 ゲーム日、時代は中央値 約23日、世界1周は約225日で、寿命を全うした人が一生で見る時代の移り変わりは 0回20%／1回66%／2回13%（6シード×20,000Tick 実測）。越境の衝動・帰還・日中の行き先は歴史クロック側の「社会のリズム」（潮律120tick・霧律240tick）で刻み、ゲーム時間の潮汐・白霧（`GameTimeClock.ts`）とは独立させる。経済の生活日（`FOOD_DAY_TICKS = 40`）も社会の単位で、約3.3ゲーム日にあたる。
+
+
 | 実行順序 / ステップ | 入力データ | 状態更新・出力副作用 |
 | :--- | :--- | :--- |
-| **Step 1: 環境クロック算出 (`getEnvClocks`)** | `tick`, `mistBoost` | 120tick周期の `tideLevel` と 240tick周期の `mistLevel` を算出し、`mistBoost` を減衰 |
+| **Step 1: 環境クロック算出 (`computeEnvClocks`)** | `tick`, `mistBoost` | 社会のリズムとして 120tick周期（`SOCIAL_TIDE_TICKS`）の `tideLevel`、240tick周期（`SOCIAL_RHYTHM_TICKS`）の `mistLevel` と `rhythmProgress` を算出し、`mistBoost` を減衰。あわせて `GameTimeClock.computeGameTimeClock` でゲーム時間の日付・時刻・潮汐（12.42時間周期）・白霧（明け方5時に最も濃い）を算出する（行動判定には使わず、表示とゲーム側の境界条件用） |
 | **Step 1b: 前線疲弊判定 (`updateWarExhaustion`)** | `currentPhaseIdx`, `activeBranchIds`, 非伝説の人間数 | 戦乱期（第IV期到達〜第V期偉人誕生前、および第V期で『不死兵総力戦ルート』が選択され第VI期へ到達するまでの間。聖女停戦時は終了）に人間が `8` 人未満になると `warExhausted = true`（戦闘被害・繁殖抑制を停止）。`24` 人まで回復すると戦火再燃。第V期・第VI期ゲートとの相互停止を防ぐ |
 | **Step 2: 全個体の自律行動・相互作用 (`agent.step`)** | `env`, `agents`, `state` | 全エージェントの代謝・移動・CogniGravity相互作用を実行 |
 | └─ 2a. 遺物残留磁場 (`legendState === 'remnant'`) | 周囲 `r < 0.09` の他個体 | 周囲個体の `W` を遺物の `W` へ微弱牽引（ネレイス結晶は人間の `noise` も増加） |
@@ -156,3 +159,4 @@
 4. **世界はリセットではなく連続バイオリズムとして循環する (v3.5更新)**: 第IX期で人間社会が終焉を迎えても山・海の個体や世界状態を強制消去（ハードリセット）せず、遺物風化と世代交代の静寂期を経て、自然な異種交配による人間の再誕生から次の文明紀が創発する。
 5. **不死個体および残留遺物には消滅・還流機会がある**: 非伝説の不死個体や前時代の残留遺物は、霧・潮から受けた風化の蓄積によって長期的に海へ融解または山へ風化して自然へ還る。
 6. **出来事は状態から創発する (v3.6)**: 時代の進行・越境・残留・破局・抗争・資源の湧出・風化は、固定の確率や固定の時刻ではなく個体と世界の状態（好奇心・体力・距離・越境の積み重ね・霧と潮・人口）から決まる。シード乱数は個体差（生まれ持った W・好奇心・寿命など）、主人公と分岐の抽選、配置のばらつきにだけ使う。
+7. **社会の変化は歴史クロックで進む（ゲーム統合）**: 1 tick = ゲーム内2時間。寿命・時代の長さを個別に延ばさず、tick とゲーム時間の換算（`TICKS_PER_GAME_DAY`）だけで引き延ばす。行動を刻む潮律・霧律は歴史クロック側に置き、ゲーム時間の潮汐・白霧とは分ける。

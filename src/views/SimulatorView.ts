@@ -189,8 +189,11 @@ export class SimulatorView {
         'px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs sm:text-sm font-medium transition shadow-sm';
     }
 
-    // 環境クロック
-    const { tideLevel, mistLevel } = ui.envClocks;
+    // 環境クロック（日付はゲーム時間、潮位・白霧は行動を刻む社会のリズム）
+    const { tideLevel, mistLevel, day, gameHour } = ui.envClocks;
+    const hh = String(Math.floor(gameHour)).padStart(2, '0');
+    const mm = String(Math.floor((gameHour % 1) * 60)).padStart(2, '0');
+    document.getElementById('game-time')!.textContent = `${day}日目 ${hh}:${mm}`;
     const mistEl = document.getElementById('mist-status')!;
     mistEl.textContent =
       mistLevel > 0.45

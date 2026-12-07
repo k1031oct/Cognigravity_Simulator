@@ -59,7 +59,7 @@ export function decideAgentTarget(
   }
 
   // Step 2b: 基本代謝・体温溶解・反逆判定
-  const { dayProgress, tideLevel, mistLevel } = env;
+  const { rhythmProgress, tideLevel, mistLevel } = env;
   agent.age++;
   if (agent.cooldown > 0) agent.cooldown--;
   agent.energy -= agent.isImmortal ? 0.04 : 0.10;
@@ -143,7 +143,7 @@ export function decideAgentTarget(
   if (agent.species === 'abyssal') {
     return behaveAbyssal(agent, tideLevel, isPrimordialEra, isDeclineEra, state, rng);
   }
-  return behaveHuman(agent, dayProgress, tideLevel, mistLevel, state, rng);
+  return behaveHuman(agent, rhythmProgress, tideLevel, mistLevel, state, rng);
 }
 
 function behaveHighlander(

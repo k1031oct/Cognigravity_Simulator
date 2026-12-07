@@ -4,8 +4,27 @@
 
 import type { FacilityDefinition, Species } from '../models/types';
 
-/** 1日あたりのティック数 */
-export const DAY_TICKS = 240;
+/**
+ * 時間の二つのクロック（ゲーム統合仕様：現実1時間 = ゲーム内1日）
+ *
+ * - 歴史クロック：1 tick = ゲーム内 GAME_HOURS_PER_TICK 時間。寿命・時代・社会の変化はすべて tick で進む。
+ *   人間の寿命 280〜400 tick は 23〜33 ゲーム日（≒ 現実 23〜33 時間）、時代は中央値 約23日、世界1周は約225日。
+ *   寿命と時代の長さの比率は変えていないので、一人が一生で見る時代の移り変わりは 0〜2 回（全うした人の約3分の2が1回）。
+ * - 社会のリズム：越境の衝動・帰還・日中の行き先などの行動を刻む潮律（SOCIAL_TIDE_TICKS 周期）と霧律（SOCIAL_RHYTHM_TICKS 周期）。
+ *   歴史クロック側に置くため、ゲーム時間の潮汐・白霧（GameTimeClock）とは独立している。
+ */
+export const TICKS_PER_GAME_DAY = 12;
+/** 1 tick が表すゲーム内の時間（時間） */
+export const GAME_HOURS_PER_TICK = 24 / TICKS_PER_GAME_DAY;
+/** 社会のリズムの1巡（霧律・日中の行動サイクル）のティック数 */
+export const SOCIAL_RHYTHM_TICKS = 240;
+/** 社会のリズムの潮律（満ち引き1回）のティック数 */
+export const SOCIAL_TIDE_TICKS = 120;
+
+/** ゲーム時間の潮汐周期（時間）。半日周潮 */
+export const PHYSICAL_TIDE_PERIOD_HOURS = 12.42;
+/** ゲーム時間で白霧が最も濃くなる時刻（明け方） */
+export const PHYSICAL_MIST_PEAK_HOUR = 5;
 
 /** 表示上の基準総人口上限（場所からの自然発生により突破しうる） */
 export const MAX_POPULATION = 180;
