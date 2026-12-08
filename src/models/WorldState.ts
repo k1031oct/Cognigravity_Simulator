@@ -3,6 +3,7 @@
  */
 
 import type { MarketState } from '../engine/MarketPrices';
+import type { Threat, ThreatKind } from '../engine/ThreatSystem';
 import { createMarketState } from '../engine/MarketPrices';
 import type {
   BranchId,
@@ -78,6 +79,11 @@ export interface SimulationWorldState {
   foodMarketCoin: number;
   /** 需給で動く物品の値段と、見直し期間の需要・供給の集計 */
   market: MarketState;
+  /** 人里に現れている自然の脅威（ThreatSystem） */
+  threats: Threat[];
+  nextThreatId: number;
+  /** 自然の脅威の累計（現れた数・仕留めた数・脅威による人間の死者・かすめ取られた食料） */
+  threatStats: { appeared: number; slain: number; humanDeaths: number; foodStolen: number; lastLogTick: Partial<Record<ThreatKind, number>> };
   /** ミッションの創発の累計（引き受け・解決・破綻・助けを求めた回数・助けが得られた回数） */
   missionStats: { started: number; completed: number; failed: number; sos: number; helped: number; lastSosLogTick: number };
   /** 傾斜配給のあとに女性と子どもが感じる食料充足率（懐胎とボンディングはこの値で決まる） */
@@ -196,6 +202,9 @@ export function createInitialWorldState(worldSeed: number): SimulationWorldState
     foodPrice: 0.5,
     foodMarketCoin: 0,
     market: createMarketState(),
+    threats: [],
+    nextThreatId: 1,
+    threatStats: { appeared: 0, slain: 0, humanDeaths: 0, foodStolen: 0, lastLogTick: {} },
     missionStats: { started: 0, completed: 0, failed: 0, sos: 0, helped: 0, lastSosLogTick: -9999 },
     maternalFoodSufficiency: 0,
     maternalFoodRegime: 'abundance',

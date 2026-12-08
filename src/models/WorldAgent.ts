@@ -104,6 +104,8 @@ export class WorldAgent implements CandidateAgentSnapshot {
   public mission: Mission | null = null;
   /** 最近の課題の破綻率（0〜1、移動平均）。反抗思想を育てる */
   public missionFailRate = 0;
+  /** 最後に自然の脅威から傷を受けたティック */
+  public lastThreatHitTick = -9999;
   public saltLevel = 0;
   public etherealness = 0;
   public isMute = false;

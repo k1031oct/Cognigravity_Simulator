@@ -296,6 +296,33 @@ export class WorldCanvasRenderer {
       }
     }
 
+    // 9. 自然の脅威（ウツボ＝赤い菱形、クラゲ＝薄紫の丸、カニ＝橙の小さな四角）
+    for (const t of state.threats) {
+      const tx = t.x * w;
+      const ty = t.y * h;
+      ctx.save();
+      ctx.globalAlpha = t.retreating ? 0.45 : 0.95;
+      if (t.kind === 'salt_eel') {
+        ctx.beginPath();
+        ctx.moveTo(tx, ty - 7);
+        ctx.lineTo(tx + 6, ty);
+        ctx.lineTo(tx, ty + 7);
+        ctx.lineTo(tx - 6, ty);
+        ctx.closePath();
+        ctx.fillStyle = '#ef4444';
+        ctx.fill();
+      } else if (t.kind === 'memory_jelly') {
+        ctx.beginPath();
+        ctx.arc(tx, ty, 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(196, 181, 253, 0.85)';
+        ctx.fill();
+      } else {
+        ctx.fillStyle = '#fb923c';
+        ctx.fillRect(tx - 3, ty - 3, 6, 6);
+      }
+      ctx.restore();
+    }
+
     ctx.restore();
   }
 }

@@ -266,6 +266,8 @@ export function processLifeCycleAndFates(
     if (a.species === 'human' && !a.isImmortal && (a.energy <= 0 || a.age >= a.maxAge)) {
       state.naturalDeaths++;
       if (a.energy <= 0 && isWarEra) state.warCasualties++;
+      // 自然の脅威の傷がもとで倒れた
+      if (a.energy <= 0 && state.tick - a.lastThreatHitTick <= 20) state.threatStats.humanDeaths++;
       if (a.partnerId !== null) {
         const p = state.agents.find((x) => x.id === a.partnerId);
         if (p) p.partnerId = null;

@@ -38,6 +38,7 @@ import { processConflictsAndCommunities } from './ConflictAndCommunityEngine';
 import { reviewJobs } from './JobAssignment';
 import { processFoodConsumptionAndRegime } from './PopulationCarryingCapacity';
 import { processMissions } from './MissionSystem';
+import { processThreats } from './ThreatSystem';
 
 export interface StepResult {
   forgedLegend: { forged: ChronicleEntry; oldId: number } | null;
@@ -143,6 +144,7 @@ export class SimulationEngine {
     processEcologyAndSupply(state, env.tideLevel, env.mistLevel);
     processFoodConsumptionAndRegime(state);
     processMissions(state, rng);
+    processThreats(state, rng, env.tideLevel);
     processConflictsAndCommunities(state, env.tideLevel);
 
     const newCivilizationStarted = processReproduction(state, this.configRepo, rng);
