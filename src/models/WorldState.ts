@@ -108,6 +108,8 @@ export interface SimulationWorldState {
   territories: Territory[];
   nations: Nation[];
   territoryStats: TerritoryStats;
+  /** 自分の倉庫と市場を持つ領域があるか（なければ経済はこれまでどおり世界で一つ。LocalEconomy） */
+  hasLocalEconomies: boolean;
   /** 今の文明紀の「道具と手袋の作り方」と、それが編み出された文明紀 */
   recipePacket: InformationPacket | null;
   recipeCycle: number;
@@ -240,6 +242,7 @@ export function createInitialWorldState(worldSeed: number, scale: WorldScale = D
     territories: [],
     nations: [],
     territoryStats: createTerritoryStats(),
+    hasLocalEconomies: false,
     recipePacket: null,
     recipeCycle: 0,
     maternalFoodSufficiency: 0,

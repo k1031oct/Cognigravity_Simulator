@@ -40,24 +40,35 @@ export class SpatialGrid<T extends Positioned> {
     }
   }
 
+  /** 添字を並べ替えるための作業領域（問い合わせのたびに確保しない） */
+  private scratch = new Int32Array(256);
+
   /** (x, y) から半径 r にかかる升目にいる個体を、元の配列の順で返す（距離の判定はしない） */
   candidates(x: number, y: number, r: number): T[] {
     const x0 = this.cellIndex(x - r);
     const x1 = this.cellIndex(x + r);
     const y0 = this.cellIndex(y - r);
     const y1 = this.cellIndex(y + r);
-    const idx: number[] = [];
+    let n = 0;
+    for (let cy = y0; cy <= y1; cy++) {
+      for (let cx = x0; cx <= x1; cx++) n += this.cells[cy * this.cols + cx].length;
+    }
+    if (this.scratch.length < n) this.scratch = new Int32Array(Math.max(n, this.scratch.length * 2));
+    let k = 0;
     for (let cy = y0; cy <= y1; cy++) {
       for (let cx = x0; cx <= x1; cx++) {
-        for (const i of this.cells[cy * this.cols + cx]) idx.push(i);
+        for (const i of this.cells[cy * this.cols + cx]) this.scratch[k++] = i;
       }
     }
-    idx.sort((a, b) => a - b);
-    const out: T[] = [];
-    for (const i of idx) {
-      const it = this.items[i];
-      if (it !== undefined) out.push(it);
+    // 数値の型付き配列の並べ替え（昇順）は、比較関数を使う並べ替えよりずっと速い
+    const idx = this.scratch.subarray(0, n).sort();
+    const out: T[] = new Array(n);
+    let m = 0;
+    for (let j = 0; j < n; j++) {
+      const it = this.items[idx[j]];
+      if (it !== undefined) out[m++] = it;
     }
+    out.length = m;
     return out;
   }
 

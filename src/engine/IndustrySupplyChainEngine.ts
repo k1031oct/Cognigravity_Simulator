@@ -14,6 +14,7 @@
  * を職業別の就業人数（JobAssignment.ts）から進める。量はすべて「1人1生活日あたり」で定義する。
  */
 
+import { forEachEconomy, inEconomyScope } from './LocalEconomy';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import {
@@ -86,31 +87,41 @@ const SUPPLY_CYCLE_TICKS: Partial<Record<JobId, number>> = {
 /** 大潮律の管理倉庫では保存食の傷みが半分になる */
 const TIDAL_LAW_PRESERVED_ROT = 0.5;
 
-/** 毎ティック呼ぶ。食料の納品・塩蔵・腐敗は毎ティック、生態系とその他の供給は MacroTick の境目で進める */
+/**
+ * 毎ティック呼ぶ。食料の納品・塩蔵・腐敗は毎ティック、生態系とその他の供給は MacroTick の境目で進める。
+ * 倉庫の仕事は経済（都市と、自分の倉庫を持つ集落・街）ごとに、野生の生態系と土地の開発は世界で一度だけ進める。
+ */
 export function processEcologyAndSupply(
   state: SimulationWorldState,
   tideLevel: number,
   mistLevel: number
 ): void {
-  decayFoodPerTick(state.warehouse, isTidalLawActive(state) ? TIDAL_LAW_PRESERVED_ROT : 1);
-  const workers = state.agents.filter(isWorkingHuman);
-  // 生産・加工・サービスの量は、就業人数ではなく年齢で重み付けした労働力から決まる
-  const jobs = countJobLabor(state);
-  const totalLabor = workers.reduce((sum, a) => sum + a.workCapacity, 0);
-  if (workers.length > 0) {
-    deliverWorkerFood(state, workers, jobs);
-    preserveFoodPerTick(state, workers, jobs, totalLabor);
-  }
+  forEachEconomy(state, () => {
+    decayFoodPerTick(state.warehouse, isTidalLawActive(state) ? TIDAL_LAW_PRESERVED_ROT : 1);
+    const workers = state.agents.filter(isWorkingHuman);
+    // 生産・加工・サービスの量は、就業人数ではなく年齢で重み付けした労働力から決まる
+    const jobs = countJobLabor(state);
+    const totalLabor = workers.reduce((sum, a) => sum + a.workCapacity, 0);
+    if (workers.length > 0) {
+      deliverWorkerFood(state, workers, jobs);
+      preserveFoodPerTick(state, workers, jobs, totalLabor);
+    }
+  });
 
   if (state.tick % ECOLOGY_MACRO_TICK !== 0) return;
 
   growEcosystem(state.ecosystem, tideLevel, mistLevel);
-  updateDevelopment(state, jobs);
-  if (workers.length === 0) return;
+  // 土地の開発は世界の農耕・養殖・牧畜の働き手みんなで進む
+  updateDevelopment(state, countJobLabor(state));
 
-  runPrimaryIndustry(state, jobs);
-  runSecondaryIndustry(state, jobs);
-  runTertiaryIndustry(state, jobs, workers);
+  forEachEconomy(state, () => {
+    const workers = state.agents.filter(isWorkingHuman);
+    if (workers.length === 0) return;
+    const jobs = countJobLabor(state);
+    runPrimaryIndustry(state, jobs);
+    runSecondaryIndustry(state, jobs);
+    runTertiaryIndustry(state, jobs, workers);
+  });
 }
 
 /** 体力に応じた仕事の進み（疲れた者ほどゆっくり働き、納めるのが遅れる。道具があれば速い） */
@@ -277,7 +288,7 @@ function runSecondaryIndustry(state: SimulationWorldState, jobs: Record<JobId, n
   wh.herbs -= medicine;
   if (medicine > 0) {
     for (const a of state.agents) {
-      if (a.species === 'human' && a.saltLevel > 0) a.saltLevel = Math.max(0, a.saltLevel - medicine);
+      if (a.species === 'human' && a.saltLevel > 0 && inEconomyScope(a)) a.saltLevel = Math.max(0, a.saltLevel - medicine);
     }
   }
 

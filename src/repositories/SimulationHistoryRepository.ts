@@ -2,6 +2,7 @@
  * シミュレーション時系列履歴・CSVエクスポートリポジトリ（DATA_FLOW.md 準拠）
  */
 
+import { allEconomies } from '../engine/LocalEconomy';
 import type { HistoryRecord } from '../models/types';
 import { preservedFoodTotal, rawFoodTotal } from '../models/EcosystemGrid';
 import type { SimulationWorldState } from '../models/WorldState';
@@ -120,8 +121,9 @@ export class SimulationHistoryRepository {
       w4: Number((sumW[3] / count).toFixed(4)),
       wildBiomassIndex: Number((wildBiomassIndex(state.ecosystem) * 100).toFixed(1)),
       foodSufficiency: fedHumans > 0 ? Number(state.foodSufficiency.toFixed(3)) : null,
-      rawFoodStock: Number(rawFoodTotal(state.warehouse).toFixed(1)),
-      preservedFoodStock: Number(preservedFoodTotal(state.warehouse).toFixed(1)),
+      // 自分の倉庫を持つ集落・街の在庫も合わせる（そうした領域がなければ世界の倉庫だけ）
+      rawFoodStock: Number(allEconomies(state).reduce((s, e) => s + rawFoodTotal(e.warehouse), 0).toFixed(1)),
+      preservedFoodStock: Number(allEconomies(state).reduce((s, e) => s + preservedFoodTotal(e.warehouse), 0).toFixed(1)),
       primarySectorPop: sectors.primary,
       secondarySectorPop: sectors.secondary,
       tertiarySectorPop: sectors.tertiary,

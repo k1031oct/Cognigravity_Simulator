@@ -20,6 +20,7 @@
  *   潮珀結晶・塩像・石碑は触れると記憶残響（シルエット＋翻訳字幕）を再生するので翻訳率に +0.3。
  */
 
+import { economyOf } from './LocalEconomy';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -143,8 +144,8 @@ export function considerWritingRecord(state: SimulationWorldState, a: WorldAgent
 /** 人間が覚えていることを書く（石碑・木札・塩華アシ紙）。書いたら true */
 function writeRecord(state: SimulationWorldState, a: WorldAgent, m: KnownMemory): boolean {
   if (hasNearbyRecord(state, a, m.packet.rootId)) return false;
-  if (m.packet.topic !== 'threat' && a.w[3] > STELE_MIN_W4 && a.w[3] > a.w[2] && state.warehouse.materials >= 1) {
-    state.warehouse.materials--;
+  if (m.packet.topic !== 'threat' && a.w[3] > STELE_MIN_W4 && a.w[3] > a.w[2] && economyOf(state, a).warehouse.materials >= 1) {
+    economyOf(state, a).warehouse.materials--;
     inscribe(state, a, 'SHIOHAKU_CRYSTAL_OR_SALT_STATUE', '石碑', a.x, a.y, m.packet, m.fidelity);
     logOnce(state, 'stele', `🪨【石碑】#${a.id}が「${TOPIC_DEFINITIONS[m.packet.topic].label}」を後の世まで残そうと石に刻みました。`, 'text-sky-300');
     return true;

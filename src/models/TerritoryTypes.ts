@@ -3,8 +3,10 @@
  *
  * 人間の住まい（homeX, homeY）が寄り集まったところに集落が生まれ、人が増えると街になり、
  * 近くの集落をまとめる街が国の都になる。人が絶えた領域は廃墟として地図に残る。
- * この段階では、領域は境界・集まり場・名前を持つ。倉庫と市場はまだ世界で共有する。
+ * 酒場を含む都市の領域は世界の倉庫と市場を使い、それ以外の集落・街は自分の倉庫と市場を持つ（LocalEconomy）。
  */
+
+import type { LocalEconomy } from '../engine/LocalEconomy';
 
 /** 領域の段階 */
 export type TerritoryTier = 'settlement' | 'town';
@@ -29,6 +31,8 @@ export interface Territory {
   ruinTick: number | null;
   /** 人がほとんどいない見直しが続いた回数（2回で廃墟になる） */
   emptyReviews: number;
+  /** 自分の倉庫・食料事情・市場（酒場を含む都市の領域と廃墟は null。LocalEconomy） */
+  economy: LocalEconomy | null;
 }
 
 export interface Nation {

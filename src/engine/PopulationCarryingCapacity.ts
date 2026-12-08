@@ -24,6 +24,7 @@
  * 行き過ぎる。出産のたびに倉庫が減ることで、R_food が出生の勢いにすぐ追従する。
  */
 
+import { inEconomyScope } from './LocalEconomy';
 import type { SimulationWorldState } from '../models/WorldState';
 import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import { appendWorldLog, isTidalLawActive } from '../models/WorldState';
@@ -76,7 +77,7 @@ const TIDAL_LAW_RATION = 0.85;
 
 /** 倉庫で食べる人間（非偉人・非不死） */
 function isFedHuman(a: WorldAgent): boolean {
-  return a.species === 'human' && !a.isLegend && !a.isImmortal;
+  return a.species === 'human' && !a.isLegend && !a.isImmortal && inEconomyScope(a);
 }
 
 /** 倉庫で食べる人間（非偉人・非不死）の人数 */

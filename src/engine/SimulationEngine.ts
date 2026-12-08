@@ -38,6 +38,7 @@ import { applyInheritedRelicFields } from './NamelessTravelers';
 import { processEcologyAndSupply } from './IndustrySupplyChainEngine';
 import { processConflictsAndCommunities } from './ConflictAndCommunityEngine';
 import { processTerritories } from './TerritorySystem';
+import { forEachEconomy, withAgentEconomy } from './LocalEconomy';
 import { reviewJobs } from './JobAssignment';
 import { processFoodConsumptionAndRegime } from './PopulationCarryingCapacity';
 import { processMissions } from './MissionSystem';
@@ -56,7 +57,7 @@ export class SimulationEngine {
   private rng: SeededRandom;
   /** ワールドの規模（広さと人口の目安）。初期化し直しても変わらない */
   private readonly scale: WorldScale;
-  private readonly agentGrid = new SpatialGrid<WorldAgent>(0.1);
+  private readonly agentGrid = new SpatialGrid<WorldAgent>(0.05);
 
   constructor(
     configRepo: WorldConfigRepository,
@@ -154,13 +155,16 @@ export class SimulationEngine {
       state.agentGrid = null;
     }
 
+    // 自分の倉庫と市場を持つ集落・街の人は、その倉庫と市場で暮らす（LocalEconomy）
     for (let i = 0; i < state.agents.length; i++) {
-      state.agents[i].step(env, state, rng);
+      const a = state.agents[i];
+      if (state.hasLocalEconomies && a.species === 'human') withAgentEconomy(state, a, () => a.step(env, state, rng));
+      else a.step(env, state, rng);
     }
     applyInheritedRelicFields(state);
-    reviewJobs(state);
+    forEachEconomy(state, () => reviewJobs(state));
     processEcologyAndSupply(state, env.tideLevel, env.mistLevel);
-    processFoodConsumptionAndRegime(state);
+    forEachEconomy(state, () => processFoodConsumptionAndRegime(state));
     processMissions(state, rng);
     processThreats(state, rng, env.tideLevel);
     processInformation(state, env);

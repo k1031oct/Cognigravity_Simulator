@@ -21,6 +21,7 @@
  * 税の制度はない。
  */
 
+import { inEconomyScope, withAgentEconomyScoped } from './LocalEconomy';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog, isTidalLawActive, isWarEraActive } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -184,6 +185,7 @@ function paySellers(state: SimulationWorldState, sellerJob: JobId | 'workshop', 
   const sellers = state.agents.filter(
     (x) =>
       x.species === 'human' &&
+      inEconomyScope(x) &&
       !x.isLegend &&
       !x.isImmortal &&
       x.job !== null &&
@@ -349,9 +351,21 @@ export function processMissions(state: SimulationWorldState, rng: SeededRandom):
   const phase = state.tick % MISSION_REVIEW_TICKS;
   for (const a of state.agents) {
     if (a.id % MISSION_REVIEW_TICKS !== phase) continue;
+    // 自分の倉庫と市場を持つ集落・街の人は、その市場で買い、その領域の作り手に払う
+    if (state.hasLocalEconomies && a.species === 'human') {
+      withAgentEconomyScoped(state, a, () => reviewMission(state, a, rng));
+    } else {
+      reviewMission(state, a, rng);
+    }
+  }
+}
+
+/** 一人の課題を見直して進める */
+function reviewMission(state: SimulationWorldState, a: WorldAgent, rng: SeededRandom): void {
+  {
     if (!isAdultCitizen(a)) {
       a.mission = null;
-      continue;
+      return;
     }
     wearItems(a, rng);
     // 課題がうまくいかない日々が続くほど、反抗思想が溜まる（紛争・反逆の火種）
@@ -359,7 +373,7 @@ export function processMissions(state: SimulationWorldState, rng: SeededRandom):
     // 大潮律の時代は管理と配給で暮らしが満たされ、個人の課題が生まれない
     if (isTidalLawActive(state)) {
       a.mission = null;
-      continue;
+      return;
     }
 
     if (a.mission && isMissionObsolete(state, a, a.mission)) {

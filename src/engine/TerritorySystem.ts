@@ -12,7 +12,7 @@
  *     都が街でなくなるか、都のほかに領域がなくなると国は解ける。
  *
  * 乱数は使わない。人も領域も id の順に処理するので結果は決定論的。
- * 夕方の社交は、領域の集まり場が酒場を含まなければ、その集まり場で行う（HumanBehavior）。
+ * 酒場を含む都市の領域のほかは、見直しのたびに自分の倉庫と市場を持つ（LocalEconomy.syncLocalEconomies）。
  */
 
 import type { SimulationWorldState } from '../models/WorldState';
@@ -34,9 +34,8 @@ import {
   territoryBaseName,
   territoryDistance,
 } from '../data/territories';
-import { FACILITIES } from '../data/worldConstants';
+import { releaseEconomy, syncLocalEconomies } from './LocalEconomy';
 
-const TAVERN = FACILITIES.find((f) => f.id === 'tavern') ?? { rx: 0.5, ry: 0.48 };
 /** 集まり場どうしがこの割合（大きいほうの半径に対して）より近いと合わさる */
 const MERGE_RATIO = 0.6;
 
@@ -121,6 +120,9 @@ export function reviewTerritories(state: SimulationWorldState): void {
     }
   }
 
+  // 酒場を含む都市の領域のほかは、自分の倉庫と市場を持つ（Skyrim規模のように距離が現実のときだけ）
+  syncLocalEconomies(state);
+
   const live = active();
   const ts = state.territoryStats;
   ts.peakSettlements = Math.max(ts.peakSettlements, live.filter((t) => t.tier === 'settlement').length);
@@ -163,6 +165,7 @@ function foundSettlements(
       nationId: null,
       ruinTick: null,
       emptyReviews: 0,
+      economy: null,
     };
     state.territories.push(t);
     members.set(id, seedGroup);
@@ -229,6 +232,7 @@ function mergeTerritories(state: SimulationWorldState, members: Map<number, Worl
         const ms = [...(members.get(keep.id) ?? []), ...(members.get(gone.id) ?? [])];
         members.set(keep.id, ms);
         members.delete(gone.id);
+        releaseEconomy(state, gone);
         state.territories = state.territories.filter((t) => t !== gone);
         state.territoryStats.merged++;
         appendWorldLog(
@@ -314,14 +318,4 @@ function reviewNations(state: SimulationWorldState): void {
 export function territoryOf(state: SimulationWorldState, a: WorldAgent): Territory | null {
   if (a.territoryId === null) return null;
   return state.territories.find((t) => t.id === a.territoryId && t.ruinTick === null) ?? null;
-}
-
-/**
- * 夕方に集まる場所。住む領域が酒場を含まなければ、その領域の集まり場を返す。
- * 酒場を含む領域に住む人と、領域を持たない人は null（これまでどおり酒場へ行く）。
- */
-export function outlyingGatheringPlace(state: SimulationWorldState, a: WorldAgent): Territory | null {
-  const t = territoryOf(state, a);
-  if (!t) return null;
-  return dist(TAVERN.rx, TAVERN.ry, t.x, t.y) <= t.radius ? null : t;
 }

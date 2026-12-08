@@ -11,6 +11,7 @@
  * 維持費が払えず枠が 0 になるため、失職した市民は自動的に一次産業へ戻る（v3_5.md 4.3）。
  */
 
+import { inEconomyScope } from './LocalEconomy';
 import { priceJobSignal } from './MarketPrices';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -27,7 +28,7 @@ const TIDAL_LAW_TARGET_DAYS = 2.5;
 
 /** 転職の対象になる人間（非偉人・非不死） */
 export function isWorkingHuman(a: WorldAgent): boolean {
-  return a.species === 'human' && !a.isLegend && !a.isImmortal;
+  return a.species === 'human' && !a.isLegend && !a.isImmortal && inEconomyScope(a);
 }
 
 /** 職業ごとの就業人数 */
@@ -78,7 +79,7 @@ export function computeJobTargetWeights(
   const wanting = (kinds: string[]): number =>
     workers.filter((a) => a.mission && a.mission.route === 'buy' && kinds.includes(a.mission.kind)).length / n;
   const toolsNeed = clamp(1.3 - perCapita(wh.tools) * 2 + wanting(['tool', 'gloves']) * 3, 0.3, 2);
-  const rebels = state.agents.filter((a) => a.isRebel).length;
+  const rebels = state.agents.filter((a) => a.isRebel && inEconomyScope(a)).length;
   const weaponsNeed = clamp(0.5 + (rebels / n) * 4 + wanting(['weapon']) * 3, 0.5, 2);
   const currencyNeed = clamp(1.3 - perCapita(wh.saltCurrency) * 0.4, 0.3, 1.3);
   const avgNoise = workers.reduce((sum, a) => sum + a.noise, 0) / n;

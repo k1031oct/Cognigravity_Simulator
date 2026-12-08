@@ -31,6 +31,7 @@ import {
 import { countLivingHumans, findPhaseCandidate, isPhaseGateOpen } from './PhaseGate';
 import type { PhaseCandidate } from './PhaseGate';
 import { humanGestationRate, payBirthFood } from './PopulationCarryingCapacity';
+import { economyOf, withAgentEconomy } from './LocalEconomy';
 
 /**
  * Step 1b: 戦乱期の前線疲弊（創発的な一時停戦）を更新する。
@@ -111,7 +112,6 @@ export function processReproduction(
   // 人間同士は豊穣期1.3倍・緊縮期以下で停止。
   // 海・山の民の異種交配も、生まれる子を養えない緊縮期以下では進まない（豊穣による加速はない）。
   const humanGestation = humanGestationRate(state.maternalFoodRegime);
-  const crossGestation = Math.min(1, humanGestation);
 
   for (const a of state.agents) {
     if (a.partnerId === null) continue;
@@ -131,11 +131,15 @@ export function processReproduction(
       const mother = a.sex === 'female' ? a : p;
       const conceiving = dist < 0.085 && mother.isFertile;
       if (a.sex !== p.sex && (mother.gestationTimer > 0 || conceiving)) {
-        mother.gestationTimer += isCross ? crossGestation : humanGestation;
+        // 自分の倉庫を持つ集落・街の母は、その領域の食料事情で懐胎が進む（LocalEconomy）
+        const motherEcon = economyOf(state, mother);
+        const gestation =
+          motherEcon === state ? humanGestation : humanGestationRate(motherEcon.maternalFoodRegime);
+        mother.gestationTimer += isCross ? Math.min(1, gestation) : gestation;
         const reqTime = isCross ? 34 : isWarEra ? HUMAN_GESTATION_WAR_TICKS : HUMAN_GESTATION_TICKS;
 
         // 人口に固定の上限はない。食料充足率が下がると懐胎が止まり、人口は糧の釣り合いで自然に収束する
-        if (mother.gestationTimer >= reqTime && (isCross || payBirthFood(state))) {
+        if (mother.gestationTimer >= reqTime && (isCross || withAgentEconomy(state, mother, () => payBirthFood(state)))) {
           const childX = clamp((a.x + p.x) / 2 + rng.range(-0.02, 0.02), 0.12, 0.88);
           const childY = clamp((a.y + p.y) / 2 + rng.range(-0.02, 0.02), 0.34, 0.60);
 
@@ -147,7 +151,7 @@ export function processReproduction(
             const hybrid = new WorldAgent(state.nextId++, 'human', childX, childY, state, rng, a, p);
             newBorns.push(hybrid);
             // 海と山の親が我が子の揺りかごに境界の自然から摘んだ生の糧だけを添える（人工保存食は0のまま）
-            addFood(state.warehouse, 'greens', 2.2);
+            addFood(economyOf(state, mother).warehouse, 'greens', 2.2);
             state.totalHybridsBorn++;
             state.cycleHybridsBorn++;
             if (state.cycleHybridsBorn <= 2) {
