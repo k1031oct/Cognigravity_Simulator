@@ -13,7 +13,7 @@
  *        破綻は反抗思想（rebellion）に変わる：破綻の瞬間に +5、さらに最近の破綻率に応じて見直しごとに溜まる
  *        （どちらも × (1 − 同調性)）。反抗思想は塩一揆・反逆者化・襲撃の火種になる。
  *
- * 物品は市場で塩貨と交換する。代金は作り手へ渡る（作り手がいなければ都市の鋳造庫へ入り、賃金として巡る）。
+ * 物品は市場で塩貨と交換する。値段は需要と供給で動く（MarketPrices）。代金は作り手へ渡る（作り手がいなければ都市の鋳造庫へ入り、賃金として巡る）。
  *   手袋（goodsStock・工房の作り手）：塩貨の溶解を抑える（既存）
  *   道具（tools・道具職人）：仕事の進みが 1.15 倍。1日に約3% × 扱いの粗さ（w1・w4 が低いほど壊しやすい）の確率で壊れる
  *   武具（weapons・武具師）：紛争の消耗に対する闘う力が 1.2 倍。1日に約2% の確率で壊れる
@@ -30,6 +30,7 @@ import { getJobDefinition } from '../data/ecologyAndIndustries';
 import { FERTILE_START_RATIO } from '../data/worldConstants';
 import { calcAffinity, clamp } from '../utils/math';
 import { purchasedFoodShare } from './FoodMarket';
+import type { GoodKind } from './MarketPrices';
 import { personalDailyFoodNeed } from './PopulationCarryingCapacity';
 
 export type MissionKind = 'food_security' | 'gloves' | 'tool' | 'weapon' | 'salt_cure' | 'clear_mind';
@@ -57,8 +58,15 @@ export const MISSION_LABELS: Record<MissionKind, string> = {
   clear_mind: '霧水で濁りを晴らす',
 };
 
-/** 物品の値（塩貨） */
-export const ITEM_PRICES = { gloves: 4, tool: 2, weapon: 3, mistWater: 2, saltCure: 3 } as const;
+/** 診療代（サービスの料金で、需給では動かない）。物品の値段は MarketPrices が需給で動かす */
+export const SALT_CURE_FEE = 3;
+
+const MISSION_GOOD: Partial<Record<MissionKind, GoodKind>> = {
+  gloves: 'gloves',
+  tool: 'tool',
+  weapon: 'weapon',
+  clear_mind: 'mistWater',
+};
 /** 課題を見直す間隔（ティック。人間の一生は7〜10生活日と短いため、1日に4回見直す） */
 const MISSION_REVIEW_TICKS = 10;
 /** 見直し1回ごとに道具・武具が壊れる確率（1日にそれぞれ約3%・2%） */
@@ -102,6 +110,7 @@ function perceiveMissions(state: SimulationWorldState, a: WorldAgent): { kind: M
   const w3 = Math.max(0, a.w[2]);
   const w4 = Math.max(0, a.w[3]);
   const out: { kind: MissionKind; urgency: number; target: number }[] = [];
+  const prices = state.market.itemPrices;
 
   // 食費の蓄え：数日分の食費に手持ちが届かないほど、先を案じる者（w4）ほど差し迫る
   const bought = purchasedFoodShare(state, a);
@@ -112,21 +121,21 @@ function perceiveMissions(state: SimulationWorldState, a: WorldAgent): { kind: M
     const urgency = clamp(1 - a.wealth / Math.max(0.01, target), 0, 1) * scarcity * (0.6 + 0.6 * w4);
     out.push({ kind: 'food_security', urgency, target });
   }
-  if (a.saltLevel >= 25) out.push({ kind: 'salt_cure', urgency: 0.9, target: ITEM_PRICES.saltCure });
+  if (a.saltLevel >= 25) out.push({ kind: 'salt_cure', urgency: 0.9, target: SALT_CURE_FEE });
   if (a.noise >= 50) {
-    out.push({ kind: 'clear_mind', urgency: (a.noise / 100) * (0.6 + 0.4 * Math.max(0, -w2 + 0.5)), target: ITEM_PRICES.mistWater });
+    out.push({ kind: 'clear_mind', urgency: (a.noise / 100) * (0.6 + 0.4 * Math.max(0, -w2 + 0.5)), target: prices.mistWater });
   }
   // 手袋：塩貨を溶かしたくない者（w3）ほど欲しがる
-  if (!a.hasGloves) out.push({ kind: 'gloves', urgency: 0.3 * (0.5 + w3), target: ITEM_PRICES.gloves });
+  if (!a.hasGloves) out.push({ kind: 'gloves', urgency: 0.3 * (0.5 + w3), target: prices.gloves });
   // 道具：手を動かす仕事の者が、過程を重んじる（w1）ほど欲しがる
   const behavior = a.job ? getJobDefinition(a.job as JobId).behavior : null;
   if (!a.hasTool && behavior && TOOL_USERS.has(behavior)) {
-    out.push({ kind: 'tool', urgency: 0.4 * (0.5 + w1), target: ITEM_PRICES.tool });
+    out.push({ kind: 'tool', urgency: 0.4 * (0.5 + w1), target: prices.tool });
   }
   // 武具：戦乱の時代や傭兵、恨みを抱えた者が、闘争心（w1）に応じて欲しがる
   const threatened = isWarEraActive(state) || a.job === 'mercenary' || a.grudgeUntil > state.tick;
   if (!a.hasWeapon && threatened) {
-    out.push({ kind: 'weapon', urgency: 0.45 * (0.5 + w1) * (isWarEraActive(state) ? 1.5 : 1), target: ITEM_PRICES.weapon });
+    out.push({ kind: 'weapon', urgency: 0.45 * (0.5 + w1) * (isWarEraActive(state) ? 1.5 : 1), target: prices.weapon });
   }
   return out;
 }
@@ -186,29 +195,30 @@ function paySellers(state: SimulationWorldState, sellerJob: JobId | 'workshop', 
 /** 市場で物品を買う（在庫があり、払えるときだけ）。買えたら true */
 function tryBuy(state: SimulationWorldState, a: WorldAgent, kind: MissionKind): boolean {
   const wh = state.warehouse;
+  const prices = state.market.itemPrices;
   switch (kind) {
     case 'gloves':
-      if (state.goodsStock < 1 || a.wealth < ITEM_PRICES.gloves) return false;
+      if (state.goodsStock < 1 || a.wealth < prices.gloves) return false;
       state.goodsStock--;
-      paySellers(state, 'workshop', investIn(a, ITEM_PRICES.gloves));
+      paySellers(state, 'workshop', investIn(a, prices.gloves));
       a.hasGloves = true;
       return true;
     case 'tool':
-      if (wh.tools < 1 || a.wealth < ITEM_PRICES.tool) return false;
+      if (wh.tools < 1 || a.wealth < prices.tool) return false;
       wh.tools--;
-      paySellers(state, 'artisan', investIn(a, ITEM_PRICES.tool));
+      paySellers(state, 'artisan', investIn(a, prices.tool));
       a.hasTool = true;
       return true;
     case 'weapon':
-      if (wh.weapons < 1 || a.wealth < ITEM_PRICES.weapon) return false;
+      if (wh.weapons < 1 || a.wealth < prices.weapon) return false;
       wh.weapons--;
-      paySellers(state, 'weaponsmith', investIn(a, ITEM_PRICES.weapon));
+      paySellers(state, 'weaponsmith', investIn(a, prices.weapon));
       a.hasWeapon = true;
       return true;
     case 'clear_mind':
-      if (state.kirimizuStock < 1 || a.wealth < ITEM_PRICES.mistWater) return false;
+      if (state.kirimizuStock < 1 || a.wealth < prices.mistWater) return false;
       state.kirimizuStock--;
-      paySellers(state, 'apothecary', a.spend(ITEM_PRICES.mistWater));
+      paySellers(state, 'apothecary', a.spend(prices.mistWater));
       a.noise = Math.max(0, a.noise - 45);
       a.w[0] = clamp(a.w[0] + 0.035, -1, 1);
       return true;
@@ -371,6 +381,9 @@ export function processMissions(state: SimulationWorldState, rng: SeededRandom):
       current.target = top.target;
       current.urgency = top.urgency;
     }
+    // 市場で買いたいという需要が、物品の値段を押し上げる（MarketPrices）
+    const good = a.mission && a.mission.route === 'buy' ? MISSION_GOOD[a.mission.kind] : undefined;
+    if (good) state.market.wanted[good]++;
     if (a.mission) advanceMission(state, a, a.mission);
   }
 }

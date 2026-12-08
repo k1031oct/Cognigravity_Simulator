@@ -19,7 +19,8 @@ import {
   TAVERN_TRANSGRESSION,
 } from '../data/worldConstants';
 import { applyLifestyleDay } from './LifestyleFeedback';
-import { ITEM_PRICES, isSavingForMission } from '../engine/MissionSystem';
+import { SALT_CURE_FEE, isSavingForMission } from '../engine/MissionSystem';
+import { priceRatio } from '../engine/MarketPrices';
 import { TOOL_WORK_BONUS } from '../data/worldConstants';
 
 /**
@@ -113,7 +114,7 @@ export function behaveHuman(
       const healer = allAgents.find((a) => a.job === 'salt_scraper');
       agent.saltLevel = Math.max(0, agent.saltLevel - (healer ? 0.95 : 0.35));
       if (agent.saltLevel === 0) {
-        const fee = agent.spend(ITEM_PRICES.saltCure);
+        const fee = agent.spend(SALT_CURE_FEE);
         if (healer) healer.wealth += fee;
       }
     }
@@ -221,12 +222,15 @@ export function behaveHuman(
   if (behavior === 'workshop') {
     agent.intent = '独自人間周期[昼]：工房で量産品クラフト';
     if (Math.hypot(agent.x - 0.32, agent.y - 0.58) < 0.06) {
-      agent.craftProgress += CRAFT_PROGRESS_PER_TICK * (agent.hasTool ? TOOL_WORK_BONUS : 1);
+      // 売れない品は作る手が鈍り、値上がりした品は精が出る（手袋の値段の比 0.25〜1.5 倍）
+      const demandPace = clamp(priceRatio(state, 'gloves'), 0.25, 1.5);
+      agent.craftProgress += CRAFT_PROGRESS_PER_TICK * (agent.hasTool ? TOOL_WORK_BONUS : 1) * demandPace;
     }
     if (agent.craftProgress >= 1) {
       agent.craftProgress -= 1;
       state.goodsStock++;
-      agent.wealth += 6;
+      // 出来高の手間賃は品の値段に連れて上下する
+      agent.wealth += 6 * clamp(priceRatio(state, 'gloves'), 0.25, 1.5);
       agent.noise += 2;
       agent.w[1] = clamp(agent.w[1] + 0.02, -1, 1);
       agent.gainTransgression(rng.range(2.5, 5.5), state);

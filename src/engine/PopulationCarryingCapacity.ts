@@ -33,10 +33,10 @@ import {
   FOOD_CHARITY_SHARE,
   buyMeal,
   purchasedFoodShare,
-  computeFoodPrice,
   isSavingsDayBoundary,
   settleSavingsDay,
 } from './FoodMarket';
+import { updateMarketPrices } from './MarketPrices';
 
 /** 人間1人が1日に食べる食料ユニット */
 export const DAILY_FOOD_PER_CAPITA = 1;
@@ -220,8 +220,6 @@ export function processFoodConsumptionAndRegime(state: SimulationWorldState): vo
   state.maternalFoodSufficiency = maternal;
   state.maternalFoodRegime = humans > 0 ? classifyFoodRegime(maternal) : 'abundance';
 
-  // 食料の市場値は食料事情の実感で決まる
-  state.foodPrice = computeFoodPrice(state.foodSufficiencyFelt);
   const dayBoundary = isSavingsDayBoundary(state.tick);
 
   const stress = SCARCITY_STRESS[regime];
@@ -270,6 +268,9 @@ export function processFoodConsumptionAndRegime(state: SimulationWorldState): vo
 
   // 傷みやすい生食料から先に食べ、足りなければ保存食を食べる
   takeFood(state.warehouse, eaten);
+  state.market.foodConsumed += eaten;
+  // 需要と供給で食料と物品の値段を動かす
+  updateMarketPrices(state, dailyNeed);
 }
 
 function logRegimeChange(

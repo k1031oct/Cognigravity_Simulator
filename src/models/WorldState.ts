@@ -2,6 +2,8 @@
  * シミュレーション世界全体の状態モデル（DATA_FLOW.md 準拠）
  */
 
+import type { MarketState } from '../engine/MarketPrices';
+import { createMarketState } from '../engine/MarketPrices';
 import type {
   BranchId,
   ChronicleEntry,
@@ -74,6 +76,8 @@ export interface SimulationWorldState {
   foodPrice: number;
   /** 食料市場の金庫（食べる者の代金を受け取り、納めた者に払う） */
   foodMarketCoin: number;
+  /** 需給で動く物品の値段と、見直し期間の需要・供給の集計 */
+  market: MarketState;
   /** ミッションの創発の累計（引き受け・解決・破綻・助けを求めた回数・助けが得られた回数） */
   missionStats: { started: number; completed: number; failed: number; sos: number; helped: number; lastSosLogTick: number };
   /** 傾斜配給のあとに女性と子どもが感じる食料充足率（懐胎とボンディングはこの値で決まる） */
@@ -191,6 +195,7 @@ export function createInitialWorldState(worldSeed: number): SimulationWorldState
     menRationFactor: 1,
     foodPrice: 0.5,
     foodMarketCoin: 0,
+    market: createMarketState(),
     missionStats: { started: 0, completed: 0, failed: 0, sos: 0, helped: 0, lastSosLogTick: -9999 },
     maternalFoodSufficiency: 0,
     maternalFoodRegime: 'abundance',

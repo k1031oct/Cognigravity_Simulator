@@ -11,8 +11,7 @@
  *  - 食料を納めた働き手（と商人）は、市場値で金庫から代金を受け取る。塩蔵加工師は加工の手間賃を受け取る
  * 塩貨は金庫を通って食べる者から作る者へ回るだけで、無から生まれも消えもしない。
  *
- * 市場値は人々が感じている食料事情（foodSufficiencyFelt）で上下する：
- *   価格 = FOOD_BASE_PRICE × clamp(1 / 充足率, 0.5, 4)
+ * 市場値は需要（食べた量）と供給（納めた量）と在庫の釣り合いで上下する（MarketPrices）。
  *
  * 1生活日ごとに、その日の稼ぎと使った額から貯蓄率 (稼ぎ − 支出) / (稼ぎ + 支出) を求め、
  * 貯蓄が正なら未来への執着 w4 が強まり、使い込めば弱まる（SAVINGS_W4_PER_DAY × 貯蓄率）。
@@ -26,7 +25,7 @@ import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import { FERTILE_START_RATIO } from '../data/worldConstants';
 import { clamp } from '../utils/math';
 
-/** 充足率1（ちょうど1日分の在庫）のときの食料1ユニットの値（塩貨） */
+/** 食料1ユニットの基準値（塩貨）。需給で 0.25〜5 倍の範囲を動く */
 export const FOOD_BASE_PRICE = 0.5;
 /** 払えなかった分のうち、施しで食べられる割合 */
 export const FOOD_CHARITY_SHARE = 0.5;
@@ -40,11 +39,6 @@ const PRESERVE_WAGE_SHARE = 0.3;
 export const SAVINGS_W4_PER_DAY = 0.02;
 /** 1日の稼ぎと支出の合計がこれ未満の日は、貯蓄の傾向を測らない */
 const MIN_DAILY_FLOW = 0.2;
-
-/** 今の市場値（食料1ユニットあたりの塩貨） */
-export function computeFoodPrice(feltSufficiency: number): number {
-  return FOOD_BASE_PRICE * clamp(1 / Math.max(0.05, feltSufficiency), 0.5, 4);
-}
 
 /**
  * その人が自分の取り分のうち市場で買う割合（0〜1）。

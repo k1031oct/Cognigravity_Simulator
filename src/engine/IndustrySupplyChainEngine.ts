@@ -34,6 +34,7 @@ import { clamp } from '../utils/math';
 import { isTidalLawActive } from '../models/WorldState';
 import { payForDelivery, payPreserveWages } from './FoodMarket';
 import { TOOL_WORK_BONUS } from '../data/worldConstants';
+import { priceRatio } from './MarketPrices';
 
 const MACRO_PER_DAY = FOOD_DAY_TICKS / ECOLOGY_MACRO_TICK;
 
@@ -167,7 +168,9 @@ function deliverWorkerFood(
         break;
     }
     // 納めた食料の代金を市場の金庫から受け取る
-    payForDelivery(state, a, rawFoodTotal(wh) - stockBefore);
+    const delivered = rawFoodTotal(wh) - stockBefore;
+    state.market.foodProduced += delivered;
+    payForDelivery(state, a, delivered);
   }
 }
 
@@ -257,7 +260,8 @@ function runSecondaryIndustry(state: SimulationWorldState, jobs: Record<JobId, n
   const craft = Math.min(wh.materials, perMacro(jobs.artisan * CRAFT_PER_WORKER));
   wh.materials -= craft;
   wh.tools += craft;
-  state.goodsStock += craft;
+  // 手袋・骨笛・風鈴は売れ行き（値段）に応じて作る
+  state.goodsStock += craft * clamp(priceRatio(state, 'gloves'), 0.25, 1);
 
   // 霧水・薬草調合師：霧吸い苔 → 精製霧水、無影シダ → 冷え手の煎じ薬（半塩化の進行を抑える）
   const brew = Math.min(wh.mistMoss, perMacro(jobs.apothecary * BREW_PER_WORKER));
@@ -272,7 +276,12 @@ function runSecondaryIndustry(state: SimulationWorldState, jobs: Record<JobId, n
   }
 
   // 境界武具師：黒木・塩華アシ → 黒木の打撃槍・煙幕筒・潮珀の共鳴鈴
-  const forge = Math.min(wh.materials, wh.reeds * 2, perMacro(jobs.weaponsmith * CRAFT_PER_WORKER));
+  // 武具も売れ行き（値段）に応じて作る
+  const forge = Math.min(
+    wh.materials,
+    wh.reeds * 2,
+    perMacro(jobs.weaponsmith * CRAFT_PER_WORKER) * clamp(priceRatio(state, 'weapon'), 0.25, 1)
+  );
   wh.materials -= forge;
   wh.reeds = Math.max(0, wh.reeds - forge * 0.5);
   wh.weapons += forge;

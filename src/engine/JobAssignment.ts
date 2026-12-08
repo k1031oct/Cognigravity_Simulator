@@ -11,6 +11,7 @@
  * 維持費が払えず枠が 0 になるため、失職した市民は自動的に一次産業へ戻る（v3_5.md 4.3）。
  */
 
+import { priceJobSignal } from './MarketPrices';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import { JOBS, JOB_REVIEW_INTERVAL, getJobDefinition } from '../data/ecologyAndIndustries';
@@ -85,18 +86,22 @@ export function computeJobTargetWeights(
   const service = scarce ? 0 : regime === 'abundance' ? 1.3 : 1;
   const essential = scarce ? 0.5 : 1;
 
+  // 値上がりした品の作り手は稼ぎが増え、枠が広がる（値段は需給で動く。大潮律は計画配給のため食料の値段を見ない）
+  const foodPrice = tidalLaw ? 1 : priceJobSignal(state, 'food');
+  const toolPrice = (priceJobSignal(state, 'tool') + priceJobSignal(state, 'gloves')) / 2;
+
   return {
-    fisher_hunter: 1.0 * foodPressure,
-    farmer: 1.0 * foodPressure,
-    aquaculturist: 0.8 * foodPressure,
-    herder: 0.4 * foodPressure,
+    fisher_hunter: 1.0 * foodPressure * foodPrice,
+    farmer: 1.0 * foodPressure * foodPrice,
+    aquaculturist: 0.8 * foodPressure * foodPrice,
+    herder: 0.4 * foodPressure * foodPrice,
     miner: 0.35 * currencyNeed * essential,
     forester: 0.3 * materialsNeed,
     food_preserver: 0.35 * preserveNeed,
     minter: wh.rawShiohaku > 1 ? 0.2 * currencyNeed : 0,
-    artisan: 0.25 * toolsNeed * essential,
-    apothecary: 0.15 * clamp(avgNoise / 35, 0.3, 2),
-    weaponsmith: 0.12 * weaponsNeed * essential,
+    artisan: 0.25 * toolsNeed * essential * toolPrice,
+    apothecary: 0.15 * clamp(avgNoise / 35, 0.3, 2) * priceJobSignal(state, 'mistWater'),
+    weaponsmith: 0.12 * weaponsNeed * essential * priceJobSignal(state, 'weapon'),
     merchant: 0.35 * service * (fa.market ? 1 : 0.4),
     banker: 0.08 * service,
     salt_scraper: fa.clinic ? Math.min(afflicted, 6) * 0.03 : 0,
