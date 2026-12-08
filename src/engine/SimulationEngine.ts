@@ -37,6 +37,7 @@ import {
 import { applyInheritedRelicFields } from './NamelessTravelers';
 import { processEcologyAndSupply } from './IndustrySupplyChainEngine';
 import { processConflictsAndCommunities } from './ConflictAndCommunityEngine';
+import { processTerritories } from './TerritorySystem';
 import { reviewJobs } from './JobAssignment';
 import { processFoodConsumptionAndRegime } from './PopulationCarryingCapacity';
 import { processMissions } from './MissionSystem';
@@ -164,6 +165,7 @@ export class SimulationEngine {
     processThreats(state, rng, env.tideLevel);
     processInformation(state, env);
     processConflictsAndCommunities(state, env.tideLevel);
+    processTerritories(state);
 
     const newCivilizationStarted = processReproduction(state, this.configRepo, rng);
     const forgedLegend = checkProceduralEmergence(state, this.configRepo, rng);

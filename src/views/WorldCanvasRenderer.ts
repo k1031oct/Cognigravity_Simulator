@@ -5,6 +5,7 @@
 import type { EnvClocks, FacilityDefinition } from '../models/types';
 import type { SimulationWorldState } from '../models/WorldState';
 import { clamp } from '../utils/math';
+import { territoryLabel } from '../models/TerritoryTypes';
 
 export class WorldCanvasRenderer {
   private readonly canvas: HTMLCanvasElement;
@@ -92,6 +93,31 @@ export class WorldCanvasRenderer {
     ctx.fillText('▲ 山の領域（白霧・無言の稜線・霧散葬）', 10, 16);
     ctx.fillText('◆ タイダルゾーン（残留交わり・文化反抗・桟橋都市）', 10, yamaEnd + 14);
     ctx.fillText('▼ 海の領域（水没市場・深海記憶結晶都市・熱水炉心）', 10, seaStart + 14);
+
+    // 4b. 創発した領域（集落・街は境界の点線と集まり場の名前、廃墟は薄い灰色、国は都に王冠）
+    for (const t of state.territories) {
+      const ruin = t.ruinTick !== null;
+      ctx.strokeStyle = ruin
+        ? 'rgba(148, 163, 184, 0.25)'
+        : t.tier === 'town'
+          ? 'rgba(252, 211, 77, 0.55)'
+          : 'rgba(190, 242, 100, 0.45)';
+      ctx.lineWidth = t.tier === 'town' ? 1.4 : 1;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.ellipse(t.x * w, t.y * h, t.radius * w, t.radius * h, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const capital = state.nations.find((n) => n.capitalId === t.id);
+      ctx.fillStyle = ruin ? 'rgba(148, 163, 184, 0.5)' : 'rgba(241, 245, 249, 0.8)';
+      ctx.textAlign = 'center';
+      ctx.fillText(
+        `${capital ? '👑' : ''}${territoryLabel(t)}${ruin ? '' : ` ${t.memberIds.length}`}`,
+        t.x * w,
+        t.y * h - 4
+      );
+    }
+    ctx.textAlign = 'left';
 
     // 5. 霧消しの砂絵・珊瑚礁・深海大結晶・潮珀鉱脈
     for (const art of state.sandArts) {

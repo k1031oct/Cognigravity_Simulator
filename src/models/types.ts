@@ -306,6 +306,10 @@ export interface HistoryRecord {
   internalConflicts: number;
   /** 創発中の共同体パターン名（重複なし） */
   activeCommunityTypes: string[];
+  /** 生きている集落・街の数、国の数（TerritorySystem） */
+  settlements: number;
+  towns: number;
+  nations: number;
 }
 
 /** ロアWiki カテゴリ定義 */

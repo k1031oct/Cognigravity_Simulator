@@ -130,7 +130,7 @@ export class SimulatorViewModel {
     this.emitChange();
   }
 
-  /** 32列時系列CSV文字列と推奨ファイル名を生成する */
+  /** 35列時系列CSV文字列と推奨ファイル名を生成する */
   public buildCsvExport(): { filename: string; content: string } | null {
     if (this.historyRepo.getAllRecords().length === 0) return null;
     const world = this.engine.getState();

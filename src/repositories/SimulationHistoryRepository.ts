@@ -47,6 +47,9 @@ export const CSV_HEADERS: readonly string[] = [
   'Tertiary_Sector_Pop',
   'Internal_Conflicts_Count',
   'Active_Community_Types',
+  'Settlements',
+  'Towns',
+  'Nations',
 ];
 
 export class SimulationHistoryRepository {
@@ -126,6 +129,9 @@ export class SimulationHistoryRepository {
       activeCommunityTypes: [...new Set(state.communities.map((c) => c.type))].map(
         (t) => getCommunityDefinition(t).label
       ),
+      settlements: state.territories.filter((t) => t.ruinTick === null && t.tier === 'settlement').length,
+      towns: state.territories.filter((t) => t.ruinTick === null && t.tier === 'town').length,
+      nations: state.nations.length,
     };
 
     this.records.push(snapshot);
@@ -150,7 +156,7 @@ export class SimulationHistoryRepository {
     return this.records.slice(-count);
   }
 
-  /** BOM付きUTF-8 32列CSV文字列へシリアライズする */
+  /** BOM付きUTF-8 35列CSV文字列へシリアライズする */
   public exportToCsvString(): string {
     const rows = this.records.map((h) =>
       [
@@ -187,6 +193,9 @@ export class SimulationHistoryRepository {
         h.internalConflicts,
         // 共同体名そのものに「・」が含まれるため、区切りは「 / 」
         `"${h.activeCommunityTypes.join(' / ')}"`,
+        h.settlements,
+        h.towns,
+        h.nations,
       ].join(',')
     );
     return '\uFEFF' + [CSV_HEADERS.join(','), ...rows].join('\n');

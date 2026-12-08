@@ -23,6 +23,8 @@ import { SALT_CURE_FEE, isSavingForMission } from '../engine/MissionSystem';
 import { priceRatio } from '../engine/MarketPrices';
 import { checkMisledByRumor, recalledVeinTarget } from '../engine/InformationPropagation';
 import { TOOL_WORK_BONUS } from '../data/worldConstants';
+import { outlyingGatheringPlace } from '../engine/TerritorySystem';
+import { scaledDistance } from '../data/worldScale';
 
 /**
  * 人間個体の次の目標座標および施設利用・採掘・クラフト効果を計算する
@@ -159,6 +161,18 @@ export function behaveHuman(
       return { x: agent.homeX, y: agent.homeY };
     }
     if (rhythmProgress >= 0.62 && rhythmProgress <= 0.82) {
+      // 酒場から離れた集落・街に住む人は、自分の領域の集まり場で夕べを過ごす
+      const square = outlyingGatheringPlace(state, agent);
+      if (square) {
+        agent.intent = `独自人間周期[夕]：${square.baseName}の集まり場で社交`;
+        agent.noise = Math.max(0, agent.noise - 0.12);
+        agent.w[1] = clamp(agent.w[1] + 0.005, -1, 1);
+        const spread = Math.min(square.radius, scaledDistance(state.scale, 0.13, 40));
+        return {
+          x: square.x + Math.cos(agent.id * 1.3) * spread,
+          y: square.y + Math.sin(agent.id) * spread * 0.46,
+        };
+      }
       agent.intent = '独自人間周期[夕]：半塩の酒場で社交';
       agent.noise = Math.max(0, agent.noise - 0.12);
       agent.w[1] = clamp(agent.w[1] + 0.005, -1, 1);

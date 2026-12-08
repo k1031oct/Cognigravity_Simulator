@@ -109,6 +109,8 @@ export class WorldAgent implements CandidateAgentSnapshot {
   public knownMemories: Partial<Record<InfoTopic, KnownMemory>> = {};
   /** 知ったことを記録に残したい衝動（w2 の高い人間が溜める。RecordedMedia） */
   public recordUrge = 0;
+  /** 住んでいる領域（集落・街）の id。領域の見直し（TerritorySystem）で決まる */
+  public territoryId: number | null = null;
   /** 最後に自然の脅威から傷を受けたティック */
   public lastThreatHitTick = -9999;
   public saltLevel = 0;

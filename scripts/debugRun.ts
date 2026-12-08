@@ -2,7 +2,7 @@
  * ヘッドレス高速デバッグ実行＆詳細推移レポート生成器（Node / DOM 非依存の純粋 TypeScript）
  *
  * SimulationEngine を指定 Tick 数（デフォルト 12,000 Tick ＝ 1,000 ゲーム日 ≒ 世界ループ3周）直接駆動し、
- *   1. 全 Tick の 32列時系列 CSV 文字列
+ *   1. 全 Tick の 35列時系列 CSV 文字列
  *   2. 時代別推移・食料4局面・4大抗争・10共同体・名もなき旅人・全偉人・全イベント時系列フルログ
  * を生成して返す。
  */
@@ -11,6 +11,7 @@ import { WorldConfigRepository } from '../src/repositories/WorldConfigRepository
 import { SimulationHistoryRepository } from '../src/repositories/SimulationHistoryRepository';
 import { SimulationEngine } from '../src/engine/SimulationEngine';
 import { getWorldScale } from '../src/data/worldScale';
+import { territoryLabel } from '../src/engine/TerritorySystem';
 import { countDepletedPatches, wildBiomassIndex } from '../src/models/EcosystemGrid';
 import type { FoodRegime } from '../src/engine/PopulationCarryingCapacity';
 import type { ChronicleEntry, HistoryRecord } from '../src/models/types';
@@ -210,6 +211,9 @@ export function runDebugSimulation(
     `  採掘権小競り合い: ${st.conflictCounts.mining_skirmish} | 拝海派と仰山派の内紛: ${st.conflictCounts.faction_strife} | 塩一揆: ${st.conflictCounts.salt_riot} | 潮だまりの決闘: ${st.conflictCounts.tidepool_duel}`,
     `創発共同体 (${allCommunityLabels.size}/10 種創発 | 複数共同体並立 ${multiCommunityTicks} Tick):`,
     `  ${[...allCommunityLabels].join(' / ') || 'なし'}`,
+    `領域 (集落の創発 ${st.territoryStats.founded} | 街への発展 ${st.territoryStats.promotedToTown} | 合流 ${st.territoryStats.merged} | 廃墟 ${st.territoryStats.ruined} | 国の成立 ${st.territoryStats.nationsFounded}):`,
+    `  同時に最大 集落 ${st.territoryStats.peakSettlements} | 街 ${st.territoryStats.peakTowns} | 国 ${st.territoryStats.peakNations}`,
+    `  最終: ${st.territories.map((t) => `${territoryLabel(t)}(${t.memberIds.length}人)`).join(' / ') || 'なし'}${st.nations.length > 0 ? ` | 国: ${st.nations.map((n) => n.name).join(' / ')}` : ''}`,
     ``,
     `--------------------------------------------------------------------------------`,
     ` 2. 時代フェーズ別 推移タイムライン (${eraSegments.length} 区間)`,
