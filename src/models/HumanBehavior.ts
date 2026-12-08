@@ -21,7 +21,7 @@ import {
 import { applyLifestyleDay } from './LifestyleFeedback';
 import { SALT_CURE_FEE, isSavingForMission } from '../engine/MissionSystem';
 import { priceRatio } from '../engine/MarketPrices';
-import { recalledVeinNode } from '../engine/InformationPropagation';
+import { checkMisledByRumor, recalledVeinTarget } from '../engine/InformationPropagation';
 import { TOOL_WORK_BONUS } from '../data/worldConstants';
 
 /**
@@ -200,8 +200,13 @@ export function behaveHuman(
     }
     const tideLimit = agent.w[2] > 0.45 ? 0.72 : 0.55;
     if (tideLevel < tideLimit && state.shiohakuNodes.length > 0) {
-      // 鉱脈の場所を聞いていれば、そこへ向かう（InformationPropagation）
-      const node = recalledVeinNode(state, agent) ?? state.shiohakuNodes[agent.id % state.shiohakuNodes.length];
+      // 鉱脈の噂を聞いていれば、噂の場所へ向かう。欠けた噂で場所がずれていれば、着いても何もない（InformationPropagation）
+      const rumor = recalledVeinTarget(state, agent);
+      if (rumor && !rumor.node) {
+        agent.intent = '独自人間周期[昼]：噂の鉱脈を探す';
+        if (!checkMisledByRumor(state, agent, rumor.x, rumor.y)) return { x: rumor.x, y: rumor.y };
+      }
+      const node = rumor?.node ?? state.shiohakuNodes[agent.id % state.shiohakuNodes.length];
       agent.intent = '独自人間周期[昼]：水没市場で潮珀採掘';
       if (Math.hypot(agent.x - node.x, agent.y - node.y) < 0.04) {
         applyLifestyleDay(agent, 'commerce', state.tick);

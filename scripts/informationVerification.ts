@@ -18,7 +18,9 @@ import { SeededRandom } from '../src/utils/prng';
 import { newPacket, remember, utter } from '../src/engine/InformationPropagation';
 import { considerWritingRecord, inscribeSandMandala, processRecordedMedia } from '../src/engine/RecordedMedia';
 import { createTranslationProfile, translateForObserver } from '../src/engine/InformationTranslation';
-import { DENSE_MIST, SAND_DENSE_MIST_EROSION } from '../src/data/informationChannels';
+import { DENSE_MIST, SAND_BASE_EROSION, SAND_DENSE_MIST_EROSION } from '../src/data/informationChannels';
+import { corruptOnReceipt } from '../src/engine/InformationPropagation';
+import { askForRecipe } from '../src/engine/InformationSituations';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) throw new Error(`検証失敗: ${message}`);
@@ -44,7 +46,7 @@ function reaches(species: Species, listener: Species, channel: CommChannel, dist
   const rng = new SeededRandom(1);
   const s = makeAgent(state, rng, species, 0.5, y);
   const l = makeAgent(state, rng, listener, 0.5 + dist, y);
-  const p = newPacket(state, 'vein', 1, 0.5, 0.5, '潮珀鉱脈', s.id);
+  const p = newPacket(state, channel === 'bone_flute' ? 'threat' : 'vein', 1, 0.5, 0.5, '潮珀鉱脈', s.id);
   return utter(state, e, s, p, 1, channel).includes(l);
 }
 
@@ -60,6 +62,28 @@ function verifyConversation(): void {
   assert(!reaches('highlander', 'abyssal', 'finger_sign', 0.03, 0.5, clear), '海の民が山の民の手話をそのまま読めています');
   assert(reaches('human', 'human', 'bone_flute', 0.18, 0.5, clear), '骨笛が晴れた空気で 0.18 先に届きません');
   assert(!reaches('human', 'human', 'voice', 0.1, 0.5, env(0, 0.2, 1)), '強風でも音声が 0.1 先に届いています（風の受け口）');
+  // 誤伝：欠けて受け取った鉱脈の噂は場所がずれ、元の出来事（rootId）は変わらない
+  const st = createInitialWorldState(9);
+  const vein = newPacket(st, 'vein', 1, 0.5, 0.7, '潮珀鉱脈', 1);
+  const blurred = corruptOnReceipt(st, vein, 0.4, 42);
+  assert(blurred.rootId === vein.rootId && blurred.corrupted, '欠けた噂が元の出来事とつながっていません');
+  assert(Math.hypot(blurred.x - vein.x, blurred.y - vein.y) > 0.1, '正確さ0.4の噂の場所がずれていません');
+  assert(corruptOnReceipt(st, vein, 0.95, 42) === vein, '正確に聞いた噂まで欠けています');
+  // 骨笛は「危険」の圧縮コードしか運ばない
+  const s2 = createInitialWorldState(10);
+  const r2 = new SeededRandom(10);
+  const caller = makeAgent(s2, r2, 'human', 0.5, 0.5);
+  const near = makeAgent(s2, r2, 'human', 0.6, 0.5);
+  utter(s2, clear, caller, newPacket(s2, 'threat', 1, 0.3, 0.6, 'salt_eel', caller.id), 1, 'bone_flute');
+  const heard = near.knownMemories.threat;
+  assert(!!heard && heard.packet.detail === '危険' && heard.fidelity <= 0.6, '骨笛が圧縮コード以上の情報を運んでいます');
+  // 作り方を尋ねると、近くで知っている者が教える
+  const s3 = createInitialWorldState(11);
+  const r3 = new SeededRandom(11);
+  const novice = makeAgent(s3, r3, 'human', 0.5, 0.5);
+  const master = makeAgent(s3, r3, 'human', 0.55, 0.5);
+  remember(s3, master, newPacket(s3, 'recipe', 0, 0.3, 0.6, '道具・亜鉛手袋', master.id), 1, 'witness');
+  assert(askForRecipe(s3, novice) && (novice.knownMemories.recipe?.fidelity ?? 0) >= 0.5, '尋ねた作り方を教わっていません');
   console.log('[OK] 会話の伝播：霧で音声・手話が縮み、潮珀共鳴は水中で遠く届き、異種族の様式は翻訳しきれない');
 }
 
@@ -80,7 +104,7 @@ function verifyMedia(): void {
   inscribeSandMandala(state, yama, art);
   assert(state.infoRecords.some((r) => r.kind === 'SAND_MANDALA'), '砂絵に情報が描き込まれていません');
   for (let t = 0; t < 3; t++) {
-    art.life -= 0.4 + 0.9 * 0.8 + (0.9 > DENSE_MIST ? SAND_DENSE_MIST_EROSION : 0);
+    art.life -= SAND_BASE_EROSION + 0.9 * 0.8 + (0.9 > DENSE_MIST ? SAND_DENSE_MIST_EROSION : 0);
     processRecordedMedia(state, env(0.9, 0.2));
   }
   assert(!state.infoRecords.some((r) => r.kind === 'SAND_MANDALA'), '濃霧の3tick（6時間）で砂絵が消えていません');
@@ -162,10 +186,16 @@ function verifyHeadlessRun(): void {
   assert(maxKnowRecipe >= 0.5, `作り方が職人から人々へ広がっていません: ${maxKnowRecipe}`);
   assert(st.recordsWritten.REED_PAPER_OR_WOOD > 0 && st.recordsWritten.SHIOHAKU_CRYSTAL_OR_SALT_STATUE > 0, '記録が書かれていません');
   assert(st.recordsRead > 0, '記録が読まれていません');
+  assert(st.warnings > 0, '脅威を見たその場の警告が起きていません');
+  assert(st.gatheringTalks > 0, '人の集まる場所で会話が生まれていません');
+  assert(st.corruptions > 0, '誤伝が起きていません');
+  assert(st.displacedRecords > 0, '忘れる前に記録に残す場面がありません');
   console.log(
     `[OK] 通しの実行 (Seed=1001, 6000Tick): 発話${st.utterances}回、記憶に届いた${st.deliveries}回、翻訳しきれず${st.garbled}回、` +
       `記録${written}件（砂絵${st.recordsWritten.SAND_MANDALA}・アシ紙/木札${st.recordsWritten.REED_PAPER_OR_WOOD}・結晶/塩像/石碑${st.recordsWritten.SHIOHAKU_CRYSTAL_OR_SALT_STATUE}）、` +
-      `失われた記録${Object.values(st.recordsLost).reduce((x, y) => x + y, 0)}件、読まれた${st.recordsRead}回（うち前の文明紀${st.ancientReads}回）、作り方を知る人間の割合 最大${Math.round(maxKnowRecipe * 100)}%`
+      `失われた記録${Object.values(st.recordsLost).reduce((x, y) => x + y, 0)}件、読まれた${st.recordsRead}回（うち前の文明紀${st.ancientReads}回）、作り方を知る人間の割合 最大${Math.round(maxKnowRecipe * 100)}%
+` +
+      `     状況起点：その場の警告${st.warnings}回・集まりでの会話${st.gatheringTalks}回・作り方を尋ねた${st.questions}回（教わった${st.answered}回）・誤伝${st.corruptions}回（空振り${st.misled}回）・忘れる前の記録${st.displacedRecords}件`
   );
 }
 

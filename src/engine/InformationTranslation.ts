@@ -24,6 +24,7 @@ const GLYPHS: Record<InfoTopic, string> = {
   threat: '◆▲◆',
   vein: '◇〰◇',
   recipe: '□△○',
+  news: '◎⌒◎',
   sos: '！！！',
 };
 
@@ -50,13 +51,15 @@ export function describePacket(p: InformationPacket): string {
       return `${where}に潮珀鉱脈が浮かんだ`;
     case 'recipe':
       return `${p.detail}の作り方：黒木と亜鉛を合わせ、塩を落として打つ`;
+    case 'news':
+      return `${p.detail}`;
     case 'sos':
       return `助けてくれ（${p.detail}）`;
   }
 }
 
-/** 文字の一部をノイズに置き換える（欠ける割合 = 1 − 翻訳率） */
-function garble(text: string, rate: number, seed: number): string {
+/** 文字の一部をノイズに置き換える（欠ける割合 = 1 − 翻訳率）。誤伝で欠けた情報にも使う */
+export function garbleText(text: string, rate: number, seed: number): string {
   const chars = Array.from(text);
   let h = Math.imul(seed, 0x9e3779b1);
   return chars
@@ -84,5 +87,5 @@ export function translateForObserver(
   if (stage === 'glyph') return { stage, rate, text: GLYPHS[packet.topic] };
   const full = describePacket(packet);
   if (stage === 'full') return { stage, rate, text: full };
-  return { stage, rate, text: `${TOPIC_DEFINITIONS[packet.topic].label}？ ${garble(full, rate, packet.id)}` };
+  return { stage, rate, text: `${TOPIC_DEFINITIONS[packet.topic].label}？ ${garbleText(full, rate, packet.id)}` };
 }

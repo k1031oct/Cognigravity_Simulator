@@ -26,6 +26,10 @@ export interface ChannelDefinition {
   windDamping: number;
   /** 水の中での届く距離の倍率 */
   waterFactor: number;
+  /** 霧の濃さ1あたり、届いても言葉が途切れて欠ける割合（受け取る正確さ × (1 − mistNoise × 霧)） */
+  mistNoise: number;
+  /** 受け取れる正確さの上限（骨笛は「危険・集合」の圧縮コードしか運べない） */
+  maxFidelity: number;
   /** この様式で運べる話題（骨笛は警告と助けを求める声だけ） */
   topics: InfoTopic[];
 }
@@ -36,24 +40,30 @@ export const CHANNEL_DEFINITIONS: Record<CommChannel, ChannelDefinition> = {
     baseRange: 0.12,
     mistDamping: 0.5,
     windDamping: 0.4,
+    mistNoise: 0.4,
+    maxFidelity: 1,
     waterFactor: 0.3,
-    topics: ['threat', 'vein', 'recipe', 'sos'],
+    topics: ['threat', 'vein', 'recipe', 'news', 'sos'],
   },
   finger_sign: {
     label: '指折り手話',
     baseRange: 0.1,
     mistDamping: 0.85,
     windDamping: 0.1,
+    mistNoise: 0,
+    maxFidelity: 1,
     waterFactor: 0.2,
-    topics: ['threat', 'vein', 'recipe', 'sos'],
+    topics: ['threat', 'vein', 'recipe', 'news', 'sos'],
   },
   resonance: {
     label: '潮珀低周波共鳴',
     baseRange: 0.08,
     mistDamping: 0,
     windDamping: 0,
+    mistNoise: 0,
+    maxFidelity: 1,
     waterFactor: 2.5,
-    topics: ['threat', 'vein', 'recipe', 'sos'],
+    topics: ['threat', 'vein', 'recipe', 'news', 'sos'],
   },
   bone_flute: {
     label: '骨笛ピクトグラム',
@@ -61,6 +71,8 @@ export const CHANNEL_DEFINITIONS: Record<CommChannel, ChannelDefinition> = {
     baseRange: 0.2,
     mistDamping: 0.2,
     windDamping: 0.3,
+    mistNoise: 0.1,
+    maxFidelity: 0.6,
     waterFactor: 0.3,
     topics: ['threat', 'sos'],
   },
@@ -77,16 +89,19 @@ export const NATIVE_CHANNEL: Record<Species, CommChannel> = {
  * 伝達様式 × 聞き手の種族の翻訳率（0〜1）。人間は海と山の混血なので、出自 heritage
  * （山 −1 ⇄ 海 +1）に寄るほど、その側の様式を読み取れる。
  */
-export function translationRate(channel: CommChannel, listener: Species, heritage: number): number {
+export function translationRate(channel: CommChannel, listener: Species, heritage: number, listenerInWater = false): number {
   switch (channel) {
     case 'voice':
       return listener === 'human' ? 1 : 0.35;
     case 'finger_sign':
       if (listener === 'highlander') return 1;
       return listener === 'human' ? 0.4 + 0.4 * Math.max(0, -heritage) : 0.1;
-    case 'resonance':
+    case 'resonance': {
       if (listener === 'abyssal') return 1;
-      return listener === 'human' ? 0.4 + 0.4 * Math.max(0, heritage) : 0.1;
+      // 共鳴は水を伝わる内部振動なので、水に浸かっている聞き手ほど鮮明に聞き取れる
+      const base = listener === 'human' ? 0.4 + 0.4 * Math.max(0, heritage) : 0.1;
+      return Math.min(1, base + (listenerInWater ? 0.3 : 0));
+    }
     case 'bone_flute':
       return listener === 'human' ? 0.9 : 0.5;
   }
@@ -104,6 +119,7 @@ export const TOPIC_DEFINITIONS: Record<InfoTopic, TopicDefinition> = {
   threat: { label: '脅威の目撃', memoryTicks: 24, importance: 0.6 },
   vein: { label: '潮珀鉱脈の浮上', memoryTicks: 240, importance: 0.8 },
   recipe: { label: '道具と亜鉛手袋の作り方', memoryTicks: Infinity, importance: 1 },
+  news: { label: '偉人の結末の噂', memoryTicks: Infinity, importance: 0.9 },
   sos: { label: '助けを求める声', memoryTicks: 0, importance: 0 },
 };
 
@@ -126,10 +142,10 @@ export interface MediumDefinition {
 export const MEDIUM_DEFINITIONS: Record<MediumKind, MediumDefinition> = {
   // 砂絵の物理的な寿命は sandArts の life が持つ（FateAndMortalityProcessor）。ここは表示用
   SAND_MANDALA: { label: '砂絵', baseDecay: 0, mistDecay: 0, denseMistDecay: 0, windDecay: 0, floodDecay: 0, saltDecay: 0 },
-  // 雨風のない内陸なら約500tick（ゲーム内40日余り）、満潮に浸かると数ティックで滲む
+  // 乾いた内陸なら判読の下限まで約1500tick（ゲーム内4か月）、霧の湿気で縮み、満潮に浸かると数ティックで滲む
   REED_PAPER_OR_WOOD: {
     label: '塩華アシ紙・木札',
-    baseDecay: 0.0015,
+    baseDecay: 0.0005,
     mistDecay: 0.003,
     denseMistDecay: 0,
     windDecay: 0.01,
@@ -149,5 +165,7 @@ export const MEDIUM_DEFINITIONS: Record<MediumKind, MediumDefinition> = {
 
 /** 判読できる下限 */
 export const LEGIBLE_THRESHOLD = 0.25;
+/** 砂絵がふだん1ティックで失う life（晴れていても約12ティック＝1日で崩れる） */
+export const SAND_BASE_EROSION = 7.5;
 /** 砂絵が濃霧・強風の1ティックで失う life（100 から約3ティック＝6時間で消える） */
 export const SAND_DENSE_MIST_EROSION = 35;

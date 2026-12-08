@@ -32,7 +32,8 @@ import { calcAffinity, clamp } from '../utils/math';
 import { purchasedFoodShare } from './FoodMarket';
 import type { GoodKind } from './MarketPrices';
 import { personalDailyFoodNeed } from './PopulationCarryingCapacity';
-import { broadcastSos, knowsRecipe, learnRecipeByPractice } from './InformationPropagation';
+import { knowsRecipe } from './InformationPropagation';
+import { askForRecipe, broadcastSos, learnRecipeByPractice } from './InformationSituations';
 
 export type MissionKind = 'food_security' | 'gloves' | 'tool' | 'weapon' | 'salt_cure' | 'clear_mind';
 export type MissionRoute = 'buy' | 'make';
@@ -140,9 +141,12 @@ function perceiveMissions(state: SimulationWorldState, a: WorldAgent): { kind: M
   return out;
 }
 
-/** ③ 手段を選ぶ：w4 が強く w3 を上回り、作り方を知っている者は、道具と手袋を自分で作る */
+/** ③ 手段を選ぶ：w4 が強く w3 を上回り、作り方を知っている（知らなければ近くの者に尋ねて教わった）者は、道具と手袋を自分で作る */
 function chooseRoute(state: SimulationWorldState, a: WorldAgent, kind: MissionKind): MissionRoute {
-  if ((kind === 'tool' || kind === 'gloves') && a.w[3] > 0.5 && a.w[3] > a.w[2] && knowsRecipe(state, a)) return 'make';
+  if ((kind === 'tool' || kind === 'gloves') && a.w[3] > 0.5 && a.w[3] > a.w[2]) {
+    // 作り方を知らなければ、近くで知っている者に尋ねる（InformationSituations）
+    if (knowsRecipe(state, a) || (askForRecipe(state, a) && knowsRecipe(state, a))) return 'make';
+  }
   return 'buy';
 }
 

@@ -36,7 +36,7 @@ import type { ConflictType } from "../data/conflictsAndCommunities";
 import { isWorkingHuman } from "./JobAssignment";
 import { calcAffinity } from "../utils/math";
 import { applyCommunityBuffs, detectCommunities } from "./CommunityPatterns";
-import { recalledVeinNode } from "./InformationPropagation";
+import { followsVeinRumor } from "./InformationPropagation";
 
 /** 干潮とみなす潮位 */
 const LOW_TIDE = 0.45;
@@ -134,7 +134,7 @@ function tryMiningSkirmish(
       a.job !== null &&
       getJobDefinition(a.job).behavior === "market" &&
       // 強欲な者に加えて、同じ鉱脈の噂を聞いて押しかけた者も奪い合いに加わる（InformationPropagation）
-      (a.w[2] > MINING_W3 || recalledVeinNode(state, a) !== null),
+      (a.w[2] > MINING_W3 || followsVeinRumor(state, a)),
   );
   // 鉱脈が少ないほど奪い合いは激しくなる
   const competition = Math.min(2, miners.length / Math.max(1, state.shiohakuNodes.length));

@@ -39,7 +39,7 @@ import { reviewJobs } from './JobAssignment';
 import { processFoodConsumptionAndRegime } from './PopulationCarryingCapacity';
 import { processMissions } from './MissionSystem';
 import { processThreats } from './ThreatSystem';
-import { processInformation } from './InformationPropagation';
+import { processInformation } from './InformationSituations';
 
 export interface StepResult {
   forgedLegend: { forged: ChronicleEntry; oldId: number } | null;

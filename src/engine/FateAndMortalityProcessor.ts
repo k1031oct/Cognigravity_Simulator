@@ -10,7 +10,8 @@ import type { SeededRandom } from '../utils/prng';
 import { clamp } from '../utils/math';
 import { concludeWithNamelessTravelers } from './NamelessTravelers';
 import { engraveSaltStatue } from './RecordedMedia';
-import { DENSE_MIST, SAND_DENSE_MIST_EROSION, STRONG_WIND } from '../data/informationChannels';
+import { announceLegendFate } from './InformationSituations';
+import { DENSE_MIST, SAND_BASE_EROSION, SAND_DENSE_MIST_EROSION, STRONG_WIND } from '../data/informationChannels';
 import {
   KIRIMIZU_EVAPORATION,
   MIST_CONDENSATION,
@@ -89,6 +90,7 @@ export function processLifeCycleAndFates(
             `🗿【偉人の結末：${a.name}】全身が蒼白い塩の彫像となり、遺物として残留しました。`,
             'text-amber-300'
           );
+          announceLegendFate(state, a, `${a.name}が塩の彫像になった`);
         } else if (a.fateType === 'abyss_crystal_remnant') {
           a.legendState = 'remnant';
           a.remnantTicks = 0;
@@ -103,6 +105,7 @@ export function processLifeCycleAndFates(
             `💎【偉人の結末：${a.name}】深海の底で記憶結晶となり残留しました。`,
             'text-sky-300'
           );
+          announceLegendFate(state, a, `${a.name}が深海の記憶結晶になった`);
         } else if (a.fateType === 'fade_mountain') {
           state.legendStatuses[a.legendEntryId] = 'completed';
           state.naturalDeaths++;
@@ -304,9 +307,9 @@ export function processEnvironmentMaintenance(
   }
 
   for (let i = state.sandArts.length - 1; i >= 0; i--) {
-    // 砂絵は濃霧に呑まれるか強風に吹かれると数時間（約3tick）で崩れる（記録媒体としての寿命。RecordedMedia）
+    // 砂絵は晴れていても1日ほど（約12tick）で崩れ、濃霧に呑まれるか強風に吹かれると数時間（約3tick）で消える（記録媒体としての寿命。RecordedMedia）
     state.sandArts[i].life -=
-      0.4 + mistLevel * 0.8 + (mistLevel > DENSE_MIST || windLevel > STRONG_WIND ? SAND_DENSE_MIST_EROSION : 0);
+      SAND_BASE_EROSION + mistLevel * 0.8 + (mistLevel > DENSE_MIST || windLevel > STRONG_WIND ? SAND_DENSE_MIST_EROSION : 0);
     if (state.sandArts[i].life <= 0) state.sandArts.splice(i, 1);
   }
 

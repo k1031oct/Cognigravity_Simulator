@@ -18,6 +18,8 @@ export type InfoTopic =
   | 'vein'
   /** レシピ：道具と亜鉛手袋の作り方 */
   | 'recipe'
+  /** 出来事の噂：偉人の結末（例：「バルガスが黄金の塩像になった」） */
+  | 'news'
   /** 助けを求める声（その場で消える。記憶には残らない） */
   | 'sos';
 
@@ -56,6 +58,13 @@ export interface InformationPacket {
   originTick: number;
   /** 最初に知覚した個体 */
   originId: number;
+  /**
+   * 元になった出来事の情報 id。伝わる途中で欠けた（場所がずれた・文字が欠けた）情報は新しい id を持つが、
+   * rootId は元の出来事のまま。同じ出来事かどうかはこれで見分ける
+   */
+  rootId: number;
+  /** 誤伝で場所や中身が欠けた情報か */
+  corrupted: boolean;
 }
 
 /** 個体の記憶スロット（話題ごとに最新1件） */
@@ -105,6 +114,18 @@ export interface InformationStats {
   recordsRead: number;
   /** 前の文明紀の記録から読み解いた回数 */
   ancientReads: number;
+  /** 目撃したその場で発した警告 */
+  warnings: number;
+  /** 作り方を近くの者に尋ねた回数と、教わった回数 */
+  questions: number;
+  answered: number;
+  /** 人の集まる場所で生まれた会話 */
+  gatheringTalks: number;
+  /** 欠けた情報（誤伝）が生まれた回数と、誤伝を信じて空振りした回数 */
+  corruptions: number;
+  misled: number;
+  /** 忘れる前に記録に残した回数 */
+  displacedRecords: number;
   nextPacketId: number;
   nextRecordId: number;
   lastLogTick: Record<string, number>;
@@ -132,6 +153,13 @@ export function createInformationStats(): InformationStats {
     recordsLost: zero(),
     recordsRead: 0,
     ancientReads: 0,
+    warnings: 0,
+    questions: 0,
+    answered: 0,
+    gatheringTalks: 0,
+    corruptions: 0,
+    misled: 0,
+    displacedRecords: 0,
     nextPacketId: 1,
     nextRecordId: 1,
     lastLogTick: {},
