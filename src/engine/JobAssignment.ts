@@ -38,6 +38,15 @@ export function countJobs(state: SimulationWorldState): Record<JobId, number> {
   return counts;
 }
 
+/** 職業ごとの労働力（就業人数を年齢による働ける力 workCapacity で重み付けしたもの） */
+export function countJobLabor(state: SimulationWorldState): Record<JobId, number> {
+  const labor = Object.fromEntries(JOBS.map((j) => [j.id, 0])) as Record<JobId, number>;
+  for (const a of state.agents) {
+    if (a.job && isWorkingHuman(a)) labor[a.job] += a.workCapacity;
+  }
+  return labor;
+}
+
 /**
  * 都市の需給から職業ごとの「望ましい就業比率の重み」を求める。
  * 食料が足りないほど一次産業（食料）の重みが増え、緊縮期・飢饉期は商人・銀行・語り部の重みが 0 になる。

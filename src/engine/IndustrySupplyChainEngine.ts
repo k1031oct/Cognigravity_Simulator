@@ -28,32 +28,35 @@ import {
 } from '../models/EcosystemGrid';
 import { ECOLOGY_MACRO_TICK, FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import type { JobId } from '../data/ecologyAndIndustries';
-import { countJobs, isWorkingHuman } from './JobAssignment';
+import { countJobLabor, isWorkingHuman } from './JobAssignment';
 import { clamp } from '../utils/math';
 import { isTidalLawActive } from '../models/WorldState';
 
 const MACRO_PER_DAY = FOOD_DAY_TICKS / ECOLOGY_MACRO_TICK;
 
-/** 一次産業：漁師・猟師1人が1生活日に野生から獲る食料（群れが十分に濃い時） */
-export const WILD_HARVEST_PER_WORKER = 2.4;
+/**
+ * 一次産業：一人前（働き盛り）の漁師・猟師1人が1生活日に野生から獲る食料（群れが十分に濃い時）。
+ * 子どもと老人が働く力を下げるため、一人前の量は全員が同じだけ働いていた頃（2.4）より多く、人口全体では従来とほぼ同じ生産になる。
+ */
+export const WILD_HARVEST_PER_WORKER = 3.55;
 /** 養殖・栽培・牧畜の土地あたり上限（1生活日、開発度100%時）。人が増えるほど1人あたりは逓減する */
 export const AQUACULTURE_CAPACITY = 20;
 export const FARMLAND_CAPACITY = 26;
 export const PASTURE_CAPACITY = 10;
-/** 養殖・栽培・牧畜の1人あたり最大生産（1生活日） */
-const CULTIVATION_PER_WORKER = 2.2;
+/** 養殖・栽培・牧畜の一人前1人あたり最大生産（1生活日） */
+const CULTIVATION_PER_WORKER = 3.25;
 /** 開発度の伸び（1人1生活日）と放置時の荒廃（1生活日） */
 const DEVELOPMENT_GROWTH = 0.012;
 const DEVELOPMENT_DECAY = 0.01;
 
-/** 二次産業：1人1生活日の加工量 */
-const PRESERVE_PER_WORKER = 5;
-/** 塩蔵加工師がいなくても各家庭で塩漬けできる量（1人1生活日） */
-const HOUSEHOLD_PRESERVE = 0.15;
+/** 二次産業：一人前1人1生活日の加工量 */
+const PRESERVE_PER_WORKER = 6.4;
+/** 塩蔵加工師がいなくても各家庭で塩漬けできる量（一人前1人1生活日） */
+const HOUSEHOLD_PRESERVE = 0.19;
 const MINT_PER_WORKER = 1.2;
 const CRAFT_PER_WORKER = 0.6;
-/** 境界商人1人が1生活日に交易で持ち帰る食料 */
-const MERCHANT_FOOD_PER_DAY = 0.5;
+/** 一人前の境界商人1人が1生活日に交易で持ち帰る食料 */
+const MERCHANT_FOOD_PER_DAY = 0.65;
 const BREW_PER_WORKER = 0.8;
 
 /** 1生活日あたりの量を MacroTick 1回分へ換算 */
@@ -82,10 +85,12 @@ export function processEcologyAndSupply(
 ): void {
   decayFoodPerTick(state.warehouse, isTidalLawActive(state) ? TIDAL_LAW_PRESERVED_ROT : 1);
   const workers = state.agents.filter(isWorkingHuman);
-  const jobs = countJobs(state);
+  // 生産・加工・サービスの量は、就業人数ではなく年齢で重み付けした労働力から決まる
+  const jobs = countJobLabor(state);
+  const totalLabor = workers.reduce((sum, a) => sum + a.workCapacity, 0);
   if (workers.length > 0) {
     deliverWorkerFood(state, workers, jobs);
-    preserveFoodPerTick(state, jobs, workers.length);
+    preserveFoodPerTick(state, jobs, totalLabor);
   }
 
   if (state.tick % ECOLOGY_MACRO_TICK !== 0) return;
@@ -106,7 +111,7 @@ function workEffort(a: WorldAgent): number {
 
 /**
  * 働き手一人ひとりの仕事の周期で食料を納める。周期が一巡するたびに、1生活日の分け前 × 周期の長さ を品目別に倉庫へ入れる。
- * 栽培・牧畜・養殖は土地の上限に向かって逓減するため、分け前は同じ職の人数で割った値になる。
+ * 栽培・牧畜・養殖は土地の上限に向かって逓減するため、分け前は同じ職の労働力（年齢で重み付けした人数）で割った値になる。
  */
 function deliverWorkerFood(
   state: SimulationWorldState,
@@ -125,11 +130,13 @@ function deliverWorkerFood(
 
   for (const a of workers) {
     const cycle = a.job ? SUPPLY_CYCLE_TICKS[a.job] : undefined;
-    if (!cycle || !a.job) continue;
+    const capacity = a.workCapacity;
+    if (!cycle || !a.job || capacity <= 0) continue;
     a.supplyProgress += workEffort(a) / cycle;
     if (a.supplyProgress < 1) continue;
     a.supplyProgress -= 1;
-    const days = cycle / FOOD_DAY_TICKS;
+    // 見習いや老いた者は、同じ周期でも一人前より少なく納める
+    const days = (cycle / FOOD_DAY_TICKS) * capacity;
     switch (a.job) {
       case 'fisher_hunter':
         // 野生の鮮魚・獣肉・卵・野草を獲る（乱獲すると枯渇する）
@@ -158,9 +165,9 @@ function deliverWorkerFood(
   }
 }
 
-/** 塩蔵・発酵加工師と各家庭の塩漬けで、生食料を毎ティック少しずつ保存食へ移す */
-function preserveFoodPerTick(state: SimulationWorldState, jobs: Record<JobId, number>, population: number): void {
-  const perDay = jobs.food_preserver * PRESERVE_PER_WORKER + population * HOUSEHOLD_PRESERVE;
+/** 塩蔵・発酵加工師と各家庭の塩漬けで、生食料を毎ティック少しずつ保存食へ移す（労働力に比例） */
+function preserveFoodPerTick(state: SimulationWorldState, jobs: Record<JobId, number>, labor: number): void {
+  const perDay = jobs.food_preserver * PRESERVE_PER_WORKER + labor * HOUSEHOLD_PRESERVE;
   preserveRawFood(state.warehouse, perDay / FOOD_DAY_TICKS);
 }
 

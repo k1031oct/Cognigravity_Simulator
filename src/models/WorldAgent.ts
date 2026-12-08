@@ -262,6 +262,22 @@ export class WorldAgent implements CandidateAgentSnapshot {
     return clamp(1 + 0.6 * this.w[0] + 0.4 * this.w[3] - 0.2 * this.w[1], 0.45, 1.9);
   }
 
+  /**
+   * 年齢による働ける力（0〜1）。寿命に対する年齢の割合で決まる。
+   *  - 寿命の8%まで：幼子で働けない（0）
+   *  - 8〜20%：見習いとして少しずつ一人前になる（0.3 → 1）
+   *  - 20〜70%：働き盛り（1）
+   *  - 70%以降：老いとともに衰える（1 → 0.4）
+   * 生産量・加工量・サービスの量はこの値で重み付けした「労働力」から決まる。
+   */
+  public get workCapacity(): number {
+    const r = this.age / Math.max(1, this.maxAge);
+    if (r < 0.08) return 0;
+    if (r < 0.2) return 0.3 + 0.7 * ((r - 0.08) / 0.12);
+    if (r < 0.7) return 1;
+    return Math.max(0.4, 1 - 0.6 * ((r - 0.7) / 0.3));
+  }
+
   /** 生存力で割り引いた消耗を体力から差し引く */
   public sufferAttrition(amount: number): void {
     this.energy -= amount / this.survivalPower;
