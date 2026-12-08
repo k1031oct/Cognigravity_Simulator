@@ -11,6 +11,10 @@
  *   緊縮期   0.4 ≤ R < 0.8  人間同士の新規ボンディングと出産が完全停止
  *   飢饉期   R < 0.4        毎ティック飢餓ダメージ（高齢・虚弱ほど重い）
  *
+ * 食料難では女性と子どもへの配給を優先し、男性の取り分を削って女性と子どもの充足率を出産できる水準（0.8）まで
+ * 引き上げる（傾斜配給）。新規ボンディングと懐胎はこの傾斜後の充足率で決まる。豊穣期は男性が多く食べ、
+ * 滋養（vigor）を蓄えて紛争での生存率が上がる。
+ *
  * 「人口」は都市の倉庫で食べる人間（非偉人・非不死）のみ。海・山の民は自然から直接糧を得るため、
  * 不死の結晶兵は食を必要としないため数えない。
  *
@@ -25,6 +29,14 @@ import { appendWorldLog, isTidalLawActive } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import { getJobDefinition } from '../data/ecologyAndIndustries';
 import { preservedFoodTotal, rawFoodTotal, takeFood } from '../models/EcosystemGrid';
+import {
+  FOOD_CHARITY_SHARE,
+  buyMeal,
+  purchasedFoodShare,
+  computeFoodPrice,
+  isSavingsDayBoundary,
+  settleSavingsDay,
+} from './FoodMarket';
 
 /** 人間1人が1日に食べる食料ユニット */
 export const DAILY_FOOD_PER_CAPITA = 1;
@@ -36,14 +48,14 @@ export const BIRTH_FOOD_COST = 2;
 export const FAMINE_ENERGY_DAMAGE = 1.2;
 
 /**
- * 食料難の暮らしの重さ（毎ティック）。値上がりした食料に塩貨が溶け（体温破産）、空腹で思考が濁る。
- * 飢饉が長引くほど貧困層が増え、塩一揆（ConflictAndCommunityEngine）の火種になる。
+ * 食料難の暮らしの重さ（毎ティック）。空腹で思考が濁る。
+ * 塩貨の目減りは値上がりした食料を市場で買うことで起こり（FoodMarket）、貧困層が塩一揆の火種になる。
  */
-const SCARCITY_STRESS: Record<FoodRegime, { wealth: number; noise: number }> = {
-  abundance: { wealth: 0, noise: 0 },
-  balance: { wealth: 0, noise: 0 },
-  austerity: { wealth: 0.1, noise: 0.15 },
-  famine: { wealth: 0.25, noise: 0.6 },
+const SCARCITY_STRESS: Record<FoodRegime, { noise: number }> = {
+  abundance: { noise: 0 },
+  balance: { noise: 0 },
+  austerity: { noise: 0.15 },
+  famine: { noise: 0.6 },
 };
 
 export type FoodRegime = 'abundance' | 'balance' | 'austerity' | 'famine';
@@ -132,16 +144,57 @@ export function humanBondingAllowed(regime: FoodRegime): boolean {
   return regime === 'abundance' || regime === 'balance';
 }
 
+/** 豊穣期に男性が食べる量（標準の倍率） */
+export const MEN_FEAST_RATION = 1.2;
+/** 食料難で男性の配給を切り詰められる下限（標準の倍率） */
+export const MEN_RATION_MIN = 0.4;
+/** 女性と子どもへの傾斜配給で目指す充足率（均衡期の下限＝懐胎が進む水準） */
+const BIRTH_SUFFICIENCY = 0.8;
+/** 豊穣期に男性の滋養が満ちるまでのティック（3生活日） */
+const VIGOR_GAIN_TICKS = 120;
+/** 豊穣期でない間に滋養が抜けきるまでのティック（6生活日。配給が削られるほど速く抜ける） */
+const VIGOR_DECAY_TICKS = 240;
+
+/**
+ * 男性の配給率を決める。
+ *  - 豊穣期：男性は多く食べる（MEN_FEAST_RATION）
+ *  - 均衡期：標準
+ *  - 緊縮期・飢饉期：女性と子どもの充足率が BIRTH_SUFFICIENCY に届くまで男性の取り分を削る（下限 MEN_RATION_MIN）
+ * felt は標準の消費（nominal = priorityNeed + menNeed）に対する充足率。
+ */
+export function computeMenRation(
+  regime: FoodRegime,
+  felt: number,
+  priorityNeed: number,
+  menNeed: number
+): number {
+  if (regime === 'abundance') return MEN_FEAST_RATION;
+  if (regime === 'balance' || menNeed <= 0) return 1;
+  const stock = felt * (priorityNeed + menNeed);
+  const ration = (stock / BIRTH_SUFFICIENCY - priorityNeed) / menNeed;
+  return Math.min(1, Math.max(MEN_RATION_MIN, ration));
+}
+
 /**
  * 毎ティック：人間の食事（生食料から先に食べ、足りなければ保存食）、R_food の更新、
- * 局面の切り替えログ、飢饉期の飢餓ダメージを処理する。
+ * 局面の切り替えログ、男女の傾斜配給、飢えのダメージ、男性の滋養を処理する。
+ *
+ * R_food と局面は標準の消費（配給の増減を入れない量）に対して測る。配給を削った分で R_food が
+ * 見かけ上よくなり、局面が勝手に戻ってしまうのを防ぐため。実際に倉庫から減るのは傾斜後の量。
  */
 export function processFoodConsumptionAndRegime(state: SimulationWorldState): void {
-  const humans = countFedHumans(state);
-  const dailyNeed = computeDailyFoodNeed(state);
-
-  // 傷みやすい生食料から先に食べ、足りなければ保存食を食べる
-  takeFood(state.warehouse, dailyNeed / FOOD_DAY_TICKS);
+  const tidalLaw = isTidalLawActive(state);
+  let humans = 0;
+  let priorityNeed = 0;
+  let menNeed = 0;
+  for (const a of state.agents) {
+    if (!isFedHuman(a)) continue;
+    humans++;
+    const need = personalDailyFoodNeed(a, tidalLaw);
+    if (a.isRationPriority) priorityNeed += need;
+    else menNeed += need;
+  }
+  const dailyNeed = priorityNeed + menNeed;
 
   state.foodSufficiency = computeFoodSufficiency(state, dailyNeed);
   // 食料事情は日々の食卓を通じて少しずつ実感される（人がいない間は実感をそのまま置き換える）
@@ -156,19 +209,67 @@ export function processFoodConsumptionAndRegime(state: SimulationWorldState): vo
     state.foodRegime = regime;
   }
 
+  // 男女の傾斜配給：食料難では男性の取り分を削って女性と子どもに回し、豊かな時代は男性が多く食べる
+  const menRation = humans > 0 ? computeMenRation(regime, state.foodSufficiencyFelt, priorityNeed, menNeed) : 1;
+  const rationedNeed = priorityNeed + menRation * menNeed;
+  const maternal =
+    humans === 0 || priorityNeed <= 0 || menRation >= 1
+      ? state.foodSufficiencyFelt
+      : (state.foodSufficiencyFelt * dailyNeed) / Math.max(1e-6, rationedNeed);
+  state.menRationFactor = menRation;
+  state.maternalFoodSufficiency = maternal;
+  state.maternalFoodRegime = humans > 0 ? classifyFoodRegime(maternal) : 'abundance';
+
+  // 食料の市場値は食料事情の実感で決まる
+  state.foodPrice = computeFoodPrice(state.foodSufficiencyFelt);
+  const dayBoundary = isSavingsDayBoundary(state.tick);
+
   const stress = SCARCITY_STRESS[regime];
-  if (stress.noise > 0) {
-    for (const a of state.agents) {
-      if (a.species !== 'human' || a.isLegend || a.isImmortal) continue;
-      a.wealth = Math.max(0, a.wealth - stress.wealth);
-      a.noise = Math.min(100, a.noise + stress.noise);
-      if (regime === 'famine') {
-        // 高齢個体・虚弱個体ほど飢えに弱い
-        const frailty = 0.6 + 0.8 * Math.min(1, a.age / Math.max(1, a.maxAge));
-        a.sufferAttrition(FAMINE_ENERGY_DAMAGE * frailty);
-      }
+  let eaten = 0;
+  const maternalFamine = state.maternalFoodRegime === 'famine';
+  // 削られた配給による男性の飢え（0.6 倍を切ると効き始め、下限 0.4 倍で飢饉の 0.4 倍の重さ）
+  const menUnderfed = menRation < 0.6 ? ((0.6 - menRation) / 0.2) * 0.4 : 0;
+  for (const a of state.agents) {
+    if (!isFedHuman(a)) continue;
+    const priority = a.isRationPriority;
+
+    if (stress.noise > 0) a.noise = Math.min(100, a.noise + stress.noise);
+
+    // 自分の取り分を市場で買って食べる（払えない分は半分だけ施しで食べ、残りは飢える）
+    const share = (personalDailyFoodNeed(a, tidalLaw) * (priority ? 1 : menRation)) / FOOD_DAY_TICKS;
+    const bought = purchasedFoodShare(state, a);
+    const paidRatio = bought > 0 ? buyMeal(state, a, share * bought * state.foodPrice) : 1;
+    const unpaidHunger = bought * (1 - paidRatio) * (1 - FOOD_CHARITY_SHARE);
+    eaten += share * (1 - unpaidHunger);
+
+    // 飢えのダメージ（高齢個体・虚弱個体ほど飢えに弱い）
+    let hunger = unpaidHunger;
+    if (priority) {
+      if (maternalFamine) hunger += 1;
+    } else if (regime === 'famine') {
+      hunger += 2 - menRation; // 取り分を削られた分だけ重い（1〜1.6）
+    } else {
+      hunger += menUnderfed;
     }
+    if (hunger > 0) {
+      const frailty = 0.6 + 0.8 * Math.min(1, a.age / Math.max(1, a.maxAge));
+      a.sufferAttrition(FAMINE_ENERGY_DAMAGE * frailty * hunger);
+    }
+
+    // 滋養：豊かな時代に多く食べる男性に蓄えられ、そうでない間は抜けていく
+    if (!priority && menRation > 1) {
+      a.vigor = Math.min(1, a.vigor + 1 / VIGOR_GAIN_TICKS);
+    } else if (a.vigor > 0) {
+      const drain = priority ? 4 : 1 + 4 * Math.max(0, 1 - menRation);
+      a.vigor = Math.max(0, a.vigor - drain / VIGOR_DECAY_TICKS);
+    }
+
+    // 1生活日の締め：稼ぎと支出の釣り合い（貯蓄）が時間執着 w4 を動かす
+    if (dayBoundary) settleSavingsDay(a);
   }
+
+  // 傷みやすい生食料から先に食べ、足りなければ保存食を食べる
+  takeFood(state.warehouse, eaten);
 }
 
 function logRegimeChange(

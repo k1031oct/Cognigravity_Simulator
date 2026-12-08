@@ -4,7 +4,16 @@
  */
 
 import type { LifestyleActivity } from './LifestyleFeedback';
+import type { Mission } from '../engine/MissionSystem';
 import { GRUDGE_BASE_TICKS } from '../data/conflictsAndCommunities';
+import {
+  FEMALE_BIRTH_RATIO,
+  FEMALE_FERTILE_END_RATIO,
+  FERTILE_START_RATIO,
+  VIGOR_COMBAT_BONUS,
+  WEAPON_COMBAT_BONUS,
+  MALE_FERTILE_END_RATIO,
+} from '../data/worldConstants';
 import type {
   AgentCycleState,
   BranchId,
@@ -14,6 +23,7 @@ import type {
   EnvClocks,
   FateType,
   LegendAgentState,
+  Sex,
   Species,
   ZoneType,
 } from './types';
@@ -28,6 +38,9 @@ import { applyAgentInteractionsAndMovement } from './AgentInteraction';
 export class WorldAgent implements CandidateAgentSnapshot {
   public readonly id: number;
   public species: Species;
+  public sex: Sex;
+  /** 滋養（0〜1）。食料に余裕のある時代に男性が多く食べて蓄え、紛争での生存率を上げる */
+  public vigor = 0;
   public x: number;
   public y: number;
   public vx = 0;
@@ -78,7 +91,19 @@ export class WorldAgent implements CandidateAgentSnapshot {
   public energy: number;
   public noise: number;
   public wealth: number;
+  /** 1生活日の帳簿：日の初めの塩貨・その日に使った額・稼ぎにも支出にも数えない目減り（溶解・仕送り） */
+  public dayWealthStart = 0;
+  public daySpend = 0;
+  public dayExemptLoss = 0;
   public hasGloves: boolean;
+  /** 仕事の道具（市場で買うか自作する。壊れることがある） */
+  public hasTool = false;
+  /** 身を守る武具（市場で買う。壊れることがある） */
+  public hasWeapon = false;
+  /** 今取り組んでいる課題（ミッション）。MissionSystem が1生活日ごとに見直す */
+  public mission: Mission | null = null;
+  /** 最近の課題の破綻率（0〜1、移動平均）。反抗思想を育てる */
+  public missionFailRate = 0;
   public saltLevel = 0;
   public etherealness = 0;
   public isMute = false;
@@ -131,6 +156,7 @@ export class WorldAgent implements CandidateAgentSnapshot {
     this.curiosity = rng.range(0.45, 1.0);
     this.conformity = rng.range(0.40, 0.95);
     this.rebellion = rng.range(0, 22);
+    this.sex = rng.next() < FEMALE_BIRTH_RATIO ? 'female' : 'male';
 
     if (parentA && parentB) {
       this.generation = Math.max(parentA.generation, parentB.generation) + 1;
@@ -214,15 +240,18 @@ export class WorldAgent implements CandidateAgentSnapshot {
       if (parentA && parentA.wealth > 0) {
         const giftA = parentA.wealth * 0.15;
         parentA.wealth -= giftA;
+        parentA.dayExemptLoss += giftA;
         inheritedWealth += giftA;
       }
       if (parentB && parentB.wealth > 0) {
         const giftB = parentB.wealth * 0.15;
         parentB.wealth -= giftB;
+        parentB.dayExemptLoss += giftB;
         inheritedWealth += giftB;
       }
     }
     this.wealth = inheritedWealth;
+    this.dayWealthStart = inheritedWealth;
     // 亜鉛手袋は親から子へ受け継がれる（最初の世代は市場で買うまで素手）
     this.hasGloves = Boolean(parentA?.hasGloves || parentB?.hasGloves);
     this.lastZone = this.getZone();
@@ -278,9 +307,49 @@ export class WorldAgent implements CandidateAgentSnapshot {
     return Math.max(0.4, 1 - 0.6 * ((r - 0.7) / 0.3));
   }
 
+  /**
+   * 子を持てる年齢か。寿命に対する年齢の割合で、一人前になる 20% から、
+   * 女性は 60%、男性は 80% まで（種族を問わない）。
+   */
+  public get isFertile(): boolean {
+    const r = this.age / Math.max(1, this.maxAge);
+    return r >= FERTILE_START_RATIO && r < (this.sex === 'female' ? FEMALE_FERTILE_END_RATIO : MALE_FERTILE_END_RATIO);
+  }
+
+  /** 相手と子を持てる組み合わせか（異性で、互いに子を持てる年齢） */
+  public canConceiveWith(other: WorldAgent): boolean {
+    return this.sex !== other.sex && this.isFertile && other.isFertile;
+  }
+
+  /** 塩貨で支払う（持っている分まで）。払えた額を返し、その日の支出に数える */
+  public spend(amount: number): number {
+    const paid = Math.max(0, Math.min(this.wealth, amount));
+    this.wealth -= paid;
+    this.daySpend += paid;
+    return paid;
+  }
+
   /** 生存力で割り引いた消耗を体力から差し引く */
   public sufferAttrition(amount: number): void {
     this.energy -= amount / this.survivalPower;
+  }
+
+  /**
+   * 闘う力：生存力に、豊かな時代に男性が蓄えた滋養（vigor 0〜1）と武具の有無を上乗せした値。
+   * 前線・決闘・暴動など紛争の消耗はこの値で割って受ける（飢えには効かない）。
+   */
+  public get combatPower(): number {
+    return this.survivalPower * (1 + VIGOR_COMBAT_BONUS * this.vigor) * (this.hasWeapon ? WEAPON_COMBAT_BONUS : 1);
+  }
+
+  /** 闘う力で割り引いた紛争の消耗を体力から差し引く */
+  public sufferCombatAttrition(amount: number): void {
+    this.energy -= amount / this.combatPower;
+  }
+
+  /** 食料難のときに優先して配給を受ける側か（女性と、一人前になる前の子ども） */
+  public get isRationPriority(): boolean {
+    return this.sex === 'female' || this.age / Math.max(1, this.maxAge) < FERTILE_START_RATIO;
   }
 
   /** 前フェーズ到達以降の実効チャージを返す */

@@ -19,6 +19,8 @@ import {
   TAVERN_TRANSGRESSION,
 } from '../data/worldConstants';
 import { applyLifestyleDay } from './LifestyleFeedback';
+import { ITEM_PRICES, isSavingForMission } from '../engine/MissionSystem';
+import { TOOL_WORK_BONUS } from '../data/worldConstants';
 
 /**
  * 人間個体の次の目標座標および施設利用・採掘・クラフト効果を計算する
@@ -64,7 +66,7 @@ export function behaveHuman(
       for (const other of allAgents) {
         if (other.id === agent.id || other.isLegend || other.isImmortal) continue;
         if (Math.hypot(other.x - agent.x, other.y - agent.y) < 0.055) {
-          other.sufferAttrition(0.22);
+          other.sufferCombatAttrition(0.22);
           other.noise = clamp(other.noise + 0.18, 0, 100);
           other.gainTransgression(0.08, state);
         }
@@ -83,10 +85,12 @@ export function behaveHuman(
 
   if (agent.energy < 35) {
     const wh = state.warehouse;
-    if (agent.wealth >= 6 && rawFoodTotal(wh) + preservedFoodTotal(wh) >= 0.25) {
+    // 課題のために貯めている間は、倒れそうなほど疲れていなければ酒場の一皿を控える
+    const thrifty = isSavingForMission(agent) && agent.energy >= 20;
+    if (!thrifty && agent.wealth >= 6 && rawFoodTotal(wh) + preservedFoodTotal(wh) >= 0.25) {
       agent.intent = '酒場で塩魚と山菜を摂取';
       if (Math.hypot(agent.x - 0.50, agent.y - 0.48) < 0.06) {
-        agent.wealth -= 6;
+        agent.spend(6);
         // 酒場の一皿（日々の食事とは別の滋養食）。生食料から先に使う
         takeFood(wh, 0.25);
         agent.energy = Math.min(100, agent.energy + 38);
@@ -109,17 +113,18 @@ export function behaveHuman(
       const healer = allAgents.find((a) => a.job === 'salt_scraper');
       agent.saltLevel = Math.max(0, agent.saltLevel - (healer ? 0.95 : 0.35));
       if (agent.saltLevel === 0) {
-        agent.wealth = Math.max(0, agent.wealth - 10);
-        if (healer) healer.wealth += 10;
+        const fee = agent.spend(ITEM_PRICES.saltCure);
+        if (healer) healer.wealth += fee;
       }
     }
     return { x: 0.80, y: 0.38 };
   }
 
-  if (agent.noise >= 62 && state.kirimizuStock > 0 && agent.wealth >= 8) {
+  // 霧水は「濁りを晴らす」課題として市場で買う（MissionSystem）。耐えがたい濁りのときだけ神殿へ駆け込む
+  if (agent.noise >= 85 && state.kirimizuStock > 0 && agent.wealth >= 8) {
     agent.intent = '神殿で霧水を買い思考を浄化';
     if (Math.hypot(agent.x - 0.20, agent.y - 0.36) < 0.06) {
-      agent.wealth -= 8;
+      agent.spend(8);
       state.kirimizuStock--;
       agent.noise = Math.max(0, agent.noise - 45);
       agent.w[0] = clamp(agent.w[0] + 0.035, -1, 1);
@@ -206,11 +211,7 @@ export function behaveHuman(
       }
       return { x: node.x, y: node.y };
     }
-    if (!agent.hasGloves && agent.wealth > 35 && state.goodsStock > 0) {
-      agent.wealth -= 18;
-      state.goodsStock--;
-      agent.hasGloves = true;
-    }
+    // 亜鉛手袋は「手袋を手に入れる」課題として市場で買う（MissionSystem）
     agent.noise += 0.12;
     applyLifestyleDay(agent, 'commerce', state.tick);
     agent.intent = '独自人間周期[昼]：市場・酒場で塩貨取引';
@@ -219,7 +220,9 @@ export function behaveHuman(
 
   if (behavior === 'workshop') {
     agent.intent = '独自人間周期[昼]：工房で量産品クラフト';
-    if (Math.hypot(agent.x - 0.32, agent.y - 0.58) < 0.06) agent.craftProgress += CRAFT_PROGRESS_PER_TICK;
+    if (Math.hypot(agent.x - 0.32, agent.y - 0.58) < 0.06) {
+      agent.craftProgress += CRAFT_PROGRESS_PER_TICK * (agent.hasTool ? TOOL_WORK_BONUS : 1);
+    }
     if (agent.craftProgress >= 1) {
       agent.craftProgress -= 1;
       state.goodsStock++;

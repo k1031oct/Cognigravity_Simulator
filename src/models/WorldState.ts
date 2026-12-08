@@ -65,6 +65,21 @@ export interface SimulationWorldState {
    */
   foodSufficiencyFelt: number;
   foodRegime: FoodRegime;
+  /**
+   * 男性の配給率（標準の消費に対する倍率）。豊穣期は 1.2 倍に増え、緊縮期・飢饉期は女性と子どもが
+   * 出産できる水準を保てるところまで、最低 0.4 倍まで切り詰められる。
+   */
+  menRationFactor: number;
+  /** 食料1ユニットの市場値（塩貨）。食料事情の実感で上下する */
+  foodPrice: number;
+  /** 食料市場の金庫（食べる者の代金を受け取り、納めた者に払う） */
+  foodMarketCoin: number;
+  /** ミッションの創発の累計（引き受け・解決・破綻・助けを求めた回数・助けが得られた回数） */
+  missionStats: { started: number; completed: number; failed: number; sos: number; helped: number; lastSosLogTick: number };
+  /** 傾斜配給のあとに女性と子どもが感じる食料充足率（懐胎とボンディングはこの値で決まる） */
+  maternalFoodSufficiency: number;
+  /** maternalFoodSufficiency から決まる食料局面 */
+  maternalFoodRegime: FoodRegime;
   /** 前のティックに倉庫で食べていた人間の数 */
   lastFedHumans: number;
   /** 人間間抗争・一揆・決闘の累計（v3_5.md 5.1） */
@@ -173,6 +188,12 @@ export function createInitialWorldState(worldSeed: number): SimulationWorldState
     foodSufficiency: 0,
     foodSufficiencyFelt: 0,
     foodRegime: 'abundance',
+    menRationFactor: 1,
+    foodPrice: 0.5,
+    foodMarketCoin: 0,
+    missionStats: { started: 0, completed: 0, failed: 0, sos: 0, helped: 0, lastSosLogTick: -9999 },
+    maternalFoodSufficiency: 0,
+    maternalFoodRegime: 'abundance',
     lastFedHumans: 0,
     internalConflictsCount: 0,
     cycleConflictsCount: 0,

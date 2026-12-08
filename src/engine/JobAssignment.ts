@@ -73,9 +73,12 @@ export function computeJobTargetWeights(
     (tidalLaw && felt < TIDAL_LAW_TARGET_DAYS ? 1.6 : 1);
   const perCapita = (v: number): number => v / n;
   const materialsNeed = clamp(1.4 - perCapita(wh.materials) * 2, 0.3, 1.4);
-  const toolsNeed = clamp(1.3 - perCapita(wh.tools) * 2, 0.3, 1.3);
+  // 市場で買おうとしている人（ミッション）の数が、作り手の需要として職業の割り振りに届く
+  const wanting = (kinds: string[]): number =>
+    workers.filter((a) => a.mission && a.mission.route === 'buy' && kinds.includes(a.mission.kind)).length / n;
+  const toolsNeed = clamp(1.3 - perCapita(wh.tools) * 2 + wanting(['tool', 'gloves']) * 3, 0.3, 2);
   const rebels = state.agents.filter((a) => a.isRebel).length;
-  const weaponsNeed = clamp(0.5 + (rebels / n) * 4, 0.5, 2);
+  const weaponsNeed = clamp(0.5 + (rebels / n) * 4 + wanting(['weapon']) * 3, 0.5, 2);
   const currencyNeed = clamp(1.3 - perCapita(wh.saltCurrency) * 0.4, 0.3, 1.3);
   const avgNoise = workers.reduce((sum, a) => sum + a.noise, 0) / n;
   const afflicted = workers.filter((a) => a.saltLevel >= 25).length;

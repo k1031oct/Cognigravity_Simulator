@@ -145,10 +145,11 @@ function tryMiningSkirmish(
   const [winner, loser] = power(a) >= power(b) ? [a, b] : [b, a];
   const loot = loser.wealth * 0.3;
   loser.wealth -= loot;
+  loser.dayExemptLoss += loot; // 奪われた分は支出に数えない
   winner.wealth += loot;
   // 上げ潮押し込み（半塩化トラップ）
   loser.saltLevel = Math.min(100, loser.saltLevel + 20);
-  loser.energy -= 15;
+  loser.sufferCombatAttrition(15);
   loser.holdGrudge(state.tick);
   recordConflict(
     state,
@@ -210,7 +211,7 @@ function tryFactionStrife(state: SimulationWorldState, humans: WorldAgent[]): vo
   wh.tools = Math.max(0, wh.tools - damage);
   wh.weapons = Math.max(0, wh.weapons - 1);
   for (const p of participants) {
-    p.energy -= suppressed ? 6 : 12;
+    p.sufferCombatAttrition(suppressed ? 6 : 12);
     if (suppressed) p.rebellion = Math.max(0, p.rebellion - 20);
     else p.holdGrudge(state.tick);
   }
@@ -248,6 +249,7 @@ function trySaltRiot(state: SimulationWorldState, humans: WorldAgent[]): void {
     for (const r of rich) {
       const take = r.wealth * 0.3;
       r.wealth -= take;
+      r.dayExemptLoss += take;
       pool += take;
     }
     for (const p of poor) {
@@ -297,7 +299,7 @@ function tryTidepoolDuel(
   const [winner, loser] = power(a) >= power(b) ? [a, b] : [b, a];
   winner.noise = Math.max(0, winner.noise - 30);
   loser.noise = Math.max(0, loser.noise - 15);
-  loser.energy -= 30;
+  loser.sufferCombatAttrition(30);
   a.grudgeUntil = -1;
   b.grudgeUntil = -1;
   recordConflict(

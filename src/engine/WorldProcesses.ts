@@ -3,6 +3,12 @@
  */
 
 import type { ChronicleEntry, PhaseDefinition } from '../models/types';
+import {
+  HUMAN_BIRTH_COOLDOWN,
+  HUMAN_BIRTH_COOLDOWN_WAR,
+  HUMAN_GESTATION_TICKS,
+  HUMAN_GESTATION_WAR_TICKS,
+} from '../data/worldConstants';
 import { addFood } from '../models/EcosystemGrid';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog, isWarEraActive, isWarPhase } from '../models/WorldState';
@@ -101,9 +107,10 @@ export function processReproduction(
   const newBorns: WorldAgent[] = [];
   const isWarEra = isWarEraActive(state);
   let newCivilizationStarted = false;
-  // 食料充足率による懐胎の進み（v3_5.md 第4節）。人間同士は豊穣期1.3倍・緊縮期以下で停止。
+  // 食料充足率による懐胎の進み（v3_5.md 第4節）。傾斜配給後に女性と子どもが感じる局面で決まり、
+  // 人間同士は豊穣期1.3倍・緊縮期以下で停止。
   // 海・山の民の異種交配も、生まれる子を養えない緊縮期以下では進まない（豊穣による加速はない）。
-  const humanGestation = humanGestationRate(state.foodRegime);
+  const humanGestation = humanGestationRate(state.maternalFoodRegime);
   const crossGestation = Math.min(1, humanGestation);
 
   for (const a of state.agents) {
@@ -119,12 +126,14 @@ export function processReproduction(
       const dist = Math.hypot(a.x - p.x, a.y - p.y);
       const isCross = a.species !== p.species;
 
-      if (dist < 0.085) {
-        a.gestationTimer += isCross ? crossGestation : humanGestation;
-        const reqTime = isCross ? 34 : isWarEra ? 78 : 44;
+      // 懐胎は女性が担う。子を持てる年齢を過ぎた女性は新たに身ごもらない
+      const mother = a.sex === 'female' ? a : p;
+      if (dist < 0.085 && a.sex !== p.sex && (mother.gestationTimer > 0 || mother.isFertile)) {
+        mother.gestationTimer += isCross ? crossGestation : humanGestation;
+        const reqTime = isCross ? 34 : isWarEra ? HUMAN_GESTATION_WAR_TICKS : HUMAN_GESTATION_TICKS;
 
         // 人口に固定の上限はない。食料充足率が下がると懐胎が止まり、人口は糧の釣り合いで自然に収束する
-        if (a.gestationTimer >= reqTime && (isCross || payBirthFood(state))) {
+        if (mother.gestationTimer >= reqTime && (isCross || payBirthFood(state))) {
           const childX = clamp((a.x + p.x) / 2 + rng.range(-0.02, 0.02), 0.12, 0.88);
           const childY = clamp((a.y + p.y) / 2 + rng.range(-0.02, 0.02), 0.34, 0.60);
 
@@ -157,10 +166,10 @@ export function processReproduction(
             newBorns.push(child);
             state.totalHybridsBorn++;
             state.cycleHybridsBorn++;
-            a.cooldown = isWarEra ? 115 : 55;
-            p.cooldown = isWarEra ? 115 : 55;
+            a.cooldown = isWarEra ? HUMAN_BIRTH_COOLDOWN_WAR : HUMAN_BIRTH_COOLDOWN;
+            p.cooldown = isWarEra ? HUMAN_BIRTH_COOLDOWN_WAR : HUMAN_BIRTH_COOLDOWN;
           }
-          a.gestationTimer = 0;
+          mother.gestationTimer = 0;
         }
       }
     }
@@ -207,7 +216,8 @@ export function checkProceduralEmergence(
   if (!isPhaseGateOpen(state, humanCount)) return null;
 
   // 第VI期後に人間が全員自然寿命で消滅済みの場合、第VII期を自然通過して第VIII期へ接続する
-  if (state.currentPhaseIdx === 4 && humanCount === 0 && state.maxHumanPop >= 10) {
+  // （小さな文明紀で最盛期が10人に届かなかった場合も、人がいなくなれば同じく先へ進む）
+  if (state.currentPhaseIdx === 4 && humanCount === 0) {
     state.rediffActive = false;
     state.rediffDone = true;
     ensureFinalWitnessSeed(state);

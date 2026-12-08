@@ -24,6 +24,7 @@ import {
   harvestWildFood,
   preserveRawFood,
   preservedFoodTotal,
+  rawFoodTotal,
   takeFood,
 } from '../models/EcosystemGrid';
 import { ECOLOGY_MACRO_TICK, FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
@@ -31,6 +32,8 @@ import type { JobId } from '../data/ecologyAndIndustries';
 import { countJobLabor, isWorkingHuman } from './JobAssignment';
 import { clamp } from '../utils/math';
 import { isTidalLawActive } from '../models/WorldState';
+import { payForDelivery, payPreserveWages } from './FoodMarket';
+import { TOOL_WORK_BONUS } from '../data/worldConstants';
 
 const MACRO_PER_DAY = FOOD_DAY_TICKS / ECOLOGY_MACRO_TICK;
 
@@ -90,7 +93,7 @@ export function processEcologyAndSupply(
   const totalLabor = workers.reduce((sum, a) => sum + a.workCapacity, 0);
   if (workers.length > 0) {
     deliverWorkerFood(state, workers, jobs);
-    preserveFoodPerTick(state, jobs, totalLabor);
+    preserveFoodPerTick(state, workers, jobs, totalLabor);
   }
 
   if (state.tick % ECOLOGY_MACRO_TICK !== 0) return;
@@ -104,9 +107,9 @@ export function processEcologyAndSupply(
   runTertiaryIndustry(state, jobs, workers);
 }
 
-/** 体力に応じた仕事の進み（疲れた者ほどゆっくり働き、納めるのが遅れる） */
+/** 体力に応じた仕事の進み（疲れた者ほどゆっくり働き、納めるのが遅れる。道具があれば速い） */
 function workEffort(a: WorldAgent): number {
-  return 0.55 + 0.6 * clamp(a.energy / 100, 0, 1);
+  return (0.55 + 0.6 * clamp(a.energy / 100, 0, 1)) * (a.hasTool ? TOOL_WORK_BONUS : 1);
 }
 
 /**
@@ -137,6 +140,7 @@ function deliverWorkerFood(
     a.supplyProgress -= 1;
     // 見習いや老いた者は、同じ周期でも一人前より少なく納める
     const days = (cycle / FOOD_DAY_TICKS) * capacity;
+    const stockBefore = rawFoodTotal(wh);
     switch (a.job) {
       case 'fisher_hunter':
         // 野生の鮮魚・獣肉・卵・野草を獲る（乱獲すると枯渇する）
@@ -162,13 +166,23 @@ function deliverWorkerFood(
         }
         break;
     }
+    // 納めた食料の代金を市場の金庫から受け取る
+    payForDelivery(state, a, rawFoodTotal(wh) - stockBefore);
   }
 }
 
 /** 塩蔵・発酵加工師と各家庭の塩漬けで、生食料を毎ティック少しずつ保存食へ移す（労働力に比例） */
-function preserveFoodPerTick(state: SimulationWorldState, jobs: Record<JobId, number>, labor: number): void {
-  const perDay = jobs.food_preserver * PRESERVE_PER_WORKER + labor * HOUSEHOLD_PRESERVE;
-  preserveRawFood(state.warehouse, perDay / FOOD_DAY_TICKS);
+function preserveFoodPerTick(
+  state: SimulationWorldState,
+  workers: WorldAgent[],
+  jobs: Record<JobId, number>,
+  labor: number
+): void {
+  const byPreservers = jobs.food_preserver * PRESERVE_PER_WORKER;
+  const perDay = byPreservers + labor * HOUSEHOLD_PRESERVE;
+  const preserved = preserveRawFood(state.warehouse, perDay / FOOD_DAY_TICKS);
+  // 塩蔵・発酵加工師は、自分たちが加工した分の手間賃を受け取る（各家庭の塩漬けは無償）
+  if (perDay > 0) payPreserveWages(state, workers, (preserved * byPreservers) / perDay);
 }
 
 /** 土地の上限に向かって逓減する生産（人が増えるほど1人あたりは減る） */

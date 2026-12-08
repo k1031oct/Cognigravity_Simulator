@@ -5,6 +5,9 @@
 /** 三種族識別子 */
 export type Species = 'highlander' | 'abyssal' | 'human';
 
+/** 性別（懐胎は女性が担う） */
+export type Sex = 'female' | 'male';
+
 /** 空間領域識別子 */
 export type ZoneType = 'yama' | 'tidal' | 'umi';
 

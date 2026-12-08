@@ -79,6 +79,22 @@ export const RETURN_REACH = 0.5;
 /** 戦場の消耗：戦乱期に前線（潮間帯）にいる者は、前線の混み具合に応じて毎ティック体力と思考の濁りを削られる */
 export const FRONT_ENERGY_LOSS = 0.21;
 export const FRONT_NOISE_GAIN = 0.08;
+/** 生まれる子が女性である割合（女性を男性より5ポイント多くする：女性52.5%・男性47.5%） */
+export const FEMALE_BIRTH_RATIO = 0.525;
+/** 子を持てる年齢（寿命に対する割合）。一人前になってから、女性は60%・男性は80%まで */
+export const FERTILE_START_RATIO = 0.2;
+export const FEMALE_FERTILE_END_RATIO = 0.6;
+export const MALE_FERTILE_END_RATIO = 0.8;
+/**
+ * 人間同士の懐胎に要する時間と、出産後に次の子を持つまでの間（ティック）。戦乱期は長い。
+ * 寿命 280〜400 tick を人の一生（約75年）に重ねると 1年 ≒ 4.5 tick。懐胎は約1年強、出産の間隔は2〜3年にあたる。
+ */
+export const HUMAN_GESTATION_TICKS = 6;
+export const HUMAN_GESTATION_WAR_TICKS = 12;
+export const HUMAN_BIRTH_COOLDOWN = 10;
+export const HUMAN_BIRTH_COOLDOWN_WAR = 24;
+/** 人間同士が伴侶になるまでの滞在の蓄積。異性で子を持てる年齢の相手に限られるため、出会えた相手とは早めに結ばれる */
+export const HUMAN_BOND_THRESHOLD = 14;
 /**
  * 前線で生と死の境を渡った分だけ越境チャージが溜まる（1ティック、前線の混み具合 1 のとき）。
  * 生存力の高い者ほど前線に長く立ち続け、多く溜める。戦乱の時代の主人公は修羅場を生き延びた者から現れる。
@@ -191,3 +207,11 @@ export const FACILITIES: readonly FacilityDefinition[] = [
   { id: 'bellpost', name: '鈴守り詰所', rx: 0.74, ry: 0.28, color: '#34d399' },
   { id: 'market', name: '水没市場', rx: 0.50, ry: 0.73, color: '#22d3ee' },
 ];
+
+/** 滋養が満ちた男性の、紛争の消耗に対する闘う力の上乗せ（vigor 1 で +30%） */
+export const VIGOR_COMBAT_BONUS = 0.3;
+
+/** 道具を持つ者の仕事の進み（MissionSystem で市場から買うか自作する） */
+export const TOOL_WORK_BONUS = 1.15;
+/** 武具を持つ者の、紛争の消耗に対する闘う力 */
+export const WEAPON_COMBAT_BONUS = 1.2;

@@ -1,0 +1,381 @@
+/**
+ * ミッションの創発と物品の購入（企画書 v2.2 第4章の4段階ループを2D シミュレーター向けに簡略化）
+ *
+ * 1生活日に4回、大人の人間（非偉人・非不死）一人ひとりが
+ *   ① 現象の知覚：食料の値段と手持ちの塩貨、手袋・道具・武具の有無、戦乱、塩化、思考の濁り
+ *   ② 課題認識：思考偏差 W と状態から、今いちばん差し迫った課題（ミッション）を1つ選ぶ
+ *   ③ 自律解決：W で手段が分かれる
+ *        - 買う（buy）：目標額を決めて不要な出費（酒場の一皿・霧水）を控えて貯め、貯まったら市場で買う
+ *        - 作る（make）：時間執着 w4 が強く w3 を上回る者は、道具と手袋を時間をかけて自分で作る（資材1を使う）
+ *   ④ 解決不能 → 助けの表出：一定の日数で解決できなければ周囲へ助けを求める。
+ *        近くにいる、思考の近い（近似率0.65以上）、余裕のある者が塩貨を分ければ解決し、
+ *        誰も応えなければ課題は破綻し、濁りが増す（その結末が次の現象になる）。助けを求めた記録がイベントとして残る。
+ *        破綻は反抗思想（rebellion）に変わる：破綻の瞬間に +5、さらに最近の破綻率に応じて見直しごとに溜まる
+ *        （どちらも × (1 − 同調性)）。反抗思想は塩一揆・反逆者化・襲撃の火種になる。
+ *
+ * 物品は市場で塩貨と交換する。代金は作り手へ渡る（作り手がいなければ都市の鋳造庫へ入り、賃金として巡る）。
+ *   手袋（goodsStock・工房の作り手）：塩貨の溶解を抑える（既存）
+ *   道具（tools・道具職人）：仕事の進みが 1.15 倍。1日に約3% × 扱いの粗さ（w1・w4 が低いほど壊しやすい）の確率で壊れる
+ *   武具（weapons・武具師）：紛争の消耗に対する闘う力が 1.2 倍。1日に約2% の確率で壊れる
+ *   霧水（kirimizuStock・調合師）：神殿で思考の濁りを晴らす（既存の施設利用）
+ * 税の制度はない。
+ */
+
+import type { SimulationWorldState } from '../models/WorldState';
+import { appendWorldLog, isTidalLawActive, isWarEraActive } from '../models/WorldState';
+import type { WorldAgent } from '../models/WorldAgent';
+import type { SeededRandom } from '../utils/prng';
+import type { JobId } from '../data/ecologyAndIndustries';
+import { getJobDefinition } from '../data/ecologyAndIndustries';
+import { FERTILE_START_RATIO } from '../data/worldConstants';
+import { calcAffinity, clamp } from '../utils/math';
+import { purchasedFoodShare } from './FoodMarket';
+import { personalDailyFoodNeed } from './PopulationCarryingCapacity';
+
+export type MissionKind = 'food_security' | 'gloves' | 'tool' | 'weapon' | 'salt_cure' | 'clear_mind';
+export type MissionRoute = 'buy' | 'make';
+
+export interface Mission {
+  kind: MissionKind;
+  route: MissionRoute;
+  /** 必要な塩貨（buy）。make では 0 */
+  target: number;
+  /** 引き受けたティック */
+  since: number;
+  /** 作る手間の進み（make、0〜1） */
+  progress: number;
+  /** 引き受けたときの差し迫り具合 */
+  urgency: number;
+}
+
+export const MISSION_LABELS: Record<MissionKind, string> = {
+  food_security: '数日分の食費を蓄える',
+  gloves: '亜鉛手袋を手に入れる',
+  tool: '仕事の道具を手に入れる',
+  weapon: '身を守る武具を手に入れる',
+  salt_cure: '塩化を治す診療代を工面する',
+  clear_mind: '霧水で濁りを晴らす',
+};
+
+/** 物品の値（塩貨） */
+export const ITEM_PRICES = { gloves: 4, tool: 2, weapon: 3, mistWater: 2, saltCure: 3 } as const;
+/** 課題を見直す間隔（ティック。人間の一生は7〜10生活日と短いため、1日に4回見直す） */
+const MISSION_REVIEW_TICKS = 10;
+/** 見直し1回ごとに道具・武具が壊れる確率（1日にそれぞれ約3%・2%） */
+const TOOL_BREAK_PER_REVIEW = 0.0075;
+const WEAPON_BREAK_PER_REVIEW = 0.005;
+/** 食費の蓄えの目標（何日分の食費か） */
+const FOOD_RESERVE_DAYS = 3;
+/** このティック数で解決できなければ助けを求める（1.5生活日） */
+const STUCK_TICKS = 60;
+/** 作る手間（ティック、2生活日） */
+const MAKE_TICKS = 80;
+/** 課題として引き受ける差し迫り具合の下限 */
+const MIN_URGENCY = 0.25;
+/** 助けに応える者を探す範囲と近似率 */
+const HELP_RADIUS = 0.2;
+const HELP_AFFINITY = 0.65;
+/** 課題の破綻率の移動平均のならし（1回の結末が占める重み） */
+const FAIL_RATE_SMOOTHING = 0.3;
+/** 課題が破綻した瞬間の反抗思想の増加（× (1 − 同調性)） */
+const FAIL_REBELLION_SHOCK = 5;
+/** 破綻率1の者が見直し1回ごとに溜める反抗思想（× (1 − 同調性)） */
+const FAIL_REBELLION_PER_REVIEW = 4;
+/** 助けを求めるイベントのログ間隔（ティック） */
+const SOS_LOG_INTERVAL = 120;
+
+function isAdultCitizen(a: WorldAgent): boolean {
+  return (
+    a.species === 'human' &&
+    !a.isLegend &&
+    !a.isImmortal &&
+    a.age / Math.max(1, a.maxAge) >= FERTILE_START_RATIO
+  );
+}
+
+const TOOL_USERS = new Set(['field', 'workshop']);
+
+/** ①② 現象を知覚し、W と状態から課題の候補ごとの差し迫り具合を求める */
+function perceiveMissions(state: SimulationWorldState, a: WorldAgent): { kind: MissionKind; urgency: number; target: number }[] {
+  const w1 = Math.max(0, a.w[0]);
+  const w2 = a.w[1];
+  const w3 = Math.max(0, a.w[2]);
+  const w4 = Math.max(0, a.w[3]);
+  const out: { kind: MissionKind; urgency: number; target: number }[] = [];
+
+  // 食費の蓄え：数日分の食費に手持ちが届かないほど、先を案じる者（w4）ほど差し迫る
+  const bought = purchasedFoodShare(state, a);
+  if (bought > 0) {
+    const dailyCost = personalDailyFoodNeed(a, false) * bought * state.foodPrice;
+    const target = dailyCost * FOOD_RESERVE_DAYS;
+    const scarcity = state.foodRegime === 'austerity' || state.foodRegime === 'famine' ? 1.5 : 1;
+    const urgency = clamp(1 - a.wealth / Math.max(0.01, target), 0, 1) * scarcity * (0.6 + 0.6 * w4);
+    out.push({ kind: 'food_security', urgency, target });
+  }
+  if (a.saltLevel >= 25) out.push({ kind: 'salt_cure', urgency: 0.9, target: ITEM_PRICES.saltCure });
+  if (a.noise >= 50) {
+    out.push({ kind: 'clear_mind', urgency: (a.noise / 100) * (0.6 + 0.4 * Math.max(0, -w2 + 0.5)), target: ITEM_PRICES.mistWater });
+  }
+  // 手袋：塩貨を溶かしたくない者（w3）ほど欲しがる
+  if (!a.hasGloves) out.push({ kind: 'gloves', urgency: 0.3 * (0.5 + w3), target: ITEM_PRICES.gloves });
+  // 道具：手を動かす仕事の者が、過程を重んじる（w1）ほど欲しがる
+  const behavior = a.job ? getJobDefinition(a.job as JobId).behavior : null;
+  if (!a.hasTool && behavior && TOOL_USERS.has(behavior)) {
+    out.push({ kind: 'tool', urgency: 0.4 * (0.5 + w1), target: ITEM_PRICES.tool });
+  }
+  // 武具：戦乱の時代や傭兵、恨みを抱えた者が、闘争心（w1）に応じて欲しがる
+  const threatened = isWarEraActive(state) || a.job === 'mercenary' || a.grudgeUntil > state.tick;
+  if (!a.hasWeapon && threatened) {
+    out.push({ kind: 'weapon', urgency: 0.45 * (0.5 + w1) * (isWarEraActive(state) ? 1.5 : 1), target: ITEM_PRICES.weapon });
+  }
+  return out;
+}
+
+/** ③ 手段を選ぶ：w4 が強く w3 を上回る者は、道具と手袋を自分で作る */
+function chooseRoute(a: WorldAgent, kind: MissionKind): MissionRoute {
+  if ((kind === 'tool' || kind === 'gloves') && a.w[3] > 0.5 && a.w[3] > a.w[2]) return 'make';
+  return 'buy';
+}
+
+/** 課題がもう要らなくなったか */
+function isMissionObsolete(state: SimulationWorldState, a: WorldAgent, m: Mission): boolean {
+  switch (m.kind) {
+    case 'food_security':
+      return purchasedFoodShare(state, a) <= 0;
+    case 'gloves':
+      return a.hasGloves;
+    case 'tool':
+      return a.hasTool;
+    case 'weapon':
+      return a.hasWeapon;
+    case 'salt_cure':
+      return a.saltLevel < 25;
+    case 'clear_mind':
+      return a.noise < 40;
+  }
+}
+
+/**
+ * 長く使う物品（手袋・道具・武具）を買う。貯めた塩貨を形を変えて持ち続ける「投資」なので、
+ * その日の貯蓄の釣り合いでは支出に数えない（食料・霧水・診療代のような使い切る出費だけを支出とする）。
+ */
+function investIn(a: WorldAgent, price: number): number {
+  const paid = a.spend(price);
+  a.daySpend -= paid;
+  a.dayExemptLoss += paid;
+  return paid;
+}
+
+/** 物品の代金を作り手へ渡す（作り手がいなければ都市の鋳造庫へ） */
+function paySellers(state: SimulationWorldState, sellerJob: JobId | 'workshop', coin: number): void {
+  const sellers = state.agents.filter(
+    (x) =>
+      x.species === 'human' &&
+      !x.isLegend &&
+      !x.isImmortal &&
+      x.job !== null &&
+      (sellerJob === 'workshop' ? getJobDefinition(x.job).behavior === 'workshop' : x.job === sellerJob)
+  );
+  if (sellers.length === 0) {
+    state.warehouse.saltCurrency += coin;
+    return;
+  }
+  for (const s of sellers) s.wealth += coin / sellers.length;
+}
+
+/** 市場で物品を買う（在庫があり、払えるときだけ）。買えたら true */
+function tryBuy(state: SimulationWorldState, a: WorldAgent, kind: MissionKind): boolean {
+  const wh = state.warehouse;
+  switch (kind) {
+    case 'gloves':
+      if (state.goodsStock < 1 || a.wealth < ITEM_PRICES.gloves) return false;
+      state.goodsStock--;
+      paySellers(state, 'workshop', investIn(a, ITEM_PRICES.gloves));
+      a.hasGloves = true;
+      return true;
+    case 'tool':
+      if (wh.tools < 1 || a.wealth < ITEM_PRICES.tool) return false;
+      wh.tools--;
+      paySellers(state, 'artisan', investIn(a, ITEM_PRICES.tool));
+      a.hasTool = true;
+      return true;
+    case 'weapon':
+      if (wh.weapons < 1 || a.wealth < ITEM_PRICES.weapon) return false;
+      wh.weapons--;
+      paySellers(state, 'weaponsmith', investIn(a, ITEM_PRICES.weapon));
+      a.hasWeapon = true;
+      return true;
+    case 'clear_mind':
+      if (state.kirimizuStock < 1 || a.wealth < ITEM_PRICES.mistWater) return false;
+      state.kirimizuStock--;
+      paySellers(state, 'apothecary', a.spend(ITEM_PRICES.mistWater));
+      a.noise = Math.max(0, a.noise - 45);
+      a.w[0] = clamp(a.w[0] + 0.035, -1, 1);
+      return true;
+    case 'food_security':
+    case 'salt_cure':
+      // 蓄え・診療代は手持ちが目標に届いた時点で解決（診療代は診療所で支払う）
+      return false;
+  }
+}
+
+/** ④ 助けを求める。応えた者がいれば塩貨を分けてもらって true */
+function callForHelp(state: SimulationWorldState, a: WorldAgent, m: Mission): boolean {
+  const need = Math.max(0, m.target - a.wealth);
+  let helper: WorldAgent | null = null;
+  let best = 0;
+  for (const x of state.agents) {
+    if (x === a || x.species !== 'human' || x.isLegend || x.isImmortal) continue;
+    if (Math.hypot(x.x - a.x, x.y - a.y) > HELP_RADIUS) continue;
+    if (x.wealth < need * 2 + 3) continue;
+    const aff = calcAffinity(a.w, x.w);
+    if (aff >= HELP_AFFINITY && aff > best) {
+      best = aff;
+      helper = x;
+    }
+  }
+  state.missionStats.sos++;
+  if (helper && need > 0) {
+    helper.wealth -= need;
+    helper.dayExemptLoss += need;
+    a.wealth += need;
+    state.missionStats.helped++;
+    logSos(state, a, m, helper);
+    return true;
+  }
+  logSos(state, a, m, null);
+  return false;
+}
+
+function logSos(state: SimulationWorldState, a: WorldAgent, m: Mission, helper: WorldAgent | null): void {
+  if (state.tick - state.missionStats.lastSosLogTick < SOS_LOG_INTERVAL) return;
+  state.missionStats.lastSosLogTick = state.tick;
+  const who = `#${a.id}`;
+  if (helper) {
+    appendWorldLog(
+      state,
+      `🤝【助け合い】${who}が「${MISSION_LABELS[m.kind]}」に行き詰まって助けを求め、思いの近い#${helper.id}が塩貨を分けました。`,
+      'text-teal-300'
+    );
+  } else {
+    appendWorldLog(
+      state,
+      `🆘【助けを求める声】${who}は「${MISSION_LABELS[m.kind]}」に行き詰まり、骨笛で助けを求めましたが、応える者はいませんでした。`,
+      'text-orange-300'
+    );
+  }
+}
+
+/**
+ * 道具の扱いの粗さ（壊れやすさの倍率 0.4〜1.8）。過程を重んじる者（w1）は手入れを怠らず、
+ * 時間執着の強い者（w4）は物を長く大事に使う。どちらも低い者ほど道具を早く壊す。
+ */
+export function toolWearFactor(a: WorldAgent): number {
+  return clamp(1.4 - 0.5 * a.w[0] - 0.5 * a.w[3], 0.4, 1.8);
+}
+
+/** 道具・武具の消耗（見直しごと） */
+function wearItems(a: WorldAgent, rng: SeededRandom): void {
+  if (a.hasTool && rng.next() < TOOL_BREAK_PER_REVIEW * toolWearFactor(a)) a.hasTool = false;
+  if (a.hasWeapon && rng.next() < WEAPON_BREAK_PER_REVIEW) a.hasWeapon = false;
+}
+
+/** 見直し1回分の課題の進行。終わった（解決・破綻）ら mission を null にする */
+function advanceMission(state: SimulationWorldState, a: WorldAgent, m: Mission): void {
+  const finish = (ok: boolean): void => {
+    a.mission = null;
+    // 課題の破綻率（最近の課題ほど重い移動平均）
+    a.missionFailRate += FAIL_RATE_SMOOTHING * ((ok ? 0 : 1) - a.missionFailRate);
+    if (ok) state.missionStats.completed++;
+    else {
+      state.missionStats.failed++;
+      a.noise = Math.min(100, a.noise + 10);
+      // 報われない行き詰まりは、規範に従わない者ほど反抗思想に変わる
+      a.rebellion += FAIL_REBELLION_SHOCK * (1 - a.conformity);
+    }
+  };
+
+  if (m.route === 'make') {
+    m.progress += MISSION_REVIEW_TICKS / MAKE_TICKS;
+    if (m.progress < 1) return;
+    if (state.warehouse.materials < 1) {
+      finish(false);
+      return;
+    }
+    state.warehouse.materials--;
+    if (m.kind === 'tool') a.hasTool = true;
+    else a.hasGloves = true;
+    finish(true);
+    return;
+  }
+
+  if (m.kind === 'food_security' || m.kind === 'salt_cure') {
+    if (a.wealth >= m.target) {
+      finish(true);
+      return;
+    }
+  } else if (tryBuy(state, a, m.kind)) {
+    finish(true);
+    return;
+  }
+
+  if (state.tick - m.since < STUCK_TICKS) return;
+  if (callForHelp(state, a, m)) {
+    if (m.kind === 'food_security' || m.kind === 'salt_cure' || tryBuy(state, a, m.kind)) {
+      finish(true);
+      return;
+    }
+  }
+  finish(false);
+}
+
+/** 毎ティック呼ぶ。各個体は MISSION_REVIEW_TICKS ごと（id でずらす）に課題を見直して進める */
+export function processMissions(state: SimulationWorldState, rng: SeededRandom): void {
+  const phase = state.tick % MISSION_REVIEW_TICKS;
+  for (const a of state.agents) {
+    if (a.id % MISSION_REVIEW_TICKS !== phase) continue;
+    if (!isAdultCitizen(a)) {
+      a.mission = null;
+      continue;
+    }
+    wearItems(a, rng);
+    // 課題がうまくいかない日々が続くほど、反抗思想が溜まる（紛争・反逆の火種）
+    a.rebellion += FAIL_REBELLION_PER_REVIEW * a.missionFailRate * (1 - a.conformity);
+    // 大潮律の時代は管理と配給で暮らしが満たされ、個人の課題が生まれない
+    if (isTidalLawActive(state)) {
+      a.mission = null;
+      continue;
+    }
+
+    if (a.mission && isMissionObsolete(state, a, a.mission)) {
+      a.mission = null;
+      state.missionStats.completed++;
+    }
+    const candidates = perceiveMissions(state, a);
+    let top: { kind: MissionKind; urgency: number; target: number } | null = null;
+    for (const c of candidates) if (!top || c.urgency > top.urgency) top = c;
+
+    // 今の課題より大きく差し迫った課題が現れたら乗り換える
+    const current = a.mission;
+    if (top && top.urgency >= MIN_URGENCY && (!current || (top.kind !== current.kind && top.urgency > current.urgency * 1.5))) {
+      a.mission = {
+        kind: top.kind,
+        route: chooseRoute(a, top.kind),
+        target: top.target,
+        since: state.tick,
+        progress: 0,
+        urgency: top.urgency,
+      };
+      state.missionStats.started++;
+    } else if (current && top && top.kind === current.kind) {
+      current.target = top.target;
+      current.urgency = top.urgency;
+    }
+    if (a.mission) advanceMission(state, a, a.mission);
+  }
+}
+
+/** 貯めている最中か（不要な出費を控える） */
+export function isSavingForMission(a: WorldAgent): boolean {
+  return a.mission !== null && a.mission.route === 'buy' && a.wealth < a.mission.target;
+}

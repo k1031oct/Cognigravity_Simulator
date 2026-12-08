@@ -3,6 +3,7 @@
  */
 
 import type { EnvClocks, Point2D } from './types';
+import { HUMAN_BOND_THRESHOLD } from '../data/worldConstants';
 import type { SimulationWorldState } from './WorldState';
 import { isWarEraActive } from './WorldState';
 import type { WorldAgent } from './WorldAgent';
@@ -110,6 +111,7 @@ export function applyAgentInteractionsAndMovement(
           !other.formerHuman &&
           agent.partnerId === null &&
           other.partnerId === null &&
+          agent.canConceiveWith(other) &&
           agent.cooldown === 0 &&
           other.cooldown === 0
         ) {
@@ -137,16 +139,17 @@ export function applyAgentInteractionsAndMovement(
 
         if (
           !state.rediffDone &&
-          humanBondingAllowed(state.foodRegime) &&
+          humanBondingAllowed(state.maternalFoodRegime) &&
           agent.partnerId === null &&
           other.partnerId === null &&
+          agent.canConceiveWith(other) &&
           agent.w[3] > 0.08 &&
           other.w[3] > 0.08 &&
           agent.cooldown === 0 &&
           other.cooldown === 0
         ) {
           agent.bondTimer += (0.5 + effectiveAff) * (1.2 + heritageSim * 0.8);
-          if (agent.bondTimer >= 26) {
+          if (agent.bondTimer >= HUMAN_BOND_THRESHOLD) {
             agent.partnerId = other.id;
             other.partnerId = agent.id;
             agent.bondTimer = 0;
@@ -159,7 +162,7 @@ export function applyAgentInteractionsAndMovement(
 
     // 第V期戦乱中の異種近接摩耗
     if (odist < 0.045 && isWarEra && agent.species !== other.species && !other.isLegend) {
-      other.sufferAttrition(0.85);
+      other.sufferCombatAttrition(0.85);
       agent.noise += 0.35;
     }
   }

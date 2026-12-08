@@ -73,8 +73,10 @@ export function decideAgentTarget(
 
   if (agent.wealth > 0) {
     const meltFactor = agent.species === 'human' ? (agent.hasGloves ? 0.25 : 0.65) : 1.5;
+    const before = agent.wealth;
     agent.wealth = Math.max(0, agent.wealth - agent.wealth * 0.0012 * meltFactor);
     if (agent.wealth < 0.05) agent.wealth = 0;
+    agent.dayExemptLoss += before - agent.wealth;
   }
 
   const isDeclineEra =
@@ -101,7 +103,7 @@ export function decideAgentTarget(
     if (inBattleZone) {
       // 前線が混み合うほど消耗は激しくなる
       const pressure = frontPressure(state);
-      agent.sufferAttrition(FRONT_ENERGY_LOSS * pressure);
+      agent.sufferCombatAttrition(FRONT_ENERGY_LOSS * pressure);
       if (agent.species === 'human' && !agent.isImmortal) {
         agent.gainTransgression(FRONT_TRANSGRESSION * pressure * agent.survivalPower, state);
       }
