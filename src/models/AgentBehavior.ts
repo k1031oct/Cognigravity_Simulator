@@ -11,6 +11,7 @@ import { clamp } from '../utils/math';
 import {
   ABYSSAL_SHED_NOISE,
   FRONT_ENERGY_LOSS,
+  FRONT_TRANSGRESSION,
   FRONT_NOISE_GAIN,
   TYRANT_BOND_CEILING,
   UTOPIA_BOND_FLOOR,
@@ -100,7 +101,10 @@ export function decideAgentTarget(
     if (inBattleZone) {
       // 前線が混み合うほど消耗は激しくなる
       const pressure = frontPressure(state);
-      agent.energy -= FRONT_ENERGY_LOSS * pressure;
+      agent.sufferAttrition(FRONT_ENERGY_LOSS * pressure);
+      if (agent.species === 'human' && !agent.isImmortal) {
+        agent.gainTransgression(FRONT_TRANSGRESSION * pressure * agent.survivalPower, state);
+      }
       agent.noise += FRONT_NOISE_GAIN * pressure;
     }
   }

@@ -59,7 +59,14 @@ export interface SimulationWorldState {
   warehouse: WarehouseInventory;
   /** 食料充足率 R_food（v3_5.md 第4節） */
   foodSufficiency: number;
+  /**
+   * 人々が肌で感じている食料事情（R_food をゲーム内1日ほどでならした値）。
+   * 食料局面（出生・ボンディング・転職）はこの値で決まり、納品の一回ごとの上下では揺れない。
+   */
+  foodSufficiencyFelt: number;
   foodRegime: FoodRegime;
+  /** 前のティックに倉庫で食べていた人間の数 */
+  lastFedHumans: number;
   /** 人間間抗争・一揆・決闘の累計（v3_5.md 5.1） */
   internalConflictsCount: number;
   /** 今の文明紀の抗争回数（新しい文明紀の誕生で 0 に戻る） */
@@ -164,7 +171,9 @@ export function createInitialWorldState(worldSeed: number): SimulationWorldState
     ecosystem: createInitialEcosystem(),
     warehouse: createInitialWarehouse(),
     foodSufficiency: 0,
+    foodSufficiencyFelt: 0,
     foodRegime: 'abundance',
+    lastFedHumans: 0,
     internalConflictsCount: 0,
     cycleConflictsCount: 0,
     conflictCounts: { mining_skirmish: 0, faction_strife: 0, salt_riot: 0, tidepool_duel: 0 },
@@ -276,4 +285,12 @@ export function isWarPhase(state: SimulationWorldState): boolean {
 /** 戦乱の効果（戦闘被害・繁殖抑制）が現在有効か。前線疲弊中は停止する */
 export function isWarEraActive(state: SimulationWorldState): boolean {
   return isWarPhase(state) && !state.warExhausted;
+}
+
+/**
+ * 大潮律（第VI期ユートピアルート）の完全管理が働いているか。
+ * 文明紀が終わるまで管理体系は残り、食料の配給・保存・職業の割り振りを計画的に整える。
+ */
+export function isTidalLawActive(state: SimulationWorldState): boolean {
+  return state.activeBranchIds.has('utopia_architect');
 }

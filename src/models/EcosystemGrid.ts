@@ -5,7 +5,8 @@
  * - 各パッチはその領域に棲む種のバイオマス B_k を持ち、MacroTick ごとにロジスティック成長する：
  *     ΔB = r · B · (1 − B/K) · EnvMod(tide, mist) − Harvest
  * - B < 0.15K のパッチは枯渇状態（採取不可・繁殖半減）。隣接パッチに B > 0.5K の群れがあれば微量に再定着する。
- * - 都市倉庫の生食料は1日35%、保存食は1日2%が腐敗する。
+ * - 都市倉庫の食料は品目ごと（data/foodItems.ts）に持ち、毎ティック品目ごとの速さで腐敗する
+ *   （生食料は平均1日約35%、保存食は約2%）。
  *
  * DOM・Canvas に依存しない純粋 TypeScript。乱数は使わない（決定論的）。
  */
@@ -13,7 +14,6 @@
 import {
   DEPLETION_RATIO,
   ECO_SPECIES,
-  ECOLOGY_MACRO_TICK,
   PATCH_ACCESSIBILITY,
   FOOD_DAY_TICKS,
   PATCHES_PER_ZONE,
@@ -21,6 +21,14 @@ import {
   RECOLONIZE_SOURCE_RATIO,
 } from '../data/ecologyAndIndustries';
 import type { EcoProduct, EcoSpeciesDefinition, EcoSpeciesId } from '../data/ecologyAndIndustries';
+import {
+  FOOD_ITEMS,
+  PRESERVED_FOOD_ITEMS,
+  RAW_FOOD_ITEMS,
+  SPECIES_FOOD_ITEM,
+  createEmptyFoodStock,
+} from '../data/foodItems';
+import type { FoodItemId, PreservedFoodId, RawFoodId } from '../data/foodItems';
 
 /** 1種の全パッチのバイオマス */
 export interface SpeciesBiomass {
@@ -39,10 +47,8 @@ export interface EcosystemState {
 
 /** 都市倉庫の資源インベントリ（v3_5.md 2.2） */
 export interface WarehouseInventory {
-  /** 生食料（鮮魚・生海藻・野草・獣肉・乳）。1日35%腐敗 */
-  rawFood: number;
-  /** 保存食（塩漬け魚・海藻ペースト・チーズ）。1日2%腐敗 */
-  preservedFood: number;
+  /** 品目ごとの食料在庫（生食料6品目・保存食6品目、data/foodItems.ts） */
+  food: Record<FoodItemId, number>;
   /** 原石潮珀 */
   rawShiohaku: number;
   /** 鋳造塩貨 */
@@ -66,13 +72,10 @@ export interface WarehouseInventory {
 /** 1回の採取で獲り尽くせる下限（K に対する割合）。枯渇線 DEPLETION_RATIO より低い */
 const OVERHARVEST_FLOOR_RATIO = 0.1;
 
-/** 1日あたりの腐敗率 */
-export const RAW_FOOD_DAILY_ROT = 0.35;
-export const PRESERVED_FOOD_DAILY_ROT = 0.02;
-
-const MACRO_TICKS_PER_DAY = FOOD_DAY_TICKS / ECOLOGY_MACRO_TICK;
-const RAW_KEEP_PER_MACRO = Math.pow(1 - RAW_FOOD_DAILY_ROT, 1 / MACRO_TICKS_PER_DAY);
-const PRESERVED_KEEP_PER_MACRO = Math.pow(1 - PRESERVED_FOOD_DAILY_ROT, 1 / MACRO_TICKS_PER_DAY);
+/** 品目ごとの1ティックあたりの残存率（1生活日の腐敗率から換算） */
+const KEEP_PER_TICK = Object.fromEntries(
+  FOOD_ITEMS.map((f) => [f.id, Math.pow(1 - f.dailyRot, 1 / FOOD_DAY_TICKS)])
+) as Record<FoodItemId, number>;
 
 const SPECIES_BY_ID = new Map<EcoSpeciesId, EcoSpeciesDefinition>(
   ECO_SPECIES.map((d) => [d.id, d])
@@ -98,8 +101,7 @@ export function createInitialEcosystem(): EcosystemState {
 
 export function createInitialWarehouse(): WarehouseInventory {
   return {
-    rawFood: 0,
-    preservedFood: 0,
+    food: createEmptyFoodStock(),
     rawShiohaku: 0,
     saltCurrency: 0,
     materials: 0,
@@ -154,7 +156,12 @@ export function growEcosystem(eco: EcosystemState, tideLevel: number, mistLevel:
  * 1回で取れるのはパッチの K の一部まで（群れが減るほど取りにくい = 単位努力あたり漁獲の低下）。
  * 戻り値は実際に採取できたユニット数。
  */
-export function harvestProduct(eco: EcosystemState, product: EcoProduct, effort: number): number {
+export function harvestProduct(
+  eco: EcosystemState,
+  product: EcoProduct,
+  effort: number,
+  onTake?: (speciesId: EcoSpeciesId, amount: number) => void
+): number {
   if (effort <= 0) return 0;
   const targets: {
     sp: SpeciesBiomass;
@@ -186,26 +193,97 @@ export function harvestProduct(eco: EcosystemState, product: EcoProduct, effort:
     const amount = Math.min(t.avail, share * Math.min(1, density / 0.5));
     t.sp.patches[t.p] -= amount;
     taken += amount;
+    if (onTake && amount > 0) onTake(t.sp.speciesId, amount);
   }
   return taken;
 }
 
-/** MacroTick 1回分の倉庫在庫の腐敗を進める */
-export function decayWarehouse(wh: WarehouseInventory): void {
-  wh.rawFood *= RAW_KEEP_PER_MACRO;
-  wh.preservedFood *= PRESERVED_KEEP_PER_MACRO;
-  if (wh.rawFood < 0.02) wh.rawFood = 0;
-  if (wh.preservedFood < 0.02) wh.preservedFood = 0;
+/** 野生から食料を獲り、獲れた種ごとの品目（鮮魚・獣肉・卵・野草・乳・海藻）で倉庫へ入れる。戻り値は採取量 */
+export function harvestWildFood(eco: EcosystemState, wh: WarehouseInventory, effort: number): number {
+  return harvestProduct(eco, 'rawFood', effort, (speciesId, amount) => {
+    const item: RawFoodId = SPECIES_FOOD_ITEM[speciesId] ?? 'greens';
+    wh.food[item] += amount;
+  });
+}
+
+/** 生食料の在庫合計 */
+export function rawFoodTotal(wh: WarehouseInventory): number {
+  let sum = 0;
+  for (const f of RAW_FOOD_ITEMS) sum += wh.food[f.id];
+  return sum;
+}
+
+/** 保存食の在庫合計 */
+export function preservedFoodTotal(wh: WarehouseInventory): number {
+  let sum = 0;
+  for (const f of PRESERVED_FOOD_ITEMS) sum += wh.food[f.id];
+  return sum;
+}
+
+export function addFood(wh: WarehouseInventory, item: FoodItemId, amount: number): void {
+  if (amount > 0) wh.food[item] += amount;
+}
+
+/**
+ * 倉庫から amount ユニットを取り出す。傷みやすいものから先に取る（生食料 → 保存食）。
+ * kind を指定するとその種類（生食料／保存食）だけから取る。戻り値は実際に取れた量。
+ */
+export function takeFood(
+  wh: WarehouseInventory,
+  amount: number,
+  kind?: 'raw' | 'preserved'
+): number {
+  let remaining = amount;
+  for (const f of FOOD_ITEMS) {
+    if (remaining <= 0) break;
+    if (kind && f.kind !== kind) continue;
+    const take = Math.min(wh.food[f.id], remaining);
+    wh.food[f.id] -= take;
+    remaining -= take;
+  }
+  return amount - remaining;
+}
+
+/** 生食料を amount ユニットまで塩蔵・発酵して保存食へ移す（傷みやすい品目から）。戻り値は加工量 */
+export function preserveRawFood(wh: WarehouseInventory, amount: number): number {
+  let remaining = amount;
+  for (const f of RAW_FOOD_ITEMS) {
+    if (remaining <= 0) break;
+    const move = Math.min(wh.food[f.id], remaining);
+    if (move <= 0) continue;
+    wh.food[f.id] -= move;
+    wh.food[f.preservesInto as PreservedFoodId] += move;
+    remaining -= move;
+  }
+  return amount - remaining;
+}
+
+/**
+ * 1ティック分の食料の腐敗を進める。preservedRotFactor は保存食の傷みの速さの倍率
+ * （大潮律の管理倉庫では保存食が傷みにくい）。
+ */
+export function decayFoodPerTick(wh: WarehouseInventory, preservedRotFactor = 1): void {
+  for (const f of FOOD_ITEMS) {
+    const keep = KEEP_PER_TICK[f.id];
+    const k = f.kind === 'preserved' ? 1 - (1 - keep) * preservedRotFactor : keep;
+    let v = wh.food[f.id] * k;
+    if (v < 0.005) v = 0;
+    wh.food[f.id] = v;
+  }
 }
 
 /** 人間不在の廃墟となった都市倉庫が雨風と潮で風化し土へ還る処理（毎ティック） */
 export function weatherAbandonedWarehouse(wh: WarehouseInventory): void {
-  const keys = Object.keys(wh) as (keyof WarehouseInventory)[];
-  for (const k of keys) {
-    if (wh[k] <= 0) continue;
-    wh[k] = wh[k] * 0.985 - 0.04;
-    if (wh[k] < 0.05) wh[k] = 0;
+  const weather = (v: number): number => {
+    if (v <= 0) return 0;
+    const next = v * 0.985 - 0.04;
+    return next < 0.05 ? 0 : next;
+  };
+  for (const k of Object.keys(wh) as (keyof WarehouseInventory)[]) {
+    if (k === 'food') continue;
+    wh[k] = weather(wh[k]);
   }
+  for (const f of FOOD_ITEMS) wh.food[f.id] = weather(wh.food[f.id]);
 }
 
 /** 野生バイオマス残存率（全種・全パッチの B/K 平均、0〜1） */

@@ -16,8 +16,13 @@ import type { WorldAgent } from '../models/WorldAgent';
 import { JOBS, JOB_REVIEW_INTERVAL, getJobDefinition } from '../data/ecologyAndIndustries';
 import type { JobDefinition, JobId } from '../data/ecologyAndIndustries';
 import { calcAffinity, clamp } from '../utils/math';
+import { isTidalLawActive } from '../models/WorldState';
+import { preservedFoodTotal, rawFoodTotal } from '../models/EcosystemGrid';
 
 const SWITCH_MARGIN = 1.15;
+
+/** 大潮律が目指す倉庫の在庫（食料充足率、何生活日分か） */
+const TIDAL_LAW_TARGET_DAYS = 2.5;
 
 /** 転職の対象になる人間（非偉人・非不死） */
 export function isWorkingHuman(a: WorldAgent): boolean {
@@ -47,8 +52,16 @@ export function computeJobTargetWeights(
   const scarce = regime === 'austerity' || regime === 'famine';
   const fa = state.facilityActive;
 
-  const foodPressure = clamp(1.3 / Math.max(0.3, state.foodSufficiency), 0.6, 3);
-  const preserveNeed = clamp(0.4 + (wh.rawFood / (wh.rawFood + wh.preservedFood + 1)) * 2, 0.4, 2.4);
+  // 大潮律は在庫が配給の TIDAL_LAW_TARGET_DAYS 日分に保たれるよう、食料と保存の働き手を計画的に割り振る
+  const tidalLaw = isTidalLawActive(state);
+  const felt = Math.max(0.3, state.foodSufficiencyFelt);
+  const foodPressure = tidalLaw
+    ? clamp(TIDAL_LAW_TARGET_DAYS / felt, 0.1, 3)
+    : clamp(1.3 / felt, 0.6, 3);
+  const raw = rawFoodTotal(wh);
+  const preserveNeed =
+    clamp(0.4 + (raw / (raw + preservedFoodTotal(wh) + 1)) * 2, 0.4, 2.4) *
+    (tidalLaw && felt < TIDAL_LAW_TARGET_DAYS ? 1.6 : 1);
   const perCapita = (v: number): number => v / n;
   const materialsNeed = clamp(1.4 - perCapita(wh.materials) * 2, 0.3, 1.4);
   const toolsNeed = clamp(1.3 - perCapita(wh.tools) * 2, 0.3, 1.3);

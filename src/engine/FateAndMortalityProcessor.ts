@@ -3,6 +3,7 @@
  */
 
 import type { SimulationWorldState } from '../models/WorldState';
+import { preservedFoodTotal } from '../models/EcosystemGrid';
 import { appendWorldLog } from '../models/WorldState';
 import { WorldAgent } from '../models/WorldAgent';
 import type { SeededRandom } from '../utils/prng';
@@ -36,7 +37,7 @@ function accumulateRebirth(state: SimulationWorldState, species: 'highlander' | 
  */
 function hasWitnessedEverything(state: SimulationWorldState): boolean {
   const anyFacility = Object.values(state.facilityActive).some((v) => v);
-  return !anyFacility && state.statues.length === 0 && state.warehouse.preservedFood <= 0.1;
+  return !anyFacility && state.statues.length === 0 && preservedFoodTotal(state.warehouse) <= 0.1;
 }
 
 /**

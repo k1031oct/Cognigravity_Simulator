@@ -79,6 +79,11 @@ export const RETURN_REACH = 0.5;
 /** 戦場の消耗：戦乱期に前線（潮間帯）にいる者は、前線の混み具合に応じて毎ティック体力と思考の濁りを削られる */
 export const FRONT_ENERGY_LOSS = 0.21;
 export const FRONT_NOISE_GAIN = 0.08;
+/**
+ * 前線で生と死の境を渡った分だけ越境チャージが溜まる（1ティック、前線の混み具合 1 のとき）。
+ * 生存力の高い者ほど前線に長く立ち続け、多く溜める。戦乱の時代の主人公は修羅場を生き延びた者から現れる。
+ */
+export const FRONT_TRANSGRESSION = 0.03;
 /** 衰退期の破局：大潮律では共同体の重み w4 がここを下回ると、老王の時代では w2 がここを超えると絆が切れる */
 export const UTOPIA_BOND_FLOOR = 0.1;
 export const TYRANT_BOND_CEILING = 0.55;

@@ -3,6 +3,7 @@
  */
 
 import type { HistoryRecord } from '../models/types';
+import { preservedFoodTotal, rawFoodTotal } from '../models/EcosystemGrid';
 import type { SimulationWorldState } from '../models/WorldState';
 import { computeEnvClocks } from '../models/WorldState';
 import { wildBiomassIndex } from '../models/EcosystemGrid';
@@ -116,8 +117,8 @@ export class SimulationHistoryRepository {
       w4: Number((sumW[3] / count).toFixed(4)),
       wildBiomassIndex: Number((wildBiomassIndex(state.ecosystem) * 100).toFixed(1)),
       foodSufficiency: fedHumans > 0 ? Number(state.foodSufficiency.toFixed(3)) : null,
-      rawFoodStock: Number(state.warehouse.rawFood.toFixed(1)),
-      preservedFoodStock: Number(state.warehouse.preservedFood.toFixed(1)),
+      rawFoodStock: Number(rawFoodTotal(state.warehouse).toFixed(1)),
+      preservedFoodStock: Number(preservedFoodTotal(state.warehouse).toFixed(1)),
       primarySectorPop: sectors.primary,
       secondarySectorPop: sectors.secondary,
       tertiarySectorPop: sectors.tertiary,

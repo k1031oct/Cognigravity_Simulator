@@ -3,6 +3,7 @@
  */
 
 import type { Point2D } from './types';
+import { preservedFoodTotal, rawFoodTotal, takeFood } from './EcosystemGrid';
 import type { SimulationWorldState } from './WorldState';
 import { isWarEraActive } from './WorldState';
 import type { WorldAgent } from './WorldAgent';
@@ -63,7 +64,7 @@ export function behaveHuman(
       for (const other of allAgents) {
         if (other.id === agent.id || other.isLegend || other.isImmortal) continue;
         if (Math.hypot(other.x - agent.x, other.y - agent.y) < 0.055) {
-          other.energy -= 0.22;
+          other.sufferAttrition(0.22);
           other.noise = clamp(other.noise + 0.18, 0, 100);
           other.gainTransgression(0.08, state);
         }
@@ -82,14 +83,12 @@ export function behaveHuman(
 
   if (agent.energy < 35) {
     const wh = state.warehouse;
-    if (agent.wealth >= 6 && wh.rawFood + wh.preservedFood >= 0.25) {
+    if (agent.wealth >= 6 && rawFoodTotal(wh) + preservedFoodTotal(wh) >= 0.25) {
       agent.intent = '酒場で塩魚と山菜を摂取';
       if (Math.hypot(agent.x - 0.50, agent.y - 0.48) < 0.06) {
         agent.wealth -= 6;
         // 酒場の一皿（日々の食事とは別の滋養食）。生食料から先に使う
-        const fromRaw = Math.min(wh.rawFood, 0.25);
-        wh.rawFood -= fromRaw;
-        wh.preservedFood = Math.max(0, wh.preservedFood - (0.25 - fromRaw));
+        takeFood(wh, 0.25);
         agent.energy = Math.min(100, agent.energy + 38);
         applyLifestyleDay(agent, 'tavern', state.tick);
       }
@@ -161,7 +160,7 @@ export function behaveHuman(
       const wh = state.warehouse;
       if (
         Math.hypot(agent.x - seat.x, agent.y - seat.y) < 0.06 &&
-        wh.rawFood + wh.preservedFood >= 1 &&
+        rawFoodTotal(wh) + preservedFoodTotal(wh) >= 1 &&
         state.facilityActive.tavern
       ) {
         applyLifestyleDay(agent, 'tavern', state.tick);

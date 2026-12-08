@@ -1,21 +1,36 @@
 /**
  * 生態系の更新と一次〜三次産業のサプライチェーン（v3_5.md 第2節・第3節）
  *
- * MacroTick（ECOLOGY_MACRO_TICK ティック）ごとに
- *   1. 野生の動植物の自然繁殖・再定着、倉庫在庫の腐敗
- *   2. 一次産業：採取（野生）・養殖・栽培・牧畜・伐採・潮珀採掘
- *   3. 二次産業：塩蔵加工・塩貨鋳造・道具・霧水/薬草・武具
- *   4. 三次産業：交易・銀行・酒場・語り部・治安などのサービス効果
+ * 食料は毎ティック、働き手一人ひとりの仕事の周期で倉庫へ届く（v3.6 食料の細分化）。
+ *   - 漁師・猟師は潮1回ごと、牧畜師は乳搾りごと、農耕師・養殖師は1日の収穫ごと、商人は交易の往復ごとに、
+ *     自分の分け前を品目（鮮魚・獣肉・卵・野草・乳・海藻）ごとに納める。
+ *   - 仕事の進みは本人の体力で変わるため、届くタイミングは人ごとにずれる（全員が同じ瞬間に納めない）。
+ *   - 塩蔵・発酵（生食料 → 保存食）と品目ごとの腐敗も毎ティック少しずつ進む。
+ * MacroTick（ECOLOGY_MACRO_TICK ティック）ごとには
+ *   1. 野生の動植物の自然繁殖・再定着
+ *   2. 一次産業のうち食料以外（伐採・霧吸い苔・薬草・アシ・珊瑚・潮珀採掘）
+ *   3. 二次産業：塩貨鋳造・道具・霧水/薬草・武具
+ *   4. 三次産業：交易の富・銀行・酒場・語り部・治安などのサービス効果
  * を職業別の就業人数（JobAssignment.ts）から進める。量はすべて「1人1生活日あたり」で定義する。
  */
 
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
-import { decayWarehouse, growEcosystem, harvestProduct } from '../models/EcosystemGrid';
+import {
+  addFood,
+  decayFoodPerTick,
+  growEcosystem,
+  harvestProduct,
+  harvestWildFood,
+  preserveRawFood,
+  preservedFoodTotal,
+  takeFood,
+} from '../models/EcosystemGrid';
 import { ECOLOGY_MACRO_TICK, FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import type { JobId } from '../data/ecologyAndIndustries';
 import { countJobs, isWorkingHuman } from './JobAssignment';
 import { clamp } from '../utils/math';
+import { isTidalLawActive } from '../models/WorldState';
 
 const MACRO_PER_DAY = FOOD_DAY_TICKS / ECOLOGY_MACRO_TICK;
 
@@ -37,30 +52,116 @@ const PRESERVE_PER_WORKER = 5;
 const HOUSEHOLD_PRESERVE = 0.15;
 const MINT_PER_WORKER = 1.2;
 const CRAFT_PER_WORKER = 0.6;
+/** 境界商人1人が1生活日に交易で持ち帰る食料 */
+const MERCHANT_FOOD_PER_DAY = 0.5;
 const BREW_PER_WORKER = 0.8;
 
 /** 1生活日あたりの量を MacroTick 1回分へ換算 */
 const perMacro = (perDay: number): number => perDay / MACRO_PER_DAY;
 
-/** 毎ティック呼ぶ。MacroTick の境目でのみ生態系と供給を進める */
+/**
+ * 食料を納める職業ごとの仕事の周期（ティック。1 tick = ゲーム内2時間）。
+ * 漁師・猟師は潮の満ち引き1回、牧畜師は朝夕の乳搾り、農耕師・養殖師は1日の収穫、商人は交易の往復。
+ */
+const SUPPLY_CYCLE_TICKS: Partial<Record<JobId, number>> = {
+  fisher_hunter: 6,
+  herder: 6,
+  farmer: 12,
+  aquaculturist: 12,
+  merchant: 24,
+};
+
+/** 大潮律の管理倉庫では保存食の傷みが半分になる */
+const TIDAL_LAW_PRESERVED_ROT = 0.5;
+
+/** 毎ティック呼ぶ。食料の納品・塩蔵・腐敗は毎ティック、生態系とその他の供給は MacroTick の境目で進める */
 export function processEcologyAndSupply(
   state: SimulationWorldState,
   tideLevel: number,
   mistLevel: number
 ): void {
+  decayFoodPerTick(state.warehouse, isTidalLawActive(state) ? TIDAL_LAW_PRESERVED_ROT : 1);
+  const workers = state.agents.filter(isWorkingHuman);
+  const jobs = countJobs(state);
+  if (workers.length > 0) {
+    deliverWorkerFood(state, workers, jobs);
+    preserveFoodPerTick(state, jobs, workers.length);
+  }
+
   if (state.tick % ECOLOGY_MACRO_TICK !== 0) return;
 
   growEcosystem(state.ecosystem, tideLevel, mistLevel);
-  decayWarehouse(state.warehouse);
-
-  const workers = state.agents.filter(isWorkingHuman);
-  const jobs = countJobs(state);
   updateDevelopment(state, jobs);
   if (workers.length === 0) return;
 
   runPrimaryIndustry(state, jobs);
-  runSecondaryIndustry(state, jobs, workers.length);
+  runSecondaryIndustry(state, jobs);
   runTertiaryIndustry(state, jobs, workers);
+}
+
+/** 体力に応じた仕事の進み（疲れた者ほどゆっくり働き、納めるのが遅れる） */
+function workEffort(a: WorldAgent): number {
+  return 0.55 + 0.6 * clamp(a.energy / 100, 0, 1);
+}
+
+/**
+ * 働き手一人ひとりの仕事の周期で食料を納める。周期が一巡するたびに、1生活日の分け前 × 周期の長さ を品目別に倉庫へ入れる。
+ * 栽培・牧畜・養殖は土地の上限に向かって逓減するため、分け前は同じ職の人数で割った値になる。
+ */
+function deliverWorkerFood(
+  state: SimulationWorldState,
+  workers: WorldAgent[],
+  jobs: Record<JobId, number>
+): void {
+  const eco = state.ecosystem;
+  const wh = state.warehouse;
+  const share = (total: number, n: number): number => (n > 0 ? total / n : 0);
+  const perWorkerDaily: Partial<Record<JobId, number>> = {
+    aquaculturist: share(cultivated(jobs.aquaculturist, AQUACULTURE_CAPACITY, eco.aquacultureLevel), jobs.aquaculturist),
+    farmer: share(cultivated(jobs.farmer, FARMLAND_CAPACITY, eco.farmlandLevel), jobs.farmer),
+    herder: share(cultivated(jobs.herder, PASTURE_CAPACITY, eco.farmlandLevel), jobs.herder),
+  };
+  const nativesPresent = state.agents.some((a) => a.species !== 'human' && !a.isLegend);
+
+  for (const a of workers) {
+    const cycle = a.job ? SUPPLY_CYCLE_TICKS[a.job] : undefined;
+    if (!cycle || !a.job) continue;
+    a.supplyProgress += workEffort(a) / cycle;
+    if (a.supplyProgress < 1) continue;
+    a.supplyProgress -= 1;
+    const days = cycle / FOOD_DAY_TICKS;
+    switch (a.job) {
+      case 'fisher_hunter':
+        // 野生の鮮魚・獣肉・卵・野草を獲る（乱獲すると枯渇する）
+        harvestWildFood(eco, wh, WILD_HARVEST_PER_WORKER * days);
+        break;
+      case 'aquaculturist':
+        // 珊瑚棚の灯籠海藻（野生を減らさない）
+        addFood(wh, 'kelp', (perWorkerDaily.aquaculturist ?? 0) * days);
+        break;
+      case 'farmer':
+        // 段々畑の潮待ち草
+        addFood(wh, 'greens', (perWorkerDaily.farmer ?? 0) * days);
+        break;
+      case 'herder':
+        // 塩舐めヤギの乳
+        addFood(wh, 'milk', (perWorkerDaily.herder ?? 0) * days);
+        break;
+      case 'merchant':
+        // 海の民と鮮魚を、山の民と獣肉を交換して持ち帰る
+        if (nativesPresent) {
+          addFood(wh, 'fish', MERCHANT_FOOD_PER_DAY * 0.5 * days);
+          addFood(wh, 'meat', MERCHANT_FOOD_PER_DAY * 0.5 * days);
+        }
+        break;
+    }
+  }
+}
+
+/** 塩蔵・発酵加工師と各家庭の塩漬けで、生食料を毎ティック少しずつ保存食へ移す */
+function preserveFoodPerTick(state: SimulationWorldState, jobs: Record<JobId, number>, population: number): void {
+  const perDay = jobs.food_preserver * PRESERVE_PER_WORKER + population * HOUSEHOLD_PRESERVE;
+  preserveRawFood(state.warehouse, perDay / FOOD_DAY_TICKS);
 }
 
 /** 土地の上限に向かって逓減する生産（人が増えるほど1人あたりは減る） */
@@ -86,21 +187,15 @@ function runPrimaryIndustry(state: SimulationWorldState, jobs: Record<JobId, num
   const eco = state.ecosystem;
   const wh = state.warehouse;
 
-  // 漁師・猟師：野生の鮮魚・獣肉・卵・野草を獲る（乱獲すると枯渇する）
-  wh.rawFood += harvestProduct(eco, 'rawFood', perMacro(jobs.fisher_hunter * WILD_HARVEST_PER_WORKER));
+  // 食料（鮮魚・獣肉・卵・野草・乳・海藻）は deliverWorkerFood で一人ひとりの仕事の周期に納める
 
-  // 養殖師：珊瑚棚で灯籠海藻と潮珀を育てる（野生を減らさない）
-  wh.rawFood += perMacro(cultivated(jobs.aquaculturist, AQUACULTURE_CAPACITY, eco.aquacultureLevel));
+  // 養殖師：珊瑚棚で潮珀も育てる
   wh.rawShiohaku += perMacro(jobs.aquaculturist * 0.15 * eco.aquacultureLevel);
 
-  // 農耕師：段々畑で潮待ち草・霧吸い苔・無影シダ・塩華アシを計画栽培
-  wh.rawFood += perMacro(cultivated(jobs.farmer, FARMLAND_CAPACITY, eco.farmlandLevel));
+  // 農耕師：段々畑で霧吸い苔・無影シダ・塩華アシも計画栽培
   wh.mistMoss += perMacro(jobs.farmer * 0.2);
   wh.herbs += perMacro(jobs.farmer * 0.15);
   wh.reeds += perMacro(jobs.farmer * 0.1);
-
-  // 牧畜師：塩舐めヤギの乳
-  wh.rawFood += perMacro(cultivated(jobs.herder, PASTURE_CAPACITY, eco.farmlandLevel));
 
   // 伐採管理士：黒木材と可燃アシ茎（野生から）、無影シダ
   wh.materials += harvestProduct(eco, 'materials', perMacro(jobs.forester * 1.2));
@@ -127,20 +222,10 @@ function mineShiohaku(state: SimulationWorldState, amount: number): void {
   }
 }
 
-function runSecondaryIndustry(
-  state: SimulationWorldState,
-  jobs: Record<JobId, number>,
-  population: number
-): void {
+function runSecondaryIndustry(state: SimulationWorldState, jobs: Record<JobId, number>): void {
   const wh = state.warehouse;
 
-  // 塩蔵・発酵加工師：生食料（＋海塩）→ 長期保存できる保存食
-  const preserve = Math.min(
-    wh.rawFood,
-    perMacro(jobs.food_preserver * PRESERVE_PER_WORKER + population * HOUSEHOLD_PRESERVE)
-  );
-  wh.rawFood -= preserve;
-  wh.preservedFood += preserve;
+  // 塩蔵・発酵加工師の保存食づくりは preserveFoodPerTick で毎ティック進める
 
   // 塩貨鋳造師：原石潮珀を砕いて塩貨を鋳造（1:3）
   const mint = Math.min(wh.rawShiohaku, perMacro(jobs.minter * MINT_PER_WORKER));
@@ -179,10 +264,9 @@ function runTertiaryIndustry(
 ): void {
   const wh = state.warehouse;
 
-  // 境界商人：海の民・山の民と交換取引し、少量の食料と富を都市へ流す
+  // 境界商人：海の民・山の民との交換取引で富を都市へ流す（持ち帰る食料は deliverWorkerFood）
   const natives = state.agents.filter((a) => a.species !== 'human' && !a.isLegend).length;
   if (jobs.merchant > 0 && natives > 0) {
-    wh.rawFood += perMacro(jobs.merchant * 0.5);
     for (const a of workers) if (a.job === 'merchant') a.wealth += perMacro(4);
   }
 
@@ -202,7 +286,7 @@ function runTertiaryIndustry(
   }
 
   // 酒場亭主：保存食を振る舞い、疲れた者の生命力と思考の濁りを回復させる
-  let meals = Math.min(wh.preservedFood, perMacro(jobs.innkeeper * 3));
+  let meals = Math.min(preservedFoodTotal(wh), perMacro(jobs.innkeeper * 3));
   if (meals >= 0.25) {
     const tired = [...workers].sort((x, y) => x.energy - y.energy);
     for (const a of tired) {
@@ -210,7 +294,7 @@ function runTertiaryIndustry(
       a.energy = Math.min(100, a.energy + 12);
       a.noise = Math.max(0, a.noise - 6);
       meals -= 0.25;
-      wh.preservedFood -= 0.25;
+      takeFood(wh, 0.25, 'preserved');
     }
   }
 

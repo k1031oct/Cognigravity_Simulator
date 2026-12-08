@@ -3,6 +3,7 @@
  */
 
 import type { ChronicleEntry, PhaseDefinition } from '../models/types';
+import { addFood } from '../models/EcosystemGrid';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog, isWarEraActive, isWarPhase } from '../models/WorldState';
 import {
@@ -135,7 +136,7 @@ export function processReproduction(
             const hybrid = new WorldAgent(state.nextId++, 'human', childX, childY, state, rng, a, p);
             newBorns.push(hybrid);
             // 海と山の親が我が子の揺りかごに境界の自然から摘んだ生の糧だけを添える（人工保存食は0のまま）
-            state.warehouse.rawFood += 2.2;
+            addFood(state.warehouse, 'greens', 2.2);
             state.totalHybridsBorn++;
             state.cycleHybridsBorn++;
             if (state.cycleHybridsBorn <= 2) {

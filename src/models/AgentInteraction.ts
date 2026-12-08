@@ -159,7 +159,7 @@ export function applyAgentInteractionsAndMovement(
 
     // 第V期戦乱中の異種近接摩耗
     if (odist < 0.045 && isWarEra && agent.species !== other.species && !other.isLegend) {
-      other.energy -= 0.85;
+      other.sufferAttrition(0.85);
       agent.noise += 0.35;
     }
   }

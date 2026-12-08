@@ -224,7 +224,7 @@ export function applyBranchEffects(
       state.shiohakuNodes.push({ x: rng.range(0.15, 0.85), y: rng.range(0.65, 0.78), value: 30 });
     }
   } else if (branchId === 'utopia_architect') {
-    state.warehouse.preservedFood = Math.max(state.warehouse.preservedFood, 220);
+    // 食料は一度に配らない。大潮律の計画（配給・管理倉庫・職業の割り振り）で生産と消費が整っていく
     state.kirimizuStock = 220;
     for (const a of state.agents) {
       a.energy = 100;

@@ -2,8 +2,10 @@
  * 食料充足率 R_food による人間人口の自然制御（v3_5.md 第4節）
  *
  * 固定の人口上限は持たない。都市倉庫の食料と人間の消費の釣り合いから
- *   R_food = (rawFood + preservedFood × 1.5) / max(1, 人間人口 × 1日の1人あたり消費量)
+ *   R_food = (生食料の合計 + 保存食の合計 × 1.5) / max(1, 1生活日の消費量)
  * を求め、4つの局面で出生・ボンディング・飢餓を切り替える。
+ * 1生活日の消費量は一律の「人数 × 1」ではなく、生きている一人ひとりの状態から積み上げる
+ * （personalDailyFoodNeed：職業の重さ・幼さ・老い・身重・大潮律の配給）。
  *   豊穣期   R ≥ 1.5        懐胎の進みが 1.3 倍
  *   均衡期   0.8 ≤ R < 1.5  通常
  *   緊縮期   0.4 ≤ R < 0.8  人間同士の新規ボンディングと出産が完全停止
@@ -19,7 +21,10 @@
 
 import type { SimulationWorldState } from '../models/WorldState';
 import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
-import { appendWorldLog } from '../models/WorldState';
+import { appendWorldLog, isTidalLawActive } from '../models/WorldState';
+import type { WorldAgent } from '../models/WorldAgent';
+import { getJobDefinition } from '../data/ecologyAndIndustries';
+import { preservedFoodTotal, rawFoodTotal, takeFood } from '../models/EcosystemGrid';
 
 /** 人間1人が1日に食べる食料ユニット */
 export const DAILY_FOOD_PER_CAPITA = 1;
@@ -50,25 +55,62 @@ export const FOOD_REGIME_LABELS: Record<FoodRegime, string> = {
   famine: '飢饉・淘汰期',
 };
 
-/** 倉庫で食べる人間（非偉人・非不死）の人数 */
-export function countFedHumans(state: SimulationWorldState): number {
-  return state.agents.filter((a) => a.species === 'human' && !a.isLegend && !a.isImmortal).length;
+/** 食料事情の実感がならされる時間（ティック、ゲーム内1日） */
+const FELT_SMOOTHING_TICKS = 12;
+
+/** 大潮律の配給：精密な配給で食べ残しと浪費がなくなり、1人あたりの消費が減る */
+const TIDAL_LAW_RATION = 0.85;
+
+/** 倉庫で食べる人間（非偉人・非不死） */
+function isFedHuman(a: WorldAgent): boolean {
+  return a.species === 'human' && !a.isLegend && !a.isImmortal;
 }
 
-/** 育児の糧を支払えれば支払って true（生食料から先に使う） */
+/** 倉庫で食べる人間（非偉人・非不死）の人数 */
+export function countFedHumans(state: SimulationWorldState): number {
+  return state.agents.filter(isFedHuman).length;
+}
+
+/**
+ * 1人の1生活日の食事量（DAILY_FOOD_PER_CAPITA が標準）。
+ *  - 一次産業と傭兵の体を使う仕事が標準で、工房・酒場・市場の仕事は少し少ない
+ *  - 生まれて間もない子（寿命の15%まで）と老いた者（寿命の80%以降）は少ない
+ *  - 身重の者は多い
+ */
+export function personalDailyFoodNeed(a: WorldAgent, tidalLaw: boolean): number {
+  let need = DAILY_FOOD_PER_CAPITA;
+  if (a.job) {
+    const def = getJobDefinition(a.job);
+    if (def.sector !== 'primary' && a.job !== 'mercenary') need *= 0.9;
+  }
+  const lifeRatio = a.age / Math.max(1, a.maxAge);
+  if (lifeRatio < 0.15) need *= 0.7;
+  else if (lifeRatio > 0.8) need *= 0.85;
+  if (a.gestationTimer > 0) need *= 1.1;
+  if (tidalLaw) need *= TIDAL_LAW_RATION;
+  return need;
+}
+
+/** 倉庫で食べる人間全員の1生活日の消費量 */
+export function computeDailyFoodNeed(state: SimulationWorldState): number {
+  const tidalLaw = isTidalLawActive(state);
+  let sum = 0;
+  for (const a of state.agents) if (isFedHuman(a)) sum += personalDailyFoodNeed(a, tidalLaw);
+  return sum;
+}
+
+/** 育児の糧を支払えれば支払って true（傷みやすいものから使う） */
 export function payBirthFood(state: SimulationWorldState): boolean {
   const wh = state.warehouse;
-  if (wh.rawFood + wh.preservedFood < BIRTH_FOOD_COST) return false;
-  const fromRaw = Math.min(wh.rawFood, BIRTH_FOOD_COST);
-  wh.rawFood -= fromRaw;
-  wh.preservedFood -= BIRTH_FOOD_COST - fromRaw;
+  if (rawFoodTotal(wh) + preservedFoodTotal(wh) < BIRTH_FOOD_COST) return false;
+  takeFood(wh, BIRTH_FOOD_COST);
   return true;
 }
 
-/** 食料充足率 R_food */
-export function computeFoodSufficiency(state: SimulationWorldState, humans: number): number {
+/** 食料充足率 R_food（在庫が1生活日の消費の何日分あるか。保存食は1.5倍に数える） */
+export function computeFoodSufficiency(state: SimulationWorldState, dailyNeed: number): number {
   const wh = state.warehouse;
-  return (wh.rawFood + wh.preservedFood * 1.5) / Math.max(1, humans * DAILY_FOOD_PER_CAPITA);
+  return (rawFoodTotal(wh) + preservedFoodTotal(wh) * 1.5) / Math.max(1, dailyNeed);
 }
 
 export function classifyFoodRegime(rFood: number): FoodRegime {
@@ -96,17 +138,19 @@ export function humanBondingAllowed(regime: FoodRegime): boolean {
  */
 export function processFoodConsumptionAndRegime(state: SimulationWorldState): void {
   const humans = countFedHumans(state);
-  const wh = state.warehouse;
+  const dailyNeed = computeDailyFoodNeed(state);
 
-  let need = (humans * DAILY_FOOD_PER_CAPITA) / FOOD_DAY_TICKS;
-  const fromRaw = Math.min(wh.rawFood, need);
-  wh.rawFood -= fromRaw;
-  need -= fromRaw;
-  const fromPreserved = Math.min(wh.preservedFood, need);
-  wh.preservedFood -= fromPreserved;
+  // 傷みやすい生食料から先に食べ、足りなければ保存食を食べる
+  takeFood(state.warehouse, dailyNeed / FOOD_DAY_TICKS);
 
-  state.foodSufficiency = computeFoodSufficiency(state, humans);
-  const regime = humans > 0 ? classifyFoodRegime(state.foodSufficiency) : 'abundance';
+  state.foodSufficiency = computeFoodSufficiency(state, dailyNeed);
+  // 食料事情は日々の食卓を通じて少しずつ実感される（人がいない間は実感をそのまま置き換える）
+  state.foodSufficiencyFelt =
+    humans > 0 && state.lastFedHumans > 0
+      ? state.foodSufficiencyFelt + (state.foodSufficiency - state.foodSufficiencyFelt) / FELT_SMOOTHING_TICKS
+      : state.foodSufficiency;
+  state.lastFedHumans = humans;
+  const regime = humans > 0 ? classifyFoodRegime(state.foodSufficiencyFelt) : 'abundance';
   if (regime !== state.foodRegime) {
     if (humans > 0) logRegimeChange(state, state.foodRegime, regime, humans);
     state.foodRegime = regime;
@@ -121,7 +165,7 @@ export function processFoodConsumptionAndRegime(state: SimulationWorldState): vo
       if (regime === 'famine') {
         // 高齢個体・虚弱個体ほど飢えに弱い
         const frailty = 0.6 + 0.8 * Math.min(1, a.age / Math.max(1, a.maxAge));
-        a.energy -= FAMINE_ENERGY_DAMAGE * frailty;
+        a.sufferAttrition(FAMINE_ENERGY_DAMAGE * frailty);
       }
     }
   }
@@ -133,7 +177,7 @@ function logRegimeChange(
   to: FoodRegime,
   humans: number
 ): void {
-  const r = state.foodSufficiency.toFixed(2);
+  const r = state.foodSufficiencyFelt.toFixed(2);
   const severityOrder: FoodRegime[] = ['abundance', 'balance', 'austerity', 'famine'];
   const worsened = severityOrder.indexOf(to) > severityOrder.indexOf(from);
   if (to === 'famine') {

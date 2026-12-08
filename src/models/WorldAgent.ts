@@ -104,6 +104,8 @@ export class WorldAgent implements CandidateAgentSnapshot {
   public excursionUrge = 0;
   /** 工房での量産の進み（1 で量産品が1つできる） */
   public craftProgress = 0;
+  /** 食料を納める仕事の進み（1 で漁・収穫・乳搾り・交易の1回分を倉庫へ納める） */
+  public supplyProgress = 0;
 
   constructor(
     id: number,
@@ -117,6 +119,8 @@ export class WorldAgent implements CandidateAgentSnapshot {
   ) {
     this.id = id;
     this.species = species;
+    // 仕事の周期の始まりを人ごとにずらす（全員が同じ瞬間に納品しない）
+    this.supplyProgress = (id * 0.6180339887) % 1;
     this.x = clamp(x, 0.05, 0.95);
     this.y = clamp(y, 0.05, 0.95);
     this.homeX = this.x;
@@ -245,6 +249,22 @@ export class WorldAgent implements CandidateAgentSnapshot {
   /** 時間執着 w4 に応じた対人斥力係数を返す */
   public getRepulsion(): number {
     return clamp(1.0 - 0.65 * this.w[3], 0.25, 1.85);
+  }
+
+  /**
+   * 生存力：戦乱・飢えの消耗に耐える力を思考偏差 W から求める（1 が標準、0.45〜1.9）。
+   *  - w1（過程・終焉）：終わりと向き合い、過程を引き受ける者ほど修羅場で崩れない
+   *  - w4（時間執着）：過去と未来に執着する者ほど生にしがみつく
+   *  - w2（言語・枠組み）：言葉と枠組みに頼る者ほど、言葉の通じない前線で消耗する
+   * 消耗はこの値で割って受けるため、同じ前線でも生き延びる者と倒れる者の差（偏差）が生まれる。
+   */
+  public get survivalPower(): number {
+    return clamp(1 + 0.6 * this.w[0] + 0.4 * this.w[3] - 0.2 * this.w[1], 0.45, 1.9);
+  }
+
+  /** 生存力で割り引いた消耗を体力から差し引く */
+  public sufferAttrition(amount: number): void {
+    this.energy -= amount / this.survivalPower;
   }
 
   /** 前フェーズ到達以降の実効チャージを返す */
