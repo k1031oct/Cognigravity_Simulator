@@ -10,7 +10,7 @@ import type { SeededRandom } from '../utils/prng';
 import { clamp } from '../utils/math';
 import { concludeWithNamelessTravelers } from './NamelessTravelers';
 import { engraveSaltStatue } from './RecordedMedia';
-import { DENSE_MIST, SAND_DENSE_MIST_EROSION } from '../data/informationChannels';
+import { DENSE_MIST, SAND_DENSE_MIST_EROSION, STRONG_WIND } from '../data/informationChannels';
 import {
   KIRIMIZU_EVAPORATION,
   MIST_CONDENSATION,
@@ -287,7 +287,8 @@ export function processEnvironmentMaintenance(
   state: SimulationWorldState,
   rng: SeededRandom,
   tideLevel: number,
-  mistLevel: number
+  mistLevel: number,
+  windLevel: number
 ): void {
   const humans = state.agents.filter((a) => a.species === 'human' && !a.isLegend);
   state.maxHumanPop = Math.max(state.maxHumanPop, humans.length);
@@ -303,8 +304,9 @@ export function processEnvironmentMaintenance(
   }
 
   for (let i = state.sandArts.length - 1; i >= 0; i--) {
-    // 砂絵は濃霧に呑まれると数時間（約3tick）で崩れる（記録媒体としての寿命。RecordedMedia）
-    state.sandArts[i].life -= 0.4 + mistLevel * 0.8 + (mistLevel > DENSE_MIST ? SAND_DENSE_MIST_EROSION : 0);
+    // 砂絵は濃霧に呑まれるか強風に吹かれると数時間（約3tick）で崩れる（記録媒体としての寿命。RecordedMedia）
+    state.sandArts[i].life -=
+      0.4 + mistLevel * 0.8 + (mistLevel > DENSE_MIST || windLevel > STRONG_WIND ? SAND_DENSE_MIST_EROSION : 0);
     if (state.sandArts[i].life <= 0) state.sandArts.splice(i, 1);
   }
 

@@ -115,7 +115,7 @@ export function remember(
 /** この様式でいま届く距離 */
 function transmissionRange(channel: CommChannel, speaker: WorldAgent, env: EnvClocks): number {
   const def = CHANNEL_DEFINITIONS[channel];
-  let range = def.baseRange * (1 - def.mistDamping * env.mistLevel);
+  let range = def.baseRange * (1 - def.mistDamping * env.mistLevel) * (1 - def.windDamping * env.windLevel);
   if (isInWater(speaker.y, env.tideLevel)) range *= def.waterFactor;
   if (channel !== 'bone_flute') range *= 0.7 + 0.3 * Math.max(0, speaker.w[1]);
   return Math.max(0, range);

@@ -24,8 +24,8 @@ function assert(condition: boolean, message: string): void {
   if (!condition) throw new Error(`検証失敗: ${message}`);
 }
 
-function env(mistLevel: number, tideLevel: number): EnvClocks {
-  return { day: 1, gameHour: 0, physicalTide: tideLevel, physicalMist: mistLevel, rhythmProgress: 0, tideLevel, mistLevel };
+function env(mistLevel: number, tideLevel: number, windLevel = 0): EnvClocks {
+  return { day: 1, gameHour: 0, physicalTide: tideLevel, physicalMist: mistLevel, rhythmProgress: 0, tideLevel, mistLevel, windLevel };
 }
 
 function makeAgent(state: SimulationWorldState, rng: SeededRandom, species: Species, x: number, y: number): WorldAgent {
@@ -59,6 +59,7 @@ function verifyConversation(): void {
   assert(!reaches('abyssal', 'abyssal', 'resonance', 0.15, 0.5, env(0, 0.2)), '潮珀共鳴が空気中でも遠くへ届いています');
   assert(!reaches('highlander', 'abyssal', 'finger_sign', 0.03, 0.5, clear), '海の民が山の民の手話をそのまま読めています');
   assert(reaches('human', 'human', 'bone_flute', 0.18, 0.5, clear), '骨笛が晴れた空気で 0.18 先に届きません');
+  assert(!reaches('human', 'human', 'voice', 0.1, 0.5, env(0, 0.2, 1)), '強風でも音声が 0.1 先に届いています（風の受け口）');
   console.log('[OK] 会話の伝播：霧で音声・手話が縮み、潮珀共鳴は水中で遠く届き、異種族の様式は翻訳しきれない');
 }
 

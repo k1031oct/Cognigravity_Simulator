@@ -89,6 +89,11 @@ export interface EnvClocks {
   tideLevel: number;
   /** 社会のリズムの霧律（SOCIAL_RHYTHM_TICKS 周期＋mistBoost） */
   mistLevel: number;
+  /**
+   * 風の強さ [0, 1]。風の仕組みはまだ無く常に 0（後で風の時計を入れるとここに値が入る）。
+   * 情報の伝播（声・骨笛が流される）と記録媒体（砂絵が崩れる・アシ紙が飛ばされる）がすでにこの値を読む
+   */
+  windLevel: number;
 }
 
 /** 空間オブジェクト群 */

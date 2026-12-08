@@ -13,6 +13,8 @@ export const WATER_LINE_Y = 0.68;
 export const FLOOD_TIDE = 0.6;
 /** 濃霧（砂絵が数時間で消える霧の濃さ） */
 export const DENSE_MIST = 0.65;
+/** 強風（砂絵が数時間で消える風の強さ。風の仕組みが入るまで windLevel は常に 0） */
+export const STRONG_WIND = 0.6;
 
 export interface ChannelDefinition {
   label: string;
@@ -20,6 +22,8 @@ export interface ChannelDefinition {
   baseRange: number;
   /** 霧の濃さ1あたりの減衰（届く距離 × (1 − mistDamping × 霧)） */
   mistDamping: number;
+  /** 風の強さ1あたりの減衰（届く距離 × (1 − windDamping × 風)） */
+  windDamping: number;
   /** 水の中での届く距離の倍率 */
   waterFactor: number;
   /** この様式で運べる話題（骨笛は警告と助けを求める声だけ） */
@@ -31,6 +35,7 @@ export const CHANNEL_DEFINITIONS: Record<CommChannel, ChannelDefinition> = {
     label: 'タイダル音声',
     baseRange: 0.12,
     mistDamping: 0.5,
+    windDamping: 0.4,
     waterFactor: 0.3,
     topics: ['threat', 'vein', 'recipe', 'sos'],
   },
@@ -38,6 +43,7 @@ export const CHANNEL_DEFINITIONS: Record<CommChannel, ChannelDefinition> = {
     label: '指折り手話',
     baseRange: 0.1,
     mistDamping: 0.85,
+    windDamping: 0.1,
     waterFactor: 0.2,
     topics: ['threat', 'vein', 'recipe', 'sos'],
   },
@@ -45,6 +51,7 @@ export const CHANNEL_DEFINITIONS: Record<CommChannel, ChannelDefinition> = {
     label: '潮珀低周波共鳴',
     baseRange: 0.08,
     mistDamping: 0,
+    windDamping: 0,
     waterFactor: 2.5,
     topics: ['threat', 'vein', 'recipe', 'sos'],
   },
@@ -53,6 +60,7 @@ export const CHANNEL_DEFINITIONS: Record<CommChannel, ChannelDefinition> = {
     // 以前の「助けを求める」半径 0.2 を晴れた空気中の届く距離として引き継ぐ
     baseRange: 0.2,
     mistDamping: 0.2,
+    windDamping: 0.3,
     waterFactor: 0.3,
     topics: ['threat', 'sos'],
   },
@@ -107,6 +115,8 @@ export interface MediumDefinition {
   mistDecay: number;
   /** 濃霧（DENSE_MIST 超え）での追加の低下 */
   denseMistDecay: number;
+  /** 風の強さ1あたりの追加の低下（飛ばされる・削られる） */
+  windDecay: number;
   /** 水没しているティックの追加の低下 */
   floodDecay: number;
   /** 海の領域（y > WATER_LINE_Y）に置かれている間の塩害 */
@@ -115,13 +125,14 @@ export interface MediumDefinition {
 
 export const MEDIUM_DEFINITIONS: Record<MediumKind, MediumDefinition> = {
   // 砂絵の物理的な寿命は sandArts の life が持つ（FateAndMortalityProcessor）。ここは表示用
-  SAND_MANDALA: { label: '砂絵', baseDecay: 0, mistDecay: 0, denseMistDecay: 0, floodDecay: 0, saltDecay: 0 },
+  SAND_MANDALA: { label: '砂絵', baseDecay: 0, mistDecay: 0, denseMistDecay: 0, windDecay: 0, floodDecay: 0, saltDecay: 0 },
   // 雨風のない内陸なら約500tick（ゲーム内40日余り）、満潮に浸かると数ティックで滲む
   REED_PAPER_OR_WOOD: {
     label: '塩華アシ紙・木札',
     baseDecay: 0.0015,
     mistDecay: 0.003,
     denseMistDecay: 0,
+    windDecay: 0.01,
     floodDecay: 0.12,
     saltDecay: 0.004,
   },
@@ -130,6 +141,7 @@ export const MEDIUM_DEFINITIONS: Record<MediumKind, MediumDefinition> = {
     baseDecay: 0,
     mistDecay: 0,
     denseMistDecay: 0,
+    windDecay: 0,
     floodDecay: 0,
     saltDecay: 0,
   },
@@ -137,5 +149,5 @@ export const MEDIUM_DEFINITIONS: Record<MediumKind, MediumDefinition> = {
 
 /** 判読できる下限 */
 export const LEGIBLE_THRESHOLD = 0.25;
-/** 砂絵が濃霧の1ティックで失う life（100 から約3ティック＝6時間で消える） */
+/** 砂絵が濃霧・強風の1ティックで失う life（100 から約3ティック＝6時間で消える） */
 export const SAND_DENSE_MIST_EROSION = 35;

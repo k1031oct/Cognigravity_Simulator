@@ -160,7 +160,7 @@ export class SimulationEngine {
     addDerivedFigures(state, this.configRepo, rng);
 
     processLifeCycleAndFates(state, rng, isWarEra);
-    processEnvironmentMaintenance(state, rng, env.tideLevel, env.mistLevel);
+    processEnvironmentMaintenance(state, rng, env.tideLevel, env.mistLevel, env.windLevel);
 
     this.historyRepo.recordSnapshot(state);
     return { forgedLegend, newCivilizationStarted };

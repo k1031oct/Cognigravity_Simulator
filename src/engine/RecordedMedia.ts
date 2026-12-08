@@ -28,6 +28,7 @@ import type { KnownMemory, MediumKind, RecordedMedium } from '../models/Informat
 import {
   DENSE_MIST,
   LEGIBLE_THRESHOLD,
+  STRONG_WIND,
   MEDIUM_DEFINITIONS,
   NATIVE_CHANNEL,
   TOPIC_DEFINITIONS,
@@ -173,13 +174,16 @@ function decayRecords(state: SimulationWorldState, env: EnvClocks): void {
     let cause = '';
     if (r.kind === 'SAND_MANDALA') {
       r.legibility = r.anchor ? Math.max(0, r.anchor.life / 100) : 0;
-      if (r.legibility < LEGIBLE_THRESHOLD) cause = env.mistLevel > DENSE_MIST ? '濃霧' : '風化';
+      if (r.legibility < LEGIBLE_THRESHOLD) {
+        cause = env.windLevel > STRONG_WIND ? '強風' : env.mistLevel > DENSE_MIST ? '濃霧' : '風化';
+      }
     } else {
       const flooded = isInWater(r.y, env.tideLevel);
       r.legibility -=
         def.baseDecay +
         def.mistDecay * env.mistLevel +
         (env.mistLevel > DENSE_MIST ? def.denseMistDecay : 0) +
+        def.windDecay * env.windLevel +
         (r.y > WATER_LINE_Y ? def.saltDecay : 0) +
         (flooded ? def.floodDecay : 0);
       if (r.legibility < LEGIBLE_THRESHOLD) cause = flooded ? '満潮の水没' : '湿気と塩害';

@@ -303,6 +303,8 @@ export function computeEnvClocks(state: SimulationWorldState, consumeBoost = fal
     rhythmProgress,
     tideLevel,
     mistLevel,
+    // 風の仕組みは未実装。入れるときはここに値を渡せば、情報の伝播と記録媒体に効く
+    windLevel: 0,
   };
 }
 
