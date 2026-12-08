@@ -1,0 +1,233 @@
+/**
+ * 記録（Recorded Media：物質媒体・有限寿命）— 外部メモリ化・媒体ごとの物理消失・読み取り（統合プロンプト Step 3-2）
+ *
+ * 記録を刻む者：
+ *   - 人間：言語の偏差 w2 が 0.12 を超え、人間の平均以上の大人は、話すたびに「残したい」衝動を w2 × 正確さ × 話題の重み × 0.08 ずつ溜め、
+ *     1 に達すると、まだ近く（0.1 以内）に同じ情報の読める記録がなければ、その場に刻む。
+ *     作り方・鉱脈を、時間執着 w4 が 0.3 を超えて w3 を上回り、倉庫に資材があれば資材1で石碑に、そうでなければ内陸は木札・浜は塩華アシ紙に書く
+ *   - 山の民：体力が満ちて砂絵を描くとき（AgentBehavior）、覚えていることを砂絵に描き込む
+ *   - 海の民：濁りを潮珀として吐き出すとき（AgentBehavior）、覚えていることを潮珀結晶に封じる
+ *   - 人間が塩像になるとき（FateAndMortalityProcessor）、覚えていた作り方・鉱脈が塩像に残る
+ *
+ * 消失（毎ティック）：
+ *   - 砂絵：物理的な寿命は sandArts の life（濃霧で1ティック −35、約6時間で消える）。読める度合い = life / 100
+ *   - 塩華アシ紙・木札：ふだん −0.0015、霧律 × 0.003（湿気）、海の領域で −0.004（塩害）、水没中 −0.12
+ *   - 潮珀結晶・塩像・石碑：劣化しない（世代・文明紀を越えて残る）
+ *   読める度合いが 0.25 を下回った記録は失われる。
+ *
+ * 読み取り（4ティックに1回、id でずらす）：記録から 0.04 以内にいる者は、
+ *   刻まれた正確さ × 読める度合い × 翻訳率（刻んだ者の伝達様式 × 読む者）で知る。
+ *   潮珀結晶・塩像・石碑は触れると記憶残響（シルエット＋翻訳字幕）を再生するので翻訳率に +0.3。
+ */
+
+import type { SimulationWorldState } from '../models/WorldState';
+import { appendWorldLog } from '../models/WorldState';
+import type { WorldAgent } from '../models/WorldAgent';
+import type { EnvClocks, SandArtNode } from '../models/types';
+import type { KnownMemory, MediumKind, RecordedMedium } from '../models/InformationTypes';
+import {
+  DENSE_MIST,
+  LEGIBLE_THRESHOLD,
+  MEDIUM_DEFINITIONS,
+  NATIVE_CHANNEL,
+  TOPIC_DEFINITIONS,
+  WATER_LINE_Y,
+  translationRate,
+} from '../data/informationChannels';
+import { FERTILE_START_RATIO } from '../data/worldConstants';
+import {
+  SPEAK_INTERVAL,
+  UNDERSTAND_FIDELITY,
+  isInWater,
+  isInformationAgent,
+  isPacketCurrent,
+  remember,
+  usableMemory,
+} from './InformationPropagation';
+
+/** 記録を残す者の w2 の下限（あわせて人間の平均以上であること） */
+const WRITER_MIN_W2 = 0.12;
+const RECORD_URGE_RATE = 0.08;
+/** 石碑を刻む者の w4 の下限（あわせて w3 を上回ること） */
+const STELE_MIN_W4 = 0.3;
+const DUPLICATE_RADIUS = 0.1;
+const READ_RADIUS = 0.04;
+const ECHO_BONUS = 0.3;
+/** 記録の総数の上限（砂絵を除く） */
+const MAX_RECORDS = 80;
+/** 記録のログ間隔（ティック） */
+const RECORD_LOG_INTERVAL = 200;
+
+function logOnce(state: SimulationWorldState, key: string, text: string, color: string): void {
+  const last = state.infoStats.lastLogTick[key] ?? -9999;
+  if (state.tick - last < RECORD_LOG_INTERVAL) return;
+  state.infoStats.lastLogTick[key] = state.tick;
+  appendWorldLog(state, text, color);
+}
+
+/** 記録を空間に刻む */
+function inscribe(
+  state: SimulationWorldState,
+  author: WorldAgent,
+  kind: MediumKind,
+  material: string,
+  x: number,
+  y: number,
+  memory: KnownMemory,
+  anchor?: SandArtNode
+): RecordedMedium {
+  const record: RecordedMedium = {
+    id: state.infoStats.nextRecordId++,
+    kind,
+    material,
+    x,
+    y,
+    packet: memory.packet,
+    fidelity: memory.fidelity,
+    legibility: 1,
+    script: author.species === 'human' && author.isMute ? 'bone_flute' : NATIVE_CHANNEL[author.species],
+    authorId: author.id,
+    createdTick: state.tick,
+    cycle: state.cycleCount,
+    anchor,
+  };
+  state.infoRecords.push(record);
+  state.infoStats.recordsWritten[kind]++;
+  if (state.infoRecords.length > MAX_RECORDS) {
+    // あふれたら、もう古びた出来事の記録、読みにくい記録、古い記録の順に埋もれる（今も役立つ作り方の石碑は残る）
+    const rank = (r: RecordedMedium): [number, number, number] => [isPacketCurrent(state, r.packet) ? 1 : 0, r.legibility, r.createdTick];
+    let worst = 0;
+    for (let i = 1; i < state.infoRecords.length; i++) {
+      const a = rank(state.infoRecords[i]);
+      const b = rank(state.infoRecords[worst]);
+      if (a[0] < b[0] || (a[0] === b[0] && (a[1] < b[1] || (a[1] === b[1] && a[2] < b[2])))) worst = i;
+    }
+    state.infoRecords.splice(worst, 1);
+  }
+  return record;
+}
+
+/** 記録に残したい記憶（作り方・鉱脈・脅威の順で、正確なもの）。長く残る媒体には、すぐ古びる脅威の目撃は刻まない */
+function memoryWorthRecording(state: SimulationWorldState, a: WorldAgent, lasting = false): KnownMemory | null {
+  for (const topic of lasting ? (['recipe', 'vein'] as const) : (['recipe', 'vein', 'threat'] as const)) {
+    const m = a.knownMemories[topic];
+    if (usableMemory(state, m, 0.5)) return m;
+  }
+  return null;
+}
+
+function hasNearbyRecord(state: SimulationWorldState, a: WorldAgent, packetId: number): boolean {
+  return state.infoRecords.some(
+    (r) => r.packet.id === packetId && r.legibility >= LEGIBLE_THRESHOLD && Math.hypot(r.x - a.x, r.y - a.y) < DUPLICATE_RADIUS
+  );
+}
+
+/** 人間の外部メモリ化（InformationPropagation が発話のたびに呼ぶ） */
+export function considerWritingRecord(state: SimulationWorldState, a: WorldAgent, m: KnownMemory, avgHumanW2: number): void {
+  if (a.species !== 'human' || a.isMute || a.w[1] <= WRITER_MIN_W2 || a.w[1] < avgHumanW2) return;
+  if (a.age / Math.max(1, a.maxAge) < FERTILE_START_RATIO) return;
+  a.recordUrge += a.w[1] * m.fidelity * TOPIC_DEFINITIONS[m.packet.topic].importance * RECORD_URGE_RATE;
+  if (a.recordUrge < 1) return;
+  a.recordUrge = 0;
+  if (hasNearbyRecord(state, a, m.packet.id)) return;
+  if (m.packet.topic !== 'threat' && a.w[3] > STELE_MIN_W4 && a.w[3] > a.w[2] && state.warehouse.materials >= 1) {
+    state.warehouse.materials--;
+    inscribe(state, a, 'SHIOHAKU_CRYSTAL_OR_SALT_STATUE', '石碑', a.x, a.y, m);
+    logOnce(state, 'stele', `🪨【石碑】#${a.id}が「${TOPIC_DEFINITIONS[m.packet.topic].label}」を後の世まで残そうと石に刻みました。`, 'text-sky-300');
+    return;
+  }
+  const material = a.y > 0.5 ? '塩華アシ紙' : '木札';
+  inscribe(state, a, 'REED_PAPER_OR_WOOD', material, a.x, a.y, m);
+  logOnce(state, 'reed', `📜【記録】#${a.id}が「${TOPIC_DEFINITIONS[m.packet.topic].label}」を${material}に書き留めました。`, 'text-sky-300');
+}
+
+/** 山の民が砂絵を描くとき、覚えていることを描き込む */
+export function inscribeSandMandala(state: SimulationWorldState, a: WorldAgent, art: SandArtNode): void {
+  if (!isInformationAgent(a)) return;
+  const m = memoryWorthRecording(state, a);
+  if (m) inscribe(state, a, 'SAND_MANDALA', '砂絵', art.x, art.y, m, art);
+}
+
+/** 海の民が潮珀を吐き出すとき、覚えていることを潮珀結晶に封じる */
+export function inscribeShiohakuCrystal(state: SimulationWorldState, a: WorldAgent, x: number, y: number): void {
+  if (!isInformationAgent(a)) return;
+  const m = memoryWorthRecording(state, a, true);
+  // ひとつの情報を封じた潮珀結晶は、世界にひとつだけ
+  if (!m || state.infoRecords.some((r) => r.packet.id === m.packet.id && r.material === '潮珀結晶')) return;
+  inscribe(state, a, 'SHIOHAKU_CRYSTAL_OR_SALT_STATUE', '潮珀結晶', x, y, m);
+}
+
+/** 人間が塩像になるとき、覚えていた作り方・鉱脈が塩像に残る */
+export function engraveSaltStatue(state: SimulationWorldState, a: WorldAgent, x: number, y: number): void {
+  const m = memoryWorthRecording(state, a, true);
+  if (!m || hasNearbyRecord(state, a, m.packet.id)) return;
+  inscribe(state, a, 'SHIOHAKU_CRYSTAL_OR_SALT_STATUE', '塩像', x, y, m);
+}
+
+/** 媒体ごとの劣化。読めなくなった記録を取り除く */
+function decayRecords(state: SimulationWorldState, env: EnvClocks): void {
+  const records = state.infoRecords;
+  for (let i = records.length - 1; i >= 0; i--) {
+    const r = records[i];
+    const def = MEDIUM_DEFINITIONS[r.kind];
+    let cause = '';
+    if (r.kind === 'SAND_MANDALA') {
+      r.legibility = r.anchor ? Math.max(0, r.anchor.life / 100) : 0;
+      if (r.legibility < LEGIBLE_THRESHOLD) cause = env.mistLevel > DENSE_MIST ? '濃霧' : '風化';
+    } else {
+      const flooded = isInWater(r.y, env.tideLevel);
+      r.legibility -=
+        def.baseDecay +
+        def.mistDecay * env.mistLevel +
+        (env.mistLevel > DENSE_MIST ? def.denseMistDecay : 0) +
+        (r.y > WATER_LINE_Y ? def.saltDecay : 0) +
+        (flooded ? def.floodDecay : 0);
+      if (r.legibility < LEGIBLE_THRESHOLD) cause = flooded ? '満潮の水没' : '湿気と塩害';
+    }
+    if (!cause) continue;
+    records.splice(i, 1);
+    state.infoStats.recordsLost[r.kind]++;
+    logOnce(
+      state,
+      `lost-${r.kind}`,
+      `🌫️【記録の消失】${cause}で${r.material}に残された「${TOPIC_DEFINITIONS[r.packet.topic].label}」が読めなくなりました。`,
+      'text-slate-400'
+    );
+  }
+}
+
+/** 記録のそばにいる者が読む */
+function readRecords(state: SimulationWorldState): void {
+  if (state.infoRecords.length === 0) return;
+  const phase = (state.tick + 2) % SPEAK_INTERVAL;
+  for (const a of state.agents) {
+    if (a.id % SPEAK_INTERVAL !== phase || !isInformationAgent(a)) continue;
+    for (const r of state.infoRecords) {
+      if (Math.abs(r.x - a.x) > READ_RADIUS || Math.abs(r.y - a.y) > READ_RADIUS) continue;
+      if (Math.hypot(r.x - a.x, r.y - a.y) > READ_RADIUS) continue;
+      // もう古びた出来事（消えた脅威・掘られた鉱脈）は、読めても今の行動には使えない
+      if (!isPacketCurrent(state, r.packet)) continue;
+      const echo = r.kind === 'SHIOHAKU_CRYSTAL_OR_SALT_STATUE' ? ECHO_BONUS : 0;
+      const tr = Math.min(1, translationRate(r.script, a.species, a.heritage) + echo);
+      const got = r.fidelity * r.legibility * tr;
+      if (got < UNDERSTAND_FIDELITY) continue;
+      if (!remember(state, a, r.packet, got, r.kind)) continue;
+      state.infoStats.recordsRead++;
+      if (r.cycle < state.cycleCount) {
+        state.infoStats.ancientReads++;
+        logOnce(
+          state,
+          'ancient',
+          `✨【記憶残響】#${a.id}が第${r.cycle}文明紀の${r.material}に触れ、「${TOPIC_DEFINITIONS[r.packet.topic].label}」を読み解きました。`,
+          'text-amber-200'
+        );
+      }
+    }
+  }
+}
+
+/** 毎ティック呼ぶ（processInformation から） */
+export function processRecordedMedia(state: SimulationWorldState, env: EnvClocks): void {
+  decayRecords(state, env);
+  readRecords(state);
+}

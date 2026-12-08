@@ -11,6 +11,7 @@ import { LoreArticleRepository } from '../src/repositories/LoreArticleRepository
 import { SimulationEngine } from '../src/engine/SimulationEngine';
 import { runMultiSeedVerification } from './multiSeedVerification';
 import { runLegendFateVerification } from './legendFateVerification';
+import { runInformationVerification } from './informationVerification';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) {
@@ -172,4 +173,5 @@ runContinuousBiorhythmTest();
 runBranchDiversityTest();
 runMultiSeedVerification();
 runLegendFateVerification();
+runInformationVerification();
 runLoreIntegrityTest();

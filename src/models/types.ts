@@ -2,6 +2,8 @@
  * CogniGravity Simulator ドメイン型定義（DATA_FLOW.md 準拠）
  */
 
+import type { InformationPacket } from './InformationTypes';
+
 /** 三種族識別子 */
 export type Species = 'highlander' | 'abyssal' | 'human';
 
@@ -97,6 +99,8 @@ export interface Point2D {
 
 export interface ShiohakuNode extends Point2D {
   value: number;
+  /** 誰かが見つけて情報になったときの、その鉱脈の情報（InformationPropagation） */
+  infoPacket?: InformationPacket;
 }
 
 /** 世界の終わりに残った「名もなき旅人」の記録（偉人・非偉人を問わない） */

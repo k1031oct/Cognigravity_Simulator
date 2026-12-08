@@ -102,6 +102,15 @@ export class WorldCanvasRenderer {
       ctx.arc(art.x * w, art.y * h, 14, 0, Math.PI * 2);
       ctx.stroke();
     }
+    // 空間に刻まれた記録（アシ紙・木札は判読度で薄れ、潮珀結晶・塩像・石碑は残り続ける。砂絵は上の円）
+    for (const rec of state.infoRecords) {
+      if (rec.kind === 'SAND_MANDALA') continue;
+      const lasting = rec.kind === 'SHIOHAKU_CRYSTAL_OR_SALT_STATUE';
+      ctx.fillStyle = lasting
+        ? `rgba(125, 211, 252, ${rec.cycle < state.cycleCount ? 0.9 : 0.6})`
+        : `rgba(214, 180, 120, ${clamp(rec.legibility, 0, 1) * 0.8})`;
+      ctx.fillRect(rec.x * w - 2, rec.y * h - 2, 4, 4);
+    }
 
     const coreX = w * 0.5;
     const coreY = h * 0.90;

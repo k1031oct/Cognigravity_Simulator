@@ -3,7 +3,7 @@
  *
  * 抗争（CONFLICT_CHECK_INTERVAL ごと）。確率や固定の再発間隔は持たず、原因の強さに比例して溜まる「火種」
  * （CONFLICT_FUSE_RATE）が 1 に達し、相手・場所・潮がそろった時に起きる
- *   1. 採掘権小競り合い：干潮の下層市場で w3 > MINING_W3 の採掘者どうしが鉱脈を奪い合い、敗者は上げ潮に押し込まれて半塩化する
+ *   1. 採掘権小競り合い：干潮の下層市場で w3 > MINING_W3 の採掘者や、鉱脈の噂を聞いて押しかけた採掘者どうしが鉱脈を奪い合い、敗者は上げ潮に押し込まれて半塩化する
  *   2. 拝海派 vs 仰山派：拝海派（w2 > +0.55 か海寄りの血）と仰山派（w2 < −0.55 か山寄りの血）が近くで出会い、
  *      思考が相容れない（S < 0.30）か血筋が逆向きなら、風鈴や道具が壊される。傭兵がいれば鎮圧される
  *   3. 塩一揆：富 < 10・濁り ≥ 70・w1 > 0.40 の貧困層が4人以上いると氷室銀行（富裕層の塩貨）を襲う。
@@ -36,6 +36,7 @@ import type { ConflictType } from "../data/conflictsAndCommunities";
 import { isWorkingHuman } from "./JobAssignment";
 import { calcAffinity } from "../utils/math";
 import { applyCommunityBuffs, detectCommunities } from "./CommunityPatterns";
+import { recalledVeinNode } from "./InformationPropagation";
 
 /** 干潮とみなす潮位 */
 const LOW_TIDE = 0.45;
@@ -132,7 +133,8 @@ function tryMiningSkirmish(
     (a) =>
       a.job !== null &&
       getJobDefinition(a.job).behavior === "market" &&
-      a.w[2] > MINING_W3,
+      // 強欲な者に加えて、同じ鉱脈の噂を聞いて押しかけた者も奪い合いに加わる（InformationPropagation）
+      (a.w[2] > MINING_W3 || recalledVeinNode(state, a) !== null),
   );
   // 鉱脈が少ないほど奪い合いは激しくなる
   const competition = Math.min(2, miners.length / Math.max(1, state.shiohakuNodes.length));

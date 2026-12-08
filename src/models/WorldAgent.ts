@@ -5,6 +5,7 @@
 
 import type { LifestyleActivity } from './LifestyleFeedback';
 import type { Mission } from '../engine/MissionSystem';
+import type { InfoTopic, KnownMemory } from './InformationTypes';
 import { GRUDGE_BASE_TICKS } from '../data/conflictsAndCommunities';
 import {
   FEMALE_BIRTH_RATIO,
@@ -104,6 +105,10 @@ export class WorldAgent implements CandidateAgentSnapshot {
   public mission: Mission | null = null;
   /** 最近の課題の破綻率（0〜1、移動平均）。反抗思想を育てる */
   public missionFailRate = 0;
+  /** 知っている情報（話題ごとに最新1件。InformationPropagation） */
+  public knownMemories: Partial<Record<InfoTopic, KnownMemory>> = {};
+  /** 知ったことを記録に残したい衝動（w2 の高い人間が溜める。RecordedMedia） */
+  public recordUrge = 0;
   /** 最後に自然の脅威から傷を受けたティック */
   public lastThreatHitTick = -9999;
   public saltLevel = 0;

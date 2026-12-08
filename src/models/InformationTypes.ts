@@ -1,0 +1,139 @@
+/**
+ * 情報の伝播・種族別翻訳・媒体ごとの物理消失（企画書 v2.2 / 統合プロンプト Step 3-2）の型
+ *
+ * ゲーム内の知識・噂・レシピ・地形変化を InformationPacket として統一し、
+ *   会話（Conversation：瞬間・揮発性）… 発話した瞬間に聞こえる・見える範囲の者の knownMemories へ
+ *   記録（Recorded Media：物質媒体・有限寿命）… 空間に刻まれ、読める間だけ読んだ者の knownMemories へ
+ * の二つの形で伝わる。シミュレーターは 0〜1 の縦断面なので、霧・水深による減衰と媒体の消失は
+ * 既存の霧律（mistLevel）・潮律（tideLevel）・浅瀬の位置（塩害）で近似する。
+ */
+
+import type { SandArtNode } from './types';
+
+/** 情報の話題（knownMemories は話題ごとに最新の1件だけを持つ） */
+export type InfoTopic =
+  /** 噂：自然の脅威の目撃（どこに何がいるか） */
+  | 'threat'
+  /** 地形変化：潮珀鉱脈が浮かんだ場所 */
+  | 'vein'
+  /** レシピ：道具と亜鉛手袋の作り方 */
+  | 'recipe'
+  /** 助けを求める声（その場で消える。記憶には残らない） */
+  | 'sos';
+
+/** 種族ごとの伝達様式 */
+export type CommChannel =
+  /** タイダルの人間の音声 */
+  | 'voice'
+  /** 山の民の指折り手話（目で見る） */
+  | 'finger_sign'
+  /** 海の民の潮珀低周波共鳴（水の中でよく届く） */
+  | 'resonance'
+  /** 骨笛ピクトグラム（警告と助けを求める声だけを運ぶ） */
+  | 'bone_flute';
+
+/** 記録媒体の種類 */
+export type MediumKind =
+  /** 砂絵：白霧で数時間のうちに消える */
+  | 'SAND_MANDALA'
+  /** 塩華アシ紙・木札：満潮の水没・湿気・塩害で滲み、判読できなくなる */
+  | 'REED_PAPER_OR_WOOD'
+  /** 潮珀結晶・塩像・石碑：世代を越えて残り、触れると記憶残響を再生する */
+  | 'SHIOHAKU_CRYSTAL_OR_SALT_STATUE';
+
+/** 伝わる情報そのもの（不変の値。記憶と記録はこれを参照で持つ） */
+export interface InformationPacket {
+  id: number;
+  topic: InfoTopic;
+  /** 何についての情報か（脅威の id・鉱脈の id。レシピは 0） */
+  subject: number;
+  /** 情報の指す場所 */
+  x: number;
+  y: number;
+  /** 中身の分類（脅威の種類、作り方の品名など） */
+  detail: string;
+  /** 最初に知覚されたティック */
+  originTick: number;
+  /** 最初に知覚した個体 */
+  originId: number;
+}
+
+/** 個体の記憶スロット（話題ごとに最新1件） */
+export interface KnownMemory {
+  packet: InformationPacket;
+  /** 正しく受け取れた度合い（0〜1）。伝わるたび、翻訳のたびに欠けていく */
+  fidelity: number;
+  /** 知ったティック */
+  heardTick: number;
+  /** どう知ったか */
+  via: 'witness' | CommChannel | MediumKind;
+}
+
+/** 空間に刻まれた記録 */
+export interface RecordedMedium {
+  id: number;
+  kind: MediumKind;
+  /** 素材の名前（砂絵・塩華アシ紙・木札・潮珀結晶・塩像・石碑） */
+  material: string;
+  x: number;
+  y: number;
+  packet: InformationPacket;
+  /** 刻まれたときの正確さ */
+  fidelity: number;
+  /** 判読できる度合い（0〜1）。0.25 を下回ると読めない */
+  legibility: number;
+  /** 刻んだ者の伝達様式（読む者の種族で翻訳率が決まる） */
+  script: CommChannel;
+  authorId: number;
+  createdTick: number;
+  /** 刻まれた文明紀（前の文明紀の記録を読むと記憶残響になる） */
+  cycle: number;
+  /** 砂絵の実体（sandArts の要素。読める度合いはその life で決まる） */
+  anchor?: SandArtNode;
+}
+
+/** 情報伝播の累計 */
+export interface InformationStats {
+  /** 話しかけた回数 */
+  utterances: number;
+  /** 記憶に届いた回数 */
+  deliveries: number;
+  /** 聞こえたが意味が取れなかった回数（翻訳できない・ノイズ） */
+  garbled: number;
+  recordsWritten: Record<MediumKind, number>;
+  recordsLost: Record<MediumKind, number>;
+  recordsRead: number;
+  /** 前の文明紀の記録から読み解いた回数 */
+  ancientReads: number;
+  nextPacketId: number;
+  nextRecordId: number;
+  lastLogTick: Record<string, number>;
+}
+
+/** 翻訳の段階（プレイヤー向け表示の入口） */
+export type TranslationStage = 'glyph' | 'fragment' | 'full';
+
+/** 観測者（将来のプレイヤー）の伝達様式ごとの習熟度 0〜1 */
+export interface TranslationProfile {
+  skill: Record<CommChannel, number>;
+}
+
+export function createInformationStats(): InformationStats {
+  const zero = (): Record<MediumKind, number> => ({
+    SAND_MANDALA: 0,
+    REED_PAPER_OR_WOOD: 0,
+    SHIOHAKU_CRYSTAL_OR_SALT_STATUE: 0,
+  });
+  return {
+    utterances: 0,
+    deliveries: 0,
+    garbled: 0,
+    recordsWritten: zero(),
+    recordsLost: zero(),
+    recordsRead: 0,
+    ancientReads: 0,
+    nextPacketId: 1,
+    nextRecordId: 1,
+    lastLogTick: {},
+  };
+}

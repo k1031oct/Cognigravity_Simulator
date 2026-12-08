@@ -9,6 +9,8 @@ import { WorldAgent } from '../models/WorldAgent';
 import type { SeededRandom } from '../utils/prng';
 import { clamp } from '../utils/math';
 import { concludeWithNamelessTravelers } from './NamelessTravelers';
+import { engraveSaltStatue } from './RecordedMedia';
+import { DENSE_MIST, SAND_DENSE_MIST_EROSION } from '../data/informationChannels';
 import {
   KIRIMIZU_EVAPORATION,
   MIST_CONDENSATION,
@@ -254,6 +256,7 @@ export function processLifeCycleAndFates(
 
     if (a.species === 'human' && (a.saltLevel >= 100 || a.wealth > 135)) {
       if (state.statues.length < 70) state.statues.push({ x: a.x, y: 0.68 });
+      engraveSaltStatue(state, a, a.x, 0.68);
       state.naturalDeaths++;
       if (a.partnerId !== null) {
         const p = state.agents.find((x) => x.id === a.partnerId);
@@ -300,7 +303,8 @@ export function processEnvironmentMaintenance(
   }
 
   for (let i = state.sandArts.length - 1; i >= 0; i--) {
-    state.sandArts[i].life -= 0.4 + mistLevel * 0.8;
+    // 砂絵は濃霧に呑まれると数時間（約3tick）で崩れる（記録媒体としての寿命。RecordedMedia）
+    state.sandArts[i].life -= 0.4 + mistLevel * 0.8 + (mistLevel > DENSE_MIST ? SAND_DENSE_MIST_EROSION : 0);
     if (state.sandArts[i].life <= 0) state.sandArts.splice(i, 1);
   }
 

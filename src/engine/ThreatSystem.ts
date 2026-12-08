@@ -17,6 +17,7 @@
  */
 
 import type { SimulationWorldState } from '../models/WorldState';
+import type { InformationPacket } from '../models/InformationTypes';
 import { appendWorldLog } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { SeededRandom } from '../utils/prng';
@@ -24,6 +25,7 @@ import type { EcoSpeciesId } from '../data/ecologyAndIndustries';
 import { ECOLOGY_MACRO_TICK } from '../data/ecologyAndIndustries';
 import { getSpeciesDefinition, addFood, rawFoodTotal, preservedFoodTotal, takeFood } from '../models/EcosystemGrid';
 import { clamp } from '../utils/math';
+import { warnedOfThreatNear } from './InformationPropagation';
 
 export type ThreatKind = 'salt_eel' | 'memory_jelly' | 'twobreath_crab';
 
@@ -43,6 +45,8 @@ export interface Threat {
   bornTick: number;
   /** 帰る先（現れた場所） */
   homeY: number;
+  /** 目撃された情報（目撃者で共有する。InformationPropagation） */
+  infoPacket?: InformationPacket;
 }
 
 interface ThreatDefinition {
@@ -118,6 +122,8 @@ const THREAT_MAX_STAY = 240;
 const CONTACT = 0.025;
 /** 人間が脅威に気づいて逃げる距離 */
 const FLEE_RADIUS = 0.08;
+/** 脅威の噂を聞いていた者が逃げ始める距離（InformationPropagation） */
+const FLEE_RADIUS_WARNED = 0.14;
 /** 傭兵・武具を持つ者が脅威に向かう距離 */
 const DEFEND_RADIUS = 0.3;
 /** 倉庫（カニの目当て）の位置 */
@@ -311,7 +317,7 @@ export function processThreats(state: SimulationWorldState, rng: SeededRandom, t
       } else {
         nearest.hp -= 0.6 * a.combatPower * (a.job === 'mercenary' ? 1.5 : 1) * (a.hasWeapon ? 1.5 : 1);
       }
-    } else if (nd < FLEE_RADIUS) {
+    } else if (nd < (warnedOfThreatNear(state, a) ? FLEE_RADIUS_WARNED : FLEE_RADIUS)) {
       const step = 0.005;
       a.x = clamp(a.x - ((nearest.x - a.x) / Math.max(nd, 1e-6)) * step, 0.02, 0.98);
       a.y = clamp(a.y - ((nearest.y - a.y) / Math.max(nd, 1e-6)) * step, 0.3, 0.7);

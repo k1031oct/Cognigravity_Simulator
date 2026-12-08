@@ -6,9 +6,9 @@
  *   ② 課題認識：思考偏差 W と状態から、今いちばん差し迫った課題（ミッション）を1つ選ぶ
  *   ③ 自律解決：W で手段が分かれる
  *        - 買う（buy）：目標額を決めて不要な出費（酒場の一皿・霧水）を控えて貯め、貯まったら市場で買う
- *        - 作る（make）：時間執着 w4 が強く w3 を上回る者は、道具と手袋を時間をかけて自分で作る（資材1を使う）
- *   ④ 解決不能 → 助けの表出：一定の日数で解決できなければ周囲へ助けを求める。
- *        近くにいる、思考の近い（近似率0.65以上）、余裕のある者が塩貨を分ければ解決し、
+ *        - 作る（make）：時間執着 w4 が強く w3 を上回り、作り方（レシピ）を知る者は、道具と手袋を時間をかけて自分で作る（資材1を使う）
+ *   ④ 解決不能 → 助けの表出：一定の日数で解決できなければ骨笛で周囲へ助けを求める（InformationPropagation の会話）。
+ *        霧と水に減衰する声を聞き取れた、思考の近い（近似率0.65以上）、余裕のある者が塩貨を分ければ解決し、
  *        誰も応えなければ課題は破綻し、濁りが増す（その結末が次の現象になる）。助けを求めた記録がイベントとして残る。
  *        破綻は反抗思想（rebellion）に変わる：破綻の瞬間に +5、さらに最近の破綻率に応じて見直しごとに溜まる
  *        （どちらも × (1 − 同調性)）。反抗思想は塩一揆・反逆者化・襲撃の火種になる。
@@ -32,6 +32,7 @@ import { calcAffinity, clamp } from '../utils/math';
 import { purchasedFoodShare } from './FoodMarket';
 import type { GoodKind } from './MarketPrices';
 import { personalDailyFoodNeed } from './PopulationCarryingCapacity';
+import { broadcastSos, knowsRecipe, learnRecipeByPractice } from './InformationPropagation';
 
 export type MissionKind = 'food_security' | 'gloves' | 'tool' | 'weapon' | 'salt_cure' | 'clear_mind';
 export type MissionRoute = 'buy' | 'make';
@@ -80,8 +81,7 @@ const STUCK_TICKS = 60;
 const MAKE_TICKS = 80;
 /** 課題として引き受ける差し迫り具合の下限 */
 const MIN_URGENCY = 0.25;
-/** 助けに応える者を探す範囲と近似率 */
-const HELP_RADIUS = 0.2;
+/** 助けに応える近似率（声が届く範囲は骨笛の伝達様式で決まる。晴れた空気中で 0.2） */
 const HELP_AFFINITY = 0.65;
 /** 課題の破綻率の移動平均のならし（1回の結末が占める重み） */
 const FAIL_RATE_SMOOTHING = 0.3;
@@ -140,9 +140,9 @@ function perceiveMissions(state: SimulationWorldState, a: WorldAgent): { kind: M
   return out;
 }
 
-/** ③ 手段を選ぶ：w4 が強く w3 を上回る者は、道具と手袋を自分で作る */
-function chooseRoute(a: WorldAgent, kind: MissionKind): MissionRoute {
-  if ((kind === 'tool' || kind === 'gloves') && a.w[3] > 0.5 && a.w[3] > a.w[2]) return 'make';
+/** ③ 手段を選ぶ：w4 が強く w3 を上回り、作り方を知っている者は、道具と手袋を自分で作る */
+function chooseRoute(state: SimulationWorldState, a: WorldAgent, kind: MissionKind): MissionRoute {
+  if ((kind === 'tool' || kind === 'gloves') && a.w[3] > 0.5 && a.w[3] > a.w[2] && knowsRecipe(state, a)) return 'make';
   return 'buy';
 }
 
@@ -234,9 +234,9 @@ function callForHelp(state: SimulationWorldState, a: WorldAgent, m: Mission): bo
   const need = Math.max(0, m.target - a.wealth);
   let helper: WorldAgent | null = null;
   let best = 0;
-  for (const x of state.agents) {
-    if (x === a || x.species !== 'human' || x.isLegend || x.isImmortal) continue;
-    if (Math.hypot(x.x - a.x, x.y - a.y) > HELP_RADIUS) continue;
+  // 骨笛の声は霧と水に減衰する。聞き取れた人間だけが応えられる（InformationPropagation）
+  for (const x of broadcastSos(state, a, m.kind)) {
+    if (x.species !== 'human') continue;
     if (x.wealth < need * 2 + 3) continue;
     const aff = calcAffinity(a.w, x.w);
     if (aff >= HELP_AFFINITY && aff > best) {
@@ -315,6 +315,7 @@ function advanceMission(state: SimulationWorldState, a: WorldAgent, m: Mission):
     state.warehouse.materials--;
     if (m.kind === 'tool') a.hasTool = true;
     else a.hasGloves = true;
+    learnRecipeByPractice(state, a);
     finish(true);
     return;
   }
@@ -370,7 +371,7 @@ export function processMissions(state: SimulationWorldState, rng: SeededRandom):
     if (top && top.urgency >= MIN_URGENCY && (!current || (top.kind !== current.kind && top.urgency > current.urgency * 1.5))) {
       a.mission = {
         kind: top.kind,
-        route: chooseRoute(a, top.kind),
+        route: chooseRoute(state, a, top.kind),
         target: top.target,
         since: state.tick,
         progress: 0,

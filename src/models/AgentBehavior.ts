@@ -18,6 +18,7 @@ import {
 } from '../data/worldConstants';
 import { canReturnHome, feelsExcursionUrge, frontPressure } from './NativeImpulses';
 import { behaveHuman } from './HumanBehavior';
+import { inscribeSandMandala, inscribeShiohakuCrystal } from '../engine/RecordedMedia';
 
 /**
  * 個体の代謝更新および目標座標を決定する。
@@ -249,7 +250,9 @@ function behaveHighlander(
 
   // 稜線で満ちきった共鳴は砂絵として地に描かれる（描くと力を使う）
   if (agent.energy >= 100 && state.sandArts.length < 5) {
-    state.sandArts.push({ x: agent.x, y: agent.y, life: 100 });
+    const art = { x: agent.x, y: agent.y, life: 100 };
+    state.sandArts.push(art);
+    inscribeSandMandala(state, agent, art);
     agent.energy -= 25;
   }
   agent.energy = Math.min(100, agent.energy + 0.18);
@@ -325,11 +328,13 @@ function behaveAbyssal(
   if (!isDeclineEra && (agent.cycleState === 'excursion' || agent.cycleState === 'stranded')) {
     // 濁りの溜まった海の民は、越境先の浅瀬でそれを潮珀として吐き出す（濁りが深いほど鉱脈は大きい）
     if (agent.noise >= ABYSSAL_SHED_NOISE && state.shiohakuNodes.length < 30) {
-      state.shiohakuNodes.push({
+      const node = {
         x: clamp(agent.x, 0.15, 0.85),
         y: clamp(agent.y, 0.62, 0.72),
         value: clamp(16 + (agent.noise - ABYSSAL_SHED_NOISE) * 0.5, 16, 26),
-      });
+      };
+      state.shiohakuNodes.push(node);
+      inscribeShiohakuCrystal(state, agent, node.x, node.y);
       agent.noise = Math.max(0, agent.noise - 8);
     }
     agent.intent = agent.cycleState === 'stranded' ? `帰還失敗・残留中(${agent.strandedCycles}周期目)` : '満潮のタイダルゾーンへ越境';
