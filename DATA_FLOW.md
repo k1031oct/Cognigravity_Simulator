@@ -42,6 +42,7 @@
 | :--- | :--- | :--- |
 | `SimulationWorldState` | Object | 1つの世界線（サイクル進行含む）の全状態を保持するルートモデル |
 | └─ `worldSeed` | `number` | 世界線シード値（指定可能、初期値 1000〜9999）。`SeededRandom` の初期状態 |
+| └─ `scale` / `agentGrid` | `WorldScale` / `SpatialGrid<WorldAgent> \| null` | ワールドの規模（`worldScale.ts`）。`legacy`（既定・これまでの規模、距離は正規化座標のまま）と `skyrim`（1辺6100m・約37km²、収容力×5.5で約1,000人を目標、距離は現実のメートル）。`agentGrid` は個体が `spatialIndexMinAgents`（400）以上のときだけ毎tick作り直す近傍探索の区切り（それ未満は `null` で全員と比べる） |
 | └─ `tick` / `cycleCount` | `number` | 経過ティック数および文明紀カウント（ハードリセットは行わず、原初静寂期を経て新たな混血児が自然誕生した瞬間に次代文明紀へ遷移） |
 | └─ `isDormantEra` / `dormantStartTick` | `boolean` / `number` | 第IX期完結後の「原初静寂・休眠期」フラグと開始Tick（余韻減衰と世代交代を経て再交配が自然解禁される） |
 | └─ `eraName` / `currentPhaseIdx` | `string` / `number` | 現在の時代名称および未到達フェーズインデックス（`0..6`） |
@@ -99,6 +100,8 @@
 
 ## 4. 1 Tick シミュレーション実行パイプライン（`SimulationEngine.step`）
 
+**ワールドの規模（`src/data/worldScale.ts`）**：`new SimulationEngine(…, seed, getWorldScale('skyrim'))` または `pnpm run debug:sim -- --scale=skyrim` で切り替える。規模は ①距離（`scaledDistance(scale, 正規化の値, メートル)`：`legacy` は正規化の値のまま、`skyrim` はメートル ÷ 6100。会話の届く距離は音声15m・手話40m・共鳴30m・骨笛700m、知覚・尋ね・読む距離もメートルで定義［`informationChannels.ts` の `INFO_DISTANCES`］）②数の上限（`scaleCount(scale, 基準)`：生態系のパッチ数、海・山の民の初期数と収容力、脅威・潮珀ノード・砂絵・記録の上限）③近傍探索（Step 0）に効く。以下の表の数値は `legacy` のもの。時代のゲート・人間の食料・抗争の閾値はまだ規模に合わせていない（Skyrim規模では人間の数が legacy と同程度に留まる）。
+
 **プレイ時間の目安（v3.7 人口バランス調整後、8シード×20,000Tick 実測の平均）**：1 tick = ゲーム内2時間 = ゲーム統合時の現実5分。シミュレータの1倍速は1tick 80ミリ秒。
 
 | 出来事 | tick | ゲーム内 | ゲーム統合時の現実時間 | シミュレータ1倍速 |
@@ -128,6 +131,7 @@
 
 | 実行順序 / ステップ | 入力データ | 状態更新・出力副作用 |
 | :--- | :--- | :--- |
+| **Step 0: 近傍探索の区切り (`SpatialGrid.rebuild`)** | `agents`, `scale.spatialIndexMinAgents` | 個体が400以上なら、0.1四方の升目に全個体の今の位置を入れ直す（配列の写しを持つ）。近くの相手を探す処理（Step 2 の相互作用、Step 2i4 の会話・知覚・尋ね）は円にかかる升目の候補だけを元の配列の順で調べ、距離は今の位置で判定する（全員と比べたときと同じ相手を同じ順で処理し、決定論を保つ）。400未満では作らず、これまでどおり全員と比べる |
 | **Step 1: 環境クロック算出 (`computeEnvClocks`)** | `tick`, `mistBoost` | 社会のリズムとして 120tick周期（`SOCIAL_TIDE_TICKS`）の `tideLevel`、240tick周期（`SOCIAL_RHYTHM_TICKS`）の `mistLevel` と `rhythmProgress` を算出し、`mistBoost` を減衰。あわせて `GameTimeClock.computeGameTimeClock` でゲーム時間の日付・時刻・潮汐（12.42時間周期）・白霧（明け方5時に最も濃い）を算出する（行動判定には使わず、表示とゲーム側の境界条件用） |
 | **Step 1b: 前線疲弊判定 (`updateWarExhaustion`)** | `currentPhaseIdx`, `activeBranchIds`, 非伝説の人間数 | 戦乱期（第IV期到達〜第V期偉人誕生前、および第V期で『不死兵総力戦ルート』が選択され第VI期へ到達するまでの間。聖女停戦時は終了）に人間が `8` 人未満になると `warExhausted = true`（戦闘被害・繁殖抑制を停止）。`24` 人まで回復すると戦火再燃。第V期・第VI期ゲートとの相互停止を防ぐ |
 | **Step 2: 全個体の自律行動・相互作用 (`agent.step`)** | `env`, `agents`, `state` | 全エージェントの代謝・移動・CogniGravity相互作用を実行 |
@@ -150,7 +154,7 @@
 | **Step 4: 特異点（偉人）創発判定 (`checkProceduralEmergence` / `PhaseGate.ts`)** | `eraTension`, `phasePeakHumans`, `effCharge` | **時代のゲートは状態で開く（固定の解錠Tickなし、v3.6）**：興隆期（第II〜V期）は時代の張力（その時代の越境チャージの総量 ÷ 生きている個体数）が `35` に達した時、衰退期（最新の分岐が大潮律・老王）は人間がその時代の最盛期の `3割`（最低4人）まで減った時、再分化期（殻の民・風の民）は人が絶え、死ねる元人間が最後の1人まで減った時。**主人公選出ファースト方式**：適格者の `effCharge` 上位群から `effCharge` 重み付きで主人公を選出し、その主人公の種族・偏差 `W` に合致する分岐を発火（第5節）。救済規則：主条件の候補がゼロの時のみ `fallbackEligibleCheck` で選出／第VI期後に人間が `0` になった場合は第VII期を自然通過し第VIII期へ接続 |
 | **Step 5: 再分化進行 (`processRedifferentiation`)** | `rediffActive`, 各人の `rediffPull` | 第VII期以降、人間は一人ひとり海・山へ還る引力（毎tick `0.004 + 0.02×|heritage|`）を溜め、1 に達した者から所有していた塩貨と手袋を手放し（`wealth = 0`）、`heritage` に応じて殻の民（海）/ 風の民（山）へ変わる。不死の結晶兵は結晶兵の役割を保ったまま移る。最後の証人を残す |
 | **Step 6: 反逆者襲撃と鎮静 (`processRebellionAndAttacks`)** | `isRebel`, `rebellion >= 40` | 同族襲撃で被害者にダメージ、加害者と周囲 `r < 0.09` の目撃者の反逆思想が低下 |
-| **Step 7: 場所からの環境収容力呼吸 (`processPlaceGeneration`)** | `tick`, 種族別人口 | 海・山の民が環境収容力（各約30体前後）を軸に自然発生と寿命死を繰り返し、連続的な定常波を形成 |
+| **Step 7: 場所からの環境収容力呼吸 (`processPlaceGeneration`)** | `tick`, 種族別人口 | 海・山の民が環境収容力（各約30体前後 × `scale.populationFactor`）を軸に自然発生と寿命死を繰り返し、連続的な定常波を形成。湧く間隔は人口 ÷ 規模で決め、規模 f では間隔の間に f 体を均して湧かせる（規模1はこれまでどおり間隔ごとに1体） |
 | **Step 8: 不死個体・残留遺物・遺跡・倉庫の風化還流 (`processWorldDecayAndHealing`)** | 非伝説 `isImmortal`, `remnant`, `statues`, `warehouse`, 潮・霧 | 残留遺物は霧・潮の曝露で `1400`、非伝説不死個体は `1000` で自然へ還る。人間不在の黄昏・静寂期には塩像礎石・過剰な深海記憶・廃墟施設に加えて**無人の都市倉庫在庫（保存食・鋳造塩貨・道具・武具等）も風化**し、次代文明紀へ前文明の人工在庫を持ち越さない |
 | **Step 9: 原初静寂からの新文明自然創発 (`processBiorhythmTransition`)** | `isDormantEra`, 新規混血誕生 | **ワイプ・リセットなし**：第IX期完結後も山・海の民はそのまま生き続ける。静寂期は、静寂の始まりに生きていた世代の半分が世を去り（世代交代による記憶の風化）、潮が引き潮の底（潮位 `≤ 0.15`）に達した時に明けて越境が再開し、`pendingRelics` を `inheritedRelics` として世界に据える（`carryRelicsIntoNewWorld`、w3 の塩貨壺は塩珀ノードも生む）。再び自然な異種交配で最初の人間が生まれた瞬間、第 `cycleCount + 1` 文明紀が始動する |
 | **Step 10: 施設・文化・信仰創発 & 派生人物追記** | 各種累計イベント・偉人完結状態 | 条件到達で6施設・失敗文化・信仰を創発ログ出力。退場/遺物化済み偉人の章末に市井の継承者を追記 |

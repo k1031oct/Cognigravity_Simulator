@@ -10,6 +10,7 @@
 import { WorldConfigRepository } from '../src/repositories/WorldConfigRepository';
 import { SimulationHistoryRepository } from '../src/repositories/SimulationHistoryRepository';
 import { SimulationEngine } from '../src/engine/SimulationEngine';
+import { getWorldScale } from '../src/data/worldScale';
 import { countDepletedPatches, wildBiomassIndex } from '../src/models/EcosystemGrid';
 import type { FoodRegime } from '../src/engine/PopulationCarryingCapacity';
 import type { ChronicleEntry, HistoryRecord } from '../src/models/types';
@@ -95,12 +96,14 @@ function summarizeEras(records: readonly HistoryRecord[]): EraSegmentSummary[] {
 export function runDebugSimulation(
   seed: number,
   ticks: number,
-  onProgress?: (tick: number, totalTicks: number, cycleCount: number, eraName: string) => void
+  onProgress?: (tick: number, totalTicks: number, cycleCount: number, eraName: string) => void,
+  scaleId?: string
 ): DebugSimulationResult {
+  const scale = getWorldScale(scaleId);
   const t0 = Date.now();
   const configRepo = new WorldConfigRepository();
   const historyRepo = new SimulationHistoryRepository();
-  const engine = new SimulationEngine(configRepo, historyRepo, seed);
+  const engine = new SimulationEngine(configRepo, historyRepo, seed, scale);
 
   const allEventLogs: string[] = [];
   let lastSeenLogId = 0;
@@ -188,6 +191,7 @@ export function runDebugSimulation(
     ` CogniGravity Simulator v3.6 — ヘッドレス・デバッグ推移ログ`,
     `================================================================================`,
     `World Seed        : #${seed}`,
+    `ワールドの規模    : ${scale.label}（1辺 ${scale.sizeM}m・収容力 ×${scale.populationFactor}）`,
     `実行 Tick 数      : 0 〜 ${st.tick} (ゲーム内 ${records[records.length - 1]?.day ?? 1} 日目 / 1 tick = 2 時間)`,
     `演算所要時間      : ${elapsedMs} ms`,
     `到達文明紀        : 第${st.cycleCount}文明紀 (完了した世界ループ ${st.cycleCount - 1} 周 / 最終時代: ${st.eraName})`,
@@ -247,7 +251,7 @@ export function runDebugSimulation(
     conflictCount: st.internalConflictsCount,
     communityTypeCount: allCommunityLabels.size,
     multiCommunityTicks,
-    baseFilename: `procedural_world_${seed}_tick_${st.tick}`,
+    baseFilename: `procedural_world_${seed}${scale.id === 'legacy' ? '' : `_${scale.id}`}_tick_${st.tick}`,
     csvContent: historyRepo.exportToCsvString(),
     logContent: '\uFEFF' + reportLines.join('\n'),
   };

@@ -8,6 +8,7 @@ import { isWarEraActive } from './WorldState';
 import type { WorldAgent } from './WorldAgent';
 import type { SeededRandom } from '../utils/prng';
 import { clamp } from '../utils/math';
+import { scaleCount } from '../data/worldScale';
 import {
   ABYSSAL_SHED_NOISE,
   FRONT_ENERGY_LOSS,
@@ -249,7 +250,7 @@ function behaveHighlander(
   }
 
   // 稜線で満ちきった共鳴は砂絵として地に描かれる（描くと力を使う）
-  if (agent.energy >= 100 && state.sandArts.length < 5) {
+  if (agent.energy >= 100 && state.sandArts.length < scaleCount(state.scale, 5)) {
     const art = { x: agent.x, y: agent.y, life: 100 };
     state.sandArts.push(art);
     inscribeSandMandala(state, agent, art);
@@ -327,7 +328,7 @@ function behaveAbyssal(
 
   if (!isDeclineEra && (agent.cycleState === 'excursion' || agent.cycleState === 'stranded')) {
     // 濁りの溜まった海の民は、越境先の浅瀬でそれを潮珀として吐き出す（濁りが深いほど鉱脈は大きい）
-    if (agent.noise >= ABYSSAL_SHED_NOISE && state.shiohakuNodes.length < 30) {
+    if (agent.noise >= ABYSSAL_SHED_NOISE && state.shiohakuNodes.length < scaleCount(state.scale, 30)) {
       const node = {
         x: clamp(agent.x, 0.15, 0.85),
         y: clamp(agent.y, 0.62, 0.72),

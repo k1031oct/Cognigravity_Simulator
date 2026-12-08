@@ -29,6 +29,9 @@ import type { CommunityTypeId, ConflictType } from '../data/conflictsAndCommunit
 import { clamp } from '../utils/math';
 import { INITIAL_ERA_NAME, SOCIAL_RHYTHM_TICKS, SOCIAL_TIDE_TICKS } from '../data/worldConstants';
 import { computeGameTimeClock } from './GameTimeClock';
+import { DEFAULT_WORLD_SCALE, scaleCount, type WorldScale } from '../data/worldScale';
+import { PATCHES_PER_ZONE } from '../data/ecologyAndIndustries';
+import type { SpatialGrid } from '../utils/spatialGrid';
 import type { InformationPacket, InformationStats, RecordedMedium } from './InformationTypes';
 import { createInformationStats } from './InformationTypes';
 
@@ -58,6 +61,10 @@ export interface SimulationWorldState {
   pendingRelics: InheritedRelic[];
   coreMemory: number;
   kirimizuStock: number;
+  /** ワールドの規模（広さと人口の目安。data/worldScale.ts） */
+  scale: WorldScale;
+  /** 近くの相手を探す空間の区切り（個体数が規模の下限を超えたティックだけ作る。保存しない） */
+  agentGrid: SpatialGrid<WorldAgent> | null;
   /** 三領域の野生動植物バイオマス（v3_5.md 第2節） */
   ecosystem: EcosystemState;
   /** 都市倉庫の資源在庫（v3_5.md 2.2） */
@@ -183,7 +190,7 @@ export function createInitialFacilityState(): FacilityActiveMap {
 /**
  * 新規世界状態の初期インスタンスを生成する
  */
-export function createInitialWorldState(worldSeed: number): SimulationWorldState {
+export function createInitialWorldState(worldSeed: number, scale: WorldScale = DEFAULT_WORLD_SCALE): SimulationWorldState {
   return {
     worldSeed,
     tick: 0,
@@ -205,7 +212,9 @@ export function createInitialWorldState(worldSeed: number): SimulationWorldState
     pendingRelics: [],
     coreMemory: 400,
     kirimizuStock: 50,
-    ecosystem: createInitialEcosystem(),
+    ecosystem: createInitialEcosystem(scaleCount(scale, PATCHES_PER_ZONE)),
+    scale,
+    agentGrid: null,
     warehouse: createInitialWarehouse(),
     foodSufficiency: 0,
     foodSufficiencyFelt: 0,

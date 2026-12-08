@@ -33,8 +33,10 @@ import {
   NATIVE_CHANNEL,
   TOPIC_DEFINITIONS,
   WATER_LINE_Y,
+  infoDistance,
   translationRate,
 } from '../data/informationChannels';
+import { scaleCount } from '../data/worldScale';
 import { FERTILE_START_RATIO } from '../data/worldConstants';
 import {
   SPEAK_INTERVAL,
@@ -53,8 +55,6 @@ const WRITER_MIN_W2 = 0.12;
 const RECORD_URGE_RATE = 0.08;
 /** 石碑を刻む者の w4 の下限（あわせて w3 を上回ること） */
 const STELE_MIN_W4 = 0.3;
-const DUPLICATE_RADIUS = 0.1;
-const READ_RADIUS = 0.04;
 const ECHO_BONUS = 0.3;
 /** 記録の総数の上限（砂絵を除く） */
 const MAX_RECORDS = 80;
@@ -102,7 +102,7 @@ function inscribe(
   };
   state.infoRecords.push(record);
   state.infoStats.recordsWritten[kind]++;
-  if (state.infoRecords.length > MAX_RECORDS) {
+  if (state.infoRecords.length > scaleCount(state.scale, MAX_RECORDS)) {
     // あふれたら、もう古びた出来事の記録、読みにくい記録、古い記録の順に埋もれる（今も役立つ作り方の石碑は残る）
     const rank = (r: RecordedMedium): [number, number, number] => [isPacketCurrent(state, r.packet) ? 1 : 0, r.legibility, r.createdTick];
     let worst = 0;
@@ -127,7 +127,7 @@ function memoryWorthRecording(state: SimulationWorldState, a: WorldAgent, lastin
 
 function hasNearbyRecord(state: SimulationWorldState, a: WorldAgent, rootId: number): boolean {
   return state.infoRecords.some(
-    (r) => r.packet.rootId === rootId && r.legibility >= LEGIBLE_THRESHOLD && Math.hypot(r.x - a.x, r.y - a.y) < DUPLICATE_RADIUS
+    (r) => r.packet.rootId === rootId && r.legibility >= LEGIBLE_THRESHOLD && Math.hypot(r.x - a.x, r.y - a.y) < infoDistance(state.scale, 'duplicateRecord')
   );
 }
 
@@ -169,7 +169,7 @@ export function onMemoryDisplaced(state: SimulationWorldState, a: WorldAgent, ol
     if (writeRecord(state, a, old)) state.infoStats.displacedRecords++;
     return;
   }
-  if (a.species === 'highlander' && a.energy >= SAND_DRAW_ENERGY && state.sandArts.length < MAX_SAND_ARTS) {
+  if (a.species === 'highlander' && a.energy >= SAND_DRAW_ENERGY && state.sandArts.length < scaleCount(state.scale, MAX_SAND_ARTS)) {
     if (hasNearbyRecord(state, a, old.packet.rootId)) return;
     const art = { x: a.x, y: a.y, life: 100 };
     state.sandArts.push(art);
@@ -247,13 +247,14 @@ function decayRecords(state: SimulationWorldState, env: EnvClocks): void {
 
 /** 記録のそばにいる者が読む */
 function readRecords(state: SimulationWorldState): void {
+  const readR = infoDistance(state.scale, 'read');
   if (state.infoRecords.length === 0) return;
   const phase = (state.tick + 2) % SPEAK_INTERVAL;
   for (const a of state.agents) {
     if (a.id % SPEAK_INTERVAL !== phase || !isInformationAgent(a)) continue;
     for (const r of state.infoRecords) {
-      if (Math.abs(r.x - a.x) > READ_RADIUS || Math.abs(r.y - a.y) > READ_RADIUS) continue;
-      if (Math.hypot(r.x - a.x, r.y - a.y) > READ_RADIUS) continue;
+      if (Math.abs(r.x - a.x) > readR || Math.abs(r.y - a.y) > readR) continue;
+      if (Math.hypot(r.x - a.x, r.y - a.y) > readR) continue;
       // もう古びた出来事（消えた脅威・掘られた鉱脈）は、読めても今の行動には使えない
       if (!isPacketCurrent(state, r.packet)) continue;
       const echo = r.kind === 'SHIOHAKU_CRYSTAL_OR_SALT_STATUE' ? ECHO_BONUS : 0;

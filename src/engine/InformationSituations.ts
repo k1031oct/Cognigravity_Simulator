@@ -23,11 +23,12 @@ import type { EnvClocks } from '../models/types';
 import type { CommChannel, InfoTopic, InformationPacket, KnownMemory } from '../models/InformationTypes';
 import type { JobId } from '../data/ecologyAndIndustries';
 import { getJobDefinition } from '../data/ecologyAndIndustries';
-import { CHANNEL_DEFINITIONS, NATIVE_CHANNEL } from '../data/informationChannels';
+import { CHANNEL_DEFINITIONS, NATIVE_CHANNEL, infoDistance } from '../data/informationChannels';
 import {
   SPEAK_INTERVAL,
   UNDERSTAND_FIDELITY,
   isInformationAgent,
+  nearbyAgents,
   newPacket,
   remember,
   usableMemory,
@@ -35,17 +36,11 @@ import {
 } from './InformationPropagation';
 import { considerWritingRecord, engraveLegendFate, processRecordedMedia } from './RecordedMedia';
 
-const THREAT_SEE_RADIUS = 0.1;
-const VEIN_SEE_RADIUS = 0.06;
-const LEGEND_SEE_RADIUS = 0.15;
 /** 脅威が動いて新しい目撃になる距離と、見続けているときに数え直す間隔 */
-const THREAT_RESIGHT_DISTANCE = 0.05;
 const THREAT_RESIGHT_TICKS = 6;
 /** 人の集まりとみなす距離と人数 */
-const GATHERING_RADIUS = 0.05;
 const GATHERING_SIZE = 3;
 /** 作り方を尋ねる相手を探す距離 */
-const ASK_RADIUS = 0.12;
 
 const CRAFT_JOBS = new Set<JobId>(['artisan', 'weaponsmith']);
 const SHARE_TOPICS: readonly InfoTopic[] = ['threat', 'vein', 'news', 'recipe'];
@@ -107,15 +102,17 @@ function isCraftsman(a: WorldAgent): boolean {
 
 /** ① 脅威の目撃と、その場の警告 */
 function perceiveThreats(state: SimulationWorldState, env: EnvClocks): void {
+  const see = infoDistance(state.scale, 'threatSee');
+  const resight = infoDistance(state.scale, 'threatResight');
   for (const t of state.threats) {
     if (t.retreating) continue;
-    for (const a of state.agents) {
+    for (const a of nearbyAgents(state, t.x, t.y, see)) {
       if (!isInformationAgent(a)) continue;
-      if (Math.abs(a.x - t.x) > THREAT_SEE_RADIUS || Math.abs(a.y - t.y) > THREAT_SEE_RADIUS) continue;
-      if (Math.hypot(a.x - t.x, a.y - t.y) > THREAT_SEE_RADIUS) continue;
+      if (Math.abs(a.x - t.x) > see || Math.abs(a.y - t.y) > see) continue;
+      if (Math.hypot(a.x - t.x, a.y - t.y) > see) continue;
       // 同じ脅威の目撃はひとつの情報を共有する。動いたか時間が経てば、新しい目撃になる
       const p = t.infoPacket;
-      if (!p || state.tick - p.originTick >= THREAT_RESIGHT_TICKS || Math.hypot(p.x - t.x, p.y - t.y) >= THREAT_RESIGHT_DISTANCE) {
+      if (!p || state.tick - p.originTick >= THREAT_RESIGHT_TICKS || Math.hypot(p.x - t.x, p.y - t.y) >= resight) {
         t.infoPacket = newPacket(state, 'threat', t.id, t.x, t.y, t.kind, a.id);
         remember(state, a, t.infoPacket, 1, 'witness');
         // 最初に見た者は、その場で警告を発する
@@ -131,7 +128,7 @@ function perceiveThreats(state: SimulationWorldState, env: EnvClocks): void {
 /** ④ 鉱脈の発見（言葉を重んじる者は見つけてすぐ広める） */
 function perceiveVeins(state: SimulationWorldState, env: EnvClocks, a: WorldAgent): void {
   for (const node of state.shiohakuNodes) {
-    if (Math.hypot(a.x - node.x, a.y - node.y) > VEIN_SEE_RADIUS) continue;
+    if (Math.hypot(a.x - node.x, a.y - node.y) > infoDistance(state.scale, 'veinSee')) continue;
     if (!node.infoPacket) node.infoPacket = newPacket(state, 'vein', state.infoStats.nextPacketId, node.x, node.y, '潮珀鉱脈', a.id);
     if (a.knownMemories.vein?.packet.rootId === node.infoPacket.rootId) continue;
     remember(state, a, node.infoPacket, 1, 'witness');
@@ -141,10 +138,11 @@ function perceiveVeins(state: SimulationWorldState, env: EnvClocks, a: WorldAgen
 }
 
 function isInGathering(state: SimulationWorldState, a: WorldAgent): boolean {
+  const r = infoDistance(state.scale, 'gathering');
   let n = 0;
-  for (const o of state.agents) {
-    if (o === a || Math.abs(o.x - a.x) > GATHERING_RADIUS || Math.abs(o.y - a.y) > GATHERING_RADIUS) continue;
-    if (Math.hypot(o.x - a.x, o.y - a.y) <= GATHERING_RADIUS && ++n >= GATHERING_SIZE) return true;
+  for (const o of nearbyAgents(state, a.x, a.y, r)) {
+    if (o === a || Math.abs(o.x - a.x) > r || Math.abs(o.y - a.y) > r) continue;
+    if (Math.hypot(o.x - a.x, o.y - a.y) <= r && ++n >= GATHERING_SIZE) return true;
   }
   return false;
 }
@@ -194,13 +192,14 @@ export function broadcastSos(state: SimulationWorldState, a: WorldAgent, detail:
 /** ⑤ 作り方を近くの者に尋ねる。教わって知ったら true */
 export function askForRecipe(state: SimulationWorldState, a: WorldAgent): boolean {
   state.infoStats.questions++;
+  const r = infoDistance(state.scale, 'ask');
   let teacher: WorldAgent | null = null;
   let best = UNDERSTAND_FIDELITY;
-  for (const o of state.agents) {
+  for (const o of nearbyAgents(state, a.x, a.y, r)) {
     if (o === a || !isInformationAgent(o) || o.w[1] <= -0.3) continue;
-    if (Math.abs(o.x - a.x) > ASK_RADIUS || Math.abs(o.y - a.y) > ASK_RADIUS) continue;
+    if (Math.abs(o.x - a.x) > r || Math.abs(o.y - a.y) > r) continue;
     const m = o.knownMemories.recipe;
-    if (!usableMemory(state, m, best) || Math.hypot(o.x - a.x, o.y - a.y) > ASK_RADIUS) continue;
+    if (!usableMemory(state, m, best) || Math.hypot(o.x - a.x, o.y - a.y) > r) continue;
     best = m.fidelity;
     teacher = o;
   }
@@ -215,9 +214,10 @@ export function askForRecipe(state: SimulationWorldState, a: WorldAgent): boolea
 /** ⑥ 偉人の結末の噂（FateAndMortalityProcessor から、塩像・深海結晶になった瞬間に呼ぶ） */
 export function announceLegendFate(state: SimulationWorldState, legend: WorldAgent, text: string): void {
   const packet = newPacket(state, 'news', legend.id, legend.x, legend.y, text, legend.id);
-  for (const a of state.agents) {
+  const r = infoDistance(state.scale, 'legendSee');
+  for (const a of nearbyAgents(state, legend.x, legend.y, r)) {
     if (a === legend || !isInformationAgent(a)) continue;
-    if (Math.hypot(a.x - legend.x, a.y - legend.y) <= LEGEND_SEE_RADIUS) remember(state, a, packet, 1, 'witness');
+    if (Math.hypot(a.x - legend.x, a.y - legend.y) <= r) remember(state, a, packet, 1, 'witness');
   }
   engraveLegendFate(state, legend, packet);
 }

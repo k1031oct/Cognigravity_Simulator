@@ -25,6 +25,7 @@ import type { EcoSpeciesId } from '../data/ecologyAndIndustries';
 import { ECOLOGY_MACRO_TICK } from '../data/ecologyAndIndustries';
 import { getSpeciesDefinition, addFood, rawFoodTotal, preservedFoodTotal, takeFood } from '../models/EcosystemGrid';
 import { clamp } from '../utils/math';
+import { scaleCount } from '../data/worldScale';
 import { warnedOfThreatNear } from './InformationPropagation';
 
 export type ThreatKind = 'salt_eel' | 'memory_jelly' | 'twobreath_crab';
@@ -238,7 +239,7 @@ export function processThreats(state: SimulationWorldState, rng: SeededRandom, t
   const humans = state.agents.filter(isPrey);
 
   // 出現：人里に人間がいる間だけ、MacroTick ごとに動機に応じて現れる
-  if (humans.length > 0 && state.tick % ECOLOGY_MACRO_TICK === 0 && state.threats.length < MAX_THREATS) {
+  if (humans.length > 0 && state.tick % ECOLOGY_MACRO_TICK === 0 && state.threats.length < scaleCount(state.scale, MAX_THREATS)) {
     for (const kind of Object.keys(THREAT_DEFINITIONS) as ThreatKind[]) {
       const m = motive(state, kind, tideLevel);
       if (m > 0 && rng.next() < THREAT_DEFINITIONS[kind].spawnChance * m) spawnPack(state, kind, rng);

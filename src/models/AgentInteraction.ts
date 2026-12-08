@@ -44,8 +44,10 @@ export function applyAgentInteractionsAndMovement(
   const influenceRadius = 0.075 * Math.sqrt(Math.max(0.1, agent.scaleFactor));
   const maxCheckBox = Math.max(0.09, influenceRadius);
 
-  for (let i = 0; i < allAgents.length; i++) {
-    const other = allAgents[i];
+  // 個体が多い規模では、空間の区切りで近くの候補だけを調べる（順番は全員を調べるときと同じ）
+  const candidates = state.agentGrid ? state.agentGrid.candidates(agent.x, agent.y, maxCheckBox + 0.05) : allAgents;
+  for (let i = 0; i < candidates.length; i++) {
+    const other = candidates[i];
     if (other.id === agent.id) continue;
 
     const odx = other.x - agent.x;

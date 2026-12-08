@@ -21,6 +21,9 @@ import { createTranslationProfile, translateForObserver } from '../src/engine/In
 import { DENSE_MIST, SAND_BASE_EROSION, SAND_DENSE_MIST_EROSION } from '../src/data/informationChannels';
 import { corruptOnReceipt } from '../src/engine/InformationPropagation';
 import { askForRecipe } from '../src/engine/InformationSituations';
+import { SpatialGrid } from '../src/utils/spatialGrid';
+import { getWorldScale } from '../src/data/worldScale';
+import { channelBaseRange } from '../src/data/informationChannels';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) throw new Error(`検証失敗: ${message}`);
@@ -199,7 +202,32 @@ function verifyHeadlessRun(): void {
   );
 }
 
+/** 近くの相手を探す空間の区切りが、全員と比べたときと同じ相手を同じ順で返すこと／規模ごとの距離 */
+function verifySpatialGridAndScale(): void {
+  const rng = new SeededRandom(77);
+  const pts = Array.from({ length: 1500 }, () => ({ x: rng.next(), y: rng.next() }));
+  const grid = new SpatialGrid<{ x: number; y: number }>(0.1);
+  grid.rebuild(pts);
+  for (let q = 0; q < 300; q++) {
+    const x = rng.next();
+    const y = rng.next();
+    const r = rng.range(0.001, 0.3);
+    const brute = pts.filter((p) => Math.hypot(p.x - x, p.y - y) <= r);
+    const fast = grid.within(x, y, r);
+    assert(
+      brute.length === fast.length && brute.every((p, i) => p === fast[i]),
+      `空間の区切りが全員比較と違う相手を返しました (q=${q}, r=${r.toFixed(3)})`
+    );
+  }
+  // これまでの規模では距離はこれまでの値のまま、Skyrim規模では現実のメートル（音声 15m）になる
+  const legacy = getWorldScale('legacy');
+  const skyrim = getWorldScale('skyrim');
+  assert(channelBaseRange(legacy, 'voice') === 0.12, 'これまでの規模で音声の届く距離が変わっています');
+  assert(Math.abs(channelBaseRange(skyrim, 'voice') * skyrim.sizeM - 15) < 1e-9, 'Skyrim規模で音声が 15m 届きません');
+}
+
 export function runInformationVerification(): void {
+  verifySpatialGridAndScale();
   verifyConversation();
   verifyMedia();
   verifyTranslation();

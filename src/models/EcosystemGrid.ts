@@ -88,11 +88,12 @@ export function getSpeciesDefinition(id: EcoSpeciesId): EcoSpeciesDefinition {
 }
 
 /** 初期生態系（各パッチ K の80%）を生成する */
-export function createInitialEcosystem(): EcosystemState {
+/** patchesPerZone：規模が大きいワールドほど、各領域のパッチ（野生の生息地）が多い */
+export function createInitialEcosystem(patchesPerZone: number = PATCHES_PER_ZONE): EcosystemState {
   return {
     species: ECO_SPECIES.map((d) => ({
       speciesId: d.id,
-      patches: Array.from({ length: PATCHES_PER_ZONE }, () => d.carryingCapacity * 0.8),
+      patches: Array.from({ length: patchesPerZone }, () => d.carryingCapacity * 0.8),
     })),
     aquacultureLevel: 0,
     farmlandLevel: 0,

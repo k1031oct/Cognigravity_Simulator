@@ -8,6 +8,7 @@ import { appendWorldLog } from '../models/WorldState';
 import { WorldAgent } from '../models/WorldAgent';
 import type { SeededRandom } from '../utils/prng';
 import { clamp } from '../utils/math';
+import { scaleCount } from '../data/worldScale';
 import { concludeWithNamelessTravelers } from './NamelessTravelers';
 import { engraveSaltStatue } from './RecordedMedia';
 import { announceLegendFate } from './InformationSituations';
@@ -314,7 +315,7 @@ export function processEnvironmentMaintenance(
   }
 
   // 満潮の浅瀬には、深海結晶に沈んだ記憶が潮珀となって浮かぶ（結晶片として切り出されるぶん深海記憶も消費される）
-  if (tideLevel > 0.72 && state.shiohakuNodes.length < 30) {
+  if (tideLevel > 0.72 && state.shiohakuNodes.length < scaleCount(state.scale, 30)) {
     state.veinCredit += TIDAL_VEIN_RATE * clamp(state.coreMemory / 400, 0.5, 1.5);
   }
   if (state.veinCredit >= 1) {

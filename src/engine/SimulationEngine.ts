@@ -14,6 +14,8 @@ import { WorldAgent } from '../models/WorldAgent';
 import type { WorldConfigRepository } from '../repositories/WorldConfigRepository';
 import type { SimulationHistoryRepository } from '../repositories/SimulationHistoryRepository';
 import { generateRandomSeed, SeededRandom } from '../utils/prng';
+import { SpatialGrid } from '../utils/spatialGrid';
+import { DEFAULT_WORLD_SCALE, scaleCount, type WorldScale } from '../data/worldScale';
 import { addDerivedFigures } from './LegendForger';
 import {
   checkProceduralEmergence,
@@ -51,17 +53,22 @@ export class SimulationEngine {
   private readonly historyRepo: SimulationHistoryRepository;
   private state: SimulationWorldState;
   private rng: SeededRandom;
+  /** ワールドの規模（広さと人口の目安）。初期化し直しても変わらない */
+  private readonly scale: WorldScale;
+  private readonly agentGrid = new SpatialGrid<WorldAgent>(0.1);
 
   constructor(
     configRepo: WorldConfigRepository,
     historyRepo: SimulationHistoryRepository,
-    initialSeed?: number
+    initialSeed?: number,
+    scale: WorldScale = DEFAULT_WORLD_SCALE
   ) {
     this.configRepo = configRepo;
     this.historyRepo = historyRepo;
+    this.scale = scale;
     const seed = initialSeed ?? generateRandomSeed();
     this.rng = new SeededRandom(seed);
-    this.state = createInitialWorldState(seed);
+    this.state = createInitialWorldState(seed, scale);
     this.initSimulation(seed);
   }
 
@@ -74,10 +81,11 @@ export class SimulationEngine {
   public initSimulation(customSeed?: number): void {
     const seed = customSeed ?? generateRandomSeed();
     this.rng.reset(seed);
-    this.state = createInitialWorldState(seed);
+    this.state = createInitialWorldState(seed, this.scale);
     this.historyRepo.clear();
+    const natives = scaleCount(this.scale, 20);
 
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < natives; i++) {
       this.state.agents.push(
         new WorldAgent(
           this.state.nextId++,
@@ -89,7 +97,7 @@ export class SimulationEngine {
         )
       );
     }
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < natives; i++) {
       this.state.agents.push(
         new WorldAgent(
           this.state.nextId++,
@@ -102,7 +110,7 @@ export class SimulationEngine {
       );
     }
 
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < scaleCount(this.scale, 14); i++) {
       this.state.reefNodes.push({
         x: this.rng.range(0.15, 0.85),
         y: this.rng.range(0.84, 0.96),
@@ -136,6 +144,14 @@ export class SimulationEngine {
     const env = computeEnvClocks(state, true);
     updateWarExhaustion(state);
     const isWarEra = isWarEraActive(state);
+
+    // 個体が多い規模では、近くの相手を探す空間の区切りをこのティックの初めの位置で作る
+    if (state.agents.length >= state.scale.spatialIndexMinAgents) {
+      this.agentGrid.rebuild(state.agents.slice());
+      state.agentGrid = this.agentGrid;
+    } else {
+      state.agentGrid = null;
+    }
 
     for (let i = 0; i < state.agents.length; i++) {
       state.agents[i].step(env, state, rng);

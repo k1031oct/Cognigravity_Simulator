@@ -23,7 +23,15 @@ import { appendWorldLog } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { EnvClocks } from '../models/types';
 import type { CommChannel, InfoTopic, InformationPacket, KnownMemory } from '../models/InformationTypes';
-import { CHANNEL_DEFINITIONS, FLOOD_TIDE, TOPIC_DEFINITIONS, WATER_LINE_Y, translationRate } from '../data/informationChannels';
+import {
+  CHANNEL_DEFINITIONS,
+  FLOOD_TIDE,
+  TOPIC_DEFINITIONS,
+  WATER_LINE_Y,
+  channelBaseRange,
+  infoDistance,
+  translationRate,
+} from '../data/informationChannels';
 import { clamp } from '../utils/math';
 import { onMemoryDisplaced } from './RecordedMedia';
 import { garbleText } from './InformationTranslation';
@@ -37,23 +45,30 @@ export const ACTIONABLE_FIDELITY = 0.5;
 /** 伝聞1回ごとの劣化 */
 const RELAY_DECAY = 0.92;
 /** 脅威の噂を行動に使う範囲（記憶の場所から） */
-const THREAT_WARN_RADIUS = 0.2;
 /** 誤伝で場所がずれる最大の距離（正確さ0のとき） */
-const MAX_DRIFT = 0.25;
 /** これ以上の正確さなら欠けない */
 const INTACT_FIDELITY = 0.9;
 /** これ未満では中身の文字も欠ける */
 const TEXT_LOSS_FIDELITY = 0.6;
 /** 噂の場所に着いたとみなす距離 */
-const ARRIVE_RADIUS = 0.03;
 /** 噂の鉱脈が本物の鉱脈と同じ場所とみなす距離 */
-const VEIN_MATCH_RADIUS = 0.05;
 /** 骨笛の圧縮コード */
 const FLUTE_CODE: Partial<Record<InfoTopic, string>> = { threat: '危険', sos: '集合' };
 
 /** 情報をやり取りできる個体か（偉人・不死・遺物は別の仕組みで動く） */
 export function isInformationAgent(a: WorldAgent): boolean {
   return !a.isLegend && !a.isImmortal && a.legendState !== 'remnant';
+}
+
+/** 個体の位置が1ティックで動きうる距離（空間の区切りは前の位置で作るため、問い合わせに足す） */
+const GRID_MARGIN = 0.05;
+
+/**
+ * (x, y) から半径 r の近くにいるかもしれない個体（元の配列の順）。空間の区切りがあればその中だけ、なければ全員。
+ * 距離の判定は呼び出し側が今の位置で行う
+ */
+export function nearbyAgents(state: SimulationWorldState, x: number, y: number, r: number): readonly WorldAgent[] {
+  return state.agentGrid ? state.agentGrid.candidates(x, y, r + GRID_MARGIN) : state.agents;
 }
 
 /** 水の中か（深い海は常に、浅瀬は満ち潮のとき） */
@@ -128,7 +143,7 @@ export function corruptOnReceipt(
   listenerId: number
 ): InformationPacket {
   if (fidelity >= INTACT_FIDELITY || p.topic === 'recipe' || p.topic === 'sos') return p;
-  const drift = (1 - fidelity) * MAX_DRIFT;
+  const drift = (1 - fidelity) * infoDistance(state.scale, 'maxDrift');
   const angle = hash01(p.id, listenerId) * Math.PI * 2;
   state.infoStats.corruptions++;
   return {
@@ -142,9 +157,9 @@ export function corruptOnReceipt(
 }
 
 /** この様式でいま届く距離 */
-function transmissionRange(channel: CommChannel, speaker: WorldAgent, env: EnvClocks): number {
+function transmissionRange(state: SimulationWorldState, channel: CommChannel, speaker: WorldAgent, env: EnvClocks): number {
   const def = CHANNEL_DEFINITIONS[channel];
-  let range = def.baseRange * (1 - def.mistDamping * env.mistLevel) * (1 - def.windDamping * env.windLevel);
+  let range = channelBaseRange(state.scale, channel) * (1 - def.mistDamping * env.mistLevel) * (1 - def.windDamping * env.windLevel);
   if (isInWater(speaker.y, env.tideLevel)) range *= def.waterFactor;
   if (channel !== 'bone_flute') range *= 0.7 + 0.3 * Math.max(0, speaker.w[1]);
   return Math.max(0, range);
@@ -163,7 +178,7 @@ export function utter(
   channel: CommChannel
 ): WorldAgent[] {
   const def = CHANNEL_DEFINITIONS[channel];
-  const range = transmissionRange(channel, speaker, env);
+  const range = transmissionRange(state, channel, speaker, env);
   const stats = state.infoStats;
   stats.utterances++;
   const understood: WorldAgent[] = [];
@@ -171,7 +186,7 @@ export function utter(
   const code = channel === 'bone_flute' ? FLUTE_CODE[packet.topic] : undefined;
   const sent: InformationPacket = code ? { ...packet, x: speaker.x, y: speaker.y, detail: code } : packet;
   const mistLoss = 1 - def.mistNoise * env.mistLevel;
-  for (const l of state.agents) {
+  for (const l of nearbyAgents(state, speaker.x, speaker.y, range)) {
     if (l === speaker || !isInformationAgent(l)) continue;
     if (Math.abs(l.x - speaker.x) > range || Math.abs(l.y - speaker.y) > range) continue;
     if (Math.hypot(l.x - speaker.x, l.y - speaker.y) > range) continue;
@@ -199,7 +214,7 @@ export function knowsRecipe(state: SimulationWorldState, a: WorldAgent): boolean
 export function warnedOfThreatNear(state: SimulationWorldState, a: WorldAgent): boolean {
   const m = a.knownMemories.threat;
   if (!usableMemory(state, m, ACTIONABLE_FIDELITY)) return false;
-  return Math.hypot(m.packet.x - a.x, m.packet.y - a.y) < THREAT_WARN_RADIUS;
+  return Math.hypot(m.packet.x - a.x, m.packet.y - a.y) < infoDistance(state.scale, 'threatWarn');
 }
 
 type ShiohakuNode = SimulationWorldState['shiohakuNodes'][number];
@@ -219,7 +234,7 @@ export function recalledVeinTarget(
     delete a.knownMemories.vein;
     return null;
   }
-  const exact = Math.hypot(node.x - m.packet.x, node.y - m.packet.y) < VEIN_MATCH_RADIUS;
+  const exact = Math.hypot(node.x - m.packet.x, node.y - m.packet.y) < infoDistance(state.scale, 'veinMatch');
   return { x: m.packet.x, y: m.packet.y, node: exact ? node : null };
 }
 
@@ -230,7 +245,7 @@ export function followsVeinRumor(state: SimulationWorldState, a: WorldAgent): bo
 
 /** ずれた噂の場所に着いたが何もなかった：空振りして記憶を捨てる。捨てたら true */
 export function checkMisledByRumor(state: SimulationWorldState, a: WorldAgent, x: number, y: number): boolean {
-  if (Math.hypot(a.x - x, a.y - y) > ARRIVE_RADIUS) return false;
+  if (Math.hypot(a.x - x, a.y - y) > infoDistance(state.scale, 'arrive')) return false;
   delete a.knownMemories.vein;
   state.infoStats.misled++;
   const key = 'misled';

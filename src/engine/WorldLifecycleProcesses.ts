@@ -29,7 +29,9 @@ export function processPlaceGeneration(
   const speciesList: readonly Species[] = ['highlander', 'abyssal'];
 
   for (const sp of speciesList) {
-    const pop = state.agents.filter((a) => a.species === sp && a.legendState !== 'remnant').length;
+    // 規模が大きいワールドでは、場所の収容力（人数の段階）も湧く頻度も広さに比例する
+    const f = state.scale.populationFactor;
+    const pop = state.agents.filter((a) => a.species === sp && a.legendState !== 'remnant').length / f;
     const interval =
       pop < 16
         ? 25
@@ -38,15 +40,22 @@ export function processPlaceGeneration(
           : pop < 32
             ? 110
             : 320;
+    // 規模1では interval ごとに1体（これまでどおり）、規模 f では interval の間に f 体を均して湧かせる
+    const spawns =
+      f === 1
+        ? state.tick % interval === 0
+          ? 1
+          : 0
+        : Math.floor(((state.tick + 1) * f) / interval) - Math.floor((state.tick * f) / interval);
 
-    if (state.tick % interval === 0) {
+    for (let k = 0; k < spawns; k++) {
       const y = sp === 'highlander' ? rng.range(0.08, 0.20) : rng.range(0.80, 0.92);
       state.agents.push(new WorldAgent(state.nextId++, sp, rng.range(0.12, 0.88), y, state, rng));
       state.placeGenCount++;
     }
   }
 
-  if (!state.capBreakLogged && state.agents.length > maxPopulation) {
+  if (!state.capBreakLogged && state.agents.length > maxPopulation * state.scale.populationFactor) {
     state.capBreakLogged = true;
     appendWorldLog(
       state,
