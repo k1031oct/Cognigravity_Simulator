@@ -140,18 +140,34 @@ function verifyLegacyRun(): void {
   );
 }
 
-/** Skyrim規模でも、領域ごとの経済を含めて同じシードなら同じ結果になること */
+/** Skyrim規模でも、領域ごとの経済を含めて同じシードなら同じ結果になり、1文明紀を通して社会が育って絶えること */
 function verifySkyrimDeterminism(): void {
-  const run = (): string => {
+  const run = (ticks: number): { csv: string; st: SimulationWorldState; peak: number } => {
     const history = new SimulationHistoryRepository();
     const engine = new SimulationEngine(new WorldConfigRepository(), history, 4242, getWorldScale('skyrim'));
-    for (let t = 0; t < 700; t++) engine.step();
-    const st = engine.getState();
-    assert(st.hasLocalEconomies, 'Skyrim規模の700Tickで、自分の倉庫を持つ集落・街が生まれていません');
-    return history.exportToCsvString();
+    let peak = 0;
+    for (let t = 0; t < ticks; t++) {
+      engine.step();
+      peak = Math.max(peak, engine.getState().agents.filter((a) => a.species === 'human' && !a.isLegend).length);
+    }
+    return { csv: history.exportToCsvString(), st: engine.getState(), peak };
   };
-  assert(run() === run(), 'Skyrim規模で同じシードの結果が一致しません');
+  const a = run(700);
+  assert(a.st.hasLocalEconomies, 'Skyrim規模の700Tickで、自分の倉庫を持つ集落・街が生まれていません');
+  assert(a.csv === run(700).csv, 'Skyrim規模で同じシードの結果が一致しません');
   console.log('[OK] Skyrim規模の再現性 (Seed=4242, 700Tick)：領域ごとの倉庫と市場を含めて完全一致');
+
+  // 1文明紀を通すと、数百人の社会に街と国が生まれ、街ごとに抗争が起き、文明の終わりに人が絶える
+  const long = run(3000);
+  const st = long.st;
+  const c = st.conflictCounts;
+  assert(long.peak >= 400, `Skyrim規模で人間が${long.peak}人までしか増えません（数百人の社会になるはず）`);
+  assert(st.territoryStats.promotedToTown >= 2 && st.territoryStats.nationsFounded >= 1, 'Skyrim規模で街か国が生まれません');
+  assert(c.faction_strife + c.tidepool_duel >= 10, 'Skyrim規模で街ごとの抗争がほとんど起きていません');
+  assert(st.cycleCount >= 2, 'Skyrim規模で3000Tickのうちに次の文明紀へ進みません');
+  console.log(
+    `[OK] Skyrim規模の1文明紀 (Seed=4242, 3000Tick)：人間は最大${long.peak}人、集落の創発${st.territoryStats.founded}・街${st.territoryStats.promotedToTown}・国${st.territoryStats.nationsFounded}・廃墟${st.territoryStats.ruined}、抗争 内紛${c.faction_strife}・決闘${c.tidepool_duel}・塩一揆${c.salt_riot}・採掘${c.mining_skirmish}、第${st.cycleCount}文明紀へ`
+  );
 }
 
 export function runTerritoryVerification(): void {

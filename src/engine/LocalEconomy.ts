@@ -27,6 +27,7 @@ import type { MarketState } from './MarketPrices';
 import { createMarketState } from './MarketPrices';
 import { FACILITIES } from '../data/worldConstants';
 import { metersToNorm } from '../data/worldScale';
+import type { ConflictType } from '../data/conflictsAndCommunities';
 
 /** 領域ごとに持つ、暮らし向きのフィールド（SimulationWorldState の同名フィールドと同じ形） */
 export interface LocalEconomy {
@@ -44,6 +45,8 @@ export interface LocalEconomy {
   maternalFoodRegime: FoodRegime;
   lastFedHumans: number;
   goodsStock: number;
+  /** 抗争の火種（街ごとに溜まる。ConflictAndCommunityEngine） */
+  conflictFuse: Record<ConflictType, number>;
 }
 
 const ECONOMY_KEYS = [
@@ -61,6 +64,7 @@ const ECONOMY_KEYS = [
   'maternalFoodRegime',
   'lastFedHumans',
   'goodsStock',
+  'conflictFuse',
 ] as const satisfies readonly (keyof LocalEconomy)[];
 
 function copyEconomy(from: LocalEconomy, to: LocalEconomy): void {
@@ -70,6 +74,13 @@ function copyEconomy(from: LocalEconomy, to: LocalEconomy): void {
 /* ───────────── 経済の範囲（入れ替えの間だけ、その経済に属する人だけを数える） ───────────── */
 
 let scope: ((a: WorldAgent) => boolean) | null = null;
+/** いま入れ替えている経済の領域（都市なら null） */
+let current: Territory | null = null;
+
+/** いま処理している経済の領域（都市・入れ替えの外では null。ログに地名を添えるため） */
+export function currentEconomyTerritory(): Territory | null {
+  return current;
+}
 
 /** いま処理している経済に属する人か（入れ替えの外では常に true） */
 export function inEconomyScope(a: WorldAgent): boolean {
@@ -121,15 +132,18 @@ export function withEconomy<T>(
     }
   }
   const city = {} as LocalEconomy;
+  const prevCurrent = current;
   copyEconomy(state, city);
   copyEconomy(t.economy, state);
   scope = members ?? prevScope;
+  current = t;
   try {
     return fn();
   } finally {
     copyEconomy(state, t.economy);
     copyEconomy(city, state);
     scope = prevScope;
+    current = prevCurrent;
   }
 }
 
@@ -206,6 +220,7 @@ function newEconomy(state: SimulationWorldState): LocalEconomy {
     maternalFoodRegime: state.maternalFoodRegime,
     lastFedHumans: 0,
     goodsStock: 0,
+    conflictFuse: { mining_skirmish: 0, faction_strife: 0, salt_riot: 0, tidepool_duel: 0 },
   };
 }
 

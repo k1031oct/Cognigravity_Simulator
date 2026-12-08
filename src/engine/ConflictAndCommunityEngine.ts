@@ -36,6 +36,8 @@ import type { ConflictType } from "../data/conflictsAndCommunities";
 import { isWorkingHuman } from "./JobAssignment";
 import { calcAffinity } from "../utils/math";
 import { applyCommunityBuffs, detectCommunities } from "./CommunityPatterns";
+import { currentEconomyTerritory, forEachEconomy, inEconomyScope } from "./LocalEconomy";
+import { territoryLabel } from "../models/TerritoryTypes";
 import { followsVeinRumor } from "./InformationPropagation";
 
 /** 干潮とみなす潮位 */
@@ -58,8 +60,13 @@ export function processConflictsAndCommunities(
     state.communities = [];
     return;
   }
-  if (state.tick % CONFLICT_CHECK_INTERVAL === 0)
-    processConflicts(state, humans, tideLevel);
+  // 抗争は経済（都市と、自分の倉庫を持つ集落・街）ごとに、その住人どうしで起きる。火種も街ごとに溜まる
+  if (state.tick % CONFLICT_CHECK_INTERVAL === 0) {
+    forEachEconomy(state, () => {
+      const local = humans.filter(inEconomyScope);
+      if (local.length > 0) processConflicts(state, local, tideLevel);
+    });
+  }
   // 時代が変わった直後にも判定し直し、前の時代の共同体が残らないようにする
   if (
     state.tick % COMMUNITY_REVIEW_INTERVAL === 0 ||
@@ -111,7 +118,8 @@ function recordConflict(
   for (const a of participants) applyLifestyleDay(a, "conflict", state.tick);
   if (state.tick - state.lastConflictLogTick >= CONFLICT_LOG_INTERVAL) {
     state.lastConflictLogTick = state.tick;
-    appendWorldLog(state, `⚔️【${CONFLICT_LABELS[type]}】${message}`, color);
+    const where = currentEconomyTerritory();
+    appendWorldLog(state, `⚔️【${CONFLICT_LABELS[type]}】${where ? `『${territoryLabel(where)}』で、` : ''}${message}`, color);
   }
 }
 
