@@ -44,9 +44,14 @@ const MACRO_PER_DAY = FOOD_DAY_TICKS / ECOLOGY_MACRO_TICK;
  */
 export const WILD_HARVEST_PER_WORKER = 3.55;
 /** 養殖・栽培・牧畜の土地あたり上限（1生活日、開発度100%時）。人が増えるほど1人あたりは逓減する */
-export const AQUACULTURE_CAPACITY = 20;
-export const FARMLAND_CAPACITY = 26;
-export const PASTURE_CAPACITY = 10;
+export const AQUACULTURE_CAPACITY = 16;
+export const FARMLAND_CAPACITY = 20;
+export const PASTURE_CAPACITY = 8;
+/**
+ * 漁場・猟場の広さ（一人前の漁師・猟師の人数で表す）。これを超えて漁師が増えると互いの邪魔になり、
+ * 1人あたりの獲れ高は 1 / (1 + 人数 / FISHING_GROUNDS) に下がる（漁場の混み合い）。
+ */
+const FISHING_GROUNDS = 10;
 /** 養殖・栽培・牧畜の一人前1人あたり最大生産（1生活日） */
 const CULTIVATION_PER_WORKER = 3.25;
 /** 開発度の伸び（1人1生活日）と放置時の荒廃（1生活日） */
@@ -145,7 +150,7 @@ function deliverWorkerFood(
     switch (a.job) {
       case 'fisher_hunter':
         // 野生の鮮魚・獣肉・卵・野草を獲る（乱獲すると枯渇する）
-        harvestWildFood(eco, wh, WILD_HARVEST_PER_WORKER * days);
+        harvestWildFood(eco, wh, (WILD_HARVEST_PER_WORKER * days) / (1 + jobs.fisher_hunter / FISHING_GROUNDS));
         break;
       case 'aquaculturist':
         // 珊瑚棚の灯籠海藻（野生を減らさない）
@@ -170,6 +175,7 @@ function deliverWorkerFood(
     // 納めた食料の代金を市場の金庫から受け取る
     const delivered = rawFoodTotal(wh) - stockBefore;
     state.market.foodProduced += delivered;
+    state.foodInflowThisTick += delivered;
     payForDelivery(state, a, delivered);
   }
 }

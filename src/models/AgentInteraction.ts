@@ -126,7 +126,7 @@ export function applyAgentInteractionsAndMovement(
         }
       }
 
-      // 人間同士の滞在ボンディング（w4 > 0.08 が少子化ゲートとして機能）
+      // 人間同士の滞在ボンディング（w4 > 0 が少子化ゲートとして機能。刹那・無関心の w4 < 0 では誰とも結ばれない）
       if (
         agent.species === 'human' &&
         other.species === 'human' &&
@@ -143,8 +143,8 @@ export function applyAgentInteractionsAndMovement(
           agent.partnerId === null &&
           other.partnerId === null &&
           agent.canConceiveWith(other) &&
-          agent.w[3] > 0.08 &&
-          other.w[3] > 0.08 &&
+          agent.w[3] > 0 &&
+          other.w[3] > 0 &&
           agent.cooldown === 0 &&
           other.cooldown === 0
         ) {
@@ -155,6 +155,7 @@ export function applyAgentInteractionsAndMovement(
             agent.bondTimer = 0;
             other.bondTimer = 0;
             agent.gestationTimer = 0;
+            other.gestationTimer = 0;
           }
         }
       }

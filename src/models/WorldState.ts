@@ -67,6 +67,9 @@ export interface SimulationWorldState {
    * 食料局面（出生・ボンディング・転職）はこの値で決まり、納品の一回ごとの上下では揺れない。
    */
   foodSufficiencyFelt: number;
+  /** 倉庫に納められる食料の流れ（1生活日あたり、1生活日でならした値）と、このティックに納められた量 */
+  foodInflowDaily: number;
+  foodInflowThisTick: number;
   foodRegime: FoodRegime;
   /**
    * 男性の配給率（標準の消費に対する倍率）。豊穣期は 1.2 倍に増え、緊縮期・飢饉期は女性と子どもが
@@ -197,6 +200,8 @@ export function createInitialWorldState(worldSeed: number): SimulationWorldState
     warehouse: createInitialWarehouse(),
     foodSufficiency: 0,
     foodSufficiencyFelt: 0,
+    foodInflowDaily: 0,
+    foodInflowThisTick: 0,
     foodRegime: 'abundance',
     menRationFactor: 1,
     foodPrice: 0.5,

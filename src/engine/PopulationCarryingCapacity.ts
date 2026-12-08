@@ -2,7 +2,8 @@
  * 食料充足率 R_food による人間人口の自然制御（v3_5.md 第4節）
  *
  * 固定の人口上限は持たない。都市倉庫の食料と人間の消費の釣り合いから
- *   R_food = (生食料の合計 + 保存食の合計 × 1.5) / max(1, 1生活日の消費量)
+ *   R_food = (生食料の合計 + 保存食の合計 × 1.5 + 1生活日に納められる見込み) / max(1, 1生活日の消費量)
+ * （納められる見込みは食料の納品量を1生活日でならした `foodInflowDaily`。生食料は日々傷むため在庫だけでは日数が伸びない）
  * を求め、4つの局面で出生・ボンディング・飢餓を切り替える。
  * 1生活日の消費量は一律の「人数 × 1」ではなく、生きている一人ひとりの状態から積み上げる
  * （personalDailyFoodNeed：職業の重さ・幼さ・老い・身重・大潮律の配給）。
@@ -111,18 +112,27 @@ export function computeDailyFoodNeed(state: SimulationWorldState): number {
   return sum;
 }
 
-/** 育児の糧を支払えれば支払って true（傷みやすいものから使う） */
+/**
+ * 出産時に育児の糧を倉庫から取る（傷みやすいものから使う）。
+ * 懐胎は母の局面が均衡期以上のときだけ進むため、産み月には糧の流れはある。
+ * 倉庫が食事の直後で空でも出産は止めず、ある分だけを取る（在庫の瞬間値で出産が何日も待たされないように）。
+ */
 export function payBirthFood(state: SimulationWorldState): boolean {
   const wh = state.warehouse;
-  if (rawFoodTotal(wh) + preservedFoodTotal(wh) < BIRTH_FOOD_COST) return false;
-  takeFood(wh, BIRTH_FOOD_COST);
+  const available = rawFoodTotal(wh) + preservedFoodTotal(wh);
+  if (available > 0) takeFood(wh, Math.min(BIRTH_FOOD_COST, available));
   return true;
 }
 
-/** 食料充足率 R_food（在庫が1生活日の消費の何日分あるか。保存食は1.5倍に数える） */
+/**
+ * 食料充足率 R_food：「倉庫の在庫（保存食は1.5倍に数える）＋ これから1生活日に納められる見込み」が
+ * 1生活日の消費の何日分あるか。
+ * 生食料は1日に15〜50%傷むため、在庫だけでは作る量と食べる量が釣り合っていても日数が伸びない。
+ * 人々は日々の納品の流れも含めて食料事情を感じ取る（納品が消費に届いていれば R ≥ 1）。
+ */
 export function computeFoodSufficiency(state: SimulationWorldState, dailyNeed: number): number {
   const wh = state.warehouse;
-  return (rawFoodTotal(wh) + preservedFoodTotal(wh) * 1.5) / Math.max(1, dailyNeed);
+  return (rawFoodTotal(wh) + preservedFoodTotal(wh) * 1.5 + state.foodInflowDaily) / Math.max(1, dailyNeed);
 }
 
 export function classifyFoodRegime(rFood: number): FoodRegime {
@@ -195,6 +205,10 @@ export function processFoodConsumptionAndRegime(state: SimulationWorldState): vo
     else menNeed += need;
   }
   const dailyNeed = priorityNeed + menNeed;
+
+  // 納品の流れを1生活日でならす
+  state.foodInflowDaily += (state.foodInflowThisTick * FOOD_DAY_TICKS - state.foodInflowDaily) / FOOD_DAY_TICKS;
+  state.foodInflowThisTick = 0;
 
   state.foodSufficiency = computeFoodSufficiency(state, dailyNeed);
   // 食料事情は日々の食卓を通じて少しずつ実感される（人がいない間は実感をそのまま置き換える）

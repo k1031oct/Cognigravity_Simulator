@@ -128,8 +128,10 @@ export function decideAgentTarget(
       agent.partnerId = null;
       agent.gestationTimer = 0;
     }
-    if (agent.species === 'highlander') agent.etherealness += 0.28;
-    if (agent.species === 'abyssal') agent.noise += 0.28;
+    // 衰退の空気の染み込み方には個体差がある（全員が同じ日に限界を迎えて一斉に消えないように）
+    const susceptibility = 0.7 + 0.6 * ((agent.id * 0.618) % 1);
+    if (agent.species === 'highlander') agent.etherealness += 0.28 * susceptibility;
+    if (agent.species === 'abyssal') agent.noise += 0.28 * susceptibility;
   }
 
   // 共通レジェンド炉心潜行ハンドリング

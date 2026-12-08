@@ -126,9 +126,11 @@ export function processReproduction(
       const dist = Math.hypot(a.x - p.x, a.y - p.y);
       const isCross = a.species !== p.species;
 
-      // 懐胎は女性が担う。子を持てる年齢を過ぎた女性は新たに身ごもらない
+      // 懐胎は女性が担う。身ごもるには伴侶がそばにいる必要があるが、一度身ごもれば離れて働いていても胎は育つ。
+      // 子を持てる年齢を過ぎた女性は新たに身ごもらない
       const mother = a.sex === 'female' ? a : p;
-      if (dist < 0.085 && a.sex !== p.sex && (mother.gestationTimer > 0 || mother.isFertile)) {
+      const conceiving = dist < 0.085 && mother.isFertile;
+      if (a.sex !== p.sex && (mother.gestationTimer > 0 || conceiving)) {
         mother.gestationTimer += isCross ? crossGestation : humanGestation;
         const reqTime = isCross ? 34 : isWarEra ? HUMAN_GESTATION_WAR_TICKS : HUMAN_GESTATION_TICKS;
 
