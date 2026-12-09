@@ -57,7 +57,8 @@ export class SimulationEngine {
   private rng: SeededRandom;
   /** ワールドの規模（広さと人口の目安）。initSimulation に規模を渡したときだけ変わる */
   private scale: WorldScale;
-  private readonly agentGrid = new SpatialGrid<WorldAgent>(0.05);
+  /** 近くの相手探しの区切り。距離を実寸で扱う規模では人と人の距離が短いので、升目も細かくする */
+  private agentGrid = new SpatialGrid<WorldAgent>(0.05);
 
   constructor(
     configRepo: WorldConfigRepository,
@@ -68,6 +69,7 @@ export class SimulationEngine {
     this.configRepo = configRepo;
     this.historyRepo = historyRepo;
     this.scale = scale;
+    this.agentGrid = new SpatialGrid<WorldAgent>(scale.physicalDistances ? 0.02 : 0.05);
     const seed = initialSeed ?? generateRandomSeed();
     this.rng = new SeededRandom(seed);
     this.state = createInitialWorldState(seed, scale);
@@ -81,7 +83,10 @@ export class SimulationEngine {
 
   /** 指定シード（省略時は新ランダムシード）で世界を創世初期化する。規模を渡せば、その規模で創り直す */
   public initSimulation(customSeed?: number, scale?: WorldScale): void {
-    if (scale) this.scale = scale;
+    if (scale) {
+      this.scale = scale;
+      this.agentGrid = new SpatialGrid<WorldAgent>(scale.physicalDistances ? 0.02 : 0.05);
+    }
     const seed = customSeed ?? generateRandomSeed();
     this.rng.reset(seed);
     this.state = createInitialWorldState(seed, this.scale);

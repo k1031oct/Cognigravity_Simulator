@@ -11,6 +11,9 @@ import type { SeededRandom } from '../utils/prng';
 import { calcAffinity, clamp } from '../utils/math';
 import { humanBondingAllowed } from '../engine/PopulationCarryingCapacity';
 
+/** legacy の世界の1辺（m）。人と人の距離の定数はこの広さで決めてある */
+const LEGACY_SIDE_M = 1600;
+
 /**
  * ターゲットへの推進力・近傍個体との相互作用・座標更新・境界越境判定を適用する
  */
@@ -41,11 +44,15 @@ export function applyAgentInteractionsAndMovement(
   }
 
   const myRepel = agent.getRepulsion();
-  const influenceRadius = 0.075 * Math.sqrt(Math.max(0.1, agent.scaleFactor));
-  const maxCheckBox = Math.max(0.09, influenceRadius);
+  // 距離を実寸で扱う規模では、人と人の距離（影響圏・間合い・伴侶との距離）を legacy の1辺1600m と同じメートルに揃える
+  const k = state.scale.physicalDistances ? LEGACY_SIDE_M / state.scale.sizeM : 1;
+  const influenceRadius = 0.075 * Math.sqrt(Math.max(0.1, agent.scaleFactor)) * k;
+  const maxCheckBox = Math.max(0.09 * k, influenceRadius);
+  // どの作用も届かない距離（影響圏・いちばん広い間合い・戦乱の摩耗のうち最大）。これより遠い相手は近似率も計算せず飛ばす
+  const reach = Math.max(influenceRadius, 0.052 * myRepel * k, 0.045 * k);
 
   // 個体が多い規模では、空間の区切りで近くの候補だけを調べる（順番は全員を調べるときと同じ）
-  const candidates = state.agentGrid ? state.agentGrid.candidates(agent.x, agent.y, maxCheckBox + 0.05) : allAgents;
+  const candidates = state.agentGrid ? state.agentGrid.candidates(agent.x, agent.y, maxCheckBox + 0.05 * k) : allAgents;
   for (let i = 0; i < candidates.length; i++) {
     const other = candidates[i];
     if (other.id === agent.id) continue;
@@ -55,6 +62,7 @@ export function applyAgentInteractionsAndMovement(
     if (Math.abs(odx) > maxCheckBox || Math.abs(ody) > maxCheckBox) continue;
 
     const odist = Math.hypot(odx, ody) || 0.001;
+    if (odist >= reach && agent.partnerId !== other.id) continue;
     const aff = calcAffinity(agent.w, other.w);
     const isCrossSpecies =
       agent.species !== other.species &&
@@ -63,7 +71,7 @@ export function applyAgentInteractionsAndMovement(
 
     // 伴侶との接近維持
     if (agent.partnerId === other.id) {
-      if (odist > 0.022) {
+      if (odist > 0.022 * k) {
         agent.vx += (odx / odist) * 0.0032;
         agent.vy += (ody / odist) * 0.0032;
       }
@@ -71,7 +79,7 @@ export function applyAgentInteractionsAndMovement(
     }
 
     // 精神的近似率と w4 斥力に基づくパーソナルスペース反発
-    const minSpace = (0.020 + (1 - aff) * 0.032) * myRepel;
+    const minSpace = (0.020 + (1 - aff) * 0.032) * myRepel * k;
     if (odist < minSpace) {
       const push = ((minSpace - odist) / minSpace) * 0.0030 * myRepel;
       agent.vx -= (odx / odist) * push;
@@ -105,7 +113,7 @@ export function applyAgentInteractionsAndMovement(
       }
 
       // 異種間（海×山）の取り残され滞在ボンディング
-      if (isCrossSpecies && tidalPair && odist < 0.085) {
+      if (isCrossSpecies && tidalPair && odist < 0.085 * k) {
         agent.gainTransgression(rng.range(0.3, 0.8), state);
         if (
           !state.rediffDone &&
@@ -132,7 +140,7 @@ export function applyAgentInteractionsAndMovement(
       if (
         agent.species === 'human' &&
         other.species === 'human' &&
-        odist < 0.085 &&
+        odist < 0.085 * k &&
         !agent.isLegend &&
         !other.isLegend
       ) {
@@ -164,7 +172,7 @@ export function applyAgentInteractionsAndMovement(
     }
 
     // 第V期戦乱中の異種近接摩耗
-    if (odist < 0.045 && isWarEra && agent.species !== other.species && !other.isLegend) {
+    if (odist < 0.045 * k && isWarEra && agent.species !== other.species && !other.isLegend) {
       other.sufferCombatAttrition(0.85);
       agent.noise += 0.35;
     }

@@ -127,8 +127,11 @@ function perceiveThreats(state: SimulationWorldState, env: EnvClocks): void {
 
 /** ④ 鉱脈の発見（言葉を重んじる者は見つけてすぐ広める） */
 function perceiveVeins(state: SimulationWorldState, env: EnvClocks, a: WorldAgent): void {
+  const see = infoDistance(state.scale, 'veinSee');
   for (const node of state.shiohakuNodes) {
-    if (Math.hypot(a.x - node.x, a.y - node.y) > infoDistance(state.scale, 'veinSee')) continue;
+    const dx = a.x - node.x;
+    const dy = a.y - node.y;
+    if (dx > see || dx < -see || dy > see || dy < -see || Math.hypot(dx, dy) > see) continue;
     if (!node.infoPacket) node.infoPacket = newPacket(state, 'vein', state.infoStats.nextPacketId, node.x, node.y, '潮珀鉱脈', a.id);
     if (a.knownMemories.vein?.packet.rootId === node.infoPacket.rootId) continue;
     remember(state, a, node.infoPacket, 1, 'witness');
