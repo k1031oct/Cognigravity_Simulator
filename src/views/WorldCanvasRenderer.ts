@@ -174,6 +174,32 @@ export class WorldCanvasRenderer {
     }
     ctx.textAlign = 'left';
 
+    // 4c. 街道（隊商が通った道。2回で街道として太く）と、開かれている市・祭り
+    for (const r of state.roads) {
+      const a = state.territories.find((t) => t.id === r.aId);
+      const b = state.territories.find((t) => t.id === r.bId);
+      if (!a || !b) continue;
+      ctx.strokeStyle = r.trips >= 2 ? 'rgba(217, 179, 120, 0.7)' : 'rgba(217, 179, 120, 0.3)';
+      ctx.lineWidth = r.trips >= 2 ? 2.2 : 1;
+      ctx.beginPath();
+      ctx.moveTo(X(a.x), Y(a.y));
+      ctx.lineTo(X(b.x), Y(b.y));
+      ctx.stroke();
+    }
+    for (const g of state.gatherings) {
+      const t = state.territories.find((x) => x.id === g.territoryId);
+      if (!t) continue;
+      ctx.strokeStyle = g.kind === 'bazaar' ? 'rgba(251, 191, 36, 0.8)' : 'rgba(244, 114, 182, 0.85)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(X(t.x), Y(t.y), Math.max(8, t.radius * 0.6 * w * zoom), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = ctx.strokeStyle;
+      ctx.textAlign = 'center';
+      ctx.fillText(g.kind === 'bazaar' ? '市' : '祭り', X(t.x), Y(t.y) + 12);
+    }
+    ctx.textAlign = 'left';
+
     // 5. 霧消しの砂絵・珊瑚礁・深海大結晶・潮珀鉱脈
     for (const art of state.sandArts) {
       const alpha = clamp(art.life / 100, 0, 1) * 0.6;
@@ -388,6 +414,26 @@ export class WorldCanvasRenderer {
         ctx.restore();
       }
     }
+
+    // 8b. 道中の隊商（茶色の荷車）と、依頼の場所（!）
+    for (const c of state.caravans) {
+      const cx = X(c.x);
+      const cy = Y(c.y);
+      ctx.fillStyle = c.attacks > 0 ? '#f97316' : '#d9b378';
+      ctx.fillRect(cx - 4, cy - 3, 8, 6);
+      ctx.strokeStyle = '#3f2a14';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(cx - 4, cy - 3, 8, 6);
+    }
+    ctx.font = 'bold 11px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    for (const q of state.quests) {
+      if (q.kind === 'escort') continue;
+      ctx.fillStyle = q.status === 'open' ? 'rgba(250, 204, 21, 0.95)' : 'rgba(134, 239, 172, 0.95)';
+      ctx.fillText('!', X(q.x), Y(q.y) - 6);
+    }
+    ctx.textAlign = 'left';
+    ctx.font = '10px Inter, sans-serif';
 
     // 9. 自然の脅威（ウツボ＝赤い菱形、クラゲ＝薄紫の丸、カニ＝橙の小さな四角）
     for (const t of state.threats) {

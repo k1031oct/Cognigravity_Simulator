@@ -16,6 +16,7 @@
  * 脅威から受ける傷は紛争の消耗として闘う力で割って受ける。
  */
 
+import { isHunter } from './SocietySystem';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { InformationPacket } from '../models/InformationTypes';
 import { appendWorldLog } from '../models/WorldState';
@@ -231,7 +232,7 @@ function nearestPrey(t: Threat, humans: WorldAgent[], radius: number): WorldAgen
 
 /** 脅威に向かって戦う側か（傭兵・武具を持つ大人） */
 function isDefender(a: WorldAgent): boolean {
-  return a.workCapacity > 0 && (a.job === 'mercenary' || a.hasWeapon);
+  return a.workCapacity > 0 && (a.job === 'mercenary' || a.hasWeapon || isHunter(a));
 }
 
 /** 毎ティック呼ぶ。脅威の出現・移動・襲撃・人間の逃走と反撃を処理する */

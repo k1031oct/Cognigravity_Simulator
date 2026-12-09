@@ -38,6 +38,8 @@ import type { Nation, Territory, TerritoryStats } from './TerritoryTypes';
 import { createTerritoryStats } from './TerritoryTypes';
 import type { Organization, OrgRecord, OrganizationStats, PolityRelation } from './OrganizationTypes';
 import { createOrganizationStats } from './OrganizationTypes';
+import type { Caravan, Gathering, Quest, Road, SocietyStats } from './SocietyTypes';
+import { createSocietyStats } from './SocietyTypes';
 
 /**
  * 1つの世界線（サイクル進行含む）の全可変状態を保持するルートモデル
@@ -117,6 +119,12 @@ export interface SimulationWorldState {
   relations: PolityRelation[];
   orgRecords: OrgRecord[];
   orgStats: OrganizationStats;
+  /** 依頼（クエスト掲示板）・道中の隊商・街道・開かれている市と祭り・累計（SocietySystem） */
+  quests: Quest[];
+  caravans: Caravan[];
+  roads: Road[];
+  gatherings: Gathering[];
+  societyStats: SocietyStats;
   /** 今の文明紀の「道具と手袋の作り方」と、それが編み出された文明紀 */
   recipePacket: InformationPacket | null;
   recipeCycle: number;
@@ -254,6 +262,11 @@ export function createInitialWorldState(worldSeed: number, scale: WorldScale = D
     relations: [],
     orgRecords: [],
     orgStats: createOrganizationStats(),
+    quests: [],
+    caravans: [],
+    roads: [],
+    gatherings: [],
+    societyStats: createSocietyStats(),
     recipePacket: null,
     recipeCycle: 0,
     maternalFoodSufficiency: 0,

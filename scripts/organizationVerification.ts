@@ -7,7 +7,7 @@
  * - 閉鎖血統の家のある街には領主、ない街には長老会が立ち、税と救済、傭兵団との守りの契約が動く
  * - 戦乱の時代に関係が冷えれば戦になり、小競り合いで食料が動き、長引けば講和する
  * - 塩貨と食料は、見直しの前後で増えも減りもしない
- * - 記録庫（RecordsUiState）の5つのタブがすべて描け、記録が積み上がっている
+ * - 記録庫（RecordsUiState）のタブがすべて描け、記録が積み上がっている
  */
 
 import { createInitialWorldState, type SimulationWorldState } from '../src/models/WorldState';
@@ -17,6 +17,7 @@ import { getWorldScale, metersToNorm } from '../src/data/worldScale';
 import { reviewTerritories } from '../src/engine/TerritorySystem';
 import { allEconomies } from '../src/engine/LocalEconomy';
 import { reviewOrganizations } from '../src/engine/OrganizationSystem';
+import { foodInTransit } from '../src/engine/SocietySystem';
 import { rawFoodTotal, preservedFoodTotal } from '../src/models/EcosystemGrid';
 import { computeRecordsUiState, formatRecordsMarkdown, RECORDS_TAB_LABELS, type RecordsTab } from '../src/state/RecordsUiState';
 import type { CommunityTypeId } from '../src/data/conflictsAndCommunities';
@@ -49,7 +50,7 @@ const totalCoin = (state: SimulationWorldState): number =>
   allEconomies(state).reduce((s, e) => s + e.warehouse.saltCurrency + e.foodMarketCoin, 0);
 
 const totalFood = (state: SimulationWorldState): number =>
-  allEconomies(state).reduce((s, e) => s + rawFoodTotal(e.warehouse) + preservedFoodTotal(e.warehouse), 0);
+  allEconomies(state).reduce((s, e) => s + rawFoodTotal(e.warehouse) + preservedFoodTotal(e.warehouse), 0) + foodInTransit(state);
 
 /** 組織の見直し（100tick ごと）を1回。領域の見直しも2回まわして住人を数え直す */
 function review(state: SimulationWorldState, communities: { type: CommunityTypeId; memberIds: number[] }[]): void {
@@ -141,13 +142,13 @@ export function runOrganizationVerification(): void {
   assert(Math.abs(totalFood(state) - food0) < 1e-6, '交易・略奪で食料が増減しています');
   assert(Math.abs(totalCoin(state) - coin0) < 1e-6, '外交のあいだに塩貨が増減しています');
 
-  // 4. 記録庫：5つのタブがすべて描け、年表に4つの分類の出来事が残り、統治の成立と開戦・講和は石碑に刻まれる
+  // 4. 記録庫：タブがすべて描け、年表に4つの分類の出来事が残り、統治の成立と開戦・講和は石碑に刻まれる
   for (const tab of Object.keys(RECORDS_TAB_LABELS) as RecordsTab[]) {
     const ui = computeRecordsUiState(state, true, tab, null);
-    assert(ui.sections.some((s) => s.lines.length > 0), `記録庫の「${RECORDS_TAB_LABELS[tab]}」タブが空です`);
+    if (tab !== 'society') assert(ui.sections.some((s) => s.lines.length > 0), `記録庫の「${RECORDS_TAB_LABELS[tab]}」タブが空です`);
   }
   const cats = new Set(state.orgRecords.map((r) => r.category));
-  assert(cats.size === 4, `年表の分類が ${[...cats].join('・')} しかありません（組織・長・統治・外交のはず）`);
+  assert(['organization', 'leader', 'governance', 'diplomacy'].every((c) => cats.has(c as never)), `年表の分類が ${[...cats].join('・')} しかありません（組織・長・統治・外交のはず）`);
   const steles = state.infoRecords.filter((r) => r.material === '石碑' && r.packet.topic === 'news');
   assert(steles.length >= 4, `統治と外交の石碑が${steles.length}基しか刻まれていません`);
   assert(formatRecordsMarkdown(state).includes('## 年表'), '記録庫のコピー用テキストに年表がありません');
@@ -155,7 +156,7 @@ export function runOrganizationVerification(): void {
   console.log(
     `[OK] 組織化：共同体から『${guildOrg.name}』ほか${state.orgStats.founded}組織が生まれて続き、長の死で跡が継がれ（${guildOrg.generations}代目）、` +
       `長老会と領主が税を集め、傭兵団と守りの契約を結び（最後は${cityT.baseName}が${territoryName(cityT.government!.form)}・${farT.baseName}が${territoryName(farT.government!.form)}）、` +
-      `戦乱の時代に戦（小競り合い${rel.raids}回）→講和。塩貨と食料は保存、記録庫の5タブ・年表${state.orgRecords.length}件・石碑${steles.length}基`
+      `戦乱の時代に戦（小競り合い${rel.raids}回）→講和。塩貨と食料は保存、記録庫の各タブ・年表${state.orgRecords.length}件・石碑${steles.length}基`
   );
 }
 

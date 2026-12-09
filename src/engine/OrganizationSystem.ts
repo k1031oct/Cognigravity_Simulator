@@ -71,6 +71,7 @@ import { preservedFoodTotal, rawFoodTotal } from '../models/EcosystemGrid';
 import { newPacket } from './InformationPropagation';
 import { inscribe } from './RecordedMedia';
 import { territoryDistance } from '../data/territories';
+import { dispatchCaravan, draftMilitia, guildCrafts, holdTrials } from './SocietySystem';
 
 /** 国境の小さな揉め事と贈り物（ワールドのシード・時刻・2つの領域から決まる −0.1〜+0.1。乱数は使わない） */
 /** 関係の値は見直しごとにこの割合だけ残り、残りは今の事情（drift）で決まる */
@@ -441,6 +442,12 @@ function pursuePurpose(
     a.wealth += MUTUAL_AID_AMOUNT;
   }
 
+  // ギルドは徒弟をとって作り方を教え、ギルドの外の職人から免許料を取る（SocietySystem）
+  if (org.kind === 'tidal_guild' && org.territoryId !== null) {
+    const residents = humans.filter((a) => a.territoryId === org.territoryId);
+    guildCrafts(state, org.id, ms, residents);
+  }
+
   // 傭兵団は守りの報酬の半分を団員の賃金にする
   if (org.kind === 'mercenary_guard' && org.treasury > 1) {
     const wage = (org.treasury * 0.5) / ms.length;
@@ -517,6 +524,7 @@ function reviewGovernments(state: SimulationWorldState, byId: Map<number, WorldA
     }
     refreshRulers(state, t, gov, residents, byId);
     collectTaxes(state, gov, residents);
+    holdTrials(state, t, residents);
     payRelief(state, t, gov, residents);
     hireGuards(state, t, gov);
   }
@@ -779,7 +787,7 @@ function reviewRelations(state: SimulationWorldState, byId: Map<number, WorldAge
       if (rel.status === 'war') drift += 0.02 * Math.min(8, rel.raids);
       rel.value = clamp(rel.value * RELATION_DECAY + drift, -1, 1);
       updateStatus(state, rel, A, B);
-      if (rel.status === 'trade' || rel.status === 'alliance') trade(state, rel, A, B);
+      if (rel.status === 'trade' || rel.status === 'alliance') trade(state, rel, A, B, byId);
       if (rel.status === 'war') raid(state, rel, A, B);
     }
   }
@@ -828,34 +836,29 @@ function updateStatus(state: SimulationWorldState, rel: PolityRelation, A: Polit
 }
 
 /** 余っている側から足りない側へ食料を売る（代金は買い手の市場の金庫から売り手の金庫へ） */
-function trade(state: SimulationWorldState, rel: PolityRelation, A: Polity, B: Polity): void {
+function trade(state: SimulationWorldState, rel: PolityRelation, A: Polity, B: Polity, byId: Map<number, WorldAgent>): void {
   if (A.econ === B.econ) return;
   const [seller, buyer] = foodPerHead(A) >= foodPerHead(B) ? [A, B] : [B, A];
   const gap = foodPerHead(seller) - foodPerHead(buyer);
   if (gap < 0.1) return;
   const share = TRADE_FOOD_SHARE * (rel.status === 'alliance' ? 1.5 : 1) * Math.min(1, gap / (foodPerHead(seller) + 1e-9));
-  let moved = 0;
-  for (const f of FOOD_ITEMS) {
-    const amount = seller.econ.warehouse.food[f.id] * share;
-    seller.econ.warehouse.food[f.id] -= amount;
-    buyer.econ.warehouse.food[f.id] += amount;
-    moved += amount;
-  }
-  const price = Math.min(buyer.econ.foodMarketCoin, moved * buyer.econ.foodPrice);
-  buyer.econ.foodMarketCoin -= price;
-  seller.econ.foodMarketCoin += price;
+  // 食料は隊商が運ぶ。代金は着いたときに買い手の市場が払う（SocietySystem）
+  const moved = dispatchCaravan(state, seller.seat, buyer.seat, share, byId);
   rel.traded += moved;
   state.orgStats.foodTraded += moved;
 }
 
 /** 戦：見直しごとに双方の戦い手が小競り合い、勝った側が負けた側の倉庫から食料を奪う */
 function raid(state: SimulationWorldState, rel: PolityRelation, A: Polity, B: Polity): void {
+  // 統治は住人から民兵を集めて国境へ向かわせる（SocietySystem）。傭兵・守りの傭兵団・民兵が先に戦う
+  const militia = new Set([...draftMilitia(state, A.seat, B.seat, A.residents), ...draftMilitia(state, B.seat, A.seat, B.residents)]);
+  const soldier = (a: WorldAgent): number => (a.job === 'mercenary' || isContractedGuard(state, a) ? 2 : militia.has(a) ? 1 : 0);
   const fighters = (p: Polity): WorldAgent[] =>
     [...p.residents]
       .filter((a) => a.age / Math.max(1, a.maxAge) >= 0.2)
       .sort(
         (x, y) =>
-          Number(y.job === 'mercenary' || isContractedGuard(state, y)) - Number(x.job === 'mercenary' || isContractedGuard(state, x)) ||
+          soldier(y) - soldier(x) ||
           y.energy - x.energy ||
           x.id - y.id
       )

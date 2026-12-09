@@ -1,0 +1,139 @@
+/**
+ * 社会を回す仕組みの型（SocietySystem）
+ *
+ * 依頼（クエスト掲示板）・隊商と街道・市（バザール）・祭り・民兵。
+ * 人は一度に1つの「務め」（SocialTask）を引き受け、その間はその場所へ向かう（HumanBehavior）。
+ */
+
+import type { FoodItemId } from '../data/foodItems';
+
+export type QuestKind = 'hunt' | 'gather' | 'escort';
+export type QuestStatus = 'open' | 'taken' | 'done' | 'failed';
+
+export interface Quest {
+  id: number;
+  kind: QuestKind;
+  /** 依頼主（統治のある領域の名、または組織の名） */
+  poster: string;
+  /** 報酬を払う金庫：統治なら領域 id、組織なら組織 id */
+  payer: { kind: 'gov'; territoryId: number } | { kind: 'org'; orgId: number };
+  territoryId: number;
+  /** 狩る脅威 / 護衛する隊商 */
+  targetId: number | null;
+  x: number;
+  y: number;
+  reward: number;
+  /** 引き受けた人数の上限 */
+  slots: number;
+  takerIds: number[];
+  postedTick: number;
+  expiresTick: number;
+  status: QuestStatus;
+  text: string;
+}
+
+export interface Caravan {
+  id: number;
+  /** 出発した領域と行き先の領域 */
+  fromId: number;
+  toId: number;
+  fromName: string;
+  toName: string;
+  x: number;
+  y: number;
+  /** 積荷の食料（品目ごと） */
+  cargo: Partial<Record<FoodItemId, number>>;
+  /** 隊を率いる商人と、護衛 */
+  leaderId: number | null;
+  escortIds: number[];
+  departedTick: number;
+  /** 襲われた回数・奪われた食料 */
+  attacks: number;
+  lost: number;
+}
+
+/** 街と街を結ぶ道（隊商が2回通ると街道になる） */
+export interface Road {
+  aId: number;
+  bId: number;
+  trips: number;
+}
+
+export type SocialTaskKind = 'quest' | 'caravan' | 'bazaar' | 'festival' | 'militia';
+
+export interface SocialTask {
+  kind: SocialTaskKind;
+  /** 依頼・隊商・市や祭りの領域・民兵の領域 */
+  refId: number;
+  x: number;
+  y: number;
+  /** このティックを過ぎたら務めは終わる */
+  until: number;
+  intent: string;
+}
+
+/** いま開かれている市・祭り */
+export interface Gathering {
+  kind: 'bazaar' | 'festival';
+  territoryId: number;
+  name: string;
+  startTick: number;
+  endTick: number;
+  attendeeIds: number[];
+  /** 市で交わされた品物の数・祭りで使われた塩貨 */
+  volume: number;
+}
+
+export interface SocietyStats {
+  nextQuestId: number;
+  nextCaravanId: number;
+  questsPosted: number;
+  questsDone: number;
+  questsFailed: number;
+  rewardsPaid: number;
+  threatsHunted: number;
+  materialsGathered: number;
+  caravansSent: number;
+  caravansArrived: number;
+  caravansRaided: number;
+  foodCarried: number;
+  foodLostOnRoad: number;
+  roadsBuilt: number;
+  bazaars: number;
+  bazaarTrades: number;
+  festivals: number;
+  festivalSpend: number;
+  trials: number;
+  finesCollected: number;
+  apprenticeships: number;
+  licenseFees: number;
+  militiaDrafted: number;
+}
+
+export function createSocietyStats(): SocietyStats {
+  return {
+    nextQuestId: 1,
+    nextCaravanId: 1,
+    questsPosted: 0,
+    questsDone: 0,
+    questsFailed: 0,
+    rewardsPaid: 0,
+    threatsHunted: 0,
+    materialsGathered: 0,
+    caravansSent: 0,
+    caravansArrived: 0,
+    caravansRaided: 0,
+    foodCarried: 0,
+    foodLostOnRoad: 0,
+    roadsBuilt: 0,
+    bazaars: 0,
+    bazaarTrades: 0,
+    festivals: 0,
+    festivalSpend: 0,
+    trials: 0,
+    finesCollected: 0,
+    apprenticeships: 0,
+    licenseFees: 0,
+    militiaDrafted: 0,
+  };
+}

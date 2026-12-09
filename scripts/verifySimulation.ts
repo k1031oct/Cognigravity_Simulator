@@ -14,6 +14,7 @@ import { runLegendFateVerification } from './legendFateVerification';
 import { runInformationVerification } from './informationVerification';
 import { runTerritoryVerification } from './territoryVerification';
 import { runOrganizationVerification } from './organizationVerification';
+import { runSocietyVerification } from './societyVerification';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) {
@@ -178,4 +179,5 @@ runLegendFateVerification();
 runInformationVerification();
 runTerritoryVerification();
 runOrganizationVerification();
+runSocietyVerification();
 runLoreIntegrityTest();

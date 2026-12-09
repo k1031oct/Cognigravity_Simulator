@@ -15,12 +15,13 @@ import { getCommunityDefinition } from '../data/conflictsAndCommunities';
 import { LEADER_TITLES, ORG_RECORD_LABELS, type OrgRecordCategory } from '../data/organizations';
 import { MEDIUM_DEFINITIONS, TOPIC_DEFINITIONS } from '../data/informationChannels';
 
-export type RecordsTab = 'organizations' | 'governance' | 'diplomacy' | 'chronicle' | 'inscriptions';
+export type RecordsTab = 'organizations' | 'governance' | 'diplomacy' | 'society' | 'chronicle' | 'inscriptions';
 
 export const RECORDS_TAB_LABELS: Record<RecordsTab, string> = {
   organizations: '組織',
   governance: '統治',
   diplomacy: '外交',
+  society: '依頼・隊商・市',
   chronicle: '年表',
   inscriptions: '刻まれた記録',
 };
@@ -120,6 +121,35 @@ export function inscriptionLines(state: SimulationWorldState): string[] {
     );
 }
 
+export function societySummaryLines(state: SimulationWorldState): string[] {
+  const s = state.societyStats;
+  return [
+    `依頼 (掲示 ${s.questsPosted} | 果たした ${s.questsDone} | 果たせず ${s.questsFailed} | 報酬 ${fmtCoin(s.rewardsPaid)} | 討伐 ${s.threatsHunted} | 採取した資材 ${s.materialsGathered}):`,
+    `隊商 (出発 ${s.caravansSent} | 到着 ${s.caravansArrived} | 襲われた ${s.caravansRaided} | 運んだ食料 ${s.foodCarried.toFixed(0)} | 奪われた ${s.foodLostOnRoad.toFixed(1)} | 街道 ${s.roadsBuilt}):`,
+    `市と祭り (市 ${s.bazaars} | 値切り ${s.bazaarTrades} | 祭り ${s.festivals} | 宴の費え ${fmtCoin(s.festivalSpend)}) | 裁き ${s.trials}（科料 ${fmtCoin(s.finesCollected)}） | 徒弟 ${s.apprenticeships} | 免許料 ${fmtCoin(s.licenseFees)} | 民兵 ${s.militiaDrafted}`,
+  ];
+}
+
+export function societyLines(state: SimulationWorldState): string[] {
+  const name = (id: number): string => {
+    const t = state.territories.find((x) => x.id === id);
+    return t ? territoryLabel(t) : `#${id}`;
+  };
+  const out: string[] = [];
+  for (const q of state.quests) {
+    out.push(`[依頼・${q.status === 'open' ? '募集中' : `引き受け${q.takerIds.length}人`}] ${q.text}（${fmtTick(q.postedTick)}〜${fmtTick(q.expiresTick)}）`);
+  }
+  for (const c of state.caravans) {
+    const cargo = Object.values(c.cargo).reduce((s, v) => s + (v ?? 0), 0);
+    out.push(`[隊商] 『${c.fromName}』→『${c.toName}』 食料${cargo.toFixed(1)}・護衛${c.escortIds.length}人（${fmtTick(c.departedTick)}出発${c.attacks > 0 ? `・襲われた${c.attacks}回` : ''}）`);
+  }
+  for (const g of state.gatherings) {
+    out.push(`[${g.kind === 'bazaar' ? '市' : '祭り'}] 『${g.name}』 ${g.attendeeIds.length}人（${fmtTick(g.startTick)}〜${fmtTick(g.endTick)}）`);
+  }
+  for (const r of state.roads) out.push(`[${r.trips >= 2 ? '街道' : '道'}] 『${name(r.aId)}』⇔『${name(r.bId)}』 隊商${r.trips}回`);
+  return out;
+}
+
 export function organizationSummaryLines(state: SimulationWorldState): string[] {
   const s = state.orgStats;
   return [
@@ -140,6 +170,7 @@ export function computeRecordsUiState(
     organizations: state.organizations.length,
     governance: state.territories.filter((t) => t.ruinTick === null && t.government).length,
     diplomacy: state.relations.filter((r) => r.status !== 'neutral').length,
+    society: state.quests.length + state.caravans.length + state.gatherings.length,
     chronicle: state.orgRecords.length,
     inscriptions: state.infoRecords.length,
   };
@@ -156,6 +187,12 @@ export function computeRecordsUiState(
       break;
     case 'diplomacy':
       sections = [{ heading: '国・領域どうしの関係', lines: diplomacyLines(state) }];
+      break;
+    case 'society':
+      sections = [
+        { heading: '概況', lines: societySummaryLines(state) },
+        { heading: 'いまの依頼・道中の隊商・市と祭り・街道', lines: societyLines(state) },
+      ];
       break;
     case 'chronicle':
       sections = [{ heading: '年表（新しい順）', lines: chronicleLines(state, category).reverse() }];
@@ -184,6 +221,7 @@ export function formatRecordsMarkdown(state: SimulationWorldState): string {
   add('組織', organizationLines(state));
   add('統治', governanceLines(state));
   add('外交', diplomacyLines(state));
+  add('依頼・隊商・市', [...societySummaryLines(state), ...societyLines(state)]);
   add('年表', chronicleLines(state));
   add('刻まれた記録', inscriptionLines(state));
   return lines.join('\n');

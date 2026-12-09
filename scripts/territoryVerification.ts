@@ -170,8 +170,12 @@ function verifySkyrimDeterminism(): void {
   assert(o.founded >= 10 && o.successions >= 5, `Skyrim規模で組織が育ちません（結成${o.founded}・代替わり${o.successions}）`);
   assert(o.governments >= 3 && o.taxCollected > 0, `Skyrim規模で街の統治が立ちません（成立${o.governments}）`);
   assert(o.treaties + o.wars >= 1, 'Skyrim規模で街どうしの外交がまったく起きません');
+  // 社会を回す仕組み：依頼が果たされ、市が立ち、交易の食料を隊商が運ぶ
+  const so = st.societyStats;
+  assert(so.questsDone >= 5 && so.bazaars >= 5, `Skyrim規模で依頼か市が回りません（依頼${so.questsDone}・市${so.bazaars}）`);
+  assert(so.caravansArrived >= 1, 'Skyrim規模で隊商が1度も着きません');
   console.log(
-    `[OK] Skyrim規模の1文明紀 (Seed=4242, 3000Tick)：人間は最大${long.peak}人、集落の創発${st.territoryStats.founded}・街${st.territoryStats.promotedToTown}・国${st.territoryStats.nationsFounded}・廃墟${st.territoryStats.ruined}、抗争 内紛${c.faction_strife}・決闘${c.tidepool_duel}・塩一揆${c.salt_riot}・採掘${c.mining_skirmish}、第${st.cycleCount}文明紀へ。組織 結成${st.orgStats.founded}・代替わり${st.orgStats.successions}・分派${st.orgStats.schisms}、統治${st.orgStats.governments}（領主制${st.orgStats.lordships}）、協定${st.orgStats.treaties}・開戦${st.orgStats.wars}`
+    `[OK] Skyrim規模の1文明紀 (Seed=4242, 3000Tick)：人間は最大${long.peak}人、集落の創発${st.territoryStats.founded}・街${st.territoryStats.promotedToTown}・国${st.territoryStats.nationsFounded}・廃墟${st.territoryStats.ruined}、抗争 内紛${c.faction_strife}・決闘${c.tidepool_duel}・塩一揆${c.salt_riot}・採掘${c.mining_skirmish}、第${st.cycleCount}文明紀へ。組織 結成${st.orgStats.founded}・代替わり${st.orgStats.successions}・分派${st.orgStats.schisms}、統治${st.orgStats.governments}（領主制${st.orgStats.lordships}）、協定${st.orgStats.treaties}・開戦${st.orgStats.wars}。依頼${st.societyStats.questsDone}・隊商${st.societyStats.caravansArrived}・市${st.societyStats.bazaars}・祭り${st.societyStats.festivals}`
   );
 }
 

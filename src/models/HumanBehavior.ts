@@ -81,6 +81,12 @@ export function behaveHuman(
     };
   }
 
+  // 引き受けた務め（依頼・隊商・市・祭り・民兵）があれば、倒れそうでない限りその場所へ向かう（SocietySystem）
+  if (agent.task && agent.energy >= 35) {
+    agent.intent = agent.task.intent;
+    return { x: agent.task.x, y: agent.task.y };
+  }
+
   if (agent.partnerId !== null) {
     agent.intent = '伴侶と境界の営みを共にする';
     return siteFor(state, agent, 0.32 + (Math.min(agent.id, agent.partnerId) % 5) * 0.09, 0.49);

@@ -3,6 +3,7 @@
  * 属性初期化・非遺伝w4計算・文化反抗・偉人昇格を担当する。
  */
 
+import type { SocialTask } from './SocietyTypes';
 import type { LifestyleActivity } from './LifestyleFeedback';
 import type { Mission } from '../engine/MissionSystem';
 import type { InfoTopic, KnownMemory } from './InformationTypes';
@@ -113,6 +114,8 @@ export class WorldAgent implements CandidateAgentSnapshot {
   public territoryId: number | null = null;
   /** 属している組織の id（OrganizationSystem） */
   public orgId: number | null = null;
+  /** 引き受けている務め（依頼・隊商・市・祭り・民兵。SocietySystem） */
+  public task: SocialTask | null = null;
   /** 最後に自然の脅威から傷を受けたティック */
   public lastThreatHitTick = -9999;
   public saltLevel = 0;

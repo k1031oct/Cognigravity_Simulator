@@ -38,6 +38,7 @@ import { applyInheritedRelicFields } from './NamelessTravelers';
 import { processEcologyAndSupply } from './IndustrySupplyChainEngine';
 import { processConflictsAndCommunities } from './ConflictAndCommunityEngine';
 import { processTerritories } from './TerritorySystem';
+import { processSociety } from './SocietySystem';
 import { forEachEconomy, withAgentEconomy } from './LocalEconomy';
 import { reviewJobs } from './JobAssignment';
 import { processFoodConsumptionAndRegime } from './PopulationCarryingCapacity';
@@ -176,6 +177,7 @@ export class SimulationEngine {
     processInformation(state, env);
     processConflictsAndCommunities(state, env.tideLevel);
     processTerritories(state);
+    processSociety(state);
 
     const newCivilizationStarted = processReproduction(state, this.configRepo, rng);
     const forgedLegend = checkProceduralEmergence(state, this.configRepo, rng);

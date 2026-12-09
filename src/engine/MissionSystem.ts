@@ -50,6 +50,8 @@ export interface Mission {
   progress: number;
   /** 引き受けたときの差し迫り具合 */
   urgency: number;
+  /** 市で値切った（SocietySystem。1つの課題につき1回） */
+  bargained?: boolean;
 }
 
 export const MISSION_LABELS: Record<MissionKind, string> = {
