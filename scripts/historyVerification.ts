@@ -7,6 +7,8 @@
  * - 人の集まった領域は遺構として残り、次の文明紀にその名を伝える石碑が読めれば、名を継いで再興し、組織の系譜も継がれる
  * - 組織の長の信念が臨界を超えると特異点となり、重力場で住人を改宗させ、最も近い領域に戦を仕掛け、
  *   2度打ち負かすと相手の治める者が屈して領域が染まる。歪みが限界を超えると相転移が反転して崩れ、文明に衝撃が残る
+ * - 衰退期の始まりに文明の歪みが小さければ、最も歪みの小さい街の若い者が隠れ里になり、再分化で海・山へ還らず、
+ *   時代の歩み（人の数）からは外れ、次の文明紀が始まると暮らしに戻る。歪みの大きい文明紀には隠れ里は生まれない
  * - 塩貨は増えも減りもしない
  */
 
@@ -17,7 +19,9 @@ import { getWorldScale, metersToNorm } from '../src/data/worldScale';
 import { reviewTerritories } from '../src/engine/TerritorySystem';
 import { allEconomies } from '../src/engine/LocalEconomy';
 import { reviewOrganizations } from '../src/engine/OrganizationSystem';
-import { declineDepth, effectiveStrain, reviewCivilization, STRAIN_DECLINE_THRESHOLD } from '../src/engine/CivilizationSystem';
+import { beginCivilization, declineDepth, effectiveStrain, foundEnclave, reviewCivilization, STRAIN_DECLINE_THRESHOLD } from '../src/engine/CivilizationSystem';
+import { processRedifferentiation } from '../src/engine/WorldProcesses';
+import { countLivingHumans } from '../src/engine/PhaseGate';
 import { activeSingularity, afterSkirmish, beliefDrift, processBelief, reviewBeliefs, W_CRIT } from '../src/engine/BeliefSystem';
 import { isPhaseGateOpen } from '../src/engine/PhaseGate';
 import { ERA_CRITICAL_CHARGE } from '../src/data/worldConstants';
@@ -179,9 +183,50 @@ export function runHistoryVerification(): void {
   const heir = state.organizations.find((o) => o.kind === 'temple_mediation' && o.territoryId === revived!.id);
   assert(!!heir && heir.lineageCycle === site!.cycle && heir.generations > 1, '再興した街の神殿が前の文明紀の系譜を継いでいません');
 
+  const enclave = verifyEnclave();
+
   console.log(
     `[OK] 歴史の厚み：穏やかな文明紀（歪み${calm.toFixed(2)}）は門を閉ざし、飢え・反逆心・抗争・人の減りで歪み${strained.toFixed(2)}になると衰退期の門が開き、` +
       `「${s!.title}」が${s!.converts}人を改宗させ2度の勝利で隣の街を染め、相転移の反転で砕けた。` +
-      `廃墟『${site!.name}』は次の文明紀に石碑の名を継いで再興し、神殿は${heir!.generations}代目として系譜を継いだ。塩貨は保存`
+      `廃墟『${site!.name}』は次の文明紀に石碑の名を継いで再興し、神殿は${heir!.generations}代目として系譜を継いだ。${enclave}。塩貨は保存`
   );
+}
+
+/** 隠れ里：歪みの小さい文明紀の衰退期に、若い者が時代から離れて次の文明紀の種になる */
+function verifyEnclave(): string {
+  const state = createInitialWorldState(4242, getWorldScale('skyrim'));
+  state.agents = [];
+  const rng = new SeededRandom(47);
+  const city = settle(state, rng, 0.5, 0.48, 30);
+  const far = settle(state, rng, 0.2, 0.45, 30);
+  review(state, []);
+  review(state, []);
+  const farT = state.territories.find((t) => t.memberIds.includes(far[0].id))!;
+  assert(farT.economy !== null, '離れた街が自分の倉庫を持っていません');
+  // 歪みの大きい文明紀には隠れ里は生まれない
+  state.civ.strain = 0.6;
+  reviewCivilization(state);
+  state.civ.strain = 0.6;
+  foundEnclave(state);
+  assert(state.civ.enclave === null, '歪みの大きい文明紀に隠れ里が生まれました');
+  // 穏やかな文明紀では、自分の倉庫を持つ街の若い者が隠れ里になる
+  state.civ.strain = 0.1;
+  reviewCivilization(state);
+  state.civ.strain = 0.1;
+  foundEnclave(state);
+  const enclave = state.civ.enclave;
+  const folk = state.agents.filter((a) => a.holdout);
+  assert(!!enclave && enclave.territoryId === farT.id && folk.length >= 10 && folk.every((a) => far.includes(a)), '穏やかな文明紀に隠れ里が生まれません');
+  assert(countLivingHumans(state) === city.length + far.length - folk.length, '隠れ里の遺民が時代の歩みの人数に数えられています');
+  // 再分化：ほかの人間は海・山へ還っていくが、遺民は人間のまま残る
+  state.rediffActive = true;
+  for (let k = 0; k < 2000 && !state.rediffDone; k++) processRedifferentiation(state);
+  assert(countLivingHumans(state) === 0 && state.rediffDone, '再分化が終わりません');
+  assert(folk.every((a) => a.species === 'human' && state.agents.includes(a)), '隠れ里の遺民が海・山へ還ってしまいました');
+  // 次の文明紀が始まると、遺民は暮らしに戻る
+  state.cycleCount++;
+  beginCivilization(state);
+  assert(state.civ.enclave === null && state.agents.every((a) => !a.holdout) && state.legacyStats.enclavesRestored === 1, '次の文明紀に遺民が暮らしに戻りません');
+  assert(state.orgRecords.some((r) => r.text.includes('隠れ里からの再起')), '隠れ里からの再起が年表にありません');
+  return `隠れ里『${enclave!.name}』の${folk.length}人は再分化を逃れ、次の文明紀の種になった`;
 }

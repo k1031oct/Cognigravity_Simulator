@@ -118,6 +118,8 @@ export class WorldAgent implements CandidateAgentSnapshot {
   public task: SocialTask | null = null;
   /** 信念の特異点の重力場で溜まる改宗の圧（1で改宗する。BeliefSystem） */
   public creedPressure = 0;
+  /** 再分化を逃れた隠れ里の遺民（次の文明紀が始まるまで人間のまま暮らす。CivilizationSystem） */
+  public holdout = false;
   /** 最後に自然の脅威から傷を受けたティック */
   public lastThreatHitTick = -9999;
   public saltLevel = 0;

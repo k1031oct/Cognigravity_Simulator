@@ -167,6 +167,7 @@ export function civilizationLines(state: SimulationWorldState): string[] {
     `文明の歪み ${c.strain.toFixed(2)}（今の値 ${c.lastInstant.toFixed(2)}：食料の欠乏 ${c.lastScarcity.toFixed(2)}・抗争と分派 ${c.lastDiscord.toFixed(2)}・統治の揺らぎ ${c.lastIllegitimacy.toFixed(2)}・人の減り ${c.lastShrink.toFixed(2)}）`,
     `  ＋疲れ ${c.lastFatigue.toFixed(2)}（第${state.cycleCount}文明紀の始まり ${fmtTick(c.startTick)} から）＋衝撃 ${c.shock.toFixed(2)} → 衰退期の門は 0.55 で開く（歪み＋衝撃 ${eff.toFixed(2)}）${c.heldOutLogged ? ' | 持ちこたえている' : ''}`,
     `再興 (遺構の名を継いだ集落 ${state.legacyStats.revivals} | 継がれた組織の系譜 ${state.legacyStats.lineages} | 甦った国 ${state.legacyStats.nations} | 世界に残る遺構 ${state.legacies.length})`,
+    `隠れ里 (生まれた ${state.legacyStats.enclaves} | 次の文明紀の種になった ${state.legacyStats.enclavesRestored})${c.enclave ? ` | いま『${c.enclave.name}』に遺民${state.agents.filter((a) => a.holdout).length}人（第${c.enclave.cycle}文明紀から）` : ''}`,
   ];
 }
 

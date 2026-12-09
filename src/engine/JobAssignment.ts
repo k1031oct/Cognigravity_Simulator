@@ -167,7 +167,8 @@ function scoreJob(agent: WorldAgent, job: JobDefinition, demand: number): number
 
 /** 職業の見直し（JOB_REVIEW_INTERVAL ごと）。新生児や無職はすぐ就業する */
 export function reviewJobs(state: SimulationWorldState): void {
-  if (state.isDormantEra) return;
+  // 静寂期に働くのは、隠れ里の遺民だけ（CivilizationSystem）
+  if (state.isDormantEra && !state.civ.enclave) return;
   const workers = state.agents.filter(isWorkingHuman);
   if (workers.length === 0) return;
   const periodic = state.tick % JOB_REVIEW_INTERVAL === 0;

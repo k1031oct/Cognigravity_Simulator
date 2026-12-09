@@ -20,7 +20,7 @@ import type { Organization } from '../models/OrganizationTypes';
 import type { LegacyOrg, LegacySite } from '../models/CivilizationTypes';
 import type { LocalEconomy } from './LocalEconomy';
 import { territoryDistance } from '../data/territories';
-import { appendWorldLog } from '../models/WorldState';
+import { appendWorldLog, isWarEraActive } from '../models/WorldState';
 import { clamp } from '../utils/math';
 
 export type { CivilizationState, LegacyOrg, LegacySite } from '../models/CivilizationTypes';
@@ -33,10 +33,12 @@ const CIV_REVIEW_OFFSET = 53;
 /** この歪みを超えると衰退期（第VI期）の門が開く */
 export const STRAIN_DECLINE_THRESHOLD = 0.55;
 /** 疲れの重み（歪みがなくても、疲れだけで門が開くのは文明紀が始まって3100tickほど） */
-const FATIGUE_WEIGHT = 0.6;
+const FATIGUE_WEIGHT = 0.4;
 /** 疲れが積もり始める文明紀の年齢と、満ちるまでの長さ */
-const FATIGUE_ONSET = 400;
+const FATIGUE_ONSET = 600;
 const FATIGUE_SPAN = 3000;
+/** 疲れの上限（疲れだけでも、いずれは衰退期の門に届く） */
+const FATIGUE_MAX = 1.5;
 /** 衰退期に、この歪みより小さい領域は伴侶の絆を保ち子を産み続ける */
 export const STEADY_LOCAL_STRAIN = 0.5;
 const LEGACY_MIN_PEAK = 20;
@@ -53,7 +55,7 @@ function economyOfTerritory(state: SimulationWorldState, t: Territory): LocalEco
 
 /** 文明紀の年齢による疲れ（0〜1） */
 export function civFatigue(state: SimulationWorldState): number {
-  return clamp((state.tick - state.civ.startTick - FATIGUE_ONSET) / FATIGUE_SPAN, 0, 1);
+  return clamp((state.tick - state.civ.startTick - FATIGUE_ONSET) / FATIGUE_SPAN, 0, FATIGUE_MAX);
 }
 
 /** 衰退期の門を開けるだけの歪み（ならした歪み＋疲れ＋衝撃） */
@@ -123,7 +125,9 @@ export function reviewCivilization(state: SimulationWorldState): void {
   const schisms = Math.max(0, state.orgStats.schisms - civ.lastSchisms);
   civ.lastConflicts = state.cycleConflictsCount;
   civ.lastSchisms = state.orgStats.schisms;
-  const discord = clamp((conflicts / Math.max(1, residents.length / 40)) / 3 + schisms * 0.15, 0, 1);
+  // 不死兵の総力戦の時代（第V期・不死剣聖）は、戦そのものが文明を引き裂く
+  const totalWar = isWarEraActive(state) ? 1 : 0;
+  const discord = clamp(Math.max(totalWar, (conflicts / Math.max(1, residents.length / 40)) / 3 + schisms * 0.15), 0, 1);
   // 人の減り：この文明紀の最盛期からどれだけ減ったか
   const shrink = clamp((state.maxHumanPop - residents.length) / Math.max(1, state.maxHumanPop) - 0.1, 0, 1);
   civ.lastShrink = shrink;
@@ -140,12 +144,71 @@ export function reviewCivilization(state: SimulationWorldState): void {
 
 /** 文明紀が始まったとき（WorldProcesses から） */
 export function beginCivilization(state: SimulationWorldState): void {
+  // 隠れ里の遺民は、新しい文明紀の人々として暮らしに戻る
+  const enclave = state.civ.enclave;
+  if (enclave) {
+    const folk = state.agents.filter((a) => a.holdout);
+    for (const a of folk) a.holdout = false;
+    if (folk.length > 0) {
+      const text = `🏡【隠れ里からの再起】第${state.cycleCount}文明紀は、再分化を逃れた隠れ里『${enclave.name}』の遺民${folk.length}人とともに始まります。`;
+      appendWorldLog(state, text, 'text-emerald-200');
+      state.orgRecords.push({ tick: state.tick, cycle: state.cycleCount, category: 'governance', subject: enclave.name, text });
+      state.legacyStats.enclavesRestored++;
+    }
+    state.civ.enclave = null;
+  }
   state.civ.startTick = state.tick;
   state.civ.strain = 0;
   state.civ.shock = 0;
   state.civ.local = {};
   state.civ.heldOutLogged = false;
   state.civ.heldOutReviews = 0;
+}
+
+/** 隠れ里が生まれる文明の歪みの上限（ならした歪み。疲れは除く）と、領域の歪みの上限 */
+export const ENCLAVE_MAX_CIV_STRAIN = 0.3;
+export const ENCLAVE_MAX_STRAIN = 0.25;
+/** 隠れ里に残るのは、子を持てる年頃までの若い者（この人数まで、若い順）。里はこの人数まで子を持つ */
+const ENCLAVE_FOUNDERS = 24;
+export const ENCLAVE_MAX_FOLK = 60;
+const ENCLAVE_MIN_FOLK = 10;
+const ENCLAVE_MAX_AGE_RATIO = 0.55;
+
+/**
+ * 衰退期の始まり（第VI期）：文明の歪みがまだ小さければ、最も歪みの小さい街の若い者たちが隠れ里として時代から離れる。
+ * 遺民は衰退の空気に染まらず、伴侶と子を持ち続け、海・山へも還らず、人間のまま最後の観測者の時代と静寂期を越えて、
+ * 次の文明紀の種になる（時代の歩み＝人の数からは外れる）。歪みの大きい文明紀には隠れ里は生まれない
+ */
+export function foundEnclave(state: SimulationWorldState): void {
+  if (state.civ.enclave || state.civ.strain > ENCLAVE_MAX_CIV_STRAIN) return;
+  const shared = FATIGUE_WEIGHT * civFatigue(state) + state.civ.shock;
+  const humans = state.agents.filter((a) => a.species === 'human' && !a.isLegend && !a.isImmortal && a.age < a.maxAge * ENCLAVE_MAX_AGE_RATIO);
+  const best = state.territories
+    // （隠れ里は自分の倉庫を持つ街に限る。酒場のある都は世界の遺物とともに朽ちていく）
+    .filter((t) => t.ruinTick === null && t.economy !== null)
+    .map((t) => ({ t, folk: humans.filter((a) => a.territoryId === t.id), raw: (state.civ.local[t.id] ?? 9) - shared }))
+    .filter((c) => c.folk.length >= ENCLAVE_MIN_FOLK && c.raw <= ENCLAVE_MAX_STRAIN)
+    .sort((a, b) => a.raw - b.raw || b.folk.length - a.folk.length || a.t.id - b.t.id)[0];
+  if (!best) return;
+  const folk = [...best.folk].sort((a, b) => a.age / a.maxAge - b.age / b.maxAge || a.id - b.id).slice(0, ENCLAVE_FOUNDERS);
+  const inFolk = new Set(folk.map((a) => a.id));
+  for (const a of folk) {
+    a.holdout = true;
+    a.rediffPull = 0;
+    // 伴侶が里の外に残るなら、絆はそこで解ける
+    if (a.partnerId !== null && !inFolk.has(a.partnerId)) {
+      const p = state.agents.find((x) => x.id === a.partnerId);
+      if (p) p.partnerId = null;
+      a.partnerId = null;
+      a.gestationTimer = 0;
+    }
+  }
+  const name = territoryLabel(best.t);
+  state.civ.enclave = { territoryId: best.t.id, name, cycle: state.cycleCount, founders: folk.length };
+  state.legacyStats.enclaves++;
+  const text = `🏡【隠れ里】衰えの時代を前に、『${name}』の若い${folk.length}人は時代の流れから離れ、人間のまま次の文明紀を待つことを選びました。`;
+  appendWorldLog(state, text, 'text-emerald-300');
+  state.orgRecords.push({ tick: state.tick, cycle: state.cycleCount, category: 'governance', subject: name, text });
 }
 
 /** 時代の張力は満ちたが、歪みが小さく衰退期に入らなかった（PhaseGate から、見直しの間隔で） */

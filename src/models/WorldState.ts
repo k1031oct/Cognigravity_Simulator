@@ -132,7 +132,7 @@ export interface SimulationWorldState {
   /** 文明の歪み（衰退期の門と崩れ方を決める）、文明紀を越えて残る遺構と再興の累計（CivilizationSystem） */
   civ: CivilizationState;
   legacies: LegacySite[];
-  legacyStats: { revivals: number; lineages: number; nations: number };
+  legacyStats: { revivals: number; lineages: number; nations: number; enclaves: number; enclavesRestored: number };
   /** 信念の特異点（今のものと、終わったもの）・最後に終わった tick・累計（BeliefSystem） */
   singularities: BeliefSingularity[];
   lastSingularityEndTick: number;
@@ -281,7 +281,7 @@ export function createInitialWorldState(worldSeed: number, scale: WorldScale = D
     societyStats: createSocietyStats(),
     civ: createCivilizationState(),
     legacies: [],
-    legacyStats: { revivals: 0, lineages: 0, nations: 0 },
+    legacyStats: { revivals: 0, lineages: 0, nations: 0, enclaves: 0, enclavesRestored: 0 },
     singularities: [],
     lastSingularityEndTick: -100000,
     beliefStats: createBeliefStats(),

@@ -87,7 +87,8 @@ export function applyAgentInteractionsAndMovement(
     }
 
     // 影響圏内での W 伝播・反逆思想蓄積・滞在ボンディング
-    if (odist < influenceRadius && !isPrimordialEra && !isDeclineEra) {
+    // 隠れ里の遺民どうしは、衰退期にも静寂期にも人として交わり続ける（CivilizationSystem）
+    if (odist < influenceRadius && ((!isPrimordialEra && !isDeclineEra) || (agent.holdout && other.holdout))) {
       const bothStranded =
         agent.cycleState === 'stranded' && other.cycleState === 'stranded';
       const tidalPair =
@@ -148,7 +149,7 @@ export function applyAgentInteractionsAndMovement(
         const effectiveAff = clamp(aff * 0.65 + heritageSim * 0.35, 0, 1);
 
         if (
-          !state.rediffDone &&
+          (!state.rediffDone || (agent.holdout && other.holdout)) &&
           humanBondingAllowed(state.maternalFoodRegime) &&
           agent.partnerId === null &&
           other.partnerId === null &&

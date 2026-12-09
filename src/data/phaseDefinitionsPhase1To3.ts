@@ -101,7 +101,7 @@ export const PHASE_DEFINITIONS_1_TO_3: readonly PhaseDefinition[] = [
           (a.species === 'human' &&
             (a.saltLevel >= 4 || a.w[2] >= 0.38 || (a.w[1] > 0.05 && a.w[2] > 0.08))) ||
           // 結晶に救いを見る海の民（ISSUE-08：第IV期の主人公はほぼ海の民のため）
-          (a.species === 'abyssal' && a.w[2] >= 0.28),
+          (a.species === 'abyssal' && a.w[2] >= 0.22),
         eraTitle: '第IV期[塩化神権ルート]：結晶救済教団と生ける防波堤',
         epithetPrefix: '塩化神権の教皇',
         artifactBase: '蒼白の聖典結晶',

@@ -27,6 +27,8 @@ export interface CivilizationState {
   heldOutLogged: boolean;
   /** 持ちこたえた見直しの回数（時代の張力は満ちたが、歪みが小さく衰退期に入らなかった） */
   heldOutReviews: number;
+  /** 再分化を逃れた隠れ里（次の文明紀の種）。なければ null */
+  enclave: { territoryId: number; name: string; cycle: number; founders: number } | null;
 }
 
 export function createCivilizationState(): CivilizationState {
@@ -45,6 +47,7 @@ export function createCivilizationState(): CivilizationState {
     lastSchisms: 0,
     heldOutLogged: false,
     heldOutReviews: 0,
+    enclave: null,
   };
 }
 

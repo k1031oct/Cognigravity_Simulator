@@ -114,7 +114,7 @@ export function decideAgentTarget(
     }
   }
 
-  if (isDeclineEra && !isPrimordialEra && !agent.isLegend) {
+  if (isDeclineEra && !isPrimordialEra && !agent.isLegend && !agent.holdout) {
     agent.energy = Math.min(100, agent.energy + 0.12);
     // 衰退の空気は、暮らす場所の歪みが大きいほど速く染み込む（CivilizationSystem）
     const depth = declineDepth(state, agent);

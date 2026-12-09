@@ -55,9 +55,11 @@ export function processConflictsAndCommunities(
   state: SimulationWorldState,
   tideLevel: number,
 ): void {
-  const humans = state.isDormantEra ? [] : state.agents.filter(isWorkingHuman);
+  // 静寂期にも、隠れ里の遺民は寄り合いと組織を保つ（CivilizationSystem）
+  const quiet = state.isDormantEra && !state.civ.enclave;
+  const humans = quiet ? [] : state.agents.filter(isWorkingHuman);
   if (humans.length === 0) {
-    if (!state.isDormantEra) state.communities = [];
+    if (!quiet) state.communities = [];
     // 人が絶えても、残った組織・統治・外交は見直して解散させる
     if (state.tick % COMMUNITY_REVIEW_INTERVAL === 0 && (state.organizations.length > 0 || state.relations.length > 0)) {
       reviewOrganizations(state);

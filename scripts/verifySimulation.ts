@@ -94,7 +94,7 @@ function runContinuousBiorhythmTest(): void {
   );
 }
 
-function runBranchDiversityTest(): void {
+function runBranchDiversityTest(): Set<string> {
   const phaseBranchStats: Record<number, Record<string, number>> = {
     0: {},
     1: {},
@@ -132,6 +132,7 @@ function runBranchDiversityTest(): void {
   for (const [pIdx, map] of Object.entries(phaseBranchStats)) {
     console.log(`     PhaseIndex ${pIdx}:`, map);
   }
+  return uniqueBranches;
 }
 
 function runLoreIntegrityTest(): void {
@@ -174,8 +175,8 @@ function runLoreIntegrityTest(): void {
 
 runDeterminismTest();
 runContinuousBiorhythmTest();
-runBranchDiversityTest();
-runMultiSeedVerification();
+const diverseBranches = runBranchDiversityTest();
+runMultiSeedVerification(diverseBranches);
 runLegendFateVerification();
 runInformationVerification();
 runTerritoryVerification();

@@ -67,7 +67,8 @@ export function processPlaceGeneration(
 
 /** Step 8: 非伝説不死個体・前時代残留遺物・塩像・深海記憶・廃墟施設の長期風化と自然還流 */
 export function processWorldDecayAndHealing(state: SimulationWorldState, env: EnvClocks): void {
-  const humanAliveNow = state.agents.some((a) => a.species === 'human' && !a.isLegend);
+  // （隠れ里の遺民は世界の遺物の手入れには関わらない）
+  const humanAliveNow = state.agents.some((a) => a.species === 'human' && !a.isLegend && !a.holdout);
   // 人々が生きて手入れ・参拝している間は、遺物の風化は半分の速さになる
   const tending = humanAliveNow ? 0.5 : 1;
   const waitingForFinalWitness = state.rediffDone && state.currentPhaseIdx === 5 && !state.isDormantEra;
@@ -139,7 +140,7 @@ export function processWorldDecayAndHealing(state: SimulationWorldState, env: En
   }
 
   // 3. 人間不在の黄昏・静寂期における塩像・過剰深海記憶・無人の施設・廃墟倉庫の自然風化
-  const humanAlive = state.agents.some((a) => a.species === 'human' && !a.isLegend);
+  const humanAlive = state.agents.some((a) => a.species === 'human' && !a.isLegend && !a.holdout);
   if (!humanAlive && (state.isDormantEra || state.rediffDone)) {
     if (state.statues.length > 0 && state.tick % 90 === 0) {
       state.statues.shift();
@@ -227,7 +228,7 @@ export function processBiorhythmTransition(
 export function checkCultureAndFaithEmergence(state: SimulationWorldState): void {
   if (state.isDormantEra) return;
   const fa = state.facilityActive;
-  const humansNow = state.agents.filter((a) => a.species === 'human' && !a.isLegend);
+  const humansNow = state.agents.filter((a) => a.species === 'human' && !a.isLegend && !a.holdout);
 
   if (!fa.tavern && humansNow.length >= 1) {
     fa.tavern = true;

@@ -2,7 +2,7 @@
  * 繁殖・主人公選出型創発・再分化・反逆者襲撃プロセス（DATA_FLOW.md v3.5 Step 3〜6 準拠）
  */
 
-import { beginCivilization, localStrainOf, STEADY_LOCAL_STRAIN } from './CivilizationSystem';
+import { beginCivilization, localStrainOf, STEADY_LOCAL_STRAIN, ENCLAVE_MAX_FOLK } from './CivilizationSystem';
 import type { ChronicleEntry, PhaseDefinition } from '../models/types';
 import {
   HUMAN_BIRTH_COOLDOWN,
@@ -104,7 +104,9 @@ export function processReproduction(
   const isDeclineEra =
     state.activeBranchIds.has('utopia_architect') ||
     state.activeBranchIds.has('bloodline_tyrant');
-  if (state.legendStatuses['phase4_done']) return false;
+  // 静寂期に子を産むのは、隠れ里の遺民だけ
+  const primordial = state.legendStatuses['phase4_done'] === true;
+  const enclaveFolk = state.civ.enclave ? state.agents.filter((x) => x.holdout).length : 0;
 
   const agentMap = new Map(state.agents.map((a) => [a.id, a]));
   const newBorns: WorldAgent[] = [];
@@ -128,7 +130,11 @@ export function processReproduction(
       const dist = Math.hypot(a.x - p.x, a.y - p.y);
       const isCross = a.species !== p.species;
       // 衰退期に子を産み続けられるのは、歪みの小さい場所で暮らす人間の伴侶だけ（CivilizationSystem）
-      if (isDeclineEra && (isCross || a.species !== 'human' || localStrainOf(state, a) >= STEADY_LOCAL_STRAIN)) continue;
+      const enclavePair = a.holdout && p.holdout;
+      // 隠れ里は小さな里のまま、人の数を保つだけ子を持つ
+      if (enclavePair && enclaveFolk >= ENCLAVE_MAX_FOLK) continue;
+      if (primordial && !enclavePair) continue;
+      if (isDeclineEra && !enclavePair && (isCross || a.species !== 'human' || localStrainOf(state, a) >= STEADY_LOCAL_STRAIN)) continue;
 
       // 懐胎は女性が担う。身ごもるには伴侶がそばにいる必要があるが、一度身ごもれば離れて働いていても胎は育つ。
       // 子を持てる年齢を過ぎた女性は新たに身ごもらない
@@ -173,6 +179,7 @@ export function processReproduction(
             p.cooldown = 70;
           } else if (a.species === 'human') {
             const child = new WorldAgent(state.nextId++, 'human', childX, childY, state, rng, a, p);
+            child.holdout = enclavePair;
             newBorns.push(child);
             state.totalHybridsBorn++;
             state.cycleHybridsBorn++;
@@ -287,7 +294,7 @@ export function promotePhaseLegend(
 export function processRedifferentiation(state: SimulationWorldState): void {
   if (!state.rediffActive && !state.rediffDone) return;
 
-  const humans = state.agents.filter((a) => a.species === 'human' && !a.isLegend);
+  const humans = state.agents.filter((a) => a.species === 'human' && !a.isLegend && !a.holdout);
   if (humans.length === 0) {
     if (state.rediffActive) {
       state.rediffActive = false;

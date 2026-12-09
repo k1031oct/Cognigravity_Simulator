@@ -34,9 +34,9 @@ export interface PhaseCandidate {
   branch: PhaseBranchDefinition;
 }
 
-/** 非伝説の人間個体数 */
+/** 非伝説の人間個体数（隠れ里の遺民は、時代の歩みからは外れているので数えない） */
 export function countLivingHumans(state: SimulationWorldState): number {
-  return state.agents.filter((a) => a.species === 'human' && !a.isLegend).length;
+  return state.agents.filter((a) => a.species === 'human' && !a.isLegend && !a.holdout).length;
 }
 
 /**
