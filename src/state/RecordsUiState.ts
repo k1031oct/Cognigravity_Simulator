@@ -67,7 +67,7 @@ export function organizationLines(state: SimulationWorldState): string[] {
       const contract = o.contractTerritoryId !== null ? ` | 守りの契約: ${place(o.contractTerritoryId)}` : '';
       const parent = o.parentId !== null ? ` | 分派元 #${o.parentId}` : '';
       const lineage = o.lineageCycle !== undefined ? ` | 第${o.lineageCycle}文明紀の系譜` : '';
-      const zeal = (o.zeal ?? 0) >= 0.1 ? ` | 信念の上積み ${(o.zeal ?? 0).toFixed(2)}` : '';
+      const zeal = o.creed ? ` | 信念型 ${CREED_LABELS[o.creed].kind}` : '';
       return (
         `『${o.name}』（${getCommunityDefinition(o.kind).label}・${place(o.territoryId)}）` +
         ` ${o.memberIds.length}人（最盛期${o.peakMembers}人） | ${LEADER_TITLES[o.kind]}: ${o.leaderName || '不在'}（${o.generations}代目）` +
@@ -100,7 +100,7 @@ export function governanceLines(state: SimulationWorldState): string[] {
 
 export function diplomacyLines(state: SimulationWorldState): string[] {
   return state.relations
-    .filter((r) => r.status !== 'neutral' || Math.abs(r.value) >= 0.1)
+    .filter((r) => r.status !== 'neutral' || Math.abs(r.value) >= 0.1 || r.raids > 0 || r.traded > 0)
     .sort((a, b) => b.value - a.value)
     .map(
       (r) =>
@@ -161,20 +161,23 @@ export function societyLines(state: SimulationWorldState): string[] {
 }
 
 export function civilizationLines(state: SimulationWorldState): string[] {
-  const c = state.civ;
-  const eff = c.strain + c.shock;
+  const o = state.eraObservation;
+  const r = state.renownStats;
+  const ob = state.objectStats;
+  const ends = state.cycleEndings.slice(-3).map((e) => `第${e.cycle}文明紀 ${fmtTick(e.startTick)}〜${fmtTick(e.endTick)}（最大${e.peakHumans}人）`);
   return [
-    `文明の歪み ${c.strain.toFixed(2)}（今の値 ${c.lastInstant.toFixed(2)}：食料の欠乏 ${c.lastScarcity.toFixed(2)}・抗争と分派 ${c.lastDiscord.toFixed(2)}・統治の揺らぎ ${c.lastIllegitimacy.toFixed(2)}・人の減り ${c.lastShrink.toFixed(2)}）`,
-    `  ＋疲れ ${c.lastFatigue.toFixed(2)}（第${state.cycleCount}文明紀の始まり ${fmtTick(c.startTick)} から）＋衝撃 ${c.shock.toFixed(2)} → 衰退期の門は 0.55 で開く（歪み＋衝撃 ${eff.toFixed(2)}）${c.heldOutLogged ? ' | 持ちこたえている' : ''}`,
+    `いまの時代（後から読んだ名）: ${o.current}${o.pending ? `（${o.pending}へ移りつつある）` : ''} | 第${state.cycleCount}文明紀 ${fmtTick(state.civ.startTick)} から | 再分化した人 ${state.rediffCount}`,
+    `語られる人・物 (語られた行い ${r.deeds} | 年代記に記された 人${r.crystallized}・物${r.objectsCrystallized} | 忘れられた ${r.forgotten}) | 物 (いま世界に ${state.worldObjects.length} | 遺品${ob.created.person}・名品${ob.created.craft}・掘り出し${ob.created.ruin}・奇妙な結晶${ob.created.crystal} | 拾われた ${ob.pickedUp} | 失われた ${ob.lost} | 次の世界へ ${ob.carriedOver})`,
     `再興 (遺構の名を継いだ集落 ${state.legacyStats.revivals} | 継がれた組織の系譜 ${state.legacyStats.lineages} | 甦った国 ${state.legacyStats.nations} | 世界に残る遺構 ${state.legacies.length})`,
-    `隠れ里 (生まれた ${state.legacyStats.enclaves} | 次の文明紀の種になった ${state.legacyStats.enclavesRestored})${c.enclave ? ` | いま『${c.enclave.name}』に遺民${state.agents.filter((a) => a.holdout).length}人（第${c.enclave.cycle}文明紀から）` : ''}`,
+    ends.length ? `終わった文明紀: ${ends.join(' / ')}` : '終わった文明紀: まだない',
   ];
 }
 
 export function beliefSummaryLines(state: SimulationWorldState): string[] {
   const b = state.beliefStats;
   return [
-    `信念の特異点 (現れた ${b.risen} | 信念の戦 ${b.wars} | 染めた領域 ${b.conquests} | 改宗 ${b.converts} | 継がれた ${b.inherited} | 相転移の反転 ${b.reversals} | 静かに解けた ${b.faded} | 追われた者 ${b.expelled} | 買われた者 ${b.bribes} | 焼かれた記録 ${b.recordsBurned})`,
+    `信念の特異点 (現れた ${b.risen} | 継承で終わった ${b.inherited} | 崩壊 ${b.collapsed} | 担い手を失った ${b.faded})`,
+    `信念型ミッション (果たした ${b.missionsDone} | 果たせなかった ${b.missionsFailed} | 改宗 ${b.converts} | 買われた ${b.bribes} | 焼かれた記録 ${b.recordsBurned} | 刻まれた掟 ${b.steles} | 戦で冷めて離れた ${b.cooledInWar} | 生きるために離れた ${b.leftToSurvive})`,
   ];
 }
 
@@ -187,8 +190,8 @@ export function beliefLines(state: SimulationWorldState): string[] {
     const label = CREED_LABELS[s.archetype];
     const span = s.endedTick === null ? `${fmtTick(s.startTick)}〜（続いている）` : `${fmtTick(s.startTick)}〜${fmtTick(s.endedTick)}（${s.outcome}）`;
     return (
-      `${s.endedTick === null ? '🌀' : '・'}「${s.title}」 第${s.cycle}文明紀 ${label.kind}（${label.w} → ${s.target.toFixed(2)}） | 『${s.orgName}』・本拠『${s.seatName}』 | ` +
-      `担い手 ${s.bearers}人（今: ${s.leaderName}） | 染めた領域 ${s.domainIds.map(place).join('・')} | 改宗 ${s.converts}人${s.expelled > 0 ? `・追放 ${s.expelled}人` : ''} | 歪み ${s.strain.toFixed(2)} | ${span}`
+      `${s.endedTick === null ? '🌀' : '・'}「${s.title}」 第${s.cycle}文明紀 ${label.kind}（${label.w}の偏差 ${s.deviation.toFixed(2)}） | 『${s.orgName}』・本拠${s.seatId !== null ? `『${place(s.seatId)}』` : 'なし'} | ` +
+      `担い手 ${s.leaderName}${s.heirName ? ` → 継いだ ${s.heirName}` : ''} | 信念型ミッション 成功${s.missionsDone}・失敗${s.missionsFailed} | 改宗 ${s.converts}人 | 溜まった不満 ${Math.round(s.accumulated ?? 0)} | ${span}`
     );
   });
 }

@@ -18,7 +18,6 @@
  */
 
 import type { SimulationWorldState } from '../models/WorldState';
-import { isTidalLawActive } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { JobId } from '../data/ecologyAndIndustries';
 import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
@@ -44,8 +43,7 @@ const MIN_DAILY_FLOW = 0.2;
  * その人が自分の取り分のうち市場で買う割合（0〜1）。
  * 子どもと大潮律の時代は 0、食料を作る職は 1 − SELF_SUPPLY_SHARE、それ以外の大人は 1。
  */
-export function purchasedFoodShare(state: SimulationWorldState, a: WorldAgent): number {
-  if (isTidalLawActive(state)) return 0;
+export function purchasedFoodShare(_state: SimulationWorldState, a: WorldAgent): number {
   if (a.age / Math.max(1, a.maxAge) < FERTILE_START_RATIO) return 0;
   if (a.job && FOOD_PRODUCER_JOBS.has(a.job)) return 1 - SELF_SUPPLY_SHARE;
   return 1;
@@ -64,7 +62,7 @@ export function buyMeal(state: SimulationWorldState, a: WorldAgent, cost: number
 
 /** 食料を納めた働き手に、市場値で金庫から代金を払う（金庫にある分まで） */
 export function payForDelivery(state: SimulationWorldState, a: WorldAgent, amount: number): void {
-  if (amount <= 0 || isTidalLawActive(state)) return;
+  if (amount <= 0 || false) return;
   const pay = Math.min(state.foodMarketCoin, amount * state.foodPrice);
   state.foodMarketCoin -= pay;
   a.wealth += pay;
@@ -72,7 +70,7 @@ export function payForDelivery(state: SimulationWorldState, a: WorldAgent, amoun
 
 /** 塩蔵加工の手間賃を、塩蔵・発酵加工師に働ける力の割合で分ける */
 export function payPreserveWages(state: SimulationWorldState, workers: WorldAgent[], preserved: number): void {
-  if (preserved <= 0 || isTidalLawActive(state)) return;
+  if (preserved <= 0 || false) return;
   const preservers = workers.filter((a) => a.job === 'food_preserver' && a.workCapacity > 0);
   const labor = preservers.reduce((s, a) => s + a.workCapacity, 0);
   if (labor <= 0) return;

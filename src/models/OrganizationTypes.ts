@@ -9,6 +9,7 @@
 
 import type { CommunityTypeId } from '../data/conflictsAndCommunities';
 import type { OrgRecordCategory } from '../data/organizations';
+import type { CreedArchetype } from './BeliefTypes';
 
 export interface Organization {
   id: number;
@@ -38,8 +39,9 @@ export interface Organization {
   peakMembers: number;
   /** 前の文明紀の組織の系譜を継いでいれば、その文明紀（CivilizationSystem） */
   lineageCycle?: number;
-  /** 長の信念の上積み（組織の類型の向きに溜まる。BeliefSystem） */
-  zeal?: number;
+  /** 信念型（初代の長の W の突出した軸から決まる。組織の類型とは別に立つ） */
+  creed?: CreedArchetype;
+  creedAxis?: 0 | 1 | 2 | 3;
 }
 
 export type GovernmentForm = 'council' | 'lord';
@@ -73,6 +75,8 @@ export interface PolityRelation {
   since: number;
   raids: number;
   traded: number;
+  /** 前の見直しまでに数えた運んだ食料 */
+  tradedSeen?: number;
 }
 
 export interface OrgRecord {

@@ -35,6 +35,7 @@ import {
 import { clamp } from '../utils/math';
 import { onMemoryDisplaced } from './RecordedMedia';
 import { garbleText } from './InformationTranslation';
+import { rememberEvent } from './Renown';
 
 /** 話す・読む間隔（ティック） */
 export const SPEAK_INTERVAL = 4;
@@ -55,9 +56,9 @@ const TEXT_LOSS_FIDELITY = 0.6;
 /** 骨笛の圧縮コード */
 const FLUTE_CODE: Partial<Record<InfoTopic, string>> = { threat: '危険', sos: '集合' };
 
-/** 情報をやり取りできる個体か（偉人・不死・遺物は別の仕組みで動く） */
-export function isInformationAgent(a: WorldAgent): boolean {
-  return !a.isLegend && !a.isImmortal && a.legendState !== 'remnant';
+/** 情報をやり取りできる個体か（三種族とも同じ精神・思考のシステムで情報をやり取りする） */
+export function isInformationAgent(_a: WorldAgent): boolean {
+  return true;
 }
 
 /** 個体の位置が1ティックで動きうる距離（空間の区切りは前の位置で作るため、問い合わせに足す） */
@@ -103,6 +104,8 @@ export function usableMemory(state: SimulationWorldState, m: KnownMemory | undef
 /** この情報で記憶スロットが書き換わるか（同じ出来事ならより正確なとき、別の出来事なら新しいとき） */
 export function wouldRemember(state: SimulationWorldState, a: WorldAgent, packet: InformationPacket, fidelity: number): boolean {
   if (packet.topic === 'sos') return false;
+  // 出来事は長期・短期の記憶に積む（同じ出来事なら思い出し直す。Renown）
+  if (packet.topic === 'event') return true;
   const old = a.knownMemories[packet.topic];
   if (!old || !usableMemory(state, old, 0)) return true;
   if (old.packet.rootId === packet.rootId) return fidelity > old.fidelity;
@@ -120,6 +123,7 @@ export function remember(
   fidelity: number,
   via: KnownMemory['via']
 ): boolean {
+  if (packet.topic === 'event') return rememberEvent(state, a, packet, fidelity, via);
   if (!wouldRemember(state, a, packet, fidelity)) return false;
   const old = a.knownMemories[packet.topic];
   const live = usableMemory(state, old, 0);
@@ -146,8 +150,11 @@ export function corruptOnReceipt(
   const drift = (1 - fidelity) * infoDistance(state.scale, 'maxDrift');
   const angle = hash01(p.id, listenerId) * Math.PI * 2;
   state.infoStats.corruptions++;
+  // 出来事の噂は、欠けて伝わるうちに実際より大きく語られることがある（誇張。性質定義 10-1-4）
+  const exaggerated = p.topic === 'event' && p.scope !== undefined && hash01(p.id ^ 0x5bd1, listenerId) < 0.2 ? Math.min(5, p.scope + 1) : p.scope;
   return {
     ...p,
+    scope: exaggerated,
     id: state.infoStats.nextPacketId++,
     x: clamp(p.x + Math.cos(angle) * drift, 0.02, 0.98),
     y: clamp(p.y + Math.sin(angle) * drift, 0.02, 0.98),

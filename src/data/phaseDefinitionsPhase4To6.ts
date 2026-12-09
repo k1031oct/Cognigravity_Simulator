@@ -119,7 +119,7 @@ export const PHASE_DEFINITIONS_4_TO_6: readonly PhaseDefinition[] = [
     phaseIndex: 5,
     phaseCode: 'Phase VI (第VIII〜IX期)',
     // 第VII期を経てここへ来た時点で文明紀は終わりに向かっている。最盛期が小さかった文明紀でも、人が絶えれば進む
-    eligibleCheck: (a, humanCount) => humanCount === 0 && (a.formerHuman || a.isImmortal),
+    eligibleCheck: (a, humanCount) => humanCount === 0 && (a.formerHuman),
     // 元人間・不死個体がすでに絶えていれば、残った海・山の民の誰かが最後の観測者となる
     fallbackEligibleCheck: (_a, humanCount) => humanCount === 0,
     branches: [

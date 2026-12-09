@@ -5,7 +5,6 @@
 import type { Point2D } from './types';
 import { preservedFoodTotal, rawFoodTotal, takeFood } from './EcosystemGrid';
 import type { SimulationWorldState } from './WorldState';
-import { isWarEraActive } from './WorldState';
 import type { WorldAgent } from './WorldAgent';
 import type { SeededRandom } from '../utils/prng';
 import { clamp } from '../utils/math';
@@ -37,50 +36,6 @@ export function behaveHuman(
   rng: SeededRandom
 ): Point2D {
   const allAgents = state.agents;
-  if (agent.isLegend) {
-    if (agent.fateType === 'final_shore') {
-      agent.intent = '最後の観測者として終焉を見届ける';
-      return {
-        x: 0.5 + Math.sin(state.tick * 0.01) * 0.35,
-        y: 0.5 + Math.cos(state.tick * 0.008) * 0.38,
-      };
-    }
-    if (agent.fateType === 'wind_dispersal' && agent.age > agent.maxAge * 0.80) {
-      agent.intent = '山頂の白霧へ歩き出す（風化の旅）';
-      return { x: 0.5, y: 0.03 };
-    }
-    if (agent.branchId === 'silent_saint') {
-      for (let i = 0; i < allAgents.length; i++) {
-        const a = allAgents[i];
-        if (Math.abs(a.x - agent.x) < 0.2 && Math.abs(a.y - agent.y) < 0.2) {
-          a.noise = Math.max(0, a.noise - 2);
-          a.isImmortal = false;
-        }
-      }
-    }
-    agent.intent = `${agent.name}として時代の磁場を放つ`;
-    return { x: 0.45 + Math.sin(state.tick * 0.015 + agent.id) * 0.15, y: 0.46 };
-  }
-
-  if (agent.isImmortal) {
-    agent.intent = '不死の結晶兵として境界を徘徊';
-    // 総力戦の戦火が続く間、結晶兵は敵味方を問わず近傍の生身個体を蹂躙・消耗させる
-    if (agent.role === '不死の結晶兵' && isWarEraActive(state)) {
-      for (const other of allAgents) {
-        if (other.id === agent.id || other.isLegend || other.isImmortal) continue;
-        if (Math.hypot(other.x - agent.x, other.y - agent.y) < 0.055) {
-          other.sufferCombatAttrition(0.22);
-          other.noise = clamp(other.noise + 0.18, 0, 100);
-          other.gainTransgression(0.08, state);
-        }
-      }
-    }
-    return {
-      x: 0.5 + Math.sin(state.tick * 0.03 + agent.id) * 0.38,
-      y: 0.55 + Math.cos(agent.id) * 0.2,
-    };
-  }
-
   // 引き受けた務め（依頼・隊商・市・祭り・民兵）があれば、倒れそうでない限りその場所へ向かう（SocietySystem）
   if (agent.task && agent.energy >= 35) {
     agent.intent = agent.task.intent;

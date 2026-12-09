@@ -32,7 +32,6 @@ import { ECOLOGY_MACRO_TICK, FOOD_DAY_TICKS } from '../data/ecologyAndIndustries
 import type { JobId } from '../data/ecologyAndIndustries';
 import { countJobLabor, isWorkingHuman } from './JobAssignment';
 import { clamp } from '../utils/math';
-import { isTidalLawActive } from '../models/WorldState';
 import { payForDelivery, payPreserveWages } from './FoodMarket';
 import { TOOL_WORK_BONUS } from '../data/worldConstants';
 import { priceRatio } from './MarketPrices';
@@ -97,7 +96,7 @@ export function processEcologyAndSupply(
   mistLevel: number
 ): void {
   forEachEconomy(state, () => {
-    decayFoodPerTick(state.warehouse, isTidalLawActive(state) ? TIDAL_LAW_PRESERVED_ROT : 1);
+    decayFoodPerTick(state.warehouse, false ? TIDAL_LAW_PRESERVED_ROT : 1);
     const workers = state.agents.filter(isWorkingHuman);
     // 生産・加工・サービスの量は、就業人数ではなく年齢で重み付けした労働力から決まる
     const jobs = countJobLabor(state);
@@ -146,7 +145,7 @@ function deliverWorkerFood(
     farmer: share(cultivated(jobs.farmer, FARMLAND_CAPACITY, eco.farmlandLevel), jobs.farmer),
     herder: share(cultivated(jobs.herder, PASTURE_CAPACITY, eco.farmlandLevel), jobs.herder),
   };
-  const nativesPresent = state.agents.some((a) => a.species !== 'human' && !a.isLegend);
+  const nativesPresent = state.agents.some((a) => a.species !== 'human');
 
   for (const a of workers) {
     const cycle = a.job ? SUPPLY_CYCLE_TICKS[a.job] : undefined;
@@ -312,7 +311,7 @@ function runTertiaryIndustry(
   const wh = state.warehouse;
 
   // 境界商人：海の民・山の民との交換取引で富を都市へ流す（持ち帰る食料は deliverWorkerFood）
-  const natives = state.agents.filter((a) => a.species !== 'human' && !a.isLegend).length;
+  const natives = state.agents.filter((a) => a.species !== 'human').length;
   if (jobs.merchant > 0 && natives > 0) {
     for (const a of workers) if (a.job === 'merchant') a.wealth += perMacro(4);
   }

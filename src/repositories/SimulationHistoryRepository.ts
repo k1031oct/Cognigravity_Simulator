@@ -77,8 +77,7 @@ export class SimulationHistoryRepository {
     const sectors = { primary: 0, secondary: 0, tertiary: 0 };
     let fedHumans = 0;
 
-    // 塩像・深海結晶として残留する遺物は生きた個体ではないので、人口や平均には数えない
-    const living = state.agents.filter((a) => a.legendState !== 'remnant');
+    const living = state.agents;
     const count = living.length || 1;
     for (const a of living) {
       if (a.species === 'highlander') yamaPop++;

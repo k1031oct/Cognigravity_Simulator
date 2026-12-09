@@ -5,11 +5,10 @@
 import type { EnvClocks, Point2D } from './types';
 import { HUMAN_BOND_THRESHOLD } from '../data/worldConstants';
 import type { SimulationWorldState } from './WorldState';
-import { isWarEraActive } from './WorldState';
 import type { WorldAgent } from './WorldAgent';
 import type { SeededRandom } from '../utils/prng';
 import { calcAffinity, clamp } from '../utils/math';
-import { humanBondingAllowed } from '../engine/PopulationCarryingCapacity';
+import { canBond } from '../engine/PopulationCarryingCapacity';
 
 /** legacy の世界の1辺（m）。人と人の距離の定数はこの広さで決めてある */
 const LEGACY_SIDE_M = 1600;
@@ -17,6 +16,17 @@ const LEGACY_SIDE_M = 1600;
 /**
  * ターゲットへの推進力・近傍個体との相互作用・座標更新・境界越境判定を適用する
  */
+/** 濃霧の毒が体に溜まる速さ（1ティック・霧の濃さ1あたり）と、霧の外で抜ける速さ */
+const MIST_POISON_RATE = 0.9;
+/** 人間どうしの一組あたりの考え方の伝播（1ティック・影響の大きさ1あたり） */
+const HUMAN_W_TRANSFER = 0.0001;
+const MIST_POISON_RECOVERY = 0.15;
+/** 防護具をつけた人に溜まる毒の割合 */
+const PROTECTIVE_GEAR_FACTOR = 0.3;
+/** 濁りが毒として体に残り始める濃さと、その速さ（1ティック） */
+const TURBID_POISON_NOISE = 60;
+const TURBID_POISON_RATE = 0.05;
+
 export function applyAgentInteractionsAndMovement(
   agent: WorldAgent,
   target: Point2D,
@@ -25,17 +35,12 @@ export function applyAgentInteractionsAndMovement(
   rng: SeededRandom
 ): void {
   const allAgents = state.agents;
-  const isPrimordialEra = state.legendStatuses['phase4_done'] === true;
-  const isDeclineEra =
-    state.activeBranchIds.has('utopia_architect') ||
-    state.activeBranchIds.has('bloodline_tyrant');
-  const isWarEra = isWarEraActive(state);
 
   const dx = target.x - agent.x;
   const dy = target.y - agent.y;
   const dist = Math.hypot(dx, dy) || 0.001;
   const speed =
-    (agent.isImmortal ? 0.0055 : agent.saltLevel > 30 ? 0.0024 : 0.0045) *
+    (agent.saltLevel > 30 ? 0.0024 : 0.0045) *
     (agent.speedFactor || 1);
 
   if (dist > 0.015) {
@@ -48,8 +53,8 @@ export function applyAgentInteractionsAndMovement(
   const k = state.scale.physicalDistances ? LEGACY_SIDE_M / state.scale.sizeM : 1;
   const influenceRadius = 0.075 * Math.sqrt(Math.max(0.1, agent.scaleFactor)) * k;
   const maxCheckBox = Math.max(0.09 * k, influenceRadius);
-  // どの作用も届かない距離（影響圏・いちばん広い間合い・戦乱の摩耗のうち最大）。これより遠い相手は近似率も計算せず飛ばす
-  const reach = Math.max(influenceRadius, 0.052 * myRepel * k, 0.045 * k);
+  // どの作用も届かない距離（影響圏・いちばん広い間合いのうち大きいほう）。これより遠い相手は近似率も計算せず飛ばす
+  const reach = Math.max(influenceRadius, 0.052 * myRepel * k);
 
   // 個体が多い規模では、空間の区切りで近くの候補だけを調べる（順番は全員を調べるときと同じ）
   const candidates = state.agentGrid ? state.agentGrid.candidates(agent.x, agent.y, maxCheckBox + 0.05 * k) : allAgents;
@@ -87,8 +92,7 @@ export function applyAgentInteractionsAndMovement(
     }
 
     // 影響圏内での W 伝播・反逆思想蓄積・滞在ボンディング
-    // 隠れ里の遺民どうしは、衰退期にも静寂期にも人として交わり続ける（CivilizationSystem）
-    if (odist < influenceRadius && ((!isPrimordialEra && !isDeclineEra) || (agent.holdout && other.holdout))) {
+    if (odist < influenceRadius) {
       const bothStranded =
         agent.cycleState === 'stranded' && other.cycleState === 'stranded';
       const tidalPair =
@@ -96,8 +100,11 @@ export function applyAgentInteractionsAndMovement(
         ((agent.cycleState === 'stranded' || other.cycleState === 'stranded') &&
           agent.getZone() === 'tidal' &&
           other.getZone() === 'tidal');
+      // 人どうしの考え方の伝播は、近くにいる人の数だけ重なる（町では何十人もの影響を同時に受ける）。
+      // 一人ひとりの考え方が溶けて一つにならないよう、人間どうしでは一組あたりの伝播を細くする（性質定義 6-7：傾向の伝播は個人間の相互影響）
+      const humanPair = agent.species === 'human' && other.species === 'human';
       const transferRate =
-        isCrossSpecies && tidalPair ? 0.03 : 0.0020 * agent.scaleFactor;
+        isCrossSpecies && tidalPair ? 0.03 : (humanPair ? HUMAN_W_TRANSFER : 0.0020) * agent.scaleFactor;
 
       for (let k = 0; k < 4; k++) {
         other.w[k] = clamp(other.w[k] + (agent.w[k] - other.w[k]) * transferRate, -1, 1);
@@ -114,10 +121,12 @@ export function applyAgentInteractionsAndMovement(
       }
 
       // 異種間（海×山）の取り残され滞在ボンディング
-      if (isCrossSpecies && tidalPair && odist < 0.085 * k) {
+      // 混血の定義（性質定義 9-2）：意識を持ったばかりで山を登る前の山の民と、海の民が交わる
+      const nascentPair = (agent.species === 'highlander' ? agent : other).genesis === 'conscious';
+      if (isCrossSpecies && (tidalPair || nascentPair) && odist < 0.085 * k) {
         agent.gainTransgression(rng.range(0.3, 0.8), state);
         if (
-          !state.rediffDone &&
+          nascentPair &&
           !agent.formerHuman &&
           !other.formerHuman &&
           agent.partnerId === null &&
@@ -141,16 +150,13 @@ export function applyAgentInteractionsAndMovement(
       if (
         agent.species === 'human' &&
         other.species === 'human' &&
-        odist < 0.085 * k &&
-        !agent.isLegend &&
-        !other.isLegend
+        odist < 0.085 * k
       ) {
         const heritageSim = 1.0 - Math.abs(agent.heritage - other.heritage) * 0.5;
         const effectiveAff = clamp(aff * 0.65 + heritageSim * 0.35, 0, 1);
 
         if (
-          (!state.rediffDone || (agent.holdout && other.holdout)) &&
-          humanBondingAllowed(state.maternalFoodRegime) &&
+          canBond(agent, other) &&
           agent.partnerId === null &&
           other.partnerId === null &&
           agent.canConceiveWith(other) &&
@@ -171,12 +177,6 @@ export function applyAgentInteractionsAndMovement(
         }
       }
     }
-
-    // 第V期戦乱中の異種近接摩耗
-    if (odist < 0.045 * k && isWarEra && agent.species !== other.species && !other.isLegend) {
-      other.sufferCombatAttrition(0.85);
-      agent.noise += 0.35;
-    }
   }
 
   // 速度減衰と座標クランプ
@@ -194,12 +194,18 @@ export function applyAgentInteractionsAndMovement(
     agent.lastZone = currentZone;
   }
 
-  if (agent.species === 'human' && !agent.isLegend && !agent.isImmortal) {
+  if (agent.species === 'human') {
     if (agent.y > 0.70 && env.tideLevel > 0.60) {
-      agent.saltLevel += 0.85;
+      agent.saltLevel += 0.85 * (agent.hasGear ? PROTECTIVE_GEAR_FACTOR : 1);
       agent.noise += 0.4;
       agent.gainTransgression(0.5, state);
     }
+    // 濃霧は毒：吸うほど体が霧に満たされていく（満ちると、山寄りの血なら風の民へ、そうでなければ霧に溶けて死ぬ）
+    const guard = agent.hasGear ? PROTECTIVE_GEAR_FACTOR : 1;
+    // 濁り（思考の濁り noise）も霧と同じ毒：濃く溜まった濁りは体に塩となって残る（塩化は毒の進行）
+    if (agent.noise > TURBID_POISON_NOISE) agent.saltLevel += TURBID_POISON_RATE * ((agent.noise - TURBID_POISON_NOISE) / (100 - TURBID_POISON_NOISE)) * guard;
+    if (agent.y < 0.26 && env.mistLevel > 0.45) agent.etherealness = Math.min(100, agent.etherealness + MIST_POISON_RATE * env.mistLevel * guard);
+    else if (agent.etherealness > 0) agent.etherealness = Math.max(0, agent.etherealness - MIST_POISON_RECOVERY);
     if (agent.y < 0.26 && env.mistLevel > 0.45 && !agent.isMute) {
       agent.isMute = true;
       state.muteEvents++;

@@ -88,7 +88,7 @@ export class SimulatorViewModel {
       this.engine.step();
     }
     const count = this.engine.getState().chronicleEntries.length;
-    this.notifyToast(`${ticks}ティック分の歴史を進めました（現在の鋳造偉人: ${count}名）`);
+    this.notifyToast(`${ticks}ティック分の歴史を進めました（この文明紀の年代記: ${count}件）`);
   }
 
   /** 新しい世界（シード指定があればそのシード、なければランダムシード）を創世する */
@@ -149,8 +149,8 @@ export class SimulatorViewModel {
     if (timestampMs - this.lastStepTimestamp >= interval) {
       const stepRes = this.engine.step();
       this.lastStepTimestamp = timestampMs;
-      if (stepRes.forgedLegend) {
-        this.toastMessage = `🎭 個体#${stepRes.forgedLegend.oldId}が「${stepRes.forgedLegend.forged.fullName}」へ昇格！`;
+      if (stepRes.chronicled) {
+        this.toastMessage = `📜 「${stepRes.chronicled.fullName}」が語られ、年代記に記された`;
       } else {
         this.toastMessage = null;
       }

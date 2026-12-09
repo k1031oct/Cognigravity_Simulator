@@ -25,7 +25,7 @@
  */
 
 import type { SimulationWorldState } from '../models/WorldState';
-import { appendWorldLog, isWarEraActive } from '../models/WorldState';
+import { appendWorldLog } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { Territory } from '../models/TerritoryTypes';
 import type { Government, Organization, PolityRelation, RelationStatus } from '../models/OrganizationTypes';
@@ -73,18 +73,11 @@ import { inscribe } from './RecordedMedia';
 import { territoryDistance } from '../data/territories';
 import { dispatchCaravan, draftMilitia, guildCrafts, holdTrials } from './SocietySystem';
 import { inheritLineage } from './CivilizationSystem';
-import { afterSkirmish, beliefDrift, noteBeliefWar, reviewBeliefs, ZEAL_SUCCESSION_KEEP } from './BeliefSystem';
+import { afterSkirmish, beliefDrift, distinctiveAxis, kindleZeal, noteBeliefWar, reviewBeliefs, unitStats } from './BeliefSystem';
+import { creedOfAxis } from '../models/BeliefTypes';
 
-/** 国境の小さな揉め事と贈り物（ワールドのシード・時刻・2つの領域から決まる −0.1〜+0.1。乱数は使わない） */
-/** 関係の値は見直しごとにこの割合だけ残り、残りは今の事情（drift）で決まる */
+/** 関係の値は見直しごとにこの割合だけ残り、残りは起きた出来事（drift）で決まる */
 const RELATION_DECAY = 0.8;
-
-function incident(seed: number, tick: number, a: number, b: number): number {
-  let h = Math.imul(seed ^ 0x9e3779b1, 0x85ebca6b) ^ Math.imul(tick, 0xc2b2ae35) ^ Math.imul(a * 31 + b, 0x27d4eb2d);
-  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
-  h ^= h >>> 13;
-  return (((h >>> 0) % 2001) / 1000 - 1) * 0.1;
-}
 
 const FAITH_KINDS: ReadonlySet<CommunityTypeId> = new Set(['temple_mediation', 'sea_zealots', 'mist_monastery']);
 
@@ -105,7 +98,7 @@ export function addOrgRecord(
 /** 統治の成立・協定・開戦・講和を石碑に刻む（その場の人が読めば、噂として広まる） */
 export function engraveStele(state: SimulationWorldState, author: WorldAgent | undefined, x: number, y: number, text: string): void {
   if (!author) return;
-  const packet = newPacket(state, 'news', author.id, x, y, text, author.id);
+  const packet = newPacket(state, 'event', author.id, x, y, text, author.id);
   inscribe(state, author, 'SHIOHAKU_CRYSTAL_OR_SALT_STATUE', '石碑', x, y, packet, 1);
 }
 
@@ -158,12 +151,18 @@ function kindAptitude(kind: CommunityTypeId, a: WorldAgent): number {
   }
 }
 
-function leaderScore(kind: CommunityTypeId, center: CognitionVector, a: WorldAgent): number {
-  // 長には働き盛り（寿命の3〜5割あたり）が選ばれる。年老いた者を選ぶと代替わりが早すぎ、治世が記憶に残らない
+/**
+ * 長の資質（性質定義 6-2）。初代は不満と W の傾向（集団の中心に近く、突出した向きを持つ）から立ち、
+ * 2代目以降は W ではなく熱量で選ばれる。どちらも働き盛りであることと、行い（越境の蓄積）を少し重んじる
+ */
+function leaderScore(kind: CommunityTypeId, center: CognitionVector, stats: { mean: number[]; sd: number[] }, a: WorldAgent, succession: boolean): number {
   const ageRatio = a.age / Math.max(1, a.maxAge);
   const prime = ageRatio < 0.18 ? 0 : clamp(1 - Math.abs(ageRatio - 0.4) / 0.35, 0, 1);
   const deeds = clamp(a.effCharge / 60, 0, 1);
-  return 0.4 * calcAffinity(a.w, center) + 0.2 * prime + 0.2 * deeds + 0.2 * kindAptitude(kind, a);
+  if (succession) return 0.7 * a.zeal + 0.15 * prime + 0.15 * deeds;
+  // W の傾向：仲間の中で考え方が際立っているほど（仲間の広がりで測る）、旗を掲げる人になる
+  const z = distinctiveAxis(a, stats).z;
+  return 0.3 * clamp(z / 3, 0, 1) + 0.3 * clamp(a.grievance / 50, 0, 1) + 0.1 * calcAffinity(a.w, center) + 0.15 * prime + 0.15 * kindAptitude(kind, a);
 }
 
 function territoryAt(state: SimulationWorldState, x: number, y: number): Territory | null {
@@ -255,7 +254,10 @@ function absorbCommunities(state: SimulationWorldState, byId: Map<number, WorldA
     let free = members.filter((a) => a.orgId === null);
     if (match && overlap >= ORG_MATCH_OVERLAP) {
       free = free.slice(0, Math.max(0, ORG_MAX_MEMBERS - match.memberIds.length));
-      for (const a of free) a.orgId = match.id;
+      for (const a of free) {
+        a.orgId = match.id;
+        kindleZeal(a, meanW(membersOf(match, byId)));
+      }
       match.memberIds = [...match.memberIds, ...free.map((a) => a.id)].sort((x, y) => x - y);
       match.peakMembers = Math.max(match.peakMembers, match.memberIds.length);
       state.orgStats.joined += free.length;
@@ -271,7 +273,10 @@ function absorbCommunities(state: SimulationWorldState, byId: Map<number, WorldA
       .sort((a, b) => b.memberIds.length - a.memberIds.length || a.id - b.id)[0];
     if (sibling) {
       free = free.slice(0, Math.max(0, ORG_MAX_MEMBERS - sibling.memberIds.length));
-      for (const a of free) a.orgId = sibling.id;
+      for (const a of free) {
+        a.orgId = sibling.id;
+        kindleZeal(a, meanW(membersOf(sibling, byId)));
+      }
       sibling.memberIds = [...sibling.memberIds, ...free.map((a) => a.id)].sort((x, y) => x - y);
       sibling.peakMembers = Math.max(sibling.peakMembers, sibling.memberIds.length);
       state.orgStats.joined += free.length;
@@ -312,6 +317,9 @@ function foundOrganization(
     peakMembers: founders.length,
   };
   for (const a of founders) a.orgId = org.id;
+  // 結成のとき、仲間の中心と考え方が近い人ほど熱量が宿る
+  const center = meanW(founders);
+  for (const a of founders) kindleZeal(a, center);
   state.organizations.push(org);
   state.orgStats.founded++;
   // 再興した領域では、前の文明紀の同じ類型の組織の系譜を継ぐ（CivilizationSystem）
@@ -366,8 +374,12 @@ function ensureLeader(state: SimulationWorldState, org: Organization, byId: Map<
   const ms = membersOf(org, byId);
   if (ms.length === 0) return;
   const center = meanW(ms);
+  const memberStats = {
+    mean: [...center],
+    sd: [0, 1, 2, 3].map((i) => Math.sqrt(ms.reduce((s, a) => s + (a.w[i] - center[i]) ** 2, 0) / ms.length)),
+  };
   const ranked = ms
-    .map((a) => ({ a, s: leaderScore(org.kind, center, a) }))
+    .map((a) => ({ a, s: leaderScore(org.kind, center, memberStats, a, org.generations > 0) }))
     .sort((x, y) => y.s - x.s || x.a.id - y.a.id);
   const title = LEADER_TITLES[org.kind];
   const first = ranked[0];
@@ -426,8 +438,13 @@ function ensureLeader(state: SimulationWorldState, org: Organization, byId: Map<
 }
 
 function setLeader(state: SimulationWorldState, org: Organization, a: WorldAgent): void {
-  // 長が代わっても、信念の上積みの8割は継がれる（BeliefSystem）
-  if (org.generations > 0) org.zeal = (org.zeal ?? 0) * ZEAL_SUCCESSION_KEEP;
+  // 信念型は初代の長の W の突出した軸から決まり、代が替わっても組織の思想として続く（BeliefSystem）
+  if (org.generations === 0 || org.creed === undefined) {
+    // 初代の長が、属する単位の人々と比べて最も際立っている軸が、その組織の信念型になる
+    const { axis } = distinctiveAxis(a, unitStats(state, org.territoryId));
+    org.creed = creedOfAxis(axis);
+    org.creedAxis = axis;
+  }
   org.leaderId = a.id;
   org.leaderName = leaderName(state, a);
   org.generations++;
@@ -685,11 +702,12 @@ function collectTaxes(state: SimulationWorldState, gov: Government, residents: W
   state.orgStats.taxCollected += total;
 }
 
-function payRelief(state: SimulationWorldState, t: Territory, gov: Government, residents: WorldAgent[]): void {
-  const econ = economyOfTerritory(state, t);
-  if (econ.foodRegime !== 'austerity' && econ.foodRegime !== 'famine') return;
+function payRelief(state: SimulationWorldState, _t: Territory, gov: Government, residents: WorldAgent[]): void {
+  // 治める者は、腹を空かせた住人を目にしたときに金庫から施す（社会の食料局面ではなく、住人一人ひとりの食料値）
   if (gov.treasury < 1 || residents.length === 0) return;
-  const poorest = [...residents].sort((x, y) => x.wealth - y.wealth || x.id - y.id).slice(0, Math.max(1, Math.ceil(residents.length * 0.2)));
+  const hungry = residents.filter((a) => a.satiety < 30);
+  if (hungry.length === 0) return;
+  const poorest = [...hungry].sort((x, y) => x.wealth - y.wealth || x.id - y.id).slice(0, Math.max(1, Math.ceil(residents.length * 0.2)));
   const pool = gov.treasury * RELIEF_SHARE;
   for (const a of poorest) a.wealth += pool / poorest.length;
   gov.treasury -= pool;
@@ -749,12 +767,35 @@ function polities(state: SimulationWorldState, byId: Map<number, WorldAgent>): P
 const foodPerHead = (p: Polity): number =>
   (rawFoodTotal(p.econ.warehouse) + preservedFoodTotal(p.econ.warehouse)) / Math.max(1, p.residents.length);
 
+/** 揉め事1回・運んだ食料1単位・戦に倦んだ住人の割合1が関係を動かす量 */
+const INCIDENT_DRIFT = 0.04;
+const TRADE_DRIFT = 0.01;
+const WEARY_DRIFT = 0.08;
+const WEARY_GRIEVANCE = 30;
+
+const wearyShare = (p: Polity): number => p.residents.filter((a) => a.grievance >= WEARY_GRIEVANCE).length / Math.max(1, p.residents.length);
+
+/** 二つの領域の住人どうしの揉め事の数（数えたら消す） */
+function takeCrossIncidents(state: SimulationWorldState, a: number, b: number): number {
+  const key = a < b ? `${a}-${b}` : `${b}-${a}`;
+  const n = state.crossIncidents[key] ?? 0;
+  delete state.crossIncidents[key];
+  return n;
+}
+
+/** 違う領域の住人どうしの揉め事を数える（抗争・襲撃から） */
+export function noteCrossIncident(state: SimulationWorldState, x: WorldAgent, y: WorldAgent): void {
+  if (x.territoryId === null || y.territoryId === null || x.territoryId === y.territoryId) return;
+  const [a, b] = x.territoryId < y.territoryId ? [x.territoryId, y.territoryId] : [y.territoryId, x.territoryId];
+  const key = `${a}-${b}`;
+  state.crossIncidents[key] = (state.crossIncidents[key] ?? 0) + 1;
+}
+
 function reviewRelations(state: SimulationWorldState, byId: Map<number, WorldAgent>): void {
   const ps = polities(state, byId);
   const keys = new Set(ps.map((p) => p.key));
   // 消えた国・領域との関係は終わる
   state.relations = state.relations.filter((r) => keys.has(r.a) && keys.has(r.b));
-  const warEra = isWarEraActive(state);
 
   for (let i = 0; i < ps.length; i++) {
     for (let j = i + 1; j < ps.length; j++) {
@@ -765,40 +806,17 @@ function reviewRelations(state: SimulationWorldState, byId: Map<number, WorldAge
         rel = { a: A.key, b: B.key, value: 0, status: 'neutral', since: state.tick, raids: 0, traded: 0 };
         state.relations.push(rel);
       }
-      // 血筋の向き、食料の余りと不足、国の内外と国境、戦乱の時代、治める者の気性、国境の小さな揉め事と贈り物で関係が動く
-      // （住人の考え方は時代とともに世界中でそろって動くので、街どうしの違いにはならない）
-      const herA = A.residents.reduce((s, a) => s + a.heritage, 0) / A.residents.length;
-      const herB = B.residents.reduce((s, a) => s + a.heritage, 0) / B.residents.length;
-      const opposed = Math.abs(herA - herB) > 0.25 ? 1 : 0;
-      const scarceA = A.econ.foodRegime === 'austerity' || A.econ.foodRegime === 'famine';
-      const scarceB = B.econ.foodRegime === 'austerity' || B.econ.foodRegime === 'famine';
-      const sameNation = A.nationId !== null && A.nationId === B.nationId;
-      const border =
-        !sameNation && Math.hypot(A.seat.x - B.seat.x, A.seat.y - B.seat.y) <= territoryDistance(state.scale, 'nationRange') ? 1 : 0;
-      const temper = ((A.ruler?.rebellion ?? 0) + (B.ruler?.rebellion ?? 0)) / 200;
-      // 両方に神殿があれば調停が、両方にギルドがあれば商人の行き来が、関係を和らげる
-      const hasKind = (p: Polity, kind: CommunityTypeId): boolean =>
-        state.organizations.some((o) => o.kind === kind && o.territoryId === p.seat.id);
-      const bridges =
-        (hasKind(A, 'temple_mediation') && hasKind(B, 'temple_mediation') ? 1 : 0) +
-        (hasKind(A, 'tidal_guild') && hasKind(B, 'tidal_guild') ? 1 : 0);
-      const lords = (A.seat.government?.form === 'lord' ? 1 : 0) + (B.seat.government?.form === 'lord' ? 1 : 0);
-      let drift =
-        incident(state.worldSeed, state.tick, A.seat.id, B.seat.id) +
-        (scarceA !== scarceB ? 0.05 : 0) +
-        (sameNation ? 0.04 : 0) +
-        0.035 * bridges -
-        0.04 * border -
-        0.06 * opposed -
-        (A.econ.foodRegime === 'famine' && B.econ.foodRegime === 'famine' ? 0.06 : scarceA && scarceB ? 0.02 : 0) -
-        (warEra ? 0.15 : 0) -
-        0.05 * temper -
-        // 領主の治める領域は、よその領域と張り合う
-        0.03 * lords;
-      // 信念の特異点は、染まっていない最も近い領域へ戦を仕掛ける（BeliefSystem）
+      // 関係は起きた出来事の結果としてのみ動く（性質定義 6-7・10）：
+      //  - 二つの領域の住人どうしの揉め事（抗争・決闘・襲撃）は関係を張り詰めさせる
+      //  - 信念の特異点の構成員が相手の住人に信念を説いた出来事も張り詰めさせる（BeliefSystem）
+      //  - 隊商が運んだ食料は関係を和らげる
+      //  - 戦のさなかは、戦に倦んだ住人（不満の溜まった人）が多いほど講和に傾く
+      const incidents = takeCrossIncidents(state, A.seat.id, B.seat.id);
+      const tradedNow = rel.traded - (rel.tradedSeen ?? 0);
+      rel.tradedSeen = rel.traded;
+      let drift = -INCIDENT_DRIFT * incidents + TRADE_DRIFT * Math.min(5, tradedNow);
       drift += beliefDrift(state, A.seat, B.seat);
-      // 戦が長引くほど、どちらも疲れて講和に傾く
-      if (rel.status === 'war') drift += 0.02 * Math.min(8, rel.raids);
+      if (rel.status === 'war') drift += WEARY_DRIFT * (wearyShare(A) + wearyShare(B));
       rel.value = clamp(rel.value * RELATION_DECAY + drift, -1, 1);
       updateStatus(state, rel, A, B);
       if (rel.status === 'trade' || rel.status === 'alliance') trade(state, rel, A, B, byId);

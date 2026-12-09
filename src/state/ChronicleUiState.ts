@@ -26,14 +26,14 @@ export function formatChronicleMarkdown(state: ChronicleUiState): string {
   state.entries.forEach((e, idx) => {
     lines.push(`## ${idx + 1}. ${e.fullName}（${e.eraTitle}）`);
     lines.push(
-      `- 出自: ${e.originDesc} / 思考偏差 W: (${e.w.map((v) => v.toFixed(2)).join(', ')}) / 昇格時人口: ${e.worldContext.popAtBirth}名`
+      `- 出自: ${e.originDesc} / 思考偏差 W: (${e.w.map((v) => v.toFixed(2)).join(', ')}) / 記された時の人口: ${e.worldContext.popAtBirth}名 / 語る人（最大）: ${e.renownPeak}`
     );
     lines.push('');
     e.paragraphs.forEach((p) => lines.push(p));
     lines.push('');
-    lines.push(`- 時代の市井・情景: ${e.streetScene}`);
-    lines.push(`- ユニーク遺物: ${e.artifactName} ── ${e.artifactLore}`);
-    lines.push(`- 派生量産品: ${e.massProduct} ── ${e.massProductLore}`);
+    lines.push(`- 起点の行い: ${e.originDeed}（Tick ${e.originTick}） / 記されたのは Tick ${e.birthTick}`);
+    if (e.artifactName) lines.push(`- 物語を運ぶ物: ${e.artifactName} ── ${e.artifactLore}`);
+    lines.push(`- 語られ方: ${e.status === 'told' ? '今も語られている' : '忘れられた'}`);
     lines.push(`- ${e.fateOutcomeText}`);
     lines.push('');
   });

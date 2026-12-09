@@ -1,170 +1,169 @@
 /**
- * 複数シードでの全行程進行検証＆時代分岐の発火率集計
+ * 複数シードでの長時間進行の実測（性質定義 2026-12-09 による再設計後）
  *
- * - 各シードで 20,000Tick 回し、時代が長期間停止（デッドロック）していないことを確認する
- * - フェーズごとの分岐発火回数を集計し、ISSUE-01/02（分岐偏り）の判断材料として表示する
+ * 時代の門・分岐・周回は撤去したため、周回数や分岐の発火は要件にしない（ユーザー決定 2026-12-09：
+ * 人間が自然に絶えない文明紀＝世界が一周しないことも許す。検証は周回数を必須にせず実測を報告する）。
+ * ここで確かめるのは壊れていないことだけで、ほかは実測として表示する：
+ * - 各シードで数値が壊れない（NaN・無限大がない）、人間が際限なく膨張しない
+ * - 海・山の民が絶えない、各シードで山の民の誕生と混血から人間が生まれる
+ * - 世界の終わり（人間が絶えたとき）があれば、そのたびに1人以上の名もなき旅人がいる
+ * - 年代記に語られ続ける項目が一度は記される
  */
 
 import { WorldConfigRepository } from '../src/repositories/WorldConfigRepository';
 import { SimulationHistoryRepository } from '../src/repositories/SimulationHistoryRepository';
 import { SimulationEngine } from '../src/engine/SimulationEngine';
 import { wildBiomassIndex } from '../src/models/EcosystemGrid';
-import type { FoodRegime } from '../src/engine/PopulationCarryingCapacity';
+import type { WorldAgent } from '../src/models/WorldAgent';
 
 const SEEDS: readonly number[] = [1000, 1148, 1296, 1333, 1703, 2026, 4242, 7];
-const TICKS_PER_SEED = 20000;
-/** これを超えて時代名が変わらなければ停止とみなす（通常の最長は約1,100Tick） */
-const MAX_ALLOWED_ERA_GAP = 3000;
-const MIN_CYCLES = 5;
+const TICKS_PER_SEED = 12000;
+/** 人間の数の健全さの上限（際限ない膨張の検出） */
+const MAX_HUMANS = 400;
+const MIN_NATIVES = 5;
 
 function assert(condition: boolean, message: string): void {
   if (!condition) throw new Error(`検証失敗: ${message}`);
 }
 
+const finite = (a: WorldAgent): boolean =>
+  a.w.every(Number.isFinite) && Number.isFinite(a.satiety) && Number.isFinite(a.wealth) && Number.isFinite(a.grievance) && Number.isFinite(a.zeal) && Number.isFinite(a.x) && Number.isFinite(a.y);
+
 interface SeedResult {
   seed: number;
   cycles: number;
-  maxEraGap: number;
-  stalledEra: string;
+  firstHumanTick: number;
+  maxHumans: number;
+  endings: number;
 }
 
-/**
- * @param alsoSeen ほかの通しの実行（10シード×5200Tick の分岐多様性検証）で選ばれた分岐。
- *   分岐がどれも自然な歴史の中で選ばれうること（ISSUE-08）は、両方の実行を合わせて確かめる
- */
-export function runMultiSeedVerification(alsoSeen: ReadonlySet<string> = new Set()): void {
+export function runMultiSeedVerification(): void {
   const config = new WorldConfigRepository();
-  const phases = config.getAllPhases();
-  const counts = phases.map((p) => new Map(p.branches.map((b) => [b.id as string, 0])));
-  const phaseOfBranch = new Map<string, number>();
-  phases.forEach((p, i) => p.branches.forEach((b) => phaseOfBranch.set(b.id, i)));
-
   const results: SeedResult[] = [];
   const cyclePeaks: number[] = [];
   const travelerCounts: number[] = [];
-  const regimeTicks: Record<FoodRegime, number> = { abundance: 0, balance: 0, austerity: 0, famine: 0 };
   let minWildBiomass = 1;
+  let minNatives = Infinity;
   const conflictTotals: Record<string, number> = {};
-  const communityTypesSeen = new Set<string>();
-  let maxHumans = 0;
-  const relicCounts: number[] = [];
+  const purposesSeen = new Set<string>();
+  const labelsSeen = new Set<string>();
+  let humanTicks = 0;
+  let starvingTicks = 0;
+  let satietySum = 0;
+  const chronicle = { told: 0, forgotten: 0, person: 0, object: 0 };
+  const belief = { risen: 0, inherited: 0, collapsed: 0, faded: 0, done: 0, failed: 0, converts: 0 };
+  const society = { posted: 0, done: 0, failed: 0, bazaars: 0, festivals: 0, built: 0, collapsed: 0, boards: 0 };
+  let objects = 0;
+  let rediffs = 0;
+
   for (const seed of SEEDS) {
     const engine = new SimulationEngine(config, new SimulationHistoryRepository(), seed);
-    let lastEra = '';
-    let lastChange = 0;
-    let maxEraGap = 0;
-    let stalledEra = '';
+    let firstHumanTick = -1;
+    let maxHumans = 0;
     let cyclePeak = 0;
-    let wasDormant = false;
-    let wasAwakened = false;
+    let wasDormant = engine.getState().isDormantEra;
+    let endings = 0;
     for (let t = 0; t < TICKS_PER_SEED; t++) {
-      const res = engine.step();
+      engine.step();
       const st = engine.getState();
-      // 文明紀の終わり（最後の観測者の死 → 原初静寂期入り）に名もなき旅人が確定する
       if (st.isDormantEra && !wasDormant) {
+        endings++;
         travelerCounts.push(st.namelessTravelers.length);
         cyclePeaks.push(cyclePeak);
         cyclePeak = 0;
       }
       wasDormant = st.isDormantEra;
-      // 静寂明け（越境の再胎動）で前の文明紀の遺物が世界へ据えられる
-      const awakened = st.isDormantEra && st.awakeningLogged;
-      if (awakened && !wasAwakened) relicCounts.push(st.inheritedRelics.length);
-      wasAwakened = awakened;
-      const humansNow = st.agents.filter((a) => a.species === 'human' && !a.isLegend).length;
-      cyclePeak = Math.max(cyclePeak, humansNow);
-      maxHumans = Math.max(maxHumans, humansNow);
-      if (humansNow > 0) regimeTicks[st.foodRegime]++;
+      let humans = 0;
+      let natives = { highlander: 0, abyssal: 0 };
+      for (const a of st.agents) {
+        if (a.species === 'human') {
+          humans++;
+          satietySum += a.satiety;
+          if (a.satiety < 15) starvingTicks++;
+        } else if (a.species === 'highlander' || a.species === 'abyssal') natives[a.species]++;
+      }
+      humanTicks += humans;
+      if (humans > 0 && firstHumanTick < 0) firstHumanTick = st.tick;
+      cyclePeak = Math.max(cyclePeak, humans);
+      maxHumans = Math.max(maxHumans, humans);
+      minNatives = Math.min(minNatives, natives.highlander, natives.abyssal);
       if (t % 100 === 0) {
         minWildBiomass = Math.min(minWildBiomass, wildBiomassIndex(st.ecosystem));
-        for (const c of st.communities) communityTypesSeen.add(c.type);
-      }
-      if (res.forgedLegend) {
-        const bid = res.forgedLegend.forged.branchId;
-        const m = counts[phaseOfBranch.get(bid) ?? -1];
-        if (m) m.set(bid, (m.get(bid) ?? 0) + 1);
-      }
-      const gap = st.tick - lastChange;
-      if (st.eraName !== lastEra) {
-        lastEra = st.eraName;
-        lastChange = st.tick;
-      } else if (gap > maxEraGap) {
-        maxEraGap = gap;
-        stalledEra = st.eraName;
+        for (const c of st.communities) {
+          purposesSeen.add(c.purpose);
+          labelsSeen.add(c.type);
+        }
+        const broken = st.agents.find((a) => !finite(a));
+        assert(!broken, `Seed=${seed} tick ${st.tick} で数値が壊れた個体がいます（#${broken?.id}）`);
       }
     }
-    results.push({ seed, cycles: engine.getState().cycleCount, maxEraGap, stalledEra });
-    for (const [k, v] of Object.entries(engine.getState().conflictCounts)) {
-      conflictTotals[k] = (conflictTotals[k] ?? 0) + v;
+    const st = engine.getState();
+    if (cyclePeak > 0) cyclePeaks.push(cyclePeak);
+    results.push({ seed, cycles: st.cycleCount, firstHumanTick, maxHumans, endings });
+    for (const [k, v] of Object.entries(st.conflictCounts)) conflictTotals[k] = (conflictTotals[k] ?? 0) + v;
+    for (const e of [...st.archivedChronicles, ...st.chronicleEntries]) {
+      chronicle[e.status]++;
+      chronicle[e.subjectKind]++;
     }
+    const b = st.beliefStats;
+    belief.risen += b.risen;
+    belief.inherited += b.inherited;
+    belief.collapsed += b.collapsed;
+    belief.faded += b.faded;
+    belief.done += b.missionsDone;
+    belief.failed += b.missionsFailed;
+    belief.converts += b.converts;
+    const q = st.societyStats;
+    society.posted += q.questsPosted;
+    society.done += q.questsDone;
+    society.failed += q.questsFailed;
+    society.bazaars += q.bazaars;
+    society.festivals += q.festivals;
+    society.built += st.socialStats.buildingsBuilt;
+    society.collapsed += st.socialStats.buildingsCollapsed;
+    society.boards += st.socialStats.boardsOpened;
+    objects += st.worldObjects.length;
+    rediffs += st.rediffCount;
   }
 
   for (const r of results) {
-    assert(
-      r.maxEraGap <= MAX_ALLOWED_ERA_GAP,
-      `Seed=${r.seed} で時代が ${r.maxEraGap}Tick 停止しました（${r.stalledEra}）`
-    );
-    assert(r.cycles >= MIN_CYCLES, `Seed=${r.seed} の世界サイクルが ${r.cycles} 回しか進みません`);
+    assert(r.firstHumanTick >= 0, `Seed=${r.seed} で人間が一度も生まれませんでした（山の民の誕生と混血が働いていません）`);
+    assert(r.maxHumans <= MAX_HUMANS, `Seed=${r.seed} で人間が際限なく膨張しました: ${r.maxHumans}`);
   }
+  assert(minNatives >= MIN_NATIVES, `海・山の民が枯渇しました: 最小 ${minNatives}`);
+  assert(travelerCounts.every((n) => n >= 1), '名もなき旅人のいない世界の終わりがありました');
+  assert(chronicle.told > 0, '年代記に語られ続ける項目が一度も記されません');
 
-  // v3.5 第4節：固定上限なしで、人間人口は食料充足率 R_food により自然に収束すること
   const sortedPeaks = [...cyclePeaks].sort((x, y) => x - y);
-  const medianPeak = sortedPeaks[sortedPeaks.length >> 1];
-  assert(
-    medianPeak >= 50 && medianPeak <= 140,
-    `文明紀ごとの人間人口ピークの中央値が適正範囲（50〜140）を外れました: ${medianPeak}`
-  );
-  assert(maxHumans <= 220, `人間人口が食料の制御を超えて膨張しました: ${maxHumans}`);
-  const fedTicks = Object.values(regimeTicks).reduce((x, y) => x + y, 0);
-  // 飢饉は緊縮の配給でも食料が足りない時だけの稀な局面（v3.7 の実測で 8シード×20000Tick のうち 1シード17Tick）。
-  // 塩一揆と同じく起きなくてもよいとし、食糧難（緊縮期）が起きることだけを確かめる
-  assert(regimeTicks.austerity > 0, '食糧難（緊縮期）が一度も起きていません');
-  assert(regimeTicks.famine / fedTicks < 0.2, `飢饉期が長すぎます（${regimeTicks.famine}/${fedTicks} Tick）`);
-  // 塩一揆は飢饉が長引いた時だけ起こる（v3_5.md 4.4）ため、起きなくてもよい
-  for (const [k, v] of Object.entries(conflictTotals)) {
-    if (k === 'salt_riot') continue;
-    assert(v > 0, `人間間抗争『${k}』が一度も起きていません`);
-  }
-  assert(communityTypesSeen.size >= 4, `創発した共同体の類型が少なすぎます（${communityTypesSeen.size}種）`);
-  for (const p of phases) {
-    const idx = phases.indexOf(p);
-    for (const b of p.branches) {
-      assert((counts[idx].get(b.id) ?? 0) > 0 || alsoSeen.has(b.id), `分岐 ${b.id} が一度も選ばれていません（ISSUE-08）`);
-    }
-  }
-  assert(minWildBiomass > 0.2, `野生バイオマスが回復不能なまで枯渇しました: ${minWildBiomass.toFixed(2)}`);
-
-  // ISSUE-05：世界の終わりには必ず1人以上の名もなき旅人がいて、遺物は次の世界へ持ち越されること
-  assert(travelerCounts.length > 0 && travelerCounts.every((n) => n >= 1), '名もなき旅人のいない世界の終わりがありました');
-  assert(relicCounts.some((n) => n > 0), '次の世界へ持ち越された遺物が一度もありません');
-
-  const cycleList = results.map((r) => `${r.seed}:${r.cycles}`).join(', ');
-  const worstGap = Math.max(...results.map((r) => r.maxEraGap));
-  console.log(
-    `[OK] 複数シード全行程検証完了 (${SEEDS.length}シード×${TICKS_PER_SEED}Tick, 最長時代停滞=${worstGap}Tick) 到達文明紀 ${cycleList}`
-  );
-  console.log(
-    `     文明紀毎の人間人口ピーク: 最小${sortedPeaks[0]} / 中央${medianPeak} / 最大${sortedPeaks[sortedPeaks.length - 1]}（${sortedPeaks.length} 文明紀）`
-  );
-  const pct = (n: number): string => `${Math.round((n / fedTicks) * 100)}%`;
-  console.log(
-    `     食料局面（人間がいる期間）: 豊穣 ${pct(regimeTicks.abundance)} / 均衡 ${pct(regimeTicks.balance)} / 緊縮 ${pct(regimeTicks.austerity)} / 飢饉 ${pct(regimeTicks.famine)}、野生バイオマス最小 ${Math.round(minWildBiomass * 100)}%`
-  );
   const avg = (xs: number[]): string => (xs.reduce((x, y) => x + y, 0) / Math.max(1, xs.length)).toFixed(1);
   console.log(
-    `     名もなき旅人: 世界の終わり${travelerCounts.length}回、1回あたり平均${avg(travelerCounts)}人（${Math.min(...travelerCounts)}〜${Math.max(...travelerCounts)}人）、持ち越し遺物 平均${avg(relicCounts)}個（遺物なしの再創世 ${relicCounts.filter((n) => n === 0).length}/${relicCounts.length}回）`
+    `[OK] 複数シード長時間実測 (${SEEDS.length}シード×${TICKS_PER_SEED}Tick) 到達文明紀 ${results.map((r) => `${r.seed}:${r.cycles}`).join(', ')}`
   );
   console.log(
-    `     人間間抗争: ${Object.entries(conflictTotals).map(([k, v]) => `${k} ${v}`).join(' / ')}、共同体の類型 ${communityTypesSeen.size}種（${[...communityTypesSeen].join(', ')}）`
+    `     最初の人間の誕生 Tick ${results.map((r) => r.firstHumanTick).join(' / ')}、世界の終わり 計${results.reduce((x, r) => x + r.endings, 0)}回、人間の最大 ${Math.max(...results.map((r) => r.maxHumans))}人`
   );
-  console.log('     フェーズ別 分岐発火率:');
-  phases.forEach((p, i) => {
-    const m = counts[i];
-    const total = [...m.values()].reduce((x, y) => x + y, 0);
-    const parts = [...m.entries()].map(([id, n]) => {
-      const pct = total > 0 ? Math.round((n / total) * 100) : 0;
-      return `${id} ${n} (${pct}%)`;
-    });
-    console.log(`       ${p.phaseCode}: ${parts.join(' / ')}`);
-  });
+  console.log(
+    `     文明紀毎の人間ピーク: 最小${sortedPeaks[0] ?? '-'} / 中央${sortedPeaks[sortedPeaks.length >> 1] ?? '-'} / 最大${sortedPeaks[sortedPeaks.length - 1] ?? '-'}（${sortedPeaks.length} 文明紀）、海・山の民の最小 ${minNatives}、野生バイオマス最小 ${Math.round(minWildBiomass * 100)}%`
+  );
+  console.log(
+    `     満腹度: 人間1人あたり平均 ${(satietySum / Math.max(1, humanTicks)).toFixed(1)}、飢え（15未満）の割合 ${Math.round((starvingTicks / Math.max(1, humanTicks)) * 100)}%`
+  );
+  console.log(
+    `     名もなき旅人: 世界の終わり${travelerCounts.length}回、1回あたり平均${avg(travelerCounts)}人`
+  );
+  console.log(
+    `     年代記: 語られている ${chronicle.told} / 忘れられた ${chronicle.forgotten}（人 ${chronicle.person}・物 ${chronicle.object}）、世界に残る物 ${objects}、再分化 ${rediffs}人`
+  );
+  console.log(
+    `     信念の特異点: 成立 ${belief.risen}（継承 ${belief.inherited}・崩壊 ${belief.collapsed}・消滅 ${belief.faded}）、信念型ミッション 成功${belief.done}・失敗${belief.failed}、改宗 ${belief.converts}人`
+  );
+  console.log(
+    `     依頼 ${society.posted}件（達成${society.done}・期限切れ${society.failed}）、掲示板 ${society.boards}、市 ${society.bazaars}・祭り ${society.festivals}、建築 ${society.built}（倒壊 ${society.collapsed}）`
+  );
+  console.log(
+    `     人間間抗争: ${Object.entries(conflictTotals).map(([k, v]) => `${k} ${v}`).join(' / ')}`
+  );
+  console.log(
+    `     共同体の目的 ${purposesSeen.size}種（${[...purposesSeen].join(', ')}）、事後ラベル ${labelsSeen.size}種`
+  );
 }

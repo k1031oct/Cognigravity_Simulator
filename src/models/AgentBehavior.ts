@@ -2,23 +2,16 @@
  * 自律意思決定ディスパッチおよび山の民・海の民の行動ロジック（DATA_FLOW.md Step 2a〜2d 準拠）
  */
 
-import { declineDepth } from '../engine/CivilizationSystem';
 import type { EnvClocks, Point2D } from './types';
 import type { SimulationWorldState } from './WorldState';
-import { isWarEraActive } from './WorldState';
 import type { WorldAgent } from './WorldAgent';
 import type { SeededRandom } from '../utils/prng';
 import { clamp } from '../utils/math';
 import { scaleCount } from '../data/worldScale';
 import {
   ABYSSAL_SHED_NOISE,
-  FRONT_ENERGY_LOSS,
-  FRONT_TRANSGRESSION,
-  FRONT_NOISE_GAIN,
-  TYRANT_BOND_CEILING,
-  UTOPIA_BOND_FLOOR,
 } from '../data/worldConstants';
-import { canReturnHome, feelsExcursionUrge, frontPressure } from './NativeImpulses';
+import { canReturnHome, feelsExcursionUrge } from './NativeImpulses';
 import { behaveHuman } from './HumanBehavior';
 import { inscribeSandMandala, inscribeShiohakuCrystal } from '../engine/RecordedMedia';
 
@@ -31,42 +24,12 @@ export function decideAgentTarget(
   env: EnvClocks,
   state: SimulationWorldState,
   rng: SeededRandom
-): Point2D | null {
-  const isPrimordialEra = state.legendStatuses['phase4_done'] === true;
-
-  // Step 2a: 永続残留遺物の思考磁場
-  if (agent.legendState === 'remnant') {
-    agent.vx = 0;
-    agent.vy = 0;
-    if (!isPrimordialEra) {
-      const influenceRadius = 0.09;
-      for (let i = 0; i < state.agents.length; i++) {
-        const other = state.agents[i];
-        if (other.id === agent.id || other.legendState === 'remnant') continue;
-        if (
-          Math.abs(other.x - agent.x) > influenceRadius ||
-          Math.abs(other.y - agent.y) > influenceRadius
-        ) {
-          continue;
-        }
-        if (Math.hypot(other.x - agent.x, other.y - agent.y) < influenceRadius) {
-          for (let k = 0; k < 4; k++) {
-            other.w[k] = clamp(other.w[k] + (agent.w[k] - other.w[k]) * 0.004, -1, 1);
-          }
-          if (agent.branchId === 'spiral_admiral' && other.species === 'human') {
-            other.noise += 0.25;
-          }
-        }
-      }
-    }
-    return null;
-  }
-
+): Point2D {
   // Step 2b: 基本代謝・体温溶解・反逆判定
   const { rhythmProgress, tideLevel, mistLevel } = env;
   agent.age++;
   if (agent.cooldown > 0) agent.cooldown--;
-  agent.energy -= agent.isImmortal ? 0.04 : 0.10;
+  agent.energy -= 0.10;
   agent.rebellion = Math.max(0, (agent.rebellion || 0) - 0.015);
   if (agent.attackCooldown > 0) agent.attackCooldown--;
 
@@ -82,79 +45,24 @@ export function decideAgentTarget(
     agent.dayExemptLoss += before - agent.wealth;
   }
 
-  const isDeclineEra =
-    state.activeBranchIds.has('utopia_architect') ||
-    state.activeBranchIds.has('bloodline_tyrant');
-
-  if (!agent.isLegend && !agent.isRebel && !isPrimordialEra && !isDeclineEra) {
+  // 海・山の民の文化反抗（種族の戒律への反発は、本人の濁り・残留・好奇心から溜まる）
+  if (!agent.isRebel && agent.species !== 'human') {
     if (agent.species === 'abyssal' && agent.noise > 52) {
       agent.rebellion += (1.0 - agent.conformity) * 0.70;
     } else if (agent.species === 'highlander' && (agent.strandedCycles > 0 || agent.curiosity > 0.70)) {
       agent.rebellion += (1.0 - agent.conformity) * 0.50;
-    } else if (agent.species === 'human' && agent.noise > 65) {
-      agent.rebellion += (1.0 - agent.conformity) * 0.45;
     }
     if (agent.rebellion >= 65) {
       agent.triggerRebellion(state);
     }
   }
 
-  // Step 2c: 戦乱期・衰退期の時代環境効果
-  const isWarEra = isWarEraActive(state);
-  if (isWarEra && !agent.isLegend) {
-    const inBattleZone = agent.y > 0.24 && agent.y < 0.72;
-    if (inBattleZone) {
-      // 前線が混み合うほど消耗は激しくなる
-      const pressure = frontPressure(state);
-      agent.sufferCombatAttrition(FRONT_ENERGY_LOSS * pressure);
-      if (agent.species === 'human' && !agent.isImmortal) {
-        agent.gainTransgression(FRONT_TRANSGRESSION * pressure * agent.survivalPower, state);
-      }
-      agent.noise += FRONT_NOISE_GAIN * pressure;
-    }
-  }
-
-  if (isDeclineEra && !isPrimordialEra && !agent.isLegend && !agent.holdout) {
-    agent.energy = Math.min(100, agent.energy + 0.12);
-    // 衰退の空気は、暮らす場所の歪みが大きいほど速く染み込む（CivilizationSystem）
-    const depth = declineDepth(state, agent);
-    if (state.activeBranchIds.has('utopia_architect')) {
-      agent.w[3] = clamp(agent.w[3] - 0.0040 * depth, -0.95, 1);
-    } else {
-      agent.w[1] = clamp(agent.w[1] + 0.004 * depth, -1, 1);
-    }
-    // 大潮律の時代は他者への関心（w4）が、老王の時代は猜疑（w2）が絆を蝕み、限界を超えた者から破局する
-    const bondBroken = state.activeBranchIds.has('utopia_architect')
-      ? agent.w[3] < UTOPIA_BOND_FLOOR
-      : agent.w[1] > TYRANT_BOND_CEILING;
-    if (agent.partnerId !== null && bondBroken) {
-      // 破局直後の者は恨みを抱え、しばらく潮だまりの決闘に応じる（v3_5.md 5.1）
-      if (agent.species === 'human') agent.holdGrudge(state.tick);
-      agent.partnerId = null;
-      agent.gestationTimer = 0;
-    }
-    // 衰退の空気の染み込み方には個体差がある（全員が同じ日に限界を迎えて一斉に消えないように）
-    const susceptibility = 0.7 + 0.6 * ((agent.id * 0.618) % 1);
-    if (agent.species === 'highlander') agent.etherealness += 0.28 * susceptibility;
-    if (agent.species === 'abyssal') agent.noise += 0.28 * susceptibility;
-  }
-
-  // 共通レジェンド炉心潜行ハンドリング
-  if (agent.isLegend && agent.fateType === 'core_melt') {
-    if (state.currentPhaseIdx >= 3 || agent.age > agent.maxAge * 0.65) {
-      agent.intent = '結晶を溶かすため深海熱水炉心へ潜行';
-      return { x: 0.5, y: 0.96 };
-    }
-    agent.intent = '不死の呪いを背負い戦場を逆行';
-    return { x: 0.5 + Math.sin(state.tick * 0.03) * 0.35, y: 0.84 };
-  }
-
   // Step 2d: 種族別行動ディスパッチ
   if (agent.species === 'highlander') {
-    return behaveHighlander(agent, tideLevel, mistLevel, isPrimordialEra, isDeclineEra, state, rng);
+    return behaveHighlander(agent, tideLevel, mistLevel, state, rng);
   }
   if (agent.species === 'abyssal') {
-    return behaveAbyssal(agent, tideLevel, isPrimordialEra, isDeclineEra, state, rng);
+    return behaveAbyssal(agent, tideLevel, state, rng);
   }
   return behaveHuman(agent, rhythmProgress, tideLevel, mistLevel, state, rng);
 }
@@ -163,41 +71,17 @@ function behaveHighlander(
   agent: WorldAgent,
   tideLevel: number,
   mistLevel: number,
-  isPrimordialEra: boolean,
-  isDeclineEra: boolean,
   state: SimulationWorldState,
   rng: SeededRandom
 ): Point2D {
-  if (agent.isLegend && agent.fateType === 'wind_dispersal') {
-    if (agent.age > agent.maxAge * 0.80) {
-      agent.intent = '使命を終え白霧の山頂へ歩き出す（風化の旅）';
-      return { x: 0.5, y: 0.03 };
-    }
-    agent.intent = '境界で新たな秩序を導く';
-    return { x: 0.5 + Math.cos(state.tick * 0.015) * 0.25, y: 0.36 };
-  }
-
-  if (isPrimordialEra) {
-    if (agent.age > agent.maxAge * 0.88) {
-      agent.etherealness += 0.5;
-      agent.intent = '原初の山：静寂の風化へ還る';
-      return { x: agent.x, y: 0.05 };
-    }
-    agent.energy = Math.min(100, agent.energy + 0.2);
-    agent.intent = '原初の山：無言の稜線で静かに息づく';
-    return {
-      x: clamp(0.15 + ((agent.id * 13) % 70) * 0.01 + Math.sin(state.tick * 0.015 + agent.id) * 0.06, 0.08, 0.92),
-      y: clamp(0.10 + (agent.id % 4) * 0.035, 0.06, 0.22),
-    };
-  }
-
-  if (!agent.isLegend && (agent.age > agent.maxAge * 0.88 || agent.etherealness > 85)) {
+  if (agent.genesis !== 'climbed') return behaveNascentHighlander(agent, state);
+  if ((agent.age > agent.maxAge * 0.88 || agent.etherealness > 85)) {
     agent.etherealness += 0.45;
     agent.intent = '霧散葬（山頂の白霧へ還る）';
     return { x: agent.x, y: 0.04 };
   }
 
-  if (!agent.isLegend && agent.isRebel && !isDeclineEra) {
+  if (agent.isRebel) {
     agent.intent = '文化反抗：無所有を破りタイダルゾーンで活動';
     return {
       x: clamp(0.30 + ((agent.id * 17) % 40) * 0.01 + Math.sin(state.tick * 0.02 + agent.id) * 0.12, 0.15, 0.85),
@@ -206,7 +90,7 @@ function behaveHighlander(
   }
 
   const currentPhase = tideLevel < 0.48 ? 'low_tide' : 'high_tide';
-  if (!agent.isLegend && !isDeclineEra && agent.partnerId === null && currentPhase !== agent.lastCyclePhase) {
+  if (agent.partnerId === null && currentPhase !== agent.lastCyclePhase) {
     agent.lastCyclePhase = currentPhase;
     if (currentPhase === 'low_tide') {
       if (agent.cycleState === 'home' && feelsExcursionUrge(agent)) {
@@ -230,7 +114,7 @@ function behaveHighlander(
     return { x: 0.32 + (Math.min(agent.id, agent.partnerId) % 5) * 0.09, y: 0.48 };
   }
 
-  if (!agent.isLegend && !isDeclineEra && (agent.cycleState === 'excursion' || agent.cycleState === 'stranded')) {
+  if (agent.cycleState === 'excursion' || agent.cycleState === 'stranded') {
     agent.intent = agent.cycleState === 'stranded' ? `帰還失敗・残留中(${agent.strandedCycles}周期目)` : '干潮のタイダルゾーンへ下山';
     return {
       x: clamp(0.22 + ((agent.id * 19) % 56) * 0.01 + Math.sin(state.tick * 0.025 + agent.id) * 0.14, 0.12, 0.88),
@@ -241,7 +125,7 @@ function behaveHighlander(
   if (mistLevel > 0.38) {
     // 山の民は霧が濃いほど多くの霧水を境界へ恵む
     state.kirimizuStock = Math.min(180, state.kirimizuStock + 0.1 * mistLevel);
-    if (mistLevel > 0.65 && !isDeclineEra) {
+    if (mistLevel > 0.65) {
       agent.intent = '濃霧に乗りタイダルゾーンへ入り込む';
       return {
         x: clamp(0.24 + ((agent.id * 11) % 52) * 0.01 + Math.sin(state.tick * 0.02 + agent.id) * 0.10, 0.12, 0.88),
@@ -270,33 +154,15 @@ function behaveHighlander(
 function behaveAbyssal(
   agent: WorldAgent,
   tideLevel: number,
-  isPrimordialEra: boolean,
-  isDeclineEra: boolean,
   state: SimulationWorldState,
   rng: SeededRandom
 ): Point2D {
-  if (agent.isLegend) {
-    if (agent.fateType === 'final_shore') {
-      agent.intent = '最後の観測者として終焉を見届ける';
-      return { x: 0.5 + Math.sin(state.tick * 0.01) * 0.35, y: 0.5 + Math.cos(state.tick * 0.008) * 0.38 };
-    }
-    agent.intent = '深淵の意志を体現し境界へ干渉';
-    return { x: 0.5 + Math.cos(state.tick * 0.025) * 0.3, y: 0.64 };
-  }
-
-  if (isPrimordialEra) {
-    agent.energy = Math.min(100, agent.energy + 0.2);
-    agent.noise += 0.15;
-    agent.intent = '原初の海：深淵の波の中で静かに環流';
-    return { x: 0.5 + Math.cos(state.tick * 0.015 + agent.id) * 0.32, y: 0.85 + Math.sin(agent.id) * 0.06 };
-  }
-
   if (agent.age > agent.maxAge * 0.88 || agent.noise > 94) {
     agent.intent = '沈殿葬（深海大結晶の土台へ同化）';
     return { x: 0.5, y: 0.94 };
   }
 
-  if (agent.isRebel && !isDeclineEra) {
+  if (agent.isRebel) {
     agent.intent = '文化反抗：同調網を離脱し陸上へ脱走';
     return {
       x: clamp(0.28 + ((agent.id * 23) % 44) * 0.01 + Math.cos(state.tick * 0.02 + agent.id) * 0.12, 0.15, 0.85),
@@ -305,7 +171,7 @@ function behaveAbyssal(
   }
 
   const currentPhase = tideLevel > 0.52 ? 'high_tide' : 'low_tide';
-  if (!isDeclineEra && agent.partnerId === null && currentPhase !== agent.lastCyclePhase) {
+  if (agent.partnerId === null && currentPhase !== agent.lastCyclePhase) {
     agent.lastCyclePhase = currentPhase;
     if (currentPhase === 'high_tide') {
       if (agent.cycleState === 'home' && feelsExcursionUrge(agent)) {
@@ -329,7 +195,7 @@ function behaveAbyssal(
     return { x: 0.32 + (Math.min(agent.id, agent.partnerId) % 5) * 0.09, y: 0.50 };
   }
 
-  if (!isDeclineEra && (agent.cycleState === 'excursion' || agent.cycleState === 'stranded')) {
+  if (agent.cycleState === 'excursion' || agent.cycleState === 'stranded') {
     // 濁りの溜まった海の民は、越境先の浅瀬でそれを潮珀として吐き出す（濁りが深いほど鉱脈は大きい）
     if (agent.noise >= ABYSSAL_SHED_NOISE && state.shiohakuNodes.length < scaleCount(state.scale, 30)) {
       const node = {
@@ -352,4 +218,88 @@ function behaveAbyssal(
   agent.noise += 0.14;
   agent.intent = '深海大結晶と記憶振動を同期';
   return { x: 0.5 + Math.cos(state.tick * 0.02 + agent.id) * 0.28, y: 0.88 + Math.sin(agent.id) * 0.05 };
+}
+
+/** 原型が人型を成すまで（ティック） */
+const PROTOTYPE_TICKS = 30;
+/** 潮珀（鉱脈・海の民）に触れて意識が満ちる速さ（1ティック）と、触れているとみなす距離 */
+const AWARENESS_RATE = 0.03;
+const AWARENESS_TOUCH = 0.07;
+/** 山を登り終えたとみなす高さ */
+const CLIMBED_Y = 0.28;
+/** 意識を得たばかりの山の民が、登り始める前に潮間帯で海の民のそばに佇む長さ（ティック） */
+const CONSCIOUS_LINGER = 70;
+
+/**
+ * 生まれたばかりの山の民（性質定義 9-2）：原型は霧のなかに漂い、やがて人型を成し、潮珀に触れながら意識を持つ。
+ * 意識を持った山の民は山を登り、風化を望む。登る前に海の民と結ばれれば、その子が混血（人間）になる（伴侶がいる間は留まる）
+ */
+function behaveNascentHighlander(agent: WorldAgent, state: SimulationWorldState): Point2D {
+  if (agent.genesis === 'prototype') {
+    agent.intent = '霧と潮珀の原型（形を成しつつある）';
+    agent.genesisTimer++;
+    if (agent.genesisTimer >= PROTOTYPE_TICKS) {
+      agent.genesis = 'humanoid';
+      agent.role = '山の民（人型を成したばかり）';
+    }
+    return { x: agent.x, y: agent.y - 0.002 };
+  }
+  if (agent.genesis === 'humanoid') {
+    agent.intent = '潮珀に触れ、意識を得ようとしている';
+    let target: { x: number; y: number } | null = null;
+    let best = Infinity;
+    for (const n of state.shiohakuNodes) {
+      const d = Math.hypot(n.x - agent.x, n.y - agent.y);
+      if (d < best) {
+        best = d;
+        target = n;
+      }
+    }
+    for (const o of state.agents) {
+      if (o.species !== 'abyssal') continue;
+      const d = Math.hypot(o.x - agent.x, o.y - agent.y);
+      if (d < best) {
+        best = d;
+        target = o;
+      }
+    }
+    if (best <= AWARENESS_TOUCH) agent.awareness = Math.min(1, agent.awareness + AWARENESS_RATE);
+    if (agent.awareness >= 1) {
+      agent.genesis = 'conscious';
+      agent.genesisTimer = 0;
+      agent.role = '山の民（意識を得たばかり・登る前）';
+    }
+    return target ? { x: target.x, y: target.y } : { x: agent.x, y: 0.5 };
+  }
+  // conscious：伴侶がいれば潮間帯に留まり、いなければ山を登る
+  if (agent.partnerId !== null) {
+    agent.intent = '登る前に結ばれた海の民のそばに留まる';
+    const p = state.agents.find((o) => o.id === agent.partnerId);
+    return p ? { x: p.x, y: p.y } : { x: agent.x, y: agent.y };
+  }
+  // 意識を得たばかりの間は、意識を与えた潮珀の主（海の民）のそばに佇む。その間に結ばれなければ山を登る
+  agent.genesisTimer++;
+  if (agent.genesisTimer < CONSCIOUS_LINGER) {
+    let near: WorldAgent | null = null;
+    let best = Infinity;
+    for (const o of state.agents) {
+      if (o.species !== 'abyssal' || o.partnerId !== null) continue;
+      const d = Math.hypot(o.x - agent.x, o.y - agent.y);
+      if (d < best) {
+        best = d;
+        near = o;
+      }
+    }
+    if (near) {
+      agent.intent = '意識を得たばかり、海の民のそばに佇む';
+      return { x: near.x, y: near.y };
+    }
+  }
+  if (agent.y <= CLIMBED_Y) {
+    agent.genesis = 'climbed';
+    agent.role = '山の民';
+    agent.cycleState = 'home';
+  }
+  agent.intent = '意識を得て、風化を望み山を登る';
+  return { x: agent.x, y: 0.15 };
 }

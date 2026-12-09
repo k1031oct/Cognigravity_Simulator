@@ -25,7 +25,7 @@ import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { EnvClocks, SandArtNode } from '../models/types';
-import type { InformationPacket, KnownMemory, MediumKind, RecordedMedium } from '../models/InformationTypes';
+import type { EventMemory, InformationPacket, KnownMemory, MediumKind, RecordedMedium } from '../models/InformationTypes';
 import {
   DENSE_MIST,
   LEGIBLE_THRESHOLD,
@@ -119,11 +119,18 @@ export function inscribe(
 
 /** 記録に残したい記憶（作り方・偉人の結末の噂・鉱脈・脅威の順で、正確なもの）。長く残る媒体には、すぐ古びる脅威の目撃は刻まない */
 function memoryWorthRecording(state: SimulationWorldState, a: WorldAgent, lasting = false): KnownMemory | null {
-  for (const topic of lasting ? (['recipe', 'news', 'vein'] as const) : (['recipe', 'news', 'vein', 'threat'] as const)) {
-    const m = a.knownMemories[topic];
+  for (const topic of lasting ? (['recipe', 'event', 'vein'] as const) : (['recipe', 'event', 'vein', 'threat'] as const)) {
+    const m = topic === 'event' ? biggestLastingEvent(a) : a.knownMemories[topic];
     if (usableMemory(state, m, 0.5)) return m;
   }
   return null;
+}
+
+/** 長期の記憶のうち、いちばん大きな出来事 */
+function biggestLastingEvent(a: WorldAgent): KnownMemory | undefined {
+  let best: EventMemory | undefined;
+  for (const m of a.eventMemories) if (m.lasting && (!best || m.magnitude > best.magnitude)) best = m;
+  return best;
 }
 
 function hasNearbyRecord(state: SimulationWorldState, a: WorldAgent, rootId: number): boolean {
@@ -180,11 +187,6 @@ export function onMemoryDisplaced(state: SimulationWorldState, a: WorldAgent, ol
   }
 }
 
-/** 偉人の結末の噂を、その塩像・深海結晶そのものに刻む */
-export function engraveLegendFate(state: SimulationWorldState, legend: WorldAgent, packet: InformationPacket): void {
-  const material = legend.fateType === 'abyss_crystal_remnant' ? '深海結晶' : '塩像';
-  inscribe(state, legend, 'SHIOHAKU_CRYSTAL_OR_SALT_STATUE', material, legend.x, legend.y, packet, 1);
-}
 
 /** 山の民が砂絵を描くとき、覚えていることを描き込む */
 export function inscribeSandMandala(state: SimulationWorldState, a: WorldAgent, art: SandArtNode): void {

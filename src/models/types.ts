@@ -19,12 +19,6 @@ export type CognitionVector = [number, number, number, number];
 /** 個体の回遊・残留サイクル状態 */
 export type AgentCycleState = 'home' | 'excursion' | 'stranded';
 
-/** 偉人（特異点）の状態 */
-export type LegendAgentState = 'none' | 'active' | 'remnant';
-
-/** 年代記上の偉人ステータス */
-export type LegendRecordStatus = 'active' | 'remnant' | 'completed';
-
 /** 偉人の終焉運命タイプ */
 export type FateType =
   | 'fade_mountain'
@@ -113,7 +107,6 @@ export interface NamelessTraveler {
   agentId: number;
   displayName: string;
   species: Species;
-  isLegend: boolean;
   w: [number, number, number, number];
 }
 
@@ -158,7 +151,7 @@ export interface SimulationLogEntry {
   colorClass: string;
 }
 
-/** 偉人昇格時の世界コンテキスト */
+/** 偉人が記された時の世界コンテキスト */
 export interface ForgedWorldContext {
   popAtBirth: number;
   hybridsBorn: number;
@@ -166,30 +159,48 @@ export interface ForgedWorldContext {
   saltStatues: number;
 }
 
-/** 編纂された長編年代記エントリ */
+/** 偉人を押し上げた燃料（どれが臨界に達したかで偉人の型の出方が変わる。性質定義 10-1-1） */
+export type LegendFuel = 'grievance' | 'zeal' | 'immersion' | 'discovery' | 'story';
+
+/**
+ * 年代記の項目（事後の記録）。人・物についての情報が「語られるから語られる」ループに入った時（結晶）、
+ * 年代記がループの起点になった行いを偉人（物の偉人）の所業として記す。システム側に偉人フラグは持たない。
+ */
 export interface ChronicleEntry {
   entryId: string;
   cycleNumber: number;
+  /** 結晶した時の時代の名（事後のラベル） */
   phaseCode: string;
-  branchId: BranchId;
+  subjectKind: 'person' | 'object';
+  subjectId: number;
+  /** 照合した分岐カタログの型（型に合う行いをした偉人に年代記の中で与える称号。合う型がなければ null） */
+  branchId: BranchId | null;
+  /** 型の名（例：「第III期：言語翻訳者と緩やかな交易の時代」）。型がなければ時代の名 */
   eraTitle: string;
   rawName: string;
+  /** 年代記での呼び名（称号つき） */
   fullName: string;
   originDesc: string;
-  species: Species;
+  species: Species | null;
   w: CognitionVector;
+  fuel: LegendFuel;
+  /** ループの起点になった行い */
+  originDeed: string;
+  originTick: number;
+  /** 年代記が記したティック（結晶） */
+  birthTick: number;
+  /** 語る人の数の最大 */
+  renownPeak: number;
+  /** 物語を運ぶ物（人→物の経路で物が生まれていれば） */
   artifactName: string;
   artifactLore: string;
-  massProduct: string;
-  massProductLore: string;
-  streetScene: string;
-  fateType: FateType;
   color: string;
-  birthTick: number;
   worldContext: ForgedWorldContext;
+  /** 語られ続けているか、忘れられたか */
+  status: 'told' | 'forgotten';
+  /** 結末（本人の死・物の喪失・忘却）の記録 */
   fateOutcomeText: string;
   paragraphs: string[];
-  derivedAdded?: boolean;
 }
 
 /** 分岐定義における候補個体の最小参照インターフェース */

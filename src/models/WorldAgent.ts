@@ -3,10 +3,11 @@
  * 属性初期化・非遺伝w4計算・文化反抗・偉人昇格を担当する。
  */
 
+import type { BeliefMission } from './BeliefTypes';
 import type { SocialTask } from './SocietyTypes';
 import type { LifestyleActivity } from './LifestyleFeedback';
 import type { Mission } from '../engine/MissionSystem';
-import type { InfoTopic, KnownMemory } from './InformationTypes';
+import type { EventMemory, InfoTopic, KnownMemory } from './InformationTypes';
 import { GRUDGE_BASE_TICKS } from '../data/conflictsAndCommunities';
 import {
   FEMALE_BIRTH_RATIO,
@@ -18,13 +19,8 @@ import {
 } from '../data/worldConstants';
 import type {
   AgentCycleState,
-  BranchId,
-  CandidateAgentSnapshot,
-  ChronicleEntry,
   CognitionVector,
   EnvClocks,
-  FateType,
-  LegendAgentState,
   Sex,
   Species,
   ZoneType,
@@ -37,12 +33,16 @@ import { clamp } from '../utils/math';
 import { decideAgentTarget } from './AgentBehavior';
 import { applyAgentInteractionsAndMovement } from './AgentInteraction';
 
-export class WorldAgent implements CandidateAgentSnapshot {
+export class WorldAgent {
   public readonly id: number;
+  /** 名（人の名はシードと id から決まる。名乗る前は null） */
+  public name: string | null = null;
   public species: Species;
   public sex: Sex;
   /** 滋養（0〜1）。食料に余裕のある時代に男性が多く食べて蓄え、紛争での生存率を上げる */
   public vigor = 0;
+  /** 食料値（0〜100）。暮らすほど減り、自分で買って食べて戻す（性質定義 4） */
+  public satiety = 70;
   public x: number;
   public y: number;
   public vx = 0;
@@ -50,17 +50,8 @@ export class WorldAgent implements CandidateAgentSnapshot {
   public homeX: number;
   public homeY: number;
 
-  public isLegend = false;
-  public legendState: LegendAgentState = 'none';
-  public legendEntryId: string | null = null;
-  public branchId: BranchId | null = null;
-  public fateType: FateType | null = null;
-  public name: string | null = null;
-  public artifactName: string | null = null;
-  public legendColor: string | null = null;
 
   public scaleCharge: number;
-  public chargeBase = 0;
   public formerHuman = false;
   public rebellion: number;
   public attackCooldown = 0;
@@ -98,6 +89,8 @@ export class WorldAgent implements CandidateAgentSnapshot {
   public daySpend = 0;
   public dayExemptLoss = 0;
   public hasGloves: boolean;
+  /** 濁りと霧の毒を防ぐ防護具（毒の溜まりが PROTECTIVE_GEAR_FACTOR 倍になる） */
+  public hasGear = false;
   /** 仕事の道具（市場で買うか自作する。壊れることがある） */
   public hasTool = false;
   /** 身を守る武具（市場で買う。壊れることがある） */
@@ -108,6 +101,29 @@ export class WorldAgent implements CandidateAgentSnapshot {
   public missionFailRate = 0;
   /** 知っている情報（話題ごとに最新1件。InformationPropagation） */
   public knownMemories: Partial<Record<InfoTopic, KnownMemory>> = {};
+  /** 出来事の記憶（大きな出来事は長期、小さな出来事は短期。Renown） */
+  public eventMemories: EventMemory[] = [];
+  /**
+   * 目的の大きさ（1〜5）。大きな出来事を長期記憶に多く持ち、発見を重ねた人ほど大きな範囲の課題を自分の目的にする
+   * （性質定義 10-1-3。Renown の見直しで決まる）
+   */
+  public ambition = 1;
+  /** 最後に人に語られる行いをしたティック（偉人の物語が本人を追い越すと、期待が不満になる） */
+  public lastDeedTick = -9999;
+  /**
+   * 不満（0〜100）。期限内に解決しなかった課題、認識できる範囲の貧富の差などから溜まり、W を動かす（性質定義 3）
+   */
+  public grievance = 0;
+  /** 熱量（0〜1）。組織の結成・加入で付与され、信念型ミッションの成否で増減する（性質定義 6-2） */
+  public zeal = 0;
+  /** 没入（その道への蓄積）。同じ職業を続けるほど溜まり、転職で薄れる（性質定義 10-1-1） */
+  public mastery = 0;
+  /** 持っている物（WorldObjects の id）。物の物語は持ち主に情報の大きさを貸す */
+  public heldObjectId: number | null = null;
+  /** まだ誰にも語られていない発見の量（越境の蓄積の増分）。見直しで出来事として語られる */
+  public unspokenDiscovery = 0;
+  /** これまでに達した越境の蓄積の最高値 */
+  public discoveryPeak = -1;
   /** 知ったことを記録に残したい衝動（w2 の高い人間が溜める。RecordedMedia） */
   public recordUrge = 0;
   /** 住んでいる領域（集落・街）の id。領域の見直し（TerritorySystem）で決まる */
@@ -118,20 +134,14 @@ export class WorldAgent implements CandidateAgentSnapshot {
   public task: SocialTask | null = null;
   /** 信念の特異点の重力場で溜まる改宗の圧（1で改宗する。BeliefSystem） */
   public creedPressure = 0;
-  /** 再分化を逃れた隠れ里の遺民（次の文明紀が始まるまで人間のまま暮らす。CivilizationSystem） */
-  public holdout = false;
+  /** 信念型ミッション（BeliefMissions）と、次の課題までの溜まり */
+  public beliefMission: BeliefMission | null = null;
+  public zealCharge = 0;
   /** 最後に自然の脅威から傷を受けたティック */
   public lastThreatHitTick = -9999;
   public saltLevel = 0;
   public etherealness = 0;
   public isMute = false;
-  public isImmortal = false;
-  /** 不死の個体が受けた風化の蓄積（IMMORTAL_ENDURANCE で自然へ還る） */
-  public dissolveTicks = 0;
-  /** 遺物（塩像・深海結晶）が受けた風化の蓄積（REMNANT_ENDURANCE で自然へ還る） */
-  public remnantTicks = 0;
-  /** 再分化期に海・山へ還ろうとする引力の蓄積（1 で再分化する） */
-  public rediffPull = 0;
 
   public partnerId: number | null = null;
   public bondTimer = 0;
@@ -143,6 +153,14 @@ export class WorldAgent implements CandidateAgentSnapshot {
   public cycleState: AgentCycleState = 'home';
   public lastCyclePhase: 'low_tide' | 'high_tide' | null = null;
   public strandedCycles = 0;
+  /**
+   * 山の民の成り立ち（性質定義 9-2）。潮間帯で霧と潮珀から原型が生まれ（prototype）、人型を成し（humanoid）、
+   * 潮珀と触れ合って意識を持ち（conscious）、山を登って山の民になる（climbed）。初めからいる山の民と、ほかの種族は climbed
+   */
+  public genesis: 'prototype' | 'humanoid' | 'conscious' | 'climbed' = 'climbed';
+  /** 原型からの時間・潮珀に触れて満ちていく意識（0〜1） */
+  public genesisTimer = 0;
+  public awareness = 0;
   /** 越境の衝動（潮の変わり目ごとに溜まり、1 で越境に出る） */
   public excursionUrge = 0;
   /** 工房での量産の進み（1 で量産品が1つできる） */
@@ -205,7 +223,6 @@ export class WorldAgent implements CandidateAgentSnapshot {
       this.w = [w0, w1, w2, w3];
 
       this.scaleCharge = 24 + this.humanAutonomy * 25;
-      this.chargeBase = this.scaleCharge;
     } else {
       this.generation = 0;
       if (species === 'highlander') {
@@ -370,15 +387,16 @@ export class WorldAgent implements CandidateAgentSnapshot {
     return this.sex === 'female' || this.age / Math.max(1, this.maxAge) < FERTILE_START_RATIO;
   }
 
-  /** 前フェーズ到達以降の実効チャージを返す */
+  /**
+   * 越境の蓄積（発見の数）。境界を越えるたびに新しい場所・人・在り方に触れた経験が溜まり、活動を止めれば
+   * 記憶とともに薄れていく（性質定義 10-1-2・10-1-3）
+   */
   public get effCharge(): number {
-    return this.scaleCharge - (this.chargeBase || 0);
+    return this.scaleCharge;
   }
 
   /** キャンバス描画用の色を返す */
   public getColor(): string {
-    if (this.isLegend) return this.legendColor || '#facc15';
-    if (this.isImmortal) return '#f43f5e';
     if (this.species === 'highlander') return this.isRebel ? '#a7f3d0' : '#6ee7b7';
     if (this.species === 'abyssal') return this.isRebel ? '#67e8f9' : '#22d3ee';
     if (this.job === 'bell_warden' || this.job === 'salt_scraper') return '#fb7185';
@@ -392,11 +410,13 @@ export class WorldAgent implements CandidateAgentSnapshot {
 
   /** 越境・特異点チャージを加算し波紋を生成する */
   public gainTransgression(amount: number, state: SimulationWorldState): void {
-    if (this.isLegend) return;
-    const before = this.scaleCharge;
     this.scaleCharge = clamp(this.scaleCharge + amount, 0, 100);
-    // 時代の張力：この時代に世界が積み上げた越境の総量（亡くなった者の分も残る）
-    state.eraTension += Math.max(0, this.scaleCharge - before);
+    // 発見とは、自分がまだ踏み込んだことのない深さまで境を越えたこと（同じ境を往復するだけでは発見にならない）
+    if (this.discoveryPeak < 0) this.discoveryPeak = this.scaleCharge - amount;
+    if (this.scaleCharge > this.discoveryPeak) {
+      this.unspokenDiscovery += this.scaleCharge - this.discoveryPeak;
+      this.discoveryPeak = this.scaleCharge;
+    }
     this.scaleFactor = 1.0 + (this.scaleCharge / 100) * 3.5;
 
     if (amount >= 6 && state.ripples.length < 20) {
@@ -413,14 +433,7 @@ export class WorldAgent implements CandidateAgentSnapshot {
 
   /** 種族文化への反抗（異端化）を発火する */
   public triggerRebellion(state: SimulationWorldState): void {
-    if (this.isRebel || this.isLegend) return;
-    if (
-      state.legendStatuses['phase4_done'] ||
-      state.activeBranchIds.has('utopia_architect') ||
-      state.activeBranchIds.has('bloodline_tyrant')
-    ) {
-      return;
-    }
+    if (this.isRebel) return;
     this.isRebel = true;
     this.gainTransgression(26, state);
     if (this.species === 'highlander') {
@@ -447,47 +460,9 @@ export class WorldAgent implements CandidateAgentSnapshot {
     }
   }
 
-  /** 特異点（プロシージャル偉人）へと昇格させる */
-  public promoteToProceduralLegend(forgedData: ChronicleEntry, state: SimulationWorldState): void {
-    this.isLegend = true;
-    this.legendState = 'active';
-    this.legendEntryId = forgedData.entryId;
-    this.branchId = forgedData.branchId;
-    this.fateType = forgedData.fateType;
-    this.name = forgedData.fullName;
-    this.role = forgedData.eraTitle.split('：')[0];
-    this.job = null;
-    this.artifactName = forgedData.artifactName;
-    this.legendColor = forgedData.color;
-    this.w = [...forgedData.w] as CognitionVector;
-    this.scaleCharge = 100;
-    this.scaleFactor = 8.5;
-    this.energy = 100;
-    this.age = 0;
-    // 最後の観測者は寿命ではなく「見届け終えた時」に目を閉じる（FateAndMortalityProcessor）
-    this.maxAge = forgedData.fateType === 'final_shore' ? Number.POSITIVE_INFINITY : 280;
-
-    state.legendStatuses[forgedData.entryId] = 'active';
-
-    if (state.ripples.length < 24) {
-      state.ripples.push({
-        x: this.x,
-        y: this.y,
-        r: 0.02,
-        maxR: 0.45,
-        alpha: 0.95,
-        color: forgedData.color,
-      });
-    }
-  }
-
   /** 1ティック分の個体状態更新を実行する */
   public step(env: EnvClocks, state: SimulationWorldState, rng: SeededRandom): void {
     const target = decideAgentTarget(this, env, state, rng);
-    if (target === null) {
-      // 遺物残留状態（remnant）の場合は移動をスキップ
-      return;
-    }
     applyAgentInteractionsAndMovement(this, target, env, state, rng);
   }
 }

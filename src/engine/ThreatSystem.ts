@@ -28,6 +28,7 @@ import { getSpeciesDefinition, addFood, rawFoodTotal, preservedFoodTotal, takeFo
 import { clamp } from '../utils/math';
 import { scaleCount } from '../data/worldScale';
 import { warnedOfThreatNear } from './InformationPropagation';
+import { reportDeed } from './Renown';
 
 export type ThreatKind = 'salt_eel' | 'memory_jelly' | 'twobreath_crab';
 
@@ -43,6 +44,8 @@ export interface Threat {
   fed: number;
   /** 帰り始めたか */
   retreating: boolean;
+  /** 最後に傷を負わせた人（仕留めた人として語られる） */
+  lastHitBy?: number;
   /** 現れたティック */
   bornTick: number;
   /** 帰る先（現れた場所） */
@@ -141,7 +144,7 @@ function speciesFullness(state: SimulationWorldState, id: EcoSpeciesId): number 
 }
 
 function isPrey(a: WorldAgent): boolean {
-  return a.species === 'human' && !a.isLegend && !a.isImmortal;
+  return a.species === 'human';
 }
 
 /** 動機（0〜1）：その種がいま人里へ来る理由の強さ */
@@ -318,6 +321,7 @@ export function processThreats(state: SimulationWorldState, rng: SeededRandom, t
         a.y += ((nearest.y - a.y) / nd) * step;
       } else {
         nearest.hp -= 0.6 * a.combatPower * (a.job === 'mercenary' ? 1.5 : 1) * (a.hasWeapon ? 1.5 : 1);
+        nearest.lastHitBy = a.id;
       }
     } else if (nd < (warnedOfThreatNear(state, a) ? FLEE_RADIUS_WARNED : FLEE_RADIUS)) {
       const step = 0.005;
@@ -335,6 +339,8 @@ export function processThreats(state: SimulationWorldState, rng: SeededRandom, t
     if (t.hp <= 0) {
       state.threatStats.slain++;
       if (def.meat > 0) addFood(state.warehouse, 'meat', def.meat);
+      const slayer = state.agents.find((x) => x.id === t.lastHitBy);
+      if (slayer) reportDeed(state, slayer, 'threat_slain', def.meat > 0 ? 2 : 1, `#${slayer.id}が${def.label}を仕留めた`, { x: t.x, y: t.y });
       logThreat(state, t.kind, `⚔️【脅威の撃退】人々が${def.label}を仕留め、その肉を倉庫へ運びました。`);
       continue;
     }

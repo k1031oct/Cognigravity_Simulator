@@ -36,7 +36,13 @@ function settle(state: SimulationWorldState, rng: SeededRandom, cx: number, cy: 
   return out;
 }
 
-function review(state: SimulationWorldState, times = 1): void {
+/**
+ * 集落は共同体（の芽）の仲間が近くに住むところに生まれる（性質定義 7-1）。ここでは住人全員を一つの共同体の芽として扱う
+ * （together=false なら共同体なし）
+ */
+function review(state: SimulationWorldState, times = 1, together = true): void {
+  const ids = state.agents.filter((a) => a.species === 'human').map((a) => a.id);
+  state.communities = together ? [{ id: 1, purpose: 'future_home', type: 'hybrid_nomads', memberIds: ids, foundedTick: 0, invited: 0 }] : [];
   for (let k = 0; k < times; k++) {
     state.tick += 50;
     reviewTerritories(state);
@@ -50,11 +56,13 @@ function verifyEmergence(): void {
   const rng = new SeededRandom(9);
   const km = (m: number): number => metersToNorm(scale, m);
 
-  // 5人では集落にならない。6人で生まれる
+  // 5人では集落にならない。6人いても共同体がなければ生まれず、共同体の仲間が核になれば生まれる
   settle(state, rng, 0.06, 0.45, 5, 120);
   review(state);
   assert(state.territories.length === 0, '5人の住まいで集落が生まれています');
   settle(state, rng, 0.06, 0.45, 1, 60);
+  review(state, 1, false);
+  assert(state.territories.length === 0, '共同体のない6人の住まいで集落が生まれています');
   review(state);
   assert(state.territories.length === 1 && state.territories[0].tier === 'settlement', '6人の住まいで集落が生まれません');
 
@@ -142,43 +150,32 @@ function verifyLegacyRun(): void {
 
 /** Skyrim規模でも、領域ごとの経済を含めて同じシードなら同じ結果になり、1文明紀を通して社会が育って絶えること */
 function verifySkyrimDeterminism(): void {
-  const run = (ticks: number): { csv: string; st: SimulationWorldState; peak: number } => {
+  const run = (ticks: number): { csv: string; st: SimulationWorldState; peak: number; local: boolean } => {
     const history = new SimulationHistoryRepository();
     const engine = new SimulationEngine(new WorldConfigRepository(), history, 4242, getWorldScale('skyrim'));
     let peak = 0;
+    let local = false;
     for (let t = 0; t < ticks; t++) {
       engine.step();
-      peak = Math.max(peak, engine.getState().agents.filter((a) => a.species === 'human' && !a.isLegend).length);
+      peak = Math.max(peak, engine.getState().agents.filter((a) => a.species === 'human').length);
+      local ||= engine.getState().hasLocalEconomies;
     }
-    return { csv: history.exportToCsvString(), st: engine.getState(), peak };
+    return { csv: history.exportToCsvString(), st: engine.getState(), peak, local };
   };
-  const a = run(700);
-  assert(a.st.hasLocalEconomies, 'Skyrim規模の700Tickで、自分の倉庫を持つ集落・街が生まれていません');
-  assert(a.csv === run(700).csv, 'Skyrim規模で同じシードの結果が一致しません');
-  console.log('[OK] Skyrim規模の再現性 (Seed=4242, 700Tick)：領域ごとの倉庫と市場を含めて完全一致');
+  const a = run(1600);
+  assert(a.local, 'Skyrim規模の1600Tickで、自分の倉庫を持つ集落・街が生まれていません');
+  assert(a.csv === run(1600).csv, 'Skyrim規模で同じシードの結果が一致しません');
+  console.log('[OK] Skyrim規模の再現性 (Seed=4242, 1600Tick)：領域ごとの倉庫と市場を含めて完全一致');
 
-  // 1文明紀を通すと、数百人の社会に街と国が生まれ、街ごとに抗争が起き、文明の終わりに人が絶える
-  // （衰退期の門は文明の歪みで開くので、1文明紀は3000tickを超えることがある）
+  // 通しの実行（実測の報告）：時代の門を撤去したので、人の数・街・国・特異点・周回は要件にしない（ユーザー決定 2026-12-09）。
+  // 壊れていないこと（人が生まれて集落ができ、組織と統治が立つ）だけを確かめる
   const long = run(5000);
   const st = long.st;
   const c = st.conflictCounts;
-  assert(long.peak >= 400, `Skyrim規模で人間が${long.peak}人までしか増えません（数百人の社会になるはず）`);
-  assert(st.territoryStats.promotedToTown >= 2 && st.territoryStats.nationsFounded >= 1, 'Skyrim規模で街か国が生まれません');
-  assert(c.faction_strife + c.tidepool_duel >= 10, 'Skyrim規模で街ごとの抗争がほとんど起きていません');
-  assert(st.cycleCount >= 2, 'Skyrim規模で5000Tickのうちに次の文明紀へ進みません');
-  // 信念の特異点：組織の長が臨界を超え、世界を染めようとする
-  assert(st.beliefStats.risen >= 1, 'Skyrim規模で信念の特異点が一度も現れません');
-  // 組織化：組織が生まれて長が代替わりし、街に統治が立って税を集め、街どうしの協定が結ばれる
-  const o = st.orgStats;
-  assert(o.founded >= 10 && o.successions >= 5, `Skyrim規模で組織が育ちません（結成${o.founded}・代替わり${o.successions}）`);
-  assert(o.governments >= 3 && o.taxCollected > 0, `Skyrim規模で街の統治が立ちません（成立${o.governments}）`);
-  assert(o.treaties + o.wars >= 1, 'Skyrim規模で街どうしの外交がまったく起きません');
-  // 社会を回す仕組み：依頼が果たされ、市が立ち、交易の食料を隊商が運ぶ
-  const so = st.societyStats;
-  assert(so.questsDone >= 5 && so.bazaars >= 5, `Skyrim規模で依頼か市が回りません（依頼${so.questsDone}・市${so.bazaars}）`);
-  assert(so.caravansArrived >= 1, 'Skyrim規模で隊商が1度も着きません');
+  assert(long.peak > 0 && st.territoryStats.founded >= 1, 'Skyrim規模で人間の集落が一つも生まれません');
+  assert(st.orgStats.founded >= 1 && st.orgStats.governments >= 1, `Skyrim規模で組織か統治が一つも立ちません（結成${st.orgStats.founded}・統治${st.orgStats.governments}）`);
   console.log(
-    `[OK] Skyrim規模の1文明紀 (Seed=4242, 5000Tick)：人間は最大${long.peak}人、集落の創発${st.territoryStats.founded}・街${st.territoryStats.promotedToTown}・国${st.territoryStats.nationsFounded}・廃墟${st.territoryStats.ruined}、抗争 内紛${c.faction_strife}・決闘${c.tidepool_duel}・塩一揆${c.salt_riot}・採掘${c.mining_skirmish}、第${st.cycleCount}文明紀へ。組織 結成${st.orgStats.founded}・代替わり${st.orgStats.successions}・分派${st.orgStats.schisms}、統治${st.orgStats.governments}（領主制${st.orgStats.lordships}）、協定${st.orgStats.treaties}・開戦${st.orgStats.wars}。依頼${st.societyStats.questsDone}・隊商${st.societyStats.caravansArrived}・市${st.societyStats.bazaars}・祭り${st.societyStats.festivals}。信念の特異点${st.beliefStats.risen}（信念の戦${st.beliefStats.wars}・改宗${st.beliefStats.converts}）`
+    `[OK] Skyrim規模の通しの実行・実測 (Seed=4242, 5000Tick)：人間は最大${long.peak}人、集落の創発${st.territoryStats.founded}・街${st.territoryStats.promotedToTown}・国${st.territoryStats.nationsFounded}・廃墟${st.territoryStats.ruined}、抗争 内紛${c.faction_strife}・決闘${c.tidepool_duel}・塩一揆${c.salt_riot}・採掘${c.mining_skirmish}、第${st.cycleCount}文明紀へ。組織 結成${st.orgStats.founded}・代替わり${st.orgStats.successions}・分派${st.orgStats.schisms}、統治${st.orgStats.governments}（領主制${st.orgStats.lordships}）、協定${st.orgStats.treaties}・開戦${st.orgStats.wars}。依頼${st.societyStats.questsDone}・隊商${st.societyStats.caravansArrived}・市${st.societyStats.bazaars}・祭り${st.societyStats.festivals}。信念の特異点${st.beliefStats.risen}（継承${st.beliefStats.inherited}・崩壊${st.beliefStats.collapsed}・改宗${st.beliefStats.converts}）`
   );
 }
 

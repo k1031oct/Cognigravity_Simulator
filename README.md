@@ -46,7 +46,7 @@ pnpm run electron:start
 # Windows用スタンドアロン .exe（GUI版 + 12,000Tick（世界ループ3周）高速デバッグ版）のビルド（release/ 配下に出力）
 pnpm run dist:win
 
-# 描画なしヘッドレスで 12,000 Tick（1,000ゲーム日・世界ループ約3周）一括実行し CSV/ にCSV＋全推移デバッグログを出力（約1〜2秒）
+# 描画なしヘッドレスで 12,000 Tick（1,000ゲーム日。2026-12-09 の再設計後は周回数はシードしだい）一括実行し CSV/ にCSV＋全推移デバッグログを出力（約1〜2秒）
 pnpm run debug:sim
 # （SeedやTick数を指定する場合: pnpm run debug:sim -- --seed=9378 --ticks=12000）
 

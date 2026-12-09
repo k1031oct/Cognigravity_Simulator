@@ -13,10 +13,15 @@ export type QuestStatus = 'open' | 'taken' | 'done' | 'failed';
 export interface Quest {
   id: number;
   kind: QuestKind;
-  /** 依頼主（統治のある領域の名、または組織の名） */
+  /** 依頼主（人の名、または組織の名） */
   poster: string;
-  /** 報酬を払う金庫：統治なら領域 id、組織なら組織 id */
-  payer: { kind: 'gov'; territoryId: number } | { kind: 'org'; orgId: number };
+  /**
+   * 報酬を払う懐：依頼を出した本人（出したときに報酬を預ける）、または長が出した組織の金庫（性質定義 8-1）。
+   * 統治が自動で依頼を出すことはない
+   */
+  payer: { kind: 'person'; agentId: number; escrow: number } | { kind: 'org'; orgId: number; leaderId: number };
+  /** 掲示された掲示板（なければ口伝え：依頼主の近くにいる人だけが知る） */
+  boardId: number | null;
   territoryId: number;
   /** 狩る脅威 / 護衛する隊商 */
   targetId: number | null;
@@ -68,7 +73,7 @@ export interface Road {
   cycle: number;
 }
 
-export type SocialTaskKind = 'quest' | 'caravan' | 'bazaar' | 'festival' | 'militia';
+export type SocialTaskKind = 'quest' | 'caravan' | 'bazaar' | 'festival' | 'militia' | 'build';
 
 export interface SocialTask {
   kind: SocialTaskKind;
@@ -91,6 +96,10 @@ export interface Gathering {
   attendeeIds: number[];
   /** 市で交わされた品物の数・祭りで使われた塩貨 */
   volume: number;
+  /** 開いた人（市は商人・仲介屋、祭りは組織の長・共同体の構成員） */
+  organizerId: number;
+  /** 開いた側の名（人・組織・共同体） */
+  host: string;
 }
 
 export interface SocietyStats {
@@ -116,6 +125,8 @@ export interface SocietyStats {
   finesCollected: number;
   apprenticeships: number;
   licenseFees: number;
+  /** 免許を持たずに働いた（見つかった）回数 */
+  unlicensed: number;
   militiaDrafted: number;
 }
 
@@ -143,6 +154,7 @@ export function createSocietyStats(): SocietyStats {
     finesCollected: 0,
     apprenticeships: 0,
     licenseFees: 0,
+    unlicensed: 0,
     militiaDrafted: 0,
   };
 }

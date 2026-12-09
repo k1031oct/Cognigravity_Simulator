@@ -20,7 +20,8 @@ import type { SimulationWorldState } from '../models/WorldState';
 import { computeEnvClocks } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { EnvClocks } from '../models/types';
-import type { CommChannel, InfoTopic, InformationPacket, KnownMemory } from '../models/InformationTypes';
+import type { CommChannel, EventMemory, InfoTopic, InformationPacket, KnownMemory } from '../models/InformationTypes';
+import { eventToShare, noteToldEvent } from './Renown';
 import type { JobId } from '../data/ecologyAndIndustries';
 import { getJobDefinition } from '../data/ecologyAndIndustries';
 import { CHANNEL_DEFINITIONS, NATIVE_CHANNEL, infoDistance } from '../data/informationChannels';
@@ -34,7 +35,7 @@ import {
   usableMemory,
   utter,
 } from './InformationPropagation';
-import { considerWritingRecord, engraveLegendFate, processRecordedMedia } from './RecordedMedia';
+import { considerWritingRecord, processRecordedMedia } from './RecordedMedia';
 
 /** 脅威が動いて新しい目撃になる距離と、見続けているときに数え直す間隔 */
 const THREAT_RESIGHT_TICKS = 6;
@@ -43,7 +44,9 @@ const GATHERING_SIZE = 3;
 /** 作り方を尋ねる相手を探す距離 */
 
 const CRAFT_JOBS = new Set<JobId>(['artisan', 'weaponsmith']);
-const SHARE_TOPICS: readonly InfoTopic[] = ['threat', 'vein', 'news', 'recipe'];
+const SHARE_TOPICS: readonly InfoTopic[] = ['threat', 'vein', 'event', 'recipe'];
+/** 出来事の語られやすさ（大きさ1あたり） */
+const EVENT_TALK_WEIGHT = 0.3;
 
 /** ふだん話す様式（失語した人間は指折り手話） */
 function channelFor(a: WorldAgent): CommChannel {
@@ -60,18 +63,30 @@ function hoardsVeins(a: WorldAgent): boolean {
   return a.w[2] > 0.3 && a.w[2] > a.w[1];
 }
 
-/** いちばん伝えたい記憶 */
+/**
+ * いちばん伝えたい記憶。脅威・鉱脈・作り方に加えて、出来事は大きいものほど語られる
+ * （大きさ × 0.3 × 正確さ。大きな出来事を知らない人は、小さな出来事を語る。性質定義 2）
+ */
 function memoryToShare(state: SimulationWorldState, a: WorldAgent, channel: CommChannel): KnownMemory | null {
   const allowed = CHANNEL_DEFINITIONS[channel].topics;
   let best: KnownMemory | null = null;
   let bestScore = 0;
   for (const topic of SHARE_TOPICS) {
+    if (!allowed.includes(topic)) continue;
+    if (topic === 'event') {
+      const e = eventToShare(state, a);
+      const score = e ? EVENT_TALK_WEIGHT * e.magnitude * e.fidelity : 0;
+      if (e && score > bestScore) {
+        bestScore = score;
+        best = e;
+      }
+      continue;
+    }
     const m = a.knownMemories[topic];
-    if (!usableMemory(state, m, UNDERSTAND_FIDELITY) || !allowed.includes(topic)) continue;
+    if (!usableMemory(state, m, UNDERSTAND_FIDELITY)) continue;
     if (topic === 'vein' && hoardsVeins(a)) continue;
     const age = state.tick - m.packet.originTick;
-    const urgency =
-      topic === 'threat' ? (age <= 12 ? 1.5 : 0.7) : topic === 'vein' ? 1 : topic === 'news' ? (age <= 40 ? 0.5 : 0.3) : 0.6;
+    const urgency = topic === 'threat' ? (age <= 12 ? 1.5 : 0.7) : topic === 'vein' ? 1 : 0.6;
     const score = urgency * m.fidelity;
     if (score > bestScore) {
       bestScore = score;
@@ -179,6 +194,7 @@ export function processInformation(state: SimulationWorldState, env: EnvClocks):
     const m = memoryToShare(state, a, channel);
     if (!m) continue;
     utter(state, env, a, m.packet, m.fidelity, channel);
+    if (m.packet.topic === 'event') noteToldEvent(state, m as EventMemory);
     if (gathering) state.infoStats.gatheringTalks++;
     considerWritingRecord(state, a, m, avgHumanW2);
   }
@@ -212,15 +228,4 @@ export function askForRecipe(state: SimulationWorldState, a: WorldAgent): boolea
   if (!utter(state, computeEnvClocks(state), teacher, m.packet, m.fidelity, channelFor(teacher)).includes(a)) return false;
   state.infoStats.answered++;
   return true;
-}
-
-/** ⑥ 偉人の結末の噂（FateAndMortalityProcessor から、塩像・深海結晶になった瞬間に呼ぶ） */
-export function announceLegendFate(state: SimulationWorldState, legend: WorldAgent, text: string): void {
-  const packet = newPacket(state, 'news', legend.id, legend.x, legend.y, text, legend.id);
-  const r = infoDistance(state.scale, 'legendSee');
-  for (const a of nearbyAgents(state, legend.x, legend.y, r)) {
-    if (a === legend || !isInformationAgent(a)) continue;
-    if (Math.hypot(a.x - legend.x, a.y - legend.y) <= r) remember(state, a, packet, 1, 'witness');
-  }
-  engraveLegendFate(state, legend, packet);
 }

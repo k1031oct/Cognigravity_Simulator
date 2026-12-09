@@ -3,7 +3,8 @@
  *
  * TERRITORY_REVIEW_INTERVAL ごとに、人間の住まい（homeX, homeY）から領域を見直す。
  *  1. 住まいが領域の境界の中にある人は、いちばん近い集まり場の領域に住む。
- *  2. どこにも属さない住まいが基本の半径の中に SETTLEMENT_FOUND_POP 人以上集まると、集落が生まれる。
+ *  2. どこにも属さない住まいに、目的を同じくする共同体の構成員が2人以上いて、その近くに SETTLEMENT_FOUND_POP 人以上が
+ *     住んでいると、その共同体を核に集落が生まれる（性質定義 7-1）。
  *  3. 集まり場は住まいの重心へゆっくり寄り、境界は人数の平方根で広がる。TOWN_POP 人で街になり、
  *     TOWN_DEMOTE_POP 人を割ると集落に戻る。RUIN_POP 人未満の見直しが2回続くと廃墟になり、
  *     廃墟は RUIN_LIFETIME の間、地図に残る。
@@ -36,13 +37,16 @@ import {
   territoryDistance,
 } from '../data/territories';
 import { releaseEconomy, syncLocalEconomies } from './LocalEconomy';
+import { personRenown, reportDeed } from './Renown';
+import type { Community } from './CommunityPatterns';
+import { PURPOSE_LABELS } from './CommunityPatterns';
 
 /** 集まり場どうしがこの割合（大きいほうの半径に対して）より近いと合わさる */
 const MERGE_RATIO = 0.6;
 
 /** 領域に住む人（偉人・不死・遺物を除く人間） */
 export function isResident(a: WorldAgent): boolean {
-  return a.species === 'human' && !a.isLegend && !a.isImmortal && a.legendState !== 'remnant';
+  return a.species === 'human';
 }
 
 const dist = (ax: number, ay: number, bx: number, by: number): number => Math.hypot(ax - bx, ay - by);
@@ -138,17 +142,27 @@ function foundSettlements(
 ): void {
   const r = territoryDistance(state.scale, 'settlementRadius');
   let pool = unassigned;
+  // 集落は、目的を同じくする共同体（の芽）が、まだどこにも属さない土地に住まいを寄せたところに生まれる（性質定義 7-1）。
+  // 人数が集まっただけでは生まれない。共同体の構成員を核に、近くに住む人が加わる
+  const communityOf = new Map<number, Community>();
+  for (const c of state.communities) for (const id of c.memberIds) communityOf.set(id, c);
   while (pool.length >= SETTLEMENT_FOUND_POP) {
     let seed: WorldAgent | null = null;
     let seedGroup: WorldAgent[] = [];
+    let purpose: Community | null = null;
     for (const s of pool) {
+      const c = communityOf.get(s.id);
+      if (!c) continue;
+      const core = pool.filter((a) => communityOf.get(a.id) === c && dist(a.homeX, a.homeY, s.homeX, s.homeY) <= r);
+      if (core.length < 2) continue;
       const group = pool.filter((a) => dist(a.homeX, a.homeY, s.homeX, s.homeY) <= r);
       if (group.length > seedGroup.length) {
         seed = s;
         seedGroup = group;
+        purpose = c;
       }
     }
-    if (!seed || seedGroup.length < SETTLEMENT_FOUND_POP) return;
+    if (!seed || !purpose || seedGroup.length < SETTLEMENT_FOUND_POP) return;
 
     const id = state.territoryStats.nextTerritoryId++;
     const x = seedGroup.reduce((s, a) => s + a.homeX, 0) / seedGroup.length;
@@ -177,10 +191,13 @@ function foundSettlements(
     state.territories.push(t);
     members.set(id, seedGroup);
     state.territoryStats.founded++;
+    reportDeed(state, seedGroup[0], 'founding', 2, `『${t.baseName}の集落』が生まれた`, {
+      alsoAbout: seedGroup.slice(1, 3).map((o) => ({ kind: 'person' as const, id: o.id })),
+    });
     if (site) logRevival(state, t, site);
     else appendWorldLog(
       state,
-      `🏕️【集落の創発】${seedGroup.length}人の住まいが寄り集まり、『${t.baseName}の集落』が生まれました。`,
+      `🏕️【集落の創発】「${PURPOSE_LABELS[purpose.purpose]}」を目的にした人々を核に${seedGroup.length}人の住まいが寄り集まり、『${t.baseName}の集落』が生まれました。`,
       'text-lime-200'
     );
     const taken = new Set(seedGroup);
@@ -309,6 +326,10 @@ function reviewNations(state: SimulationWorldState): void {
     state.territoryStats.nationsFounded++;
     const pop = [capital, ...others].reduce((s, t) => s + t.memberIds.length, 0);
     const old = revivedNationOf(state, capital);
+    // 国の成り立ちは、都に住む人のうち最も語られている人の行いとして語られる
+    const founders = state.agents.filter((a) => capital.memberIds.includes(a.id));
+    founders.sort((x, y) => personRenown(state, y) - personRenown(state, x) || x.id - y.id);
+    if (founders[0]) reportDeed(state, founders[0], 'founding', 4, `『${n.name}』が成った`);
     if (old) state.legacyStats.nations++;
     appendWorldLog(
       state,

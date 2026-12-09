@@ -48,7 +48,7 @@ export const CHANNEL_DEFINITIONS: Record<CommChannel, ChannelDefinition> = {
     mistNoise: 0.4,
     maxFidelity: 1,
     waterFactor: 0.3,
-    topics: ['threat', 'vein', 'recipe', 'news', 'sos'],
+    topics: ['threat', 'vein', 'recipe', 'event', 'sos'],
   },
   finger_sign: {
     label: '指折り手話',
@@ -60,7 +60,7 @@ export const CHANNEL_DEFINITIONS: Record<CommChannel, ChannelDefinition> = {
     mistNoise: 0,
     maxFidelity: 1,
     waterFactor: 0.2,
-    topics: ['threat', 'vein', 'recipe', 'news', 'sos'],
+    topics: ['threat', 'vein', 'recipe', 'event', 'sos'],
   },
   resonance: {
     label: '潮珀低周波共鳴',
@@ -72,7 +72,7 @@ export const CHANNEL_DEFINITIONS: Record<CommChannel, ChannelDefinition> = {
     mistNoise: 0,
     maxFidelity: 1,
     waterFactor: 2.5,
-    topics: ['threat', 'vein', 'recipe', 'news', 'sos'],
+    topics: ['threat', 'vein', 'recipe', 'event', 'sos'],
   },
   bone_flute: {
     label: '骨笛ピクトグラム',
@@ -130,7 +130,7 @@ export const TOPIC_DEFINITIONS: Record<InfoTopic, TopicDefinition> = {
   threat: { label: '脅威の目撃', memoryTicks: 24, importance: 0.6 },
   vein: { label: '潮珀鉱脈の浮上', memoryTicks: 240, importance: 0.8 },
   recipe: { label: '道具と亜鉛手袋の作り方', memoryTicks: Infinity, importance: 1 },
-  news: { label: '出来事の噂（偉人の結末・街の盟約）', memoryTicks: Infinity, importance: 0.9 },
+  event: { label: '出来事（人の行い・起きたこと）', memoryTicks: Infinity, importance: 0.9 },
   sos: { label: '助けを求める声', memoryTicks: 0, importance: 0 },
 };
 
@@ -191,8 +191,12 @@ export const INFO_DISTANCES = {
   threatResight: [0.05, 30],
   /** 鉱脈が見える距離 */
   veinSee: [0.06, 30],
-  /** 偉人の結末を目撃する距離 */
-  legendSee: [0.15, 150],
+  /** 人の行い・出来事を目撃する距離 */
+  deedSee: [0.15, 150],
+  /** 物の物語に触れ続ける距離（物の近くにいる人は、知っている物語の傾きへ W が寄る） */
+  objectNear: [0.1, 100],
+  /** 落ちている物を拾える距離 */
+  objectPickup: [0.03, 6],
   /** 人の集まりとみなす距離 */
   gathering: [0.05, 8],
   /** 作り方を尋ねる相手を探す距離 */

@@ -2,39 +2,30 @@
  * シミュレーション進行中核エンジン SimulationEngine（DATA_FLOW.md v3.5 第4節パイプライン準拠）
  */
 
+import { processConstruction } from './Construction';
+import { processGrievance } from './Grievance';
 import type { ChronicleEntry } from '../models/types';
 import type { SimulationWorldState } from '../models/WorldState';
-import {
-  appendWorldLog,
-  computeEnvClocks,
-  createInitialWorldState,
-  isWarEraActive,
-} from '../models/WorldState';
+import { appendWorldLog, computeEnvClocks, createInitialWorldState } from '../models/WorldState';
 import { WorldAgent } from '../models/WorldAgent';
 import type { WorldConfigRepository } from '../repositories/WorldConfigRepository';
 import type { SimulationHistoryRepository } from '../repositories/SimulationHistoryRepository';
 import { generateRandomSeed, SeededRandom } from '../utils/prng';
 import { SpatialGrid } from '../utils/spatialGrid';
 import { DEFAULT_WORLD_SCALE, scaleCount, type WorldScale } from '../data/worldScale';
-import { addDerivedFigures } from './LegendForger';
-import {
-  checkProceduralEmergence,
-  processRebellionAndAttacks,
-  processRedifferentiation,
-  processReproduction,
-  updateWarExhaustion,
-} from './WorldProcesses';
+import { processRebellionAndAttacks, processReproduction } from './WorldProcesses';
 import {
   checkCultureAndFaithEmergence,
-  processBiorhythmTransition,
   processPlaceGeneration,
   processWorldDecayAndHealing,
 } from './WorldLifecycleProcesses';
+import { observeEra } from './EraObserver';
 import {
   processEnvironmentMaintenance,
   processLifeCycleAndFates,
 } from './FateAndMortalityProcessor';
-import { applyInheritedRelicFields } from './NamelessTravelers';
+import { processWorldObjects } from './WorldObjects';
+import { processRenown } from './Renown';
 import { processEcologyAndSupply } from './IndustrySupplyChainEngine';
 import { processConflictsAndCommunities } from './ConflictAndCommunityEngine';
 import { processTerritories } from './TerritorySystem';
@@ -49,7 +40,8 @@ import { processThreats } from './ThreatSystem';
 import { processInformation } from './InformationSituations';
 
 export interface StepResult {
-  forgedLegend: { forged: ChronicleEntry; oldId: number } | null;
+  /** このティックに年代記へ記された人・物（語りが結晶した事後の記録） */
+  chronicled: ChronicleEntry | null;
   newCivilizationStarted: boolean;
 }
 
@@ -151,10 +143,9 @@ export class SimulationEngine {
     const state = this.state;
     const rng = this.rng;
     state.tick++;
+    const chronicleCount = state.chronicleEntries.length;
 
     const env = computeEnvClocks(state, true);
-    updateWarExhaustion(state);
-    const isWarEra = isWarEraActive(state);
 
     // 個体が多い規模では、近くの相手を探す空間の区切りをこのティックの初めの位置で作る
     if (state.agents.length >= state.scale.spatialIndexMinAgents) {
@@ -170,48 +161,47 @@ export class SimulationEngine {
       if (state.hasLocalEconomies && a.species === 'human') withAgentEconomy(state, a, () => a.step(env, state, rng));
       else a.step(env, state, rng);
     }
-    applyInheritedRelicFields(state);
     forEachEconomy(state, () => reviewJobs(state));
     processEcologyAndSupply(state, env.tideLevel, env.mistLevel);
     forEachEconomy(state, () => processFoodConsumptionAndRegime(state));
     processMissions(state, rng);
+    processGrievance(state);
     processThreats(state, rng, env.tideLevel);
     processInformation(state, env);
+    processRenown(state);
+    processWorldObjects(state, env);
     processConflictsAndCommunities(state, env.tideLevel);
     processTerritories(state);
     processSociety(state);
+    processConstruction(state);
     processCivilization(state);
     processBelief(state);
 
-    const newCivilizationStarted = processReproduction(state, this.configRepo, rng);
-    const forgedLegend = checkProceduralEmergence(state, this.configRepo, rng);
-    processRedifferentiation(state);
+    const newCivilizationStarted = processReproduction(state, rng);
     processRebellionAndAttacks(state);
-    processPlaceGeneration(state, this.configRepo, rng);
-    processWorldDecayAndHealing(state, env);
-    processBiorhythmTransition(state, env.tideLevel);
+    processPlaceGeneration(state, this.configRepo, rng, env.mistLevel);
+    processWorldDecayAndHealing(state);
     checkCultureAndFaithEmergence(state);
-    addDerivedFigures(state, this.configRepo, rng);
 
-    processLifeCycleAndFates(state, rng, isWarEra);
+    processLifeCycleAndFates(state, rng);
     processEnvironmentMaintenance(state, rng, env.tideLevel, env.mistLevel, env.windLevel);
+    observeEra(state);
 
     this.historyRepo.recordSnapshot(state);
-    return { forgedLegend, newCivilizationStarted };
+    const chronicled = state.chronicleEntries.length > chronicleCount ? state.chronicleEntries[state.chronicleEntries.length - 1] : null;
+    return { chronicled, newCivilizationStarted };
   }
 
-  /** 境界衝動＆文化反抗の手動刺激を与える */
+  /**
+   * 観察のための外側の刺激（デバッグ用）。シミュレーション内側の仕組みではなく、霧と潮のうねりで越境と反抗を後押しする
+   * （性質定義 10-4：外部からの刺激は観察の道具としてだけ残す）
+   */
   public stimulateTransgression(): { ok: boolean; message: string } {
     const state = this.state;
-    if (state.legendStatuses['phase4_done']) {
-      // 静寂期の刺激は越境再開を早める自然現象として機能させる
-      processBiorhythmTransition(state, computeEnvClocks(state).tideLevel, true);
-    }
     state.returnFailBoost = 0.45;
     state.mistBoost = 0.55;
     let affected = 0;
     for (const a of state.agents) {
-      if (a.isLegend || a.legendState === 'remnant') continue;
       if (a.species !== 'human' && a.cycleState === 'home' && affected < 10) {
         a.cycleState = 'excursion';
         a.curiosity = 1.0;

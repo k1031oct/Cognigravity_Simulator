@@ -283,7 +283,7 @@ export function syncLocalEconomies(state: SimulationWorldState): void {
 
   // 持ち始める（都市の人数に対する割合で在庫を分ける）
   const cityPop = state.agents.filter(
-    (a) => a.species === 'human' && !a.isLegend && !a.isImmortal && (a.territoryId === null || a.territoryId === city?.id)
+    (a) => a.species === 'human' && (a.territoryId === null || a.territoryId === city?.id)
   ).length;
   for (const t of live) {
     if (t === city || t.economy) continue;

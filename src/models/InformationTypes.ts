@@ -18,8 +18,11 @@ export type InfoTopic =
   | 'vein'
   /** レシピ：道具と亜鉛手袋の作り方 */
   | 'recipe'
-  /** 出来事の噂：偉人の結末（例：「バルガスが黄金の塩像になった」） */
-  | 'news'
+  /**
+   * 出来事：誰かの行い・起きたこと（大小と影響期間を持つ。EventMemory として長期・短期の記憶に残る。Renown）。
+   * 人や物についての出来事は、その人・物の「情報の大きさ」になる
+   */
+  | 'event'
   /** 助けを求める声（その場で消える。記憶には残らない） */
   | 'sos';
 
@@ -65,6 +68,56 @@ export interface InformationPacket {
   rootId: number;
   /** 誤伝で場所や中身が欠けた情報か */
   corrupted: boolean;
+  /**
+   * 出来事（topic 'event'）の大きさ：課題の範囲（1 個人 / 2 家族・共同体 / 3 集落・街 / 4 国 / 5 世界）。
+   * 語られる人・物の情報の大きさが上乗せされて受け取られる（Renown.perceivedMagnitude）
+   */
+  scope?: number;
+  /** 出来事の影響期間（ティック）。短期の記憶はこの間だけ残る */
+  span?: number;
+  /** 出来事が語っている人・物（偉人・物の偉人の情報の大きさはここから数える） */
+  about?: EventSubject[];
+  /** 出来事の種類（行いの型。年代記が型を照合するのに使う） */
+  deed?: DeedKind;
+  /** 行いの主の思考偏差（物語の傾き。物の物語が人を染める向き） */
+  tone?: [number, number, number, number];
+}
+
+/** 出来事が語っている対象 */
+export interface EventSubject {
+  kind: 'person' | 'object';
+  id: number;
+}
+
+/** 行いの型 */
+export type DeedKind =
+  | 'discovery'
+  | 'conflict'
+  | 'rescue'
+  | 'quest'
+  | 'threat_slain'
+  | 'founding'
+  | 'leadership'
+  | 'governance'
+  | 'diplomacy'
+  | 'belief'
+  | 'craft'
+  | 'birth'
+  | 'transformation'
+  | 'death'
+  | 'object'
+  | 'riot'
+  | 'trade'
+  | 'festival';
+
+/** 出来事の記憶（長期・短期） */
+export interface EventMemory extends KnownMemory {
+  /** 受け取ったときに感じた大きさ（範囲＋語られる人・物の情報の大きさ） */
+  magnitude: number;
+  /** 長期の記憶か（大きな出来事） */
+  lasting: boolean;
+  /** 最後に思い出した（聞き直した・語った）ティック。長く思い出さなければ忘れる */
+  refreshedTick: number;
 }
 
 /** 個体の記憶スロット（話題ごとに最新1件） */

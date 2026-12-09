@@ -2,18 +2,24 @@
  * シミュレーション世界全体の状態モデル（DATA_FLOW.md 準拠）
  */
 
+import type { Community } from '../engine/CommunityPatterns';
+import type { BuildProject, Building, NoticeBoard, SocialStats } from './SocialTypes';
+import { createSocialStats } from './SocialTypes';
 import type { MarketState } from '../engine/MarketPrices';
 import type { Threat, ThreatKind } from '../engine/ThreatSystem';
 import { createMarketState } from '../engine/MarketPrices';
+import type { EraObservation } from '../engine/EraObserver';
+import type { RenownEntry, RenownStats } from '../engine/Renown';
+import { createRenownStats } from '../engine/Renown';
+import type { ObjectStats, WorldObject } from '../engine/WorldObjects';
+import { createObjectStats } from '../engine/WorldObjects';
+import { createEraObservation } from '../engine/EraObserver';
 import type {
-  BranchId,
   ChronicleEntry,
   EmergedPractice,
   EnvClocks,
-  InheritedRelic,
   NamelessTraveler,
   FacilityActiveMap,
-  LegendRecordStatus,
   Point2D,
   ReefNode,
   RippleEffect,
@@ -25,7 +31,7 @@ import type { WorldAgent } from './WorldAgent';
 import type { EcosystemState, WarehouseInventory } from './EcosystemGrid';
 import { createInitialEcosystem, createInitialWarehouse } from './EcosystemGrid';
 import type { FoodRegime } from '../engine/PopulationCarryingCapacity';
-import type { CommunityTypeId, ConflictType } from '../data/conflictsAndCommunities';
+import type { ConflictType } from '../data/conflictsAndCommunities';
 import { clamp } from '../utils/math';
 import { INITIAL_ERA_NAME, SOCIAL_RHYTHM_TICKS, SOCIAL_TIDE_TICKS } from '../data/worldConstants';
 import { computeGameTimeClock } from './GameTimeClock';
@@ -52,23 +58,40 @@ export interface SimulationWorldState {
   worldSeed: number;
   tick: number;
   eraName: string;
-  currentPhaseIdx: number;
-  activeBranchIds: Set<BranchId>;
+  /** 時代の観測（事後のラベルと、その記録。EraObserver） */
+  eraObservation: EraObservation;
   chronicleEntries: ChronicleEntry[];
   archivedChronicles: ChronicleEntry[];
   nextLegendSeq: number;
-  legendStatuses: Record<string, LegendRecordStatus | boolean>;
+  /** 人・物の情報の大きさ（語る人の数と記録。Renown） */
+  renown: Record<string, RenownEntry>;
+  renownStats: RenownStats;
+  /** 世界に置かれた物（遺物・名工の作・出土物。WorldObjects） */
+  worldObjects: WorldObject[];
+  nextObjectId: number;
+  /** 人が出した依頼（性質定義 8-1） */
+  /** 違う領域の住人どうしの揉め事の数（領域の id の組 → 回数。外交の見直しで数えて消す） */
+  crossIncidents: Record<string, number>;
+  /** 領域ごとに最後に市・祭りが開かれたティック */
+  lastGatheringTick: Record<number, number>;
+  /** 仲介屋が営む掲示板 */
+  noticeBoards: NoticeBoard[];
+  /** 建てている途中の施設と、建った施設（性質定義 9-1） */
+  buildProjects: BuildProject[];
+  buildings: Building[];
+  nextSocialId: number;
+  socialStats: SocialStats;
+  objectStats: ObjectStats;
+  /** 失われた物の名（物語として語られ続けるため） */
+  lostObjectNames: Record<number, string>;
   agents: WorldAgent[];
   ripples: RippleEffect[];
   shiohakuNodes: ShiohakuNode[];
   reefNodes: ReefNode[];
   sandArts: SandArtNode[];
   statues: Point2D[];
-  /** 前の世界の名もなき旅人が残した遺物（このサイクル中だけ作用する） */
-  inheritedRelics: InheritedRelic[];
-  /** 現サイクルの終わりに確定した名もなき旅人と、次の世界へ渡す遺物 */
+  /** 直近の文明紀の終わりに残っていた名もなき旅人 */
   namelessTravelers: NamelessTraveler[];
-  pendingRelics: InheritedRelic[];
   coreMemory: number;
   kirimizuStock: number;
   /** ワールドの規模（広さと人口の目安。data/worldScale.ts） */
@@ -132,7 +155,7 @@ export interface SimulationWorldState {
   /** 文明の歪み（衰退期の門と崩れ方を決める）、文明紀を越えて残る遺構と再興の累計（CivilizationSystem） */
   civ: CivilizationState;
   legacies: LegacySite[];
-  legacyStats: { revivals: number; lineages: number; nations: number; enclaves: number; enclavesRestored: number };
+  legacyStats: { revivals: number; lineages: number; nations: number };
   /** 信念の特異点（今のものと、終わったもの）・最後に終わった tick・累計（BeliefSystem） */
   singularities: BeliefSingularity[];
   lastSingularityEndTick: number;
@@ -156,7 +179,8 @@ export interface SimulationWorldState {
   conflictFuse: Record<ConflictType, number>;
   lastConflictLogTick: number;
   /** 創発中の共同体（v3_5.md 5.2） */
-  communities: { type: CommunityTypeId; memberIds: number[] }[];
+  /** 目的の一致から生まれた共同体（CommunityPatterns） */
+  communities: Community[];
   lastCommunityLogTick: number;
   /** 共同体を最後に判定した時代名 */
   communityEraName: string;
@@ -172,11 +196,6 @@ export interface SimulationWorldState {
   returnFailBoost: number;
   selectedId: number | null;
   nextId: number;
-  phaseStartTick: number;
-  /** 今の時代に入ってからの人間（非偉人）の最多人数 */
-  phasePeakHumans: number;
-  /** この時代に積み上げられた越境チャージの総量（時代の張力） */
-  eraTension: number;
   cycleCount: number;
   isDormantEra: boolean;
   dormantStartTick: number;
@@ -193,10 +212,11 @@ export interface SimulationWorldState {
   capBreakLogged: boolean;
   dissolvedCount: number;
   maxHumanPop: number;
-  /** 戦乱期中に人間が減りすぎて前線が停止している状態 */
-  warExhausted: boolean;
-  rediffActive: boolean;
-  rediffDone: boolean;
+  /** 再分化（人間が殻の民・風の民へ移った）の累計と最後にログを出した tick */
+  rediffCount: number;
+  lastRediffLogTick: number;
+  /** 終わった文明紀の記録（人間が絶えた時） */
+  cycleEndings: { cycle: number; startTick: number; endTick: number; peakHumans: number; travelersText: string }[];
   strandedEvents: number;
   muteEvents: number;
   reemergedCount: number;
@@ -230,21 +250,30 @@ export function createInitialWorldState(worldSeed: number, scale: WorldScale = D
     worldSeed,
     tick: 0,
     eraName: INITIAL_ERA_NAME,
-    currentPhaseIdx: 0,
-    activeBranchIds: new Set<BranchId>(),
+    eraObservation: createEraObservation(),
     chronicleEntries: [],
     archivedChronicles: [],
     nextLegendSeq: 1,
-    legendStatuses: {},
+    renown: {},
+    renownStats: createRenownStats(),
+    worldObjects: [],
+    nextObjectId: 1,
+    crossIncidents: {},
+    lastGatheringTick: {},
+    noticeBoards: [],
+    buildProjects: [],
+    buildings: [],
+    nextSocialId: 1,
+    socialStats: createSocialStats(),
+    objectStats: createObjectStats(),
+    lostObjectNames: {},
     agents: [],
     ripples: [],
     shiohakuNodes: [],
     reefNodes: [],
     sandArts: [],
     statues: [],
-    inheritedRelics: [],
     namelessTravelers: [],
-    pendingRelics: [],
     coreMemory: 400,
     kirimizuStock: 50,
     ecosystem: createInitialEcosystem(scaleCount(scale, PATCHES_PER_ZONE)),
@@ -281,7 +310,7 @@ export function createInitialWorldState(worldSeed: number, scale: WorldScale = D
     societyStats: createSocietyStats(),
     civ: createCivilizationState(),
     legacies: [],
-    legacyStats: { revivals: 0, lineages: 0, nations: 0, enclaves: 0, enclavesRestored: 0 },
+    legacyStats: { revivals: 0, lineages: 0, nations: 0 },
     singularities: [],
     lastSingularityEndTick: -100000,
     beliefStats: createBeliefStats(),
@@ -310,9 +339,6 @@ export function createInitialWorldState(worldSeed: number, scale: WorldScale = D
     returnFailBoost: 0,
     selectedId: null,
     nextId: 1,
-    phaseStartTick: 0,
-    phasePeakHumans: 0,
-    eraTension: 0,
     cycleCount: 1,
     isDormantEra: false,
     dormantStartTick: 0,
@@ -326,9 +352,9 @@ export function createInitialWorldState(worldSeed: number, scale: WorldScale = D
     capBreakLogged: false,
     dissolvedCount: 0,
     maxHumanPop: 0,
-    warExhausted: false,
-    rediffActive: false,
-    rediffDone: false,
+    rediffCount: 0,
+    lastRediffLogTick: -9999,
+    cycleEndings: [],
     strandedEvents: 0,
     muteEvents: 0,
     reemergedCount: 0,
@@ -390,25 +416,4 @@ export function appendWorldLog(
   if (state.logs.length > 90) {
     state.logs.pop();
   }
-}
-
-/** 第IV期〜第V期不死兵総力戦期（聖女による停戦前、かつ第VI期秩序再建前）の戦乱期に該当するか */
-export function isWarPhase(state: SimulationWorldState): boolean {
-  if (state.activeBranchIds.has('silent_saint')) return false;
-  if (state.currentPhaseIdx === 2) return true;
-  // 第V期で『不死兵総力戦ルート』に分岐した場合も、第VI期へ進むまで総力戦の戦火が続く
-  return state.currentPhaseIdx === 3 && state.activeBranchIds.has('immortal_swordsman');
-}
-
-/** 戦乱の効果（戦闘被害・繁殖抑制）が現在有効か。前線疲弊中は停止する */
-export function isWarEraActive(state: SimulationWorldState): boolean {
-  return isWarPhase(state) && !state.warExhausted;
-}
-
-/**
- * 大潮律（第VI期ユートピアルート）の完全管理が働いているか。
- * 文明紀が終わるまで管理体系は残り、食料の配給・保存・職業の割り振りを計画的に整える。
- */
-export function isTidalLawActive(state: SimulationWorldState): boolean {
-  return state.activeBranchIds.has('utopia_architect');
 }

@@ -106,7 +106,9 @@ export type JobId =
   | 'bell_warden'
   | 'innkeeper'
   | 'storyteller'
-  | 'mercenary';
+  | 'mercenary'
+  | 'broker'
+  | 'builder';
 
 export type IndustrySector = 'primary' | 'secondary' | 'tertiary';
 
@@ -133,7 +135,7 @@ export interface JobDefinition {
   workY?: number;
 }
 
-/** 全18職業（仕様書の w1..w4 はコード上の w[0..3]） */
+/** 全20職業（仕様書の w1..w4 はコード上の w[0..3]） */
 export const JOBS: readonly JobDefinition[] = [
   // 一次産業（6職）
   { id: 'miner', label: '潮珀採掘師', sector: 'primary', idealW: [0.3, 0.1, 0.7, 0.0], behavior: 'market' },
@@ -156,6 +158,9 @@ export const JOBS: readonly JobDefinition[] = [
   { id: 'innkeeper', label: '酒場・塩抜き湯屋亭主', sector: 'tertiary', idealW: [-0.2, 0.3, 0.2, 0.5], behavior: 'tavern' },
   { id: 'storyteller', label: '半塩の語り部・楽師', sector: 'tertiary', idealW: [-0.1, 0.4, -0.1, 0.6], behavior: 'tavern' },
   { id: 'mercenary', label: '境界の傭兵・衛兵', sector: 'tertiary', idealW: [0.8, 0.0, 0.1, 0.0], behavior: 'patrol' },
+  // 性質定義で新設（8-1 仲介屋、9-1 建築家・大工）
+  { id: 'broker', label: '掲示板の仲介屋', sector: 'tertiary', idealW: [0.1, 0.5, 0.6, 0.0], behavior: 'market' },
+  { id: 'builder', label: '建築家・大工', sector: 'secondary', idealW: [0.2, -0.2, 0.3, 0.6], behavior: 'workshop' },
 ];
 
 const JOB_BY_ID = new Map<JobId, JobDefinition>(JOBS.map((j) => [j.id, j]));

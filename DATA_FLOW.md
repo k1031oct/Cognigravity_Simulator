@@ -4,6 +4,37 @@
 
 ---
 
+## 0. 性質定義による再設計（2026-12-09・本章が以下の章に優先する）
+
+正本：`docs/trait-definitions-2026-12-09.md`。社会は個人の振る舞いから創発し、時代名・共同体の類型・文化は**後から読むラベル**で因果に関わらない。以下の章の記述（時代の門・15分岐・偉人の昇格/結末・食料局面による配給・施設の自動出現 など）とこの章が食い違う場合は、この章が正しい。
+
+**撤去したもの**：`PhaseGate`（時代の門・分岐抽選）、`LegendForger`（偉人の鋳造。分岐カタログは年代記の称号照合にだけ残る）、偉人フラグ（`isLegend` / `legendState` / `legendStatuses`）、食料局面による配給、時代ごとの環境効果、文明の歪み・衰退期・隠れ里（`civ` は遺構の記録と文明紀の開始Tickだけ）、施設の自動出現と無人時の施設の風化、`inheritedRelics`（物は `worldObjects` として世界に残る）。人間が自然に絶えない文明紀（世界が一周しない）も許す（ユーザー決定 2026-12-09）。
+
+| 仕組み | モジュール | 要点 |
+| :--- | :--- | :--- |
+| 年代記・偉人 | `Renown` / `LegendChronicle` / `WorldObjects` | 行い（`reportDeed`）が語られて記憶に残り、語る人が臨界（`CRYSTAL_MIN 10`・人口の20%）を超えると年代記に結晶する（偉人は事後の記録）。発見は本人の最高到達点を越えたときだけ行いになる。物は人・場所の物語を運び、持ち主の死で落ちる。`ChronicleEntry.status` は `told` / `forgotten` |
+| 時代 | `EraObserver` | 人口・抗争・組織などの観測から時代名を事後に付ける（`eraObservation`）。因果には使わない |
+| 個人の満腹度 | `PopulationCarryingCapacity` | `satiety`（0〜100、生活日に60減、食べて回復）。結ばれる・身ごもるには双方の満腹度と懐（食料4日分）が要る。新生児は母から満腹度を受け取る。`foodRegime` は平均満腹度からの観測ラベル |
+| 不満 | `Grievance` | `grievance` は期限切れのミッション・失敗・裁けない恨み・崩壊などから溜まり、w3 を下げ反逆心を育てる。依頼の達成・共同体の暮らしで和らぐ |
+| ミッション | `MissionSystem` | 期限（80〜240tick）があり、詰まると一度だけ助けを求め、期限切れは不満になる。種類に防護具 `gear`（霧毒・塩・濁り毒を0.3倍に） |
+| 職業 | `JobAssignment` | 各自が自分の日に、価格・飢え・客の懐・依頼・建築予定から見込みの取り分を比べ、1.15倍以上よければ転職する。`broker`（掲示板の仲介屋）・`builder`（建築家・大工）を追加 |
+| 共同体 | `CommunityPatterns` | 不満・必要（飢え・貧しさ・毒・脅威・抑圧）か W の突出から目的（`PurposeKind` 11種）を持ち、近さ・考え方・目的が合う人と芽を作り、w3 の高い構成員が誘う。類型は事後のラベル |
+| 集落 | `TerritorySystem` | 同じ共同体の仲間2人以上が近くに住むところに生まれる（人数だけでは生まれない） |
+| 組織・外交 | `OrganizationSystem` | 初代の長は z（単位内での外れ）・不満・近さ・年齢・適性で、跡継ぎは熱量 `zeal` で選ぶ。信条 `creed` / `creedAxis` は長の外れの軸。関係は出来事（住人どうしの揉め事 −0.04、交易 +0.01、戦に倦んだ住人の割合）でのみ動く（`crossIncidents`） |
+| 信念の特異点 | `BeliefSystem` / `BeliefMissions` | 組織の長が `z/4 + 0.4·不満/100 ≥ 1` で特異点になる（時代の門なし）。熱量を元手に信念型ミッション（説く・刻む・買う・消す・先駆ける）を動かし、成否が熱量と不満に返る。長より熱い構成員がいれば継承、いないまま溜まった不満が `25 + 40·(w4+1)/2` を超えると崩壊 |
+| 依頼・掲示板 | `QuestBoard` | 依頼主（個人は報酬を預ける／組織は金庫）。脅威を見た人が討伐を頼む。仲介屋が掲示板を開き手数料を取る。引き受けは本人が報酬・目的・懐で選ぶ（掲示板か声の届く範囲で知った依頼だけ） |
+| 集い | `Gatherings` | 市は買い手3人以上で商人・仲介屋が開く。祭りは不満の溜まった共同体（出し合い）か金庫に余裕のある組織の長が開く |
+| 制度 | `SocialInstitutions` | 裁き（裁く人に科料）・民兵の志願・徒弟と免許（w3 の相対的な高さ）。いずれも W と z から（試行、問題があれば見直す） |
+| 建築 | `Construction` | 施設は目的・職業・W から建てたい人が費用を預け、資材を集め、大工が働いて建つ。人がいなければ傷み倒れる |
+| 山の民の誕生と混血 | `WorldLifecycleProcesses` / `AgentBehavior` / `AgentInteraction` | 霧（≥0.35）と潮間帯の海の民の潮珀から原型が生まれ（`genesis: prototype → humanoid → conscious → climbed`）、潮珀に触れて意識を得て、70tick 海の民のそばに佇んでから山を登る。登る前に海の民と結ばれた子が混血（人間）になる |
+| 毒 | `AgentInteraction` / `MissionSystem` | 人間は霧の中で希薄化（霧毒）、濁り60超で塩化（濁り毒）。防護具で軽減 |
+
+**1 tick の順序（再設計後）**：環境クロック → 近傍探索 → 全個体の行動 → 職業の見直し → 生態系と供給 → 食事と満腹度 → ミッション → 不満 → 脅威 → 情報 → 名声（年代記の結晶）→ 物 → 抗争と共同体 → 領域 → 社会（依頼・隊商・集い・制度）→ 建築 → 遺構 → 信念（ミッション）→ 繁殖 → 反乱 → 場所からの発生 → 無人期の風化 → 文化ラベル → 寿命と死 → 環境の手入れ → 時代の観測 → 記録。
+
+**検証（`pnpm run verify:sim`）**：シード再現性・連続バイオリズム（海・山の民が絶えない・人間が生まれる）・8シード×12,000Tick の実測（周回数は要件にせず報告）・情報・領域・組織・社会・歴史の場面検証・ロアWiki。`legendFateVerification` は撤去。
+
+---
+
 ## 1. アーキテクチャ全体像（MVVM + Repository パターン）
 
 | レイヤー / クラス・モジュール | 種別 | 責務とデータの流れ |
@@ -24,7 +55,7 @@
 | 　 ├─ `InformationSituations` / `InformationPropagation` / `RecordedMedia` | Domain Service | 情報の伝播（統合プロンプト Step 3-2）。状況から生まれる会話と知覚（`InformationSituations`）、パケット・記憶スロット・発話・誤伝（`InformationPropagation`）、記録媒体（`RecordedMedia`）。知識・噂・レシピ・地形変化を `InformationPacket` に統一し、会話（瞬間・揮発性、種族別の伝達様式と翻訳率、霧・水で減衰）と記録（砂絵・塩華アシ紙/木札・潮珀結晶/塩像/石碑、媒体ごとの寿命）で伝える。定義は `data/informationChannels.ts`、型は `models/InformationTypes.ts` |
 | 　 ├─ `InformationTranslation` | Domain Service | 将来のプレイヤー（観測者）向け翻訳パイプラインの入口。伝達様式ごとの習熟度 `TranslationProfile` から、幾何学アイコン → ノイズ混じり断片 → 完全翻訳テキストへ変わる見え方を返す（シミュレーターでは表示に使わず、データ構造だけを用意） |
 | 　 ├─ `WorldAgent` | Entity Model | 個体の座標・認知重力ベクトル `W`・18職業・寿命・資産・反逆度・ペアリング状態を保持（行動は `AgentBehavior` / `HumanBehavior` / `NativeImpulses` / `LifestyleFeedback`、相互作用は `AgentInteraction` に分離） |
-| 　 └─ `SimulationEngine` | Domain Service | 1 Tick 単位の状態遷移パイプライン（`PhaseGate` / `JobAssignment` / `IndustrySupplyChainEngine` / `PopulationCarryingCapacity` / `ConflictAndCommunityEngine` / `CommunityPatterns` / `NamelessTravelers` / `LegendForger` / `WorldProcesses` / `WorldLifecycleProcesses` / `FateAndMortalityProcessor`）を統合実行 |
+| 　 └─ `SimulationEngine` | Domain Service | 1 Tick 単位の状態遷移パイプライン（`JobAssignment` / `IndustrySupplyChainEngine` / `PopulationCarryingCapacity` / `MissionSystem` / `Grievance` / `Renown` / `WorldObjects` / `ConflictAndCommunityEngine` / `CommunityPatterns` / `SocietySystem` / `Construction` / `BeliefSystem` / `NamelessTravelers` / `WorldProcesses` / `WorldLifecycleProcesses` / `FateAndMortalityProcessor` / `EraObserver`。0章を参照）を統合実行 |
 | └─ `ViewModels` | ViewModel | View からのユーザー操作を受け取り、Engine / Repository を駆動して不変 `UiState` を発行 |
 | 　 ├─ `SimulatorViewModel` | ViewModel | 再生/停止・速度切替・+300T早送り・シード指定再生成・個体選択・境界刺激を制御 → `SimulatorUiState` 発行 |
 | 　 ├─ `ChronicleViewModel` | ViewModel | 長編編纂年代記モーダル開閉・Markdown形式コピーテキスト生成を制御 → `ChronicleUiState` 発行 |
@@ -174,7 +205,7 @@
 
 ---
 
-## 5. 全6フェーズ（第III期〜第IX期）創発ゲート・分岐ツリー
+## 5. 全6フェーズ（第III期〜第IX期）創発ゲート・分岐ツリー（2026-12-09 撤去。分岐カタログは年代記の称号照合にだけ使う。0章を参照）
 
 **分岐の決定方式（v3.5〜 主人公選出ファースト）**：解錠後、まず適格ゲート条件を満たす個体の `effCharge` 上位群（最大値の72%以上かつ差18以内、最大10名）から `effCharge` 比例の `SeededRandom` 抽選で主人公を1名選ぶ。次に、各フェーズ末尾の分岐を既定ルートとし、末尾以外で主人公が `match` を満たす分岐があればそれらの中から `weight`（省略時 `1`、現在は全分岐 `1`）比例で抽選する（1つだけなら乱数を消費しない）。どれにも合致しなければ末尾の既定ルートとなる。選ばれた分岐に正史種族があり主人公が別種族なら、上位群内で同じ分岐条件を満たす正史種族がいればその個体を昇格させる。実装は `src/engine/PhaseGate.ts`。
 
@@ -207,3 +238,4 @@
 5. **不死個体および残留遺物には消滅・還流機会がある**: 非伝説の不死個体や前時代の残留遺物は、霧・潮から受けた風化の蓄積によって長期的に海へ融解または山へ風化して自然へ還る。
 6. **出来事は状態から創発する (v3.6)**: 時代の進行・越境・残留・破局・抗争・資源の湧出・風化は、固定の確率や固定の時刻ではなく個体と世界の状態（好奇心・体力・距離・越境の積み重ね・霧と潮・人口）から決まる。シード乱数は個体差（生まれ持った W・好奇心・寿命など）、主人公と分岐の抽選、配置のばらつきにだけ使う。
 7. **社会の変化は歴史クロックで進む（ゲーム統合）**: 1 tick = ゲーム内2時間。寿命・時代の長さを個別に延ばさず、tick とゲーム時間の換算（`TICKS_PER_GAME_DAY`）だけで引き延ばす。行動を刻む潮律・霧律は歴史クロック側に置き、ゲーム時間の潮汐・白霧とは分ける。
+8. **社会は個人から創発し、ラベルは事後 (2026-12-09)**: 時代名・共同体の類型・文化・偉人は観測と記録のラベルで、行動や確率を左右しない。時代の門は置かず、人間が自然に絶えない文明紀も許す。

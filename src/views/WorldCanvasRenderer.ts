@@ -3,7 +3,7 @@
  */
 
 import { CREED_LABELS } from '../models/BeliefTypes';
-import type { EnvClocks, FacilityDefinition } from '../models/types';
+import type { ChronicleEntry, EnvClocks, FacilityDefinition } from '../models/types';
 import type { SimulationWorldState } from '../models/WorldState';
 import { clamp } from '../utils/math';
 import { territoryLabel } from '../models/TerritoryTypes';
@@ -205,10 +205,10 @@ export class WorldCanvasRenderer {
     ctx.textAlign = 'left';
 
     // 4d. 信念の特異点に染まった領域（類型の色の二重の輪）と、本拠に特異点の名
-    const creed = state.singularities.find((x) => x.endedTick === null);
-    if (creed) {
+    for (const creed of state.singularities) {
+      if (creed.endedTick !== null || creed.seatId === null) continue;
       const color = CREED_LABELS[creed.archetype].color;
-      for (const id of creed.domainIds) {
+      for (const id of [creed.seatId]) {
         const t = state.territories.find((x) => x.id === id && x.ruinTick === null);
         if (!t) continue;
         const r = Math.max(10, t.radius * w * zoom);
@@ -281,7 +281,7 @@ export class WorldCanvasRenderer {
     }
 
     // 6. 6施設マーカー
-    if (state.currentPhaseIdx >= 1 || state.agents.some((a) => a.species === 'human')) {
+    if (state.cycleCount >= 1 || state.agents.some((a) => a.species === 'human')) {
       for (const fac of this.facilities) {
         const isActive = state.facilityActive[fac.id];
         ctx.globalAlpha = isActive ? 1 : 0.22;
@@ -312,17 +312,19 @@ export class WorldCanvasRenderer {
       ctx.strokeRect(X(st.x) - 3.5, Y(st.y) - 7, 7, 12);
     }
 
-    // 7b. 前の世界の名もなき旅人が残した遺物（金色の菱形）
-    for (const r of state.inheritedRelics) {
+    // 7b. 世界に在る物（置かれた物だけ。誰かが持つ物は持ち主と一緒に動く）。語られる物は金、ただの物は灰
+    for (const r of state.worldObjects) {
+      if (r.holderId !== null) continue;
       const rx = X(r.x);
       const ry = Y(r.y);
+      const told = r.chronicleId !== null;
       ctx.beginPath();
       ctx.moveTo(rx, ry - 7);
       ctx.lineTo(rx + 5, ry);
       ctx.lineTo(rx, ry + 7);
       ctx.lineTo(rx - 5, ry);
       ctx.closePath();
-      ctx.fillStyle = '#fcd34d';
+      ctx.fillStyle = told ? '#fcd34d' : '#a8a29e';
       ctx.fill();
       ctx.strokeStyle = '#78350f';
       ctx.lineWidth = 0.8;
@@ -357,15 +359,23 @@ export class WorldCanvasRenderer {
       }
     }
 
+    // 年代記に記され、いまも語られている人（偉人）。偉人という旗はなく、語りが続いている間だけ偉人として見える
+    const toldPeople = new Map<number, ChronicleEntry>();
+    for (const e of state.chronicleEntries) {
+      if (e.subjectKind === 'person' && e.status === 'told') toldPeople.set(e.subjectId, e);
+    }
     for (const a of state.agents) {
       const ax = X(a.x);
       const ay = Y(a.y);
-      const baseR = a.isLegend
+      const told = toldPeople.get(a.id);
+      const isLegend = told !== undefined;
+      const legendColor = told?.color ?? '#facc15';
+      const baseR = isLegend
         ? 8.5
         : a.species === 'human'
           ? clamp(3.8 + a.wealth / 40, 3.8, 6.8)
           : 4.8;
-      const r = a.isLegend
+      const r = isLegend
         ? baseR * Math.max(0.6, Math.min(1, dot))
         : Math.max(1.2, (baseR + (a.scaleCharge / 100) * 2.2) * dot);
 
@@ -378,12 +388,12 @@ export class WorldCanvasRenderer {
       }
 
       // 影響の届く範囲（点線の円）。Skyrim規模では人が多く円で地図が埋まるので、偉人と選んだ個体だけ描く
-      if (a.isLegend || (a.scaleCharge >= 35 && (state.scale.id !== 'skyrim' || a.id === state.selectedId))) {
+      if (isLegend || (a.scaleCharge >= 35 && (state.scale.id !== 'skyrim' || a.id === state.selectedId))) {
         const auraR = Math.max(1.0, 0.055 * Math.sqrt(Math.max(0.1, a.scaleFactor)) * Math.min(w, h) * zoom);
         ctx.beginPath();
         ctx.arc(ax, ay, auraR, 0, Math.PI * 2);
-        ctx.strokeStyle = a.isLegend
-          ? `${a.legendColor || '#facc15'}55`
+        ctx.strokeStyle = isLegend
+          ? `${legendColor}55`
           : 'rgba(251, 191, 36, 0.22)';
         ctx.setLineDash([3, 3]);
         ctx.lineWidth = 1;
@@ -391,24 +401,23 @@ export class WorldCanvasRenderer {
         ctx.setLineDash([]);
       }
 
-      if (a.isLegend) {
+      if (isLegend) {
         ctx.beginPath();
         ctx.moveTo(ax, ay - r);
         ctx.lineTo(ax + r, ay);
         ctx.lineTo(ax, ay + r);
         ctx.lineTo(ax - r, ay);
         ctx.closePath();
-        ctx.fillStyle = a.legendState === 'remnant' ? '#94a3b8' : a.legendColor || '#facc15';
+        ctx.fillStyle = legendColor;
         ctx.fill();
-        ctx.strokeStyle = a.legendColor || '#facc15';
+        ctx.strokeStyle = legendColor;
         ctx.lineWidth = 1.5;
         ctx.stroke();
 
         ctx.font = 'bold 10px Inter, sans-serif';
         ctx.fillStyle = '#ffffff';
         ctx.textAlign = 'center';
-        const suffix = a.legendState === 'remnant' ? ' [遺物残留]' : '';
-        ctx.fillText((a.name || '') + suffix, ax, ay - r - 6);
+        ctx.fillText(told.rawName, ax, ay - r - 6);
       } else {
         const alpha = a.species === 'highlander' ? clamp(1 - a.etherealness / 115, 0.2, 1) : 1;
         ctx.save();

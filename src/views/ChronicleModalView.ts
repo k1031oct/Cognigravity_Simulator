@@ -90,18 +90,17 @@ export class ChronicleModalView {
           <div class="text-right font-mono text-[10px] text-slate-400 space-y-0.5">
             <div>偏差 W: (${e.w.map((v) => v.toFixed(2)).join(', ')})</div>
             <div>出自: ${escapeHtml(e.originDesc)}</div>
-            <div>昇格時人口: ${e.worldContext.popAtBirth}名 / 混血累計: ${e.worldContext.hybridsBorn}名</div>
+            <div>記された時の人口: ${e.worldContext.popAtBirth}名 / 語る人（最大）: ${e.renownPeak}</div>
           </div>
         </div>
         <div class="space-y-2.5 text-slate-300 text-xs sm:text-sm leading-relaxed">
           ${e.paragraphs.map((p) => `<p>${escapeHtml(p)}</p>`).join('')}
         </div>
         <div class="bg-slate-900/90 border border-slate-800/90 rounded-lg p-3.5 text-xs space-y-2">
-          <div class="text-slate-300"><span class="text-teal-300 font-semibold">🏙️ 時代の市井・情景：</span>${escapeHtml(e.streetScene)}</div>
-          <div class="text-amber-300 font-semibold">🗡️ ユニーク遺物：${escapeHtml(e.artifactName)}</div>
-          <div class="text-slate-300 pl-3 border-l-2 border-amber-500/40 text-[11px]">${escapeHtml(e.artifactLore)}</div>
-          <div class="text-sky-300 font-semibold pt-1">⚒️ 派生した量産品：${escapeHtml(e.massProduct)}</div>
-          <div class="text-slate-300 pl-3 border-l-2 border-sky-500/40 text-[11px]">${escapeHtml(e.massProductLore)}</div>
+          <div class="text-slate-300"><span class="text-teal-300 font-semibold">📜 起点の行い：</span>${escapeHtml(e.originDeed)}（Tick ${e.originTick}）</div>
+          ${e.artifactName ? `<div class="text-amber-300 font-semibold">🗝️ 物語を運ぶ物：${escapeHtml(e.artifactName)}</div>
+          <div class="text-slate-300 pl-3 border-l-2 border-amber-500/40 text-[11px]">${escapeHtml(e.artifactLore)}</div>` : ''}
+          <div class="text-sky-300 pt-1">${e.status === 'told' ? '🗣️ 今も語られている' : '🍂 忘れられた'}</div>
           <div class="text-slate-300 pt-1.5 border-t border-slate-800/80 font-medium">${escapeHtml(e.fateOutcomeText)}</div>
         </div>
       </div>

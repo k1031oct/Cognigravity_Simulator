@@ -24,7 +24,7 @@ const GLYPHS: Record<InfoTopic, string> = {
   threat: '◆▲◆',
   vein: '◇〰◇',
   recipe: '□△○',
-  news: '◎⌒◎',
+  event: '◎⌒◎',
   sos: '！！！',
 };
 
@@ -51,7 +51,7 @@ export function describePacket(p: InformationPacket): string {
       return `${where}に潮珀鉱脈が浮かんだ`;
     case 'recipe':
       return `${p.detail}の作り方：黒木と亜鉛を合わせ、塩を落として打つ`;
-    case 'news':
+    case 'event':
       return `${p.detail}`;
     case 'sos':
       return `助けてくれ（${p.detail}）`;

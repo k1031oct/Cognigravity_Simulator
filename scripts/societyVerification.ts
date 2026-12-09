@@ -2,9 +2,9 @@
  * 社会を回す仕組み（依頼・隊商と街道・市・祭り・裁き・徒弟）の検証
  *
  * Skyrim規模の世界に統治のある2つの街を置き、SocietySystem を直接動かす。
- * - 街の近くに脅威が出ると討伐の依頼が掲示され、手の空いた大人が引き受けて向かい、脅威が去れば報酬を分け合う
+ * - 街の近くに脅威が出ると見た人が討伐を依頼し、報酬に惹かれた大人が自分で引き受けて向かい、脅威が去れば報酬を分け合う
  * - 隊商は積荷を道中に持ち、着くと買い手の倉庫に入れて代金を受け取る。同じ道を2回通ると街道になる
- * - 市の日には住人と近くの街の人が集まり、買い物の課題を抱えた者が値切る
+ * - 買い物の課題を抱えた住人が揃うと商人が市を開き、買い手が集まって値切る
  * - 裁きは恨みを晴らして科料を取る
  * - 塩貨と食料（道中の積荷を含む）は増えも減りもしない
  */
@@ -46,6 +46,8 @@ const totalCoin = (state: SimulationWorldState): number =>
   state.agents.reduce((s, a) => s + a.wealth, 0) +
   state.organizations.reduce((s, o) => s + o.treasury, 0) +
   state.territories.reduce((s, t) => s + (t.government?.treasury ?? 0), 0) +
+  // 依頼主が預けた報酬（依頼が果たされるか返されるまで依頼の中にある）
+  state.quests.reduce((s, q) => s + (q.payer.kind === 'person' ? q.payer.escrow : 0), 0) +
   allEconomies(state).reduce((s, e) => s + e.warehouse.saltCurrency + e.foodMarketCoin, 0);
 
 const totalFood = (state: SimulationWorldState): number =>
@@ -74,6 +76,8 @@ export function runSocietyVerification(): void {
   const rng = new SeededRandom(21);
   const city = settle(state, rng, 0.5, 0.48, 30);
   const far = settle(state, rng, 0.06, 0.45, 26);
+  // 集落は共同体（の芽）の仲間が近くに住むところに生まれる
+  state.communities = [city, far].map((g, i) => ({ id: i + 1, purpose: 'future_home' as const, type: 'hybrid_nomads' as const, memberIds: g.slice(0, 3).map((a) => a.id), foundedTick: 0, invited: 0 }));
   for (let k = 0; k < 2; k++) {
     state.tick += 50;
     reviewTerritories(state);
@@ -90,6 +94,8 @@ export function runSocietyVerification(): void {
   farT.economy!.warehouse.food.fish = 120;
   farT.economy!.warehouse.materials = 100;
   state.warehouse.materials = 100;
+  // 街には懐の寂しい者もいる（小さな報酬でも依頼を引き受ける）
+  for (const a of city.slice(10, 18)) a.wealth = 1;
   // 市と祭りが始まらない時刻から始める
   state.tick = 1000 * 160 + 1;
   const coin0 = totalCoin(state);
@@ -134,18 +140,21 @@ export function runSocietyVerification(): void {
   assert(state.societyStats.caravansArrived === 2 && state.roads[0]?.trips === 2 && state.societyStats.roadsBuilt === 1, '2回通った道が街道になりません');
   assert(Math.abs(totalFood(state) - food0) < 1e-6, '隊商の行き来で食料が増減しています');
 
-  // 3. 市：住人と近くの街の人が集まり、買い物の課題を抱えた者が値切る
-  while ((state.tick + cityT.id * 37) % 160 !== 0) state.tick++;
-  state.tick--;
+  // 3. 市：買い物の課題を抱えた住人が3人以上いると、商人が市を開き、買い手が集まって値切る
   for (const a of state.agents) a.task = null;
+  const merchant = city[20];
+  merchant.job = 'merchant';
+  const buyers = city.slice(21, 25);
+  for (const b of buyers) b.mission = { kind: 'tool', route: 'buy', target: 10, since: state.tick, progress: 0, urgency: 1, deadline: state.tick + 400, askedHelp: false };
+  while (state.tick % 20 !== 10) state.tick++;
+  state.lastGatheringTick = {};
   advance(state, 1, false);
   const bazaar = state.gatherings.find((g) => g.kind === 'bazaar' && g.territoryId === cityT.id);
-  assert(!!bazaar && bazaar.attendeeIds.length >= 10, '市の日に人が集まりません');
-  const shopper = state.agents.find((a) => a.id === bazaar!.attendeeIds[0])!;
-  shopper.mission = { kind: 'tool', route: 'buy', target: 10, since: state.tick, progress: 0, urgency: 1 };
+  assert(!!bazaar && bazaar.organizerId === merchant.id && buyers.every((b) => bazaar.attendeeIds.includes(b.id)), '買い手が揃っても商人が市を開かないか、買い手が集まりません');
+  const shopper = buyers[0];
   advance(state, 17);
-  assert(state.societyStats.bazaars >= 1 && shopper.mission.target < 10, '市で値切りが起きません');
-  assert(state.orgRecords.some((r) => r.category === 'society' && r.text.includes('市が立ち')), '市が年表に残っていません');
+  assert(state.societyStats.bazaars >= 1 && (shopper.mission?.target ?? 10) < 10, '市で値切りが起きません');
+  assert(state.orgRecords.some((r) => r.category === 'society' && r.text.includes('に市を開き')), '市が年表に残っていません');
 
   // 4. 裁き：恨みを抱えた住人の争いを裁き、科料を取る
   const plaintiff = city[5];
@@ -157,6 +166,6 @@ export function runSocietyVerification(): void {
 
   console.log(
     `[OK] 社会の仕組み：討伐の依頼を${hunters.length}人が果たして報酬${hunt!.reward}を分け、隊商が2往復して街道ができ、` +
-      `市に${bazaar!.attendeeIds.length}人が集まって値切り、裁きで恨みが晴れた。塩貨と食料（道中の積荷を含む）は保存`
+      `商人の開いた市に${bazaar!.attendeeIds.length}人が集まって値切り、裁きで恨みが晴れた。塩貨と食料（道中の積荷を含む）は保存`
   );
 }

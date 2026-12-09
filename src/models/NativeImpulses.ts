@@ -23,20 +23,3 @@ export function canReturnHome(agent: WorldAgent, state: SimulationWorldState): b
   const strain = Math.abs(agent.y - homeY) / Math.max(0.05, agent.energy / 100);
   return strain <= RETURN_REACH * (1 - state.returnFailBoost);
 }
-
-let frontCache = { tick: -1, state: null as SimulationWorldState | null, value: 0 };
-
-/** 前線（潮間帯）の混み具合 0〜1.5：前線にいる者の割合の2倍 */
-export function frontPressure(state: SimulationWorldState): number {
-  if (frontCache.tick === state.tick && frontCache.state === state) return frontCache.value;
-  let total = 0;
-  let front = 0;
-  for (const a of state.agents) {
-    if (a.isLegend || a.legendState === 'remnant') continue;
-    total++;
-    if (a.y > 0.24 && a.y < 0.72) front++;
-  }
-  const value = total > 0 ? Math.min(1.5, (front / total) * 2) : 0;
-  frontCache = { tick: state.tick, state, value };
-  return value;
-}

@@ -2,18 +2,15 @@
  * シミュレーター画面の不変UI状態モデル SimulatorUiState（DATA_FLOW.md 第3節準拠）
  */
 
-import type {
-  EnvClocks,
-  HistoryRecord,
-  LegendRecordStatus,
-  SimulationLogEntry,
-} from '../models/types';
+import type { EnvClocks, HistoryRecord, SimulationLogEntry } from '../models/types';
 import type { SimulationWorldState } from '../models/WorldState';
 import { computeEnvClocks } from '../models/WorldState';
 import type { WorldConfigRepository } from '../repositories/WorldConfigRepository';
 import type { SimulationHistoryRepository } from '../repositories/SimulationHistoryRepository';
 import { clamp } from '../utils/math';
 import { FOOD_REGIME_LABELS } from '../engine/PopulationCarryingCapacity';
+import { personName } from '../data/organizations';
+import { personRenown } from '../engine/Renown';
 
 export type AppTabMode = 'simulator' | 'lore';
 
@@ -36,7 +33,7 @@ export interface SelectedAgentUiData {
   intent: string;
 }
 
-/** 6つのフェーズ偉人カードスロット表示データ */
+/** 年代記に記された偉人（直近6件）のカード表示データ */
 export interface LegendCardSlotUiData {
   phaseIndex: number;
   phaseCode: string;
@@ -89,7 +86,7 @@ export function buildSimulatorUiState(params: {
   const { activeTab, running, speed, toastMessage, worldState, configRepo, historyRepo } = params;
   const envClocks = computeEnvClocks(worldState, false);
   const { maxPopulation } = configRepo.getConstants();
-  const phases = configRepo.getAllPhases();
+  const SLOT_COUNT = 6;
 
   let selectedAgent: SelectedAgentUiData | null = null;
   if (worldState.selectedId !== null) {
@@ -97,7 +94,7 @@ export function buildSimulatorUiState(params: {
     if (target) {
       selectedAgent = {
         id: target.id,
-        displayName: target.name || `個体 #${target.id}`,
+        displayName: `${personName(worldState.worldSeed, target.id)}（#${target.id}）`,
         speciesLabel: `(${target.getOriginLabel()})`,
         role: target.role,
         scaleText: `${target.scaleFactor.toFixed(1)}x (${Math.round(target.scaleCharge)}/100)`,
@@ -106,8 +103,8 @@ export function buildSimulatorUiState(params: {
         energyPercent: clamp(target.energy, 0, 100),
         noiseText: `${Math.round(target.rebellion)} / ${Math.round(target.noise)}`,
         rebellionPercent: clamp(target.rebellion, 0, 100),
-        heritagePosture: target.isRebel ? '文化反抗(異端)' : '文化遵守',
-        artifactName: target.artifactName || 'なし',
+        heritagePosture: `${target.isRebel ? '文化反抗(異端)' : '文化遵守'} | 語る人${personRenown(worldState, target)} | 不満${Math.round(target.grievance)} | 熱量${target.zeal.toFixed(2)}`,
+        artifactName: worldState.worldObjects.find((o) => o.id === target.heldObjectId)?.name ?? 'なし',
         w12Text: `${target.w[0].toFixed(2)} / ${target.w[1].toFixed(2)}`,
         w34Text: `${target.w[2].toFixed(2)} / ${target.w[3].toFixed(2)}`,
         intent: target.intent,
@@ -115,45 +112,33 @@ export function buildSimulatorUiState(params: {
     }
   }
 
-  const legendSlots: LegendCardSlotUiData[] = phases.map((phaseDef, i) => {
-    const entry = worldState.chronicleEntries[i];
+  const recent = [...worldState.archivedChronicles, ...worldState.chronicleEntries].slice(-SLOT_COUNT).reverse();
+  const legendSlots: LegendCardSlotUiData[] = Array.from({ length: SLOT_COUNT }, (_, i) => {
+    const entry = recent[i];
     if (entry) {
-      const st = worldState.legendStatuses[entry.entryId] as LegendRecordStatus | undefined;
-      let badgeText = '降臨中';
-      let badgeClass = 'bg-amber-500/20 text-amber-300';
-      if (st === 'remnant') {
-        badgeText = '遺物残留';
-        badgeClass = 'bg-cyan-500/20 text-cyan-300';
-      } else if (st === 'completed') {
-        badgeText = '完結・退場';
-        badgeClass = 'bg-slate-700/70 text-slate-300';
-      }
+      const told = entry.status === 'told';
       return {
         phaseIndex: i,
-        phaseCode: entry.phaseCode,
+        phaseCode: `第${entry.cycleNumber}文明紀・${entry.phaseCode.replace(/^第\d+文明紀：/, '')}`,
         isForged: true,
         isNext: false,
-        badgeText,
-        badgeClass,
+        badgeText: told ? '語られている' : '忘れられた',
+        badgeClass: told ? 'bg-amber-500/20 text-amber-300' : 'bg-slate-700/70 text-slate-300',
         fullName: entry.fullName,
         eraShortTitle: entry.eraTitle.split('：')[1] || entry.eraTitle,
         artifactName: entry.artifactName,
         color: entry.color,
       };
     }
-
-    const isNext = i === worldState.currentPhaseIdx;
     return {
       phaseIndex: i,
-      phaseCode: phaseDef.phaseCode,
+      phaseCode: '―',
       isForged: false,
-      isNext,
-      badgeText: isNext ? '特異点蓄積中…' : '未確定',
-      badgeClass: isNext ? 'text-sky-400' : 'text-slate-600',
+      isNext: i === recent.length,
+      badgeText: i === recent.length ? '語られ待ち…' : '未記載',
+      badgeClass: i === recent.length ? 'text-sky-400' : 'text-slate-600',
       fullName: '？？？',
-      eraShortTitle: isNext
-        ? '昇格したモブの出自と偏差(W)により分岐します'
-        : '前の時代の帰結待ち',
+      eraShortTitle: i === recent.length ? '語られるから語られる輪に入った人・物が年代記に記されます' : '',
       artifactName: '',
       color: '#64748b',
     };

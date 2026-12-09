@@ -15,11 +15,11 @@ import type { SimulationWorldState } from '../models/WorldState';
 import { FOOD_BASE_PRICE } from './FoodMarket';
 import { clamp } from '../utils/math';
 
-export type GoodKind = 'gloves' | 'tool' | 'weapon' | 'mistWater';
-export const GOOD_KINDS: readonly GoodKind[] = ['gloves', 'tool', 'weapon', 'mistWater'];
+export type GoodKind = 'gloves' | 'tool' | 'weapon' | 'mistWater' | 'gear';
+export const GOOD_KINDS: readonly GoodKind[] = ['gloves', 'tool', 'weapon', 'mistWater', 'gear'];
 
 /** 物品の基準値（塩貨） */
-export const BASE_ITEM_PRICES: Record<GoodKind, number> = { gloves: 4, tool: 2, weapon: 3, mistWater: 2 };
+export const BASE_ITEM_PRICES: Record<GoodKind, number> = { gloves: 4, tool: 2, weapon: 3, mistWater: 2, gear: 3 };
 
 /** 値段を見直す間隔（ティック） */
 export const PRICE_UPDATE_TICKS = 10;
@@ -47,7 +47,7 @@ export function createMarketState(): MarketState {
     itemPrices: { ...BASE_ITEM_PRICES },
     foodConsumed: 0,
     foodProduced: 0,
-    wanted: { gloves: 0, tool: 0, weapon: 0, mistWater: 0 },
+    wanted: { gloves: 0, tool: 0, weapon: 0, mistWater: 0, gear: 0 },
   };
 }
 
@@ -55,6 +55,8 @@ export function createMarketState(): MarketState {
 export function goodStock(state: SimulationWorldState, kind: GoodKind): number {
   switch (kind) {
     case 'gloves':
+    case 'gear':
+      // 手袋と防護具は、工房の量産品（goodsStock）から作られる
       return state.goodsStock;
     case 'tool':
       return state.warehouse.tools;

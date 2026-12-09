@@ -171,7 +171,7 @@ function verifyHeadlessRun(): void {
   for (let t = 0; t < 6000; t++) {
     engine.step();
     if (t % 250 === 0) {
-      const humans = engine.getState().agents.filter((a) => a.species === 'human' && !a.isLegend);
+      const humans = engine.getState().agents.filter((a) => a.species === 'human');
       if (humans.length > 10) {
         maxKnowRecipe = Math.max(maxKnowRecipe, humans.filter((a) => (a.knownMemories.recipe?.fidelity ?? 0) >= 0.5).length / humans.length);
       }

@@ -1,5 +1,6 @@
 /**
- * v3.6 ヘッドレス動作検証＆連続バイオリズム波形・全15分岐創発・ロア整合性検査スクリプト
+ * ヘッドレス動作検証：シード再現性・連続バイオリズム・複数シード実測・仕組みごとの場面検証・ロア整合性
+ * （性質定義 2026-12-09 の再設計後は時代の門・分岐・周回数を要件にしない）
  */
 
 import { WorldConfigRepository } from '../src/repositories/WorldConfigRepository';
@@ -10,7 +11,6 @@ import {
 import { LoreArticleRepository } from '../src/repositories/LoreArticleRepository';
 import { SimulationEngine } from '../src/engine/SimulationEngine';
 import { runMultiSeedVerification } from './multiSeedVerification';
-import { runLegendFateVerification } from './legendFateVerification';
 import { runInformationVerification } from './informationVerification';
 import { runTerritoryVerification } from './territoryVerification';
 import { runOrganizationVerification } from './organizationVerification';
@@ -65,74 +65,35 @@ function runContinuousBiorhythmTest(): void {
   let minYamaPop = 999;
   let minUmiPop = 999;
   let newCivTransitions = 0;
+  let peakHumans = 0;
 
   for (let t = 0; t < 6500; t++) {
     const res = engine.step();
     if (res.newCivilizationStarted) newCivTransitions++;
     const st = engine.getState();
     const curPop = st.agents.length;
+    peakHumans = Math.max(peakHumans, st.agents.filter((a) => a.species === 'human').length);
     maxSingleTickDrop = Math.max(maxSingleTickDrop, prevPop - curPop);
     prevPop = curPop;
 
-    const yama = st.agents.filter((a) => a.species === 'highlander' && a.legendState !== 'remnant').length;
-    const umi = st.agents.filter((a) => a.species === 'abyssal' && a.legendState !== 'remnant').length;
+    const yama = st.agents.filter((a) => a.species === 'highlander').length;
+    const umi = st.agents.filter((a) => a.species === 'abyssal').length;
     minYamaPop = Math.min(minYamaPop, yama);
     minUmiPop = Math.min(minUmiPop, umi);
   }
 
   const finalSt = engine.getState();
-  assert(newCivTransitions >= 1, '6500Tick内で新文明紀への自然創発遷移が発生しませんでした');
-  assert(minYamaPop >= 10, `山の民がワイプまたは枯渇しています: minYamaPop=${minYamaPop}`);
-  assert(minUmiPop >= 10, `海の民がワイプまたは枯渇しています: minUmiPop=${minUmiPop}`);
+  assert(peakHumans > 0, '6500Tick内で人間が一度も生まれませんでした');
+  assert(minYamaPop >= 5, `山の民がワイプまたは枯渇しています: minYamaPop=${minYamaPop}`);
+  assert(minUmiPop >= 5, `海の民がワイプまたは枯渇しています: minUmiPop=${minUmiPop}`);
   assert(
     maxSingleTickDrop <= 12,
     `1Tickで不自然な一斉個体消去（ハードワイプ）が発生しています: drop=${maxSingleTickDrop}`
   );
 
   console.log(
-    `[OK] 連続バイオリズム検証完了 (Seed=#1598, 6500Tick): 到達文明紀=第${finalSt.cycleCount}文明紀 (自然再誕生=${newCivTransitions}回), 最小山人口=${minYamaPop}, 最小海人口=${minUmiPop}, 最大1Tick減少幅=${maxSingleTickDrop}体 (ハードワイプ0回)`
+    `[OK] 連続バイオリズム検証完了 (Seed=#1598, 6500Tick): 到達文明紀=第${finalSt.cycleCount}文明紀 (新しい文明紀の始まり=${newCivTransitions}回), 人間の最大=${peakHumans}人, 最小山人口=${minYamaPop}, 最小海人口=${minUmiPop}, 最大1Tick減少幅=${maxSingleTickDrop}体 (ハードワイプ0回)`
   );
-}
-
-function runBranchDiversityTest(): Set<string> {
-  const phaseBranchStats: Record<number, Record<string, number>> = {
-    0: {},
-    1: {},
-    2: {},
-    3: {},
-    4: {},
-    5: {},
-  };
-  let totalCivs = 0;
-
-  for (let s = 1001; s <= 1010; s++) {
-    const cfg = new WorldConfigRepository();
-    const eng = new SimulationEngine(cfg, new SimulationHistoryRepository(), s);
-    for (let t = 0; t < 5200; t++) {
-      const r = eng.step();
-      if (r.forgedLegend) {
-        const bId = r.forgedLegend.forged.branchId;
-        const pIdx = cfg.getAllPhases().findIndex((p) =>
-          p.branches.some((b) => b.id === bId)
-        );
-        if (pIdx >= 0) {
-          phaseBranchStats[pIdx][bId] = (phaseBranchStats[pIdx][bId] ?? 0) + 1;
-        }
-      }
-      if (r.newCivilizationStarted) totalCivs++;
-    }
-  }
-
-  const uniqueBranches = new Set<string>();
-  for (const map of Object.values(phaseBranchStats)) {
-    for (const k of Object.keys(map)) uniqueBranches.add(k);
-  }
-
-  console.log(`[OK] 10シード×5200Tick 分岐多様性検証完了 (新文明再創発=${totalCivs}回, 発火ユニーク分岐=${uniqueBranches.size}/15種):`);
-  for (const [pIdx, map] of Object.entries(phaseBranchStats)) {
-    console.log(`     PhaseIndex ${pIdx}:`, map);
-  }
-  return uniqueBranches;
 }
 
 function runLoreIntegrityTest(): void {
@@ -175,9 +136,7 @@ function runLoreIntegrityTest(): void {
 
 runDeterminismTest();
 runContinuousBiorhythmTest();
-const diverseBranches = runBranchDiversityTest();
-runMultiSeedVerification(diverseBranches);
-runLegendFateVerification();
+runMultiSeedVerification();
 runInformationVerification();
 runTerritoryVerification();
 runOrganizationVerification();

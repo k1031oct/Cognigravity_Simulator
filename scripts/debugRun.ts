@@ -166,7 +166,10 @@ export function runDebugSimulation(
     const awakened = st.isDormantEra && st.awakeningLogged;
     if (awakened && !wasAwakened) {
       const relics =
-        st.inheritedRelics.map((r) => `${r.name}(by ${r.sourceName})`).join(', ') || 'なし';
+        st.worldObjects
+          .filter((o) => o.originCycle < st.cycleCount)
+          .map((o) => `${o.name}(by ${o.sourceName})`)
+          .join(', ') || 'なし';
       cycleTravelerNotes.push(`    └─ 静寂明け継承遺物 (Tick ${st.tick}): ${relics}`);
     }
     wasAwakened = awakened;
@@ -263,7 +266,7 @@ export function runDebugSimulation(
     ...allLegends.map(
       (l, idx) =>
         `  #${String(idx + 1).padStart(2, '0')} [第${l.cycleNumber}文明紀 / Tick ${String(l.birthTick).padStart(5, '0')}] ${l.fullName} (${l.originDesc}) — ${l.eraTitle}\n` +
-        `      遺物: 『${l.artifactName}』 / 量産品: 『${l.massProduct}』\n` +
+        `      物: 『${l.artifactName || 'なし'}』 / 状態: ${l.status === 'told' ? '語られている' : '忘れられた'}\n` +
         `      結末: ${l.fateOutcomeText || '（進行中）'}`
     ),
     ``,

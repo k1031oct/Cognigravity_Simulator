@@ -22,7 +22,6 @@ import { appendWorldLog } from "../models/WorldState";
 import type { WorldAgent } from "../models/WorldAgent";
 import { applyLifestyleDay } from "../models/LifestyleFeedback";
 import {
-  ECOLOGY_MACRO_TICK,
   getJobDefinition,
 } from "../data/ecologyAndIndustries";
 import {
@@ -30,16 +29,17 @@ import {
   CONFLICT_CHECK_INTERVAL,
   CONFLICT_FUSE_RATE,
   CONFLICT_LABELS,
-  PEACE_FUSE_FACTOR,
 } from "../data/conflictsAndCommunities";
 import type { ConflictType } from "../data/conflictsAndCommunities";
 import { isWorkingHuman } from "./JobAssignment";
 import { calcAffinity } from "../utils/math";
-import { applyCommunityBuffs, detectCommunities } from "./CommunityPatterns";
+import { processCommunities } from "./CommunityPatterns";
 import { currentEconomyTerritory, forEachEconomy, inEconomyScope } from "./LocalEconomy";
 import { isContractedGuard, isOrganizedPoor, reviewOrganizations } from "./OrganizationSystem";
 import { territoryLabel } from "../models/TerritoryTypes";
 import { followsVeinRumor } from "./InformationPropagation";
+import { reportDeed } from './Renown';
+import { noteCrossIncident } from './OrganizationSystem';
 
 /** 干潮とみなす潮位 */
 const LOW_TIDE = 0.45;
@@ -55,8 +55,7 @@ export function processConflictsAndCommunities(
   state: SimulationWorldState,
   tideLevel: number,
 ): void {
-  // 静寂期にも、隠れ里の遺民は寄り合いと組織を保つ（CivilizationSystem）
-  const quiet = state.isDormantEra && !state.civ.enclave;
+  const quiet = state.isDormantEra;
   const humans = quiet ? [] : state.agents.filter(isWorkingHuman);
   if (humans.length === 0) {
     if (!quiet) state.communities = [];
@@ -73,17 +72,10 @@ export function processConflictsAndCommunities(
       if (local.length > 0) processConflicts(state, local, tideLevel);
     });
   }
-  // 時代が変わった直後にも判定し直し、前の時代の共同体が残らないようにする
-  if (
-    state.tick % COMMUNITY_REVIEW_INTERVAL === 0 ||
-    state.eraName !== state.communityEraName
-  ) {
-    state.communityEraName = state.eraName;
-    detectCommunities(state, humans);
-    // 見つかった共同体から、続いていく組織・長・統治・外交を見直す（OrganizationSystem）
-    if (state.tick % COMMUNITY_REVIEW_INTERVAL === 0) reviewOrganizations(state);
-  }
-  if (state.tick % ECOLOGY_MACRO_TICK === 0) applyCommunityBuffs(state);
+  // 目的の一致から共同体の芽が生まれ・育ち・解ける（人ごとの見直し）
+  processCommunities(state, humans);
+  // 共同体から、続いていく組織・長・統治・外交を見直す（OrganizationSystem）
+  if (state.tick % COMMUNITY_REVIEW_INTERVAL === 0) reviewOrganizations(state);
 }
 
 /* ─────────────────────────── 抗争 ─────────────────────────── */
@@ -94,8 +86,6 @@ function processConflicts(
   tideLevel: number,
 ): void {
   const lowTide = tideLevel < LOW_TIDE;
-  // 大潮律の理想郷では争いが消え、沈黙の聖女の講和の時代は火種が溜まりにくい（ロアとの整合）
-  if (state.activeBranchIds.has("utopia_architect")) return;
   tryMiningSkirmish(state, humans, lowTide);
   tryFactionStrife(state, humans);
   trySaltRiot(state, humans);
@@ -104,7 +94,7 @@ function processConflicts(
 
 /** 抗争の火種を原因の強さ（cause）だけ溜め、1 に達していれば true */
 function fuseLit(state: SimulationWorldState, type: ConflictType, cause: number): boolean {
-  const peace = state.activeBranchIds.has("silent_saint") ? PEACE_FUSE_FACTOR : 1;
+  const peace = 1;
   state.conflictFuse[type] = Math.min(
     1.5,
     state.conflictFuse[type] + CONFLICT_FUSE_RATE[type] * cause * peace,
@@ -124,6 +114,14 @@ function recordConflict(
   state.conflictCounts[type]++;
   state.conflictFuse[type] = 0;
   for (const a of participants) applyLifestyleDay(a, "conflict", state.tick);
+  // 抗争は居合わせた人に見られ、関わった人についての出来事として語られうる（小さな出来事）
+  for (let i = 0; i + 1 < participants.length; i++) noteCrossIncident(state, participants[i], participants[i + 1]);
+  const [first, ...rest] = participants;
+  if (first) {
+    reportDeed(state, first, 'conflict', participants.length >= 6 ? 2 : 1, message, {
+      alsoAbout: rest.slice(0, 3).map((o) => ({ kind: 'person' as const, id: o.id })),
+    });
+  }
   if (state.tick - state.lastConflictLogTick >= CONFLICT_LOG_INTERVAL) {
     state.lastConflictLogTick = state.tick;
     const where = currentEconomyTerritory();
@@ -179,12 +177,7 @@ function tryMiningSkirmish(
 }
 
 function tryFactionStrife(state: SimulationWorldState, humans: WorldAgent[]): void {
-  // 螺旋抗争（代理戦争）および不死兵総力戦の時代は、第VI期の秩序再建や聖女の講和が来るまで二派衝突が激化する
-  const proxyWar =
-    state.currentPhaseIdx <= 3 &&
-    state.activeBranchIds.has("spiral_admiral") &&
-    !state.activeBranchIds.has("tidal_alchemist") &&
-    !state.activeBranchIds.has("silent_saint");
+  const proxyWar = false;
   const avgW2 = humans.reduce((s, a) => s + a.w[1], 0) / humans.length;
   const wGap = proxyWar ? 0.08 : 0.55;
   const hGap = proxyWar ? FACTION_HERITAGE / 2 : FACTION_HERITAGE;
@@ -247,10 +240,10 @@ function tryFactionStrife(state: SimulationWorldState, humans: WorldAgent[]): vo
 }
 
 function trySaltRiot(state: SimulationWorldState, humans: WorldAgent[]): void {
-  const isScarcity = state.foodRegime === "austerity" || state.foodRegime === "famine";
   const avgWealth = humans.reduce((s, a) => s + a.wealth, 0) / Math.max(1, humans.length);
   const poor = humans.filter(
-    (a) => a.wealth < 8 && a.noise >= (isScarcity ? 25 : 33) && a.w[0] > 0.22,
+    // 腹を空かせた本人ほど、怒りに火がつきやすい（社会の食料局面ではなく本人の食料値）
+    (a) => a.wealth < 8 && a.noise >= (a.satiety < 30 ? 25 : 33) && a.w[0] > 0.22,
   );
   const rich = humans.filter((a) => a.wealth >= Math.max(26, avgWealth * 1.8));
   const wh = state.warehouse;
