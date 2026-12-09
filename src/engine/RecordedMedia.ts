@@ -75,7 +75,7 @@ function logOnce(state: SimulationWorldState, key: string, text: string, color: 
 }
 
 /** 記録を空間に刻む */
-function inscribe(
+export function inscribe(
   state: SimulationWorldState,
   author: WorldAgent,
   kind: MediumKind,

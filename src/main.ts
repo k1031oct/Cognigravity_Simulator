@@ -12,6 +12,8 @@ import { ChronicleViewModel } from './viewmodels/ChronicleViewModel';
 import { LoreWikiViewModel } from './viewmodels/LoreWikiViewModel';
 import { SimulatorView } from './views/SimulatorView';
 import { ChronicleModalView } from './views/ChronicleModalView';
+import { RecordsViewModel } from './viewmodels/RecordsViewModel';
+import { RecordsModalView } from './views/RecordsModalView';
 import { LoreWikiView } from './views/LoreWikiView';
 
 function bootstrap(): void {
@@ -26,16 +28,19 @@ function bootstrap(): void {
   // 3. ViewModel 層の生成
   const simulatorVM = new SimulatorViewModel(engine, configRepo, historyRepo);
   const chronicleVM = new ChronicleViewModel(engine);
+  const recordsVM = new RecordsViewModel(engine);
   const loreWikiVM = new LoreWikiViewModel(loreRepo);
 
   // 4. View 層の生成・購読バインド
   new SimulatorView(simulatorVM, chronicleVM, configRepo);
   new ChronicleModalView(chronicleVM, simulatorVM);
+  new RecordsModalView(recordsVM, simulatorVM);
   new LoreWikiView(loreWikiVM);
 
   // 5. アニメーションフレーム駆動ループの開始
   const loop = (timestamp: number): void => {
     simulatorVM.onAnimationFrame(timestamp);
+    recordsVM.refreshIfOpen(timestamp);
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);

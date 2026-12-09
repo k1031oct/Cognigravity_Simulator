@@ -166,6 +166,7 @@ function foundSettlements(
       ruinTick: null,
       emptyReviews: 0,
       economy: null,
+      government: null,
     };
     state.territories.push(t);
     members.set(id, seedGroup);

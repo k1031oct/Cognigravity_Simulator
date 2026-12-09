@@ -130,7 +130,7 @@ export const TOPIC_DEFINITIONS: Record<InfoTopic, TopicDefinition> = {
   threat: { label: '脅威の目撃', memoryTicks: 24, importance: 0.6 },
   vein: { label: '潮珀鉱脈の浮上', memoryTicks: 240, importance: 0.8 },
   recipe: { label: '道具と亜鉛手袋の作り方', memoryTicks: Infinity, importance: 1 },
-  news: { label: '偉人の結末の噂', memoryTicks: Infinity, importance: 0.9 },
+  news: { label: '出来事の噂（偉人の結末・街の盟約）', memoryTicks: Infinity, importance: 0.9 },
   sos: { label: '助けを求める声', memoryTicks: 0, importance: 0 },
 };
 

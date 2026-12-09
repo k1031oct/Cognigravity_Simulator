@@ -55,8 +55,8 @@ export class SimulationEngine {
   private readonly historyRepo: SimulationHistoryRepository;
   private state: SimulationWorldState;
   private rng: SeededRandom;
-  /** ワールドの規模（広さと人口の目安）。初期化し直しても変わらない */
-  private readonly scale: WorldScale;
+  /** ワールドの規模（広さと人口の目安）。initSimulation に規模を渡したときだけ変わる */
+  private scale: WorldScale;
   private readonly agentGrid = new SpatialGrid<WorldAgent>(0.05);
 
   constructor(
@@ -79,8 +79,9 @@ export class SimulationEngine {
     return this.state;
   }
 
-  /** 指定シード（省略時は新ランダムシード）で世界を創世初期化する */
-  public initSimulation(customSeed?: number): void {
+  /** 指定シード（省略時は新ランダムシード）で世界を創世初期化する。規模を渡せば、その規模で創り直す */
+  public initSimulation(customSeed?: number, scale?: WorldScale): void {
+    if (scale) this.scale = scale;
     const seed = customSeed ?? generateRandomSeed();
     this.rng.reset(seed);
     this.state = createInitialWorldState(seed, this.scale);

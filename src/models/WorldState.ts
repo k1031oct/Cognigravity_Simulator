@@ -36,6 +36,8 @@ import type { InformationPacket, InformationStats, RecordedMedium } from './Info
 import { createInformationStats } from './InformationTypes';
 import type { Nation, Territory, TerritoryStats } from './TerritoryTypes';
 import { createTerritoryStats } from './TerritoryTypes';
+import type { Organization, OrgRecord, OrganizationStats, PolityRelation } from './OrganizationTypes';
+import { createOrganizationStats } from './OrganizationTypes';
 
 /**
  * 1つの世界線（サイクル進行含む）の全可変状態を保持するルートモデル
@@ -110,6 +112,11 @@ export interface SimulationWorldState {
   territoryStats: TerritoryStats;
   /** 自分の倉庫と市場を持つ領域があるか（なければ経済はこれまでどおり世界で一つ。LocalEconomy） */
   hasLocalEconomies: boolean;
+  /** 続いていく組織、国・領域どうしの関係、組織・統治・外交の記録（OrganizationSystem） */
+  organizations: Organization[];
+  relations: PolityRelation[];
+  orgRecords: OrgRecord[];
+  orgStats: OrganizationStats;
   /** 今の文明紀の「道具と手袋の作り方」と、それが編み出された文明紀 */
   recipePacket: InformationPacket | null;
   recipeCycle: number;
@@ -243,6 +250,10 @@ export function createInitialWorldState(worldSeed: number, scale: WorldScale = D
     nations: [],
     territoryStats: createTerritoryStats(),
     hasLocalEconomies: false,
+    organizations: [],
+    relations: [],
+    orgRecords: [],
+    orgStats: createOrganizationStats(),
     recipePacket: null,
     recipeCycle: 0,
     maternalFoodSufficiency: 0,

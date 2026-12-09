@@ -165,8 +165,13 @@ function verifySkyrimDeterminism(): void {
   assert(st.territoryStats.promotedToTown >= 2 && st.territoryStats.nationsFounded >= 1, 'Skyrim規模で街か国が生まれません');
   assert(c.faction_strife + c.tidepool_duel >= 10, 'Skyrim規模で街ごとの抗争がほとんど起きていません');
   assert(st.cycleCount >= 2, 'Skyrim規模で3000Tickのうちに次の文明紀へ進みません');
+  // 組織化：組織が生まれて長が代替わりし、街に統治が立って税を集め、街どうしの協定が結ばれる
+  const o = st.orgStats;
+  assert(o.founded >= 10 && o.successions >= 5, `Skyrim規模で組織が育ちません（結成${o.founded}・代替わり${o.successions}）`);
+  assert(o.governments >= 3 && o.taxCollected > 0, `Skyrim規模で街の統治が立ちません（成立${o.governments}）`);
+  assert(o.treaties + o.wars >= 1, 'Skyrim規模で街どうしの外交がまったく起きません');
   console.log(
-    `[OK] Skyrim規模の1文明紀 (Seed=4242, 3000Tick)：人間は最大${long.peak}人、集落の創発${st.territoryStats.founded}・街${st.territoryStats.promotedToTown}・国${st.territoryStats.nationsFounded}・廃墟${st.territoryStats.ruined}、抗争 内紛${c.faction_strife}・決闘${c.tidepool_duel}・塩一揆${c.salt_riot}・採掘${c.mining_skirmish}、第${st.cycleCount}文明紀へ`
+    `[OK] Skyrim規模の1文明紀 (Seed=4242, 3000Tick)：人間は最大${long.peak}人、集落の創発${st.territoryStats.founded}・街${st.territoryStats.promotedToTown}・国${st.territoryStats.nationsFounded}・廃墟${st.territoryStats.ruined}、抗争 内紛${c.faction_strife}・決闘${c.tidepool_duel}・塩一揆${c.salt_riot}・採掘${c.mining_skirmish}、第${st.cycleCount}文明紀へ。組織 結成${st.orgStats.founded}・代替わり${st.orgStats.successions}・分派${st.orgStats.schisms}、統治${st.orgStats.governments}（領主制${st.orgStats.lordships}）、協定${st.orgStats.treaties}・開戦${st.orgStats.wars}`
   );
 }
 

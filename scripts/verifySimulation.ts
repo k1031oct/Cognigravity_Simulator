@@ -13,6 +13,7 @@ import { runMultiSeedVerification } from './multiSeedVerification';
 import { runLegendFateVerification } from './legendFateVerification';
 import { runInformationVerification } from './informationVerification';
 import { runTerritoryVerification } from './territoryVerification';
+import { runOrganizationVerification } from './organizationVerification';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) {
@@ -176,4 +177,5 @@ runMultiSeedVerification();
 runLegendFateVerification();
 runInformationVerification();
 runTerritoryVerification();
+runOrganizationVerification();
 runLoreIntegrityTest();

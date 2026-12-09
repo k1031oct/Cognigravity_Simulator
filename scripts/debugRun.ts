@@ -12,6 +12,7 @@ import { SimulationHistoryRepository } from '../src/repositories/SimulationHisto
 import { SimulationEngine } from '../src/engine/SimulationEngine';
 import { getWorldScale } from '../src/data/worldScale';
 import { territoryLabel } from '../src/engine/TerritorySystem';
+import { chronicleLines, diplomacyLines, governanceLines, inscriptionLines, organizationLines, organizationSummaryLines } from '../src/state/RecordsUiState';
 import { countDepletedPatches, wildBiomassIndex } from '../src/models/EcosystemGrid';
 import type { FoodRegime } from '../src/engine/PopulationCarryingCapacity';
 import type { ChronicleEntry, HistoryRecord } from '../src/models/types';
@@ -214,6 +215,24 @@ export function runDebugSimulation(
     `領域 (集落の創発 ${st.territoryStats.founded} | 街への発展 ${st.territoryStats.promotedToTown} | 合流 ${st.territoryStats.merged} | 廃墟 ${st.territoryStats.ruined} | 国の成立 ${st.territoryStats.nationsFounded}):`,
     `  同時に最大 集落 ${st.territoryStats.peakSettlements} | 街 ${st.territoryStats.peakTowns} | 国 ${st.territoryStats.peakNations}`,
     `  最終: ${st.territories.map((t) => `${territoryLabel(t)}(${t.memberIds.length}人)`).join(' / ') || 'なし'}${st.nations.length > 0 ? ` | 国: ${st.nations.map((n) => n.name).join(' / ')}` : ''}`,
+    ...organizationSummaryLines(st),
+    ``,
+    `--------------------------------------------------------------------------------`,
+    ` 1b. 記録庫：組織・統治・外交（最終 Tick 時点）`,
+    `--------------------------------------------------------------------------------`,
+    `組織 (${st.organizations.length}):`,
+    ...organizationLines(st).map((l) => `  ${l}`),
+    `統治:`,
+    ...governanceLines(st).map((l) => `  ${l}`),
+    `外交:`,
+    ...(diplomacyLines(st).length > 0 ? diplomacyLines(st).map((l) => `  ${l}`) : ['  (なし)']),
+    `刻まれた記録 (${st.infoRecords.length} 件、新しい順):`,
+    ...inscriptionLines(st).map((l) => `  ${l}`),
+    ``,
+    `--------------------------------------------------------------------------------`,
+    ` 1c. 組織・統治・外交の年表 (${st.orgRecords.length} 件)`,
+    `--------------------------------------------------------------------------------`,
+    ...chronicleLines(st),
     ``,
     `--------------------------------------------------------------------------------`,
     ` 2. 時代フェーズ別 推移タイムライン (${eraSegments.length} 区間)`,

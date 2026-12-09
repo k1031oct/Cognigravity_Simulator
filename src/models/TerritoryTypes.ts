@@ -7,6 +7,7 @@
  */
 
 import type { LocalEconomy } from '../engine/LocalEconomy';
+import type { Government } from './OrganizationTypes';
 
 /** 領域の段階 */
 export type TerritoryTier = 'settlement' | 'town';
@@ -33,6 +34,8 @@ export interface Territory {
   emptyReviews: number;
   /** 自分の倉庫・食料事情・市場（酒場を含む都市の領域と廃墟は null。LocalEconomy） */
   economy: LocalEconomy | null;
+  /** 統治（長老会・領主。人が GOVERNMENT_MIN_POP に満たない領域は null。OrganizationSystem） */
+  government: Government | null;
 }
 
 export interface Nation {

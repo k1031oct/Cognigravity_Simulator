@@ -111,6 +111,8 @@ export class WorldAgent implements CandidateAgentSnapshot {
   public recordUrge = 0;
   /** 住んでいる領域（集落・街）の id。領域の見直し（TerritorySystem）で決まる */
   public territoryId: number | null = null;
+  /** 属している組織の id（OrganizationSystem） */
+  public orgId: number | null = null;
   /** 最後に自然の脅威から傷を受けたティック */
   public lastThreatHitTick = -9999;
   public saltLevel = 0;

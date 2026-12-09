@@ -77,11 +77,8 @@ export class SimulatorView {
       const seedInput = document.getElementById('seed-input') as HTMLInputElement | null;
       const raw = seedInput?.value.trim() ?? '';
       const parsed = raw ? Number.parseInt(raw, 10) : Number.NaN;
-      if (Number.isFinite(parsed) && parsed > 0) {
-        this.viewModel.resetWorld(parsed);
-      } else {
-        this.viewModel.resetWorld();
-      }
+      const scaleId = (document.getElementById('scale-select') as HTMLSelectElement | null)?.value;
+      this.viewModel.resetWorld(Number.isFinite(parsed) && parsed > 0 ? parsed : undefined, scaleId);
     });
     document.getElementById('btn-export')?.addEventListener('click', async () => {
       const csv = this.viewModel.buildCsvExport();

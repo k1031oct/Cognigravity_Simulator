@@ -37,6 +37,7 @@ import { isWorkingHuman } from "./JobAssignment";
 import { calcAffinity } from "../utils/math";
 import { applyCommunityBuffs, detectCommunities } from "./CommunityPatterns";
 import { currentEconomyTerritory, forEachEconomy, inEconomyScope } from "./LocalEconomy";
+import { isContractedGuard, isOrganizedPoor, reviewOrganizations } from "./OrganizationSystem";
 import { territoryLabel } from "../models/TerritoryTypes";
 import { followsVeinRumor } from "./InformationPropagation";
 
@@ -54,10 +55,13 @@ export function processConflictsAndCommunities(
   state: SimulationWorldState,
   tideLevel: number,
 ): void {
-  if (state.isDormantEra) return;
-  const humans = state.agents.filter(isWorkingHuman);
+  const humans = state.isDormantEra ? [] : state.agents.filter(isWorkingHuman);
   if (humans.length === 0) {
-    state.communities = [];
+    if (!state.isDormantEra) state.communities = [];
+    // 人が絶えても、残った組織・統治・外交は見直して解散させる
+    if (state.tick % COMMUNITY_REVIEW_INTERVAL === 0 && (state.organizations.length > 0 || state.relations.length > 0)) {
+      reviewOrganizations(state);
+    }
     return;
   }
   // 抗争は経済（都市と、自分の倉庫を持つ集落・街）ごとに、その住人どうしで起きる。火種も街ごとに溜まる
@@ -74,6 +78,8 @@ export function processConflictsAndCommunities(
   ) {
     state.communityEraName = state.eraName;
     detectCommunities(state, humans);
+    // 見つかった共同体から、続いていく組織・長・統治・外交を見直す（OrganizationSystem）
+    if (state.tick % COMMUNITY_REVIEW_INTERVAL === 0) reviewOrganizations(state);
   }
   if (state.tick % ECOLOGY_MACRO_TICK === 0) applyCommunityBuffs(state);
 }
@@ -213,7 +219,8 @@ function tryFactionStrife(state: SimulationWorldState, humans: WorldAgent[]): vo
     side.filter((x) => Math.hypot(x.x - p.x, x.y - p.y) < 0.2).slice(0, 3);
   const participants = [...near(pair[0], sea), ...near(pair[1], mountain)];
   const wh = state.warehouse;
-  const mercenaries = humans.filter((a) => a.job === "mercenary");
+  // 傭兵に加え、街と守りの契約を結んだ傭兵団の団員も鎮圧に駆けつける（OrganizationSystem）
+  const mercenaries = humans.filter((a) => a.job === "mercenary" || isContractedGuard(state, a));
   const suppressed = mercenaries.length > 0;
   const damage = suppressed ? 1 : 2;
   // 風鈴破壊・煙幕筒襲撃
@@ -249,9 +256,9 @@ function trySaltRiot(state: SimulationWorldState, humans: WorldAgent[]): void {
   if (!fuseLit(state, "salt_riot", hasTargetWealth && poor.length >= 4 ? poor.length / 2.5 : 0) || poor.length < 4 || !hasTargetWealth) {
     return;
   }
-  const guards = humans.filter((a) => a.job === "mercenary").length;
-  // 一揆の勢い（人数と怒り）が衛兵と銀行の守りを上回れば成功する
-  const fury = poor.reduce((s, a) => s + (a.rebellion + a.noise) / 100, 0);
+  const guards = humans.filter((a) => a.job === "mercenary" || isContractedGuard(state, a)).length;
+  // 一揆の勢い（人数と怒り）が衛兵と銀行の守りを上回れば成功する。下層の採掘団に組織された者は勢いを増す
+  const fury = poor.reduce((s, a) => s + (a.rebellion + a.noise) / 100 + (isOrganizedPoor(state, a) ? 0.5 : 0), 0);
   const success = fury > guards * 2 + 2;
   if (success) {
     let pool = wh.saltCurrency * 0.5;
