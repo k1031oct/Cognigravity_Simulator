@@ -36,6 +36,10 @@ export interface Organization {
   /** 分派して生まれた組織なら、元の組織 */
   parentId: number | null;
   peakMembers: number;
+  /** 前の文明紀の組織の系譜を継いでいれば、その文明紀（CivilizationSystem） */
+  lineageCycle?: number;
+  /** 長の信念の上積み（組織の類型の向きに溜まる。BeliefSystem） */
+  zeal?: number;
 }
 
 export type GovernmentForm = 'council' | 'lord';

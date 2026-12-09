@@ -2,6 +2,7 @@
  * 連続空間フィールド（山 / タイダルゾーン / 海）Canvas 2D レンダラー
  */
 
+import { CREED_LABELS } from '../models/BeliefTypes';
 import type { EnvClocks, FacilityDefinition } from '../models/types';
 import type { SimulationWorldState } from '../models/WorldState';
 import { clamp } from '../utils/math';
@@ -176,16 +177,19 @@ export class WorldCanvasRenderer {
 
     // 4c. 街道（隊商が通った道。2回で街道として太く）と、開かれている市・祭り
     for (const r of state.roads) {
-      const a = state.territories.find((t) => t.id === r.aId);
-      const b = state.territories.find((t) => t.id === r.bId);
-      if (!a || !b) continue;
-      ctx.strokeStyle = r.trips >= 2 ? 'rgba(217, 179, 120, 0.7)' : 'rgba(217, 179, 120, 0.3)';
-      ctx.lineWidth = r.trips >= 2 ? 2.2 : 1;
+      // 領域が廃墟になって消えても、道は古道として薄く残る
+      const a = state.territories.find((t) => t.id === r.aId && t.ruinTick === null);
+      const b = state.territories.find((t) => t.id === r.bId && t.ruinTick === null);
+      const old = !a || !b;
+      ctx.strokeStyle = old ? 'rgba(168, 162, 158, 0.35)' : r.trips >= 2 ? 'rgba(217, 179, 120, 0.7)' : 'rgba(217, 179, 120, 0.3)';
+      ctx.lineWidth = !old && r.trips >= 2 ? 2.2 : 1;
+      ctx.setLineDash(old ? [4, 4] : []);
       ctx.beginPath();
-      ctx.moveTo(X(a.x), Y(a.y));
-      ctx.lineTo(X(b.x), Y(b.y));
+      ctx.moveTo(X(a?.x ?? r.ax), Y(a?.y ?? r.ay));
+      ctx.lineTo(X(b?.x ?? r.bx), Y(b?.y ?? r.by));
       ctx.stroke();
     }
+    ctx.setLineDash([]);
     for (const g of state.gatherings) {
       const t = state.territories.find((x) => x.id === g.territoryId);
       if (!t) continue;
@@ -199,6 +203,32 @@ export class WorldCanvasRenderer {
       ctx.fillText(g.kind === 'bazaar' ? '市' : '祭り', X(t.x), Y(t.y) + 12);
     }
     ctx.textAlign = 'left';
+
+    // 4d. 信念の特異点に染まった領域（類型の色の二重の輪）と、本拠に特異点の名
+    const creed = state.singularities.find((x) => x.endedTick === null);
+    if (creed) {
+      const color = CREED_LABELS[creed.archetype].color;
+      for (const id of creed.domainIds) {
+        const t = state.territories.find((x) => x.id === id && x.ruinTick === null);
+        if (!t) continue;
+        const r = Math.max(10, t.radius * w * zoom);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([6, 3]);
+        ctx.beginPath();
+        ctx.arc(X(t.x), Y(t.y), r * 1.08, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        if (id === creed.seatId) {
+          ctx.fillStyle = color;
+          ctx.font = 'bold 11px Inter, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(`🌀${creed.title}`, X(t.x), Y(t.y) - r * 1.08 - 4);
+          ctx.font = '10px Inter, sans-serif';
+        }
+      }
+      ctx.textAlign = 'left';
+    }
 
     // 5. 霧消しの砂絵・珊瑚礁・深海大結晶・潮珀鉱脈
     for (const art of state.sandArts) {

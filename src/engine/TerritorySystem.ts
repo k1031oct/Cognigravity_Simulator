@@ -15,6 +15,7 @@
  * 酒場を含む都市の領域のほかは、見直しのたびに自分の倉庫と市場を持つ（LocalEconomy.syncLocalEconomies）。
  */
 
+import { logRevival, reviveLegacyName, revivedNationOf } from './CivilizationSystem';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -152,9 +153,13 @@ function foundSettlements(
     const id = state.territoryStats.nextTerritoryId++;
     const x = seedGroup.reduce((s, a) => s + a.homeX, 0) / seedGroup.length;
     const y = seedGroup.reduce((s, a) => s + a.homeY, 0) / seedGroup.length;
+    // 前の文明紀の遺構の近くで、その名を伝える石碑が読めれば、名を継いで再興する（CivilizationSystem）
+    // （名を継ぐ廃墟がまだ地図に残っていれば、再興した領域に置き換わる）
+    const site = reviveLegacyName(state, x, y, new Set(state.territories.filter((o) => o.ruinTick === null).map((o) => o.baseName)));
+    if (site) state.territories = state.territories.filter((o) => o.ruinTick === null || o.baseName !== site.name);
     const t: Territory = {
       id,
-      baseName: uniqueBaseName(state, id),
+      baseName: site ? site.name : uniqueBaseName(state, id),
       tier: 'settlement',
       x,
       y,
@@ -168,10 +173,12 @@ function foundSettlements(
       economy: null,
       government: null,
     };
+    if (site) t.revival = { fromTerritoryId: site.territoryId, cycle: site.cycle, revivals: site.revivals + 1 };
     state.territories.push(t);
     members.set(id, seedGroup);
     state.territoryStats.founded++;
-    appendWorldLog(
+    if (site) logRevival(state, t, site);
+    else appendWorldLog(
       state,
       `🏕️【集落の創発】${seedGroup.length}人の住まいが寄り集まり、『${t.baseName}の集落』が生まれました。`,
       'text-lime-200'
@@ -301,9 +308,13 @@ function reviewNations(state: SimulationWorldState): void {
     kept.push(n);
     state.territoryStats.nationsFounded++;
     const pop = [capital, ...others].reduce((s, t) => s + t.memberIds.length, 0);
+    const old = revivedNationOf(state, capital);
+    if (old) state.legacyStats.nations++;
     appendWorldLog(
       state,
-      `👑【国の成立】『${capital.baseName}の街』を都に、${others.length}つの領域（${pop}人）がまとまり『${n.name}』が成立しました。`,
+      old
+        ? `👑【国の再興】『${capital.baseName}の街』を都に、${others.length}つの領域（${pop}人）がまとまり、第${old.cycle}文明紀の『${old.nationName}』の名を継いで『${n.name}』が甦りました。`
+        : `👑【国の成立】『${capital.baseName}の街』を都に、${others.length}つの領域（${pop}人）がまとまり『${n.name}』が成立しました。`,
       'text-yellow-200'
     );
   }

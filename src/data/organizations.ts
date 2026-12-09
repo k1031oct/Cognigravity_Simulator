@@ -84,7 +84,7 @@ export function personName(worldSeed: number, agentId: number): string {
 }
 
 /** 組織・統治・外交の記録の分類 */
-export type OrgRecordCategory = 'organization' | 'leader' | 'governance' | 'diplomacy' | 'society';
+export type OrgRecordCategory = 'organization' | 'leader' | 'governance' | 'diplomacy' | 'society' | 'belief';
 
 export const ORG_RECORD_LABELS: Record<OrgRecordCategory, string> = {
   organization: '組織',
@@ -92,6 +92,7 @@ export const ORG_RECORD_LABELS: Record<OrgRecordCategory, string> = {
   governance: '統治',
   diplomacy: '外交',
   society: '暮らし（依頼・隊商・市・祭り・裁き）',
+  belief: '信念の特異点',
 };
 
 /** 記録は最大この件数まで保ち、あふれたら古い順に消える */

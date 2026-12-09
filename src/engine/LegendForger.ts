@@ -2,6 +2,7 @@
  * プロシージャル特異点（偉人）鋳造・分岐効果・文化フック・派生記録サービス（DATA_FLOW.md v3.5 準拠）
  */
 
+import { declineDepth, DECLINE_BREAK_DEPTH } from './CivilizationSystem';
 import type {
   BranchId,
   ChronicleEntry,
@@ -226,17 +227,20 @@ export function applyBranchEffects(
   } else if (branchId === 'utopia_architect') {
     // 食料は一度に配らない。大潮律の計画（配給・管理倉庫・職業の割り振り）で生産と消費が整っていく
     state.kirimizuStock = 220;
+    // 管理の届き方は暮らす場所の歪みで違う。歪みの大きい場所ほど深く染まり、絆も解ける（CivilizationSystem）
     for (const a of state.agents) {
+      const k = declineDepth(state, a);
       a.energy = 100;
       a.noise = 0;
-      a.w[3] = -0.78;
-      a.partnerId = null;
+      a.w[3] = a.w[3] + (-0.78 - a.w[3]) * k;
+      if (k >= DECLINE_BREAK_DEPTH) a.partnerId = null;
     }
   } else if (branchId === 'bloodline_tyrant') {
     for (const a of state.agents) {
-      a.w[3] = 0.92;
-      a.w[1] = clamp(a.w[1] + (a.id % 2 === 0 ? 0.6 : -0.6), -1, 1);
-      a.partnerId = null;
+      const k = declineDepth(state, a);
+      a.w[3] = a.w[3] + (0.92 - a.w[3]) * k;
+      a.w[1] = clamp(a.w[1] + (a.id % 2 === 0 ? 0.6 : -0.6) * k, -1, 1);
+      if (k >= DECLINE_BREAK_DEPTH) a.partnerId = null;
     }
   } else if (branchId === 'shell_people' || branchId === 'wind_people') {
     state.rediffActive = true;

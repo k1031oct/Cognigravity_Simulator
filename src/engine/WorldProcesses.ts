@@ -2,6 +2,7 @@
  * 繁殖・主人公選出型創発・再分化・反逆者襲撃プロセス（DATA_FLOW.md v3.5 Step 3〜6 準拠）
  */
 
+import { beginCivilization, localStrainOf, STEADY_LOCAL_STRAIN } from './CivilizationSystem';
 import type { ChronicleEntry, PhaseDefinition } from '../models/types';
 import {
   HUMAN_BIRTH_COOLDOWN,
@@ -77,6 +78,7 @@ function activateNewCivilizationFromBirth(state: SimulationWorldState): void {
   state.maxHumanPop = 1;
   state.cycleHybridsBorn = 0;
   state.cycleConflictsCount = 0;
+  beginCivilization(state);
   state.eraName = `第II期（第${state.cycleCount}文明紀）：再来せし交わりと新世代の誕生`;
   state.phaseStartTick = state.tick;
   state.phasePeakHumans = 0;
@@ -102,7 +104,7 @@ export function processReproduction(
   const isDeclineEra =
     state.activeBranchIds.has('utopia_architect') ||
     state.activeBranchIds.has('bloodline_tyrant');
-  if (isDeclineEra || state.legendStatuses['phase4_done']) return false;
+  if (state.legendStatuses['phase4_done']) return false;
 
   const agentMap = new Map(state.agents.map((a) => [a.id, a]));
   const newBorns: WorldAgent[] = [];
@@ -125,6 +127,8 @@ export function processReproduction(
     if (a.id < p.id) {
       const dist = Math.hypot(a.x - p.x, a.y - p.y);
       const isCross = a.species !== p.species;
+      // 衰退期に子を産み続けられるのは、歪みの小さい場所で暮らす人間の伴侶だけ（CivilizationSystem）
+      if (isDeclineEra && (isCross || a.species !== 'human' || localStrainOf(state, a) >= STEADY_LOCAL_STRAIN)) continue;
 
       // 懐胎は女性が担う。身ごもるには伴侶がそばにいる必要があるが、一度身ごもれば離れて働いていても胎は育つ。
       // 子を持てる年齢を過ぎた女性は新たに身ごもらない

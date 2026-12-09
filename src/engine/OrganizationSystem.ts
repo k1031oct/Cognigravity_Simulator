@@ -72,6 +72,8 @@ import { newPacket } from './InformationPropagation';
 import { inscribe } from './RecordedMedia';
 import { territoryDistance } from '../data/territories';
 import { dispatchCaravan, draftMilitia, guildCrafts, holdTrials } from './SocietySystem';
+import { inheritLineage } from './CivilizationSystem';
+import { afterSkirmish, beliefDrift, noteBeliefWar, reviewBeliefs, ZEAL_SUCCESSION_KEEP } from './BeliefSystem';
 
 /** 国境の小さな揉め事と贈り物（ワールドのシード・時刻・2つの領域から決まる −0.1〜+0.1。乱数は使わない） */
 /** 関係の値は見直しごとにこの割合だけ残り、残りは今の事情（drift）で決まる */
@@ -101,7 +103,7 @@ export function addOrgRecord(
 }
 
 /** 統治の成立・協定・開戦・講和を石碑に刻む（その場の人が読めば、噂として広まる） */
-function engraveStele(state: SimulationWorldState, author: WorldAgent | undefined, x: number, y: number, text: string): void {
+export function engraveStele(state: SimulationWorldState, author: WorldAgent | undefined, x: number, y: number, text: string): void {
   if (!author) return;
   const packet = newPacket(state, 'news', author.id, x, y, text, author.id);
   inscribe(state, author, 'SHIOHAKU_CRYSTAL_OR_SALT_STATUE', '石碑', x, y, packet, 1);
@@ -157,9 +159,11 @@ function kindAptitude(kind: CommunityTypeId, a: WorldAgent): number {
 }
 
 function leaderScore(kind: CommunityTypeId, center: CognitionVector, a: WorldAgent): number {
-  const seniority = clamp((a.age / Math.max(1, a.maxAge)) * 2, 0, 1);
+  // 長には働き盛り（寿命の3〜5割あたり）が選ばれる。年老いた者を選ぶと代替わりが早すぎ、治世が記憶に残らない
+  const ageRatio = a.age / Math.max(1, a.maxAge);
+  const prime = ageRatio < 0.18 ? 0 : clamp(1 - Math.abs(ageRatio - 0.4) / 0.35, 0, 1);
   const deeds = clamp(a.effCharge / 60, 0, 1);
-  return 0.4 * calcAffinity(a.w, center) + 0.2 * seniority + 0.2 * deeds + 0.2 * kindAptitude(kind, a);
+  return 0.4 * calcAffinity(a.w, center) + 0.2 * prime + 0.2 * deeds + 0.2 * kindAptitude(kind, a);
 }
 
 function territoryAt(state: SimulationWorldState, x: number, y: number): Territory | null {
@@ -199,6 +203,7 @@ export function reviewOrganizations(state: SimulationWorldState): void {
   for (const org of [...state.organizations]) ensureLeader(state, org, byId);
   for (const org of state.organizations) pursuePurpose(state, org, byId, humans);
   reviewGovernments(state, byId);
+  reviewBeliefs(state);
   reviewRelations(state, byId);
 
   state.orgStats.peakOrganizations = Math.max(state.orgStats.peakOrganizations, state.organizations.length);
@@ -309,13 +314,18 @@ function foundOrganization(
   for (const a of founders) a.orgId = org.id;
   state.organizations.push(org);
   state.orgStats.founded++;
+  // 再興した領域では、前の文明紀の同じ類型の組織の系譜を継ぐ（CivilizationSystem）
+  const lineage = parent ? null : inheritLineage(state, org, t);
   addOrgRecord(
     state,
     'organization',
     org.name,
     parent
       ? `『${parent.name}』から${founders.length}人が分かれ、『${org.name}』を立てました。`
-      : `${founders.length}人が『${org.name}』を結成しました（${getCommunityDefinition(kind).buffLabel}）。`
+      : lineage
+        ? `${founders.length}人が、第${org.lineageCycle}文明紀の『${lineage.name}』（${lineage.generations}代・最後の長 ${lineage.lastLeader}）の系譜を継いで『${org.name}』を結び直しました。`
+        : `${founders.length}人が『${org.name}』を結成しました（${getCommunityDefinition(kind).buffLabel}）。`,
+    lineage ? 'text-amber-200' : undefined
   );
   return org;
 }
@@ -416,6 +426,8 @@ function ensureLeader(state: SimulationWorldState, org: Organization, byId: Map<
 }
 
 function setLeader(state: SimulationWorldState, org: Organization, a: WorldAgent): void {
+  // 長が代わっても、信念の上積みの8割は継がれる（BeliefSystem）
+  if (org.generations > 0) org.zeal = (org.zeal ?? 0) * ZEAL_SUCCESSION_KEEP;
   org.leaderId = a.id;
   org.leaderName = leaderName(state, a);
   org.generations++;
@@ -783,6 +795,8 @@ function reviewRelations(state: SimulationWorldState, byId: Map<number, WorldAge
         0.05 * temper -
         // 領主の治める領域は、よその領域と張り合う
         0.03 * lords;
+      // 信念の特異点は、染まっていない最も近い領域へ戦を仕掛ける（BeliefSystem）
+      drift += beliefDrift(state, A.seat, B.seat);
       // 戦が長引くほど、どちらも疲れて講和に傾く
       if (rel.status === 'war') drift += 0.02 * Math.min(8, rel.raids);
       rel.value = clamp(rel.value * RELATION_DECAY + drift, -1, 1);
@@ -809,7 +823,16 @@ function updateStatus(state: SimulationWorldState, rel: PolityRelation, A: Polit
       if (A.nationId !== null && A.nationId === B.nationId ? v <= CIVIL_WAR_THRESHOLD : v <= WAR_THRESHOLD) {
         state.orgStats.wars++;
         const civil = A.nationId !== null && A.nationId === B.nationId;
-        set('war', civil ? `同じ国の『${A.name}』と『${B.name}』の間で内乱が起きました。` : `『${A.name}』と『${B.name}』が戦を始めました。`, true);
+        const creed = noteBeliefWar(state, A.seat, B.seat);
+        set(
+          'war',
+          creed
+            ? `信念に染まった側と染まらぬ側に分かれ、『${A.name}』と『${B.name}』が信念の戦を始めました。`
+            : civil
+              ? `同じ国の『${A.name}』と『${B.name}』の間で内乱が起きました。`
+              : `『${A.name}』と『${B.name}』が戦を始めました。`,
+          true
+        );
       } else if (v >= TRADE_THRESHOLD) {
         state.orgStats.treaties++;
         set('trade', `『${A.name}』と『${B.name}』が交易の協定を結びました。`, true);
@@ -884,6 +907,9 @@ function raid(state: SimulationWorldState, rel: PolityRelation, A: Polity, B: Po
   }
   rel.raids++;
   state.orgStats.raids++;
+  // 信念の特異点の戦では、勝った側が負けた側を信念へ引き寄せる（BeliefSystem）
+  afterSkirmish(state, rel, winP.seat, loseP.seat, winners, losers, loseP.ruler);
+  if (rel.status !== 'war') return;
   if (rel.raids % 3 === 1) {
     addOrgRecord(state, 'diplomacy', `${A.name}・${B.name}`, `『${winP.name}』の戦い手が『${loseP.name}』を打ち負かし、倉庫の食料を奪いました。`);
   }

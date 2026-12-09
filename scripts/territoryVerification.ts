@@ -158,13 +158,16 @@ function verifySkyrimDeterminism(): void {
   console.log('[OK] Skyrim規模の再現性 (Seed=4242, 700Tick)：領域ごとの倉庫と市場を含めて完全一致');
 
   // 1文明紀を通すと、数百人の社会に街と国が生まれ、街ごとに抗争が起き、文明の終わりに人が絶える
-  const long = run(3000);
+  // （衰退期の門は文明の歪みで開くので、1文明紀は3000tickを超えることがある）
+  const long = run(5000);
   const st = long.st;
   const c = st.conflictCounts;
   assert(long.peak >= 400, `Skyrim規模で人間が${long.peak}人までしか増えません（数百人の社会になるはず）`);
   assert(st.territoryStats.promotedToTown >= 2 && st.territoryStats.nationsFounded >= 1, 'Skyrim規模で街か国が生まれません');
   assert(c.faction_strife + c.tidepool_duel >= 10, 'Skyrim規模で街ごとの抗争がほとんど起きていません');
-  assert(st.cycleCount >= 2, 'Skyrim規模で3000Tickのうちに次の文明紀へ進みません');
+  assert(st.cycleCount >= 2, 'Skyrim規模で5000Tickのうちに次の文明紀へ進みません');
+  // 信念の特異点：組織の長が臨界を超え、世界を染めようとする
+  assert(st.beliefStats.risen >= 1, 'Skyrim規模で信念の特異点が一度も現れません');
   // 組織化：組織が生まれて長が代替わりし、街に統治が立って税を集め、街どうしの協定が結ばれる
   const o = st.orgStats;
   assert(o.founded >= 10 && o.successions >= 5, `Skyrim規模で組織が育ちません（結成${o.founded}・代替わり${o.successions}）`);
@@ -175,7 +178,7 @@ function verifySkyrimDeterminism(): void {
   assert(so.questsDone >= 5 && so.bazaars >= 5, `Skyrim規模で依頼か市が回りません（依頼${so.questsDone}・市${so.bazaars}）`);
   assert(so.caravansArrived >= 1, 'Skyrim規模で隊商が1度も着きません');
   console.log(
-    `[OK] Skyrim規模の1文明紀 (Seed=4242, 3000Tick)：人間は最大${long.peak}人、集落の創発${st.territoryStats.founded}・街${st.territoryStats.promotedToTown}・国${st.territoryStats.nationsFounded}・廃墟${st.territoryStats.ruined}、抗争 内紛${c.faction_strife}・決闘${c.tidepool_duel}・塩一揆${c.salt_riot}・採掘${c.mining_skirmish}、第${st.cycleCount}文明紀へ。組織 結成${st.orgStats.founded}・代替わり${st.orgStats.successions}・分派${st.orgStats.schisms}、統治${st.orgStats.governments}（領主制${st.orgStats.lordships}）、協定${st.orgStats.treaties}・開戦${st.orgStats.wars}。依頼${st.societyStats.questsDone}・隊商${st.societyStats.caravansArrived}・市${st.societyStats.bazaars}・祭り${st.societyStats.festivals}`
+    `[OK] Skyrim規模の1文明紀 (Seed=4242, 5000Tick)：人間は最大${long.peak}人、集落の創発${st.territoryStats.founded}・街${st.territoryStats.promotedToTown}・国${st.territoryStats.nationsFounded}・廃墟${st.territoryStats.ruined}、抗争 内紛${c.faction_strife}・決闘${c.tidepool_duel}・塩一揆${c.salt_riot}・採掘${c.mining_skirmish}、第${st.cycleCount}文明紀へ。組織 結成${st.orgStats.founded}・代替わり${st.orgStats.successions}・分派${st.orgStats.schisms}、統治${st.orgStats.governments}（領主制${st.orgStats.lordships}）、協定${st.orgStats.treaties}・開戦${st.orgStats.wars}。依頼${st.societyStats.questsDone}・隊商${st.societyStats.caravansArrived}・市${st.societyStats.bazaars}・祭り${st.societyStats.festivals}。信念の特異点${st.beliefStats.risen}（信念の戦${st.beliefStats.wars}・改宗${st.beliefStats.converts}）`
   );
 }
 

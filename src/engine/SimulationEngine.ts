@@ -39,6 +39,8 @@ import { processEcologyAndSupply } from './IndustrySupplyChainEngine';
 import { processConflictsAndCommunities } from './ConflictAndCommunityEngine';
 import { processTerritories } from './TerritorySystem';
 import { processSociety } from './SocietySystem';
+import { processCivilization } from './CivilizationSystem';
+import { processBelief } from './BeliefSystem';
 import { forEachEconomy, withAgentEconomy } from './LocalEconomy';
 import { reviewJobs } from './JobAssignment';
 import { processFoodConsumptionAndRegime } from './PopulationCarryingCapacity';
@@ -178,6 +180,8 @@ export class SimulationEngine {
     processConflictsAndCommunities(state, env.tideLevel);
     processTerritories(state);
     processSociety(state);
+    processCivilization(state);
+    processBelief(state);
 
     const newCivilizationStarted = processReproduction(state, this.configRepo, rng);
     const forgedLegend = checkProceduralEmergence(state, this.configRepo, rng);

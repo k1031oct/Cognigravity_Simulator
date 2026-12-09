@@ -20,6 +20,7 @@
  * 食料は隊商の積荷として道中にある間も数え、脅威に奪われた分だけ減る。
  */
 
+import { creedOfTerritory } from './BeliefSystem';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { Territory } from '../models/TerritoryTypes';
@@ -477,9 +478,25 @@ function finishCaravan(state: SimulationWorldState, c: Caravan, to: Territory | 
   const [x, y] = c.fromId < c.toId ? [c.fromId, c.toId] : [c.toId, c.fromId];
   let road = roadBetween(state, x, y);
   if (!road) {
-    road = { aId: x, bId: y, trips: 0 };
+    const ta = liveTerritory(state, x);
+    const tb = liveTerritory(state, y);
+    road = {
+      aId: x,
+      bId: y,
+      aName: ta?.baseName ?? '',
+      bName: tb?.baseName ?? '',
+      ax: ta?.x ?? c.x,
+      ay: ta?.y ?? c.y,
+      bx: tb?.x ?? c.x,
+      by: tb?.y ?? c.y,
+      trips: 0,
+      cycle: state.cycleCount,
+    };
     state.roads.push(road);
+    // 古道は2つ前の文明紀のものまで残す
+    state.roads = state.roads.filter((r) => r.cycle >= state.cycleCount - 2);
   }
+  road.cycle = state.cycleCount;
   road.trips++;
   if (road.trips === ROAD_TRIPS) {
     state.societyStats.roadsBuilt++;
@@ -508,6 +525,8 @@ function runGatherings(state: SimulationWorldState, byId: Map<number, WorldAgent
   for (const t of state.territories) {
     if (t.ruinTick !== null || !t.government) continue;
     if (state.gatherings.some((g) => g.territoryId === t.id)) continue;
+    // 法典化型の信念の特異点に染まった領域では、市も祭りも開かれない（BeliefSystem）
+    if (creedOfTerritory(state, t.id)?.archetype === 'codifier') continue;
     if ((state.tick + t.id * 37) % BAZAAR_PERIOD === 0) startGathering(state, t, 'bazaar', byId);
     else if ((state.tick + t.id * 53) % FESTIVAL_PERIOD === 0) {
       const econ = economyOf(state, t);

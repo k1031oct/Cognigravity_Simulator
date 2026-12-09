@@ -15,6 +15,7 @@
  *     同じ分岐条件を満たす正史種族がいればその個体を主人公とする。
  */
 
+import { CIV_REVIEW_INTERVAL, effectiveStrain, noteHeldOut, STRAIN_DECLINE_THRESHOLD } from './CivilizationSystem';
 import type { PhaseBranchDefinition, PhaseDefinition, PhaseWorldStats } from '../models/types';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -61,7 +62,14 @@ export function isPhaseGateOpen(state: SimulationWorldState, humanCount: number)
   if (isDeclineEra) {
     return humanCount <= Math.max(NEAR_EXTINCTION_HUMAN_COUNT, state.phasePeakHumans * DECLINE_GATE_RATIO);
   }
-  return computeEraTension(state) >= ERA_CRITICAL_CHARGE;
+  if (computeEraTension(state) < ERA_CRITICAL_CHARGE) return false;
+  // 衰退期（第VI期）へは、時代の張力に加えて文明の歪みが限界を超えたときだけ進む（CivilizationSystem）。
+  // 食料が足り、統治が認められ、人が結びついている文明紀は、張力が満ちても持ちこたえる
+  if (state.currentPhaseIdx === 3 && effectiveStrain(state) < STRAIN_DECLINE_THRESHOLD) {
+    if (state.tick % CIV_REVIEW_INTERVAL === 0) noteHeldOut(state);
+    return false;
+  }
+  return true;
 }
 
 /**

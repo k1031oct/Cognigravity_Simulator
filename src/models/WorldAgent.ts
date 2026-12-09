@@ -116,6 +116,8 @@ export class WorldAgent implements CandidateAgentSnapshot {
   public orgId: number | null = null;
   /** 引き受けている務め（依頼・隊商・市・祭り・民兵。SocietySystem） */
   public task: SocialTask | null = null;
+  /** 信念の特異点の重力場で溜まる改宗の圧（1で改宗する。BeliefSystem） */
+  public creedPressure = 0;
   /** 最後に自然の脅威から傷を受けたティック */
   public lastThreatHitTick = -9999;
   public saltLevel = 0;

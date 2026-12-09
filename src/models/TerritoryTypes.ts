@@ -36,6 +36,8 @@ export interface Territory {
   economy: LocalEconomy | null;
   /** 統治（長老会・領主。人が GOVERNMENT_MIN_POP に満たない領域は null。OrganizationSystem） */
   government: Government | null;
+  /** 前の文明紀の遺構の名を継いで再興した領域なら、その元（CivilizationSystem） */
+  revival?: { fromTerritoryId: number; cycle: number; revivals: number };
 }
 
 export interface Nation {

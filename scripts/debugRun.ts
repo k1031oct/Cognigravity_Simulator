@@ -12,7 +12,7 @@ import { SimulationHistoryRepository } from '../src/repositories/SimulationHisto
 import { SimulationEngine } from '../src/engine/SimulationEngine';
 import { getWorldScale } from '../src/data/worldScale';
 import { territoryLabel } from '../src/engine/TerritorySystem';
-import { chronicleLines, diplomacyLines, governanceLines, inscriptionLines, organizationLines, organizationSummaryLines, societyLines, societySummaryLines } from '../src/state/RecordsUiState';
+import { beliefLines, beliefSummaryLines, chronicleLines, civilizationLines, diplomacyLines, governanceLines, inscriptionLines, legacyLines, organizationLines, organizationSummaryLines, societyLines, societySummaryLines } from '../src/state/RecordsUiState';
 import { countDepletedPatches, wildBiomassIndex } from '../src/models/EcosystemGrid';
 import type { FoodRegime } from '../src/engine/PopulationCarryingCapacity';
 import type { ChronicleEntry, HistoryRecord } from '../src/models/types';
@@ -217,6 +217,8 @@ export function runDebugSimulation(
     `  最終: ${st.territories.map((t) => `${territoryLabel(t)}(${t.memberIds.length}人)`).join(' / ') || 'なし'}${st.nations.length > 0 ? ` | 国: ${st.nations.map((n) => n.name).join(' / ')}` : ''}`,
     ...organizationSummaryLines(st),
     ...societySummaryLines(st),
+    ...beliefSummaryLines(st),
+    ...civilizationLines(st),
     ``,
     `--------------------------------------------------------------------------------`,
     ` 1b. 記録庫：組織・統治・外交（最終 Tick 時点）`,
@@ -229,6 +231,10 @@ export function runDebugSimulation(
     ...(diplomacyLines(st).length > 0 ? diplomacyLines(st).map((l) => `  ${l}`) : ['  (なし)']),
     `依頼・隊商・市・街道:`,
     ...(societyLines(st).length > 0 ? societyLines(st).map((l) => `  ${l}`) : ['  (なし)']),
+    `信念の特異点:`,
+    ...(beliefLines(st).length > 0 ? beliefLines(st).map((l) => `  ${l}`) : ['  (なし)']),
+    `遺構:`,
+    ...(legacyLines(st).length > 0 ? legacyLines(st).map((l) => `  ${l}`) : ['  (なし)']),
     `刻まれた記録 (${st.infoRecords.length} 件、新しい順):`,
     ...inscriptionLines(st).map((l) => `  ${l}`),
     ``,

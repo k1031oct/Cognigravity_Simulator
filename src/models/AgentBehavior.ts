@@ -2,6 +2,7 @@
  * 自律意思決定ディスパッチおよび山の民・海の民の行動ロジック（DATA_FLOW.md Step 2a〜2d 準拠）
  */
 
+import { declineDepth } from '../engine/CivilizationSystem';
 import type { EnvClocks, Point2D } from './types';
 import type { SimulationWorldState } from './WorldState';
 import { isWarEraActive } from './WorldState';
@@ -115,10 +116,12 @@ export function decideAgentTarget(
 
   if (isDeclineEra && !isPrimordialEra && !agent.isLegend) {
     agent.energy = Math.min(100, agent.energy + 0.12);
+    // 衰退の空気は、暮らす場所の歪みが大きいほど速く染み込む（CivilizationSystem）
+    const depth = declineDepth(state, agent);
     if (state.activeBranchIds.has('utopia_architect')) {
-      agent.w[3] = clamp(agent.w[3] - 0.0040, -0.95, 1);
+      agent.w[3] = clamp(agent.w[3] - 0.0040 * depth, -0.95, 1);
     } else {
-      agent.w[1] = clamp(agent.w[1] + 0.004, -1, 1);
+      agent.w[1] = clamp(agent.w[1] + 0.004 * depth, -1, 1);
     }
     // 大潮律の時代は他者への関心（w4）が、老王の時代は猜疑（w2）が絆を蝕み、限界を超えた者から破局する
     const bondBroken = state.activeBranchIds.has('utopia_architect')

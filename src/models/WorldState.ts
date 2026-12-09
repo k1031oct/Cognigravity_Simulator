@@ -40,6 +40,10 @@ import type { Organization, OrgRecord, OrganizationStats, PolityRelation } from 
 import { createOrganizationStats } from './OrganizationTypes';
 import type { Caravan, Gathering, Quest, Road, SocietyStats } from './SocietyTypes';
 import { createSocietyStats } from './SocietyTypes';
+import type { CivilizationState, LegacySite } from './CivilizationTypes';
+import { createCivilizationState } from './CivilizationTypes';
+import type { BeliefSingularity, BeliefStats } from './BeliefTypes';
+import { createBeliefStats } from './BeliefTypes';
 
 /**
  * 1つの世界線（サイクル進行含む）の全可変状態を保持するルートモデル
@@ -125,6 +129,14 @@ export interface SimulationWorldState {
   roads: Road[];
   gatherings: Gathering[];
   societyStats: SocietyStats;
+  /** 文明の歪み（衰退期の門と崩れ方を決める）、文明紀を越えて残る遺構と再興の累計（CivilizationSystem） */
+  civ: CivilizationState;
+  legacies: LegacySite[];
+  legacyStats: { revivals: number; lineages: number; nations: number };
+  /** 信念の特異点（今のものと、終わったもの）・最後に終わった tick・累計（BeliefSystem） */
+  singularities: BeliefSingularity[];
+  lastSingularityEndTick: number;
+  beliefStats: BeliefStats;
   /** 今の文明紀の「道具と手袋の作り方」と、それが編み出された文明紀 */
   recipePacket: InformationPacket | null;
   recipeCycle: number;
@@ -267,6 +279,12 @@ export function createInitialWorldState(worldSeed: number, scale: WorldScale = D
     roads: [],
     gatherings: [],
     societyStats: createSocietyStats(),
+    civ: createCivilizationState(),
+    legacies: [],
+    legacyStats: { revivals: 0, lineages: 0, nations: 0 },
+    singularities: [],
+    lastSingularityEndTick: -100000,
+    beliefStats: createBeliefStats(),
     recipePacket: null,
     recipeCycle: 0,
     maternalFoodSufficiency: 0,

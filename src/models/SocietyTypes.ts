@@ -56,7 +56,16 @@ export interface Caravan {
 export interface Road {
   aId: number;
   bId: number;
+  /** 両端の地名と位置（領域が廃墟になって地図から消えても、道は古道として残る） */
+  aName: string;
+  bName: string;
+  ax: number;
+  ay: number;
+  bx: number;
+  by: number;
   trips: number;
+  /** 通った文明紀 */
+  cycle: number;
 }
 
 export type SocialTaskKind = 'quest' | 'caravan' | 'bazaar' | 'festival' | 'militia';
