@@ -121,11 +121,57 @@ export class SimulatorView {
       }
     });
 
-    worldCanvas.addEventListener('click', (e) => {
+    // 地図の拡大（ホイール）・移動（ドラッグ）・全体に戻す（ダブルクリック）・個体の選択（クリック）
+    const frac = (e: MouseEvent): { fx: number; fy: number } => {
       const rect = worldCanvas.getBoundingClientRect();
-      const cx = (e.clientX - rect.left) / rect.width;
-      const cy = (e.clientY - rect.top) / rect.height;
-      this.viewModel.selectAgentAt(cx, cy);
+      return { fx: (e.clientX - rect.left) / rect.width, fy: (e.clientY - rect.top) / rect.height };
+    };
+    const redraw = (): void => {
+      const ui = this.viewModel.getUiState();
+      this.worldRenderer.render(this.viewModel.getWorldState(), ui.envClocks);
+    };
+    worldCanvas.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        const { fx, fy } = frac(e);
+        this.worldRenderer.zoomAt(fx, fy, Math.exp(-e.deltaY * 0.0015));
+        redraw();
+      },
+      { passive: false }
+    );
+    let drag: { x: number; y: number; moved: boolean } | null = null;
+    worldCanvas.addEventListener('mousedown', (e) => {
+      drag = { x: e.clientX, y: e.clientY, moved: false };
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!drag) return;
+      const rect = worldCanvas.getBoundingClientRect();
+      const dx = e.clientX - drag.x;
+      const dy = e.clientY - drag.y;
+      if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+      drag.moved = true;
+      this.worldRenderer.panBy(dx / rect.width, dy / rect.height);
+      drag.x = e.clientX;
+      drag.y = e.clientY;
+      worldCanvas.style.cursor = 'grabbing';
+      redraw();
+    });
+    window.addEventListener('mouseup', () => {
+      worldCanvas.style.cursor = '';
+      // ドラッグの直後のクリックでは選択しない
+      if (drag?.moved) setTimeout(() => (drag = null), 0);
+      else drag = null;
+    });
+    worldCanvas.addEventListener('dblclick', () => {
+      this.worldRenderer.resetView();
+      redraw();
+    });
+    worldCanvas.addEventListener('click', (e) => {
+      if (drag?.moved) return;
+      const { fx, fy } = frac(e);
+      const p = this.worldRenderer.toWorld(fx, fy);
+      this.viewModel.selectAgentAt(p.x, p.y, 0.045 / this.worldRenderer.getZoom());
     });
 
     window.addEventListener('resize', () => {

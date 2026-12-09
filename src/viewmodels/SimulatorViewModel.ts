@@ -112,10 +112,10 @@ export class SimulatorViewModel {
   }
 
   /** 正規化クリック座標 (cx, cy) から最も近い個体を選択する */
-  public selectAgentAt(cx: number, cy: number): void {
+  public selectAgentAt(cx: number, cy: number, pickRadius = 0.045): void {
     const world = this.engine.getState();
     let closestId: number | null = null;
-    let minDist = 0.045;
+    let minDist = pickRadius;
     for (const a of world.agents) {
       const d = Math.hypot(a.x - cx, a.y - cy);
       if (d < minDist) {

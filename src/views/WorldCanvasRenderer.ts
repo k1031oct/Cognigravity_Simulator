@@ -7,11 +7,18 @@ import type { SimulationWorldState } from '../models/WorldState';
 import { clamp } from '../utils/math';
 import { territoryLabel } from '../models/TerritoryTypes';
 
+/** 拡大の上限（Skyrim規模で画面の横幅が約300m になる） */
+const MAX_ZOOM = 20;
+
 export class WorldCanvasRenderer {
   private readonly canvas: HTMLCanvasElement;
   private readonly container: HTMLElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly facilities: readonly FacilityDefinition[];
+  /** 表示の倍率（1 = 世界全体）と、画面の中心に来る世界の位置（正規化座標） */
+  private zoom = 1;
+  private centerX = 0.5;
+  private centerY = 0.5;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -28,6 +35,45 @@ export class WorldCanvasRenderer {
     this.facilities = facilities;
   }
 
+  /** 表示の倍率 */
+  public getZoom(): number {
+    return this.zoom;
+  }
+
+  /** 画面上の位置（キャンバスの幅・高さに対する割合 0〜1）を世界の正規化座標に直す */
+  public toWorld(fx: number, fy: number): { x: number; y: number } {
+    return { x: this.centerX + (fx - 0.5) / this.zoom, y: this.centerY + (fy - 0.5) / this.zoom };
+  }
+
+  /** 画面上の位置を中心に拡大・縮小する（倍率 1〜MAX_ZOOM）。指した場所は画面上で動かない */
+  public zoomAt(fx: number, fy: number, factor: number): void {
+    const before = this.toWorld(fx, fy);
+    this.zoom = clamp(this.zoom * factor, 1, MAX_ZOOM);
+    this.centerX = before.x - (fx - 0.5) / this.zoom;
+    this.centerY = before.y - (fy - 0.5) / this.zoom;
+    this.clampView();
+  }
+
+  /** 画面の割合だけ表示をずらす（ドラッグ） */
+  public panBy(dfx: number, dfy: number): void {
+    this.centerX -= dfx / this.zoom;
+    this.centerY -= dfy / this.zoom;
+    this.clampView();
+  }
+
+  /** 世界全体の表示に戻す */
+  public resetView(): void {
+    this.zoom = 1;
+    this.centerX = 0.5;
+    this.centerY = 0.5;
+  }
+
+  private clampView(): void {
+    const half = 0.5 / this.zoom;
+    this.centerX = clamp(this.centerX, half, 1 - half);
+    this.centerY = clamp(this.centerY, half, 1 - half);
+  }
+
   /** 現在の世界状態を Canvas へ描画する */
   public render(state: SimulationWorldState, env: EnvClocks): void {
     const dpr = window.devicePixelRatio || 1;
@@ -40,8 +86,17 @@ export class WorldCanvasRenderer {
     }
 
     const { tideLevel, mistLevel } = env;
-    const yamaEnd = h * 0.27;
-    const seaStart = h * 0.68;
+    // 世界の正規化座標 → 画面の位置（拡大・移動を反映）
+    const zoom = this.zoom;
+    const left = this.centerX - 0.5 / zoom;
+    const top = this.centerY - 0.5 / zoom;
+    const X = (nx: number): number => (nx - left) * zoom * w;
+    const Y = (ny: number): number => (ny - top) * zoom * h;
+    const yamaEnd = Y(0.27);
+    const seaStart = Y(0.68);
+    const bottom = Y(1);
+    // 人や生き物の点の大きさ：Skyrim規模は1px≒7m なので小さく描き、拡大するほど少し大きくする
+    const dot = (state.scale.id === 'skyrim' ? 0.4 : 1) * clamp(Math.sqrt(zoom), 1, 3);
     const ctx = this.ctx;
 
     ctx.save();
@@ -49,48 +104,48 @@ export class WorldCanvasRenderer {
     ctx.clearRect(0, 0, w, h);
 
     // 1. 山・潮間帯・海のベースグラデーション
-    const gradYama = ctx.createLinearGradient(0, 0, 0, yamaEnd);
+    const gradYama = ctx.createLinearGradient(0, Y(0), 0, yamaEnd);
     gradYama.addColorStop(0, '#334155');
     gradYama.addColorStop(1, '#1e293b');
     ctx.fillStyle = gradYama;
-    ctx.fillRect(0, 0, w, yamaEnd);
+    ctx.fillRect(0, Y(0), w, yamaEnd - Y(0));
 
     ctx.fillStyle = '#0f172a';
     ctx.fillRect(0, yamaEnd, w, seaStart - yamaEnd);
 
-    const gradSea = ctx.createLinearGradient(0, seaStart, 0, h);
+    const gradSea = ctx.createLinearGradient(0, seaStart, 0, bottom);
     gradSea.addColorStop(0, '#082f49');
     gradSea.addColorStop(1, '#04121e');
     ctx.fillStyle = gradSea;
-    ctx.fillRect(0, seaStart, w, h - seaStart);
+    ctx.fillRect(0, seaStart, w, bottom - seaStart);
 
     // 2. 潮位波面
-    const waterTop = seaStart + (h - seaStart) * 0.35 * (1 - tideLevel) - h * 0.05 * tideLevel;
+    const waterTop = Y(0.68 + 0.32 * 0.35 * (1 - tideLevel) - 0.05 * tideLevel);
     ctx.fillStyle = 'rgba(6, 182, 212, 0.26)';
-    ctx.fillRect(0, waterTop, w, Math.max(0, h - waterTop));
+    ctx.fillRect(0, waterTop, w, Math.max(0, bottom - waterTop));
 
     ctx.beginPath();
     ctx.moveTo(0, waterTop);
     for (let x = 0; x <= w; x += 20) {
-      ctx.lineTo(x, waterTop + Math.sin(x * 0.03 + state.tick * 0.12) * 2.5);
+      ctx.lineTo(x, waterTop + Math.sin(((x / w / zoom + left) * w) * 0.03 + state.tick * 0.12) * 2.5);
     }
     ctx.strokeStyle = 'rgba(34, 211, 238, 0.65)';
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
     // 3. 山頂からの白霧レイヤー
-    const mistBottom = yamaEnd + h * 0.24 * mistLevel;
-    const gradMist = ctx.createLinearGradient(0, 0, 0, Math.max(1, mistBottom));
+    const mistBottom = Y(0.27 + 0.24 * mistLevel);
+    const gradMist = ctx.createLinearGradient(0, Y(0), 0, Math.max(Y(0) + 1, mistBottom));
     gradMist.addColorStop(0, `rgba(241, 245, 249, ${0.32 + mistLevel * 0.38})`);
     gradMist.addColorStop(1, 'rgba(241, 245, 249, 0)');
     ctx.fillStyle = gradMist;
-    ctx.fillRect(0, 0, w, mistBottom);
+    ctx.fillRect(0, Y(0), w, mistBottom - Y(0));
 
     // 4. 領域ラベル
     ctx.font = '10px Inter, sans-serif';
     ctx.fillStyle = 'rgba(203, 213, 225, 0.65)';
     ctx.textAlign = 'left';
-    ctx.fillText('▲ 山の領域（白霧・無言の稜線・霧散葬）', 10, 16);
+    ctx.fillText('▲ 山の領域（白霧・無言の稜線・霧散葬）', 10, Y(0) + 16);
     ctx.fillText('◆ タイダルゾーン（残留交わり・文化反抗・桟橋都市）', 10, yamaEnd + 14);
     ctx.fillText('▼ 海の領域（水没市場・深海記憶結晶都市・熱水炉心）', 10, seaStart + 14);
 
@@ -105,7 +160,7 @@ export class WorldCanvasRenderer {
       ctx.lineWidth = t.tier === 'town' ? 1.4 : 1;
       ctx.setLineDash([4, 4]);
       ctx.beginPath();
-      ctx.ellipse(t.x * w, t.y * h, t.radius * w, t.radius * h, 0, 0, Math.PI * 2);
+      ctx.ellipse(X(t.x), Y(t.y), t.radius * w * zoom, t.radius * h * zoom, 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
       const capital = state.nations.find((n) => n.capitalId === t.id);
@@ -113,8 +168,8 @@ export class WorldCanvasRenderer {
       ctx.textAlign = 'center';
       ctx.fillText(
         `${capital ? '👑' : ''}${territoryLabel(t)}${ruin ? '' : ` ${t.memberIds.length}`}`,
-        t.x * w,
-        t.y * h - 4
+        X(t.x),
+        Y(t.y) - 4
       );
     }
     ctx.textAlign = 'left';
@@ -125,7 +180,7 @@ export class WorldCanvasRenderer {
       ctx.strokeStyle = `rgba(253, 224, 71, ${alpha})`;
       ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.arc(art.x * w, art.y * h, 14, 0, Math.PI * 2);
+      ctx.arc(X(art.x), Y(art.y), 14, 0, Math.PI * 2);
       ctx.stroke();
     }
     // 空間に刻まれた記録（アシ紙・木札は判読度で薄れ、潮珀結晶・塩像・石碑は残り続ける。砂絵は上の円）
@@ -135,14 +190,14 @@ export class WorldCanvasRenderer {
       ctx.fillStyle = lasting
         ? `rgba(125, 211, 252, ${rec.cycle < state.cycleCount ? 0.9 : 0.6})`
         : `rgba(214, 180, 120, ${clamp(rec.legibility, 0, 1) * 0.8})`;
-      ctx.fillRect(rec.x * w - 2, rec.y * h - 2, 4, 4);
+      ctx.fillRect(X(rec.x) - 2, Y(rec.y) - 2, 4, 4);
     }
 
-    const coreX = w * 0.5;
-    const coreY = h * 0.90;
+    const coreX = X(0.5);
+    const coreY = Y(0.9);
     for (const n of state.reefNodes) {
       ctx.fillStyle = 'rgba(59, 130, 246, 0.35)';
-      ctx.fillRect(n.x * w - 4, n.y * h - 4, 8, 8);
+      ctx.fillRect(X(n.x) - 4, Y(n.y) - 4, 8, 8);
     }
     ctx.beginPath();
     ctx.moveTo(coreX, coreY - 14);
@@ -157,8 +212,8 @@ export class WorldCanvasRenderer {
     ctx.stroke();
 
     for (const node of state.shiohakuNodes) {
-      const nx = node.x * w;
-      const ny = node.y * h;
+      const nx = X(node.x);
+      const ny = Y(node.y);
       ctx.beginPath();
       ctx.moveTo(nx, ny - 4);
       ctx.lineTo(nx + 3.5, ny);
@@ -174,8 +229,8 @@ export class WorldCanvasRenderer {
       for (const fac of this.facilities) {
         const isActive = state.facilityActive[fac.id];
         ctx.globalAlpha = isActive ? 1 : 0.22;
-        const fx = fac.rx * w;
-        const fy = fac.ry * h;
+        const fx = X(fac.rx);
+        const fy = Y(fac.ry);
         ctx.beginPath();
         ctx.arc(fx, fy, 13, 0, Math.PI * 2);
         ctx.fillStyle = fac.color + '18';
@@ -195,16 +250,16 @@ export class WorldCanvasRenderer {
     // 7. 塩化礎石・波紋
     for (const st of state.statues) {
       ctx.fillStyle = '#e2e8f0';
-      ctx.fillRect(st.x * w - 3.5, st.y * h - 7, 7, 12);
+      ctx.fillRect(X(st.x) - 3.5, Y(st.y) - 7, 7, 12);
       ctx.strokeStyle = '#38bdf8';
       ctx.lineWidth = 0.8;
-      ctx.strokeRect(st.x * w - 3.5, st.y * h - 7, 7, 12);
+      ctx.strokeRect(X(st.x) - 3.5, Y(st.y) - 7, 7, 12);
     }
 
     // 7b. 前の世界の名もなき旅人が残した遺物（金色の菱形）
     for (const r of state.inheritedRelics) {
-      const rx = r.x * w;
-      const ry = r.y * h;
+      const rx = X(r.x);
+      const ry = Y(r.y);
       ctx.beginPath();
       ctx.moveTo(rx, ry - 7);
       ctx.lineTo(rx + 5, ry);
@@ -219,9 +274,9 @@ export class WorldCanvasRenderer {
     }
 
     for (const rp of state.ripples) {
-      const rad = Math.max(0.5, rp.r * Math.min(w, h));
+      const rad = Math.max(0.5, rp.r * Math.min(w, h) * zoom);
       ctx.beginPath();
-      ctx.arc(rp.x * w, rp.y * h, rad, 0, Math.PI * 2);
+      ctx.arc(X(rp.x), Y(rp.y), rad, 0, Math.PI * 2);
       ctx.strokeStyle = rp.color;
       ctx.globalAlpha = clamp(rp.alpha, 0, 1);
       ctx.lineWidth = 1.5;
@@ -237,8 +292,8 @@ export class WorldCanvasRenderer {
         if (p) {
           const isCross = a.species !== p.species;
           ctx.beginPath();
-          ctx.moveTo(a.x * w, a.y * h);
-          ctx.lineTo(p.x * w, p.y * h);
+          ctx.moveTo(X(a.x), Y(a.y));
+          ctx.lineTo(X(p.x), Y(p.y));
           ctx.strokeStyle = isCross ? 'rgba(244, 114, 182, 0.90)' : 'rgba(244, 114, 182, 0.50)';
           ctx.lineWidth = isCross ? 2.4 : 1.4;
           ctx.stroke();
@@ -247,14 +302,16 @@ export class WorldCanvasRenderer {
     }
 
     for (const a of state.agents) {
-      const ax = a.x * w;
-      const ay = a.y * h;
+      const ax = X(a.x);
+      const ay = Y(a.y);
       const baseR = a.isLegend
         ? 8.5
         : a.species === 'human'
           ? clamp(3.8 + a.wealth / 40, 3.8, 6.8)
           : 4.8;
-      const r = Math.max(2.0, baseR + (a.isLegend ? 0 : (a.scaleCharge / 100) * 2.2));
+      const r = a.isLegend
+        ? baseR * Math.max(0.6, Math.min(1, dot))
+        : Math.max(1.2, (baseR + (a.scaleCharge / 100) * 2.2) * dot);
 
       if (a.id === state.selectedId) {
         ctx.beginPath();
@@ -264,8 +321,9 @@ export class WorldCanvasRenderer {
         ctx.stroke();
       }
 
-      if (a.isLegend || a.scaleCharge >= 35) {
-        const auraR = Math.max(1.0, 0.055 * Math.sqrt(Math.max(0.1, a.scaleFactor)) * Math.min(w, h));
+      // 影響の届く範囲（点線の円）。Skyrim規模では人が多く円で地図が埋まるので、偉人と選んだ個体だけ描く
+      if (a.isLegend || (a.scaleCharge >= 35 && (state.scale.id !== 'skyrim' || a.id === state.selectedId))) {
+        const auraR = Math.max(1.0, 0.055 * Math.sqrt(Math.max(0.1, a.scaleFactor)) * Math.min(w, h) * zoom);
         ctx.beginPath();
         ctx.arc(ax, ay, auraR, 0, Math.PI * 2);
         ctx.strokeStyle = a.isLegend
@@ -333,8 +391,8 @@ export class WorldCanvasRenderer {
 
     // 9. 自然の脅威（ウツボ＝赤い菱形、クラゲ＝薄紫の丸、カニ＝橙の小さな四角）
     for (const t of state.threats) {
-      const tx = t.x * w;
-      const ty = t.y * h;
+      const tx = X(t.x);
+      const ty = Y(t.y);
       ctx.save();
       ctx.globalAlpha = t.retreating ? 0.45 : 0.95;
       if (t.kind === 'salt_eel') {
@@ -357,6 +415,32 @@ export class WorldCanvasRenderer {
       }
       ctx.restore();
     }
+
+    // 10. 縮尺（右下。横方向の実寸）と、拡大中の倍率
+    const metersPerPx = state.scale.sizeM / (w * zoom);
+    const nice = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000].find((m) => m / metersPerPx >= 60) ?? 2000;
+    const barPx = nice / metersPerPx;
+    const bx = w - 16 - barPx;
+    const by = h - 14;
+    ctx.strokeStyle = 'rgba(241, 245, 249, 0.85)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(bx, by - 4);
+    ctx.lineTo(bx, by);
+    ctx.lineTo(bx + barPx, by);
+    ctx.lineTo(bx + barPx, by - 4);
+    ctx.stroke();
+    ctx.font = '10px Inter, sans-serif';
+    ctx.fillStyle = 'rgba(241, 245, 249, 0.9)';
+    ctx.textAlign = 'center';
+    ctx.fillText(nice >= 1000 ? `${nice / 1000} km` : `${nice} m`, bx + barPx / 2, by - 6);
+    ctx.textAlign = 'right';
+    ctx.fillText(
+      zoom > 1.01 ? `×${zoom.toFixed(1)}（ダブルクリックで全体に戻る）` : 'ホイールで拡大・ドラッグで移動',
+      w - 16,
+      by - 20
+    );
+    ctx.textAlign = 'left';
 
     ctx.restore();
   }
