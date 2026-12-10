@@ -2,6 +2,7 @@
  * シミュレーション世界全体の状態モデル（DATA_FLOW.md 準拠）
  */
 
+import { createLearningWorld, type LearningWorld } from './LearningTypes';
 import type { Community } from '../engine/CommunityPatterns';
 import type { BuildProject, Building, NoticeBoard, SocialStats } from './SocialTypes';
 import { createSocialStats } from './SocialTypes';
@@ -145,6 +146,8 @@ export interface SimulationWorldState {
   wild: WildState;
   /** 医療の累計（治療・出産・新生児・死因。Medicine） */
   medicalStats: MedicalStats;
+  /** 失敗と改善のサイクル：開いている評価の台帳・概念とその実体・失敗の記録・累計（LearningCycle） */
+  learning: LearningWorld;
   /** ミッションの創発の累計（引き受け・解決・破綻・助けを求めた回数・助けが得られた回数） */
   missionStats: { started: number; completed: number; failed: number; sos: number; helped: number; lastSosLogTick: number };
   /** 空間に刻まれた記録（砂絵・アシ紙・木札・潮珀結晶・塩像・石碑。RecordedMedia） */
@@ -310,6 +313,7 @@ export function createInitialWorldState(worldSeed: number, scale: WorldScale = D
     threatStats: { appeared: 0, slain: 0, humanDeaths: 0, foodStolen: 0, lastLogTick: {}, byKind: {} },
     wild: createWildState(),
     medicalStats: createMedicalStats(),
+    learning: createLearningWorld(),
     missionStats: { started: 0, completed: 0, failed: 0, sos: 0, helped: 0, lastSosLogTick: -9999 },
     infoRecords: [],
     infoStats: createInformationStats(),

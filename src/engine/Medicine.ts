@@ -19,11 +19,15 @@
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { JobId } from '../data/ecologyAndIndustries';
+import type { ProblemUnit } from '../models/LearningTypes';
+import { drawConceptHerbs } from './ConceptEmergence';
 import { clamp } from '../utils/math';
 import { economyOf } from './LocalEconomy';
 import { takeFood } from '../models/EcosystemGrid';
 import { knowsStoryOf, reportDeed } from './Renown';
 import { SALT_CURE_FEE } from './MissionSystem';
+import { CURE_EPOCH_TICKS, encounterProblem } from './LearningCycle';
+import { learningOf } from './LearningVectors';
 
 export type CareUnit = 'wound' | 'salt' | 'mist' | 'childbirth' | 'newborn';
 export type DeathCause = 'wound' | 'poison' | 'childbirth' | 'newborn' | 'age' | 'other';
@@ -46,6 +50,8 @@ const CARE_JOBS: Record<CareUnit, readonly JobId[]> = {
   newborn: ['salt_scraper', 'apothecary', 'bell_warden'],
 };
 export const MEDICAL_JOBS: ReadonlySet<JobId> = new Set(['salt_scraper', 'apothecary', 'bell_warden']);
+/** その治療の単位の知識と実践を持つ職 */
+export const careJobsFor = (unit: CareUnit): readonly JobId[] => CARE_JOBS[unit];
 
 /** 習熟が溜まる時定数（働き盛りが1ティック働くと、残りの (1/τ) だけ近づく）と、転職で残る割合 */
 const MASTERY_TAU = 50;
@@ -136,8 +142,16 @@ function isAbleHealer(a: WorldAgent, unit: CareUnit): boolean {
   return a.species === 'human' && a.job !== null && CARE_JOBS[unit].includes(a.job) && a.workCapacity > 0 && a.energy > 30;
 }
 
-/** 患者が頼る治療者：治療の評判を覚えている治療者のうち習熟の高い人、いなければ近くの治療者 */
+/**
+ * 患者が頼る治療者：頼ると決めた治療者（学習の対策「腕の立つ治療者を探して頼る」）が空いていればその人、
+ * でなければ治療の評判を覚えている治療者のうち習熟の高い人、いなければ近くの治療者
+ */
 function chooseHealer(patient: WorldAgent, healers: WorldAgent[]): WorldAgent | null {
+  const preferred = patient.learning?.preferredHealerId;
+  if (preferred !== null && preferred !== undefined) {
+    const p = healers.find((h) => h.id === preferred);
+    if (p) return p;
+  }
   let known: WorldAgent | null = null;
   let near: WorldAgent | null = null;
   let nearD = Infinity;
@@ -182,35 +196,51 @@ export function processMedicine(state: SimulationWorldState): void {
   if (patients.length === 0) return;
   // 重い人から診る（同じ重さなら id 順）
   patients.sort((p, q) => q.severity - p.severity || p.a.id - q.a.id);
-  const load = new Map<number, number>();
+  const busy = new Map<number, number>();
   const ms = state.medicalStats;
   for (const p of patients) {
     const eco = economyOf(state, p.a);
     const healers = humans.filter((h) => isAbleHealer(h, p.unit) && economyOf(state, h) === eco);
     const capacity = state.facilityActive.clinic ? 2 : 1;
-    const free = healers.filter((h) => (load.get(h.id) ?? 0) < capacity);
+    const free = healers.filter((h) => (busy.get(h.id) ?? 0) < capacity);
     const h = chooseHealer(p.a, free);
+    const load = patients.length / (healers.length + 1);
     if (!h) {
-      // 治せる人がいない：苦しみは不満として溜まる
+      // 治せる人がいない：苦しみは不満として溜まる。患者は自分の問題として要因と対策を考える（LearningCycle）
       p.a.grievance = Math.min(100, p.a.grievance + 0.4 * p.severity);
       ms.untreated++;
+      encounterProblem(state, p.a, p.a, p.unit as ProblemUnit, false, { untreated: true, load });
       continue;
     }
-    load.set(h.id, (load.get(h.id) ?? 0) + 1);
+    busy.set(h.id, (busy.get(h.id) ?? 0) + 1);
     // 治療は時間と物資を使う（届かなくても使う）。薬草があれば薬草を、なければ食料を使い、どちらもなければ手当てにならない
     h.energy -= 2;
     const wh = eco.warehouse;
     let supplied = false;
+    const reserve = h.learning;
     if (wh.herbs >= CARE_HERBS) {
       wh.herbs -= CARE_HERBS;
+      supplied = true;
+    } else if (reserve && reserve.herbReserve >= CARE_HERBS) {
+      // 自分で集めて蓄えた薬草（学習の対策「薬草を集めて蓄える」）
+      reserve.herbReserve -= CARE_HERBS;
+      supplied = true;
+    } else if (drawConceptHerbs(state, h, CARE_HERBS)) {
+      // 薬草の蓄え場（概念の実体。ConceptEmergence）
       supplied = true;
     } else {
       supplied = takeFood(wh, CARE_FOOD) >= CARE_FOOD * 0.99;
     }
     ms.treated++;
+    const epoch = (state.learning.stats.cureByEpoch[Math.floor(state.tick / CURE_EPOCH_TICKS)] ??= { treated: 0, cured: 0 });
+    epoch.treated++;
     if (h.mastery >= p.severity && supplied) {
       cure(p.a, p.unit);
       ms.cured++;
+      epoch.cured++;
+      const P = learningOf(p.a);
+      P.lastCuredBy = h.id;
+      P.lastCuredTick = state.tick;
       ms.curedBySeverity[Math.min(3, Math.floor(p.severity * 4))]++;
       h.wealth += p.a.spend(SALT_CURE_FEE);
       if (p.severity >= 0.5) {
@@ -220,6 +250,9 @@ export function processMedicine(state: SimulationWorldState): void {
       ms.failed++;
       if (!supplied) ms.failedNoSupply++;
       p.a.grievance = Math.min(100, p.a.grievance + 0.2 * p.severity);
+      // 治せなかった：治療者は提供側の失敗として、患者は自分の身体の問題として、要因と対策を考える（LearningCycle）
+      encounterProblem(state, h, p.a, p.unit as ProblemUnit, true, { noSupply: !supplied, load });
+      encounterProblem(state, p.a, p.a, p.unit as ProblemUnit, false, { load });
     }
   }
 }

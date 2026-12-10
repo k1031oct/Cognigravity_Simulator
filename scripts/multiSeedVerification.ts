@@ -17,6 +17,9 @@ import { wildBiomassIndex } from '../src/models/EcosystemGrid';
 import type { WorldAgent } from '../src/models/WorldAgent';
 import { APEX_MIN_HUMANS } from '../src/engine/ThreatSystem';
 import { THREAT_DEFINITIONS, type ThreatKind } from '../src/data/threats';
+import { COUNTER_LABEL } from '../src/engine/LearningCountermeasures';
+import { CURE_EPOCH_TICKS } from '../src/engine/LearningCycle';
+import type { CountermeasureId } from '../src/models/LearningTypes';
 
 /** 4446 は介入検証で第2文明紀の点火を見るシード（バイオーム仕様 9節） */
 const SEEDS: readonly number[] = [1000, 1148, 1296, 1333, 1703, 2026, 4242, 7, 4446];
@@ -62,6 +65,11 @@ export function runMultiSeedVerification(): void {
   const threatKinds: Partial<Record<ThreatKind, { appeared: number; slain: number; humanDeaths: number }>> = {};
   const apexSeen: { seed: number; cycle: number; humans: number; label: string }[] = [];
   let secondEraTick4446 = -1;
+  const learn = { generated: 0, matchHits: 0, crossHits: 0, executed: 0, unexecutable: 0, shortOk: 0, longOk: 0, longNg: 0, mismatches: 0, windowExtensions: 0, maxWindow: 0, propagated: 0, adopted: 0, adoptedByAuthority: 0, verdictsMade: 0, verdictsDelivered: 0, verdictsDeliveredBad: 0, verdictsRelayed: 0, selfSettled: 0, lostReadAsCured: 0, overturned: 0, apprenticeships: 0, commitments: 0, unresolved: 0, prayerSuccesses: 0 };
+  const counters: Record<string, { executed: number; ok: number }> = {};
+  const epochs: { treated: number; cured: number }[] = [];
+  const intellectSamples: number[] = [];
+  let maxIntellect = 0;
   const med = { treated: 0, cured: 0, failed: 0, noSupply: 0, untreated: 0, bySeverity: [0, 0, 0, 0], causes: {} as Record<string, number>, bw: [0, 0, 0, 0], bwo: [0, 0, 0, 0], nw: [0, 0], nwo: [0, 0] };
 
   for (const seed of SEEDS) {
@@ -96,6 +104,13 @@ export function runMultiSeedVerification(): void {
       cyclePeak = Math.max(cyclePeak, humans);
       maxHumans = Math.max(maxHumans, humans);
       minNatives = Math.min(minNatives, natives.highlander, natives.abyssal);
+      if (t % 500 === 0) {
+        for (const a of st.agents) {
+          if (a.species !== 'human') continue;
+          intellectSamples.push(a.effectiveIntellect);
+          maxIntellect = Math.max(maxIntellect, a.intellect);
+        }
+      }
       if (t % 100 === 0) {
         minWildBiomass = Math.min(minWildBiomass, wildBiomassIndex(st.ecosystem));
         for (const c of st.communities) {
@@ -145,6 +160,19 @@ export function runMultiSeedVerification(): void {
       t.slain += v.slain;
       t.humanDeaths += v.humanDeaths;
     }
+    const ls = st.learning.stats;
+    for (const k of Object.keys(learn) as (keyof typeof learn)[]) learn[k] = k === 'maxWindow' ? Math.max(learn[k], ls[k]) : learn[k] + ls[k];
+    for (const [k, v] of Object.entries(ls.byCounter)) {
+      const c = (counters[k] ??= { executed: 0, ok: 0 });
+      c.executed += v.executed;
+      c.ok += v.ok;
+    }
+    ls.cureByEpoch.forEach((e, i) => {
+      if (!e) return;
+      const x = (epochs[i] ??= { treated: 0, cured: 0 });
+      x.treated += e.treated;
+      x.cured += e.cured;
+    });
     const m = st.medicalStats;
     med.treated += m.treated;
     med.cured += m.cured;
@@ -228,6 +256,23 @@ export function runMultiSeedVerification(): void {
   );
   console.log(
     `       人間の死因: ${Object.entries(med.causes).map(([k, v]) => `${CAUSE[k] ?? k} ${v}`).join('・')}`
+  );
+  const L = learn;
+  intellectSamples.sort((x, y) => x - y);
+  const q = (p: number): string => (intellectSamples[Math.floor((intellectSamples.length - 1) * p)] ?? 0).toFixed(2);
+  console.log(
+    `     失敗と改善のサイクル: 仮説の生成 ${L.generated}・照合ヒット ${L.matchHits}（表層の違う転用 ${L.crossHits}）・実行 ${L.executed}（実行できず ${L.unexecutable}）・` +
+      `成功 ${L.longOk}／失敗 ${L.longNg}（短期の改善 ${L.shortOk}）・伝播 ${L.propagated}・採用 ${L.adopted}（照合なしの鵜呑み ${L.adoptedByAuthority}）、思いつく候補が尽きた ${L.unresolved}`
+  );
+  console.log(
+    `       短期成功・長期失敗の食い違い ${L.mismatches}（窓の延長 ${L.windowExtensions}、最長の窓 ${L.maxWindow}tick）、利用者評価 作成 ${L.verdictsMade}・届いた ${L.verdictsDelivered}（悪い評価 ${L.verdictsDeliveredBad}・人づて ${L.verdictsRelayed}）・覆った ${L.overturned}、` +
+      `自己評価のまま確定 ${L.selfSettled}（患者を見失い治ったと読む ${L.lostReadAsCured}）、祈りが成功に数えられた ${L.prayerSuccesses}`
+  );
+  console.log(
+    `       対策別（実行/成功）: ${Object.entries(counters).map(([k, v]) => `${COUNTER_LABEL[k as CountermeasureId] ?? k} ${v.executed}/${v.ok}`).join('・')}、教わる ${L.apprenticeships}・医療の道に留まる/入る ${L.commitments}`
+  );
+  console.log(
+    `       知性（実効、500tickごとの標本）: 中央 ${q(0.5)}・90% ${q(0.9)}・最大 ${q(1)}（保存値の最大 ${maxIntellect.toFixed(2)}）、治療の成功率の推移（${CURE_EPOCH_TICKS}tickごと）: ${epochs.map((e) => (e && e.treated > 0 ? `${Math.round((e.cured / e.treated) * 100)}%(${e.treated})` : '-')).join(' → ')}`
   );
   console.log(
     `     共同体の目的 ${purposesSeen.size}種（${[...purposesSeen].join(', ')}）、事後ラベル ${labelsSeen.size}種`

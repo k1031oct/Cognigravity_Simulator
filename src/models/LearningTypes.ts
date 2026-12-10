@@ -1,0 +1,333 @@
+/**
+ * 失敗と改善のサイクル（docs/learning-cycle-spec-2026-12-10.md）の型
+ *
+ * 学習と制度は社会の値にしない。すべて個体が持つ問題の記憶・仮説・評価の窓・概念への評価の集積として置く。
+ * 世界の側に置くのは、外から数えるための累計（LearningStats）と、場所を持った概念の実体（ConceptInstance）だけ。
+ */
+
+/** 第1段階のドメイン：身体・医療（傷・塩化・霧の毒・飢え） */
+export type ProblemUnit = 'wound' | 'salt' | 'mist' | 'hunger';
+
+/**
+ * 問題ベクトル（13成分）。
+ * 表層 0〜8：傷・塩化・霧の毒・飢え・お産（予約）・山・潮間帯・海・提供側（治療者として見た問題か）
+ * 構造 9〜12：枯渇型・閾値超過型・競合型・連鎖型
+ */
+export type ProblemVector = number[];
+export const SURFACE_DIMS = 9;
+export const VECTOR_DIMS = 13;
+export const STRUCT_DEPLETION = 9;
+export const STRUCT_THRESHOLD = 10;
+export const STRUCT_CONTENTION = 11;
+export const STRUCT_CHAIN = 12;
+/** 問題の単位 → 表層の成分の位置 */
+export const UNIT_INDEX: Record<ProblemUnit, number> = { wound: 0, salt: 1, mist: 2, hunger: 3 };
+
+/** 要因（何のせいだと考えたか） */
+export type FactorId = 'skill' | 'supply' | 'weakness' | 'no_care' | 'no_healer' | 'place' | 'exposure' | 'hunger' | 'fate';
+/** 対策（何をしてみるか） */
+export type CountermeasureId =
+  | 'learn_from_master'
+  | 'stay_in_craft'
+  | 'stock_herbs'
+  | 'nourish_patient'
+  | 'seek_skilled_healer'
+  | 'take_up_healing'
+  | 'move_home'
+  | 'get_gear'
+  | 'eat_from_store'
+  | 'pray';
+
+/** 仮説：問題ベクトル → 要因 → 対策の組（試行回数と成否の内訳を持つ。信頼度は成功率そのもの） */
+export interface Hypothesis {
+  id: number;
+  /** 元になった仮説の id（伝わっても変わらない。同じ考えかどうかはこれで見分ける） */
+  lineage: number;
+  problem: ProblemVector;
+  unit: ProblemUnit;
+  /** 治療者として（提供側）の仮説か、自分の身体についての仮説か */
+  provider: boolean;
+  factor: FactorId;
+  counter: CountermeasureId;
+  trials: number;
+  /** 利用者評価（患者の事後の評価）で裏付けられた成功・失敗 */
+  userOk: number;
+  userNg: number;
+  /** 自分の身で直接確かめた成功（自分の身体の問題） */
+  directOk: number;
+  /** 自己評価だけで確定した成功（未裏付け。割り引いて数える） */
+  selfOnlyOk: number;
+  /** 評価の窓（ティック）。短期成功・長期失敗の反転を経験するたびに延びる */
+  window: number;
+  /** 伝え聞いた時の前評判（試す前の信頼度の見込み） */
+  prior: number;
+  /** 誰から聞いたか（自分で立てた仮説は null） */
+  heardFrom: number | null;
+  formedTick: number;
+  lastUsedTick: number;
+}
+
+/** 開いている評価（行動が終わっても、窓が閉じるか利用者評価が届くまで開いたまま） */
+export interface OpenEvaluation {
+  id: number;
+  hypothesisId: number;
+  lineage: number;
+  ownerId: number;
+  /** 問題を抱えている当人（治療者の仮説なら患者、自分の身体なら本人） */
+  subjectId: number;
+  unit: ProblemUnit;
+  before: ProblemVector;
+  startTick: number;
+  window: number;
+  /** 副作用まで見張るか（実行時の知性で決まる） */
+  watchSide: boolean;
+  shortChecked: boolean;
+  shortOk: boolean;
+  /** 提供側の暫定評価（窓が閉じた時点のもの。利用者評価が届けば本確定で置き換わる） */
+  selfResult: boolean | null;
+  /** 患者を見失った（亡くなった・来なくなった）ことを「治った」と読んだか（生存者バイアス） */
+  lostReadAsCured: boolean;
+  /** 自己評価のまま確定する期限 */
+  settleBy: number;
+}
+
+/** 利用者評価：患者が窓の終わりに自分の問題ベクトルで下した評価。伝播が届いた時だけ提供側を修整する */
+export interface Verdict {
+  evalId: number;
+  /** 患者が問題を抱えた時の問題ベクトル（届くまで、患者は自分の今の状態と比べ直し続ける） */
+  before: ProblemVector;
+  unit: ProblemUnit;
+  patientId: number;
+  /** 宛先の治療者と、その仮説の系譜（本人が亡くなっていれば、同じ系譜を持つ人に届けばよい） */
+  healerId: number;
+  lineage: number;
+  ok: boolean;
+  tick: number;
+  /** 伝聞の回数（悪い評価は不満として伝わりやすく、人づてに運ばれる） */
+  hops: number;
+}
+
+/** 問題の記憶（失敗の記録。解消されたかどうかを持つ。概念の需要はここから計算する） */
+export interface ProblemMemory {
+  vec: ProblemVector;
+  unit: ProblemUnit;
+  tick: number;
+  x: number;
+  y: number;
+  resolved: boolean;
+}
+
+/** 概念・語り手についての個人の評価（11章。値・根拠・出所・いつ付けたか） */
+export interface PersonalView {
+  value: number;
+  basis: 'direct' | 'hearsay';
+  sourceId: number | null;
+  tick: number;
+}
+
+/** 個体の学習の器（人間だけが持つ。記憶は器なので数に上限がある） */
+export interface AgentLearning {
+  hypotheses: Hypothesis[];
+  problems: ProblemMemory[];
+  verdicts: Verdict[];
+  /** 問題の単位ごとに学んだ評価の窓（短期成功・長期失敗の反転で延びる） */
+  windowByUnit: Partial<Record<ProblemUnit, number>>;
+  /** 単位ごとの、次に新しい試行を始められるティック（同じ問題で毎回試さない） */
+  nextTrialTick: Partial<Record<ProblemUnit, number>>;
+  /** 「この道に留まる」と決めた期限（職の見直しで転職しない） */
+  committedUntil: number;
+  /** 頼ると決めた治療者 */
+  preferredHealerId: number | null;
+  /** 自分で集めて持っている薬草 */
+  herbReserve: number;
+  /** 知性の成長を数えた時の発見の最高値 */
+  lastDiscoveryPeak: number;
+  /** 概念への評価（概念 id → 評価） */
+  conceptViews: Map<number, PersonalView>;
+  /** 語り手への信頼（個体 id → 評価。概念への評価と同じ保存のパターン） */
+  trust: Map<number, PersonalView>;
+  /** 毒場の印に守られている期限（印の近くで毒を浴びる量が減る） */
+  markGuardUntil: number;
+  /** 最後に自分を治した治療者と、そのティック（成功の帰属に使う） */
+  lastCuredBy: number | null;
+  lastCuredTick: number;
+}
+
+/* ─────────────────────── 第2段階：概念 ─────────────────────── */
+
+/** 組み合わせの部品（原始操作） */
+export type ConceptPrimitive = 'store_at_place' | 'delegate_role' | 'carry_object' | 'gather_on_schedule' | 'mark' | 'record';
+
+/** 概念（既存部品の組み合わせ。名前は効いた時に後から付く） */
+export interface Concept {
+  id: number;
+  primitives: ConceptPrimitive[];
+  /** 動機になった失敗クラスタ（問題の単位と構造の型） */
+  motiveUnit: ProblemUnit;
+  motiveStruct: number;
+  inventorId: number;
+  parentId: number | null;
+  name: string | null;
+  bornTick: number;
+  instances: number;
+  named: boolean;
+  abandoned: number;
+}
+
+/** 概念の実体（一人が安く試す・場所と担い手を持つ） */
+export interface ConceptInstance {
+  id: number;
+  conceptId: number;
+  keeperId: number;
+  x: number;
+  y: number;
+  foundedTick: number;
+  /** 試しの期間の終わり（ここで動機の失敗が減ったかを見る） */
+  trialUntil: number;
+  /** 動機の失敗の、立てる前の同じ長さの件数と、立ててからの件数 */
+  failuresBefore: number;
+  failuresAfter: number;
+  status: 'trial' | 'established' | 'abandoned';
+  /** 蓄え場の薬草 */
+  herbs: number;
+  /** 意見箱に入っている利用者評価 */
+  box: Verdict[];
+  uses: number;
+}
+
+/** 失敗の記録（場所つき。概念の効果を測るために世界の側で外から数える） */
+export interface FailureRecord {
+  tick: number;
+  x: number;
+  y: number;
+  unit: ProblemUnit;
+  struct: number;
+}
+
+/** 外から数える累計（世界の内側の値ではない。検証用） */
+export interface LearningStats {
+  generated: number;
+  matchHits: number;
+  /** 表層の違う（別の単位の）仮説を引けた照合 */
+  crossHits: number;
+  executed: number;
+  unexecutable: number;
+  shortOk: number;
+  longOk: number;
+  longNg: number;
+  /** 短期成功・長期失敗の食い違い */
+  mismatches: number;
+  windowExtensions: number;
+  maxWindow: number;
+  propagated: number;
+  adopted: number;
+  adoptedByAuthority: number;
+  garbled: number;
+  verdictsMade: number;
+  verdictsDelivered: number;
+  verdictsDeliveredBad: number;
+  verdictsRelayed: number;
+  verdictsLost: number;
+  /** 自己評価のまま確定した評価（うち患者を見失ったのを治ったと読んだもの） */
+  selfSettled: number;
+  lostReadAsCured: number;
+  /** 利用者評価で自己評価が覆った数 */
+  overturned: number;
+  apprenticeships: number;
+  commitments: number;
+  unresolved: number;
+  /** 祈り（操作できない要因への対策）が成功に数えられた回数（迷信の芽） */
+  prayerSuccesses: number;
+  byCounter: Partial<Record<CountermeasureId, { executed: number; ok: number }>>;
+  /** 治療の成否の推移（ティックの区切りごと：治療回数・治った数） */
+  cureByEpoch: { treated: number; cured: number }[];
+  /* 第2段階 */
+  clustersDetected: number;
+  conceptsTried: number;
+  conceptsNamed: number;
+  conceptsAbandoned: number;
+  conceptCopies: number;
+  conceptMutants: number;
+  conceptTold: number;
+  viewsDirect: number;
+  viewsHearsay: number;
+}
+
+export function createLearningStats(): LearningStats {
+  return {
+    generated: 0,
+    matchHits: 0,
+    crossHits: 0,
+    executed: 0,
+    unexecutable: 0,
+    shortOk: 0,
+    longOk: 0,
+    longNg: 0,
+    mismatches: 0,
+    windowExtensions: 0,
+    maxWindow: 0,
+    propagated: 0,
+    adopted: 0,
+    adoptedByAuthority: 0,
+    garbled: 0,
+    verdictsMade: 0,
+    verdictsDelivered: 0,
+    verdictsDeliveredBad: 0,
+    verdictsRelayed: 0,
+    verdictsLost: 0,
+    selfSettled: 0,
+    lostReadAsCured: 0,
+    overturned: 0,
+    apprenticeships: 0,
+    commitments: 0,
+    unresolved: 0,
+    prayerSuccesses: 0,
+    byCounter: {},
+    cureByEpoch: [],
+    clustersDetected: 0,
+    conceptsTried: 0,
+    conceptsNamed: 0,
+    conceptsAbandoned: 0,
+    conceptCopies: 0,
+    conceptMutants: 0,
+    conceptTold: 0,
+    viewsDirect: 0,
+    viewsHearsay: 0,
+  };
+}
+
+/** 世界の側の学習の器（開いている評価の台帳・概念とその実体・失敗の記録・累計） */
+export interface LearningWorld {
+  /** 学習のサイクルを回すか（検証の比較用。既定 true） */
+  enabled: boolean;
+  nextId: number;
+  /** 開いている評価（持ち主が亡くなっても台帳に残り、同じ系譜を持つ人が引き継げる） */
+  openEvals: OpenEvaluation[];
+  concepts: Concept[];
+  instances: ConceptInstance[];
+  failures: FailureRecord[];
+  stats: LearningStats;
+}
+
+export function createLearningWorld(): LearningWorld {
+  return { enabled: true, nextId: 1, openEvals: [], concepts: [], instances: [], failures: [], stats: createLearningStats() };
+}
+
+export function createAgentLearning(): AgentLearning {
+  return {
+    hypotheses: [],
+    problems: [],
+    verdicts: [],
+    windowByUnit: {},
+    nextTrialTick: {},
+    committedUntil: -1,
+    preferredHealerId: null,
+    herbReserve: 0,
+    lastDiscoveryPeak: -1,
+    conceptViews: new Map(),
+    trust: new Map(),
+    markGuardUntil: -1,
+    lastCuredBy: null,
+    lastCuredTick: -9999,
+  };
+}

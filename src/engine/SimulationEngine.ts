@@ -40,6 +40,9 @@ import { processThreats } from './ThreatSystem';
 import { processWildPredators } from './WildPredators';
 import { processMedicine } from './Medicine';
 import { processInformation } from './InformationSituations';
+import { processLearningCycle } from './LearningCycle';
+import { processLearningExchange } from './LearningExchange';
+import { processConcepts } from './ConceptEmergence';
 
 export interface StepResult {
   /** このティックに年代記へ記された人・物（語りが結晶した事後の記録） */
@@ -168,11 +171,19 @@ export class SimulationEngine {
     processEcologyAndSupply(state, env.tideLevel, env.mistLevel);
     forEachEconomy(state, () => processFoodConsumptionAndRegime(state));
     processMissions(state, rng);
+    // 個体の id 引き（医療・学習・概念で使う。このティックの繁殖より前の顔ぶれ）
+    const byId = new Map<number, WorldAgent>();
+    for (const a of state.agents) byId.set(a.id, a);
     processMedicine(state);
+    processLearningCycle(state, byId);
     processGrievance(state);
     processWildPredators(state, rng);
     processThreats(state, rng, env.tideLevel, env.mistLevel);
     processInformation(state, env);
+    byId.clear();
+    for (const a of state.agents) byId.set(a.id, a);
+    processLearningExchange(state, byId);
+    processConcepts(state, byId);
     processRenown(state);
     processWorldObjects(state, env);
     processConflictsAndCommunities(state, env.tideLevel);

@@ -8,6 +8,7 @@ import type { SocialTask } from './SocietyTypes';
 import type { LifestyleActivity } from './LifestyleFeedback';
 import type { Mission } from '../engine/MissionSystem';
 import type { EventMemory, InfoTopic, KnownMemory } from './InformationTypes';
+import type { AgentLearning } from './LearningTypes';
 import { GRUDGE_BASE_TICKS } from '../data/conflictsAndCommunities';
 import {
   FEMALE_BIRTH_RATIO,
@@ -120,6 +121,14 @@ export class WorldAgent {
   public zeal = 0;
   /** 没入・習熟（その道への蓄積、0〜1）。職に就いて働くほど溜まり、転職で薄れる（性質定義 10-1-1。Medicine.accumulateMastery） */
   public mastery = 0;
+  /**
+   * 知性（0〜1。身体の値として保存する1つ。docs/learning-cycle-spec-2026-12-10.md 2章）。
+   * 問題解決の試行・教える行為・発見で伸び、年齢で頭打ちになる。遺伝しない（w4 と同じく継承の対象にしない）。
+   * w2（言語・枠組み）は傾向、知性は身体の側の能力で、混同しない。実効値は effectiveIntellect
+   */
+  public intellect: number;
+  /** 学習の器（問題の記憶・仮説・利用者評価・概念への評価。人間だけが持つ。LearningCycle） */
+  public learning: AgentLearning | null = null;
   /** 持っている物（WorldObjects の id）。物の物語は持ち主に情報の大きさを貸す */
   public heldObjectId: number | null = null;
   /** まだ誰にも語られていない発見の量（越境の蓄積の増分）。見直しで出来事として語られる */
@@ -190,6 +199,8 @@ export class WorldAgent {
     this.species = species;
     // 仕事の周期の始まりを人ごとにずらす（全員が同じ瞬間に納品しない）
     this.supplyProgress = (id * 0.6180339887) % 1;
+    // 知性の初期値は個体ごとに 0.05〜0.25（シード乱数を消費しない決定論的なばらつき。遺伝しない）
+    this.intellect = 0.05 + 0.2 * ((Math.imul(id + 0x2f, 0x9e3779b1) >>> 0) / 4294967296);
     this.x = clamp(x, 0.05, 0.95);
     this.y = clamp(y, 0.05, 0.95);
     this.homeX = this.x;
@@ -362,6 +373,16 @@ export class WorldAgent {
   /** 相手と子を持てる組み合わせか（異性で、互いに子を持てる年齢） */
   public canConceiveWith(other: WorldAgent): boolean {
     return this.sex !== other.sex && this.isFertile && other.isFertile;
+  }
+
+  /**
+   * 実効の知性：食料値が低い・思考の濁り（noise）が高い・塩化や霧化が進んでいると落ちる（思考が濁る）
+   */
+  public get effectiveIntellect(): number {
+    const fed = 0.4 + 0.6 * clamp(this.satiety / 50, 0, 1);
+    const clear = 1 - clamp(this.noise, 0, 100) / 200;
+    const toxin = 1 - Math.max(clamp(this.saltLevel, 0, 100), clamp(this.etherealness, 0, 100)) / 200;
+    return clamp(this.intellect * fed * clear * toxin, 0, 1);
   }
 
   /** 塩貨で支払う（持っている分まで）。払えた額を返し、その日の支出に数える */

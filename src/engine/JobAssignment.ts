@@ -168,6 +168,8 @@ export function reviewJobs(state: SimulationWorldState): void {
     }
     if (!best) continue;
     if (a.job !== null && a.job !== best.id) {
+      // 「この道に留まる」と決めた人は、その期限まで職を変えない（学習の対策。LearningCycle）
+      if (a.learning && a.learning.committedUntil > state.tick) continue;
       const cur = getJobDefinition(a.job);
       // その道に没入した人ほど今の職を手放しにくい（習熟を捨てることになる。Medicine）
       if (bestScore < scoreJob(a, cur, shareOf(cur.id)) * SWITCH_MARGIN * (1 + MASTERY_STICKINESS * a.mastery)) continue;
