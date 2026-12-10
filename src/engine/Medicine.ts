@@ -1,0 +1,336 @@
+/**
+ * 医療（docs/medicine-system-spec-2026-12-10.md）
+ *
+ * 医療は「医療レベル」のような社会の値にしない。治療の知識と実践は個人が持ち、成否は確率で振らず、
+ * 治療者の習熟（mastery）と患者の重症度だけで決まる（習熟 ≧ 重症度 なら回復する）。
+ * 新しい身体の値は作らない。既存の5つ（食料値・滋養・体力・塩化・霧化）から健康度と重症度を導くだけ。
+ *
+ * - 習熟：職に就いて働くほど溜まり（年齢による働ける力で重み付け）、転職で薄れる（性質定義 10-1-1 の没入）
+ * - 治療の単位：傷の手当て・塩剥ぎ・薬の調合と投与・霧からの救助と安静・出産介助・新生児のケア。
+ *   塩剥ぎ師は塩剥ぎと傷、調合師は薬（塩化・霧化）と傷、鈴守りは霧からの救助と傷。出産と新生児は医療職みな
+ * - 患者は治せる人を探す：治療の評判（覚えている治療の出来事）がある治療者のうち習熟の高い人へ、なければ近くの治療者へ。
+ *   治療者は見直し1回に1人（診療所があれば2人）を診る。治療は時間と物資（薬草、なければ食料）を使い、届かなければ回復しない
+ * - 重症度は傷（体力の欠け）も毒（塩化・霧化）も 0.25 刻みの帯域（0.25〜0.75）
+ * - 治せた重い治療は出来事として語られ、治療者は知られていく。治らない苦しみは不満として溜まる
+ * - 濁り（分解者層）は塩化を通して効くので、塩剥ぎ・薬で同じように治る
+ * - 老化・風化は治らない（医療は不自然な死を減らすもの）
+ */
+
+import type { SimulationWorldState } from '../models/WorldState';
+import type { WorldAgent } from '../models/WorldAgent';
+import type { JobId } from '../data/ecologyAndIndustries';
+import { clamp } from '../utils/math';
+import { economyOf } from './LocalEconomy';
+import { takeFood } from '../models/EcosystemGrid';
+import { knowsStoryOf, reportDeed } from './Renown';
+import { SALT_CURE_FEE } from './MissionSystem';
+
+export type CareUnit = 'wound' | 'salt' | 'mist' | 'childbirth' | 'newborn';
+export type DeathCause = 'wound' | 'poison' | 'childbirth' | 'newborn' | 'age' | 'other';
+
+
+const UNIT_LABEL: Record<CareUnit, string> = {
+  wound: '傷',
+  salt: '塩化',
+  mist: '霧の毒',
+  childbirth: 'お産',
+  newborn: '赤子の弱り',
+};
+
+/** 治療の単位ごとに、その知識と実践を持つ職 */
+const CARE_JOBS: Record<CareUnit, readonly JobId[]> = {
+  wound: ['salt_scraper', 'apothecary', 'bell_warden'],
+  salt: ['salt_scraper', 'apothecary'],
+  mist: ['bell_warden', 'apothecary'],
+  childbirth: ['salt_scraper', 'apothecary', 'bell_warden'],
+  newborn: ['salt_scraper', 'apothecary', 'bell_warden'],
+};
+export const MEDICAL_JOBS: ReadonlySet<JobId> = new Set(['salt_scraper', 'apothecary', 'bell_warden']);
+
+/** 習熟が溜まる時定数（働き盛りが1ティック働くと、残りの (1/τ) だけ近づく）と、転職で残る割合 */
+const MASTERY_TAU = 50;
+export const MASTERY_KEPT_ON_SWITCH = 0.3;
+/** 治療の見直しの間隔（ティック） */
+const CARE_INTERVAL = 5;
+/** 傷とみなす：最後の傷からの時間と、手当てを要する体力の欠け */
+const WOUND_RECENT_TICKS = 60;
+const WOUND_MIN_SEVERITY = 0.25;
+/** 1回の治療で使う物資：薬草（冷却薬草）があれば薬草を、なければ食料を使う */
+const CARE_HERBS = 0.3;
+const CARE_FOOD = 0.3;
+/** 医療の需要をならす速さ（見直しごと） */
+const CARE_DEMAND_SMOOTHING = 0.05;
+/** 新生児の脆弱期（ティック）。この終わりに新生児自身の健康度で生死が決まる */
+export const NEWBORN_FRAGILE_TICKS = 30;
+/** 健康度の帯域（出産・新生児）：高い ≥ HIGH、中ほど ≥ MID、それより下は低い */
+const HEALTH_HIGH = 0.45;
+const HEALTH_MID = 0.25;
+/** 介助・ケアをする人の習熟が帯域を1つ引き上げる刻み（0.4で1つ、0.8で2つ） */
+const LIFT_STEP = 0.4;
+
+/* ─────────────────────── 導出 ─────────────────────── */
+
+/**
+ * 健康度（0〜1）：栄養状態（食料値・滋養）と今の体力を主軸に、毒の蓄積（塩化・霧化）が引く
+ */
+export function healthOf(a: WorldAgent): number {
+  const nutrition = 0.35 * clamp(a.satiety / 100, 0, 1) + 0.15 * clamp(a.vigor, 0, 1);
+  const stamina = 0.5 * clamp(a.energy / 100, 0, 1);
+  const toxin = 0.3 * clamp(a.saltLevel / 100, 0, 1) + 0.3 * clamp(a.etherealness / 100, 0, 1);
+  return clamp(nutrition + stamina - toxin, 0, 1);
+}
+
+/** 毒の深さ：値の帯域（25ごと）を 0.25 刻みの重症度にする */
+const toxinBand = (v: number): number => Math.min(0.75, Math.floor(clamp(v, 0, 99.9) / 25) * 0.25);
+
+/** 重症度（0〜1）：傷の重さ＝体力の欠け（傷を負って間もない時だけ）、毒の深さ＝塩化・霧化の帯域 */
+export function severityOf(state: SimulationWorldState, a: WorldAgent, unit: CareUnit): number {
+  switch (unit) {
+    case 'wound': {
+      const hurt = Math.max(a.lastWoundTick, a.lastThreatHitTick);
+      if (state.tick - hurt > WOUND_RECENT_TICKS) return 0;
+      // 体力の欠けも毒と同じく 0.25 刻みの帯域で測る（0.25〜0.75）
+      const s = toxinBand(100 - a.energy);
+      return s >= WOUND_MIN_SEVERITY ? s : 0;
+    }
+    case 'salt':
+      return toxinBand(a.saltLevel);
+    case 'mist':
+      return toxinBand(a.etherealness);
+    default:
+      return 0;
+  }
+}
+
+/** いちばん重い状態 */
+function worstCondition(state: SimulationWorldState, a: WorldAgent): { unit: CareUnit; severity: number } | null {
+  let best: { unit: CareUnit; severity: number } | null = null;
+  for (const unit of ['wound', 'salt', 'mist'] as const) {
+    const s = severityOf(state, a, unit);
+    if (s > 0 && (!best || s > best.severity)) best = { unit, severity: s };
+  }
+  return best;
+}
+
+/** 健康度の帯域（0 低い・1 中ほど・2 高い）に、介助者の習熟の引き上げを足したもの */
+function effectiveBand(health: number, carer: WorldAgent | null): number {
+  const band = health >= HEALTH_HIGH ? 2 : health >= HEALTH_MID ? 1 : 0;
+  const lift = carer ? Math.floor(carer.mastery / LIFT_STEP) : 0;
+  return Math.min(2, band + lift);
+}
+
+/* ─────────────────────── 習熟 ─────────────────────── */
+
+/** 毎ティック：職に就いて働ける人ほど、その道の習熟が溜まる */
+export function accumulateMastery(state: SimulationWorldState): void {
+  for (const a of state.agents) {
+    if (a.species !== 'human' || a.job === null) continue;
+    const w = a.workCapacity;
+    if (w > 0) a.mastery += ((1 - a.mastery) * w) / MASTERY_TAU;
+  }
+}
+
+/* ─────────────────────── 治療 ─────────────────────── */
+
+function isAbleHealer(a: WorldAgent, unit: CareUnit): boolean {
+  return a.species === 'human' && a.job !== null && CARE_JOBS[unit].includes(a.job) && a.workCapacity > 0 && a.energy > 30;
+}
+
+/** 患者が頼る治療者：治療の評判を覚えている治療者のうち習熟の高い人、いなければ近くの治療者 */
+function chooseHealer(patient: WorldAgent, healers: WorldAgent[]): WorldAgent | null {
+  let known: WorldAgent | null = null;
+  let near: WorldAgent | null = null;
+  let nearD = Infinity;
+  for (const h of healers) {
+    if (h === patient) continue;
+    if (knowsStoryOf(patient, 'person', h.id) && (!known || h.mastery > known.mastery)) known = h;
+    const d = Math.hypot(h.x - patient.x, h.y - patient.y);
+    if (d < nearD) {
+      nearD = d;
+      near = h;
+    }
+  }
+  return known ?? near;
+}
+
+function cure(a: WorldAgent, unit: CareUnit): void {
+  if (unit === 'wound') {
+    a.energy = Math.min(100, a.energy + 35);
+    a.lastWoundTick = -9999;
+    a.lastThreatHitTick = Math.min(a.lastThreatHitTick, -9999);
+  } else if (unit === 'salt') {
+    a.saltLevel = Math.max(0, a.saltLevel - 25);
+  } else if (unit === 'mist') {
+    a.etherealness = Math.max(0, a.etherealness - 25);
+  }
+}
+
+/** 毎ティック呼ぶ：習熟を溜め、見直しの間隔で患者を診て、新生児の脆弱期を判定する */
+export function processMedicine(state: SimulationWorldState): void {
+  accumulateMastery(state);
+  checkNewborns(state);
+  if (state.tick % CARE_INTERVAL !== 0) return;
+  const humans = state.agents.filter((a) => a.species === 'human');
+  const patients: { a: WorldAgent; unit: CareUnit; severity: number }[] = [];
+  for (const a of humans) {
+    const c = worstCondition(state, a);
+    if (c) patients.push({ a, ...c });
+  }
+  // 医療の需要は、患者と身重の人の数をならした値として人々に見える（職の見直しが一瞬の増減で揺れない）
+  const expecting = humans.filter((a) => a.gestationTimer > 0).length;
+  state.medicalStats.careDemand += CARE_DEMAND_SMOOTHING * (patients.length + expecting - state.medicalStats.careDemand);
+  if (patients.length === 0) return;
+  // 重い人から診る（同じ重さなら id 順）
+  patients.sort((p, q) => q.severity - p.severity || p.a.id - q.a.id);
+  const load = new Map<number, number>();
+  const ms = state.medicalStats;
+  for (const p of patients) {
+    const eco = economyOf(state, p.a);
+    const healers = humans.filter((h) => isAbleHealer(h, p.unit) && economyOf(state, h) === eco);
+    const capacity = state.facilityActive.clinic ? 2 : 1;
+    const free = healers.filter((h) => (load.get(h.id) ?? 0) < capacity);
+    const h = chooseHealer(p.a, free);
+    if (!h) {
+      // 治せる人がいない：苦しみは不満として溜まる
+      p.a.grievance = Math.min(100, p.a.grievance + 0.4 * p.severity);
+      ms.untreated++;
+      continue;
+    }
+    load.set(h.id, (load.get(h.id) ?? 0) + 1);
+    // 治療は時間と物資を使う（届かなくても使う）。薬草があれば薬草を、なければ食料を使い、どちらもなければ手当てにならない
+    h.energy -= 2;
+    const wh = eco.warehouse;
+    let supplied = false;
+    if (wh.herbs >= CARE_HERBS) {
+      wh.herbs -= CARE_HERBS;
+      supplied = true;
+    } else {
+      supplied = takeFood(wh, CARE_FOOD) >= CARE_FOOD * 0.99;
+    }
+    ms.treated++;
+    if (h.mastery >= p.severity && supplied) {
+      cure(p.a, p.unit);
+      ms.cured++;
+      ms.curedBySeverity[Math.min(3, Math.floor(p.severity * 4))]++;
+      h.wealth += p.a.spend(SALT_CURE_FEE);
+      if (p.severity >= 0.5) {
+        reportDeed(state, h, 'rescue', 2, `#${h.id}が#${p.a.id}の${UNIT_LABEL[p.unit]}を治した`, { alsoAbout: [{ kind: 'person', id: p.a.id }] });
+      }
+    } else {
+      ms.failed++;
+      if (!supplied) ms.failedNoSupply++;
+      p.a.grievance = Math.min(100, p.a.grievance + 0.2 * p.severity);
+    }
+  }
+}
+
+/* ─────────────────────── 出産と新生児 ─────────────────────── */
+
+/** そばにいる医療職（同じ経済で、いちばん習熟の高い人） */
+function bestCarer(state: SimulationWorldState, of: WorldAgent, unit: CareUnit): WorldAgent | null {
+  const eco = economyOf(state, of);
+  let best: WorldAgent | null = null;
+  for (const h of state.agents) {
+    if (h === of || !isAbleHealer(h, unit) || economyOf(state, h) !== eco) continue;
+    if (!best || h.mastery > best.mastery) best = h;
+  }
+  return best;
+}
+
+export type BirthOutcome = 'normal' | 'hard' | 'mother_dies' | 'child_dies' | 'both_die';
+
+/**
+ * 出産の判定（母体の健康度の帯域。医療職の介助者がいれば、その習熟が帯域を引き上げる）。
+ * 低い帯域では、母の健康度がとても低ければ母子とも、子に分ける食料値が残っていなければ子が、そうでなければ母が亡くなる
+ */
+export function resolveBirth(state: SimulationWorldState, mother: WorldAgent, newbornSatiety: number): BirthOutcome {
+  const carer = bestCarer(state, mother, 'childbirth');
+  const health = healthOf(mother);
+  const band = effectiveBand(health, carer);
+  const ms = state.medicalStats;
+  const group = carer ? ms.birthsWithHealer : ms.birthsWithoutHealer;
+  group.births++;
+  if (carer) carer.energy -= 2;
+  let outcome: BirthOutcome;
+  if (band >= 2) outcome = 'normal';
+  else if (band === 1) outcome = 'hard';
+  else if (health < HEALTH_MID / 3) outcome = 'both_die';
+  else if (mother.satiety < newbornSatiety * 0.5) outcome = 'child_dies';
+  else outcome = 'mother_dies';
+  if (outcome === 'mother_dies' || outcome === 'both_die') group.motherDeaths++;
+  if (outcome === 'child_dies' || outcome === 'both_die') group.childDeaths++;
+  if (outcome === 'hard') group.hard++;
+  return outcome;
+}
+
+/** 新生児の脆弱期の終わり：新生児自身の健康度で判定し、ケアする医療職の習熟が帯域を引き上げる */
+function checkNewborns(state: SimulationWorldState): void {
+  for (const a of state.agents) {
+    if (a.species !== 'human' || a.age !== NEWBORN_FRAGILE_TICKS || a.generation === 0) continue;
+    const carer = bestCarer(state, a, 'newborn');
+    const group = carer ? state.medicalStats.newbornsWithHealer : state.medicalStats.newbornsWithoutHealer;
+    group.checked++;
+    if (effectiveBand(healthOf(a), carer) === 0) {
+      group.deaths++;
+      a.energy = 0;
+      a.deathCause = 'newborn';
+    }
+  }
+}
+
+/* ─────────────────────── 記録 ─────────────────────── */
+
+export interface MedicalStats {
+  /** 患者と身重の人の数をならした値（世界全体。職の見直しが医療職の需要として見る） */
+  careDemand: number;
+  treated: number;
+  cured: number;
+  failed: number;
+  /** 失敗のうち、物資（薬草・食料）がなかったもの（残りは習熟が届かなかった） */
+  failedNoSupply: number;
+  untreated: number;
+  /** 治せた重症度の帯域（0〜0.25・〜0.5・〜0.75・それ以上） */
+  curedBySeverity: [number, number, number, number];
+  birthsWithHealer: BirthGroup;
+  birthsWithoutHealer: BirthGroup;
+  newbornsWithHealer: { checked: number; deaths: number };
+  newbornsWithoutHealer: { checked: number; deaths: number };
+  deathsByCause: Record<DeathCause, number>;
+}
+
+interface BirthGroup {
+  births: number;
+  hard: number;
+  motherDeaths: number;
+  childDeaths: number;
+}
+
+export function createMedicalStats(): MedicalStats {
+  const birth = (): BirthGroup => ({ births: 0, hard: 0, motherDeaths: 0, childDeaths: 0 });
+  return {
+    careDemand: 0,
+    treated: 0,
+    cured: 0,
+    failed: 0,
+    failedNoSupply: 0,
+    untreated: 0,
+    curedBySeverity: [0, 0, 0, 0],
+    birthsWithHealer: birth(),
+    birthsWithoutHealer: birth(),
+    newbornsWithHealer: { checked: 0, deaths: 0 },
+    newbornsWithoutHealer: { checked: 0, deaths: 0 },
+    deathsByCause: { wound: 0, poison: 0, childbirth: 0, newborn: 0, age: 0, other: 0 },
+  };
+}
+
+/** 人の死因を数える（死の直前に呼ぶ） */
+export function classifyDeath(state: SimulationWorldState, a: WorldAgent): DeathCause {
+  let cause: DeathCause;
+  if (a.deathCause) cause = a.deathCause;
+  else if (a.saltLevel >= 100 || a.etherealness >= 100) cause = 'poison';
+  else if (a.energy <= 0 && state.tick - Math.max(a.lastWoundTick, a.lastThreatHitTick) <= 20) cause = 'wound';
+  else if (a.age >= a.maxAge) cause = 'age';
+  else cause = 'other';
+  state.medicalStats.deathsByCause[cause]++;
+  return cause;
+}

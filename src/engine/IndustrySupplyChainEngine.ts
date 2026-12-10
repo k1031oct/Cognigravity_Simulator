@@ -14,7 +14,7 @@
  * を職業別の就業人数（JobAssignment.ts）から進める。量はすべて「1人1生活日あたり」で定義する。
  */
 
-import { forEachEconomy, inEconomyScope } from './LocalEconomy';
+import { forEachEconomy } from './LocalEconomy';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import {
@@ -282,17 +282,11 @@ function runSecondaryIndustry(state: SimulationWorldState, jobs: Record<JobId, n
   // 手袋・骨笛・風鈴は売れ行き（値段）に応じて作る
   state.goodsStock += craft * clamp(priceRatio(state, 'gloves'), 0.25, 1);
 
-  // 霧水・薬草調合師：霧吸い苔 → 精製霧水、無影シダ → 冷え手の煎じ薬（半塩化の進行を抑える）
+  // 霧水・薬草調合師：霧吸い苔 → 精製霧水
   const brew = Math.min(wh.mistMoss, perMacro(jobs.apothecary * BREW_PER_WORKER));
   wh.mistMoss -= brew;
   state.kirimizuStock += brew * 2;
-  const medicine = Math.min(wh.herbs, perMacro(jobs.apothecary * 0.4));
-  wh.herbs -= medicine;
-  if (medicine > 0) {
-    for (const a of state.agents) {
-      if (a.species === 'human' && a.saltLevel > 0 && inEconomyScope(a)) a.saltLevel = Math.max(0, a.saltLevel - medicine);
-    }
-  }
+  // 冷え手の煎じ薬（無影シダ）は、調合師が患者を診るときに使う（Medicine。治るかどうかは習熟と重症度で決まる）
 
   // 境界武具師：黒木・塩華アシ → 黒木の打撃槍・煙幕筒・潮珀の共鳴鈴
   // 武具も売れ行き（値段）に応じて作る

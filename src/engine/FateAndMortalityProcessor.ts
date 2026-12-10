@@ -27,6 +27,7 @@ import { noteDeath } from './LegendChronicle';
 import { objectFromPerson } from './WorldObjects';
 import { depositRemains } from './DecomposerEngine';
 import { kindStats } from './ThreatSystem';
+import { classifyDeath } from './Medicine';
 import { noteHumanKill } from './WildPredators';
 
 /** 海・山の民が死んだ時、空きに応じて生まれ直す力を溜め、満ちていれば1体が生まれ直す */
@@ -172,7 +173,7 @@ export function processLifeCycleAndFates(state: SimulationWorldState, rng: Seede
         if (t) kindStats(state, t.kind).humanDeaths++;
         if (a.lastThreatHitBy !== null) noteHumanKill(state, a.lastThreatHitBy);
       }
-      onHumanDeath(state, a, a.etherealness >= 100 ? '霧に溶けた' : a.age >= a.maxAge ? '天寿を全うした' : '倒れた');
+      onHumanDeath(state, a, a.etherealness >= 100 ? '霧に溶けた' : a.deathCause === 'childbirth' ? 'お産で亡くなった' : a.deathCause === 'newborn' ? '生まれて間もなく息を引き取った' : a.age >= a.maxAge ? '天寿を全うした' : '倒れた');
       releasePartner(state, a);
       lastHumans.push(a);
       state.agents.splice(i, 1);
@@ -183,6 +184,7 @@ export function processLifeCycleAndFates(state: SimulationWorldState, rng: Seede
 
 /** 人の死：語られていた人なら死も出来事として語られ、年代記に記され、遺品が世界に残りうる */
 function onHumanDeath(state: SimulationWorldState, a: WorldAgent, how: string): void {
+  classifyDeath(state, a);
   noteDeath(state, a, how);
   depositRemains(state, a);
   if (personRenown(state, a) > 0) reportDeed(state, a, 'death', 2, `#${a.id}が${how}`);

@@ -18,7 +18,7 @@ import {
   TAVERN_TRANSGRESSION,
 } from '../data/worldConstants';
 import { applyLifestyleDay } from './LifestyleFeedback';
-import { SALT_CURE_FEE, isSavingForMission } from '../engine/MissionSystem';
+import { isSavingForMission } from '../engine/MissionSystem';
 import { priceRatio } from '../engine/MarketPrices';
 import { checkMisledByRumor, recalledVeinTarget } from '../engine/InformationPropagation';
 import { TOOL_WORK_BONUS } from '../data/worldConstants';
@@ -71,16 +71,9 @@ export function behaveHuman(
 
   const behavior = agent.job ? getJobDefinition(agent.job).behavior : null;
 
+  // 塩化した人は診療所へ向かう。治るかどうかは治療者の習熟と重症度だけで決まる（Medicine）
   if (agent.saltLevel >= 25 && agent.job !== 'salt_scraper') {
-    agent.intent = '塩剥ぎ診療所で結晶除去';
-    if (atSite(state, agent, 0.80, 0.38, 0.06)) {
-      const healer = allAgents.find((a) => a.job === 'salt_scraper');
-      agent.saltLevel = Math.max(0, agent.saltLevel - (healer ? 0.95 : 0.35));
-      if (agent.saltLevel === 0) {
-        const fee = agent.spend(SALT_CURE_FEE);
-        if (healer) healer.wealth += fee;
-      }
-    }
+    agent.intent = '塩剥ぎ診療所で結晶除去を待つ';
     return siteFor(state, agent, 0.80, 0.38);
   }
 

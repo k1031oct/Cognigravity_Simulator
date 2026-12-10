@@ -12,12 +12,15 @@ import { inEconomyScope } from './LocalEconomy';
 import { priceJobSignal } from './MarketPrices';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
+import { MASTERY_KEPT_ON_SWITCH } from './Medicine';
 import { JOBS, JOB_REVIEW_INTERVAL, getJobDefinition } from '../data/ecologyAndIndustries';
 import type { JobDefinition, JobId } from '../data/ecologyAndIndustries';
 import { calcAffinity, clamp } from '../utils/math';
 import { preservedFoodTotal, rawFoodTotal } from '../models/EcosystemGrid';
 
 const SWITCH_MARGIN = 1.15;
+/** 習熟1の人は、今の職より (1 + これ) 倍よくなければ転職しない */
+const MASTERY_STICKINESS = 2;
 
 /** これを下回る食料値の人は「腹を空かせている」 */
 const HUNGRY_SATIETY = 40;
@@ -75,6 +78,10 @@ export function computeJobSignals(state: SimulationWorldState, workers: WorldAge
   const currencyNeed = clamp(2.5 - avgWealth / 4, 0.3, 2.5) * clamp(1.3 - perCapita(wh.saltCurrency) * 0.4, 0.3, 1.3);
   const avgNoise = workers.reduce((sum, a) => sum + a.noise, 0) / n;
   const afflicted = workers.filter((a) => a.saltLevel >= 25).length;
+  // 医療の需要：傷・毒に苦しむ人と身重の人の数をならした値（Medicine）のうち、この経済の人口の分
+  const misted = workers.filter((a) => a.etherealness >= 25).length;
+  const humansAll = Math.max(1, state.agents.filter((a) => a.species === 'human').length);
+  const careNeed = Math.min(8, state.medicalStats.careDemand * (n / humansAll));
   // 客の懐：暮らしの蓄え（SPARE_WEALTH）を超えて持つ人の割合
   const spare = clamp(workers.filter((a) => a.wealth > SPARE_WEALTH).length / n * 2, 0, 1.5);
   const foodPrice = priceJobSignal(state, 'food');
@@ -93,12 +100,12 @@ export function computeJobSignals(state: SimulationWorldState, workers: WorldAge
     food_preserver: 0.35 * preserveNeed,
     minter: wh.rawShiohaku > 1 ? 0.4 * currencyNeed : 0,
     artisan: 0.25 * toolsNeed * toolPrice,
-    apothecary: 0.15 * clamp(avgNoise / 35, 0.3, 2) * priceJobSignal(state, 'mistWater'),
+    apothecary: 0.15 * clamp(avgNoise / 35, 0.3, 2) * priceJobSignal(state, 'mistWater') + 0.06 * careNeed,
     weaponsmith: 0.12 * weaponsNeed * priceJobSignal(state, 'weapon'),
     merchant: 0.35 * spare * (fa.market ? 1 : 0.4),
     banker: 0.08 * spare,
-    salt_scraper: fa.clinic ? Math.min(afflicted, 6) * 0.03 : 0,
-    bell_warden: fa.bellpost ? 0.12 : 0,
+    salt_scraper: (fa.clinic ? 1 : 0.6) * Math.min(afflicted, 8) * 0.08 + 0.06 * careNeed,
+    bell_warden: (fa.bellpost ? 0.12 : 0) + 0.08 * Math.min(8, misted) + 0.06 * careNeed,
     innkeeper: fa.tavern ? 0.15 * spare : 0,
     storyteller: 0.12 * spare * spare,
     mercenary: 0.08 + 0.1 * (state.threats.length > 0 ? 1 : 0) + 0.05 * weaponsNeed,
@@ -162,10 +169,15 @@ export function reviewJobs(state: SimulationWorldState): void {
     if (!best) continue;
     if (a.job !== null && a.job !== best.id) {
       const cur = getJobDefinition(a.job);
-      if (bestScore < scoreJob(a, cur, shareOf(cur.id)) * SWITCH_MARGIN) continue;
+      // その道に没入した人ほど今の職を手放しにくい（習熟を捨てることになる。Medicine）
+      if (bestScore < scoreJob(a, cur, shareOf(cur.id)) * SWITCH_MARGIN * (1 + MASTERY_STICKINESS * a.mastery)) continue;
     }
     if (a.job !== best.id) {
-      if (a.job !== null) counts[a.job]--;
+      if (a.job !== null) {
+        counts[a.job]--;
+        // 転職すると、前の道で溜めた習熟は薄れる（Medicine）
+        a.mastery *= MASTERY_KEPT_ON_SWITCH;
+      }
       counts[best.id]++;
       a.job = best.id;
       a.role = best.label;

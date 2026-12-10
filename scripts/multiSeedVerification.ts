@@ -62,6 +62,7 @@ export function runMultiSeedVerification(): void {
   const threatKinds: Partial<Record<ThreatKind, { appeared: number; slain: number; humanDeaths: number }>> = {};
   const apexSeen: { seed: number; cycle: number; humans: number; label: string }[] = [];
   let secondEraTick4446 = -1;
+  const med = { treated: 0, cured: 0, failed: 0, noSupply: 0, untreated: 0, bySeverity: [0, 0, 0, 0], causes: {} as Record<string, number>, bw: [0, 0, 0, 0], bwo: [0, 0, 0, 0], nw: [0, 0], nwo: [0, 0] };
 
   for (const seed of SEEDS) {
     const engine = new SimulationEngine(config, new SimulationHistoryRepository(), seed);
@@ -144,6 +145,26 @@ export function runMultiSeedVerification(): void {
       t.slain += v.slain;
       t.humanDeaths += v.humanDeaths;
     }
+    const m = st.medicalStats;
+    med.treated += m.treated;
+    med.cured += m.cured;
+    med.failed += m.failed;
+    med.noSupply += m.failedNoSupply;
+    med.untreated += m.untreated;
+    m.curedBySeverity.forEach((v, i) => (med.bySeverity[i] += v));
+    for (const [k, v] of Object.entries(m.deathsByCause)) med.causes[k] = (med.causes[k] ?? 0) + v;
+    const addBirth = (to: number[], g: typeof m.birthsWithHealer): void => {
+      to[0] += g.births;
+      to[1] += g.hard;
+      to[2] += g.motherDeaths;
+      to[3] += g.childDeaths;
+    };
+    addBirth(med.bw, m.birthsWithHealer);
+    addBirth(med.bwo, m.birthsWithoutHealer);
+    med.nw[0] += m.newbornsWithHealer.checked;
+    med.nw[1] += m.newbornsWithHealer.deaths;
+    med.nwo[0] += m.newbornsWithoutHealer.checked;
+    med.nwo[1] += m.newbornsWithoutHealer.deaths;
     for (const x of st.wild.apexAppearances) apexSeen.push({ seed, cycle: x.cycle, humans: x.humans, label: THREAT_DEFINITIONS[x.kind].label });
   }
 
@@ -195,6 +216,18 @@ export function runMultiSeedVerification(): void {
   );
   console.log(
     `       特異点獣: 昇格 ${threats.promotions}体、人里への出現 ${apexSeen.length}回（${apexSeen.map((x) => `${x.seed} 第${x.cycle}紀 ${x.label} 人間${x.humans}人`).join('、') || 'なし'}）。シード4446 の第2文明紀の点火 Tick ${secondEraTick4446}`
+  );
+  const CAUSE: Record<string, string> = { wound: '傷', poison: '毒', childbirth: '出産', newborn: '新生児', age: '天寿', other: 'その他（飢え・消耗）' };
+  const pct = (a: number, b: number): string => `${b > 0 ? ((a / b) * 100).toFixed(2) : '-'}%`;
+  console.log(
+    `     医療: 治療 ${med.treated}回（治った${med.cured}・届かず${med.failed - med.noSupply}・物資なし${med.noSupply}）、治せる人がいない ${med.untreated}回、治せた重さ 0.25:${med.bySeverity[1]}・0.5:${med.bySeverity[2]}・0.75:${med.bySeverity[3]}`
+  );
+  console.log(
+    `       お産 医療職あり ${med.bw[0]}件（難産${pct(med.bw[1], med.bw[0])}・母の死${pct(med.bw[2], med.bw[0])}・子の死${pct(med.bw[3], med.bw[0])}）／なし ${med.bwo[0]}件（難産${pct(med.bwo[1], med.bwo[0])}・母の死${pct(med.bwo[2], med.bwo[0])}・子の死${pct(med.bwo[3], med.bwo[0])}）、` +
+      `新生児の脆弱期の死 医療職あり ${pct(med.nw[1], med.nw[0])}（${med.nw[0]}人）／なし ${pct(med.nwo[1], med.nwo[0])}（${med.nwo[0]}人）`
+  );
+  console.log(
+    `       人間の死因: ${Object.entries(med.causes).map(([k, v]) => `${CAUSE[k] ?? k} ${v}`).join('・')}`
   );
   console.log(
     `     共同体の目的 ${purposesSeen.size}種（${[...purposesSeen].join(', ')}）、事後ラベル ${labelsSeen.size}種`

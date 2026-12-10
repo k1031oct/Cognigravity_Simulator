@@ -18,6 +18,7 @@ import { runSocietyVerification } from './societyVerification';
 import { runHistoryVerification } from './historyVerification';
 import { runDecomposerVerification } from './decomposerVerification';
 import { runBiomeVerification } from './biomeVerification';
+import { runMedicineVerification } from './medicineVerification';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) {
@@ -146,4 +147,5 @@ runSocietyVerification();
 runHistoryVerification();
 runDecomposerVerification();
 runBiomeVerification();
+runMedicineVerification();
 runLoreIntegrityTest();

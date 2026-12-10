@@ -8,6 +8,8 @@ import { createSocialStats } from './SocialTypes';
 import type { MarketState } from '../engine/MarketPrices';
 import type { Threat, ThreatKind } from '../engine/ThreatSystem';
 import { createWildState } from '../engine/WildPredators';
+import { createMedicalStats } from '../engine/Medicine';
+import type { MedicalStats } from '../engine/Medicine';
 import type { WildState } from '../engine/WildPredators';
 import { createMarketState } from '../engine/MarketPrices';
 import type { EraObservation } from '../engine/EraObserver';
@@ -141,6 +143,8 @@ export interface SimulationWorldState {
   };
   /** 野の捕食者（③）と特異点獣（④）の名簿（WildPredators） */
   wild: WildState;
+  /** 医療の累計（治療・出産・新生児・死因。Medicine） */
+  medicalStats: MedicalStats;
   /** ミッションの創発の累計（引き受け・解決・破綻・助けを求めた回数・助けが得られた回数） */
   missionStats: { started: number; completed: number; failed: number; sos: number; helped: number; lastSosLogTick: number };
   /** 空間に刻まれた記録（砂絵・アシ紙・木札・潮珀結晶・塩像・石碑。RecordedMedia） */
@@ -305,6 +309,7 @@ export function createInitialWorldState(worldSeed: number, scale: WorldScale = D
     nextThreatId: 1,
     threatStats: { appeared: 0, slain: 0, humanDeaths: 0, foodStolen: 0, lastLogTick: {}, byKind: {} },
     wild: createWildState(),
+    medicalStats: createMedicalStats(),
     missionStats: { started: 0, completed: 0, failed: 0, sos: 0, helped: 0, lastSosLogTick: -9999 },
     infoRecords: [],
     infoStats: createInformationStats(),

@@ -38,6 +38,7 @@ import { processFoodConsumptionAndRegime } from './PopulationCarryingCapacity';
 import { processMissions } from './MissionSystem';
 import { processThreats } from './ThreatSystem';
 import { processWildPredators } from './WildPredators';
+import { processMedicine } from './Medicine';
 import { processInformation } from './InformationSituations';
 
 export interface StepResult {
@@ -144,6 +145,7 @@ export class SimulationEngine {
     const state = this.state;
     const rng = this.rng;
     state.tick++;
+    WorldAgent.currentTick = state.tick;
     const chronicleCount = state.chronicleEntries.length;
 
     const env = computeEnvClocks(state, true);
@@ -166,6 +168,7 @@ export class SimulationEngine {
     processEcologyAndSupply(state, env.tideLevel, env.mistLevel);
     forEachEconomy(state, () => processFoodConsumptionAndRegime(state));
     processMissions(state, rng);
+    processMedicine(state);
     processGrievance(state);
     processWildPredators(state, rng);
     processThreats(state, rng, env.tideLevel, env.mistLevel);

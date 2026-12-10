@@ -14,6 +14,7 @@ import { addFood } from '../models/EcosystemGrid';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog } from '../models/WorldState';
 import { WorldAgent } from '../models/WorldAgent';
+import { resolveBirth } from './Medicine';
 import type { SeededRandom } from '../utils/prng';
 import { clamp } from '../utils/math';
 import { gestationRate, payBirthFood } from './PopulationCarryingCapacity';
@@ -48,6 +49,8 @@ function activateNewCivilizationFromBirth(state: SimulationWorldState): void {
 
 /** 生まれた子が母から受け取る食料値 */
 const NEWBORN_SATIETY = 40;
+/** 難産で母の体力が落ちる量 */
+const HARD_BIRTH_ENERGY = 35;
 
 /** Step 3: 異種および人間同士の繁殖処理（休眠明けの新文明着火トリガーを兼ねる） */
 export function processReproduction(state: SimulationWorldState, rng: SeededRandom): boolean {
@@ -112,14 +115,26 @@ export function processReproduction(state: SimulationWorldState, rng: SeededRand
             a.cooldown = 70;
             p.cooldown = 70;
           } else if (a.species === 'human') {
-            const child = new WorldAgent(state.nextId++, 'human', childX, childY, state, rng, a, p);
-            // 子の最初の糧は母の体から：母の食料値が子へ分けられる（食べられていない母の子は、生まれてすぐ腹を空かせる）
-            const given = Math.min(mother.satiety, NEWBORN_SATIETY);
-            mother.satiety -= given;
-            child.satiety = given;
-            newBorns.push(child);
-            state.totalHybridsBorn++;
-            state.cycleHybridsBorn++;
+            // お産は母体の健康度で決まる（医療職の介助者の習熟が帯域を引き上げる。Medicine）
+            const outcome = resolveBirth(state, mother, NEWBORN_SATIETY);
+            if (outcome === 'mother_dies' || outcome === 'both_die') {
+              mother.energy = 0;
+              mother.deathCause = 'childbirth';
+            }
+            if (outcome === 'hard') mother.energy -= HARD_BIRTH_ENERGY;
+            if (outcome !== 'child_dies' && outcome !== 'both_die') {
+              const child = new WorldAgent(state.nextId++, 'human', childX, childY, state, rng, a, p);
+              // 子の最初の糧は母の体から：母の食料値が子へ分けられる（食べられていない母の子は、生まれてすぐ腹を空かせる）。
+              // 難産では母の体が子に分けられるものが半分になる
+              const given = Math.min(mother.satiety, NEWBORN_SATIETY) * (outcome === 'hard' ? 0.5 : 1);
+              mother.satiety -= given;
+              child.satiety = given;
+              newBorns.push(child);
+              state.totalHybridsBorn++;
+              state.cycleHybridsBorn++;
+            } else {
+              state.medicalStats.deathsByCause.childbirth++;
+            }
             a.cooldown = HUMAN_BIRTH_COOLDOWN;
             p.cooldown = HUMAN_BIRTH_COOLDOWN;
           }

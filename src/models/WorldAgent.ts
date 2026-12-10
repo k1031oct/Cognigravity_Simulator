@@ -34,6 +34,8 @@ import { decideAgentTarget } from './AgentBehavior';
 import { applyAgentInteractionsAndMovement } from './AgentInteraction';
 
 export class WorldAgent {
+  /** いまのティック（SimulationEngine が毎ティック合わせる。紛争の傷を負った時を記すのに使う） */
+  public static currentTick = 0;
   public readonly id: number;
   /** 名（人の名はシードと id から決まる。名乗る前は null） */
   public name: string | null = null;
@@ -116,7 +118,7 @@ export class WorldAgent {
   public grievance = 0;
   /** 熱量（0〜1）。組織の結成・加入で付与され、信念型ミッションの成否で増減する（性質定義 6-2） */
   public zeal = 0;
-  /** 没入（その道への蓄積）。同じ職業を続けるほど溜まり、転職で薄れる（性質定義 10-1-1） */
+  /** 没入・習熟（その道への蓄積、0〜1）。職に就いて働くほど溜まり、転職で薄れる（性質定義 10-1-1。Medicine.accumulateMastery） */
   public mastery = 0;
   /** 持っている物（WorldObjects の id）。物の物語は持ち主に情報の大きさを貸す */
   public heldObjectId: number | null = null;
@@ -139,6 +141,10 @@ export class WorldAgent {
   public zealCharge = 0;
   /** 最後に自然の脅威から傷を受けたティック */
   public lastThreatHitTick = -9999;
+  /** 最後に紛争・脅威で傷を負ったティック（医療の「傷」の判定。Medicine） */
+  public lastWoundTick = -9999;
+  /** 死因が先に決まっている時（出産・新生児の脆弱期）の死因（Medicine.classifyDeath） */
+  public deathCause: 'childbirth' | 'newborn' | null = null;
   /** 最後に傷を負わせた脅威の id（野の捕食者なら、その個体の履歴に倒した人として数える） */
   public lastThreatHitBy: number | null = null;
   public saltLevel = 0;
@@ -382,6 +388,7 @@ export class WorldAgent {
   /** 闘う力で割り引いた紛争の消耗を体力から差し引く */
   public sufferCombatAttrition(amount: number): void {
     this.energy -= amount / this.combatPower;
+    this.lastWoundTick = WorldAgent.currentTick;
   }
 
   /** 食料難のときに優先して配給を受ける側か（女性と、一人前になる前の子ども） */
