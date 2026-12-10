@@ -11,6 +11,7 @@
  * 乱数は使わない。
  */
 
+import { isSocialBeing } from '../models/SpeciesSociety';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { AgentDesire } from '../models/DesireTypes';
@@ -74,7 +75,7 @@ function audienceOf(state: SimulationWorldState, a: WorldAgent): WorldAgent[] {
   const r = infoDistance(state.scale, 'deedSee');
   const out: WorldAgent[] = [];
   for (const o of nearbyAgents(state, a.x, a.y, r)) {
-    if (o !== a && o.species === 'human' && Math.hypot(o.x - a.x, o.y - a.y) <= r) out.push(o);
+    if (o !== a && isSocialBeing(o) && Math.hypot(o.x - a.x, o.y - a.y) <= r) out.push(o);
   }
   return out;
 }
@@ -94,7 +95,7 @@ function display(state: SimulationWorldState, a: WorldAgent): void {
     const paid = a.spend(price);
     a.daySpend -= paid;
     a.dayExemptLoss += paid;
-    paySellers(state, 'workshop', paid);
+    paySellers(state, 'workshop', paid, a);
     text = `#${a.id}が人前で工房の上等な品を買い、身に着けて見せた`;
   } else {
     const feast = a.wealth * FEAST_SHARE;

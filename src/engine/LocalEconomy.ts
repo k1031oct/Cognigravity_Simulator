@@ -287,7 +287,10 @@ export function syncLocalEconomies(state: SimulationWorldState): void {
   for (const t of live) {
     if (t === city || t.economy) continue;
     t.economy = newEconomy(state);
-    const share = t.memberIds.length / Math.max(1, cityPop + t.memberIds.length);
+    // 在庫を分けるのは倉庫で食べる人間の人数の割合だけ（海・山の民は倉庫の食料で暮らさない。3種族の社会形成）
+    const ids = new Set(t.memberIds);
+    const fed = state.agents.filter((a) => a.species === 'human' && ids.has(a.id)).length;
+    const share = fed / Math.max(1, cityPop + fed);
     moveStocks(state, t.economy, share);
   }
   state.hasLocalEconomies = state.territories.some(ownsEconomy);

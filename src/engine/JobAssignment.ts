@@ -18,6 +18,8 @@ import type { JobDefinition, JobId } from '../data/ecologyAndIndustries';
 import { calcAffinity, clamp } from '../utils/math';
 import { preservedFoodTotal, rawFoodTotal } from '../models/EcosystemGrid';
 import { activeDesire } from './Desires';
+import { isSocialBeing } from '../models/SpeciesSociety';
+import type { Species } from '../models/types';
 
 const SWITCH_MARGIN = 1.15;
 /** 習熟1の人は、今の職より (1 + これ) 倍よくなければ転職しない */
@@ -28,9 +30,29 @@ const HUNGRY_SATIETY = 40;
 /** 暮らしの蓄えとみなす塩貨。これを超えて持つ人が商い・宿・語りの客になる */
 const SPARE_WEALTH = 30;
 
-/** 転職の対象になる人間（非偉人・非不死） */
+/** 経済の担い手：人間と、職に就いた海・山の民（3種族の社会形成） */
 export function isWorkingHuman(a: WorldAgent): boolean {
-  return a.species === 'human' && inEconomyScope(a);
+  return (a.species === 'human' || (a.job !== null && isSocialBeing(a))) && inEconomyScope(a);
+}
+
+/**
+ * 海・山の民の「種族の営み」の重み：職の見込みと比べる、生理と戒律に沿った暮らしの値。
+ * 種族の始まりの W にどれだけ近いか（近似率の2乗）に掛ける。戒律に反発して W が離れた者ほど職へ出やすい
+ */
+const NATIVE_WAY_WEIGHT = 0.45;
+const SPECIES_ORIGIN_W: Record<Exclude<Species, 'human'>, WorldAgent['w']> = {
+  highlander: [0.675, -0.675, -0.675, 0.275],
+  abyssal: [-0.375, 0.675, 0.7, 0.475],
+};
+export function nativeWayScore(a: WorldAgent): number {
+  if (a.species === 'human') return 0;
+  const s = calcAffinity(a.w, SPECIES_ORIGIN_W[a.species]);
+  return s * s * NATIVE_WAY_WEIGHT;
+}
+
+/** 職を考える海・山の民：人の暮らしの場（潮間帯）に居合わせて、市場の合図が見えている者 */
+function nativeConsidering(a: WorldAgent): boolean {
+  return a.species !== 'human' && a.job === null && isSocialBeing(a) && inEconomyScope(a) && a.getZone() === 'tidal' && a.partnerId === null;
 }
 
 /** 職業ごとの就業人数 */
@@ -154,7 +176,10 @@ export function reviewJobs(state: SimulationWorldState): void {
   if (workers.length === 0) return;
   const signals = computeJobSignals(state, workers);
   const counts = countJobs(state);
-  for (const a of workers) {
+  const ss = state.speciesSociety;
+  // 海・山の民は自分の見直しの日に、潮間帯に居合わせた時だけ職を考える
+  const considering = state.agents.filter((a) => (state.tick + a.id) % JOB_REVIEW_INTERVAL === 0 && nativeConsidering(a));
+  for (const a of workers.concat(considering)) {
     const myDay = (state.tick + a.id) % JOB_REVIEW_INTERVAL === 0;
     if (!myDay && a.job !== null) continue;
     const shareOf = (id: JobId): number => expectedShare(signals[id], counts[id] - (a.job === id ? 1 : 0));
@@ -165,6 +190,21 @@ export function reviewJobs(state: SimulationWorldState): void {
       if (sc > bestScore) {
         bestScore = sc;
         best = job;
+      }
+    }
+    if (a.species !== 'human') {
+      // 種族の営みのほうがよければ、職に就かない（就いていれば離れる）。「この道に留まる」と決めた間は離れない
+      const way = nativeWayScore(a);
+      const committed = a.learning !== null && a.learning.committedUntil > state.tick;
+      if ((!best || bestScore <= way) && !committed) {
+        if (a.job !== null) {
+          counts[a.job]--;
+          a.mastery *= MASTERY_KEPT_ON_SWITCH;
+          a.job = null;
+          a.role = a.species === 'highlander' ? '山の流動氏族' : '深海結晶民';
+          ss.jobsLeft[a.species]++;
+        }
+        continue;
       }
     }
     if (!best) continue;
@@ -184,6 +224,7 @@ export function reviewJobs(state: SimulationWorldState): void {
         a.mastery *= MASTERY_KEPT_ON_SWITCH;
       }
       counts[best.id]++;
+      if (a.job === null) ss.jobsTaken[a.species]++;
       a.job = best.id;
       a.role = best.label;
     }

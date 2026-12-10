@@ -7,6 +7,7 @@
  * 成功すれば熱量が増し、期限までに果たせなければ熱量が減って不満が残る（特異点の長にも不満が届く）。
  */
 
+import { isSocialBeing } from '../models/SpeciesSociety';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { Organization } from '../models/OrganizationTypes';
@@ -40,7 +41,7 @@ export function processBelief(state: SimulationWorldState): void {
   const orgs = new Map(state.organizations.map((o) => [o.id, o]));
   let byId: Map<number, WorldAgent> | null = null;
   for (const a of state.agents) {
-    if (a.orgId === null || a.species !== 'human' || a.id % BELIEF_REVIEW_TICKS !== phase) continue;
+    if (a.orgId === null || !isSocialBeing(a) || a.id % BELIEF_REVIEW_TICKS !== phase) continue;
     const org = orgs.get(a.orgId);
     if (!org || !org.creed) {
       a.beliefMission = null;
@@ -98,6 +99,7 @@ function advance(state: SimulationWorldState, a: WorldAgent, org: Organization, 
         target.creedPressure = 0;
         if (joinOrg(state, org, target, center)) {
           state.beliefStats.converts++;
+          noteConvert(state, target, leader ?? a);
           if (s) s.converts++;
           done = true;
         }
@@ -122,7 +124,10 @@ function advance(state: SimulationWorldState, a: WorldAgent, org: Organization, 
       state.beliefStats.bribes++;
       if (target.creedPressure >= 1) {
         target.creedPressure = 0;
-        if (joinOrg(state, org, target, center)) state.beliefStats.converts++;
+        if (joinOrg(state, org, target, center)) {
+          state.beliefStats.converts++;
+          noteConvert(state, target, leader ?? a);
+        }
       }
       done = true;
       break;
@@ -166,11 +171,18 @@ function advance(state: SimulationWorldState, a: WorldAgent, org: Organization, 
   }
 }
 
+/** 改宗を種族別に数える（説いた組織の長と種族が違えば、種族を越えた改宗） */
+function noteConvert(state: SimulationWorldState, convert: WorldAgent, leader: WorldAgent): void {
+  const ss = state.speciesSociety;
+  ss.converts[convert.species]++;
+  if (convert.species !== leader.species) ss.crossConverts++;
+}
+
 function nearestNonMember(state: SimulationWorldState, a: WorldAgent, org: Organization, near: number, poorest = false): WorldAgent | undefined {
   let best: WorldAgent | undefined;
   let bestKey = Infinity;
   for (const o of state.agents) {
-    if (o === a || o.species !== 'human' || o.orgId === org.id) continue;
+    if (o === a || !isSocialBeing(o) || o.orgId === org.id) continue;
     if (Math.abs(o.x - a.x) > near || Math.abs(o.y - a.y) > near) continue;
     const d = Math.hypot(o.x - a.x, o.y - a.y);
     if (d > near) continue;

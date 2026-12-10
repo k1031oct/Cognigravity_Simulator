@@ -19,6 +19,7 @@
  *    戦い・外交への固定効果はない。構成員がよその領域で信念を説いた出来事が、関係を張り詰めさせる（beliefDrift）。
  */
 
+import { isSocialBeing } from '../models/SpeciesSociety';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { Territory } from '../models/TerritoryTypes';
@@ -128,7 +129,7 @@ export function unitStats(state: SimulationWorldState, territoryId: number | nul
   const t = liveTerritory(state, territoryId);
   const nation = t && t.nationId !== null ? state.nations.find((n) => n.id === t.nationId) : undefined;
   const ids = new Set(nation ? nation.territoryIds : t ? [t.id] : []);
-  const res = state.agents.filter((a) => a.species === 'human' && (ids.size === 0 || (a.territoryId !== null && ids.has(a.territoryId))));
+  const res = state.agents.filter((a) => isSocialBeing(a) && (ids.size === 0 || (a.territoryId !== null && ids.has(a.territoryId))));
   const n = Math.max(1, res.length);
   const mean = [0, 1, 2, 3].map((i) => res.reduce((s, a) => s + a.w[i], 0) / n);
   const sd = [0, 1, 2, 3].map((i) => Math.sqrt(res.reduce((s, a) => s + (a.w[i] - mean[i]) ** 2, 0) / n));
@@ -153,7 +154,7 @@ export function distinctiveAxis(a: WorldAgent, stats: { mean: number[]; sd: numb
 
 /** 組織の見直しから呼ぶ（長が決まったあと、外交の前）：特異点の成立・継承・崩壊、戦の冷め、生存の天秤 */
 export function reviewBeliefs(state: SimulationWorldState): void {
-  const byId = new Map(state.agents.filter((a) => a.species === 'human').map((a) => [a.id, a]));
+  const byId = new Map(state.agents.filter(isSocialBeing).map((a) => [a.id, a]));
   const atWar = new Set<number>();
   for (const r of state.relations) {
     if (r.status !== 'war') continue;
@@ -223,8 +224,10 @@ function rise(state: SimulationWorldState, org: Organization, leader: WorldAgent
     endedTick: null,
     outcome: null,
     heirName: null,
+    leaderSpecies: leader.species,
   };
   s.accumulated = 0;
+  state.speciesSociety.beliefRisen[leader.species]++;
   state.singularities.push(s);
   if (state.singularities.length > MAX_SINGULARITIES_KEPT) {
     const i = state.singularities.findIndex((x) => x.endedTick !== null);
@@ -266,7 +269,10 @@ function end(state: SimulationWorldState, s: BeliefSingularity, outcome: string,
   s.endedTick = state.tick;
   s.outcome = outcome;
   s.heirName = heir ? nameOf(state, heir) : null;
-  if (outcome === '継承') state.beliefStats.inherited++;
+  if (outcome === '継承') {
+    state.beliefStats.inherited++;
+    if (heir && s.leaderSpecies && heir.species !== s.leaderSpecies) state.speciesSociety.crossInherited++;
+  }
   else state.beliefStats.faded++;
   addOrgRecord(state, 'belief', s.title, text, 'text-rose-300');
 }

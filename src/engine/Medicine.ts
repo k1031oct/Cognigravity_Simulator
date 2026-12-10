@@ -16,6 +16,7 @@
  * - 老化・風化は治らない（医療は不自然な死を減らすもの）
  */
 
+import { isSocialBeing } from '../models/SpeciesSociety';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { JobId } from '../data/ecologyAndIndustries';
@@ -112,7 +113,9 @@ export function severityOf(state: SimulationWorldState, a: WorldAgent, unit: Car
 /** いちばん重い状態 */
 function worstCondition(state: SimulationWorldState, a: WorldAgent): { unit: CareUnit; severity: number } | null {
   let best: { unit: CareUnit; severity: number } | null = null;
-  for (const unit of ['wound', 'salt', 'mist'] as const) {
+  // 海・山の民の濁り・霧化は毒ではなく生理（NativeProblems）。治療の対象は傷だけ
+  const units = a.species === 'human' ? (['wound', 'salt', 'mist'] as const) : (['wound'] as const);
+  for (const unit of units) {
     const s = severityOf(state, a, unit);
     if (s > 0 && (!best || s > best.severity)) best = { unit, severity: s };
   }
@@ -131,7 +134,7 @@ function effectiveBand(health: number, carer: WorldAgent | null): number {
 /** 毎ティック：職に就いて働ける人ほど、その道の習熟が溜まる */
 export function accumulateMastery(state: SimulationWorldState): void {
   for (const a of state.agents) {
-    if (a.species !== 'human' || a.job === null) continue;
+    if (a.job === null || !isSocialBeing(a)) continue;
     const w = a.workCapacity;
     if (w > 0) a.mastery += ((1 - a.mastery) * w) / MASTERY_TAU;
   }
@@ -140,7 +143,7 @@ export function accumulateMastery(state: SimulationWorldState): void {
 /* ─────────────────────── 治療 ─────────────────────── */
 
 function isAbleHealer(a: WorldAgent, unit: CareUnit): boolean {
-  return a.species === 'human' && a.job !== null && CARE_JOBS[unit].includes(a.job) && a.workCapacity > 0 && a.energy > 30;
+  return a.job !== null && isSocialBeing(a) && CARE_JOBS[unit].includes(a.job) && a.workCapacity > 0 && a.energy > 30;
 }
 
 /**
@@ -185,14 +188,15 @@ export function processMedicine(state: SimulationWorldState): void {
   accumulateMastery(state);
   checkNewborns(state);
   if (state.tick % CARE_INTERVAL !== 0) return;
-  const humans = state.agents.filter((a) => a.species === 'human');
+  // 治療者・患者の両側を3種族に開く（3種族の社会形成）
+  const humans = state.agents.filter(isSocialBeing);
   const patients: { a: WorldAgent; unit: CareUnit; severity: number }[] = [];
   for (const a of humans) {
     const c = worstCondition(state, a);
     if (c) patients.push({ a, ...c });
   }
   // 医療の需要は、患者と身重の人の数をならした値として人々に見える（職の見直しが一瞬の増減で揺れない）
-  const expecting = humans.filter((a) => a.gestationTimer > 0).length;
+  const expecting = humans.filter((a) => a.species === 'human' && a.gestationTimer > 0).length;
   state.medicalStats.careDemand += CARE_DEMAND_SMOOTHING * (patients.length + expecting - state.medicalStats.careDemand);
   if (patients.length === 0) return;
   // 重い人から診る（同じ重さなら id 順）
@@ -239,11 +243,17 @@ export function processMedicine(state: SimulationWorldState): void {
       supplied = takeFood(wh, CARE_FOOD) >= CARE_FOOD * 0.99;
     }
     ms.treated++;
+    const ss = state.speciesSociety;
+    ss.healerTreated[h.species]++;
+    ss.patientTreated[p.a.species]++;
+    if (h.species !== p.a.species) ss.crossTreated++;
     const epoch = (state.learning.stats.cureByEpoch[Math.floor(state.tick / CURE_EPOCH_TICKS)] ??= { treated: 0, cured: 0 });
     epoch.treated++;
     if (h.mastery >= p.severity && supplied) {
       cure(p.a, p.unit);
       ms.cured++;
+      ss.healerCured[h.species]++;
+      ss.patientCured[p.a.species]++;
       epoch.cured++;
       const P = learningOf(p.a);
       P.lastCuredBy = h.id;

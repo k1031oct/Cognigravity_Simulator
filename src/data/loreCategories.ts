@@ -1,5 +1,5 @@
 /**
- * ロアWiki 7カテゴリ定義およびタイトル解決エイリアス辞書
+ * ロアWiki 8カテゴリ定義およびタイトル解決エイリアス辞書
  */
 
 import type { LoreCategory } from '../models/types';
@@ -12,6 +12,7 @@ export const LORE_CATEGORIES: readonly LoreCategory[] = [
   { id: 'cat-legends', title: '4. 歴史の転換点と8人の偉人', icon: '👑' },
   { id: 'cat-items', title: '5. ユニーク遺物と量産品体系', icon: '⚒️' },
   { id: 'cat-eco', title: '6. 自律生態系・生活・経済ロジック', icon: '⚙️' },
+  { id: 'cat-society', title: '7. 学びと社会の芽生え', icon: '🌱' },
 ];
 
 /**
@@ -19,6 +20,11 @@ export const LORE_CATEGORIES: readonly LoreCategory[] = [
  */
 export const LORE_LINK_ALIASES: Readonly<Record<string, string>> = {
   '第0期：原初の混沌と二元坩堝の誕生': 'era-0-2',
+  '三領域の野生生態系（動植物11種と枯渇・再定着）': 'three-zone-ecosystem',
+  '六つの帯域と食物連鎖': 'three-zone-ecosystem',
+  '分解者層': 'decomposer-layer',
+  '医療': 'medicine',
+  '欲求': 'desires',
   '第III期：両立の盟約と人間の誕生': 'era-3-5',
   '第VI期：大潮律と大少子化': 'era-6-9',
   '第IX期：全種族の消滅と原初への回帰': 'era-6-9',

@@ -14,6 +14,7 @@ import {
   STRUCT_CONTENTION,
   STRUCT_DEPLETION,
   STRUCT_THRESHOLD,
+  NATIVE_SURFACE_START,
   SURFACE_DIMS,
   UNIT_INDEX,
   VECTOR_DIMS,
@@ -25,6 +26,7 @@ import {
 import { clamp } from '../utils/math';
 import { rawFoodTotal, preservedFoodTotal } from '../models/EcosystemGrid';
 import { turbidityAt } from '../models/DecomposerLayer';
+import { nativeSurface } from './NativeProblems';
 
 /** 「前に出くわした問題だ」とみなす照合の閾値（全体で一番敏感なノブ。プロトタイプと同じ 0.75） */
 export const MATCH_THRESHOLD = 0.75;
@@ -50,7 +52,7 @@ function cosine(a: readonly number[], b: readonly number[]): number {
 export function weightedView(v: readonly number[], intellect: number, surfaceDims: number = SURFACE_DIMS): number[] {
   const s = 1 - 0.5 * intellect;
   const k = 0.5 + 1.5 * intellect;
-  return v.map((x, i) => x * (i < surfaceDims ? s : k));
+  return v.map((x, i) => x * (i < surfaceDims || i >= NATIVE_SURFACE_START ? s : k));
 }
 
 /** 問題同士の類似：W の近似率と同じ S=(1+cos)/2 を、知性で重み付けた見え方で測る */
@@ -61,7 +63,7 @@ export function problemSimilarity(a: readonly number[], b: readonly number[], in
 /** いちばん大きい構造成分の位置（構造の型） */
 export function dominantStruct(v: ProblemVector): number {
   let best = STRUCT_DEPLETION;
-  for (let i = STRUCT_DEPLETION + 1; i < VECTOR_DIMS; i++) if (v[i] > v[best]) best = i;
+  for (let i = STRUCT_DEPLETION + 1; i <= STRUCT_CHAIN; i++) if (v[i] > v[best]) best = i;
   return best;
 }
 
@@ -95,9 +97,14 @@ export function problemVectorOf(
   const v = new Array<number>(VECTOR_DIMS).fill(0);
   const hurt = state.tick - Math.max(subject.lastWoundTick, subject.lastThreatHitTick) <= 60;
   const wound = hurt ? band(100 - subject.energy) : 0;
-  const salt = band(subject.saltLevel);
-  const mist = band(subject.etherealness);
-  const hunger = clamp((40 - subject.satiety) / 40, 0, 1);
+  const native = subject.species !== 'human';
+  const salt = native ? 0 : band(subject.saltLevel);
+  // 山の民の霧化は毒ではなく生理（霧化の進み過ぎ・overmist）として見る
+  const mist = native ? 0 : band(subject.etherealness);
+  const hunger = native ? 0 : clamp((40 - subject.satiety) / 40, 0, 1);
+  // 海・山の民の生理の成分（人間では0）
+  const ns = native ? nativeSurface(state, subject) : null;
+  if (ns) for (let i = 0; i < ns.length; i++) v[NATIVE_SURFACE_START + i] = ns[i];
   v[UNIT_INDEX.wound] = wound;
   v[UNIT_INDEX.salt] = salt;
   v[UNIT_INDEX.mist] = mist;
@@ -110,10 +117,17 @@ export function problemVectorOf(
   v[7] = zone === 'umi' ? 0.5 : 0;
   v[8] = provider ? 0.5 : 0;
   const food = ctx.foodPerHead ?? 1;
-  v[STRUCT_DEPLETION] = clamp(0.6 * hunger + 0.4 * clamp(1 - food, 0, 1) + (ctx.noSupply ? 0.5 : 0), 0, 1);
-  v[STRUCT_THRESHOLD] = clamp(Math.max(salt, mist) / 0.75, 0, 1);
+  if (ns) {
+    // 海・山の民：枯渇型＝体力の尽き、閾値超過型＝濁り・霧化の溜まり、競合型＝場所の取り合い（鉱脈の上限・混み具合）
+    v[STRUCT_DEPLETION] = clamp(0.6 * clamp(1 - subject.energy / 100, 0, 1) + (ctx.noSupply ? 0.5 : 0), 0, 1);
+    v[STRUCT_THRESHOLD] = clamp(Math.max(ns[0], ns[4]) / 0.75, 0, 1);
+  } else {
+    v[STRUCT_DEPLETION] = clamp(0.6 * hunger + 0.4 * clamp(1 - food, 0, 1) + (ctx.noSupply ? 0.5 : 0), 0, 1);
+    v[STRUCT_THRESHOLD] = clamp(Math.max(salt, mist) / 0.75, 0, 1);
+  }
   v[STRUCT_CONTENTION] = clamp(ctx.load / 3 + (ctx.untreated ? 0.4 : 0), 0, 1);
-  const conditions = (wound > 0 ? 1 : 0) + (salt > 0 ? 1 : 0) + (mist > 0 ? 1 : 0) + (hunger > 0.3 ? 1 : 0);
+  const nativeConditions = ns ? ns.filter((x) => x > 0).length : 0;
+  const conditions = (wound > 0 ? 1 : 0) + (salt > 0 ? 1 : 0) + (mist > 0 ? 1 : 0) + (hunger > 0.3 ? 1 : 0) + nativeConditions;
   v[STRUCT_CHAIN] = clamp(Math.max(0, conditions - 1) / 3 + 2 * turbidityAt(state.ecosystem.decomposer, subject.x, subject.y), 0, 1);
   return v;
 }
@@ -148,7 +162,7 @@ export const GROW_FAILURE = 0.08;
 export const GROW_TEACH = 0.05;
 export const GROW_DISCOVERY = 0.02;
 
-/** 人間の学習の器（なければ作る） */
+/** 学習の器（なければ作る。3種族とも持つ） */
 export function learningOf(a: WorldAgent): AgentLearning {
   if (!a.learning) a.learning = createAgentLearning();
   return a.learning;

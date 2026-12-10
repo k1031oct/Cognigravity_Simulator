@@ -13,6 +13,7 @@
  * 建ち上がると、建てた人・大工が出来事として語られる。使う人がいない間は傷み、崩れれば施設はなくなる。
  */
 
+import { isSocialBeing } from '../models/SpeciesSociety';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -78,7 +79,7 @@ export function processConstruction(state: SimulationWorldState): void {
 }
 
 function reviewConstruction(state: SimulationWorldState): void {
-  const humans = state.agents.filter((a) => a.species === 'human');
+  const humans = state.agents.filter(isSocialBeing);
   const byId = new Map(humans.map((a) => [a.id, a]));
   // 建てると決める（同じ施設の建築は一つだけ）
   for (const a of humans) {

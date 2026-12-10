@@ -9,6 +9,7 @@
  * 語り手への信頼（AgentLearning.trust）も同じ保存のパターンで扱う。
  */
 
+import { isSocialBeing } from '../models/SpeciesSociety';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { PersonalView } from '../models/LearningTypes';
@@ -44,7 +45,7 @@ function evict(views: Map<number, PersonalView>): void {
 
 /** 自分で使った・自分の身に起きた結果で評価を付け直す（outcome +1 役に立った／−1 役に立たなかった） */
 export function experienceConcept(state: SimulationWorldState, a: WorldAgent, conceptId: number, outcome: number): void {
-  if (a.species !== 'human') return;
+  if (!isSocialBeing(a)) return;
   const L = learningOf(a);
   const old = L.conceptViews.get(conceptId);
   const target = clamp(outcome + W3_TILT * a.w[2], -1, 1);

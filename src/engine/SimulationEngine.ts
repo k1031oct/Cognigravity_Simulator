@@ -154,7 +154,7 @@ export class SimulationEngine {
     // 自分の倉庫と市場を持つ集落・街の人は、その倉庫と市場で暮らす（LocalEconomy）
     for (let i = 0; i < state.agents.length; i++) {
       const a = state.agents[i];
-      if (state.hasLocalEconomies && a.species === 'human') withAgentEconomy(state, a, () => a.step(env, state, rng));
+      if (state.hasLocalEconomies && (a.species === 'human' || a.job !== null)) withAgentEconomy(state, a, () => a.step(env, state, rng));
       else a.step(env, state, rng);
     }
     forEachEconomy(state, () => reviewJobs(state));

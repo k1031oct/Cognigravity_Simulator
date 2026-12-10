@@ -11,6 +11,7 @@
  * 会話の距離・聞き取りの劣化は情報の伝播（InformationPropagation）と同じ値を使う。
  */
 
+import { crossSpeciesFidelity, isSocialBeing } from '../models/SpeciesSociety';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { Hypothesis } from '../models/LearningTypes';
@@ -40,8 +41,9 @@ const MAX_HOPS = 2;
 /** 伝聞の劣化（InformationPropagation と同じ） */
 const RELAY_DECAY = 0.92;
 
-function hearingFidelity(listener: WorldAgent): number {
-  return RELAY_DECAY * (1 - Math.min(100, listener.noise) / 250);
+/** 聞き取りの正確さ：聞き手の濁りと、語り手の様式を聞き手の種族が受け取れる割合（同じ種族どうしは 1） */
+function hearingFidelity(listener: WorldAgent, speaker: WorldAgent): number {
+  return RELAY_DECAY * (1 - Math.min(100, listener.noise) / 250) * crossSpeciesFidelity(speaker, listener);
 }
 
 /** 会話の距離にいる人間（近い順・同じ距離なら id 順） */
@@ -49,7 +51,7 @@ function talkPartners(state: SimulationWorldState, a: WorldAgent): WorldAgent[] 
   const r = infoDistance(state.scale, 'ask');
   const out: { o: WorldAgent; d: number }[] = [];
   for (const o of nearbyAgents(state, a.x, a.y, r)) {
-    if (o === a || o.species !== 'human') continue;
+    if (o === a || !isSocialBeing(o)) continue;
     const d = Math.hypot(o.x - a.x, o.y - a.y);
     if (d <= r) out.push({ o, d });
   }
@@ -73,13 +75,13 @@ function passVerdicts(state: SimulationWorldState, a: WorldAgent, partners: Worl
       v.ok = r.improved && !r.side;
     }
     const healer = byId.get(v.healerId);
-    const alive = healer !== undefined && healer.species === 'human';
+    const alive = healer !== undefined && isSocialBeing(healer);
     const target = partners.find((p) => (alive ? p.id === v.healerId : p.learning?.hypotheses.some((h) => h.lineage === v.lineage)));
-    if (target && hearingFidelity(target) >= UNDERSTAND_FIDELITY && deliverVerdict(state, target, v.ok, v.evalId, v.lineage, byId)) continue;
+    if (target && hearingFidelity(target, a) >= UNDERSTAND_FIDELITY && deliverVerdict(state, target, v.ok, v.evalId, v.lineage, byId)) continue;
     if (!v.ok && v.hops < MAX_HOPS) {
       // 不満は伝わりやすい：近くの人に愚痴として語り、その人も治療者に会えば伝える
       const carrier = partners.find((p) => p.id !== v.healerId && !(p.learning?.verdicts.some((x) => x.evalId === v.evalId)));
-      if (carrier && hearingFidelity(carrier) >= UNDERSTAND_FIDELITY) {
+      if (carrier && hearingFidelity(carrier, a) >= UNDERSTAND_FIDELITY) {
         const C = learningOf(carrier);
         if (C.verdicts.length < 6) {
           C.verdicts.push({ ...v, hops: v.hops + 1 });
@@ -111,12 +113,13 @@ function sharePattern(state: SimulationWorldState, a: WorldAgent, partners: Worl
   const listener = partners.find((p) => !(p.learning?.hypotheses.some((x) => x.lineage === h.lineage)));
   if (!listener) return;
   const st = state.learning.stats;
-  const fidelity = hearingFidelity(listener);
+  const fidelity = hearingFidelity(listener, a);
   if (fidelity < UNDERSTAND_FIDELITY) {
     st.garbled++;
     return;
   }
   st.propagated++;
+  state.speciesSociety.learnPropagated[a.species]++;
   // 教えたい欲（秩序と伝達）は、語って伝えることで満たされる
   satisfyDesire(state, a, 'order', 0.5);
   const L = learningOf(listener);
@@ -148,6 +151,8 @@ function sharePattern(state: SimulationWorldState, a: WorldAgent, partners: Worl
     L.hypotheses.splice(worst, 1);
   }
   st.adopted++;
+  state.speciesSociety.learnAdopted[listener.species]++;
+  if (listener.species !== a.species) state.speciesSociety.learnAdoptedCrossSpecies++;
   if (byAuthority) st.adoptedByAuthority++;
   growIntellect(a, GROW_TEACH);
 }
@@ -157,7 +162,7 @@ export function processLearningExchange(state: SimulationWorldState, byId: Map<n
   if (!state.learning.enabled) return;
   const phase = state.tick % SPEAK_INTERVAL;
   for (const a of state.agents) {
-    if (a.species !== 'human' || !a.learning || a.id % SPEAK_INTERVAL !== phase) continue;
+    if (!isSocialBeing(a) || !a.learning || a.id % SPEAK_INTERVAL !== phase) continue;
     if (a.learning.verdicts.length === 0 && patternToShare(a) === null) continue;
     const partners = talkPartners(state, a);
     if (partners.length === 0) continue;

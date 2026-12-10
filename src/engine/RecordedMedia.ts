@@ -198,7 +198,11 @@ export function onMemoryDisplaced(state: SimulationWorldState, a: WorldAgent, ol
 export function inscribeSandMandala(state: SimulationWorldState, a: WorldAgent, art: SandArtNode): void {
   if (!isInformationAgent(a)) return;
   const m = memoryWorthRecording(state, a);
-  if (m) inscribe(state, a, 'SAND_MANDALA', '砂絵', art.x, art.y, m.packet, m.fidelity, art);
+  if (!m) return;
+  inscribe(state, a, 'SAND_MANDALA', '砂絵', art.x, art.y, m.packet, m.fidelity, art);
+  // 山の民の記したい・残したい欲は、砂絵に描くことで満たされる（3種族の社会形成）
+  satisfyDesire(state, a, 'order');
+  satisfyDesire(state, a, 'remain');
 }
 
 /** 海の民が潮珀を吐き出すとき、覚えていることを潮珀結晶に封じる */
@@ -208,6 +212,9 @@ export function inscribeShiohakuCrystal(state: SimulationWorldState, a: WorldAge
   // ひとつの情報を封じた潮珀結晶は、世界にひとつだけ
   if (!m || state.infoRecords.some((r) => r.packet.rootId === m.packet.rootId && r.material === '潮珀結晶')) return;
   inscribe(state, a, 'SHIOHAKU_CRYSTAL_OR_SALT_STATUE', '潮珀結晶', x, y, m.packet, m.fidelity);
+  // 海の民の記したい・残したい欲は、潮珀結晶に封じることで満たされる（3種族の社会形成）
+  satisfyDesire(state, a, 'order');
+  satisfyDesire(state, a, 'remain');
 }
 
 /** 人間が塩像になるとき、覚えていた作り方・鉱脈が塩像に残る */

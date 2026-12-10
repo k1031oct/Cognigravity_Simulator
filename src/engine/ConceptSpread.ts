@@ -9,6 +9,7 @@
  * - 意見箱：近くの患者は利用者評価を箱に入れ、通りがかった治療者（亡くなっていれば同じ系譜の人）が読む
  */
 
+import { crossSpeciesFidelity, isSocialBeing } from '../models/SpeciesSociety';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { Concept, ConceptPrimitive } from '../models/LearningTypes';
@@ -32,14 +33,15 @@ function hash01(a: number, b: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-const fidelityOf = (listener: WorldAgent): number => 0.92 * (1 - Math.min(100, listener.noise) / 250);
+/** 聞き取りの正確さ：聞き手の濁りと、語り手の様式を聞き手の種族が受け取れる割合（同じ種族どうしは 1） */
+const fidelityOf = (listener: WorldAgent, speaker: WorldAgent): number => 0.92 * (1 - Math.min(100, listener.noise) / 250) * crossSpeciesFidelity(speaker, listener);
 
 function nearestPartner(state: SimulationWorldState, a: WorldAgent): WorldAgent | null {
   const r = infoDistance(state.scale, 'ask');
   let best: WorldAgent | null = null;
   let bestD = Infinity;
   for (const o of nearbyAgents(state, a.x, a.y, r)) {
-    if (o === a || o.species !== 'human') continue;
+    if (o === a || !isSocialBeing(o)) continue;
     const d = Math.hypot(o.x - a.x, o.y - a.y);
     if (d <= r && (d < bestD || (d === bestD && best !== null && o.id < best.id))) {
       best = o;
@@ -65,6 +67,7 @@ function imitate(state: SimulationWorldState, a: WorldAgent, c: Concept, fidelit
       motiveStruct: c.motiveStruct,
       inventorId: a.id,
       inventor: { intellect: a.effectiveIntellect, innate: a.innateIntellect, sex: a.sex, generation: a.generation, motherId: a.motherId, fatherId: a.fatherId },
+      inventorSpecies: a.species,
       parentId: c.id,
       name: null,
       bornTick: state.tick,
@@ -74,8 +77,11 @@ function imitate(state: SimulationWorldState, a: WorldAgent, c: Concept, fidelit
     };
     state.learning.concepts.push(target);
     st.conceptMutants++;
+    state.speciesSociety.conceptMutants[a.species]++;
   }
   st.conceptCopies++;
+  state.speciesSociety.conceptCopies[a.species]++;
+  if (c.inventorSpecies && c.inventorSpecies !== a.species) state.speciesSociety.conceptCrossCopies++;
   foundInstance(state, a, target);
 }
 
@@ -123,17 +129,19 @@ export function processConceptTalk(state: SimulationWorldState, byId: Map<number
   const phase = state.tick % SPEAK_INTERVAL;
   const named = (id: number): boolean => conceptOf(state, id)?.named ?? false;
   for (const a of state.agents) {
-    if (a.species !== 'human' || !a.learning || a.id % SPEAK_INTERVAL !== phase) continue;
+    if (!isSocialBeing(a) || !a.learning || a.id % SPEAK_INTERVAL !== phase) continue;
     useBox(state, a, byId);
     if (a.w[1] <= -0.3 && !a.isMute) continue;
     const told = viewToTell(a, named);
     if (!told) continue;
     const listener = nearestPartner(state, a);
     if (!listener) continue;
-    const fidelity = fidelityOf(listener);
+    const fidelity = fidelityOf(listener, a);
     if (fidelity < UNDERSTAND_FIDELITY) continue;
     const view = hearConcept(state, listener, a.id, told.conceptId, told.view.value, fidelity);
     state.learning.stats.conceptTold++;
+    state.speciesSociety.conceptTold[a.species]++;
+    if (listener.species !== a.species) state.speciesSociety.conceptCrossTold++;
     const c = conceptOf(state, told.conceptId);
     if (view && c && c.named) considerAdoption(state, listener, c, view.value, view.sources ?? 1, fidelity);
   }

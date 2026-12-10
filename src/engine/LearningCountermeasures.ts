@@ -23,6 +23,10 @@ import { MASTERY_KEPT_ON_SWITCH, MEDICAL_JOBS, careJobsFor } from './Medicine';
 import { getJobDefinition } from '../data/ecologyAndIndustries';
 import { knowsStoryOf } from './Renown';
 import { GROW_TEACH, growIntellect, learningOf } from './LearningVectors';
+import { isNativeUnit } from '../models/LearningTypes';
+import { isSocialBeing, noteTrade } from '../models/SpeciesSociety';
+import { infoDistance } from '../data/informationChannels';
+import { nearbyAgents } from './InformationPropagation';
 
 export interface Candidate {
   factor: FactorId;
@@ -40,6 +44,10 @@ const FACTOR_LABEL: Record<FactorId, string> = {
   exposure: '身を守る物がない',
   hunger: '食べていない',
   fate: '巡り合わせ',
+  held_murk: '濁りを抱え込んだ',
+  tide_misread: '潮を読み違えた',
+  far_from_home: '故郷から離れ過ぎた',
+  possession: '持ち物を持った',
 };
 export const COUNTER_LABEL: Record<CountermeasureId, string> = {
   learn_from_master: '腕の立つ治療者に教わる',
@@ -52,6 +60,12 @@ export const COUNTER_LABEL: Record<CountermeasureId, string> = {
   get_gear: '防護具を手に入れる',
   eat_from_store: '倉庫から多めに食べる',
   pray: '祈る',
+  shed_at_tide: '潮に合わせて浅瀬で吐き出す',
+  drink_mist_water: '霧水を買って濁りを晴らす',
+  sink_to_crystal: '深みの大結晶へ戻る',
+  climb_home: '稜線へ帰る',
+  leave_the_mist: '霧の濃い所から離れて暮らす',
+  give_away: '持ち物を手放す',
 };
 export const factorLabel = (f: FactorId): string => FACTOR_LABEL[f];
 
@@ -73,7 +87,9 @@ export function rankCandidates(
   const list: Candidate[] = [];
   const fate = 0.7 * (1 - intellect);
   const hunger = vec[UNIT_INDEX.hunger];
-  if (provider) {
+  if (isNativeUnit(unit)) {
+    nativeCandidates(owner, unit, list);
+  } else if (provider) {
     list.push({ factor: 'supply', counter: 'stock_herbs', score: seen.noSupply ? 1 : 0.15 });
     list.push({ factor: 'skill', counter: 'learn_from_master', score: seen.noSupply ? 0.3 : 0.62 });
     list.push({ factor: 'skill', counter: 'stay_in_craft', score: seen.noSupply ? 0.25 : 0.55 });
@@ -99,6 +115,100 @@ export function rankCandidates(
   return list.map((c, i) => ({ c, i })).sort((p, q) => q.c.score - p.c.score || p.i - q.i).map((x) => x.c);
 }
 
+/**
+ * 海・山の民の生理の要因と対策の候補。生理の行動台本（排出・帰還・霧水）を早める・遅らせる・場所を変える行動に限る。
+ * 点は今の居場所と持ち物から付け、知性の高い人ほど多くの候補を思いつける（人間と同じ）
+ */
+function nativeCandidates(owner: WorldAgent, unit: ProblemUnit, list: Candidate[]): void {
+  const home = owner.cycleState === 'home';
+  switch (unit) {
+    case 'murk':
+      list.push({ factor: 'held_murk', counter: 'shed_at_tide', score: home ? 0.7 : 0.35 });
+      list.push({ factor: 'held_murk', counter: 'drink_mist_water', score: owner.wealth >= 8 ? 0.75 : 0.3 });
+      list.push({ factor: 'tide_misread', counter: 'sink_to_crystal', score: 0.25 });
+      return;
+    case 'shed':
+      list.push({ factor: 'tide_misread', counter: 'shed_at_tide', score: home ? 0.8 : 0.4 });
+      list.push({ factor: 'held_murk', counter: 'drink_mist_water', score: owner.wealth >= 8 ? 0.6 : 0.25 });
+      return;
+    case 'tide':
+      list.push({ factor: 'tide_misread', counter: 'sink_to_crystal', score: 0.7 });
+      list.push({ factor: 'far_from_home', counter: 'give_away', score: owner.wealth > 2 ? 0.2 : 0.05 });
+      return;
+    case 'weather':
+      list.push({ factor: 'far_from_home', counter: 'climb_home', score: 0.75 });
+      list.push({ factor: 'possession', counter: 'give_away', score: owner.wealth > 2 ? 0.4 : 0.1 });
+      return;
+    case 'overmist':
+      list.push({ factor: 'place', counter: 'leave_the_mist', score: 0.7 });
+      list.push({ factor: 'far_from_home', counter: 'climb_home', score: 0.2 });
+      return;
+    case 'vow':
+      list.push({ factor: 'possession', counter: 'give_away', score: owner.wealth > 2 ? 0.8 : 0.2 });
+      list.push({ factor: 'far_from_home', counter: 'climb_home', score: 0.45 });
+      return;
+  }
+}
+
+/** 霧水の値（神殿で買う一杯。HumanBehavior と同じ） */
+const MIST_WATER_PRICE = 8;
+/** 霧の濃い所から離れて暮らす長さ（評価の窓の何倍か） */
+const SHELTER_WINDOWS = 2;
+
+/** 海・山の民の対策を実行する（生理の台本の状態を切り替える。実行できなければ false） */
+function executeNativeCountermeasure(state: SimulationWorldState, counter: CountermeasureId, owner: WorldAgent, window: number): boolean | null {
+  switch (counter) {
+    case 'shed_at_tide':
+      // 次の潮を待たずに浅瀬へ出て、濁りを潮珀として吐き出す（伴侶のそばにいる間は出られない）
+      if (owner.species !== 'abyssal' || owner.partnerId !== null || owner.cycleState !== 'home') return false;
+      owner.cycleState = 'excursion';
+      return true;
+    case 'drink_mist_water': {
+      // 山の民が恵む霧水を、人の市（神殿）で塩貨で買う：種族を越えた売り買い
+      if (owner.wealth < MIST_WATER_PRICE || state.kirimizuStock < 1) return false;
+      const paid = owner.spend(MIST_WATER_PRICE);
+      owner.daySpend -= paid;
+      owner.dayExemptLoss += paid;
+      state.warehouse.saltCurrency += paid;
+      state.kirimizuStock--;
+      owner.noise = Math.max(0, owner.noise - 45);
+      noteTrade(state.speciesSociety, owner, 'human', paid);
+      return true;
+    }
+    case 'sink_to_crystal':
+    case 'climb_home':
+      // 故郷（深みの大結晶・稜線）へ戻る：取り残された状態を自分で切り上げる
+      if (counter === 'sink_to_crystal' ? owner.species !== 'abyssal' : owner.species !== 'highlander') return false;
+      if (owner.partnerId !== null) return false;
+      owner.cycleState = 'home';
+      owner.strandedCycles = 0;
+      owner.energy -= 4;
+      return true;
+    case 'leave_the_mist':
+      if (owner.species !== 'highlander') return false;
+      learningOf(owner).mistShelterUntil = state.tick + window * SHELTER_WINDOWS;
+      return true;
+    case 'give_away': {
+      // 持ち物を、近くのいちばん貧しい者へ手放す（種族を問わない）
+      if (owner.wealth <= 2) return false;
+      const r = infoDistance(state.scale, 'deedSee');
+      let poorest: WorldAgent | null = null;
+      for (const o of nearbyAgents(state, owner.x, owner.y, r)) {
+        if (o === owner || !isSocialBeing(o) || Math.hypot(o.x - owner.x, o.y - owner.y) > r) continue;
+        if (!poorest || o.wealth < poorest.wealth || (o.wealth === poorest.wealth && o.id < poorest.id)) poorest = o;
+      }
+      const gift = owner.wealth;
+      owner.wealth = 0;
+      owner.dayExemptLoss += gift;
+      // 受け取る者がいなければ地に還す（溶けて消える）
+      if (poorest) poorest.wealth += gift;
+      return true;
+    }
+    default:
+      return null;
+  }
+}
+
 /* ─────────────────────── 対策の実行 ─────────────────────── */
 
 /** 同じ経済で、自分より腕の立つ治療者（いちばん習熟の高い人。同点は id の小さい人） */
@@ -106,7 +216,7 @@ function bestMaster(state: SimulationWorldState, a: WorldAgent): WorldAgent | nu
   const eco = economyOf(state, a);
   let best: WorldAgent | null = null;
   for (const h of state.agents) {
-    if (h === a || h.species !== 'human' || h.job === null || !MEDICAL_JOBS.has(h.job)) continue;
+    if (h === a || !isSocialBeing(h) || h.job === null || !MEDICAL_JOBS.has(h.job)) continue;
     if (h.mastery < a.mastery + 0.1 || economyOf(state, h) !== eco) continue;
     if (!best || h.mastery > best.mastery || (h.mastery === best.mastery && h.id < best.id)) best = h;
   }
@@ -134,6 +244,8 @@ export function executeCountermeasure(
   window: number
 ): boolean {
   const ls = state.learning.stats;
+  const native = executeNativeCountermeasure(state, counter, owner, window);
+  if (native !== null) return native;
   switch (counter) {
     case 'learn_from_master': {
       const m = bestMaster(state, owner);
@@ -151,7 +263,7 @@ export function executeCountermeasure(
       return true;
     }
     case 'take_up_healing': {
-      if (unit === 'hunger' || owner.workCapacity <= 0 || (owner.job !== null && MEDICAL_JOBS.has(owner.job))) return false;
+      if (unit === 'hunger' || isNativeUnit(unit) || owner.workCapacity <= 0 || (owner.job !== null && MEDICAL_JOBS.has(owner.job))) return false;
       const job = careJobsFor(unit)[0];
       // 転職と同じく、前の道の習熟は薄れる。決めた期限まではこの道に留まる
       if (owner.job !== null) owner.mastery *= MASTERY_KEPT_ON_SWITCH;
@@ -181,7 +293,7 @@ export function executeCountermeasure(
       let best: WorldAgent | null = null;
       let bestKnown = false;
       for (const h of state.agents) {
-        if (h === owner || h.species !== 'human' || h.job === null || unit === 'hunger' || !careJobsFor(unit).includes(h.job)) continue;
+        if (h === owner || !isSocialBeing(h) || h.job === null || unit === 'hunger' || isNativeUnit(unit) || !careJobsFor(unit).includes(h.job)) continue;
         if (economyOf(state, h) !== eco) continue;
         const known = knowsStoryOf(owner, 'person', h.id) !== null;
         if (!best || (known && !bestKnown) || (known === bestKnown && (h.mastery > best.mastery || (h.mastery === best.mastery && h.id < best.id)))) {
@@ -215,5 +327,7 @@ export function executeCountermeasure(
     case 'pray':
       // 操作できない要因への対策：世界には何も起きない（偶然の改善が成功に数えられると迷信になる）
       return true;
+    default:
+      return false;
   }
 }

@@ -134,9 +134,9 @@ export class WorldAgent {
   /** 母・父の id（いなければ −1。系譜の観測用） */
   public motherId: number;
   public fatherId: number;
-  /** 学習の器（問題の記憶・仮説・利用者評価・概念への評価。人間だけが持つ。LearningCycle） */
+  /** 学習の器（問題の記憶・仮説・利用者評価・概念への評価。3種族とも持つ。LearningCycle） */
   public learning: AgentLearning | null = null;
-  /** 欲求の器（充足・目的・蓄財の目標。人間の大人だけが持つ。Desires） */
+  /** 欲求の器（充足・目的・蓄財の目標。3種族の大人が持つ。Desires） */
   public desire: AgentDesire | null = null;
   /** 持っている物（WorldObjects の id）。物の物語は持ち主に情報の大きさを貸す */
   public heldObjectId: number | null = null;
@@ -166,6 +166,8 @@ export class WorldAgent {
   /** 最後に傷を負わせた脅威の id（野の捕食者なら、その個体の履歴に倒した人として数える） */
   public lastThreatHitBy: number | null = null;
   public saltLevel = 0;
+  /** 海の民：浅瀬の鉱脈がいっぱいで潮珀を吐き出せなかった最後のティック（排出の滞り。NativeProblems） */
+  public shedBlockedTick = -9999;
   public etherealness = 0;
   public isMute = false;
 
@@ -212,6 +214,9 @@ export class WorldAgent {
     this.y = clamp(y, 0.05, 0.95);
     this.homeX = this.x;
     this.homeY = clamp(this.y, 0.34, 0.60);
+    // 海・山の民の住まいは、生理の故郷（山の民は稜線、海の民は深みの大結晶のそば。3種族の社会形成）
+    if (species === 'highlander') this.homeY = 0.10 + (id % 4) * 0.04;
+    else if (species === 'abyssal') this.homeY = clamp(0.88 + Math.sin(id) * 0.05, 0.8, 0.94);
 
     this.scaleCharge = rng.range(0, 14);
     this.speedFactor = rng.range(0.8, 1.25);

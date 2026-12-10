@@ -4,6 +4,7 @@
 
 import { createLearningWorld, type LearningWorld } from './LearningTypes';
 import { createDesireWorld, type DesireWorld } from './DesireTypes';
+import { createSpeciesSocietyStats, type SpeciesSocietyStats } from './SpeciesSociety';
 import type { Community } from '../engine/CommunityPatterns';
 import type { BuildProject, Building, NoticeBoard, SocialStats } from './SocialTypes';
 import { createSocialStats } from './SocialTypes';
@@ -151,6 +152,8 @@ export interface SimulationWorldState {
   learning: LearningWorld;
   /** 欲求の層：貸し借りの記録と観測用の累計（Desires） */
   desires: DesireWorld;
+  /** 3種族の社会形成の種族別の累計（外から数える。SpeciesSociety） */
+  speciesSociety: SpeciesSocietyStats;
   /** ミッションの創発の累計（引き受け・解決・破綻・助けを求めた回数・助けが得られた回数） */
   missionStats: { started: number; completed: number; failed: number; sos: number; helped: number; lastSosLogTick: number };
   /** 空間に刻まれた記録（砂絵・アシ紙・木札・潮珀結晶・塩像・石碑。RecordedMedia） */
@@ -318,6 +321,7 @@ export function createInitialWorldState(worldSeed: number, scale: WorldScale = W
     medicalStats: createMedicalStats(),
     learning: createLearningWorld(),
     desires: createDesireWorld(),
+    speciesSociety: createSpeciesSocietyStats(),
     missionStats: { started: 0, completed: 0, failed: 0, sos: 0, helped: 0, lastSosLogTick: -9999 },
     infoRecords: [],
     infoStats: createInformationStats(),

@@ -176,6 +176,8 @@ export function processRebellionAndAttacks(state: SimulationWorldState): void {
     if (!victim) continue;
 
     victim.energy = Math.max(1, victim.energy - 12);
+    // 海・山の民の傷は、治療を受けうる傷として残る（3種族の社会形成：患者の側も開く）
+    if (victim.species !== 'human') victim.lastWoundTick = state.tick;
     if (victim.species === 'abyssal') victim.noise = clamp(victim.noise + 6, 0, 100);
     else victim.etherealness = clamp(victim.etherealness + 6, 0, 100);
 

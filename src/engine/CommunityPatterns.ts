@@ -12,6 +12,8 @@
  *  - 不満の解消を目的とする共同体では、近くの仲間と過ごすほど不満が和らぎ、余裕のある仲間が乏しい仲間に塩貨を分ける
  */
 
+import { isSocialBeing } from '../models/SpeciesSociety';
+import { MURK_FAILURE_NOISE } from './NativeProblems';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -82,6 +84,8 @@ export function purposeOf(state: SimulationWorldState, a: WorldAgent): PurposeKi
   if (a.grievance >= GRIEVANCE_PURPOSE || a.satiety < 30) {
     if (a.satiety < 35) return 'relieve_hunger';
     if (a.saltLevel >= 25 || a.etherealness >= 40) return 'relieve_poison';
+    // 海の民の濁りの溜まりは、海の民にとっての毒の苦しみ（NativeProblems）
+    if (a.species === 'abyssal' && a.noise >= MURK_FAILURE_NOISE) return 'relieve_poison';
     if (state.tick - a.lastThreatHitTick <= 120) return 'relieve_threat';
     if (a.wealth < 8) return 'relieve_poverty';
     return 'relieve_oppression';
@@ -146,7 +150,7 @@ export function processCommunities(state: SimulationWorldState, humans: WorldAge
   const near = infoDistance(state.scale, 'deedSee') * 0.6;
   const communityOf = new Map<number, Community>();
   for (const c of state.communities) for (const id of c.memberIds) communityOf.set(id, c);
-  const membersOf = (c: Community): WorldAgent[] => c.memberIds.map((id) => byId.get(id)).filter((x): x is WorldAgent => x !== undefined && x.species === 'human');
+  const membersOf = (c: Community): WorldAgent[] => c.memberIds.map((id) => byId.get(id)).filter((x): x is WorldAgent => x !== undefined && isSocialBeing(x));
 
   for (const a of humans) {
     if (a.id % BUD_REVIEW_TICKS !== phase) continue;

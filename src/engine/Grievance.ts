@@ -10,6 +10,7 @@
  * 不満は時とともに少しずつ薄れ、課題をやり遂げたり、目的の合う人と共同体で不満を解いたりすると軽くなる。
  */
 
+import { isSocialBeing } from '../models/SpeciesSociety';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import { clamp } from '../utils/math';
@@ -37,7 +38,7 @@ export function easeGrievance(a: WorldAgent, amount: number): void {
 export function processGrievance(state: SimulationWorldState): void {
   const phase = state.tick % REVIEW_TICKS;
   for (const a of state.agents) {
-    if (a.species !== 'human' || a.grievance <= 0 || a.id % REVIEW_TICKS !== phase) continue;
+    if (!isSocialBeing(a) || a.grievance <= 0 || a.id % REVIEW_TICKS !== phase) continue;
     const g = a.grievance / GRIEVANCE_MAX;
     a.w[2] = clamp(a.w[2] - W3_DRIFT * g, -1, 1);
     a.rebellion = Math.min(100, a.rebellion + REBELLION_PER_REVIEW * g * (1 - a.conformity));

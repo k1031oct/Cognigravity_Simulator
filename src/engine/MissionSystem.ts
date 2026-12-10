@@ -21,6 +21,7 @@
  * 税の制度はない。
  */
 
+import { isSocialBeing, noteTrade } from '../models/SpeciesSociety';
 import { addGrievance, easeGrievance } from './Grievance';
 import { inEconomyScope, withAgentEconomyScoped } from './LocalEconomy';
 import type { SimulationWorldState } from '../models/WorldState';
@@ -113,7 +114,7 @@ const SOS_LOG_INTERVAL = 120;
 
 function isAdultCitizen(a: WorldAgent): boolean {
   return (
-    a.species === 'human' &&
+    isSocialBeing(a) &&
     a.age / Math.max(1, a.maxAge) >= FERTILE_START_RATIO
   );
 }
@@ -204,10 +205,10 @@ function investIn(a: WorldAgent, price: number): number {
 }
 
 /** 物品の代金を作り手へ渡す（作り手がいなければ都市の鋳造庫へ） */
-export function paySellers(state: SimulationWorldState, sellerJob: JobId | 'workshop', coin: number): void {
+export function paySellers(state: SimulationWorldState, sellerJob: JobId | 'workshop', coin: number, buyer: WorldAgent | null = null): void {
   const sellers = state.agents.filter(
     (x) =>
-      x.species === 'human' &&
+      isSocialBeing(x) &&
       inEconomyScope(x) &&
       x.job !== null &&
       (sellerJob === 'workshop' ? getJobDefinition(x.job).behavior === 'workshop' : x.job === sellerJob)
@@ -216,7 +217,11 @@ export function paySellers(state: SimulationWorldState, sellerJob: JobId | 'work
     state.warehouse.saltCurrency += coin;
     return;
   }
-  for (const s of sellers) s.wealth += coin / sellers.length;
+  for (const s of sellers) {
+    s.wealth += coin / sellers.length;
+    // 種族を越えた売り買い（3種族の社会形成。外から数える）
+    if (buyer) noteTrade(state.speciesSociety, buyer, s.species, coin / sellers.length);
+  }
 }
 
 /** 市場で物品を買う（在庫があり、払えるときだけ）。買えたら true */
@@ -227,31 +232,31 @@ function tryBuy(state: SimulationWorldState, a: WorldAgent, kind: MissionKind): 
     case 'gloves':
       if (state.goodsStock < 1 || a.wealth < prices.gloves) return false;
       state.goodsStock--;
-      paySellers(state, 'workshop', investIn(a, prices.gloves));
+      paySellers(state, 'workshop', investIn(a, prices.gloves), a);
       a.hasGloves = true;
       return true;
     case 'gear':
       if (state.goodsStock < 1 || a.wealth < prices.gear) return false;
       state.goodsStock--;
-      paySellers(state, 'workshop', investIn(a, prices.gear));
+      paySellers(state, 'workshop', investIn(a, prices.gear), a);
       a.hasGear = true;
       return true;
     case 'tool':
       if (wh.tools < 1 || a.wealth < prices.tool) return false;
       wh.tools--;
-      paySellers(state, 'artisan', investIn(a, prices.tool));
+      paySellers(state, 'artisan', investIn(a, prices.tool), a);
       a.hasTool = true;
       return true;
     case 'weapon':
       if (wh.weapons < 1 || a.wealth < prices.weapon) return false;
       wh.weapons--;
-      paySellers(state, 'weaponsmith', investIn(a, prices.weapon));
+      paySellers(state, 'weaponsmith', investIn(a, prices.weapon), a);
       a.hasWeapon = true;
       return true;
     case 'clear_mind':
       if (state.kirimizuStock < 1 || a.wealth < prices.mistWater) return false;
       state.kirimizuStock--;
-      paySellers(state, 'apothecary', a.spend(prices.mistWater));
+      paySellers(state, 'apothecary', a.spend(prices.mistWater), a);
       a.noise = Math.max(0, a.noise - 45);
       a.w[0] = clamp(a.w[0] + 0.035, -1, 1);
       return true;
@@ -269,7 +274,7 @@ function callForHelp(state: SimulationWorldState, a: WorldAgent, m: Mission): bo
   let best = 0;
   // 骨笛の声は霧と水に減衰する。聞き取れた人間だけが応えられる（InformationPropagation）
   for (const x of broadcastSos(state, a, m.kind)) {
-    if (x.species !== 'human') continue;
+    if (!isSocialBeing(x)) continue;
     if (x.wealth < need * 2 + 3) continue;
     const aff = calcAffinity(a.w, x.w);
     if (aff >= HELP_AFFINITY && aff > best) {
@@ -391,7 +396,7 @@ export function processMissions(state: SimulationWorldState, rng: SeededRandom):
   for (const a of state.agents) {
     if (a.id % MISSION_REVIEW_TICKS !== phase) continue;
     // 自分の倉庫と市場を持つ集落・街の人は、その市場で買い、その領域の作り手に払う
-    if (state.hasLocalEconomies && a.species === 'human') {
+    if (state.hasLocalEconomies && isSocialBeing(a)) {
       withAgentEconomyScoped(state, a, () => reviewMission(state, a, rng));
     } else {
       reviewMission(state, a, rng);

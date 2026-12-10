@@ -16,6 +16,7 @@
  * 酒場を含む都市の領域のほかは、見直しのたびに自分の倉庫と市場を持つ（LocalEconomy.syncLocalEconomies）。
  */
 
+import { isSocialBeing } from '../models/SpeciesSociety';
 import { logRevival, reviveLegacyName, revivedNationOf } from './CivilizationSystem';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog } from '../models/WorldState';
@@ -44,9 +45,9 @@ import { PURPOSE_LABELS } from './CommunityPatterns';
 /** 集まり場どうしがこの割合（大きいほうの半径に対して）より近いと合わさる */
 const MERGE_RATIO = 0.6;
 
-/** 領域に住む人（偉人・不死・遺物を除く人間） */
+/** 領域に住む人（3種族の社会形成：人間・海の民・山を登り終えた山の民） */
 export function isResident(a: WorldAgent): boolean {
-  return a.species === 'human';
+  return isSocialBeing(a);
 }
 
 const dist = (ax: number, ay: number, bx: number, by: number): number => Math.hypot(ax - bx, ay - by);

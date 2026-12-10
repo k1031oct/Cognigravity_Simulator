@@ -1,0 +1,53 @@
+/**
+ * 海・山の民の、生理の台本と目的駆動の行動の両立（docs/three-species-society-spec-2026-12-10.md 1章）
+ *
+ * 生理的な行動（潮珀の排出・風化への帰還・潮間帯での寄り添い・霧散葬・沈殿葬）は廃止せず、優先する。
+ * 生理に差し迫った引きがない時だけ、引き受けた務め（依頼・市・祭り・民兵・欲求の旅）や職へ向かう。
+ * 故郷を離れている間は体力が戻らないので、疲れれば生理の台本（故郷での休息）へ帰る：生理は制約になる。
+ */
+
+import type { EnvClocks, Point2D } from './types';
+import type { SimulationWorldState } from './WorldState';
+import type { WorldAgent } from './WorldAgent';
+import type { SeededRandom } from '../utils/prng';
+import { ABYSSAL_SHED_NOISE } from '../data/worldConstants';
+import { behaveHuman } from './HumanBehavior';
+import { NATIVE_LATE_LIFE } from '../engine/NativeProblems';
+
+/** 故郷を離れて務めに出られる体力の下限（これを下回ると故郷へ戻って休む） */
+const AWAY_MIN_ENERGY = 40;
+/** 昼（職に出る時間）の範囲：人間の周期と同じ */
+const DAY_START = 0.22;
+const DAY_END = 0.62;
+
+/** 生理の差し迫った引き（あれば台本に従う） */
+function physiologyPulls(agent: WorldAgent, env: EnvClocks): boolean {
+  if (agent.genesis !== 'climbed' || agent.partnerId !== null) return true;
+  if (agent.energy < AWAY_MIN_ENERGY) return true;
+  if (agent.cycleState === 'excursion' || agent.cycleState === 'stranded') return true;
+  if (agent.age > agent.maxAge * NATIVE_LATE_LIFE) return true;
+  if (agent.species === 'abyssal') return agent.noise >= ABYSSAL_SHED_NOISE + 10;
+  return agent.etherealness > 85 || env.mistLevel > 0.65;
+}
+
+/**
+ * 海・山の民が目的駆動で向かう先（なければ null で生理の台本に従う）。
+ * 務め（SocialTask）は昼夜を問わず、職は昼の間だけ、人間と同じ振る舞い（HumanBehavior）で働く
+ */
+export function nativePurposeTarget(
+  agent: WorldAgent,
+  env: EnvClocks,
+  state: SimulationWorldState,
+  rng: SeededRandom
+): Point2D | null {
+  if (agent.isRebel && agent.task === null && agent.job === null) return null;
+  if (physiologyPulls(agent, env)) return null;
+  if (agent.task) {
+    agent.intent = agent.task.intent;
+    return { x: agent.task.x, y: agent.task.y };
+  }
+  if (agent.job !== null && env.rhythmProgress >= DAY_START && env.rhythmProgress <= DAY_END) {
+    return behaveHuman(agent, env.rhythmProgress, env.tideLevel, env.mistLevel, state, rng);
+  }
+  return null;
+}

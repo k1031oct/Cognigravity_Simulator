@@ -17,6 +17,9 @@
  * 試行の実行はこのモジュールの実体（ConceptInstance）で行い、既存の建築・職業の仕組みとはまだつないでいない。
  */
 
+import { isSocialBeing } from '../models/SpeciesSociety';
+import { isNativeUnit } from '../models/LearningTypes';
+import { runNativeStore, runStrandedGathering } from './NativeConcepts';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import {
@@ -93,6 +96,12 @@ const keyOf = (ps: ConceptPrimitive[]): string => [...ps].sort().join('+');
 export function conceptName(c: Concept): string {
   const key = keyOf(c.primitives);
   if (key === 'carry_object+store_at_place' && c.motiveUnit === 'hunger') return '食料の溜め場';
+  // 海・山の民の生理が動機の概念は、溜めるもの・集う理由で呼ばれる
+  const u = c.motiveUnit;
+  if (c.primitives.includes('store_at_place') && (u === 'murk' || u === 'shed')) return c.primitives.includes('carry_object') ? '濁りの溜め場' : '濁りの吐き場';
+  if (c.primitives.includes('store_at_place') && u === 'vow') return c.primitives.includes('carry_object') ? '共有の置き場' : '持たずの置き場';
+  if (key === 'delegate_role+gather_on_schedule' && (u === 'tide' || u === 'weather')) return '潮見の集い';
+  if (c.primitives.includes('mark') && u === 'overmist') return '霧場の印';
   return KNOWN_NAMES[key] ?? `${c.primitives.map((p) => PRIMITIVE_LABEL[p]).join('と')}の仕組み`;
 }
 
@@ -138,7 +147,8 @@ export function useInstance(state: SimulationWorldState, inst: ConceptInstance):
 export function drawConceptHerbs(state: SimulationWorldState, healer: WorldAgent, amount: number): boolean {
   if (!state.learning.enabled) return false;
   const inst = instanceNear(state, healer.x, healer.y, ['store_at_place', 'carry_object']);
-  if (!inst || inst.stock < amount || conceptOf(state, inst.conceptId)?.motiveUnit === 'hunger') return false;
+  const motive = conceptOf(state, inst?.conceptId ?? -1)?.motiveUnit;
+  if (!inst || inst.stock < amount || motive === 'hunger' || (motive !== undefined && isNativeUnit(motive))) return false;
   inst.stock -= amount;
   useInstance(state, inst);
   experienceConcept(state, healer, inst.conceptId, 1);
@@ -163,8 +173,11 @@ function runEffects(state: SimulationWorldState, byId: Map<number, WorldAgent>):
     const c = conceptOf(state, inst.conceptId);
     const keeper = byId.get(inst.keeperId);
     if (!c) continue;
-    // 溜め場×運び物：担い手が野から集めて溜める（飢えが動機なら食料、傷・毒なら薬草）。飢えた近くの人は溜め場から食べる
-    if (has(c, 'store_at_place') && has(c, 'carry_object')) {
+    // 海・山の民の生理が動機の溜め場は、野からではなく、近くの者の濁り・持ち物を溜める（NativeConcepts）
+    if (has(c, 'store_at_place') && isNativeUnit(c.motiveUnit)) {
+      runNativeStore(state, inst, c, keeper, has(c, 'carry_object'));
+    } else if (has(c, 'store_at_place') && has(c, 'carry_object')) {
+      // 溜め場×運び物：担い手が野から集めて溜める（飢えが動機なら食料、傷・毒なら薬草）。飢えた近くの人は溜め場から食べる
       const food = c.motiveUnit === 'hunger';
       if (keeper && inst.stock < CACHE_CAP && keeper.energy > 30) {
         inst.stock = Math.min(CACHE_CAP, inst.stock + harvestProduct(state.ecosystem, food ? 'rawFood' : 'herbs', CACHE_EFFORT));
@@ -173,7 +186,7 @@ function runEffects(state: SimulationWorldState, byId: Map<number, WorldAgent>):
       if (food) {
         for (const a of state.agents) {
           if (inst.stock < CACHE_MEAL) break;
-          if (a.species !== 'human' || a.satiety >= HUNGRY || Math.hypot(a.x - inst.x, a.y - inst.y) > r) continue;
+          if (!isSocialBeing(a) || a.satiety >= HUNGRY || Math.hypot(a.x - inst.x, a.y - inst.y) > r) continue;
           inst.stock -= CACHE_MEAL;
           a.satiety = Math.min(100, a.satiety + 50 * CACHE_MEAL);
           useInstance(state, inst);
@@ -184,13 +197,17 @@ function runEffects(state: SimulationWorldState, byId: Map<number, WorldAgent>):
     // 印：印を知っている（良い評価を持つ）人は、印の近くで毒を浴びる量が減る
     if (has(c, 'mark')) {
       for (const a of state.agents) {
-        if (a.species !== 'human' || Math.hypot(a.x - inst.x, a.y - inst.y) > r) continue;
+        if (!isSocialBeing(a) || Math.hypot(a.x - inst.x, a.y - inst.y) > r) continue;
         const v = a.learning?.conceptViews.get(c.id);
         if (a !== keeper && (!v || v.value <= 0)) continue;
         learningOf(a).markGuardUntil = state.tick + MARK_GUARD_TICKS;
         useInstance(state, inst);
         if (a.saltLevel < 25 && a.etherealness < 25) experienceConcept(state, a, c.id, 0.5);
       }
+    }
+    // 当番×集いの日が、潮のずれ・風化の停滞を動機に立った：取り残された海・山の民が集い、休んで帰る力を取り戻す
+    if (has(c, 'delegate_role') && has(c, 'gather_on_schedule') && (c.motiveUnit === 'tide' || c.motiveUnit === 'weather') && state.tick % CARE_DAY_INTERVAL === 0) {
+      runStrandedGathering(state, inst, c);
     }
   }
 }
@@ -220,16 +237,17 @@ function failuresNear(state: SimulationWorldState, x: number, y: number, c: Conc
   return n;
 }
 
+/** 社会の機構に参加しうる者の数（3種族。失敗の件数を人数で割って比べる） */
 function humansAll(state: SimulationWorldState): number {
   let n = 0;
-  for (const a of state.agents) if (a.species === 'human') n++;
+  for (const a of state.agents) if (isSocialBeing(a)) n++;
   return n;
 }
 
 function humansNear(state: SimulationWorldState, x: number, y: number): number {
   const r = conceptRadius(state);
   let n = 0;
-  for (const a of state.agents) if (a.species === 'human' && Math.hypot(a.x - x, a.y - y) <= r) n++;
+  for (const a of state.agents) if (isSocialBeing(a) && Math.hypot(a.x - x, a.y - y) <= r) n++;
   return n;
 }
 
@@ -262,6 +280,7 @@ export function foundInstance(state: SimulationWorldState, keeper: WorldAgent, c
   lw.instances.push(inst);
   c.instances++;
   lw.stats.conceptsTried++;
+  state.speciesSociety.conceptTried[keeper.species]++;
   learningOf(keeper).conceptCooldownUntil = state.tick + COOLDOWN_TICKS;
   experienceConcept(state, keeper, c.id, 0.5);
   return inst;
@@ -282,6 +301,7 @@ function invent(state: SimulationWorldState, a: WorldAgent, struct: number, unit
     motiveStruct: struct,
     inventorId: a.id,
     inventor: { intellect, innate: a.innateIntellect, sex: a.sex, generation: a.generation, motherId: a.motherId, fatherId: a.fatherId },
+    inventorSpecies: a.species,
     parentId: null,
     name: null,
     bornTick: state.tick,
@@ -326,6 +346,7 @@ function settleTrial(state: SimulationWorldState, inst: ConceptInstance, byId: M
       c.named = true;
       c.name = conceptName(c);
       st.conceptsNamed++;
+      if (keeper) state.speciesSociety.conceptNamed[keeper.species]++;
       if (keeper) reportDeed(state, keeper, 'founding', 2, `#${keeper.id}が「${c.name}」を始めた`);
       // 名付けたい欲（秩序と伝達）は、名を付けることで満たされる
       if (keeper) satisfyDesire(state, keeper, 'order');
@@ -347,7 +368,7 @@ function succeed(state: SimulationWorldState, inst: ConceptInstance, byId: Map<n
   let next: WorldAgent | null = null;
   let nextRank = 0;
   for (const a of state.agents) {
-    if (a.species !== 'human' || a.workCapacity <= 0 || Math.hypot(a.homeX - inst.x, a.homeY - inst.y) > r) continue;
+    if (!isSocialBeing(a) || a.workCapacity <= 0 || Math.hypot(a.homeX - inst.x, a.homeY - inst.y) > r) continue;
     const v = a.learning?.conceptViews.get(inst.conceptId);
     if (!v || v.value <= 0) continue;
     const rank = v.value + (v.basis === 'direct' ? 1 : 0);
@@ -365,6 +386,9 @@ function abandon(state: SimulationWorldState, inst: ConceptInstance): void {
   const c = conceptOf(state, inst.conceptId);
   if (c) c.abandoned++;
   state.learning.stats.conceptsAbandoned++;
+  const inventor = c ? state.agents.find((x) => x.id === c.inventorId) : undefined;
+  const sp = c?.inventorSpecies ?? inventor?.species;
+  if (sp) state.speciesSociety.conceptAbandoned[sp]++;
 }
 
 /** 失敗が起きた：近くに同じ構造の型を動機とする概念の実体があり、その概念を知っている人には「効かなかった」経験になる */
@@ -394,7 +418,7 @@ export function processConcepts(state: SimulationWorldState, byId: Map<number, W
   if (lw.instances.length > 0 && state.tick % 100 === 0) lw.instances = lw.instances.filter((i) => i.status !== 'abandoned');
   const phase = state.tick % CONCEPT_REVIEW;
   for (const a of state.agents) {
-    if (a.species !== 'human' || !a.learning || a.id % CONCEPT_REVIEW !== phase) continue;
+    if (!isSocialBeing(a) || !a.learning || a.id % CONCEPT_REVIEW !== phase) continue;
     fadeViews(a);
     reviewInventor(state, a);
   }

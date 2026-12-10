@@ -20,6 +20,7 @@ import { THREAT_DEFINITIONS, type ThreatKind } from '../src/data/threats';
 import { COUNTER_LABEL } from '../src/engine/LearningCountermeasures';
 import { CURE_EPOCH_TICKS } from '../src/engine/LearningCycle';
 import type { CountermeasureId } from '../src/models/LearningTypes';
+import { collectSpecies, createSpeciesAgg, printSpecies, sampleSpecies } from './speciesSocietyReport';
 import { collectDesireIntellect, createDesireIntellectAgg, printDesireIntellect, sampleDesireIntellect } from './desireIntellectReport';
 
 /** 4446 は介入検証で第2文明紀の点火を見るシード（バイオーム仕様 9節） */
@@ -78,6 +79,7 @@ export function runMultiSeedVerification(): void {
   const intellectSamples: number[] = [];
   let maxIntellect = 0;
   const di = createDesireIntellectAgg();
+  const sa = createSpeciesAgg();
   const med = { treated: 0, cured: 0, failed: 0, noSupply: 0, untreated: 0, bySeverity: [0, 0, 0, 0], causes: {} as Record<string, number>, bw: [0, 0, 0, 0], bwo: [0, 0, 0, 0], nw: [0, 0], nwo: [0, 0] };
 
   for (const seed of SEEDS) {
@@ -114,6 +116,7 @@ export function runMultiSeedVerification(): void {
       minNatives = Math.min(minNatives, natives.highlander, natives.abyssal);
       if (t % 500 === 0) {
         sampleDesireIntellect(di, st);
+        sampleSpecies(sa, st);
         const holders = new Map<number, number>();
         let negative = 0;
         for (const a of st.agents) {
@@ -228,6 +231,7 @@ export function runMultiSeedVerification(): void {
     med.nwo[0] += m.newbornsWithoutHealer.checked;
     med.nwo[1] += m.newbornsWithoutHealer.deaths;
     collectDesireIntellect(di, st);
+    collectSpecies(sa, st);
     for (const x of st.wild.apexAppearances) apexSeen.push({ seed, cycle: x.cycle, humans: x.humans, label: THREAT_DEFINITIONS[x.kind].label });
   }
 
@@ -238,6 +242,8 @@ export function runMultiSeedVerification(): void {
   assert(minNatives >= MIN_NATIVES, `海・山の民が枯渇しました: 最小 ${minNatives}`);
   assert(travelerCounts.every((n) => n >= 1), '名もなき旅人のいない世界の終わりがありました');
   assert(chronicle.told > 0, '年代記に語られ続ける項目が一度も記されません');
+  // 3種族の社会形成：海・山の民にも失敗と改善のサイクルが回っている（結晶化するかどうかは結果として報告するだけ）
+  assert(sa.totals.learnGenerated.abyssal > 0 && sa.totals.learnGenerated.highlander > 0, '海・山の民が仮説を一度も立てていません');
   // 特異点獣は繁栄した文明紀にだけ現れる（人間が APEX_MIN_HUMANS 人に満たない低迷期の紀には来ない）
   assert(apexSeen.every((x) => x.humans >= APEX_MIN_HUMANS), `低迷期の紀に特異点獣が現れました: ${JSON.stringify(apexSeen)}`);
 
@@ -318,6 +324,7 @@ export function runMultiSeedVerification(): void {
     `       個人別評価: 直接 ${C.viewsDirect}・伝聞 ${C.viewsHearsay}（評価が語られた ${C.told}回）、良い評価を持つ人がいちばん多かった概念 ${famousLabel || '-'}（${famousHolders}人）、悪い評価（風評）を持つ人の最大 ${rumorHolders}人`
   );
   printDesireIntellect(di);
+  printSpecies(sa);
   console.log(
     `     共同体の目的 ${purposesSeen.size}種（${[...purposesSeen].join(', ')}）、事後ラベル ${labelsSeen.size}種`
   );

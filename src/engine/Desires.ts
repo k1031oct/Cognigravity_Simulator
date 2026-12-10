@@ -12,6 +12,7 @@
  * 乱数は使わない（行き先などは id とティックからの決定論的なハッシュ）。
  */
 
+import { isSocialBeing } from '../models/SpeciesSociety';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import { DESIRE_AXIS, DESIRE_IDS, createAgentDesire, type AgentDesire, type DesireId } from '../models/DesireTypes';
@@ -49,7 +50,7 @@ const RELEASE_SHARE = 0.3;
 /** 解放欲：住まいを移す幅（正規化座標） */
 const RELOCATE_SPAN = 0.06;
 
-const isAdult = (a: WorldAgent): boolean => a.species === 'human' && a.age / Math.max(1, a.maxAge) >= FERTILE_START_RATIO;
+const isAdult = (a: WorldAgent): boolean => isSocialBeing(a) && a.age / Math.max(1, a.maxAge) >= FERTILE_START_RATIO;
 
 function hash01(a: number, b: number): number {
   let h = Math.imul(a ^ 0x27d4eb2d, 0x9e3779b1) ^ Math.imul(b + 0x165667b1, 0x85ebca6b);
@@ -77,11 +78,13 @@ export function desireOf(a: WorldAgent): AgentDesire {
 
 /** 欲求が満たされた（他の仕組みから呼ぶ）。いま追っている目的の欲求なら目的を果たしたことにする */
 export function satisfyDesire(state: SimulationWorldState, a: WorldAgent, id: DesireId, amount = 1): void {
-  if (a.species !== 'human' || !a.desire) return;
+  if (!a.desire) return;
   const d = a.desire;
   d.satisfaction[id] = Math.min(1, d.satisfaction[id] + amount);
   if (d.goal && d.goal.desire === id && d.satisfaction[id] >= 0.8) {
     state.desires.stats.satisfied[id]++;
+    const sat = state.speciesSociety.desireSatisfied[a.species];
+    sat[id] = (sat[id] ?? 0) + 1;
     d.goal = null;
   }
 }
@@ -125,6 +128,8 @@ function reviewDesires(state: SimulationWorldState, a: WorldAgent, byId: Map<num
     if (!best) return;
     d.goal = { desire: best, since: state.tick, until: state.tick + GOAL_TICKS, masteryAtStart: a.mastery };
     st.generated[best]++;
+    const gen = state.speciesSociety.desireGenerated[a.species];
+    gen[best] = (gen[best] ?? 0) + 1;
   }
   pursue(state, a, d);
 }
@@ -210,7 +215,7 @@ function release(state: SimulationWorldState, a: WorldAgent): void {
     const r = infoDistance(state.scale, 'deedSee');
     let poorest: WorldAgent | null = null;
     for (const o of nearbyAgents(state, a.x, a.y, r)) {
-      if (o === a || o.species !== 'human' || Math.hypot(o.x - a.x, o.y - a.y) > r) continue;
+      if (o === a || !isSocialBeing(o) || Math.hypot(o.x - a.x, o.y - a.y) > r) continue;
       if (!poorest || o.wealth < poorest.wealth || (o.wealth === poorest.wealth && o.id < poorest.id)) poorest = o;
     }
     if (poorest && poorest.wealth < a.wealth) {

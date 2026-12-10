@@ -22,6 +22,7 @@ import { runMedicineVerification } from './medicineVerification';
 import { runLearningVerification } from './learningVerification';
 import { runConceptVerification } from './conceptVerification';
 import { runDesireVerification } from './desireVerification';
+import { runSpeciesSocietyVerification } from './speciesSocietyVerification';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) {
@@ -106,8 +107,8 @@ function runLoreIntegrityTest(): void {
   const loreRepo = new LoreArticleRepository();
   const articles = loreRepo.getAllArticles();
   const categories = loreRepo.getCategories();
-  assert(categories.length === 7, `カテゴリ数が7ではありません: ${categories.length}`);
-  assert(articles.length === 33, `記事数が33ではありません: ${articles.length}`);
+  assert(categories.length === 8, `カテゴリ数が8ではありません: ${categories.length}`);
+  assert(articles.length === 42, `記事数が42ではありません: ${articles.length}`);
 
   const unresolvedLinks: Array<{ fromId: string; target: string }> = [];
   let totalLinks = 0;
@@ -136,7 +137,7 @@ function runLoreIntegrityTest(): void {
     `未解決のWikiリンクが残っています: ${JSON.stringify(unresolvedLinks)}`
   );
   console.log(
-    `[OK] ロアWikiデータ検証完了: 7カテゴリ・33記事、全${totalLinks}件の[[Wikiリンク]]解決確認（うち親記事エイリアス解決=${aliasResolvedCount}件、未解決=0件）`
+    `[OK] ロアWikiデータ検証完了: 8カテゴリ・42記事、全${totalLinks}件の[[Wikiリンク]]解決確認（うち親記事エイリアス解決=${aliasResolvedCount}件、未解決=0件）`
   );
 }
 
@@ -154,4 +155,5 @@ runMedicineVerification();
 runLearningVerification();
 runConceptVerification();
 runDesireVerification();
+runSpeciesSocietyVerification();
 runLoreIntegrityTest();

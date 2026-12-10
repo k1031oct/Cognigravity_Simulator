@@ -32,6 +32,7 @@ import {
 } from "../data/conflictsAndCommunities";
 import type { ConflictType } from "../data/conflictsAndCommunities";
 import { isWorkingHuman } from "./JobAssignment";
+import { isSocialBeing } from "../models/SpeciesSociety";
 import { calcAffinity } from "../utils/math";
 import { processCommunities } from "./CommunityPatterns";
 import { currentEconomyTerritory, forEachEconomy, inEconomyScope } from "./LocalEconomy";
@@ -56,8 +57,10 @@ export function processConflictsAndCommunities(
   tideLevel: number,
 ): void {
   const quiet = state.isDormantEra;
+  // 抗争は経済の担い手（人間と、職に就いた海・山の民）のあいだで、共同体は3種族すべてに開く（3種族の社会形成）
   const humans = quiet ? [] : state.agents.filter(isWorkingHuman);
-  if (humans.length === 0) {
+  const members = quiet ? [] : state.agents.filter((a) => isSocialBeing(a) && inEconomyScope(a));
+  if (members.length === 0) {
     if (!quiet) state.communities = [];
     // 人が絶えても、残った組織・統治・外交は見直して解散させる
     if (state.tick % COMMUNITY_REVIEW_INTERVAL === 0 && (state.organizations.length > 0 || state.relations.length > 0)) {
@@ -69,11 +72,12 @@ export function processConflictsAndCommunities(
   if (state.tick % CONFLICT_CHECK_INTERVAL === 0) {
     forEachEconomy(state, () => {
       const local = humans.filter(inEconomyScope);
+      if (local.length === 0) return;
       if (local.length > 0) processConflicts(state, local, tideLevel);
     });
   }
   // 目的の一致から共同体の芽が生まれ・育ち・解ける（人ごとの見直し）
-  processCommunities(state, humans);
+  processCommunities(state, members);
   // 共同体から、続いていく組織・長・統治・外交を見直す（OrganizationSystem）
   if (state.tick % COMMUNITY_REVIEW_INTERVAL === 0) reviewOrganizations(state);
 }

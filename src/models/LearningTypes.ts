@@ -7,25 +7,52 @@
 
 import { createIntellectBirthStats, type IntellectBirthStats } from './IntellectEndowment';
 /** 第1段階のドメイン：身体・医療（傷・塩化・霧の毒・飢え） */
-export type ProblemUnit = 'wound' | 'salt' | 'mist' | 'hunger';
+export type HumanProblemUnit = 'wound' | 'salt' | 'mist' | 'hunger';
+/**
+ * 海・山の民の生理のドメイン（docs/three-species-society-spec-2026-12-10.md 1章）。
+ * 海：濁りの蓄積（murk）・潮珀の排出の滞り（shed）・潮の周期とのずれ（tide）
+ * 山：風化の停滞（weather）・霧化の進み過ぎ（overmist）・無所有の戒律との摩擦（vow）
+ */
+export type NativeProblemUnit = 'murk' | 'shed' | 'tide' | 'weather' | 'overmist' | 'vow';
+export type ProblemUnit = HumanProblemUnit | NativeProblemUnit;
+export const NATIVE_UNITS: readonly NativeProblemUnit[] = ['murk', 'shed', 'tide', 'weather', 'overmist', 'vow'];
+export const isNativeUnit = (u: ProblemUnit): u is NativeProblemUnit => (NATIVE_UNITS as readonly string[]).includes(u);
 
 /**
- * 問題ベクトル（13成分）。
+ * 問題ベクトル（19成分）。
  * 表層 0〜8：傷・塩化・霧の毒・飢え・お産（予約）・山・潮間帯・海・提供側（治療者として見た問題か）
  * 構造 9〜12：枯渇型・閾値超過型・競合型・連鎖型
+ * 表層 13〜18：海・山の民の生理（濁り・排出の滞り・潮のずれ・風化の停滞・霧化の進み過ぎ・戒律との摩擦）。人間では常に0
  */
 export type ProblemVector = number[];
 export const SURFACE_DIMS = 9;
-export const VECTOR_DIMS = 13;
+export const VECTOR_DIMS = 19;
+/** 海・山の民の生理の表層成分の始まり（ここから先は表層として重み付ける） */
+export const NATIVE_SURFACE_START = 13;
+export const isSurfaceDim = (i: number): boolean => i < SURFACE_DIMS || i >= NATIVE_SURFACE_START;
 export const STRUCT_DEPLETION = 9;
 export const STRUCT_THRESHOLD = 10;
 export const STRUCT_CONTENTION = 11;
 export const STRUCT_CHAIN = 12;
 /** 問題の単位 → 表層の成分の位置 */
-export const UNIT_INDEX: Record<ProblemUnit, number> = { wound: 0, salt: 1, mist: 2, hunger: 3 };
+export const UNIT_INDEX: Record<ProblemUnit, number> = { wound: 0, salt: 1, mist: 2, hunger: 3, murk: 13, shed: 14, tide: 15, weather: 16, overmist: 17, vow: 18 };
 
 /** 要因（何のせいだと考えたか） */
-export type FactorId = 'skill' | 'supply' | 'weakness' | 'no_care' | 'no_healer' | 'place' | 'exposure' | 'hunger' | 'fate';
+export type FactorId =
+  | 'skill'
+  | 'supply'
+  | 'weakness'
+  | 'no_care'
+  | 'no_healer'
+  | 'place'
+  | 'exposure'
+  | 'hunger'
+  | 'fate'
+  /* 海・山の民の生理の要因 */
+  | 'held_murk'
+  | 'tide_misread'
+  | 'far_from_home'
+  | 'possession';
 /** 対策（何をしてみるか） */
 export type CountermeasureId =
   | 'learn_from_master'
@@ -37,7 +64,14 @@ export type CountermeasureId =
   | 'move_home'
   | 'get_gear'
   | 'eat_from_store'
-  | 'pray';
+  | 'pray'
+  /* 海・山の民の生理の対策（既存の振る舞いに実際に効く行動） */
+  | 'shed_at_tide'
+  | 'drink_mist_water'
+  | 'sink_to_crystal'
+  | 'climb_home'
+  | 'leave_the_mist'
+  | 'give_away';
 
 /** 仮説：問題ベクトル → 要因 → 対策の組（試行回数と成否の内訳を持つ。信頼度は成功率そのもの） */
 export interface Hypothesis {
@@ -156,6 +190,8 @@ export interface AgentLearning {
   lastCuredTick: number;
   /** 次に概念を思いつける・真似られるティック */
   conceptCooldownUntil: number;
+  /** 山の民：霧を避けて稜線の低いほうに留まる期限（対策「霧から離れる」） */
+  mistShelterUntil: number;
 }
 
 /* ─────────────────────── 第2段階：概念 ─────────────────────── */
@@ -173,6 +209,8 @@ export interface Concept {
   inventorId: number;
   /** 発明したときの発明者（観測用：知性・性別・世代・両親） */
   inventor: { intellect: number; innate: number; sex: 'male' | 'female'; generation: number; motherId: number; fatherId: number };
+  /** 発明者（写した人）の種族（種族を越えた伝播を数える） */
+  inventorSpecies?: 'human' | 'abyssal' | 'highlander';
   parentId: number | null;
   name: string | null;
   bornTick: number;
@@ -351,5 +389,6 @@ export function createAgentLearning(): AgentLearning {
     lastCuredBy: null,
     lastCuredTick: -9999,
     conceptCooldownUntil: -1,
+    mistShelterUntil: -1,
   };
 }

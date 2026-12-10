@@ -65,6 +65,8 @@ export interface BeliefSingularity {
   outcome: string | null;
   /** 継承した次の長（継承で終わったとき） */
   heirName: string | null;
+  /** 長の種族（種族を越えた継承を数える。3種族の社会形成） */
+  leaderSpecies?: 'human' | 'abyssal' | 'highlander';
 }
 
 export interface BeliefStats {

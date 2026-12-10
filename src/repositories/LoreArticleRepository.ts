@@ -9,6 +9,8 @@ import { LORE_ARTICLES_HISTORY_AND_CULTURE } from '../data/loreArticlesHistoryAn
 import { LORE_ARTICLES_LEGENDS } from '../data/loreArticlesLegends';
 import { LORE_ARTICLES_ITEMS_AND_ECO } from '../data/loreArticlesItemsAndEco';
 import { LORE_ARTICLES_ECOLOGY_AND_SOCIETY } from '../data/loreArticlesEcologyAndSociety';
+import { LORE_ARTICLES_MIND_AND_SOCIETY } from '../data/loreArticlesMindAndSociety';
+import { LORE_ARTICLES_BODY_AND_NATURE } from '../data/loreArticlesBodyAndNature';
 
 export class LoreArticleRepository {
   private readonly categories: readonly LoreCategory[];
@@ -24,6 +26,8 @@ export class LoreArticleRepository {
       ...LORE_ARTICLES_LEGENDS,
       ...LORE_ARTICLES_ITEMS_AND_ECO,
       ...LORE_ARTICLES_ECOLOGY_AND_SOCIETY,
+      ...LORE_ARTICLES_MIND_AND_SOCIETY,
+      ...LORE_ARTICLES_BODY_AND_NATURE,
     ];
 
     for (const art of this.articles) {

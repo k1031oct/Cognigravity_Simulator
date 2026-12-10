@@ -43,9 +43,24 @@ import { candidateCount, executeCountermeasure, rankCandidates } from './Learnin
 import { addGrievance } from './Grievance';
 import { economyOf } from './LocalEconomy';
 import { noteFailureNearConcepts } from './ConceptEmergence';
+import { isSocialBeing } from '../models/SpeciesSociety';
+import { nativeUnitValue, processNativeProblems } from './NativeProblems';
+import { isNativeUnit } from '../models/LearningTypes';
 
 /** 問題の単位ごとの評価の窓の初期値（ティック。1tick=2時間：傷は3日、毒は5日、飢えは4日） */
-const BASE_WINDOW: Record<ProblemUnit, number> = { wound: 36, salt: 60, mist: 60, hunger: 48 };
+const BASE_WINDOW: Record<ProblemUnit, number> = {
+  wound: 36,
+  salt: 60,
+  mist: 60,
+  hunger: 48,
+  // 海・山の民の生理：潮の一巡り（120tick＝10日）・霧の一巡り（240tick）を単位にする
+  murk: 120,
+  shed: 60,
+  tide: 120,
+  weather: 240,
+  overmist: 120,
+  vow: 120,
+};
 export const MAX_WINDOW = 960;
 /** 器の大きさ */
 const MAX_HYPOTHESES = 8;
@@ -87,6 +102,8 @@ function rememberProblem(state: SimulationWorldState, L: AgentLearning, vec: Pro
   const f = state.learning.failures;
   const struct = dominantStruct(vec);
   f.push({ tick: state.tick, x: subject.x, y: subject.y, unit, struct });
+  const pk = `${subject.species}:${unit}`;
+  state.speciesSociety.problems[pk] = (state.speciesSociety.problems[pk] ?? 0) + 1;
   noteFailureNearConcepts(state, subject, struct);
   if (f.length > 0 && state.tick - f[0].tick > FAILURE_KEEP_TICKS) {
     let k = 0;
@@ -149,7 +166,7 @@ export function encounterProblem(
   seen: ProblemSeen = {}
 ): void {
   const lw = state.learning;
-  if (!lw.enabled || owner.species !== 'human' || state.isDormantEra) return;
+  if (!lw.enabled || !isSocialBeing(owner) || state.isDormantEra) return;
   const L = learningOf(owner);
   const eco = economyOf(state, owner);
   let humans = 0;
@@ -161,12 +178,17 @@ export function encounterProblem(
   for (const ev of lw.openEvals) if (ev.ownerId === owner.id && ev.subjectId === subject.id && ev.unit === unit) return;
 
   const st = lw.stats;
+  const ss = state.speciesSociety;
   const intellect = owner.effectiveIntellect;
   const matches = matchHypotheses(L, vec, unit, provider, intellect);
   let h: Hypothesis | null = null;
   if (matches.length > 0) {
     st.matchHits++;
-    if (matches[0].h.unit !== unit) st.crossHits++;
+    ss.learnMatched[owner.species]++;
+    if (matches[0].h.unit !== unit) {
+      st.crossHits++;
+      ss.learnCross[owner.species]++;
+    }
     if (confidenceOf(matches[0].h) >= REVISE_CONFIDENCE) h = matches[0].h;
   }
   if (!h) {
@@ -203,6 +225,7 @@ export function encounterProblem(
     };
     addHypothesis(L, h);
     st.generated++;
+    ss.learnGenerated[owner.species]++;
   }
   runHypothesis(state, owner, subject, h, vec);
 }
@@ -224,6 +247,7 @@ export function runHypothesis(state: SimulationWorldState, owner: WorldAgent, su
     return;
   }
   st.executed++;
+  state.speciesSociety.learnExecuted[owner.species]++;
   by.executed++;
   const ev: OpenEvaluation = {
     id: lw.nextId++,
@@ -251,7 +275,7 @@ export function rawVectorOf(state: SimulationWorldState, subject: WorldAgent, un
   const t = UNIT_INDEX[unit];
   const raw = v.slice();
   // 単位の成分は、立てた最低値を外して今の本当の値に戻す
-  raw[t] = unit === 'hunger' ? Math.max(0, (40 - subject.satiety) / 40) : rawUnitValue(state, subject, unit);
+  raw[t] = unit === 'hunger' ? Math.max(0, (40 - subject.satiety) / 40) : isNativeUnit(unit) ? nativeUnitValue(state, subject, unit) : rawUnitValue(state, subject, unit);
   // 競合の文脈は実行時の値を引き継ぐ（判定は身体の成分と構造の悪化で見る）
   raw[11] = like[11];
   return raw.slice(0, VECTOR_DIMS);
@@ -271,7 +295,7 @@ export function judge(before: ProblemVector, now: ProblemVector, unit: ProblemUn
   const improved = now[t] <= before[t] - IMPROVE_MARGIN;
   let side = false;
   if (watchSide) {
-    for (const i of [0, 1, 2, 3, 9, 10, 12]) {
+    for (const i of [0, 1, 2, 3, 9, 10, 12, 13, 14, 15, 16, 17, 18]) {
       if (i === t) continue;
       if (now[i] - before[i] > SIDE_EFFECT_MARGIN) side = true;
     }
@@ -299,6 +323,7 @@ export function settleHypothesis(
     st.longOk++;
     (st.byCounter[h.counter] ??= { executed: 0, ok: 0 }).ok++;
     if (h.counter === 'pray') st.prayerSuccesses++;
+    if (owner) state.speciesSociety.learnOk[owner.species]++;
   } else {
     if (kind === 'user') h.userNg++;
     st.longNg++;
@@ -331,7 +356,19 @@ export function noteTrust(state: SimulationWorldState, L: AgentLearning, speaker
 /* ─────────────────────── 評価の窓 ─────────────────────── */
 
 /** 直接効く対策（当人の身体に作用する）か。そうでなければ成功の帰属を経過で減衰させる */
-const DIRECT_COUNTERS = new Set(['eat_from_store', 'nourish_patient', 'get_gear', 'move_home']);
+const DIRECT_COUNTERS = new Set([
+  'eat_from_store',
+  'nourish_patient',
+  'get_gear',
+  'move_home',
+  // 海・山の民の生理の対策は、どれも当人の身体と居場所に直接働く
+  'shed_at_tide',
+  'drink_mist_water',
+  'sink_to_crystal',
+  'climb_home',
+  'leave_the_mist',
+  'give_away',
+]);
 
 function creditFor(state: SimulationWorldState, ev: OpenEvaluation, h: Hypothesis, subject: WorldAgent | undefined): number {
   if (DIRECT_COUNTERS.has(h.counter)) return 1;
@@ -363,7 +400,8 @@ function reviewEvaluations(state: SimulationWorldState, byId: Map<number, WorldA
     }
     const subject = byId.get(ev.subjectId);
     const age = state.tick - ev.startTick;
-    const lost = !subject || subject.species !== 'human';
+    // 当人を見失った（亡くなった・別の種族の身体になった）
+    const lost = !subject || !isSocialBeing(subject) || (!isNativeUnit(ev.unit) && subject.species !== 'human');
     if (!ev.shortChecked && age >= ev.window / 4) {
       ev.shortChecked = true;
       if (lost) ev.shortOk = h.provider;
@@ -445,7 +483,7 @@ export function processLearningCycle(state: SimulationWorldState, byId: Map<numb
   if (state.learning.openEvals.length > 0) reviewEvaluations(state, byId);
   const phase = state.tick % HUNGER_REVIEW;
   for (const a of state.agents) {
-    if (a.species !== 'human' || a.id % HUNGER_REVIEW !== phase) continue;
+    if (!isSocialBeing(a) || a.id % HUNGER_REVIEW !== phase) continue;
     if (a.discoveryPeak > 0) {
       const L = learningOf(a);
       if (a.discoveryPeak > L.lastDiscoveryPeak + 5) {
@@ -453,6 +491,8 @@ export function processLearningCycle(state: SimulationWorldState, byId: Map<numb
         L.lastDiscoveryPeak = a.discoveryPeak;
       }
     }
-    if (a.satiety < STARVING && a.workCapacity > 0) encounterProblem(state, a, a, 'hunger', false);
+    if (a.species === 'human' && a.satiety < STARVING && a.workCapacity > 0) encounterProblem(state, a, a, 'hunger', false);
   }
+  // 海・山の民の生理の失敗（種族の問題ドメイン）
+  processNativeProblems(state);
 }

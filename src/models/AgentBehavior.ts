@@ -14,6 +14,14 @@ import {
 import { canReturnHome, feelsExcursionUrge } from './NativeImpulses';
 import { behaveHuman } from './HumanBehavior';
 import { inscribeSandMandala, inscribeShiohakuCrystal } from '../engine/RecordedMedia';
+import { nativePurposeTarget } from './NativeSocialLife';
+import { markGuard } from '../engine/ConceptEmergence';
+
+/** 山の民：霧の濃い稜線に居続けると体が霧へ寄っていく速さ（霧の濃さ1あたり）と、霧の薄い時に戻る速さ */
+const HIGHLANDER_MIST_DRIFT = 0.1;
+const HIGHLANDER_MIST_RECOVERY = 0.03;
+/** 霧化を避けて留まる高さ（霧の毒の届く 0.26 より下） */
+const MIST_SHELTER_Y = 0.32;
 
 /**
  * 個体の代謝更新および目標座標を決定する。
@@ -58,6 +66,14 @@ export function decideAgentTarget(
   }
 
   // Step 2d: 種族別行動ディスパッチ
+  if (agent.species !== 'human') {
+    // 生理に差し迫った引きがなければ、引き受けた務め・職へ向かう（3種族の社会形成。NativeSocialLife）
+    const purposeful = nativePurposeTarget(agent, env, state, rng);
+    if (purposeful) {
+      if (agent.species === 'highlander' && agent.etherealness > 0) agent.etherealness = Math.max(0, agent.etherealness - HIGHLANDER_MIST_RECOVERY);
+      return purposeful;
+    }
+  }
   if (agent.species === 'highlander') {
     return behaveHighlander(agent, tideLevel, mistLevel, state, rng);
   }
@@ -125,6 +141,15 @@ function behaveHighlander(
   if (mistLevel > 0.38) {
     // 山の民は霧が濃いほど多くの霧水を境界へ恵む
     state.kirimizuStock = Math.min(180, state.kirimizuStock + 0.1 * mistLevel);
+    // 霧から離れて暮らすと決めた山の民（学習の対策）は、霧の毒の届かない低い所に留まる
+    const L = agent.learning;
+    if (L && L.mistShelterUntil > state.tick && mistLevel <= 0.65) {
+      agent.intent = '霧の濃い稜線を避け、低い所で霧水を恵む';
+      if (agent.etherealness > 0) agent.etherealness = Math.max(0, agent.etherealness - HIGHLANDER_MIST_RECOVERY);
+      return { x: 0.2 + (agent.id % 6) * 0.12, y: MIST_SHELTER_Y };
+    }
+    // 霧の濃い稜線に居続けると、老いる前でも体が霧へ寄っていく（霧化の進み過ぎ。毒場の印を知っていれば和らぐ）
+    agent.etherealness = Math.min(100, agent.etherealness + HIGHLANDER_MIST_DRIFT * mistLevel * markGuard(agent, state.tick));
     if (mistLevel > 0.65) {
       agent.intent = '濃霧に乗りタイダルゾーンへ入り込む';
       return {
@@ -136,6 +161,7 @@ function behaveHighlander(
     return { x: 0.2 + (agent.id % 6) * 0.12, y: 0.24 };
   }
 
+  if (agent.etherealness > 0) agent.etherealness = Math.max(0, agent.etherealness - HIGHLANDER_MIST_RECOVERY);
   // 稜線で満ちきった共鳴は砂絵として地に描かれる（描くと力を使う）
   if (agent.energy >= 100 && state.sandArts.length < scaleCount(state.scale, 5)) {
     const art = { x: agent.x, y: agent.y, life: 100 };
@@ -197,6 +223,8 @@ function behaveAbyssal(
 
   if (agent.cycleState === 'excursion' || agent.cycleState === 'stranded') {
     // 濁りの溜まった海の民は、越境先の浅瀬でそれを潮珀として吐き出す（濁りが深いほど鉱脈は大きい）
+    // 浅瀬の鉱脈がいっぱいで吐き出せなければ、排出が滞る（NativeProblems）
+    if (agent.noise >= ABYSSAL_SHED_NOISE && state.shiohakuNodes.length >= scaleCount(state.scale, 30)) agent.shedBlockedTick = state.tick;
     if (agent.noise >= ABYSSAL_SHED_NOISE && state.shiohakuNodes.length < scaleCount(state.scale, 30)) {
       const node = {
         x: clamp(agent.x, 0.15, 0.85),
