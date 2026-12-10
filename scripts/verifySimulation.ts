@@ -20,6 +20,7 @@ import { runDecomposerVerification } from './decomposerVerification';
 import { runBiomeVerification } from './biomeVerification';
 import { runMedicineVerification } from './medicineVerification';
 import { runLearningVerification } from './learningVerification';
+import { runConceptVerification } from './conceptVerification';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) {
@@ -150,4 +151,5 @@ runDecomposerVerification();
 runBiomeVerification();
 runMedicineVerification();
 runLearningVerification();
+runConceptVerification();
 runLoreIntegrityTest();

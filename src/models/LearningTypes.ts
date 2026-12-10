@@ -123,6 +123,8 @@ export interface PersonalView {
   basis: 'direct' | 'hearsay';
   sourceId: number | null;
   tick: number;
+  /** 何人の出所からこの評価に行き当たったか（評判の密度） */
+  sources?: number;
 }
 
 /** 個体の学習の器（人間だけが持つ。記憶は器なので数に上限がある） */
@@ -151,6 +153,8 @@ export interface AgentLearning {
   /** 最後に自分を治した治療者と、そのティック（成功の帰属に使う） */
   lastCuredBy: number | null;
   lastCuredTick: number;
+  /** 次に概念を思いつける・真似られるティック */
+  conceptCooldownUntil: number;
 }
 
 /* ─────────────────────── 第2段階：概念 ─────────────────────── */
@@ -178,6 +182,7 @@ export interface Concept {
 export interface ConceptInstance {
   id: number;
   conceptId: number;
+  /** 担い手（いなくなれば −1。場所に残った物は担い手がいなくても働くが、運び物は担い手がいないと止まる） */
   keeperId: number;
   x: number;
   y: number;
@@ -188,11 +193,21 @@ export interface ConceptInstance {
   failuresBefore: number;
   failuresAfter: number;
   status: 'trial' | 'established' | 'abandoned';
-  /** 蓄え場の薬草 */
-  herbs: number;
+  /** 立てた時の、半径の中の人間の数（失敗の件数を人数で割って比べる） */
+  popBefore: number;
+  /** 立てる前の同じ長さの、世界全体の動機の失敗の件数と人間の数（世界全体の増減を差し引くため） */
+  worldFailuresBefore: number;
+  worldPopBefore: number;
+  /** 溜め場の蓄え（動機が飢えなら食料、身体の傷・毒なら薬草） */
+  stock: number;
   /** 意見箱に入っている利用者評価 */
   box: Verdict[];
   uses: number;
+  /** 最後に使われたティック（担い手がいなくなり、長く使われなければ廃れる） */
+  lastUseTick: number;
+  /** 試しの終わりの判定：近くの人数あたりの失敗の変化と、世界全体の変化（倍率） */
+  nearChange: number | null;
+  worldChange: number | null;
 }
 
 /** 失敗の記録（場所つき。概念の効果を測るために世界の側で外から数える） */
@@ -329,5 +344,6 @@ export function createAgentLearning(): AgentLearning {
     markGuardUntil: -1,
     lastCuredBy: null,
     lastCuredTick: -9999,
+    conceptCooldownUntil: -1,
   };
 }

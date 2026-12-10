@@ -2,6 +2,7 @@
  * 個体間の認知重力相互作用・斥力・W伝播・反逆蓄積・ボンディング・物理移動（DATA_FLOW.md Step 2e〜2f 準拠）
  */
 
+import { markGuard } from '../engine/ConceptEmergence';
 import type { EnvClocks, Point2D } from './types';
 import { HUMAN_BOND_THRESHOLD } from '../data/worldConstants';
 import type { SimulationWorldState } from './WorldState';
@@ -197,12 +198,13 @@ export function applyAgentInteractionsAndMovement(
 
   if (agent.species === 'human') {
     if (agent.y > 0.70 && env.tideLevel > 0.60) {
-      agent.saltLevel += 0.85 * (agent.hasGear ? PROTECTIVE_GEAR_FACTOR : 1);
+      agent.saltLevel += 0.85 * (agent.hasGear ? PROTECTIVE_GEAR_FACTOR : 1) * markGuard(agent, state.tick);
       agent.noise += 0.4;
       agent.gainTransgression(0.5, state);
     }
     // 濃霧は毒：吸うほど体が霧に満たされていく（満ちると、山寄りの血なら風の民へ、そうでなければ霧に溶けて死ぬ）
-    const guard = agent.hasGear ? PROTECTIVE_GEAR_FACTOR : 1;
+    // 毒場の印（概念の実体）を知っている人は、印の近くで毒を浴びる量が減る（ConceptEmergence）
+    const guard = (agent.hasGear ? PROTECTIVE_GEAR_FACTOR : 1) * markGuard(agent, state.tick);
     // 濁り（思考の濁り noise）も霧と同じ毒：濃く溜まった濁りは体に塩となって残る（塩化は毒の進行）
     // 分解の滞りによる場所の濁りも、思考の濁りと塩化を押し上げる（分解者層）
     applyTurbidityPressure(state, agent, guard);

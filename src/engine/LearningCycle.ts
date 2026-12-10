@@ -42,6 +42,7 @@ import {
 import { candidateCount, executeCountermeasure, rankCandidates } from './LearningCountermeasures';
 import { addGrievance } from './Grievance';
 import { economyOf } from './LocalEconomy';
+import { noteFailureNearConcepts } from './ConceptEmergence';
 
 /** 問題の単位ごとの評価の窓の初期値（ティック。1tick=2時間：傷は3日、毒は5日、飢えは4日） */
 const BASE_WINDOW: Record<ProblemUnit, number> = { wound: 36, salt: 60, mist: 60, hunger: 48 };
@@ -84,7 +85,9 @@ function rememberProblem(state: SimulationWorldState, L: AgentLearning, vec: Pro
     L.problems.splice(i >= 0 ? i : 0, 1);
   }
   const f = state.learning.failures;
-  f.push({ tick: state.tick, x: subject.x, y: subject.y, unit, struct: dominantStruct(vec) });
+  const struct = dominantStruct(vec);
+  f.push({ tick: state.tick, x: subject.x, y: subject.y, unit, struct });
+  noteFailureNearConcepts(state, subject, struct);
   if (f.length > 0 && state.tick - f[0].tick > FAILURE_KEEP_TICKS) {
     let k = 0;
     while (k < f.length && state.tick - f[k].tick > FAILURE_KEEP_TICKS) k++;

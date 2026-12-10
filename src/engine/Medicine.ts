@@ -20,7 +20,8 @@ import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { JobId } from '../data/ecologyAndIndustries';
 import type { ProblemUnit } from '../models/LearningTypes';
-import { drawConceptHerbs } from './ConceptEmergence';
+import { careDayInstance, conceptRadius, drawConceptHerbs, useInstance } from './ConceptEmergence';
+import { experienceConcept } from './ConceptViews';
 import { clamp } from '../utils/math';
 import { economyOf } from './LocalEconomy';
 import { takeFood } from '../models/EcosystemGrid';
@@ -201,7 +202,13 @@ export function processMedicine(state: SimulationWorldState): void {
   for (const p of patients) {
     const eco = economyOf(state, p.a);
     const healers = humans.filter((h) => isAbleHealer(h, p.unit) && economyOf(state, h) === eco);
-    const capacity = state.facilityActive.clinic ? 2 : 1;
+    // 当番の治療日（概念の実体）：決まった日には、近くの治療者が経済をまたいで集まり、1人多く診る（ConceptEmergence）
+    const day = careDayInstance(state, p.a);
+    if (day) {
+      const r = conceptRadius(state);
+      for (const h of humans) if (!healers.includes(h) && isAbleHealer(h, p.unit) && Math.hypot(h.x - day.x, h.y - day.y) <= r) healers.push(h);
+    }
+    const capacity = (state.facilityActive.clinic ? 2 : 1) + (day ? 1 : 0);
     const free = healers.filter((h) => (busy.get(h.id) ?? 0) < capacity);
     const h = chooseHealer(p.a, free);
     const load = patients.length / (healers.length + 1);
@@ -241,6 +248,11 @@ export function processMedicine(state: SimulationWorldState): void {
       const P = learningOf(p.a);
       P.lastCuredBy = h.id;
       P.lastCuredTick = state.tick;
+      if (day) {
+        useInstance(state, day);
+        experienceConcept(state, p.a, day.conceptId, 1);
+        experienceConcept(state, h, day.conceptId, 1);
+      }
       ms.curedBySeverity[Math.min(3, Math.floor(p.severity * 4))]++;
       h.wealth += p.a.spend(SALT_CURE_FEE);
       if (p.severity >= 0.5) {

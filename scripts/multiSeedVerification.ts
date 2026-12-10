@@ -65,6 +65,11 @@ export function runMultiSeedVerification(): void {
   const threatKinds: Partial<Record<ThreatKind, { appeared: number; slain: number; humanDeaths: number }>> = {};
   const apexSeen: { seed: number; cycle: number; humans: number; label: string }[] = [];
   let secondEraTick4446 = -1;
+  const conceptAgg = { clusters: 0, tried: 0, named: 0, abandoned: 0, copies: 0, mutants: 0, told: 0, viewsDirect: 0, viewsHearsay: 0, established: 0, alive: 0 };
+  const namedSeen = new Map<string, number>();
+  let famousHolders = 0;
+  let famousLabel = '';
+  let rumorHolders = 0;
   const learn = { generated: 0, matchHits: 0, crossHits: 0, executed: 0, unexecutable: 0, shortOk: 0, longOk: 0, longNg: 0, mismatches: 0, windowExtensions: 0, maxWindow: 0, propagated: 0, adopted: 0, adoptedByAuthority: 0, verdictsMade: 0, verdictsDelivered: 0, verdictsDeliveredBad: 0, verdictsRelayed: 0, selfSettled: 0, lostReadAsCured: 0, overturned: 0, apprenticeships: 0, commitments: 0, unresolved: 0, prayerSuccesses: 0 };
   const counters: Record<string, { executed: number; ok: number }> = {};
   const epochs: { treated: number; cured: number }[] = [];
@@ -105,10 +110,23 @@ export function runMultiSeedVerification(): void {
       maxHumans = Math.max(maxHumans, humans);
       minNatives = Math.min(minNatives, natives.highlander, natives.abyssal);
       if (t % 500 === 0) {
+        const holders = new Map<number, number>();
+        let negative = 0;
         for (const a of st.agents) {
           if (a.species !== 'human') continue;
           intellectSamples.push(a.effectiveIntellect);
           maxIntellect = Math.max(maxIntellect, a.intellect);
+          for (const [cid, v] of a.learning?.conceptViews ?? []) {
+            if (v.value > 0) holders.set(cid, (holders.get(cid) ?? 0) + 1);
+            else negative++;
+          }
+        }
+        rumorHolders = Math.max(rumorHolders, negative);
+        for (const [cid, n] of holders) {
+          if (n <= famousHolders) continue;
+          famousHolders = n;
+          const c = st.learning.concepts.find((x) => x.id === cid);
+          famousLabel = `${seed} ${c?.name ?? `名前のない試み(${c?.primitives.join('×')})`}`;
         }
       }
       if (t % 100 === 0) {
@@ -161,6 +179,18 @@ export function runMultiSeedVerification(): void {
       t.humanDeaths += v.humanDeaths;
     }
     const ls = st.learning.stats;
+    conceptAgg.clusters += ls.clustersDetected;
+    conceptAgg.tried += ls.conceptsTried;
+    conceptAgg.named += ls.conceptsNamed;
+    conceptAgg.abandoned += ls.conceptsAbandoned;
+    conceptAgg.copies += ls.conceptCopies;
+    conceptAgg.mutants += ls.conceptMutants;
+    conceptAgg.told += ls.conceptTold;
+    conceptAgg.viewsDirect += ls.viewsDirect;
+    conceptAgg.viewsHearsay += ls.viewsHearsay;
+    conceptAgg.established += st.learning.instances.filter((i) => i.status === 'established').length;
+    conceptAgg.alive += st.learning.instances.filter((i) => i.status !== 'abandoned').length;
+    for (const c of st.learning.concepts) if (c.named && c.name) namedSeen.set(c.name, (namedSeen.get(c.name) ?? 0) + 1);
     for (const k of Object.keys(learn) as (keyof typeof learn)[]) learn[k] = k === 'maxWindow' ? Math.max(learn[k], ls[k]) : learn[k] + ls[k];
     for (const [k, v] of Object.entries(ls.byCounter)) {
       const c = (counters[k] ??= { executed: 0, ok: 0 });
@@ -273,6 +303,14 @@ export function runMultiSeedVerification(): void {
   );
   console.log(
     `       知性（実効、500tickごとの標本）: 中央 ${q(0.5)}・90% ${q(0.9)}・最大 ${q(1)}（保存値の最大 ${maxIntellect.toFixed(2)}）、治療の成功率の推移（${CURE_EPOCH_TICKS}tickごと）: ${epochs.map((e) => (e && e.treated > 0 ? `${Math.round((e.cured / e.treated) * 100)}%(${e.treated})` : '-')).join(' → ')}`
+  );
+  const C = conceptAgg;
+  console.log(
+    `     概念の創発: 解消されない失敗のクラスタの検知 ${C.clusters}・試み ${C.tried}（写し ${C.copies}・変異 ${C.mutants}）・名前が付いた ${C.named}・廃れた ${C.abandoned}、終了時に残る実体 ${C.alive}（定着 ${C.established}）、` +
+      `名前の付いた概念 ${[...namedSeen].map(([k, v]) => `${k}×${v}`).join('・') || 'なし'}`
+  );
+  console.log(
+    `       個人別評価: 直接 ${C.viewsDirect}・伝聞 ${C.viewsHearsay}（評価が語られた ${C.told}回）、良い評価を持つ人がいちばん多かった概念 ${famousLabel || '-'}（${famousHolders}人）、悪い評価（風評）を持つ人の最大 ${rumorHolders}人`
   );
   console.log(
     `     共同体の目的 ${purposesSeen.size}種（${[...purposesSeen].join(', ')}）、事後ラベル ${labelsSeen.size}種`
