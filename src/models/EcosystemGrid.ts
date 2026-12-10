@@ -180,7 +180,8 @@ export function harvestProduct(
   eco: EcosystemState,
   product: EcoProduct,
   effort: number,
-  onTake?: (speciesId: EcoSpeciesId, amount: number) => void
+  onTake?: (speciesId: EcoSpeciesId, amount: number) => void,
+  bands: readonly number[] | null = null
 ): number {
   if (effort <= 0) return 0;
   const targets: {
@@ -193,6 +194,7 @@ export function harvestProduct(
   for (const sp of eco.species) {
     const def = getSpeciesDefinition(sp.speciesId);
     if (def.product !== product) continue;
+    if (bands && !bands.includes(def.band)) continue;
     for (let p = 0; p < sp.patches.length; p++) {
       const B = sp.patches[p];
       if (isPatchDepleted(def, B)) continue;

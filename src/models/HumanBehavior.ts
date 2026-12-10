@@ -23,7 +23,6 @@ import { priceRatio } from '../engine/MarketPrices';
 import { checkMisledByRumor, recalledVeinTarget } from '../engine/InformationPropagation';
 import { TOOL_WORK_BONUS } from '../data/worldConstants';
 import { atSite, economyTerritoryOf, siteFor, siteReach } from '../engine/LocalEconomy';
-import { SEX_TRAITS } from '../data/sexTraits';
 import { isHoarding } from '../engine/DesireWealth';
 
 /**
@@ -59,14 +58,14 @@ export function behaveHuman(
         agent.spend(6);
         // 酒場の一皿（日々の食事とは別の滋養食）。生食料から先に使う
         takeFood(wh, 0.25);
-        agent.energy = Math.min(100, agent.energy + 38 * SEX_TRAITS[agent.sex].energyRecovery);
+        agent.energy = Math.min(100, agent.energy + 38 * agent.body.energyRecovery);
         applyLifestyleDay(agent, 'tavern', state.tick);
       }
       return siteFor(state, agent, 0.50, 0.48);
     }
     agent.intent = '高床の自宅で睡眠回復';
     if (Math.hypot(agent.x - agent.homeX, agent.y - agent.homeY) < 0.05) {
-      agent.energy = Math.min(100, agent.energy + 0.55 * SEX_TRAITS[agent.sex].energyRecovery);
+      agent.energy = Math.min(100, agent.energy + 0.55 * agent.body.energyRecovery);
     }
     return { x: agent.homeX, y: agent.homeY };
   }
@@ -112,7 +111,7 @@ export function behaveHuman(
   } else {
     if (rhythmProgress < 0.22 || rhythmProgress > 0.82) {
       agent.intent = '独自人間周期[夜]：高床の自宅で休息';
-      agent.energy = Math.min(100, agent.energy + 0.35 * SEX_TRAITS[agent.sex].energyRecovery);
+      agent.energy = Math.min(100, agent.energy + 0.35 * agent.body.energyRecovery);
       return { x: agent.homeX, y: agent.homeY };
     }
     if (rhythmProgress >= 0.62 && rhythmProgress <= 0.82) {

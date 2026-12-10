@@ -142,10 +142,11 @@ function verifyDeterminismAndRun(): void {
     }
     return { csv: history.exportToCsvString(), st: engine.getState(), peak, local };
   };
-  const a = run(1600);
-  assert(a.local, '1600Tickで、自分の倉庫を持つ集落・街が生まれていません');
-  assert(a.csv === run(1600).csv, '同じシードの結果が一致しません');
-  console.log('[OK] 再現性 (Seed=4242, 1600Tick)：領域ごとの倉庫と市場を含めて完全一致');
+  // 食性と種族偏差の導入（2026-12-10）で、このシードの人間の立ち上がりが遅くなり、自分の倉庫を持つ集落は 1925Tick に初めて生まれる
+  const a = run(2400);
+  assert(a.local, '2400Tickで、自分の倉庫を持つ集落・街が生まれていません');
+  assert(a.csv === run(2400).csv, '同じシードの結果が一致しません');
+  console.log('[OK] 再現性 (Seed=4242, 2400Tick)：領域ごとの倉庫と市場を含めて完全一致');
 
   // 通しの実行（実測の報告）：時代の門を撤去したので、人の数・街・国・特異点・周回は要件にしない（ユーザー決定 2026-12-09）。
   // 壊れていないこと（人が生まれて集落ができ、組織と統治が立つ）だけを確かめる

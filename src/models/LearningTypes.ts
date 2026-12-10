@@ -98,6 +98,8 @@ export interface Hypothesis {
   prior: number;
   /** 誰から聞いたか（自分で立てた仮説は null） */
   heardFrom: number | null;
+  /** 深海の大結晶から受け取った知識（GreatCrystal） */
+  fromCrystal?: boolean;
   formedTick: number;
   lastUsedTick: number;
 }

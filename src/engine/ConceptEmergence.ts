@@ -186,7 +186,8 @@ function runEffects(state: SimulationWorldState, byId: Map<number, WorldAgent>):
       if (food) {
         for (const a of state.agents) {
           if (inst.stock < CACHE_MEAL) break;
-          if (!isSocialBeing(a) || a.satiety >= HUNGRY || Math.hypot(a.x - inst.x, a.y - inst.y) > r) continue;
+          // 溜めた食料は人間の食べ物（食料は種族ごとに閉じる。食性と食料事情）
+          if (a.species !== 'human' || a.satiety >= HUNGRY || Math.hypot(a.x - inst.x, a.y - inst.y) > r) continue;
           inst.stock -= CACHE_MEAL;
           a.satiety = Math.min(100, a.satiety + 50 * CACHE_MEAL);
           useInstance(state, inst);

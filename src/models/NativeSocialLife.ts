@@ -16,6 +16,10 @@ import { NATIVE_LATE_LIFE } from '../engine/NativeProblems';
 
 /** 故郷を離れて務めに出られる体力の下限（これを下回ると故郷へ戻って休む） */
 const AWAY_MIN_ENERGY = 40;
+/** これより腹が減ると、務めより食べることを選ぶ */
+const HUNGRY_NATIVE = 30;
+/** 風化欲求がこれ以上なら稜線へ帰る（WeatheringDesire.WEATHER_PULL と同じ値） */
+const WEATHER_PULL = 0.5;
 /** 昼（職に出る時間）の範囲：人間の周期と同じ */
 const DAY_START = 0.22;
 const DAY_END = 0.62;
@@ -26,7 +30,11 @@ function physiologyPulls(agent: WorldAgent, env: EnvClocks): boolean {
   if (agent.energy < AWAY_MIN_ENERGY) return true;
   if (agent.cycleState === 'excursion' || agent.cycleState === 'stranded') return true;
   if (agent.age > agent.maxAge * NATIVE_LATE_LIFE) return true;
+  // 腹が減れば、食べに行く（海の民は深みへ、山の民は稜線か潮珀の鉱脈へ。食性と食料事情）
+  if (agent.satiety < HUNGRY_NATIVE) return true;
   if (agent.species === 'abyssal') return agent.noise >= ABYSSAL_SHED_NOISE + 10;
+  // 風化欲求が満ちた山の民は、務めや職より稜線へ帰る（WeatheringDesire）
+  if (agent.weatherUrge >= WEATHER_PULL) return true;
   return agent.etherealness > 85 || env.mistLevel > 0.65;
 }
 

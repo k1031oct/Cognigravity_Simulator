@@ -26,6 +26,8 @@ import { startMissionByDesire } from './MissionSystem';
 import { personalDailyFoodNeed } from './PopulationCarryingCapacity';
 import { pursueWealth, settleLoans } from './DesireWealth';
 import { withAgentEconomyScoped } from './LocalEconomy';
+import { gainWeatherUrge } from './WeatheringDesire';
+import { feedSelf } from './NativeMetabolism';
 
 export const DESIRE_REVIEW_TICKS = 20;
 /** 見直しごとの慣れ（充足が下がる割合。半減に約 14 回＝約 280 ティック） */
@@ -50,6 +52,21 @@ const RELEASE_SHARE = 0.3;
 /** 解放欲：住まいを移す幅（正規化座標） */
 const RELOCATE_SPAN = 0.06;
 
+/** 欲求の対（W の同じ軸の反対側）と、満たされた分のうち対の充足を下げる割合 */
+const DESIRE_PAIR: Record<DesireId, DesireId> = {
+  complete: 'immerse',
+  immerse: 'complete',
+  order: 'experience',
+  experience: 'order',
+  wealth: 'autonomy',
+  autonomy: 'wealth',
+  remain: 'release',
+  release: 'remain',
+};
+const PAIR_COUPLING = 0.5;
+/** 渇き（充足の負の分）1あたりの、満たされていない分 */
+const PAIR_THIRST = 0.5;
+
 const isAdult = (a: WorldAgent): boolean => isSocialBeing(a) && a.age / Math.max(1, a.maxAge) >= FERTILE_START_RATIO;
 
 function hash01(a: number, b: number): number {
@@ -66,6 +83,15 @@ export function desireStrength(a: WorldAgent, id: DesireId): number {
   return clamp(dir * a.w[axis], 0, 1);
 }
 
+/**
+ * 満たされていない分：強さ ×（1 − 充足）に、対の欲求が満たされたことで生まれた渇き（充足の負の分）を足す。
+ * 渇きは W の向きによらない（対の関係の反動。W がその向きに偏っていない人にも、反対側が満たされると湧く）
+ */
+function unmetOf(a: WorldAgent, d: AgentDesire, id: DesireId): number {
+  const sat = d.satisfaction[id];
+  return desireStrength(a, id) * (1 - sat) + Math.max(0, -sat) * PAIR_THIRST;
+}
+
 /** 蓄財の最初の目標：数日分の食費を超えた額（必要を超えて溜める） */
 function initialHoardTarget(a: WorldAgent): number {
   return 6 + personalDailyFoodNeed(a) * 4;
@@ -80,7 +106,20 @@ export function desireOf(a: WorldAgent): AgentDesire {
 export function satisfyDesire(state: SimulationWorldState, a: WorldAgent, id: DesireId, amount = 1): void {
   if (!a.desire) return;
   const d = a.desire;
+  const before = d.satisfaction[id];
   d.satisfaction[id] = Math.min(1, d.satisfaction[id] + amount);
+  const gained = d.satisfaction[id] - before;
+  // 欲求の対：同じ軸の反対側の欲求は、こちらが満たされた分だけ充足が下がる（渇きが戻る。逆も同様）
+  const pair = DESIRE_PAIR[id];
+  // 充足は 0 を割って渇き（−1 まで）になりうる。渇きは W の向きによらず目的を生む力になる（unmetOf）
+  const drop = Math.min(d.satisfaction[pair] + 1, PAIR_COUPLING * gained);
+  if (drop > 0) {
+    d.satisfaction[pair] -= drop;
+    state.speciesTraits.pairDrops++;
+    state.speciesTraits.pairDropSum += drop;
+  }
+  // 山の民は、欲求が満たされるたびに風化欲求が溜まる（WeatheringDesire）
+  gainWeatherUrge(state, a, amount);
   if (d.goal && d.goal.desire === id && d.satisfaction[id] >= 0.8) {
     state.desires.stats.satisfied[id]++;
     const sat = state.speciesSociety.desireSatisfied[a.species];
@@ -119,7 +158,7 @@ function reviewDesires(state: SimulationWorldState, a: WorldAgent, byId: Map<num
     let best: DesireId | null = null;
     let bestUnmet = GOAL_THRESHOLD;
     for (const id of DESIRE_IDS) {
-      const unmet = desireStrength(a, id) * (1 - d.satisfaction[id]);
+      const unmet = unmetOf(a, d, id);
       if (unmet > bestUnmet) {
         bestUnmet = unmet;
         best = id;
@@ -200,6 +239,14 @@ function journey(state: SimulationWorldState, a: WorldAgent): void {
 /** 自立欲：買わずに、自分の手で食料を採って食べる */
 function forageForSelf(state: SimulationWorldState, a: WorldAgent): void {
   if (a.energy < 25) return;
+  // 海・山の民は自分の食料源を自分の手で採る（食料は種族ごとに閉じる。NativeMetabolism）
+  if (a.species !== 'human') {
+    if (feedSelf(state, a, FORAGE_EFFORT) <= 0) return;
+    a.energy -= 4;
+    state.desires.stats.forages++;
+    satisfyDesire(state, a, 'autonomy');
+    return;
+  }
   const got = harvestProduct(state.ecosystem, 'rawFood', FORAGE_EFFORT);
   if (got <= 0) return;
   a.satiety = Math.min(100, a.satiety + FORAGE_SATIETY * got);

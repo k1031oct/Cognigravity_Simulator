@@ -10,11 +10,32 @@ import { WorldAgent } from '../models/WorldAgent';
 import type { WorldConfigRepository } from '../repositories/WorldConfigRepository';
 import type { SeededRandom } from '../utils/prng';
 import { emergeCulture, emergeFaith } from './CultureLabels';
-import { weatherAbandonedWarehouse } from '../models/EcosystemGrid';
+import { getSpeciesDefinition, weatherAbandonedWarehouse } from '../models/EcosystemGrid';
+import { SEA_BANDS } from './NativeMetabolism';
 
 /** Step 7: 海・山の場所からの環境収容力に応じた呼吸発生（定常バイオリズム波を形成） */
 /** 山の民の原型が生まれる霧の濃さ */
 const HIGHLANDER_GENESIS_MIST = 0.35;
+
+/** 海の民が生まれるのに要る、海の生食料の種のバイオマス（収容力に対する割合） */
+const ABYSSAL_GENESIS_SEA = 0.55;
+/** 海の民の場所の収容力がこれまでどおりになる海のバイオマス（収容力に対する割合。実測の平常値） */
+const SEA_REFERENCE = 0.75;
+
+/** 海（珊瑚棚・発光藻場と深淵海溝・外洋）の生食料の種のバイオマスが、収容力のどれだけか */
+export function seaFoodRatio(state: SimulationWorldState): number {
+  let b = 0;
+  let k = 0;
+  for (const sp of state.ecosystem.species) {
+    const def = getSpeciesDefinition(sp.speciesId);
+    if (def.product !== 'rawFood' || !SEA_BANDS.includes(def.band)) continue;
+    for (const v of sp.patches) {
+      b += v;
+      k += def.carryingCapacity;
+    }
+  }
+  return k > 0 ? b / k : 0;
+}
 
 export function processPlaceGeneration(
   state: SimulationWorldState,
@@ -28,7 +49,12 @@ export function processPlaceGeneration(
   for (const sp of speciesList) {
     // 規模が大きいワールドでは、場所の収容力（人数の段階）も湧く頻度も広さに比例する
     const f = state.scale.populationFactor;
-    const pop = state.agents.filter((a) => a.species === sp).length / f;
+    // 海の民の場所の収容力は海のバイオマスに縛られる：海が痩せるほど、同じ人数でも湧きにくくなり、
+    // 海が枯れれば（収容力の55%未満）湧かない（食性と食料事情）
+    const sea = sp === 'abyssal' ? seaFoodRatio(state) : 1;
+    if (sp === 'abyssal' && sea < ABYSSAL_GENESIS_SEA) continue;
+    const foodScale = sp === 'abyssal' ? Math.min(1.2, sea / SEA_REFERENCE) : 1;
+    const pop = state.agents.filter((a) => a.species === sp).length / (f * foodScale);
     const interval =
       pop < 16
         ? 25

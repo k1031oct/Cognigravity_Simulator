@@ -29,6 +29,7 @@ import { depositRemains } from './DecomposerEngine';
 import { kindStats } from './ThreatSystem';
 import { classifyDeath } from './Medicine';
 import { noteHumanKill } from './WildPredators';
+import { addMoment } from '../models/SpeciesEndowment';
 
 /** 海・山の民が死んだ時、空きに応じて生まれ直す力を溜め、満ちていれば1体が生まれ直す */
 function accumulateRebirth(state: SimulationWorldState, species: 'highlander' | 'abyssal'): boolean {
@@ -42,6 +43,13 @@ function accumulateRebirth(state: SimulationWorldState, species: 'highlander' | 
   }
   state.rebirthCredit[species] = next;
   return false;
+}
+
+/** 海・山の民の死を数える（山の民の存在期間、飢えで尽きた数。外から数えるだけ） */
+function noteNativeDeath(state: SimulationWorldState, a: WorldAgent): void {
+  const st = state.speciesTraits;
+  if (a.species === 'highlander' && a.genesis === 'climbed') addMoment(st.highlanderLifespan, a.age);
+  if (a.energy <= 0 && a.satiety < 15) st.starvedDeaths[a.species]++;
 }
 
 /** 人間の体がこの血筋の偏りを超えていると、毒の進行の果てに死なず、海・山の民へ移る（再分化） */
@@ -107,6 +115,7 @@ export function processLifeCycleAndFates(state: SimulationWorldState, rng: Seede
     if (!a) continue;
 
     if (a.species === 'highlander' && (a.etherealness >= 100 || a.age >= a.maxAge || a.energy <= 0)) {
+      noteNativeDeath(state, a);
       state.dispersedCount++;
       state.naturalDeaths++;
       depositRemains(state, a);
@@ -121,6 +130,7 @@ export function processLifeCycleAndFates(state: SimulationWorldState, rng: Seede
     }
 
     if (a.species === 'abyssal' && (a.noise >= 98 || a.age >= a.maxAge || a.energy <= 0)) {
+      noteNativeDeath(state, a);
       state.sedimentCount++;
       state.naturalDeaths++;
       depositRemains(state, a);

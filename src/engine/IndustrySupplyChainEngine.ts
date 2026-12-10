@@ -30,7 +30,8 @@ import {
 } from '../models/EcosystemGrid';
 import { ECOLOGY_MACRO_TICK, FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import type { JobId } from '../data/ecologyAndIndustries';
-import { countJobLabor, isWorkingHuman } from './JobAssignment';
+import { ABYSSAL_OWN_FOOD_JOBS, FOOD_JOBS, countJobLabor, isWorkingHuman } from './JobAssignment';
+import { eatSeaBiomass, nativeDailyNeed } from './NativeMetabolism';
 import { clamp } from '../utils/math';
 import { payForDelivery, payPreserveWages } from './FoodMarket';
 import { TOOL_WORK_BONUS } from '../data/worldConstants';
@@ -159,6 +160,15 @@ function deliverWorkerFood(
     a.supplyProgress -= 1;
     // 見習いや老いた者は、同じ周期でも一人前より少なく納める
     const days = (cycle / FOOD_DAY_TICKS) * capacity;
+    // 食料は種族ごとに閉じる：海の民の漁・養殖は海の幸を自分で食べ、人間の倉庫へは入れない。
+    // 山の民や、海の民の畑・牧畜・保存食は、自分の食べられる食料を生まない（JobAssignment.FOOD_JOBS）
+    if (a.species !== 'human' && FOOD_JOBS.has(a.job)) {
+      if (a.species === 'abyssal' && ABYSSAL_OWN_FOOD_JOBS.has(a.job)) {
+        const got = eatSeaBiomass(state, a, Math.min(WILD_HARVEST_PER_WORKER * days * 0.5, (nativeDailyNeed(a) * (100 - a.satiety)) / 30));
+        state.speciesTraits.ownFoodByJob.abyssal += got;
+      }
+      continue;
+    }
     const stockBefore = rawFoodTotal(wh);
     switch (a.job) {
       case 'fisher_hunter':

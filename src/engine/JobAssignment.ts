@@ -51,11 +51,28 @@ export function nativeWayScore(a: WorldAgent): number {
 }
 
 /**
- * 食料を生む職の取り分は、その多くが食料そのもの（作った物・まかない）で払われる。
- * 人の食べ物を食べない海・山の民には、その分が取り分にならない
+ * 食料は種族ごとに閉じる（docs/food-ecology-spec-2026-12-10.md）。食料を生む職は、就いた者の種族の食料を生む。
+ * 人間の漁・農・養殖・牧畜・保存食は人間の倉庫へ納めるが、海の民が漁や養殖に就けば海の幸を自分で食べ、
+ * 人間の倉庫には入らない。山の民は畑や海の幸を食べないので、食料を生む職は山の民の取り分にならない。
+ * 海・山の民の就業は人間の食料の働き手に数えない
  */
-const FOOD_JOBS: ReadonlySet<JobId> = new Set<JobId>(['fisher_hunter', 'farmer', 'aquaculturist', 'herder', 'food_preserver']);
-const NATIVE_FOOD_SHARE = 0.3;
+export const FOOD_JOBS: ReadonlySet<JobId> = new Set<JobId>(['fisher_hunter', 'farmer', 'aquaculturist', 'herder', 'food_preserver']);
+/** 海の民が自分の食料を獲れる職（海の幸を獲る・育てる） */
+export const ABYSSAL_OWN_FOOD_JOBS: ReadonlySet<JobId> = new Set<JobId>(['fisher_hunter', 'aquaculturist']);
+/** 海の民が漁・養殖に見る取り分：自分の空腹に比例する（市場の合図ではなく、自分の腹） */
+const OWN_FOOD_SHARE = 0.6;
+
+/** 人間の食料の働き手に数えるか（食料を生む職の海・山の民は数えない） */
+function countsAsWorker(a: WorldAgent, job: JobId): boolean {
+  return a.species === 'human' || !FOOD_JOBS.has(job);
+}
+
+/** その職に就いた時の見込みの取り分（海・山の民の食料を生む職は、種族の食料の分だけ） */
+function shareFor(a: WorldAgent, id: JobId, marketShare: number): number {
+  if (a.species === 'human' || !FOOD_JOBS.has(id)) return marketShare;
+  if (a.species === 'abyssal' && ABYSSAL_OWN_FOOD_JOBS.has(id)) return OWN_FOOD_SHARE * Math.max(0, 1 - a.satiety / 100);
+  return 0;
+}
 
 /** 職を考える海・山の民：人の暮らしの場（潮間帯）に居合わせて、市場の合図が見えている者 */
 function nativeConsidering(a: WorldAgent): boolean {
@@ -66,7 +83,7 @@ function nativeConsidering(a: WorldAgent): boolean {
 export function countJobs(state: SimulationWorldState): Record<JobId, number> {
   const counts = Object.fromEntries(JOBS.map((j) => [j.id, 0])) as Record<JobId, number>;
   for (const a of state.agents) {
-    if (a.job && isWorkingHuman(a)) counts[a.job]++;
+    if (a.job && isWorkingHuman(a) && countsAsWorker(a, a.job)) counts[a.job]++;
   }
   return counts;
 }
@@ -75,7 +92,7 @@ export function countJobs(state: SimulationWorldState): Record<JobId, number> {
 export function countJobLabor(state: SimulationWorldState): Record<JobId, number> {
   const labor = Object.fromEntries(JOBS.map((j) => [j.id, 0])) as Record<JobId, number>;
   for (const a of state.agents) {
-    if (a.job && isWorkingHuman(a)) labor[a.job] += a.workCapacity;
+    if (a.job && isWorkingHuman(a) && countsAsWorker(a, a.job)) labor[a.job] += a.workCapacity;
   }
   return labor;
 }
@@ -91,7 +108,8 @@ export function computeJobSignals(state: SimulationWorldState, workers: WorldAge
   const n = Math.max(1, workers.length);
   const wh = state.warehouse;
   const fa = state.facilityActive;
-  const hungry = workers.filter((a) => a.satiety < HUNGRY_SATIETY).length / n;
+  // 人間の倉庫の食料を求める腹（海・山の民の空腹は人間の食料の需要にならない）
+  const hungry = workers.filter((a) => a.species === 'human' && a.satiety < HUNGRY_SATIETY).length / n;
   const foodPressure = clamp(0.8 + hungry * 3, 0.8, 3);
   const raw = rawFoodTotal(wh);
   const preserveNeed = clamp(0.4 + (raw / (raw + preservedFoodTotal(wh) + 1)) * 2, 0.4, 2.4);
@@ -189,9 +207,8 @@ export function reviewJobs(state: SimulationWorldState): void {
   for (const a of workers.concat(considering)) {
     const myDay = (state.tick + a.id) % JOB_REVIEW_INTERVAL === 0;
     if (!myDay && a.job !== null) continue;
-    const eatsFood = a.species === 'human';
     const shareOf = (id: JobId): number =>
-      expectedShare(signals[id], counts[id] - (a.job === id ? 1 : 0)) * (!eatsFood && FOOD_JOBS.has(id) ? NATIVE_FOOD_SHARE : 1);
+      shareFor(a, id, expectedShare(signals[id], counts[id] - (a.job === id && countsAsWorker(a, id) ? 1 : 0)));
     let best: JobDefinition | null = null;
     let bestScore = 0;
     for (const job of JOBS) {
@@ -207,7 +224,7 @@ export function reviewJobs(state: SimulationWorldState): void {
       const committed = a.learning !== null && a.learning.committedUntil > state.tick;
       if ((!best || bestScore <= way) && !committed) {
         if (a.job !== null) {
-          counts[a.job]--;
+          if (countsAsWorker(a, a.job)) counts[a.job]--;
           a.mastery *= MASTERY_KEPT_ON_SWITCH;
           a.job = null;
           a.role = a.species === 'highlander' ? '山の流動氏族' : '深海結晶民';
@@ -228,11 +245,11 @@ export function reviewJobs(state: SimulationWorldState): void {
     }
     if (a.job !== best.id) {
       if (a.job !== null) {
-        counts[a.job]--;
+        if (countsAsWorker(a, a.job)) counts[a.job]--;
         // 転職すると、前の道で溜めた習熟は薄れる（Medicine）
         a.mastery *= MASTERY_KEPT_ON_SWITCH;
       }
-      counts[best.id]++;
+      if (countsAsWorker(a, best.id)) counts[best.id]++;
       if (a.job === null) ss.jobsTaken[a.species]++;
       a.job = best.id;
       a.role = best.label;

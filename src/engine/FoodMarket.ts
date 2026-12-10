@@ -44,6 +44,8 @@ const MIN_DAILY_FLOW = 0.2;
  * 子どもと大潮律の時代は 0、食料を作る職は 1 − SELF_SUPPLY_SHARE、それ以外の大人は 1。
  */
 export function purchasedFoodShare(_state: SimulationWorldState, a: WorldAgent): number {
+  // 人間の食料を買うのは人間だけ（食料は種族ごとに閉じる）
+  if (a.species !== 'human') return 0;
   if (a.age / Math.max(1, a.maxAge) < FERTILE_START_RATIO) return 0;
   if (a.job && FOOD_PRODUCER_JOBS.has(a.job)) return 1 - SELF_SUPPLY_SHARE;
   return 1;

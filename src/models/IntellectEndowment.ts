@@ -11,6 +11,8 @@
  */
 
 import type { WorldAgent } from './WorldAgent';
+import type { Species } from './types';
+import { drawSpeciesIntellect } from './SpeciesEndowment';
 
 /** 外れ値の出る割合・外れ値の帯 */
 export const OUTLIER_RATE = 0.04;
@@ -37,8 +39,10 @@ function hash01(seed: number, id: number, salt: number): number {
 }
 
 /** 分布から1つ引く（大多数は 0.04〜0.26 の低い側、稀に 0.3〜0.7） */
-export function drawInnateIntellect(worldSeed: number, id: number): number {
+export function drawInnateIntellect(worldSeed: number, id: number, species: Species = 'human'): number {
   const u = hash01(worldSeed, id, 0x1f3);
+  // 海・山の民は種族の分布から引く（SpeciesEndowment。人間はこれまでの式のまま）
+  if (species !== 'human') return drawSpeciesIntellect(species, u, hash01(worldSeed, id, 0x2c9), hash01(worldSeed, id, 0x3a7));
   if (u < OUTLIER_RATE) return OUTLIER_MIN + OUTLIER_SPAN * Math.pow(hash01(worldSeed, id, 0x2c9), 1.5);
   return COMMON_MIN + COMMON_SPAN * Math.pow(hash01(worldSeed, id, 0x3a7), COMMON_SKEW);
 }
@@ -51,8 +55,8 @@ export function oppositeSexParent(sex: WorldAgent['sex'], a: WorldAgent | null, 
 }
 
 /** 生まれつきの知性（分布から引き、異性の親がいればその生まれつきの知性へ弱く寄せる） */
-export function innateIntellect(worldSeed: number, id: number, oppositeParent: WorldAgent | null): number {
-  const drawn = drawInnateIntellect(worldSeed, id);
+export function innateIntellect(worldSeed: number, id: number, oppositeParent: WorldAgent | null, species: Species = 'human'): number {
+  const drawn = drawInnateIntellect(worldSeed, id, species);
   if (!oppositeParent) return drawn;
   return drawn * (1 - HEREDITY_PULL) + oppositeParent.innateIntellect * HEREDITY_PULL;
 }

@@ -35,6 +35,8 @@ import { processBelief } from './BeliefSystem';
 import { forEachEconomy, withAgentEconomy } from './LocalEconomy';
 import { reviewJobs } from './JobAssignment';
 import { processFoodConsumptionAndRegime } from './PopulationCarryingCapacity';
+import { processNativeMetabolism } from './NativeMetabolism';
+import { processGreatCrystal } from './GreatCrystal';
 import { processMissions } from './MissionSystem';
 import { processThreats } from './ThreatSystem';
 import { processWildPredators } from './WildPredators';
@@ -160,12 +162,15 @@ export class SimulationEngine {
     forEachEconomy(state, () => reviewJobs(state));
     processEcologyAndSupply(state, env.tideLevel, env.mistLevel);
     forEachEconomy(state, () => processFoodConsumptionAndRegime(state));
+    // 海・山の民は自分の食料源（海のバイオマス・霧と鉱物）で食べる。食料は種族ごとに閉じる（NativeMetabolism）
+    processNativeMetabolism(state, env.mistLevel);
     processMissions(state, rng);
     // 個体の id 引き（医療・学習・概念で使う。このティックの繁殖より前の顔ぶれ）
     const byId = new Map<number, WorldAgent>();
     for (const a of state.agents) byId.set(a.id, a);
     processMedicine(state);
     processLearningCycle(state, byId);
+    processGreatCrystal(state);
     processGrievance(state);
     // 欲求（得たい）は不満（避けたい）とは別の経路で目的を生む
     processDesires(state, byId);

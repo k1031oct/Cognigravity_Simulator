@@ -112,7 +112,7 @@ function rememberProblem(state: SimulationWorldState, L: AgentLearning, vec: Pro
   }
 }
 
-function addHypothesis(L: AgentLearning, h: Hypothesis): void {
+export function addHypothesis(L: AgentLearning, h: Hypothesis): void {
   L.hypotheses.push(h);
   if (L.hypotheses.length <= MAX_HYPOTHESES) return;
   // 器があふれたら、いちばん信頼度の低い・長く使っていない仮説から忘れる
@@ -248,6 +248,7 @@ export function runHypothesis(state: SimulationWorldState, owner: WorldAgent, su
   }
   st.executed++;
   state.speciesSociety.learnExecuted[owner.species]++;
+  if (h.fromCrystal) state.speciesTraits.crystalUsed++;
   by.executed++;
   const ev: OpenEvaluation = {
     id: lw.nextId++,
@@ -324,6 +325,7 @@ export function settleHypothesis(
     (st.byCounter[h.counter] ??= { executed: 0, ok: 0 }).ok++;
     if (h.counter === 'pray') st.prayerSuccesses++;
     if (owner) state.speciesSociety.learnOk[owner.species]++;
+    if (h.fromCrystal) state.speciesTraits.crystalOk++;
   } else {
     if (kind === 'user') h.userNg++;
     st.longNg++;

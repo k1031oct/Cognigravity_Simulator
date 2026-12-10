@@ -11,7 +11,6 @@ import type { SeededRandom } from '../utils/prng';
 import { calcAffinity, clamp } from '../utils/math';
 import { canBond } from '../engine/PopulationCarryingCapacity';
 import { applyTurbidityPressure } from '../engine/DecomposerEngine';
-import { SEX_TRAITS } from '../data/sexTraits';
 
 /** 個体どうしの力の場の半径を決めた基準の広さ（m）。ワールドの広さとの比で縮める */
 const FORCE_REFERENCE_SIDE_M = 1600;
@@ -199,7 +198,7 @@ export function applyAgentInteractionsAndMovement(
 
   if (agent.species === 'human') {
     if (agent.y > 0.70 && env.tideLevel > 0.60) {
-      agent.saltLevel += 0.85 * (agent.hasGear ? PROTECTIVE_GEAR_FACTOR : 1) * markGuard(agent, state.tick) * SEX_TRAITS[agent.sex].saltIntake;
+      agent.saltLevel += 0.85 * (agent.hasGear ? PROTECTIVE_GEAR_FACTOR : 1) * markGuard(agent, state.tick) * agent.body.saltIntake;
       agent.noise += 0.4;
       agent.gainTransgression(0.5, state);
     }
@@ -208,9 +207,9 @@ export function applyAgentInteractionsAndMovement(
     const guard = (agent.hasGear ? PROTECTIVE_GEAR_FACTOR : 1) * markGuard(agent, state.tick);
     // 濁り（思考の濁り noise）も霧と同じ毒：濃く溜まった濁りは体に塩となって残る（塩化は毒の進行）
     // 分解の滞りによる場所の濁りも、思考の濁りと塩化を押し上げる（分解者層）
-    applyTurbidityPressure(state, agent, guard * SEX_TRAITS[agent.sex].saltIntake);
-    if (agent.noise > TURBID_POISON_NOISE) agent.saltLevel += TURBID_POISON_RATE * ((agent.noise - TURBID_POISON_NOISE) / (100 - TURBID_POISON_NOISE)) * guard * SEX_TRAITS[agent.sex].saltIntake;
-    if (agent.y < 0.26 && env.mistLevel > 0.45) agent.etherealness = Math.min(100, agent.etherealness + MIST_POISON_RATE * env.mistLevel * guard * SEX_TRAITS[agent.sex].mistIntake);
+    applyTurbidityPressure(state, agent, guard * agent.body.saltIntake);
+    if (agent.noise > TURBID_POISON_NOISE) agent.saltLevel += TURBID_POISON_RATE * ((agent.noise - TURBID_POISON_NOISE) / (100 - TURBID_POISON_NOISE)) * guard * agent.body.saltIntake;
+    if (agent.y < 0.26 && env.mistLevel > 0.45) agent.etherealness = Math.min(100, agent.etherealness + MIST_POISON_RATE * env.mistLevel * guard * agent.body.mistIntake);
     else if (agent.etherealness > 0) agent.etherealness = Math.max(0, agent.etherealness - MIST_POISON_RECOVERY);
     if (agent.y < 0.26 && env.mistLevel > 0.45 && !agent.isMute) {
       agent.isMute = true;

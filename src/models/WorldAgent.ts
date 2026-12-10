@@ -11,6 +11,8 @@ import type { EventMemory, InfoTopic, KnownMemory } from './InformationTypes';
 import type { AgentLearning } from './LearningTypes';
 import type { AgentDesire } from './DesireTypes';
 import { innateIntellect, oppositeSexParent, recordIntellectBirth } from './IntellectEndowment';
+import { drawBody, noteEndowment, wDeviation } from './SpeciesEndowment';
+import type { SexTraits } from '../data/sexTraits';
 import { GRUDGE_BASE_TICKS } from '../data/conflictsAndCommunities';
 import {
   FEMALE_BIRTH_RATIO,
@@ -48,6 +50,10 @@ export class WorldAgent {
   public vigor = 0;
   /** 食料値（0〜100）。暮らすほど減り、自分で買って食べて戻す（性質定義 4） */
   public satiety = 70;
+  /** 身体（種族の中心 × 個体のずれ × 性差。体力の上限・回復・滋養の抜け・塩化と霧化の溜まりやすさ・食べる量。SpeciesEndowment） */
+  public body: SexTraits;
+  /** 山の民の風化欲求（欲求が満たされるたびに溜まり、稜線で風化に身を任せると抜ける。WeatheringDesire） */
+  public weatherUrge = 0;
   public x: number;
   public y: number;
   public vx = 0;
@@ -228,7 +234,9 @@ export class WorldAgent {
     this.fatherId = parentA?.sex === 'male' ? parentA.id : parentB?.sex === 'male' ? parentB.id : -1;
     // 生まれつきの知性：大多数は低く稀に外れ値。異性の親からだけ弱く寄せる（IntellectEndowment。シード乱数の流れは消費しない）
     const oppositeParent = oppositeSexParent(this.sex, parentA, parentB);
-    this.innateIntellect = innateIntellect(state.worldSeed, id, oppositeParent);
+    this.innateIntellect = innateIntellect(state.worldSeed, id, oppositeParent, species);
+    // 身体：種族の中心 × 個体のずれ × 性差（SpeciesEndowment。乱数の流れは消費しない）
+    this.body = drawBody(state.worldSeed, id, species, this.sex);
     this.intellect = this.innateIntellect;
 
     if (parentA && parentB) {
@@ -291,6 +299,11 @@ export class WorldAgent {
         ];
       }
     }
+
+    // W の個体のずれ（種族の分布の中で個体ごとにずれる。人間がいちばん大きく揺れる。SpeciesEndowment）
+    const dev = wDeviation(state.worldSeed, id, species);
+    this.w = this.w.map((v, i) => clamp(v + dev[i], -1, 1)) as WorldAgent['w'];
+    noteEndowment(state.speciesTraits, this);
 
     if (species === 'highlander') {
       this.maxAge = Math.floor(rng.range(420, 560));

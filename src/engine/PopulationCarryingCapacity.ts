@@ -27,7 +27,6 @@ import {
   settleSavingsDay,
 } from './FoodMarket';
 import { updateMarketPrices } from './MarketPrices';
-import { SEX_TRAITS } from '../data/sexTraits';
 
 /** 人間1人が1日に食べる食料ユニット */
 export const DAILY_FOOD_PER_CAPITA = 1;
@@ -164,7 +163,7 @@ export function processFoodConsumptionAndRegime(state: SimulationWorldState): vo
     const need = personalDailyFoodNeed(a);
     dailyNeed += need;
     // 暮らしで減る
-    a.satiety = Math.max(0, a.satiety - (SATIETY_PER_DAY / FOOD_DAY_TICKS) * SEX_TRAITS[a.sex].satietyUse);
+    a.satiety = Math.max(0, a.satiety - (SATIETY_PER_DAY / FOOD_DAY_TICKS) * a.body.satietyUse);
     // 腹が減ったら、1回の食事の分だけ食べる（倉庫にある分まで）
     if (a.satiety < APPETITE_SATIETY && available > 0) {
       const want = Math.min(need * MEAL_DAY_SHARE, (need * (100 - a.satiety)) / SATIETY_PER_DAY, available);
@@ -184,9 +183,9 @@ export function processFoodConsumptionAndRegime(state: SimulationWorldState): vo
     }
     // 滋養：満ち足りた体に蓄えられ、そうでない間は抜けていく
     if (a.satiety >= VIGOR_SATIETY) a.vigor = Math.min(1, a.vigor + 1 / VIGOR_GAIN_TICKS);
-    else if (a.vigor > 0) a.vigor = Math.max(0, a.vigor - SEX_TRAITS[a.sex].vigorDecay / VIGOR_DECAY_TICKS);
+    else if (a.vigor > 0) a.vigor = Math.max(0, a.vigor - a.body.vigorDecay / VIGOR_DECAY_TICKS);
     // 体力の上限（性差）
-    if (a.energy > SEX_TRAITS[a.sex].energyCap) a.energy = SEX_TRAITS[a.sex].energyCap;
+    if (a.energy > a.body.energyCap) a.energy = a.body.energyCap;
     // 1生活日の締め：稼ぎと支出の釣り合い（貯蓄）が時間執着 w4 を動かす
     if (dayBoundary) settleSavingsDay(a);
   }

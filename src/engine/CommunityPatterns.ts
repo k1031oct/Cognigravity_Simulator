@@ -82,7 +82,8 @@ const LOG_INTERVAL = 300;
 /** 本人の今の目的（なければ null）。不満が溜まっていれば不満の解消、そうでなければ W の突出した向きが求める未来 */
 export function purposeOf(state: SimulationWorldState, a: WorldAgent): PurposeKind | null {
   if (a.grievance >= GRIEVANCE_PURPOSE || a.satiety < 30) {
-    if (a.satiety < 35) return 'relieve_hunger';
+    // 飢えを和らげる集まりは人間の倉庫の食料をめぐるもの（海・山の民の飢えは自分の食料源で解く）
+    if (a.satiety < 35 && a.species === 'human') return 'relieve_hunger';
     if (a.saltLevel >= 25 || a.etherealness >= 40) return 'relieve_poison';
     // 海の民の濁りの溜まりは、海の民にとっての毒の苦しみ（NativeProblems）
     if (a.species === 'abyssal' && a.noise >= MURK_FAILURE_NOISE) return 'relieve_poison';
