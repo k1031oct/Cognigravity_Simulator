@@ -8,7 +8,7 @@
 
 import type { CommChannel, InfoTopic, MediumKind } from '../models/InformationTypes';
 import type { Species } from '../models/types';
-import { scaledDistance, type WorldScale } from './worldScale';
+import { metersToNorm, type WorldScale } from './worldScale';
 
 export const WATER_LINE_Y = 0.68;
 export const FLOOD_TIDE = 0.6;
@@ -19,9 +19,7 @@ export const STRONG_WIND = 0.6;
 
 export interface ChannelDefinition {
   label: string;
-  /** 晴れた空気中で届く距離（legacy の抽象空間の値） */
-  baseRange: number;
-  /** 晴れた空気中で届く現実の距離（m。実寸の規模で使う） */
+  /** 晴れた空気中で届く現実の距離（m） */
   rangeM: number;
   /** 霧の濃さ1あたりの減衰（届く距離 × (1 − mistDamping × 霧)） */
   mistDamping: number;
@@ -40,7 +38,6 @@ export interface ChannelDefinition {
 export const CHANNEL_DEFINITIONS: Record<CommChannel, ChannelDefinition> = {
   voice: {
     label: 'タイダル音声',
-    baseRange: 0.12,
     // ふつうの会話の声（10〜20m）
     rangeM: 15,
     mistDamping: 0.5,
@@ -52,7 +49,6 @@ export const CHANNEL_DEFINITIONS: Record<CommChannel, ChannelDefinition> = {
   },
   finger_sign: {
     label: '指折り手話',
-    baseRange: 0.1,
     // 見通しのよいところで手の形が読める距離
     rangeM: 40,
     mistDamping: 0.85,
@@ -64,7 +60,6 @@ export const CHANNEL_DEFINITIONS: Record<CommChannel, ChannelDefinition> = {
   },
   resonance: {
     label: '潮珀低周波共鳴',
-    baseRange: 0.08,
     // 空気中の低周波ハミング（水中は waterFactor 倍）
     rangeM: 30,
     mistDamping: 0,
@@ -77,7 +72,6 @@ export const CHANNEL_DEFINITIONS: Record<CommChannel, ChannelDefinition> = {
   bone_flute: {
     label: '骨笛ピクトグラム',
     // 以前の「助けを求める」半径 0.2 を晴れた空気中の届く距離として引き継ぐ
-    baseRange: 0.2,
     // 骨笛・指笛（500m〜1km）
     rangeM: 700,
     mistDamping: 0.2,
@@ -182,49 +176,48 @@ export const SAND_BASE_EROSION = 7.5;
 export const SAND_DENSE_MIST_EROSION = 35;
 
 /**
- * 情報の伝播で使う距離 [legacy の抽象空間の値, 現実の長さ m]。実寸の規模では m をワールドの広さで割って使う
+ * 情報の伝播で使う距離（現実の長さ m）。ワールドの広さで割って正規化座標にする
  */
 export const INFO_DISTANCES = {
   /** 脅威が見える距離 */
-  threatSee: [0.1, 80],
+  threatSee: 80,
   /** 同じ脅威が動いて新しい目撃になる距離 */
-  threatResight: [0.05, 30],
+  threatResight: 30,
   /** 鉱脈が見える距離 */
-  veinSee: [0.06, 30],
+  veinSee: 30,
   /** 人の行い・出来事を目撃する距離 */
-  deedSee: [0.15, 150],
+  deedSee: 150,
   /** 物の物語に触れ続ける距離（物の近くにいる人は、知っている物語の傾きへ W が寄る） */
-  objectNear: [0.1, 100],
+  objectNear: 100,
   /** 落ちている物を拾える距離 */
-  objectPickup: [0.03, 6],
+  objectPickup: 6,
   /** 人の集まりとみなす距離 */
-  gathering: [0.05, 8],
+  gathering: 8,
   /** 作り方を尋ねる相手を探す距離 */
-  ask: [0.12, 20],
+  ask: 20,
   /** 脅威の噂を行動に使う範囲（噂の場所から） */
-  threatWarn: [0.2, 300],
+  threatWarn: 300,
   /** 誤伝で場所がずれる最大の距離 */
-  maxDrift: [0.25, 500],
+  maxDrift: 500,
   /** 噂の場所に着いたとみなす距離 */
-  arrive: [0.03, 10],
+  arrive: 10,
   /** 噂の鉱脈が本物と同じ場所とみなす距離 */
-  veinMatch: [0.05, 30],
+  veinMatch: 30,
   /** 同じ出来事の記録が近くにあるとみなす距離 */
-  duplicateRecord: [0.1, 100],
+  duplicateRecord: 100,
   /** 記録を読める距離 */
-  read: [0.04, 3],
-} as const satisfies Record<string, readonly [number, number]>;
+  read: 3,
+} as const satisfies Record<string, number>;
 
 export type InfoDistanceKey = keyof typeof INFO_DISTANCES;
 
 /** 規模に合わせた情報の距離（正規化座標） */
 export function infoDistance(scale: WorldScale, key: InfoDistanceKey): number {
-  const [legacy, meters] = INFO_DISTANCES[key];
-  return scaledDistance(scale, legacy, meters);
+  return metersToNorm(scale, INFO_DISTANCES[key]);
 }
 
 /** 規模に合わせた伝達様式の基準距離（正規化座標） */
 export function channelBaseRange(scale: WorldScale, channel: CommChannel): number {
   const def = CHANNEL_DEFINITIONS[channel];
-  return scaledDistance(scale, def.baseRange, def.rangeM);
+  return metersToNorm(scale, def.rangeM);
 }

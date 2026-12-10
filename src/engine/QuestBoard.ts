@@ -23,6 +23,7 @@ import { addGrievance, easeGrievance } from './Grievance';
 import { purposeOf } from './CommunityPatterns';
 import { reportDeed } from './Renown';
 import { addOrgRecord } from './OrganizationSystem';
+import { satisfyDesire } from './Desires';
 
 /* ─────────────────────────── 定数 ─────────────────────────── */
 
@@ -124,6 +125,7 @@ export function rewardTakers(state: SimulationWorldState, q: Quest, takers: Worl
     a.wealth += paid / Math.max(1, takers.length);
     easeGrievance(a, DONE_EASE);
     if (a.orgId !== null) a.zeal = Math.min(1, a.zeal + DONE_ZEAL);
+    satisfyDesire(state, a, 'complete');
   }
   const [first, ...rest] = takers;
   if (first) {

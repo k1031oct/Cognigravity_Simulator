@@ -37,6 +37,7 @@ import { personalDailyFoodNeed } from './PopulationCarryingCapacity';
 import { knowsRecipe } from './InformationPropagation';
 import { askForRecipe, broadcastSos, learnRecipeByPractice } from './InformationSituations';
 import { reportDeed } from './Renown';
+import { satisfyDesire } from './Desires';
 
 export type MissionKind = 'food_security' | 'gloves' | 'tool' | 'weapon' | 'salt_cure' | 'clear_mind' | 'gear';
 export type MissionRoute = 'buy' | 'make';
@@ -58,6 +59,8 @@ export interface Mission {
   askedHelp?: boolean;
   /** 期限（ティック）。これを過ぎても果たせなければ課題は消え、不満が残る（性質定義 3） */
   deadline: number;
+  /** 欲求（完遂欲）から自分で引き受けた課題。果たせなくても不満は残さない（欲求は「得たい」で、不満の経路とは別） */
+  fromDesire?: boolean;
 }
 
 export const MISSION_LABELS: Record<MissionKind, string> = {
@@ -201,7 +204,7 @@ function investIn(a: WorldAgent, price: number): number {
 }
 
 /** 物品の代金を作り手へ渡す（作り手がいなければ都市の鋳造庫へ） */
-function paySellers(state: SimulationWorldState, sellerJob: JobId | 'workshop', coin: number): void {
+export function paySellers(state: SimulationWorldState, sellerJob: JobId | 'workshop', coin: number): void {
   const sellers = state.agents.filter(
     (x) =>
       x.species === 'human' &&
@@ -334,12 +337,14 @@ function advanceMission(state: SimulationWorldState, a: WorldAgent, m: Mission):
       state.missionStats.completed++;
       easeGrievance(a, GRIEVANCE_EASED_PER_SUCCESS);
       reportDeed(state, a, 'quest', 1, `#${a.id}が「${MISSION_LABELS[m.kind]}」をやり遂げた`);
+      // 終わらせたい欲（完遂欲）は、やり遂げることで満たされる
+      satisfyDesire(state, a, 'complete');
     }
     else {
       state.missionStats.failed++;
       a.noise = Math.min(100, a.noise + 10);
       // 期限までに果たせなかった課題は消え、本人に不満が残る（不満が W と反抗思想を動かす：Grievance）
-      addGrievance(a, GRIEVANCE_PER_EXPIRED * clamp(m.urgency, 0.3, 1.5));
+      if (!m.fromDesire) addGrievance(a, GRIEVANCE_PER_EXPIRED * clamp(m.urgency, 0.3, 1.5));
     }
   };
 
@@ -433,6 +438,29 @@ function reviewMission(state: SimulationWorldState, a: WorldAgent, rng: SeededRa
     if (good) state.market.wanted[good]++;
     if (a.mission) advanceMission(state, a, a.mission);
   }
+}
+
+/**
+ * 完遂欲から課題を自分で引き受ける（差し迫りの下限に届かなくても、手の届く課題をいちばん差し迫ったものから1つ）。
+ * 引き受けたら true
+ */
+export function startMissionByDesire(state: SimulationWorldState, a: WorldAgent): boolean {
+  if (a.mission || !isAdultCitizen(a)) return false;
+  let top: { kind: MissionKind; urgency: number; target: number } | null = null;
+  for (const c of perceiveMissions(state, a)) if (!top || c.urgency > top.urgency) top = c;
+  if (!top) return false;
+  a.mission = {
+    kind: top.kind,
+    route: chooseRoute(state, a, top.kind),
+    target: top.target,
+    since: state.tick,
+    progress: 0,
+    urgency: top.urgency,
+    deadline: state.tick + DEADLINE_MAX_TICKS,
+    fromDesire: true,
+  };
+  state.missionStats.started++;
+  return true;
 }
 
 /** 貯めている最中か（不要な出費を控える） */

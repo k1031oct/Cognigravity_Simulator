@@ -3,6 +3,7 @@
  */
 
 import { createLearningWorld, type LearningWorld } from './LearningTypes';
+import { createDesireWorld, type DesireWorld } from './DesireTypes';
 import type { Community } from '../engine/CommunityPatterns';
 import type { BuildProject, Building, NoticeBoard, SocialStats } from './SocialTypes';
 import { createSocialStats } from './SocialTypes';
@@ -40,7 +41,7 @@ import type { ConflictType } from '../data/conflictsAndCommunities';
 import { clamp } from '../utils/math';
 import { INITIAL_ERA_NAME, SOCIAL_RHYTHM_TICKS, SOCIAL_TIDE_TICKS } from '../data/worldConstants';
 import { computeGameTimeClock } from './GameTimeClock';
-import { DEFAULT_WORLD_SCALE, scaleCount, type WorldScale } from '../data/worldScale';
+import { WORLD_SCALE, scaleCount, type WorldScale } from '../data/worldScale';
 import { PATCHES_PER_ZONE } from '../data/ecologyAndIndustries';
 import type { SpatialGrid } from '../utils/spatialGrid';
 import type { InformationPacket, InformationStats, RecordedMedium } from './InformationTypes';
@@ -148,6 +149,8 @@ export interface SimulationWorldState {
   medicalStats: MedicalStats;
   /** 失敗と改善のサイクル：開いている評価の台帳・概念とその実体・失敗の記録・累計（LearningCycle） */
   learning: LearningWorld;
+  /** 欲求の層：貸し借りの記録と観測用の累計（Desires） */
+  desires: DesireWorld;
   /** ミッションの創発の累計（引き受け・解決・破綻・助けを求めた回数・助けが得られた回数） */
   missionStats: { started: number; completed: number; failed: number; sos: number; helped: number; lastSosLogTick: number };
   /** 空間に刻まれた記録（砂絵・アシ紙・木札・潮珀結晶・塩像・石碑。RecordedMedia） */
@@ -264,7 +267,7 @@ export function createInitialFacilityState(): FacilityActiveMap {
 /**
  * 新規世界状態の初期インスタンスを生成する
  */
-export function createInitialWorldState(worldSeed: number, scale: WorldScale = DEFAULT_WORLD_SCALE): SimulationWorldState {
+export function createInitialWorldState(worldSeed: number, scale: WorldScale = WORLD_SCALE): SimulationWorldState {
   return {
     worldSeed,
     tick: 0,
@@ -314,6 +317,7 @@ export function createInitialWorldState(worldSeed: number, scale: WorldScale = D
     wild: createWildState(),
     medicalStats: createMedicalStats(),
     learning: createLearningWorld(),
+    desires: createDesireWorld(),
     missionStats: { started: 0, completed: 0, failed: 0, sos: 0, helped: 0, lastSosLogTick: -9999 },
     infoRecords: [],
     infoStats: createInformationStats(),

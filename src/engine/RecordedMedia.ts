@@ -50,6 +50,7 @@ import {
   wouldRemember,
   usableMemory,
 } from './InformationPropagation';
+import { satisfyDesire } from './Desires';
 
 /** 記録を残す者の w2 の下限（あわせて人間の平均以上であること） */
 const WRITER_MIN_W2 = 0.12;
@@ -145,7 +146,12 @@ export function considerWritingRecord(state: SimulationWorldState, a: WorldAgent
   a.recordUrge += a.w[1] * m.fidelity * TOPIC_DEFINITIONS[m.packet.topic].importance * RECORD_URGE_RATE;
   if (a.recordUrge < 1) return;
   a.recordUrge = 0;
-  writeRecord(state, a, m);
+  if (writeRecord(state, a, m)) {
+    // 記したい・残したい欲は、書き残すことで満たされる（Desires）
+    if (a.desire?.goal) state.desires.stats.recordsByDesire++;
+    satisfyDesire(state, a, 'order');
+    satisfyDesire(state, a, 'remain');
+  }
 }
 
 /** 人間が覚えていることを書く（石碑・木札・塩華アシ紙）。書いたら true */

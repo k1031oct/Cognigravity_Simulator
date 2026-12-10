@@ -1,8 +1,7 @@
 /**
  * 領域の創発（集落 → 街 → 国 → 廃墟）の検証
  *
- * Skyrim規模の世界に人間の住まいを置き、見直しを直接呼んで段階の移り変わりを確かめる。
- * あわせて legacy の通しの実行で、人間の住まいが1つの領域にまとまり、夕方の社交がこれまでどおり酒場になることを見る。
+ * 世界に人間の住まいを置き、見直しを直接呼んで段階の移り変わりを確かめる。
  */
 
 import { WorldConfigRepository } from '../src/repositories/WorldConfigRepository';
@@ -11,7 +10,7 @@ import { SimulationEngine } from '../src/engine/SimulationEngine';
 import { createInitialWorldState, type SimulationWorldState } from '../src/models/WorldState';
 import { WorldAgent } from '../src/models/WorldAgent';
 import { SeededRandom } from '../src/utils/prng';
-import { getWorldScale, metersToNorm } from '../src/data/worldScale';
+import { WORLD_SCALE, metersToNorm } from '../src/data/worldScale';
 import { TOWN_POP } from '../src/data/territories';
 import { reviewTerritories } from '../src/engine/TerritorySystem';
 import { allEconomies, economyTerritoryOf, siteFor } from '../src/engine/LocalEconomy';
@@ -50,7 +49,7 @@ function review(state: SimulationWorldState, times = 1, together = true): void {
 }
 
 function verifyEmergence(): void {
-  const scale = getWorldScale('skyrim');
+  const scale = WORLD_SCALE;
   const state = createInitialWorldState(4242, scale);
   state.agents = [];
   const rng = new SeededRandom(9);
@@ -129,30 +128,11 @@ function verifyEmergence(): void {
   );
 }
 
-function verifyLegacyRun(): void {
-  const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1001);
-  let maxLive = 0;
-  let outlying = 0;
-  for (let t = 0; t < 3000; t++) {
-    engine.step();
-    const st = engine.getState();
-    maxLive = Math.max(maxLive, st.territories.filter((x) => x.ruinTick === null).length);
-    if (st.tick % 50 === 26) for (const a of st.agents) if (economyTerritoryOf(st, a)) outlying++;
-  }
-  const st = engine.getState();
-  assert(st.territoryStats.founded >= 1, 'これまでの規模で人間の領域が1つも生まれていません');
-  assert(maxLive === 1, `これまでの規模で領域が${maxLive}つに分かれています（狭い世界では1つにまとまる）`);
-  assert(outlying === 0, 'これまでの規模で自分の倉庫を持つ領域ができています（経済は世界で一つのまま）');
-  console.log(
-    `[OK] これまでの規模の通しの実行 (Seed=1001, 3000Tick)：領域は常に1つ（集落の創発${st.territoryStats.founded}・街${st.territoryStats.promotedToTown}・廃墟${st.territoryStats.ruined}）、経済は世界で一つのまま`
-  );
-}
-
-/** Skyrim規模でも、領域ごとの経済を含めて同じシードなら同じ結果になり、1文明紀を通して社会が育って絶えること */
-function verifySkyrimDeterminism(): void {
+/** 領域ごとの経済を含めて同じシードなら同じ結果になり、社会が育つこと */
+function verifyDeterminismAndRun(): void {
   const run = (ticks: number): { csv: string; st: SimulationWorldState; peak: number; local: boolean } => {
     const history = new SimulationHistoryRepository();
-    const engine = new SimulationEngine(new WorldConfigRepository(), history, 4242, getWorldScale('skyrim'));
+    const engine = new SimulationEngine(new WorldConfigRepository(), history, 4242);
     let peak = 0;
     let local = false;
     for (let t = 0; t < ticks; t++) {
@@ -163,24 +143,23 @@ function verifySkyrimDeterminism(): void {
     return { csv: history.exportToCsvString(), st: engine.getState(), peak, local };
   };
   const a = run(1600);
-  assert(a.local, 'Skyrim規模の1600Tickで、自分の倉庫を持つ集落・街が生まれていません');
-  assert(a.csv === run(1600).csv, 'Skyrim規模で同じシードの結果が一致しません');
-  console.log('[OK] Skyrim規模の再現性 (Seed=4242, 1600Tick)：領域ごとの倉庫と市場を含めて完全一致');
+  assert(a.local, '1600Tickで、自分の倉庫を持つ集落・街が生まれていません');
+  assert(a.csv === run(1600).csv, '同じシードの結果が一致しません');
+  console.log('[OK] 再現性 (Seed=4242, 1600Tick)：領域ごとの倉庫と市場を含めて完全一致');
 
   // 通しの実行（実測の報告）：時代の門を撤去したので、人の数・街・国・特異点・周回は要件にしない（ユーザー決定 2026-12-09）。
   // 壊れていないこと（人が生まれて集落ができ、組織と統治が立つ）だけを確かめる
   const long = run(5000);
   const st = long.st;
   const c = st.conflictCounts;
-  assert(long.peak > 0 && st.territoryStats.founded >= 1, 'Skyrim規模で人間の集落が一つも生まれません');
-  assert(st.orgStats.founded >= 1 && st.orgStats.governments >= 1, `Skyrim規模で組織か統治が一つも立ちません（結成${st.orgStats.founded}・統治${st.orgStats.governments}）`);
+  assert(long.peak > 0 && st.territoryStats.founded >= 1, '人間の集落が一つも生まれません');
+  assert(st.orgStats.founded >= 1 && st.orgStats.governments >= 1, `組織か統治が一つも立ちません（結成${st.orgStats.founded}・統治${st.orgStats.governments}）`);
   console.log(
-    `[OK] Skyrim規模の通しの実行・実測 (Seed=4242, 5000Tick)：人間は最大${long.peak}人、集落の創発${st.territoryStats.founded}・街${st.territoryStats.promotedToTown}・国${st.territoryStats.nationsFounded}・廃墟${st.territoryStats.ruined}、抗争 内紛${c.faction_strife}・決闘${c.tidepool_duel}・塩一揆${c.salt_riot}・採掘${c.mining_skirmish}、第${st.cycleCount}文明紀へ。組織 結成${st.orgStats.founded}・代替わり${st.orgStats.successions}・分派${st.orgStats.schisms}、統治${st.orgStats.governments}（領主制${st.orgStats.lordships}）、協定${st.orgStats.treaties}・開戦${st.orgStats.wars}。依頼${st.societyStats.questsDone}・隊商${st.societyStats.caravansArrived}・市${st.societyStats.bazaars}・祭り${st.societyStats.festivals}。信念の特異点${st.beliefStats.risen}（継承${st.beliefStats.inherited}・崩壊${st.beliefStats.collapsed}・改宗${st.beliefStats.converts}）`
+    `[OK] 通しの実行・実測 (Seed=4242, 5000Tick)：人間は最大${long.peak}人、集落の創発${st.territoryStats.founded}・街${st.territoryStats.promotedToTown}・国${st.territoryStats.nationsFounded}・廃墟${st.territoryStats.ruined}、抗争 内紛${c.faction_strife}・決闘${c.tidepool_duel}・塩一揆${c.salt_riot}・採掘${c.mining_skirmish}、第${st.cycleCount}文明紀へ。組織 結成${st.orgStats.founded}・代替わり${st.orgStats.successions}・分派${st.orgStats.schisms}、統治${st.orgStats.governments}（領主制${st.orgStats.lordships}）、協定${st.orgStats.treaties}・開戦${st.orgStats.wars}。依頼${st.societyStats.questsDone}・隊商${st.societyStats.caravansArrived}・市${st.societyStats.bazaars}・祭り${st.societyStats.festivals}。信念の特異点${st.beliefStats.risen}（継承${st.beliefStats.inherited}・崩壊${st.beliefStats.collapsed}・改宗${st.beliefStats.converts}）`
   );
 }
 
 export function runTerritoryVerification(): void {
   verifyEmergence();
-  verifySkyrimDeterminism();
-  verifyLegacyRun();
+  verifyDeterminismAndRun();
 }

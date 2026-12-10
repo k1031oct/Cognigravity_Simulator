@@ -27,6 +27,7 @@ import { metersToNorm } from '../data/worldScale';
 import { isResident } from './TerritorySystem';
 import { addOrgRecord } from './OrganizationSystem';
 import { payQuest, postPersonalQuest, reviewRequests, rewardTakers } from './QuestBoard';
+import { onHireDelivered } from './DesireWealth';
 
 /* ─────────────────────────── 定数 ─────────────────────────── */
 
@@ -160,9 +161,12 @@ function followTasks(state: SimulationWorldState, byId: Map<number, WorldAgent>)
       for (const a of arrived) if (a.task!.until > state.tick + GATHER_WORK_TICKS) a.task!.until = state.tick + GATHER_WORK_TICKS;
       if (arrived.length > 0 && arrived.some((a) => a.task!.until <= state.tick)) {
         const t = liveTerritory(state, q.territoryId);
-        economyOf(state, t).warehouse.materials += GATHER_AMOUNT * arrived.length;
+        const eco = economyOf(state, t);
+        eco.warehouse.materials += GATHER_AMOUNT * arrived.length;
         state.societyStats.materialsGathered += GATHER_AMOUNT * arrived.length;
         completeQuest(state, q, byId, arrived);
+        // 人を雇った採取なら、雇い主が資材を倉庫へ売って利を取る（蓄財の欲：DesireWealth）
+        if (q.employerId !== undefined) onHireDelivered(state, q, byId.get(q.employerId), eco.warehouse);
       }
     } else if (q.kind === 'escort') {
       const c = caravans.get(q.targetId ?? -1);

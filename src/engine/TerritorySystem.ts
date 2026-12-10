@@ -125,7 +125,7 @@ export function reviewTerritories(state: SimulationWorldState): void {
     }
   }
 
-  // 酒場を含む都市の領域のほかは、自分の倉庫と市場を持つ（Skyrim規模のように距離が現実のときだけ）
+  // 酒場を含む都市の領域のほかは、自分の倉庫と市場を持つ
   syncLocalEconomies(state);
 
   const live = active();

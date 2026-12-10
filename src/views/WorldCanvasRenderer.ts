@@ -7,8 +7,9 @@ import type { ChronicleEntry, EnvClocks, FacilityDefinition } from '../models/ty
 import type { SimulationWorldState } from '../models/WorldState';
 import { clamp } from '../utils/math';
 import { territoryLabel } from '../models/TerritoryTypes';
+import { drawStructures, drawThreats } from './WorldStructureLayer';
 
-/** 拡大の上限（Skyrim規模で画面の横幅が約300m になる） */
+/** 拡大の上限（画面の横幅が約300m になる） */
 const MAX_ZOOM = 20;
 
 export class WorldCanvasRenderer {
@@ -96,8 +97,8 @@ export class WorldCanvasRenderer {
     const yamaEnd = Y(0.27);
     const seaStart = Y(0.68);
     const bottom = Y(1);
-    // 人や生き物の点の大きさ：Skyrim規模は1px≒7m なので小さく描き、拡大するほど少し大きくする
-    const dot = (state.scale.id === 'skyrim' ? 0.4 : 1) * clamp(Math.sqrt(zoom), 1, 3);
+    // 人や生き物の点の大きさ：1px≒7m なので小さく描き、拡大するほど少し大きくする
+    const dot = 0.4 * clamp(Math.sqrt(zoom), 1, 3);
     const ctx = this.ctx;
 
     ctx.save();
@@ -303,6 +304,9 @@ export class WorldCanvasRenderer {
       }
     }
 
+    // 6b. 建築物（住まい・倉庫・掲示板・建てられた施設・建築中の現場・概念の実体：WorldStructureLayer）
+    drawStructures(ctx, state, X, Y, zoom);
+
     // 7. 塩化礎石・波紋
     for (const st of state.statues) {
       ctx.fillStyle = '#e2e8f0';
@@ -387,8 +391,8 @@ export class WorldCanvasRenderer {
         ctx.stroke();
       }
 
-      // 影響の届く範囲（点線の円）。Skyrim規模では人が多く円で地図が埋まるので、偉人と選んだ個体だけ描く
-      if (isLegend || (a.scaleCharge >= 35 && (state.scale.id !== 'skyrim' || a.id === state.selectedId))) {
+      // 影響の届く範囲（点線の円）。人が多く円で地図が埋まるので、偉人と選んだ個体だけ描く
+      if (isLegend || (a.scaleCharge >= 35 && a.id === state.selectedId)) {
         const auraR = Math.max(1.0, 0.055 * Math.sqrt(Math.max(0.1, a.scaleFactor)) * Math.min(w, h) * zoom);
         ctx.beginPath();
         ctx.arc(ax, ay, auraR, 0, Math.PI * 2);
@@ -474,51 +478,8 @@ export class WorldCanvasRenderer {
     ctx.textAlign = 'left';
     ctx.font = '10px Inter, sans-serif';
 
-    // 9. 自然の脅威（ウツボ＝赤い菱形、鋏鮫＝紺の菱形、霧狼＝灰の三角、クラゲ＝薄紫の丸、カニ＝橙の小さな四角、特異点獣＝大きな深紅の星形）
-    for (const t of state.threats) {
-      const tx = X(t.x);
-      const ty = Y(t.y);
-      ctx.save();
-      ctx.globalAlpha = t.retreating ? 0.45 : 0.95;
-      if (t.kind === 'salt_eel' || t.kind === 'scissor_shark') {
-        ctx.beginPath();
-        ctx.moveTo(tx, ty - 7);
-        ctx.lineTo(tx + 6, ty);
-        ctx.lineTo(tx, ty + 7);
-        ctx.lineTo(tx - 6, ty);
-        ctx.closePath();
-        ctx.fillStyle = t.kind === 'salt_eel' ? '#ef4444' : '#1e3a8a';
-        ctx.fill();
-      } else if (t.kind === 'mist_wolf') {
-        ctx.beginPath();
-        ctx.moveTo(tx, ty - 6);
-        ctx.lineTo(tx + 5, ty + 4);
-        ctx.lineTo(tx - 5, ty + 4);
-        ctx.closePath();
-        ctx.fillStyle = '#94a3b8';
-        ctx.fill();
-      } else if (t.kind === 'rock_devourer' || t.kind === 'abyss_wyrm') {
-        ctx.beginPath();
-        for (let k = 0; k < 10; k++) {
-          const r = k % 2 === 0 ? 13 : 6;
-          const ang = (Math.PI / 5) * k - Math.PI / 2;
-          if (k === 0) ctx.moveTo(tx + Math.cos(ang) * r, ty + Math.sin(ang) * r);
-          else ctx.lineTo(tx + Math.cos(ang) * r, ty + Math.sin(ang) * r);
-        }
-        ctx.closePath();
-        ctx.fillStyle = t.kind === 'rock_devourer' ? '#9f1239' : '#4c1d95';
-        ctx.fill();
-      } else if (t.kind === 'memory_jelly') {
-        ctx.beginPath();
-        ctx.arc(tx, ty, 4.5, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(196, 181, 253, 0.85)';
-        ctx.fill();
-      } else {
-        ctx.fillStyle = '#fb923c';
-        ctx.fillRect(tx - 3, ty - 3, 6, 6);
-      }
-      ctx.restore();
-    }
+    // 9. 自然の脅威（種類ごとの形・色・大きさ。特異点獣は後光と名前で格の違いを見せる：WorldStructureLayer）
+    drawThreats(ctx, state, X, Y, zoom);
 
     // 10. 縮尺（右下。横方向の実寸）と、拡大中の倍率
     const metersPerPx = state.scale.sizeM / (w * zoom);

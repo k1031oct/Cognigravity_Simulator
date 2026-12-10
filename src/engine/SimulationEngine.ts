@@ -12,7 +12,7 @@ import type { WorldConfigRepository } from '../repositories/WorldConfigRepositor
 import type { SimulationHistoryRepository } from '../repositories/SimulationHistoryRepository';
 import { generateRandomSeed, SeededRandom } from '../utils/prng';
 import { SpatialGrid } from '../utils/spatialGrid';
-import { DEFAULT_WORLD_SCALE, scaleCount, type WorldScale } from '../data/worldScale';
+import { WORLD_SCALE, scaleCount } from '../data/worldScale';
 import { processRebellionAndAttacks, processReproduction } from './WorldProcesses';
 import {
   checkCultureAndFaithEmergence,
@@ -43,6 +43,7 @@ import { processInformation } from './InformationSituations';
 import { processLearningCycle } from './LearningCycle';
 import { processLearningExchange } from './LearningExchange';
 import { processConcepts } from './ConceptEmergence';
+import { processDesires } from './Desires';
 
 export interface StepResult {
   /** このティックに年代記へ記された人・物（語りが結晶した事後の記録） */
@@ -55,24 +56,17 @@ export class SimulationEngine {
   private readonly historyRepo: SimulationHistoryRepository;
   private state: SimulationWorldState;
   private rng: SeededRandom;
-  /** ワールドの規模（広さと人口の目安）。initSimulation に規模を渡したときだけ変わる */
-  private scale: WorldScale;
-  /** 近くの相手探しの区切り。距離を実寸で扱う規模では人と人の距離が短いので、升目も細かくする */
-  private agentGrid = new SpatialGrid<WorldAgent>(0.05);
+  /** ワールドの規模（広さと人口の目安。規模は1つに統一） */
+  private readonly scale = WORLD_SCALE;
+  /** 近くの相手探しの区切り（人と人の距離は実寸で短いので、升目も細かくする） */
+  private agentGrid = new SpatialGrid<WorldAgent>(0.02);
 
-  constructor(
-    configRepo: WorldConfigRepository,
-    historyRepo: SimulationHistoryRepository,
-    initialSeed?: number,
-    scale: WorldScale = DEFAULT_WORLD_SCALE
-  ) {
+  constructor(configRepo: WorldConfigRepository, historyRepo: SimulationHistoryRepository, initialSeed?: number) {
     this.configRepo = configRepo;
     this.historyRepo = historyRepo;
-    this.scale = scale;
-    this.agentGrid = new SpatialGrid<WorldAgent>(scale.physicalDistances ? 0.02 : 0.05);
     const seed = initialSeed ?? generateRandomSeed();
     this.rng = new SeededRandom(seed);
-    this.state = createInitialWorldState(seed, scale);
+    this.state = createInitialWorldState(seed);
     this.initSimulation(seed);
   }
 
@@ -81,15 +75,11 @@ export class SimulationEngine {
     return this.state;
   }
 
-  /** 指定シード（省略時は新ランダムシード）で世界を創世初期化する。規模を渡せば、その規模で創り直す */
-  public initSimulation(customSeed?: number, scale?: WorldScale): void {
-    if (scale) {
-      this.scale = scale;
-      this.agentGrid = new SpatialGrid<WorldAgent>(scale.physicalDistances ? 0.02 : 0.05);
-    }
+  /** 指定シード（省略時は新ランダムシード）で世界を創世初期化する */
+  public initSimulation(customSeed?: number): void {
     const seed = customSeed ?? generateRandomSeed();
     this.rng.reset(seed);
-    this.state = createInitialWorldState(seed, this.scale);
+    this.state = createInitialWorldState(seed);
     this.historyRepo.clear();
     const natives = scaleCount(this.scale, 20);
 
@@ -177,6 +167,8 @@ export class SimulationEngine {
     processMedicine(state);
     processLearningCycle(state, byId);
     processGrievance(state);
+    // 欲求（得たい）は不満（避けたい）とは別の経路で目的を生む
+    processDesires(state, byId);
     processWildPredators(state, rng);
     processThreats(state, rng, env.tideLevel, env.mistLevel);
     processInformation(state, env);

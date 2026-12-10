@@ -1,7 +1,7 @@
 /**
  * 歴史の厚み（信念の特異点の成立・ミッション・崩壊と継承、遺構と再興）の検証（性質定義 7・8）
  *
- * Skyrim規模の世界に2つの街を置き、OrganizationSystem と BeliefSystem を直接動かす。
+ * 世界に2つの街を置き、OrganizationSystem と BeliefSystem を直接動かす。
  * - 特異点は時代の門ではなく、長の考え方が自分の暮らす単位の人々の広がりから外れている度合い（z）と
  *   本人の不満から成立する（z / 4 + 0.4·不満/100 ≥ 1）。外れていなければ不満があっても立たない
  * - 特異点の組織は熱量を元手に信念型ミッションを動かし、成功・失敗が熱量と不満に返る
@@ -13,7 +13,7 @@
 import { createInitialWorldState, type SimulationWorldState } from '../src/models/WorldState';
 import { WorldAgent } from '../src/models/WorldAgent';
 import { SeededRandom } from '../src/utils/prng';
-import { getWorldScale, metersToNorm } from '../src/data/worldScale';
+import { WORLD_SCALE, metersToNorm } from '../src/data/worldScale';
 import { reviewTerritories } from '../src/engine/TerritorySystem';
 import { allEconomies } from '../src/engine/LocalEconomy';
 import { reviewOrganizations } from '../src/engine/OrganizationSystem';
@@ -91,7 +91,7 @@ function pushLeaderOut(state: SimulationWorldState, leader: WorldAgent, axis: 0 
 }
 
 export function runHistoryVerification(): void {
-  const state = createInitialWorldState(4242, getWorldScale('skyrim'));
+  const state = createInitialWorldState(4242, WORLD_SCALE);
   state.agents = [];
   const rng = new SeededRandom(31);
   const city = settle(state, rng, 0.5, 0.48, 30);

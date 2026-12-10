@@ -1,7 +1,7 @@
 /**
  * 組織化（続いていく組織・長と跡継ぎ・集団の目的・街の統治と外交）と記録庫の検証
  *
- * Skyrim規模の世界に2つの街を置き、共同体を直接与えて OrganizationSystem の見直しを呼ぶ。
+ * 世界に2つの街を置き、共同体を直接与えて OrganizationSystem の見直しを呼ぶ。
  * - 共同体から名前のある組織が生まれ、次の見直しでも同じ組織として続き、新しい人が加わる
  * - 長が死ねば跡を継ぐ者が選ばれる
  * - 閉鎖血統の家のある街には領主、ない街には長老会が立ち、税と救済、傭兵団との守りの契約が動く
@@ -13,7 +13,7 @@
 import { createInitialWorldState, type SimulationWorldState } from '../src/models/WorldState';
 import { WorldAgent } from '../src/models/WorldAgent';
 import { SeededRandom } from '../src/utils/prng';
-import { getWorldScale, metersToNorm } from '../src/data/worldScale';
+import { WORLD_SCALE, metersToNorm } from '../src/data/worldScale';
 import { reviewTerritories } from '../src/engine/TerritorySystem';
 import { allEconomies } from '../src/engine/LocalEconomy';
 import { reviewOrganizations } from '../src/engine/OrganizationSystem';
@@ -72,7 +72,7 @@ function review(state: SimulationWorldState, communities: { type: CommunityTypeI
 }
 
 export function runOrganizationVerification(): void {
-  const scale = getWorldScale('skyrim');
+  const scale = WORLD_SCALE;
   const state = createInitialWorldState(4242, scale);
   state.agents = [];
   const rng = new SeededRandom(11);

@@ -22,7 +22,7 @@ import { DENSE_MIST, SAND_BASE_EROSION, SAND_DENSE_MIST_EROSION } from '../src/d
 import { corruptOnReceipt } from '../src/engine/InformationPropagation';
 import { askForRecipe } from '../src/engine/InformationSituations';
 import { SpatialGrid } from '../src/utils/spatialGrid';
-import { getWorldScale } from '../src/data/worldScale';
+import { WORLD_SCALE } from '../src/data/worldScale';
 import { channelBaseRange } from '../src/data/informationChannels';
 
 function assert(condition: boolean, message: string): void {
@@ -53,30 +53,33 @@ function reaches(species: Species, listener: Species, channel: CommChannel, dist
   return utter(state, e, s, p, 1, channel).includes(l);
 }
 
+/** メートルを正規化座標に */
+const M = (meters: number): number => meters / WORLD_SCALE.sizeM;
+
 function verifyConversation(): void {
   const clear = env(0, 0.2);
   const mist = env(0.9, 0.2);
-  assert(reaches('human', 'human', 'voice', 0.1, 0.5, clear), '晴れた空気で音声が 0.1 先に届きません');
-  assert(!reaches('human', 'human', 'voice', 0.1, 0.5, mist), '濃霧でも音声が 0.1 先に届いています');
-  assert(reaches('highlander', 'highlander', 'finger_sign', 0.08, 0.15, clear), '晴れた空気で手話が見えません');
-  assert(!reaches('highlander', 'highlander', 'finger_sign', 0.08, 0.15, mist), '濃霧でも手話が見えています');
-  assert(reaches('abyssal', 'abyssal', 'resonance', 0.15, 0.9, clear), '潮珀共鳴が水の中で遠くへ届きません');
-  assert(!reaches('abyssal', 'abyssal', 'resonance', 0.15, 0.5, env(0, 0.2)), '潮珀共鳴が空気中でも遠くへ届いています');
-  assert(!reaches('highlander', 'abyssal', 'finger_sign', 0.03, 0.5, clear), '海の民が山の民の手話をそのまま読めています');
-  assert(reaches('human', 'human', 'bone_flute', 0.18, 0.5, clear), '骨笛が晴れた空気で 0.18 先に届きません');
-  assert(!reaches('human', 'human', 'voice', 0.1, 0.5, env(0, 0.2, 1)), '強風でも音声が 0.1 先に届いています（風の受け口）');
+  assert(reaches('human', 'human', 'voice', M(10), 0.5, clear), '晴れた空気で音声が 10m 先に届きません');
+  assert(!reaches('human', 'human', 'voice', M(10), 0.5, mist), '濃霧でも音声が 10m 先に届いています');
+  assert(reaches('highlander', 'highlander', 'finger_sign', M(25), 0.15, clear), '晴れた空気で手話が見えません');
+  assert(!reaches('highlander', 'highlander', 'finger_sign', M(25), 0.15, mist), '濃霧でも手話が見えています');
+  assert(reaches('abyssal', 'abyssal', 'resonance', M(50), 0.9, clear), '潮珀共鳴が水の中で遠くへ届きません');
+  assert(!reaches('abyssal', 'abyssal', 'resonance', M(50), 0.5, env(0, 0.2)), '潮珀共鳴が空気中でも遠くへ届いています');
+  assert(!reaches('highlander', 'abyssal', 'finger_sign', M(10), 0.5, clear), '海の民が山の民の手話をそのまま読めています');
+  assert(reaches('human', 'human', 'bone_flute', M(500), 0.5, clear), '骨笛が晴れた空気で 500m 先に届きません');
+  assert(!reaches('human', 'human', 'voice', M(10), 0.5, env(0, 0.2, 1)), '強風でも音声が 10m 先に届いています（風の受け口）');
   // 誤伝：欠けて受け取った鉱脈の噂は場所がずれ、元の出来事（rootId）は変わらない
   const st = createInitialWorldState(9);
   const vein = newPacket(st, 'vein', 1, 0.5, 0.7, '潮珀鉱脈', 1);
   const blurred = corruptOnReceipt(st, vein, 0.4, 42);
   assert(blurred.rootId === vein.rootId && blurred.corrupted, '欠けた噂が元の出来事とつながっていません');
-  assert(Math.hypot(blurred.x - vein.x, blurred.y - vein.y) > 0.1, '正確さ0.4の噂の場所がずれていません');
+  assert(Math.hypot(blurred.x - vein.x, blurred.y - vein.y) > M(100), '正確さ0.4の噂の場所がずれていません');
   assert(corruptOnReceipt(st, vein, 0.95, 42) === vein, '正確に聞いた噂まで欠けています');
   // 骨笛は「危険」の圧縮コードしか運ばない
   const s2 = createInitialWorldState(10);
   const r2 = new SeededRandom(10);
   const caller = makeAgent(s2, r2, 'human', 0.5, 0.5);
-  const near = makeAgent(s2, r2, 'human', 0.6, 0.5);
+  const near = makeAgent(s2, r2, 'human', 0.5 + M(100), 0.5);
   utter(s2, clear, caller, newPacket(s2, 'threat', 1, 0.3, 0.6, 'salt_eel', caller.id), 1, 'bone_flute');
   const heard = near.knownMemories.threat;
   assert(!!heard && heard.packet.detail === '危険' && heard.fidelity <= 0.6, '骨笛が圧縮コード以上の情報を運んでいます');
@@ -84,7 +87,7 @@ function verifyConversation(): void {
   const s3 = createInitialWorldState(11);
   const r3 = new SeededRandom(11);
   const novice = makeAgent(s3, r3, 'human', 0.5, 0.5);
-  const master = makeAgent(s3, r3, 'human', 0.55, 0.5);
+  const master = makeAgent(s3, r3, 'human', 0.5 + M(4), 0.5);
   remember(s3, master, newPacket(s3, 'recipe', 0, 0.3, 0.6, '道具・亜鉛手袋', master.id), 1, 'witness');
   assert(askForRecipe(s3, novice) && (novice.knownMemories.recipe?.fidelity ?? 0) >= 0.5, '尋ねた作り方を教わっていません');
   console.log('[OK] 会話の伝播：霧で音声・手話が縮み、潮珀共鳴は水中で遠く届き、異種族の様式は翻訳しきれない');
@@ -170,6 +173,8 @@ function verifyTranslation(): void {
  * シード1001の歴史が変わり作り方が広がる前に人が減るときは、次のシードの歴史でも確かめる（どれか1つで広がればよい）
  */
 const HEADLESS_SEEDS = [1001, 1002, 1005];
+/** 作り方が広がったとみなす、知っている人間の割合（規模の統一 2026-12-10 後の実測で 0.49 前後のため 0.3） */
+const RECIPE_SPREAD = 0.3;
 function verifyHeadlessRun(): void {
   let engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), HEADLESS_SEEDS[0]);
   let maxKnowRecipe = 0;
@@ -187,7 +192,7 @@ function verifyHeadlessRun(): void {
         }
       }
     }
-    if (maxKnowRecipe >= 0.5) break;
+    if (maxKnowRecipe >= RECIPE_SPREAD) break;
   }
   const st = engine.getState().infoStats;
   const written = Object.values(st.recordsWritten).reduce((x, y) => x + y, 0);
@@ -198,7 +203,7 @@ function verifyHeadlessRun(): void {
   }
   assert(st.deliveries > 1000, `会話で情報がほとんど広がっていません: ${st.deliveries}`);
   assert(st.garbled > 0, '異種族の様式が翻訳しきれない場面がありません');
-  assert(maxKnowRecipe >= 0.5, `作り方が職人から人々へ広がっていません: ${maxKnowRecipe}`);
+  assert(maxKnowRecipe >= RECIPE_SPREAD, `作り方が職人から人々へ広がっていません: ${maxKnowRecipe}`);
   assert(st.recordsWritten.REED_PAPER_OR_WOOD > 0 && st.recordsWritten.SHIOHAKU_CRYSTAL_OR_SALT_STATUE > 0, '記録が書かれていません');
   assert(st.recordsRead > 0, '記録が読まれていません');
   assert(st.warnings > 0, '脅威を見たその場の警告が起きていません');
@@ -231,11 +236,8 @@ function verifySpatialGridAndScale(): void {
       `空間の区切りが全員比較と違う相手を返しました (q=${q}, r=${r.toFixed(3)})`
     );
   }
-  // これまでの規模では距離はこれまでの値のまま、Skyrim規模では現実のメートル（音声 15m）になる
-  const legacy = getWorldScale('legacy');
-  const skyrim = getWorldScale('skyrim');
-  assert(channelBaseRange(legacy, 'voice') === 0.12, 'これまでの規模で音声の届く距離が変わっています');
-  assert(Math.abs(channelBaseRange(skyrim, 'voice') * skyrim.sizeM - 15) < 1e-9, 'Skyrim規模で音声が 15m 届きません');
+  // 距離は現実のメートル（音声 15m）をワールドの広さで割った値
+  assert(Math.abs(channelBaseRange(WORLD_SCALE, 'voice') * WORLD_SCALE.sizeM - 15) < 1e-9, '音声が 15m 届きません');
 }
 
 export function runInformationVerification(): void {

@@ -11,7 +11,7 @@
  *     印をつける＝印を知っている人は、印の近くで毒を浴びる量が減る
  *     書き残す×場所に溜める＝患者が利用者評価を入れておき、通りがかった治療者（同じ系譜の人）が読む
  * - 試行と淘汰：一人が安く試し、試しの期間（300tick）に実際に使われ（3回以上）、動機になった失敗（同じ単位・同じ構造の型）が
- *   近く（会話の距離）で、世界全体の変化と比べて人数あたり2割以上減れば定着して名前が付き（行いとして語られる）、そうでなければ廃れる
+ *   近く（集落の半径）で、世界全体の変化と比べて人数あたり2割以上減れば定着して名前が付き（行いとして語られる）、そうでなければ廃れる
  * - 名前の付いた概念は評価として語られ（ConceptViews）、複数の出所から良い評価に行き当たった人や、同じ失敗を抱えた人が
  *   自分の近くに真似て立てる。聞き取りが不正確だと部品が1つ入れ替わり、集落ごとの変異になる
  * 試行の実行はこのモジュールの実体（ConceptInstance）で行い、既存の建築・職業の仕組みとはまだつないでいない。
@@ -29,12 +29,13 @@ import {
   type ConceptInstance,
   type ConceptPrimitive,
 } from '../models/LearningTypes';
-import { infoDistance } from '../data/informationChannels';
+import { territoryDistance } from '../data/territories';
 import { harvestProduct } from '../models/EcosystemGrid';
 import { MATCH_THRESHOLD, dominantStruct, learningOf, problemSimilarity } from './LearningVectors';
 import { reportDeed } from './Renown';
 import { experienceConcept, fadeViews } from './ConceptViews';
 import { processConceptTalk } from './ConceptSpread';
+import { satisfyDesire } from './Desires';
 
 /** 欠けている機能を抽象できる実効の知性 */
 export const CONCEPT_INTELLECT = 0.3;
@@ -101,7 +102,8 @@ function hash01(a: number, b: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-export const conceptRadius = (state: SimulationWorldState): number => infoDistance(state.scale, 'ask');
+/** 概念の実体が働き、効き目を測る範囲（集落の基本の半径 250m） */
+export const conceptRadius = (state: SimulationWorldState): number => territoryDistance(state.scale, 'settlementRadius');
 
 function conceptOf(state: SimulationWorldState, id: number): Concept | undefined {
   return state.learning.concepts.find((c) => c.id === id);
@@ -279,6 +281,7 @@ function invent(state: SimulationWorldState, a: WorldAgent, struct: number, unit
     motiveUnit: unit as Concept['motiveUnit'],
     motiveStruct: struct,
     inventorId: a.id,
+    inventor: { intellect, innate: a.innateIntellect, sex: a.sex, generation: a.generation, motherId: a.motherId, fatherId: a.fatherId },
     parentId: null,
     name: null,
     bornTick: state.tick,
@@ -324,6 +327,8 @@ function settleTrial(state: SimulationWorldState, inst: ConceptInstance, byId: M
       c.name = conceptName(c);
       st.conceptsNamed++;
       if (keeper) reportDeed(state, keeper, 'founding', 2, `#${keeper.id}が「${c.name}」を始めた`);
+      // 名付けたい欲（秩序と伝達）は、名を付けることで満たされる
+      if (keeper) satisfyDesire(state, keeper, 'order');
     }
     if (keeper) experienceConcept(state, keeper, c.id, 1);
   } else {

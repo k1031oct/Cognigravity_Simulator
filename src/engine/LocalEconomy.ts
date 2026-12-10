@@ -10,7 +10,7 @@
  * 職業・食事・生産のように「その経済に属する人」を数える処理は、入れ替えの間だけ
  * isWorkingHuman / isFedHuman が経済の範囲（inEconomyScope）の人だけを返す。
  *
- * 自分の経済を持つ領域が一つもなければ（legacy の規模は常にそう）、入れ替えも範囲の絞り込みも行わず、
+ * 自分の経済を持つ領域が一つもなければ、入れ替えも範囲の絞り込みも行わず、
  * これまでとまったく同じ処理になる。
  *
  * 塩貨と品物は無から生まれも消えもしない：領域が経済を持つときは都市の在庫から人数の割合で分けてもらい、
@@ -263,7 +263,6 @@ function moveStocks(from: LocalEconomy, to: LocalEconomy, share: number): void {
  * 手放す領域（廃墟・都市になった領域）は在庫を都市へ戻す。合わさって消えた領域の在庫は reviewTerritories が戻す。
  */
 export function syncLocalEconomies(state: SimulationWorldState): void {
-  if (!state.scale.physicalDistances) return;
   const live = state.territories.filter((t) => t.ruinTick === null);
   let city: Territory | null = null;
   let best = Infinity;

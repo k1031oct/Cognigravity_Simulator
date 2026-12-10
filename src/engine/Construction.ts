@@ -25,6 +25,7 @@ import { purposeOf } from './CommunityPatterns';
 import { knowsRecipe } from './InformationPropagation';
 import { reportDeed } from './Renown';
 import { postPersonalQuest } from './QuestBoard';
+import { satisfyDesire } from './Desires';
 
 const REVIEW_TICKS = 20;
 /** 建てる手間賃（建てる人が預け、建ち上がったら大工で分ける）・要る材・要る手間 */
@@ -142,12 +143,17 @@ function complete(state: SimulationWorldState, p: BuildProject): void {
   for (const b of builders) {
     b.wealth += p.fee / Math.max(1, builders.length);
     if (b.task?.kind === 'build') b.task = null;
+    satisfyDesire(state, b, 'complete');
   }
   if (builders.length === 0) state.warehouse.saltCurrency += p.fee;
   state.buildings.push({ id: p.id, kind: p.kind, ownerId: p.ownerId, builderIds: [...p.builderIds], x: p.x, y: p.y, builtTick: state.tick, wear: 0, purpose: p.purpose });
   state.socialStats.buildingsBuilt++;
   const def = FACILITIES.find((f) => f.id === kind)!;
   const owner = state.agents.find((a) => a.id === p.ownerId);
+  if (owner) {
+    satisfyDesire(state, owner, 'complete');
+    satisfyDesire(state, owner, 'remain');
+  }
   const who = owner ? `${personName(state.worldSeed, owner.id)}（#${owner.id}）` : '今はいない人';
   const by = builders.length > 0 ? `大工${builders.map((b) => `#${b.id}`).join('・')}の手で` : '';
   const text = `🏗️【施設の建立：${def.name}】「${p.purpose}」と願った${who}が建てると決め、${by}${def.name}が建ち上がりました。`;

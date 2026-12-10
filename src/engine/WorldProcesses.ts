@@ -22,6 +22,7 @@ import { economyOf, withAgentEconomy } from './LocalEconomy';
 import { carryRelicsIntoNewWorld } from './WorldObjects';
 import { reportDeed } from './Renown';
 import { noteCrossIncident } from './OrganizationSystem';
+import { satisfyDesire } from './Desires';
 
 /**
  * 原初静寂期明けに自然な混血誕生をトリガーとして次代文明紀（Cycle + 1）を起動する
@@ -130,6 +131,9 @@ export function processReproduction(state: SimulationWorldState, rng: SeededRand
               mother.satiety -= given;
               child.satiety = given;
               newBorns.push(child);
+              // 継がせたい欲（残存欲）は、子が生まれることで満たされる
+              satisfyDesire(state, a, 'remain');
+              satisfyDesire(state, p, 'remain');
               state.totalHybridsBorn++;
               state.cycleHybridsBorn++;
             } else {

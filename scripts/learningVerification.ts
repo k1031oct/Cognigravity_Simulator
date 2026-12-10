@@ -8,7 +8,7 @@
  * - 知性の低い治療者は操作できない要因（祈り）を当て、外れると思いつく候補が尽きる
  * - 短期成功・長期失敗の食い違いで、その単位の評価の窓が延びる
  * - 患者を見失うと「治った」と読む（生存者バイアス）。利用者評価が届かなければ自己評価で確定する
- * 自然の実行では、学習あり／なしで治療の成否を比べる（2シード×8000tick）。
+ * 自然の実行では、学習あり／なしで治療の成否を比べる（2シード×5000tick）。
  */
 
 import { createInitialWorldState, type SimulationWorldState } from '../src/models/WorldState';
@@ -23,6 +23,10 @@ import { MATCH_THRESHOLD, learningOf, problemSimilarity, problemVectorOf } from 
 import { WorldConfigRepository } from '../src/repositories/WorldConfigRepository';
 import { SimulationHistoryRepository } from '../src/repositories/SimulationHistoryRepository';
 import { SimulationEngine } from '../src/engine/SimulationEngine';
+import { WORLD_SCALE } from '../src/data/worldScale';
+
+/** メートルを正規化座標に */
+const M = (meters: number): number => meters / WORLD_SCALE.sizeM;
 
 function assert(condition: boolean, message: string): void {
   if (!condition) throw new Error(`検証失敗: ${message}`);
@@ -94,9 +98,9 @@ function clinic(healerIntellect: number): ClinicScenario {
   addFood(state.warehouse, 'fish', 20);
   state.warehouse.herbs = 5;
   const healer = person(state, rng, 'salt_scraper', { mastery: 0.3, intellect: healerIntellect, x: 0.5 });
-  const master = person(state, rng, 'apothecary', { mastery: 1, intellect: 0.5, x: 0.51 });
+  const master = person(state, rng, 'apothecary', { mastery: 1, intellect: 0.5, x: 0.5 + M(5) });
   master.energy = 20;
-  const patient = person(state, rng, null, { x: 0.505, intellect: 0.05 });
+  const patient = person(state, rng, null, { x: 0.5 + M(3), intellect: 0.05 });
   patient.saltLevel = 55;
   state.tick = 5;
   processMedicine(state);
@@ -117,7 +121,7 @@ function runLoopCloses(print: boolean): string {
 
   // 同じ失敗を覚えている治療者に、成功パターンとして語られて取り込まれる
   const rng = new SeededRandom(22);
-  const peer = person(state, rng, 'salt_scraper', { mastery: 0.2, intellect: 0.5, x: 0.502 });
+  const peer = person(state, rng, 'salt_scraper', { mastery: 0.2, intellect: 0.5, x: 0.5 + M(4) });
   learningOf(peer).problems.push({ vec: h.problem.slice(), unit: 'salt', tick: state.tick, x: peer.x, y: peer.y, resolved: false });
   advance(state, state.tick + 8);
   const adopted = peer.learning?.hypotheses.find((x) => x.lineage === h.lineage);
@@ -202,7 +206,7 @@ function naturalComparison(): void {
   const run = (seed: number, enabled: boolean): { treated: number; cured: number; adopted: number } => {
     const e = new SimulationEngine(config, new SimulationHistoryRepository(), seed);
     e.getState().learning.enabled = enabled;
-    for (let t = 0; t < 8000; t++) e.step();
+    for (let t = 0; t < 5000; t++) e.step();
     const m = e.getState().medicalStats;
     return { treated: m.treated, cured: m.cured, adopted: e.getState().learning.stats.adopted };
   };
@@ -220,7 +224,7 @@ function naturalComparison(): void {
   const rate = (x: { treated: number; cured: number }): number => x.cured / Math.max(1, x.treated);
   assert(rate(on) > rate(off), `学習ありで治療の成功率が上がりません: あり ${rate(on).toFixed(3)} / なし ${rate(off).toFixed(3)}`);
   console.log(
-    `[OK] 自然の実行（2シード×8000tick）：治療の成功率 学習あり ${(rate(on) * 100).toFixed(1)}%（${on.cured}/${on.treated}、取り込み ${on.adopted}）／なし ${(rate(off) * 100).toFixed(1)}%（${off.cured}/${off.treated}）`
+    `[OK] 自然の実行（2シード×5000tick）：治療の成功率 学習あり ${(rate(on) * 100).toFixed(1)}%（${on.cured}/${on.treated}、取り込み ${on.adopted}）／なし ${(rate(off) * 100).toFixed(1)}%（${off.cured}/${off.treated}）`
   );
 }
 

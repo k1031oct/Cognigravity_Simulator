@@ -2,11 +2,10 @@
  * 領域（集落・街・国）の定数と地名
  *
  * 人数の段階は広さによらない（集落・街の大きさは人の暮らしの単位で決まる）。
- * 距離は worldScale の scaledDistance で、legacy では正規化の値、Skyrim規模ではメートルになる。
- * legacy の世界は狭いので、集落の半径を世界の半分にとり、人間の住まいは1つの領域にまとまる。
+ * 距離はメートルで持ち、ワールドの広さで割って正規化座標にする。
  */
 
-import { scaledDistance, type WorldScale } from './worldScale';
+import { metersToNorm, type WorldScale } from './worldScale';
 
 /** 領域を見直す間隔（tick）。共同体の見直し（100tick）と重ならないよう半周ずらす */
 export const TERRITORY_REVIEW_INTERVAL = 50;
@@ -28,17 +27,16 @@ export const CENTER_DRIFT = 0.25;
 /** 国ができる条件：都の街のほかに、国の範囲にある領域の数 */
 export const NATION_MIN_OTHER_TERRITORIES = 2;
 
-/** [legacy の正規化の値, メートル] */
+/** メートル */
 const TERRITORY_DISTANCES = {
   /** 集落の基本の半径 */
-  settlementRadius: [0.5, 250],
+  settlementRadius: 250,
   /** 都の街から国の範囲 */
-  nationRange: [1.5, 2500],
+  nationRange: 2500,
 } as const;
 
 export function territoryDistance(scale: WorldScale, key: keyof typeof TERRITORY_DISTANCES): number {
-  const [norm, meters] = TERRITORY_DISTANCES[key];
-  return scaledDistance(scale, norm, meters);
+  return metersToNorm(scale, TERRITORY_DISTANCES[key]);
 }
 
 /** 地名の音（乱数を使わず、領域 id とワールドのシードから決める） */

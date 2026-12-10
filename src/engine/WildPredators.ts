@@ -62,7 +62,7 @@ export function createWildState(): WildState {
   return { roster: [], initialized: false, births: 0, deaths: 0, promotions: 0, apexAppearances: [] };
 }
 
-/** 初めにいる捕食者の数と、獲物が満ちているときに増えられる上限（legacy の規模） */
+/** 初めにいる捕食者の数と、獲物が満ちているときに増えられる上限（基準の値。規模の倍率 scaleCount を掛ける） */
 const INITIAL: Record<PredatorKind, number> = { mist_wolf: 6, salt_eel: 4, scissor_shark: 4 };
 const CAP: Record<PredatorKind, number> = { mist_wolf: 12, salt_eel: 8, scissor_shark: 8 };
 /** 1回の MacroTick に食べる量（②の台帳から）。特異点獣は大食い */
@@ -80,7 +80,7 @@ const APEX_MIN_AGE = 2000;
 const APEX_MIN_HARM = 60;
 const APEX_MIN_KILLS = 2;
 const APEX_MIN_TOLD = 5;
-/** 同じ種類の特異点獣は世界に1体まで（legacy の規模） */
+/** 同じ種類の特異点獣は世界に1体まで（基準の値。規模の倍率 scaleCount を掛ける） */
 const APEX_MAX_PER_KIND = 1;
 
 /** 獲物の台帳から量を食べる（枯渇していないパッチから、バイオマスに比例して）。戻り値は食べた量 */

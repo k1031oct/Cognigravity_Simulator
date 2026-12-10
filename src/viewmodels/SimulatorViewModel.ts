@@ -2,7 +2,6 @@
  * シミュレーター制御 ViewModel: SimulatorViewModel（DATA_FLOW.md 準拠）
  */
 
-import { getWorldScale } from '../data/worldScale';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { SimulationEngine } from '../engine/SimulationEngine';
 import type { WorldConfigRepository } from '../repositories/WorldConfigRepository';
@@ -92,16 +91,15 @@ export class SimulatorViewModel {
   }
 
   /** 新しい世界（シード指定があればそのシード、なければランダムシード）を創世する */
-  public resetWorld(customSeed?: number, scaleId?: string): void {
+  public resetWorld(customSeed?: number): void {
     this.running = false;
-    const scale = scaleId !== undefined ? getWorldScale(scaleId) : undefined;
-    this.engine.initSimulation(customSeed, scale);
+    this.engine.initSimulation(customSeed);
     const state = this.engine.getState();
     const seed = state.worldSeed;
     this.notifyToast(
       (customSeed !== undefined
         ? `シード #${seed} の世界線を完全再現モードで創世しました`
-        : `新たな世界線 #${seed} を創世しました`) + `（${state.scale.label}）`
+        : `新たな世界線 #${seed} を創世しました`)
     );
   }
 

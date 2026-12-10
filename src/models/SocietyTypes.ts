@@ -25,6 +25,8 @@ export interface Quest {
   territoryId: number;
   /** 狩る脅威 / 護衛する隊商 */
   targetId: number | null;
+  /** 人を雇った採取の依頼なら雇い主（蓄財の欲：DesireWealth） */
+  employerId?: number;
   x: number;
   y: number;
   reward: number;
@@ -73,7 +75,7 @@ export interface Road {
   cycle: number;
 }
 
-export type SocialTaskKind = 'quest' | 'caravan' | 'bazaar' | 'festival' | 'militia' | 'build';
+export type SocialTaskKind = 'quest' | 'caravan' | 'bazaar' | 'festival' | 'militia' | 'build' | 'desire';
 
 export interface SocialTask {
   kind: SocialTaskKind;

@@ -125,10 +125,10 @@ export function foodPerHead(wh: Parameters<typeof rawFoodTotal>[0], humans: numb
 
 /* ─────────────────────── 知性 ─────────────────────── */
 
-/** 年齢による知性の頭打ち（寿命の35%で上限1に届き、70%を過ぎると伸びにくくなる） */
+/** 年齢による知性の頭打ち（寿命の35%で上限1に届き、70%を過ぎると伸びにくくなる）。生まれつきの値は下回らない（天才は若くして天才） */
 function intellectCap(a: WorldAgent): number {
   const r = a.age / Math.max(1, a.maxAge);
-  return 0.25 + 0.75 * clamp(r / 0.35, 0, 1);
+  return Math.max(a.innateIntellect, 0.25 + 0.75 * clamp(r / 0.35, 0, 1));
 }
 
 /**

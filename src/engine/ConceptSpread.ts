@@ -64,6 +64,7 @@ function imitate(state: SimulationWorldState, a: WorldAgent, c: Concept, fidelit
       motiveUnit: c.motiveUnit,
       motiveStruct: c.motiveStruct,
       inventorId: a.id,
+      inventor: { intellect: a.effectiveIntellect, innate: a.innateIntellect, sex: a.sex, generation: a.generation, motherId: a.motherId, fatherId: a.fatherId },
       parentId: c.id,
       name: null,
       bornTick: state.tick,

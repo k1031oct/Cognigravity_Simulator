@@ -21,6 +21,7 @@ import { runBiomeVerification } from './biomeVerification';
 import { runMedicineVerification } from './medicineVerification';
 import { runLearningVerification } from './learningVerification';
 import { runConceptVerification } from './conceptVerification';
+import { runDesireVerification } from './desireVerification';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) {
@@ -152,4 +153,5 @@ runBiomeVerification();
 runMedicineVerification();
 runLearningVerification();
 runConceptVerification();
+runDesireVerification();
 runLoreIntegrityTest();

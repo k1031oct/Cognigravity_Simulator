@@ -15,6 +15,10 @@ import { SeededRandom } from '../src/utils/prng';
 import type { Concept } from '../src/models/LearningTypes';
 import { processLearningCycle } from '../src/engine/LearningCycle';
 import { conceptName, foundInstance, processConcepts } from '../src/engine/ConceptEmergence';
+import { WORLD_SCALE } from '../src/data/worldScale';
+
+/** メートルを正規化座標に */
+const M = (meters: number): number => meters / WORLD_SCALE.sizeM;
 
 function assert(condition: boolean, message: string): void {
   if (!condition) throw new Error(`検証失敗: ${message}`);
@@ -46,23 +50,23 @@ function famine(seed: number): Famine {
   const rng = new SeededRandom(seed);
   // 倉庫は空（飢饉）
   for (const k of Object.keys(state.warehouse.food) as (keyof typeof state.warehouse.food)[]) state.warehouse.food[k] = 0;
-  const west = Array.from({ length: 8 }, (_, i) => villager(state, rng, 0.26 + i * 0.006, 0.2));
-  const inventor = villager(state, rng, 0.28, 1);
-  const east = Array.from({ length: 8 }, (_, i) => villager(state, rng, 0.72 + i * 0.006, 0.2));
+  const west = Array.from({ length: 8 }, (_, i) => villager(state, rng, 0.28 + i * M(2), 0.2));
+  const inventor = villager(state, rng, 0.28 + M(5), 1);
+  const east = Array.from({ length: 8 }, (_, i) => villager(state, rng, 0.72 + i * M(2), 0.2));
   // 東に住み、西の群れのそばで日を過ごす人（東の失敗を抱えて西の評判を聞く）
-  const messenger = villager(state, rng, 0.75, 0.6);
+  const messenger = villager(state, rng, 0.72 + M(10), 0.25);
   return { state, inventor, west: [...west, inventor], east, messenger };
 }
 
 /** 飢饉を進める：倉庫は空で、食料値は毎tick減る（溜め場で食べた分だけ持ち直す） */
-function run(f: Famine, to: number, opts: { messengerVisits?: boolean } = {}): void {
+function run(f: Famine, to: number, opts: { messengerVisits?: boolean; nobodyInvents?: boolean } = {}): void {
   const { state } = f;
   while (state.tick < to) {
     state.tick++;
     for (const a of state.agents) a.satiety = Math.max(0, a.satiety - 0.25);
-    // 知性の高い人は、自分の飢えを見張る見直しのあいだだけ腹を満たしておく（考える力が飢えで濁りきらないように）
-    if (state.tick % 50 === 49) f.inventor.satiety = 60;
-    f.messenger.x = opts.messengerVisits && state.tick % 40 < 20 ? 0.3 : 0.75;
+    // 場面の条件：発明者のほかは知性が伸びない（自分では思いつかない人たちの中で、一人の発明が広がるかを見る）
+    for (const a of state.agents) if (a !== f.inventor || opts.nobodyInvents) a.intellect = Math.min(a.intellect, a === f.messenger ? 0.25 : 0.2);
+    f.messenger.x = opts.messengerVisits && state.tick % 40 < 20 ? 0.28 + M(3) : 0.72 + M(10);
     const byId = new Map(state.agents.map((a) => [a.id, a]));
     processLearningCycle(state, byId);
     processConcepts(state, byId);
@@ -107,6 +111,7 @@ function runAbandon(): void {
     motiveUnit: 'hunger',
     motiveStruct: 9,
     inventorId: f.inventor.id,
+    inventor: { intellect: 0.2, innate: f.inventor.innateIntellect, sex: f.inventor.sex, generation: 0, motherId: -1, fatherId: -1 },
     parentId: null,
     name: null,
     bornTick: 0,
@@ -115,9 +120,9 @@ function runAbandon(): void {
     abandoned: 0,
   };
   state.learning.concepts.push(wrong);
-  run(f, 300);
+  run(f, 300, { nobodyInvents: true });
   const inst = foundInstance(state, f.inventor, wrong);
-  run(f, 300 + 300 + 2);
+  run(f, 300 + 300 + 2, { nobodyInvents: true });
   assert(inst.status === 'abandoned' && !wrong.named && inst.uses >= 3, `飢えを減らさない概念が廃れません（${inst.status}、使われた ${inst.uses}）`);
   const v = f.inventor.learning?.conceptViews.get(wrong.id)?.value ?? 0;
   assert(v < 0.5, `廃れた概念への担い手の評価が下がりません: ${v.toFixed(2)}`);

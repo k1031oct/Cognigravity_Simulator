@@ -19,6 +19,7 @@ import { SPEAK_INTERVAL, UNDERSTAND_FIDELITY, nearbyAgents } from './Information
 import { personRenown } from './Renown';
 import { confidenceOf, deliverVerdict, judge, rawVectorOf } from './LearningCycle';
 import { GROW_TEACH, MATCH_THRESHOLD, growIntellect, learningOf, problemSimilarity } from './LearningVectors';
+import { satisfyDesire } from './Desires';
 
 /**
  * 成功パターンとして語る足切り（迷信の固定化を防ぐ）：帰属の確かな成功（自分の手で治した・自分の身で確かめた・
@@ -116,6 +117,8 @@ function sharePattern(state: SimulationWorldState, a: WorldAgent, partners: Worl
     return;
   }
   st.propagated++;
+  // 教えたい欲（秩序と伝達）は、語って伝えることで満たされる
+  satisfyDesire(state, a, 'order', 0.5);
   const L = learningOf(listener);
   const trust = L.trust.get(a.id)?.value ?? 0.5;
   if (trust < DISTRUST) return;

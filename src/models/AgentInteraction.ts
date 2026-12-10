@@ -11,9 +11,10 @@ import type { SeededRandom } from '../utils/prng';
 import { calcAffinity, clamp } from '../utils/math';
 import { canBond } from '../engine/PopulationCarryingCapacity';
 import { applyTurbidityPressure } from '../engine/DecomposerEngine';
+import { SEX_TRAITS } from '../data/sexTraits';
 
-/** legacy の世界の1辺（m）。人と人の距離の定数はこの広さで決めてある */
-const LEGACY_SIDE_M = 1600;
+/** 個体どうしの力の場の半径を決めた基準の広さ（m）。ワールドの広さとの比で縮める */
+const FORCE_REFERENCE_SIDE_M = 1600;
 
 /**
  * ターゲットへの推進力・近傍個体との相互作用・座標更新・境界越境判定を適用する
@@ -51,8 +52,8 @@ export function applyAgentInteractionsAndMovement(
   }
 
   const myRepel = agent.getRepulsion();
-  // 距離を実寸で扱う規模では、人と人の距離（影響圏・間合い・伴侶との距離）を legacy の1辺1600m と同じメートルに揃える
-  const k = state.scale.physicalDistances ? LEGACY_SIDE_M / state.scale.sizeM : 1;
+  // 人と人の距離（影響圏・間合い・伴侶との距離）は、基準の1辺1600m で決めた値と同じメートルに揃える
+  const k = FORCE_REFERENCE_SIDE_M / state.scale.sizeM;
   const influenceRadius = 0.075 * Math.sqrt(Math.max(0.1, agent.scaleFactor)) * k;
   const maxCheckBox = Math.max(0.09 * k, influenceRadius);
   // どの作用も届かない距離（影響圏・いちばん広い間合いのうち大きいほう）。これより遠い相手は近似率も計算せず飛ばす
@@ -198,7 +199,7 @@ export function applyAgentInteractionsAndMovement(
 
   if (agent.species === 'human') {
     if (agent.y > 0.70 && env.tideLevel > 0.60) {
-      agent.saltLevel += 0.85 * (agent.hasGear ? PROTECTIVE_GEAR_FACTOR : 1) * markGuard(agent, state.tick);
+      agent.saltLevel += 0.85 * (agent.hasGear ? PROTECTIVE_GEAR_FACTOR : 1) * markGuard(agent, state.tick) * SEX_TRAITS[agent.sex].saltIntake;
       agent.noise += 0.4;
       agent.gainTransgression(0.5, state);
     }
@@ -207,9 +208,9 @@ export function applyAgentInteractionsAndMovement(
     const guard = (agent.hasGear ? PROTECTIVE_GEAR_FACTOR : 1) * markGuard(agent, state.tick);
     // 濁り（思考の濁り noise）も霧と同じ毒：濃く溜まった濁りは体に塩となって残る（塩化は毒の進行）
     // 分解の滞りによる場所の濁りも、思考の濁りと塩化を押し上げる（分解者層）
-    applyTurbidityPressure(state, agent, guard);
-    if (agent.noise > TURBID_POISON_NOISE) agent.saltLevel += TURBID_POISON_RATE * ((agent.noise - TURBID_POISON_NOISE) / (100 - TURBID_POISON_NOISE)) * guard;
-    if (agent.y < 0.26 && env.mistLevel > 0.45) agent.etherealness = Math.min(100, agent.etherealness + MIST_POISON_RATE * env.mistLevel * guard);
+    applyTurbidityPressure(state, agent, guard * SEX_TRAITS[agent.sex].saltIntake);
+    if (agent.noise > TURBID_POISON_NOISE) agent.saltLevel += TURBID_POISON_RATE * ((agent.noise - TURBID_POISON_NOISE) / (100 - TURBID_POISON_NOISE)) * guard * SEX_TRAITS[agent.sex].saltIntake;
+    if (agent.y < 0.26 && env.mistLevel > 0.45) agent.etherealness = Math.min(100, agent.etherealness + MIST_POISON_RATE * env.mistLevel * guard * SEX_TRAITS[agent.sex].mistIntake);
     else if (agent.etherealness > 0) agent.etherealness = Math.max(0, agent.etherealness - MIST_POISON_RECOVERY);
     if (agent.y < 0.26 && env.mistLevel > 0.45 && !agent.isMute) {
       agent.isMute = true;

@@ -113,7 +113,7 @@ export const APEX_OF: Record<PredatorKind, ApexKind> = {
 export const isPredatorKind = (k: ThreatKind): k is PredatorKind => k === 'salt_eel' || k === 'mist_wolf' || k === 'scissor_shark';
 export const isApexKind = (k: ThreatKind): k is ApexKind => k === 'rock_devourer' || k === 'abyss_wyrm';
 
-/** 同時に人里に現れていられる脅威の上限（Skyrim規模は scaleCount で連動） */
+/** 同時に人里に現れていられる脅威の上限（規模の倍率 scaleCount で連動） */
 export const MAX_THREATS = 60;
 /** 人間がこの数より少ないとき、出現は DENSITY_BRAKE 倍（捕食者・収奪者は獲物と食料のあるところに集まる） */
 export const DENSITY_BRAKE_HUMANS = 5;

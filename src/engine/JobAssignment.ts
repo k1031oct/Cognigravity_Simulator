@@ -17,6 +17,7 @@ import { JOBS, JOB_REVIEW_INTERVAL, getJobDefinition } from '../data/ecologyAndI
 import type { JobDefinition, JobId } from '../data/ecologyAndIndustries';
 import { calcAffinity, clamp } from '../utils/math';
 import { preservedFoodTotal, rawFoodTotal } from '../models/EcosystemGrid';
+import { activeDesire } from './Desires';
 
 const SWITCH_MARGIN = 1.15;
 /** 習熟1の人は、今の職より (1 + これ) 倍よくなければ転職しない */
@@ -170,6 +171,8 @@ export function reviewJobs(state: SimulationWorldState): void {
     if (a.job !== null && a.job !== best.id) {
       // 「この道に留まる」と決めた人は、その期限まで職を変えない（学習の対策。LearningCycle）
       if (a.learning && a.learning.committedUntil > state.tick) continue;
+      // 続けていたい欲（没入欲）を追っている間も、職を変えない（Desires）
+      if (activeDesire(a) === 'immerse') continue;
       const cur = getJobDefinition(a.job);
       // その道に没入した人ほど今の職を手放しにくい（習熟を捨てることになる。Medicine）
       if (bestScore < scoreJob(a, cur, shareOf(cur.id)) * SWITCH_MARGIN * (1 + MASTERY_STICKINESS * a.mastery)) continue;

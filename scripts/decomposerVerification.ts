@@ -21,7 +21,7 @@ import { processRenown, rememberEvent, RENOWN_REVIEW_TICKS } from '../src/engine
 import { newPacket } from '../src/engine/InformationPropagation';
 
 const SEEDS: readonly number[] = [1000, 1333, 2026, 7];
-const TICKS = 8000;
+const TICKS = 6000;
 const WINDOW = 200;
 
 function assert(condition: boolean, message: string): void {

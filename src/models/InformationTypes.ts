@@ -108,7 +108,8 @@ export type DeedKind =
   | 'object'
   | 'riot'
   | 'trade'
-  | 'festival';
+  | 'festival'
+  | 'display';
 
 /** 出来事の記憶（長期・短期） */
 export interface EventMemory extends KnownMemory {

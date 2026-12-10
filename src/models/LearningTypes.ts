@@ -5,6 +5,7 @@
  * 世界の側に置くのは、外から数えるための累計（LearningStats）と、場所を持った概念の実体（ConceptInstance）だけ。
  */
 
+import { createIntellectBirthStats, type IntellectBirthStats } from './IntellectEndowment';
 /** 第1段階のドメイン：身体・医療（傷・塩化・霧の毒・飢え） */
 export type ProblemUnit = 'wound' | 'salt' | 'mist' | 'hunger';
 
@@ -170,6 +171,8 @@ export interface Concept {
   motiveUnit: ProblemUnit;
   motiveStruct: number;
   inventorId: number;
+  /** 発明したときの発明者（観測用：知性・性別・世代・両親） */
+  inventor: { intellect: number; innate: number; sex: 'male' | 'female'; generation: number; motherId: number; fatherId: number };
   parentId: number | null;
   name: string | null;
   bornTick: number;
@@ -266,6 +269,8 @@ export interface LearningStats {
   conceptTold: number;
   viewsDirect: number;
   viewsHearsay: number;
+  /** 生まれつきの知性の分布（性別・世代別、外れ値。IntellectEndowment） */
+  intellectBirths: IntellectBirthStats;
 }
 
 export function createLearningStats(): LearningStats {
@@ -298,6 +303,7 @@ export function createLearningStats(): LearningStats {
     unresolved: 0,
     prayerSuccesses: 0,
     byCounter: {},
+    intellectBirths: createIntellectBirthStats(),
     cureByEpoch: [],
     clustersDetected: 0,
     conceptsTried: 0,

@@ -1,7 +1,7 @@
 /**
  * 社会を回す仕組み（依頼・隊商と街道・市・祭り・裁き・徒弟）の検証
  *
- * Skyrim規模の世界に統治のある2つの街を置き、SocietySystem を直接動かす。
+ * 世界に統治のある2つの街を置き、SocietySystem を直接動かす。
  * - 街の近くに脅威が出ると見た人が討伐を依頼し、報酬に惹かれた大人が自分で引き受けて向かい、脅威が去れば報酬を分け合う
  * - 隊商は積荷を道中に持ち、着くと買い手の倉庫に入れて代金を受け取る。同じ道を2回通ると街道になる
  * - 買い物の課題を抱えた住人が揃うと商人が市を開き、買い手が集まって値切る
@@ -12,7 +12,7 @@
 import { createInitialWorldState, type SimulationWorldState } from '../src/models/WorldState';
 import { WorldAgent } from '../src/models/WorldAgent';
 import { SeededRandom } from '../src/utils/prng';
-import { getWorldScale, metersToNorm } from '../src/data/worldScale';
+import { WORLD_SCALE, metersToNorm } from '../src/data/worldScale';
 import { reviewTerritories } from '../src/engine/TerritorySystem';
 import { allEconomies } from '../src/engine/LocalEconomy';
 import { reviewOrganizations } from '../src/engine/OrganizationSystem';
@@ -71,7 +71,7 @@ function advance(state: SimulationWorldState, ticks: number, walking = true): vo
 }
 
 export function runSocietyVerification(): void {
-  const state = createInitialWorldState(4242, getWorldScale('skyrim'));
+  const state = createInitialWorldState(4242, WORLD_SCALE);
   state.agents = [];
   const rng = new SeededRandom(21);
   const city = settle(state, rng, 0.5, 0.48, 30);

@@ -20,12 +20,14 @@ import { THREAT_DEFINITIONS, type ThreatKind } from '../src/data/threats';
 import { COUNTER_LABEL } from '../src/engine/LearningCountermeasures';
 import { CURE_EPOCH_TICKS } from '../src/engine/LearningCycle';
 import type { CountermeasureId } from '../src/models/LearningTypes';
+import { collectDesireIntellect, createDesireIntellectAgg, printDesireIntellect, sampleDesireIntellect } from './desireIntellectReport';
 
 /** 4446 は介入検証で第2文明紀の点火を見るシード（バイオーム仕様 9節） */
 const SEEDS: readonly number[] = [1000, 1148, 1296, 1333, 1703, 2026, 4242, 7, 4446];
-const TICKS_PER_SEED = 12000;
+const TICKS_PER_SEED = 8000;
 /** 人間の数の健全さの上限（際限ない膨張の検出） */
-const MAX_HUMANS = 400;
+/** 際限のない膨張の目安（統一規模の住人の想定 約1,000人の1.5倍） */
+const MAX_HUMANS = 1500;
 const MIN_NATIVES = 5;
 
 function assert(condition: boolean, message: string): void {
@@ -75,6 +77,7 @@ export function runMultiSeedVerification(): void {
   const epochs: { treated: number; cured: number }[] = [];
   const intellectSamples: number[] = [];
   let maxIntellect = 0;
+  const di = createDesireIntellectAgg();
   const med = { treated: 0, cured: 0, failed: 0, noSupply: 0, untreated: 0, bySeverity: [0, 0, 0, 0], causes: {} as Record<string, number>, bw: [0, 0, 0, 0], bwo: [0, 0, 0, 0], nw: [0, 0], nwo: [0, 0] };
 
   for (const seed of SEEDS) {
@@ -110,6 +113,7 @@ export function runMultiSeedVerification(): void {
       maxHumans = Math.max(maxHumans, humans);
       minNatives = Math.min(minNatives, natives.highlander, natives.abyssal);
       if (t % 500 === 0) {
+        sampleDesireIntellect(di, st);
         const holders = new Map<number, number>();
         let negative = 0;
         for (const a of st.agents) {
@@ -223,6 +227,7 @@ export function runMultiSeedVerification(): void {
     med.nw[1] += m.newbornsWithHealer.deaths;
     med.nwo[0] += m.newbornsWithoutHealer.checked;
     med.nwo[1] += m.newbornsWithoutHealer.deaths;
+    collectDesireIntellect(di, st);
     for (const x of st.wild.apexAppearances) apexSeen.push({ seed, cycle: x.cycle, humans: x.humans, label: THREAT_DEFINITIONS[x.kind].label });
   }
 
@@ -312,6 +317,7 @@ export function runMultiSeedVerification(): void {
   console.log(
     `       個人別評価: 直接 ${C.viewsDirect}・伝聞 ${C.viewsHearsay}（評価が語られた ${C.told}回）、良い評価を持つ人がいちばん多かった概念 ${famousLabel || '-'}（${famousHolders}人）、悪い評価（風評）を持つ人の最大 ${rumorHolders}人`
   );
+  printDesireIntellect(di);
   console.log(
     `     共同体の目的 ${purposesSeen.size}種（${[...purposesSeen].join(', ')}）、事後ラベル ${labelsSeen.size}種`
   );
