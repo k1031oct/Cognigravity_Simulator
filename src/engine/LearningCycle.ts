@@ -32,6 +32,7 @@ import {
   MATCH_THRESHOLD,
   STRUCT_MATCH_INTELLECT,
   dominantStruct,
+  exposureValue,
   foodPerHead,
   growIntellect,
   learningOf,
@@ -53,6 +54,8 @@ const BASE_WINDOW: Record<ProblemUnit, number> = {
   salt: 60,
   mist: 60,
   hunger: 48,
+  // 曝露：衣が擦り切れ、住まいが傷むまでを見る（霧の一巡り）
+  exposure: 120,
   // 海・山の民の生理：潮の一巡り（120tick＝10日）・霧の一巡り（240tick）を単位にする
   murk: 120,
   shed: 60,
@@ -286,6 +289,7 @@ function rawUnitValue(state: SimulationWorldState, a: WorldAgent, unit: ProblemU
   const band = (v: number): number => Math.min(0.75, Math.floor(Math.min(99.9, Math.max(0, v)) / 25) * 0.25);
   if (unit === 'salt') return band(a.saltLevel);
   if (unit === 'mist') return band(a.etherealness);
+  if (unit === 'exposure') return exposureValue(a);
   const hurt = state.tick - Math.max(a.lastWoundTick, a.lastThreatHitTick) <= 60;
   return hurt ? band(100 - a.energy) : 0;
 }
@@ -296,7 +300,7 @@ export function judge(before: ProblemVector, now: ProblemVector, unit: ProblemUn
   const improved = now[t] <= before[t] - IMPROVE_MARGIN;
   let side = false;
   if (watchSide) {
-    for (const i of [0, 1, 2, 3, 9, 10, 12, 13, 14, 15, 16, 17, 18]) {
+    for (const i of [0, 1, 2, 3, 9, 10, 12, 13, 14, 15, 16, 17, 18, 19]) {
       if (i === t) continue;
       if (now[i] - before[i] > SIDE_EFFECT_MARGIN) side = true;
     }
@@ -363,6 +367,9 @@ const DIRECT_COUNTERS = new Set([
   'nourish_patient',
   'get_gear',
   'move_home',
+  // 衣・住まいは当人の身を直接覆う
+  'make_clothing',
+  'build_dwelling',
   // 海・山の民の生理の対策は、どれも当人の身体と居場所に直接働く
   'shed_at_tide',
   'drink_mist_water',

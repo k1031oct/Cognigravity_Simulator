@@ -27,6 +27,7 @@ import { isNativeUnit } from '../models/LearningTypes';
 import { isSocialBeing, noteTrade } from '../models/SpeciesSociety';
 import { infoDistance } from '../data/informationChannels';
 import { nearbyAgents } from './InformationPropagation';
+import { buildDwelling, makeClothing } from './Exposure';
 
 export interface Candidate {
   factor: FactorId;
@@ -48,6 +49,7 @@ const FACTOR_LABEL: Record<FactorId, string> = {
   tide_misread: '潮を読み違えた',
   far_from_home: '故郷から離れ過ぎた',
   possession: '持ち物を持った',
+  no_cover: '身を覆う衣や住まいがない',
 };
 export const COUNTER_LABEL: Record<CountermeasureId, string> = {
   learn_from_master: '腕の立つ治療者に教わる',
@@ -66,6 +68,8 @@ export const COUNTER_LABEL: Record<CountermeasureId, string> = {
   climb_home: '稜線へ帰る',
   leave_the_mist: '霧の濃い所から離れて暮らす',
   give_away: '持ち物を手放す',
+  make_clothing: '衣を作る',
+  build_dwelling: '住まいを建てる',
 };
 export const factorLabel = (f: FactorId): string => FACTOR_LABEL[f];
 
@@ -89,6 +93,16 @@ export function rankCandidates(
   const hunger = vec[UNIT_INDEX.hunger];
   if (isNativeUnit(unit)) {
     nativeCandidates(owner, unit, list);
+  } else if (unit === 'exposure') {
+    // 身をさらして削れた：衣・住まい（種族の形）を作るか、場所を変えるか、防護具か
+    list.push({ factor: 'no_cover', counter: 'make_clothing', score: owner.clothing < 0.3 || owner.clothingSpecies !== owner.species ? 0.7 : 0.2 });
+    // 故郷で削れたなら住まいが、出先で削れたなら衣が先に思い浮かぶ
+    const atHome = Math.hypot(owner.x - owner.homeX, owner.y - owner.homeY) < 0.05;
+    list.push({ factor: 'no_cover', counter: 'build_dwelling', score: owner.dwelling ? 0.15 : atHome ? 0.8 : 0.5 });
+    if (owner.species === 'human') {
+      list.push({ factor: 'place', counter: 'move_home', score: 0.35 });
+      if (!owner.hasGear) list.push({ factor: 'exposure', counter: 'get_gear', score: 0.3 });
+    }
   } else if (provider) {
     list.push({ factor: 'supply', counter: 'stock_herbs', score: seen.noSupply ? 1 : 0.15 });
     list.push({ factor: 'skill', counter: 'learn_from_master', score: seen.noSupply ? 0.3 : 0.62 });
@@ -263,7 +277,7 @@ export function executeCountermeasure(
       return true;
     }
     case 'take_up_healing': {
-      if (unit === 'hunger' || isNativeUnit(unit) || owner.workCapacity <= 0 || (owner.job !== null && MEDICAL_JOBS.has(owner.job))) return false;
+      if (unit === 'hunger' || unit === 'exposure' || isNativeUnit(unit) || owner.workCapacity <= 0 || (owner.job !== null && MEDICAL_JOBS.has(owner.job))) return false;
       const job = careJobsFor(unit)[0];
       // 転職と同じく、前の道の習熟は薄れる。決めた期限まではこの道に留まる
       if (owner.job !== null) owner.mastery *= MASTERY_KEPT_ON_SWITCH;
@@ -293,7 +307,7 @@ export function executeCountermeasure(
       let best: WorldAgent | null = null;
       let bestKnown = false;
       for (const h of state.agents) {
-        if (h === owner || !isSocialBeing(h) || h.job === null || unit === 'hunger' || isNativeUnit(unit) || !careJobsFor(unit).includes(h.job)) continue;
+        if (h === owner || !isSocialBeing(h) || h.job === null || unit === 'hunger' || unit === 'exposure' || isNativeUnit(unit) || !careJobsFor(unit).includes(h.job)) continue;
         if (economyOf(state, h) !== eco) continue;
         const known = knowsStoryOf(owner, 'person', h.id) !== null;
         if (!best || (known && !bestKnown) || (known === bestKnown && (h.mastery > best.mastery || (h.mastery === best.mastery && h.id < best.id)))) {
@@ -312,6 +326,10 @@ export function executeCountermeasure(
       owner.homeY = clamp(owner.homeY + toward, 0.34, 0.6);
       return true;
     }
+    case 'make_clothing':
+      return makeClothing(state, owner);
+    case 'build_dwelling':
+      return buildDwelling(state, owner);
     case 'get_gear': {
       const eco = economyOf(state, owner);
       const price = eco.market.itemPrices.gear;

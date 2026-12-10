@@ -5,6 +5,7 @@
  * 偉人は情報の大きさとして創発し（Renown）、再分化は一人ひとりの体の変化として起きる（FateAndMortalityProcessor）。
  */
 
+import { shelterOf } from './Exposure';
 import { beginCivilization } from './CivilizationSystem';
 import {
   HUMAN_BIRTH_COOLDOWN,
@@ -131,6 +132,11 @@ export function processReproduction(state: SimulationWorldState, rng: SeededRand
               mother.satiety -= given;
               child.satiety = given;
               newBorns.push(child);
+              // 住まいの中で生まれた子は、その住まいに育つ（住まいの子育ての働き。Exposure）
+              if (mother.dwelling && shelterOf(mother) > 0) {
+                child.dwelling = mother.dwelling;
+                state.necessities.shelteredBirths++;
+              }
               // 継がせたい欲（残存欲）は、子が生まれることで満たされる
               satisfyDesire(state, a, 'remain');
               satisfyDesire(state, p, 'remain');

@@ -14,7 +14,12 @@ export type HumanProblemUnit = 'wound' | 'salt' | 'mist' | 'hunger';
  * 山：風化の停滞（weather）・霧化の進み過ぎ（overmist）・無所有の戒律との摩擦（vow）
  */
 export type NativeProblemUnit = 'murk' | 'shed' | 'tide' | 'weather' | 'overmist' | 'vow';
-export type ProblemUnit = HumanProblemUnit | NativeProblemUnit;
+/**
+ * 3種族に共通の必需品のドメイン（docs/necessities-commerce-spec-2026-12-11.md 1章）。
+ * 曝露 exposure：寒さ・濃霧・濁りに身をさらして体が削れる（衣と住まいで防ぐ）
+ */
+export type CommonProblemUnit = 'exposure';
+export type ProblemUnit = HumanProblemUnit | NativeProblemUnit | CommonProblemUnit;
 export const NATIVE_UNITS: readonly NativeProblemUnit[] = ['murk', 'shed', 'tide', 'weather', 'overmist', 'vow'];
 export const isNativeUnit = (u: ProblemUnit): u is NativeProblemUnit => (NATIVE_UNITS as readonly string[]).includes(u);
 
@@ -23,10 +28,11 @@ export const isNativeUnit = (u: ProblemUnit): u is NativeProblemUnit => (NATIVE_
  * 表層 0〜8：傷・塩化・霧の毒・飢え・お産（予約）・山・潮間帯・海・提供側（治療者として見た問題か）
  * 構造 9〜12：枯渇型・閾値超過型・競合型・連鎖型
  * 表層 13〜18：海・山の民の生理（濁り・排出の滞り・潮のずれ・風化の停滞・霧化の進み過ぎ・戒律との摩擦）。人間では常に0
+ * 表層 19：曝露（寒さ・濃霧・濁りで体が削れる。3種族共通。衣と住まいで減る）
  */
 export type ProblemVector = number[];
 export const SURFACE_DIMS = 9;
-export const VECTOR_DIMS = 19;
+export const VECTOR_DIMS = 20;
 /** 海・山の民の生理の表層成分の始まり（ここから先は表層として重み付ける） */
 export const NATIVE_SURFACE_START = 13;
 export const isSurfaceDim = (i: number): boolean => i < SURFACE_DIMS || i >= NATIVE_SURFACE_START;
@@ -35,7 +41,7 @@ export const STRUCT_THRESHOLD = 10;
 export const STRUCT_CONTENTION = 11;
 export const STRUCT_CHAIN = 12;
 /** 問題の単位 → 表層の成分の位置 */
-export const UNIT_INDEX: Record<ProblemUnit, number> = { wound: 0, salt: 1, mist: 2, hunger: 3, murk: 13, shed: 14, tide: 15, weather: 16, overmist: 17, vow: 18 };
+export const UNIT_INDEX: Record<ProblemUnit, number> = { wound: 0, salt: 1, mist: 2, hunger: 3, murk: 13, shed: 14, tide: 15, weather: 16, overmist: 17, vow: 18, exposure: 19 };
 
 /** 要因（何のせいだと考えたか） */
 export type FactorId =
@@ -52,7 +58,9 @@ export type FactorId =
   | 'held_murk'
   | 'tide_misread'
   | 'far_from_home'
-  | 'possession';
+  | 'possession'
+  /* 必需品（衣・住）の要因 */
+  | 'no_cover';
 /** 対策（何をしてみるか） */
 export type CountermeasureId =
   | 'learn_from_master'
@@ -71,7 +79,10 @@ export type CountermeasureId =
   | 'sink_to_crystal'
   | 'climb_home'
   | 'leave_the_mist'
-  | 'give_away';
+  | 'give_away'
+  /* 必需品（衣・住）の対策 */
+  | 'make_clothing'
+  | 'build_dwelling';
 
 /** 仮説：問題ベクトル → 要因 → 対策の組（試行回数と成否の内訳を持つ。信頼度は成功率そのもの） */
 export interface Hypothesis {

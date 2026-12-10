@@ -36,6 +36,7 @@ import { forEachEconomy, withAgentEconomy } from './LocalEconomy';
 import { reviewJobs } from './JobAssignment';
 import { processFoodConsumptionAndRegime } from './PopulationCarryingCapacity';
 import { processNativeMetabolism } from './NativeMetabolism';
+import { processExposure } from './Exposure';
 import { processGreatCrystal } from './GreatCrystal';
 import { processMissions } from './MissionSystem';
 import { processThreats } from './ThreatSystem';
@@ -164,6 +165,8 @@ export class SimulationEngine {
     forEachEconomy(state, () => processFoodConsumptionAndRegime(state));
     // 海・山の民は自分の食料源（海のバイオマス・霧と鉱物）で食べる。食料は種族ごとに閉じる（NativeMetabolism）
     processNativeMetabolism(state, env.mistLevel);
+    // 寒さ・濃霧・濁りへの曝露が体を削る。衣・住まいが守る（Exposure）
+    processExposure(state, env);
     processMissions(state, rng);
     // 個体の id 引き（医療・学習・概念で使う。このティックの繁殖より前の顔ぶれ）
     const byId = new Map<number, WorldAgent>();

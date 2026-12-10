@@ -4,6 +4,7 @@
 
 import { createSpeciesTraitStats, type SpeciesTraitStats } from './SpeciesEndowment';
 import { createGreatCrystal, type GreatCrystal } from './GreatCrystalTypes';
+import { createNecessityStats, type NecessityStats } from './NecessityTypes';
 import { createLearningWorld, type LearningWorld } from './LearningTypes';
 import { createDesireWorld, type DesireWorld } from './DesireTypes';
 import { createSpeciesSocietyStats, type SpeciesSocietyStats } from './SpeciesSociety';
@@ -160,6 +161,8 @@ export interface SimulationWorldState {
   speciesTraits: SpeciesTraitStats;
   /** 深海の大結晶：海の民が知識（成功した仮説）を預け、受け取る世界の実体（GreatCrystal） */
   greatCrystal: GreatCrystal;
+  /** 必需品（衣・住）と商売の累計（外から数える。NecessityTypes） */
+  necessities: NecessityStats;
   /** ミッションの創発の累計（引き受け・解決・破綻・助けを求めた回数・助けが得られた回数） */
   missionStats: { started: number; completed: number; failed: number; sos: number; helped: number; lastSosLogTick: number };
   /** 空間に刻まれた記録（砂絵・アシ紙・木札・潮珀結晶・塩像・石碑。RecordedMedia） */
@@ -330,6 +333,7 @@ export function createInitialWorldState(worldSeed: number, scale: WorldScale = W
     speciesSociety: createSpeciesSocietyStats(),
     speciesTraits: createSpeciesTraitStats(),
     greatCrystal: createGreatCrystal(),
+    necessities: createNecessityStats(),
     missionStats: { started: 0, completed: 0, failed: 0, sos: 0, helped: 0, lastSosLogTick: -9999 },
     infoRecords: [],
     infoStats: createInformationStats(),

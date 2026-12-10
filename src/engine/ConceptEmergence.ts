@@ -39,6 +39,7 @@ import { reportDeed } from './Renown';
 import { experienceConcept, fadeViews } from './ConceptViews';
 import { processConceptTalk } from './ConceptSpread';
 import { satisfyDesire } from './Desires';
+import { runClothingStore } from './NecessityConcepts';
 
 /** 欠けている機能を抽象できる実効の知性 */
 export const CONCEPT_INTELLECT = 0.3;
@@ -96,6 +97,8 @@ const keyOf = (ps: ConceptPrimitive[]): string => [...ps].sort().join('+');
 export function conceptName(c: Concept): string {
   const key = keyOf(c.primitives);
   if (key === 'carry_object+store_at_place' && c.motiveUnit === 'hunger') return '食料の溜め場';
+  // 曝露が動機の溜め場は、衣の材を溜める（必需品の概念）
+  if (c.primitives.includes('store_at_place') && c.primitives.includes('carry_object') && c.motiveUnit === 'exposure') return '衣の材の溜め場';
   // 海・山の民の生理が動機の概念は、溜めるもの・集う理由で呼ばれる
   const u = c.motiveUnit;
   if (c.primitives.includes('store_at_place') && (u === 'murk' || u === 'shed')) return c.primitives.includes('carry_object') ? '濁りの溜め場' : '濁りの吐き場';
@@ -148,7 +151,7 @@ export function drawConceptHerbs(state: SimulationWorldState, healer: WorldAgent
   if (!state.learning.enabled) return false;
   const inst = instanceNear(state, healer.x, healer.y, ['store_at_place', 'carry_object']);
   const motive = conceptOf(state, inst?.conceptId ?? -1)?.motiveUnit;
-  if (!inst || inst.stock < amount || motive === 'hunger' || (motive !== undefined && isNativeUnit(motive))) return false;
+  if (!inst || inst.stock < amount || motive === 'hunger' || motive === 'exposure' || (motive !== undefined && isNativeUnit(motive))) return false;
   inst.stock -= amount;
   useInstance(state, inst);
   experienceConcept(state, healer, inst.conceptId, 1);
@@ -176,6 +179,9 @@ function runEffects(state: SimulationWorldState, byId: Map<number, WorldAgent>):
     // 海・山の民の生理が動機の溜め場は、野からではなく、近くの者の濁り・持ち物を溜める（NativeConcepts）
     if (has(c, 'store_at_place') && isNativeUnit(c.motiveUnit)) {
       runNativeStore(state, inst, c, keeper, has(c, 'carry_object'));
+    } else if (has(c, 'store_at_place') && has(c, 'carry_object') && c.motiveUnit === 'exposure') {
+      // 曝露が動機の溜め場×運び物：担い手が自分の種族の衣の材を溜め、身をさらしている同じ種族の近くの者がそこで衣を仕立てる
+      runClothingStore(state, inst, c, keeper, r);
     } else if (has(c, 'store_at_place') && has(c, 'carry_object')) {
       // 溜め場×運び物：担い手が野から集めて溜める（飢えが動機なら食料、傷・毒なら薬草）。飢えた近くの人は溜め場から食べる
       const food = c.motiveUnit === 'hunger';

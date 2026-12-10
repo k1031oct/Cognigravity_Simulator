@@ -13,6 +13,7 @@ import type { AgentDesire } from './DesireTypes';
 import { innateIntellect, oppositeSexParent, recordIntellectBirth } from './IntellectEndowment';
 import { drawBody, noteEndowment, wDeviation } from './SpeciesEndowment';
 import type { SexTraits } from '../data/sexTraits';
+import type { Dwelling } from './NecessityTypes';
 import { GRUDGE_BASE_TICKS } from '../data/conflictsAndCommunities';
 import {
   FEMALE_BIRTH_RATIO,
@@ -54,6 +55,14 @@ export class WorldAgent {
   public body: SexTraits;
   /** 山の民の風化欲求（欲求が満たされるたびに溜まり、稜線で風化に身を任せると抜ける。WeatheringDesire） */
   public weatherUrge = 0;
+  /** 衣（曝露を減らす。0〜1、着るほど擦り切れる）と、その形の種族（他種族の衣はそのまま着られない。Exposure） */
+  public clothing = 0;
+  public clothingSpecies: Species | null = null;
+  /** 住まい（そこにいる間は曝露を遮る。Exposure） */
+  public dwelling: Dwelling | null = null;
+  /** いまの曝露（寒さ・濃霧・濁り、0〜）と、削れの溜まり（溜まると曝露の失敗になる） */
+  public exposureLevel = 0;
+  public exposureStrain = 0;
   public x: number;
   public y: number;
   public vx = 0;

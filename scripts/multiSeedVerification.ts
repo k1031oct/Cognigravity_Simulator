@@ -22,6 +22,7 @@ import { CURE_EPOCH_TICKS } from '../src/engine/LearningCycle';
 import type { CountermeasureId } from '../src/models/LearningTypes';
 import { collectSpecies, createSpeciesAgg, printSpecies, sampleSpecies } from './speciesSocietyReport';
 import { collectTraits, createTraitsAgg, printTraits, sampleTraits } from './speciesTraitsReport';
+import { collectNecessity, createNecessityAgg, printNecessity } from './necessitiesReport';
 import { collectDesireIntellect, createDesireIntellectAgg, printDesireIntellect, sampleDesireIntellect } from './desireIntellectReport';
 
 /** 4446 は介入検証で第2文明紀の点火を見るシード（バイオーム仕様 9節） */
@@ -82,6 +83,7 @@ export function runMultiSeedVerification(): void {
   const di = createDesireIntellectAgg();
   const sa = createSpeciesAgg();
   const ta = createTraitsAgg();
+  const na = createNecessityAgg();
   const med = { treated: 0, cured: 0, failed: 0, noSupply: 0, untreated: 0, bySeverity: [0, 0, 0, 0], causes: {} as Record<string, number>, bw: [0, 0, 0, 0], bwo: [0, 0, 0, 0], nw: [0, 0], nwo: [0, 0] };
 
   for (const seed of SEEDS) {
@@ -236,6 +238,7 @@ export function runMultiSeedVerification(): void {
     collectDesireIntellect(di, st);
     collectSpecies(sa, st);
     collectTraits(ta, st);
+    collectNecessity(na, st);
     for (const x of st.wild.apexAppearances) apexSeen.push({ seed, cycle: x.cycle, humans: x.humans, label: THREAT_DEFINITIONS[x.kind].label });
   }
 
@@ -330,6 +333,7 @@ export function runMultiSeedVerification(): void {
   printDesireIntellect(di);
   printSpecies(sa);
   printTraits(ta);
+  printNecessity(na);
   console.log(
     `     共同体の目的 ${purposesSeen.size}種（${[...purposesSeen].join(', ')}）、事後ラベル ${labelsSeen.size}種`
   );

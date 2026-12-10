@@ -87,6 +87,11 @@ export interface CareContext {
  * 枯渇型＝食料値・倉庫の食料・物資が減っている、閾値超過型＝毒が帯域を越えて溜まっている、
  * 競合型＝治療者や食料を取り合っている、連鎖型＝悪化が重なっている（同時の状態の数・場所の濁り）
  */
+/** 曝露の成分（いま感じている曝露をならした値。1.5 で 1） */
+export function exposureValue(a: WorldAgent): number {
+  return clamp(a.exposureLevel / 1.5, 0, 1);
+}
+
 export function problemVectorOf(
   state: SimulationWorldState,
   subject: WorldAgent,
@@ -109,6 +114,7 @@ export function problemVectorOf(
   v[UNIT_INDEX.salt] = salt;
   v[UNIT_INDEX.mist] = mist;
   v[UNIT_INDEX.hunger] = hunger;
+  v[UNIT_INDEX.exposure] = exposureValue(subject);
   // 問題の単位そのものは、いま値が戻っていても「この問題」として必ず立てておく
   v[UNIT_INDEX[unit]] = Math.max(v[UNIT_INDEX[unit]], 0.25);
   const zone = subject.getZone();

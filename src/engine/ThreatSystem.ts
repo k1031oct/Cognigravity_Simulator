@@ -17,6 +17,7 @@
  * 脅威から受ける傷は紛争の消耗として闘う力で割って受ける。
  */
 
+import { shelterDamageFactor } from './Exposure';
 import { isHunter } from './SocietySystem';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { InformationPacket } from '../models/InformationTypes';
@@ -333,7 +334,8 @@ export function processThreats(state: SimulationWorldState, rng: SeededRandom, t
     // 接触した人間を襲う
     for (const a of humans) {
       if (Math.hypot(a.x - t.x, a.y - t.y) > CONTACT) continue;
-      a.sufferCombatAttrition(def.damage);
+      // 住まいの中にいれば傷は和らぐ（Exposure）
+      a.sufferCombatAttrition(def.damage * shelterDamageFactor(a));
       a.lastThreatHitTick = state.tick;
       a.lastThreatHitBy = t.id;
       if (isPredatorKind(t.kind) || isApexKind(t.kind)) noteHumanHarm(state, t.id, def.damage);
