@@ -27,6 +27,7 @@ import type { MarketState } from './MarketPrices';
 import { createMarketState } from './MarketPrices';
 import { FACILITIES } from '../data/worldConstants';
 import { metersToNorm } from '../data/worldScale';
+import { RUIN_POP, SETTLEMENT_FOUND_POP } from '../data/territories';
 import type { ConflictType } from '../data/conflictsAndCommunities';
 
 /** 領域ごとに持つ、暮らし向きのフィールド（SimulationWorldState の同名フィールドと同じ形） */
@@ -274,10 +275,19 @@ export function syncLocalEconomies(state: SimulationWorldState): void {
     }
   }
 
+  // 倉庫と市場は、倉庫の食料で暮らす人間の営み。海・山の民だけで数の揃った領域は倉庫を持たない（3種族の社会形成）。
+  // 人間が SETTLEMENT_FOUND_POP 人いれば持ち始め、RUIN_POP 人を割ると手放して都市の倉庫へ戻る
+  const fedOf = (t: Territory): number => {
+    const ids = new Set(t.memberIds);
+    let n = 0;
+    for (const a of state.agents) if (a.species === 'human' && ids.has(a.id)) n++;
+    return n;
+  };
+
   // 手放す
   for (const t of state.territories) {
     if (!t.economy) continue;
-    if (t.ruinTick !== null || t === city) releaseEconomy(state, t);
+    if (t.ruinTick !== null || t === city || fedOf(t) < RUIN_POP) releaseEconomy(state, t);
   }
 
   // 持ち始める（都市の人数に対する割合で在庫を分ける）
@@ -286,10 +296,10 @@ export function syncLocalEconomies(state: SimulationWorldState): void {
   ).length;
   for (const t of live) {
     if (t === city || t.economy) continue;
+    const fed = fedOf(t);
+    if (fed < SETTLEMENT_FOUND_POP) continue;
     t.economy = newEconomy(state);
-    // 在庫を分けるのは倉庫で食べる人間の人数の割合だけ（海・山の民は倉庫の食料で暮らさない。3種族の社会形成）
-    const ids = new Set(t.memberIds);
-    const fed = state.agents.filter((a) => a.species === 'human' && ids.has(a.id)).length;
+    // 在庫を分けるのは倉庫で食べる人間の人数の割合だけ（海・山の民は倉庫の食料で暮らさない）
     const share = fed / Math.max(1, cityPop + fed);
     moveStocks(state, t.economy, share);
   }

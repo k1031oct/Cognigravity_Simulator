@@ -90,7 +90,8 @@ export class SimulationHistoryRepository {
       sumNoise += a.noise;
       totalWealth += a.wealth;
       if (a.partnerId !== null) pairs++;
-      if (isWorkingHuman(a)) fedHumans++;
+      // 倉庫で食べるのは人間だけ（職に就いた海・山の民は経済の担い手でも倉庫の食料は食べない）
+      if (a.species === 'human' && isWorkingHuman(a)) fedHumans++;
       if (a.job && isWorkingHuman(a)) sectors[getJobDefinition(a.job).sector]++;
     }
 

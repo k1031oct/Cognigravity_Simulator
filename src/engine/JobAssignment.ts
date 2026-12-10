@@ -50,6 +50,13 @@ export function nativeWayScore(a: WorldAgent): number {
   return s * s * NATIVE_WAY_WEIGHT;
 }
 
+/**
+ * 食料を生む職の取り分は、その多くが食料そのもの（作った物・まかない）で払われる。
+ * 人の食べ物を食べない海・山の民には、その分が取り分にならない
+ */
+const FOOD_JOBS: ReadonlySet<JobId> = new Set<JobId>(['fisher_hunter', 'farmer', 'aquaculturist', 'herder', 'food_preserver']);
+const NATIVE_FOOD_SHARE = 0.3;
+
 /** 職を考える海・山の民：人の暮らしの場（潮間帯）に居合わせて、市場の合図が見えている者 */
 function nativeConsidering(a: WorldAgent): boolean {
   return a.species !== 'human' && a.job === null && isSocialBeing(a) && inEconomyScope(a) && a.getZone() === 'tidal' && a.partnerId === null;
@@ -182,7 +189,9 @@ export function reviewJobs(state: SimulationWorldState): void {
   for (const a of workers.concat(considering)) {
     const myDay = (state.tick + a.id) % JOB_REVIEW_INTERVAL === 0;
     if (!myDay && a.job !== null) continue;
-    const shareOf = (id: JobId): number => expectedShare(signals[id], counts[id] - (a.job === id ? 1 : 0));
+    const eatsFood = a.species === 'human';
+    const shareOf = (id: JobId): number =>
+      expectedShare(signals[id], counts[id] - (a.job === id ? 1 : 0)) * (!eatsFood && FOOD_JOBS.has(id) ? NATIVE_FOOD_SHARE : 1);
     let best: JobDefinition | null = null;
     let bestScore = 0;
     for (const job of JOBS) {
