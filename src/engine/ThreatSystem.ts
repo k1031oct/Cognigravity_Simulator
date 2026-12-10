@@ -29,6 +29,7 @@ import { clamp } from '../utils/math';
 import { scaleCount } from '../data/worldScale';
 import { warnedOfThreatNear } from './InformationPropagation';
 import { reportDeed } from './Renown';
+import { depositThreatRemains } from './DecomposerEngine';
 
 export type ThreatKind = 'salt_eel' | 'memory_jelly' | 'twobreath_crab';
 
@@ -338,6 +339,7 @@ export function processThreats(state: SimulationWorldState, rng: SeededRandom, t
     const def = THREAT_DEFINITIONS[t.kind];
     if (t.hp <= 0) {
       state.threatStats.slain++;
+      depositThreatRemains(state, t.kind, t.x, t.y);
       if (def.meat > 0) addFood(state.warehouse, 'meat', def.meat);
       const slayer = state.agents.find((x) => x.id === t.lastHitBy);
       if (slayer) reportDeed(state, slayer, 'threat_slain', def.meat > 0 ? 2 : 1, `#${slayer.id}が${def.label}を仕留めた`, { x: t.x, y: t.y });

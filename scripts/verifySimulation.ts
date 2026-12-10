@@ -16,6 +16,7 @@ import { runTerritoryVerification } from './territoryVerification';
 import { runOrganizationVerification } from './organizationVerification';
 import { runSocietyVerification } from './societyVerification';
 import { runHistoryVerification } from './historyVerification';
+import { runDecomposerVerification } from './decomposerVerification';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) {
@@ -142,4 +143,5 @@ runTerritoryVerification();
 runOrganizationVerification();
 runSocietyVerification();
 runHistoryVerification();
+runDecomposerVerification();
 runLoreIntegrityTest();

@@ -32,6 +32,7 @@ import { clamp } from '../utils/math';
 import { newPacket, nearbyAgents } from './InformationPropagation';
 import { onMemoryDisplaced } from './RecordedMedia';
 import { crystallizeLegend, noteForgotten } from './LegendChronicle';
+import { deathPlaceForgetFactor, noteForgottenAfterDeath } from './DecomposerEngine';
 
 /* ─────────────────────────── 定数 ─────────────────────────── */
 
@@ -150,7 +151,8 @@ export function rememberEvent(
 /** 記憶がまだ残っているか（短期は影響期間、長期は思い出さなかった期間で薄れる） */
 function stillRemembered(state: SimulationWorldState, m: EventMemory): boolean {
   if (!m.lasting) return state.tick - m.packet.originTick <= (m.packet.span ?? SPAN_BY_SCOPE[1]);
-  return state.tick - m.refreshedTick <= FORGET_TICKS * (m.magnitude / LONG_TERM_MAGNITUDE);
+  // 語られている死者が山で死んだなら長く、海で死んだなら早く忘れられる（分解者層の情報の保持）
+  return state.tick - m.refreshedTick <= FORGET_TICKS * (m.magnitude / LONG_TERM_MAGNITUDE) * deathPlaceForgetFactor(state, m.packet);
 }
 
 /** いちばん語りたい出来事の記憶（大きく正確なもの） */
@@ -277,6 +279,7 @@ export function processRenown(state: SimulationWorldState): void {
     }
     if (e.value === 0) {
       if (e.chronicleId) noteForgotten(state, e);
+      if (e.kind === 'person') noteForgottenAfterDeath(state, e.id);
       delete state.renown[key];
     }
   }

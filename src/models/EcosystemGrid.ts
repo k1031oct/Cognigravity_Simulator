@@ -29,6 +29,9 @@ import {
   createEmptyFoodStock,
 } from '../data/foodItems';
 import type { FoodItemId, PreservedFoodId, RawFoodId } from '../data/foodItems';
+import { addDetritusToPatch, createDecomposerState, nutrientGrowthFactor } from './DecomposerLayer';
+import type { DecomposerState } from './DecomposerLayer';
+import { HARVEST_RESIDUE, NUTRIENT_UPTAKE, WILD_TURNOVER } from '../data/decomposerConstants';
 
 /** 1種の全パッチのバイオマス */
 export interface SpeciesBiomass {
@@ -43,6 +46,8 @@ export interface EcosystemState {
   aquacultureLevel: number;
   /** 段々畑・牧草地の開発度 0〜1 */
   farmlandLevel: number;
+  /** 分解者層（パッチごとのデトリタス・分解者・栄養塩・濁りと、記憶の断片。DecomposerLayer） */
+  decomposer: DecomposerState;
 }
 
 /** 都市倉庫の資源インベントリ（v3_5.md 2.2） */
@@ -97,6 +102,7 @@ export function createInitialEcosystem(patchesPerZone: number = PATCHES_PER_ZONE
     })),
     aquacultureLevel: 0,
     farmlandLevel: 0,
+    decomposer: createDecomposerState(patchesPerZone),
   };
 }
 
@@ -129,17 +135,25 @@ function envModifier(def: EcoSpeciesDefinition, tideLevel: number, mistLevel: nu
   return 1;
 }
 
-/** MacroTick 1回分の自然繁殖と再定着を進める */
+/**
+ * MacroTick 1回分の自然繁殖と再定着を進める。
+ * 成長は同じ帯域・パッチの分解者層の栄養塩に応じた倍率で押し上げられ、伸びたぶんだけ栄養塩を吸い上げる
+ * （栄養塩が尽きれば基礎率まで落ちる＝回復が循環に置き換わる）。野生の入れ替わりで出る死骸・落ち葉はデトリタスへ。
+ */
 export function growEcosystem(eco: EcosystemState, tideLevel: number, mistLevel: number): void {
+  const dec = eco.decomposer;
   for (const sp of eco.species) {
     const def = getSpeciesDefinition(sp.speciesId);
     const K = def.carryingCapacity;
     const mod = envModifier(def, tideLevel, mistLevel);
+    const row = dec.cells[def.zone];
     const before = [...sp.patches];
     for (let p = 0; p < sp.patches.length; p++) {
       const B = before[p];
+      const cell = row[Math.min(p, row.length - 1)];
       const depletedFactor = isPatchDepleted(def, B) ? 0.5 : 1;
-      let next = B + def.growthRate * B * (1 - B / K) * mod * depletedFactor;
+      const growth = def.growthRate * B * (1 - B / K) * mod * depletedFactor * nutrientGrowthFactor(cell);
+      let next = B + growth;
       if (isPatchDepleted(def, B)) {
         const neighbors = [before[p - 1], before[p + 1]].filter((v) => v !== undefined);
         if (neighbors.some((v) => v > RECOLONIZE_SOURCE_RATIO * K)) {
@@ -147,6 +161,10 @@ export function growEcosystem(eco: EcosystemState, tideLevel: number, mistLevel:
         }
       }
       sp.patches[p] = Math.max(0, Math.min(K, next));
+      if (growth > 0) cell.nutrients = Math.max(0, cell.nutrients - growth * NUTRIENT_UPTAKE);
+      const turnover = WILD_TURNOVER * def.growthRate * sp.patches[p];
+      cell.detritus += turnover;
+      dec.stats.fromWild += turnover;
     }
   }
 }
@@ -194,6 +212,9 @@ export function harvestProduct(
     const amount = Math.min(t.avail, share * Math.min(1, density / 0.5));
     t.sp.patches[t.p] -= amount;
     taken += amount;
+    // 採取・狩猟の残渣はその場の分解者層へ
+    addDetritusToPatch(eco.decomposer, t.def.zone, t.p, amount * HARVEST_RESIDUE);
+    eco.decomposer.stats.fromResidue += amount * HARVEST_RESIDUE;
     if (onTake && amount > 0) onTake(t.sp.speciesId, amount);
   }
   return taken;

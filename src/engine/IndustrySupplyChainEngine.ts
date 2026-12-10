@@ -35,6 +35,7 @@ import { clamp } from '../utils/math';
 import { payForDelivery, payPreserveWages } from './FoodMarket';
 import { TOOL_WORK_BONUS } from '../data/worldConstants';
 import { priceRatio } from './MarketPrices';
+import { processDecomposers } from './DecomposerEngine';
 
 const MACRO_PER_DAY = FOOD_DAY_TICKS / ECOLOGY_MACRO_TICK;
 
@@ -109,6 +110,8 @@ export function processEcologyAndSupply(
 
   if (state.tick % ECOLOGY_MACRO_TICK !== 0) return;
 
+  // 分解者層が死骸・排泄・残渣を栄養塩へ還してから、野生が繁殖する（DecomposerEngine）
+  processDecomposers(state, tideLevel, mistLevel);
   growEcosystem(state.ecosystem, tideLevel, mistLevel);
   // 土地の開発は世界の農耕・養殖・牧畜の働き手みんなで進む
   updateDevelopment(state, countJobLabor(state));

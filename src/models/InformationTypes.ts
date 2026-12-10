@@ -128,7 +128,8 @@ export interface KnownMemory {
   /** 知ったティック */
   heardTick: number;
   /** どう知ったか */
-  via: 'witness' | CommChannel | MediumKind;
+  /** decomposer：死者の記憶の断片を分解者層から意図せず取り込んだ（DecomposerEngine） */
+  via: 'witness' | CommChannel | MediumKind | 'decomposer';
 }
 
 /** 空間に刻まれた記録 */

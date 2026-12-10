@@ -25,6 +25,7 @@ import {
 import { personRenown, reportDeed } from './Renown';
 import { noteDeath } from './LegendChronicle';
 import { objectFromPerson } from './WorldObjects';
+import { depositRemains } from './DecomposerEngine';
 
 /** 海・山の民が死んだ時、空きに応じて生まれ直す力を溜め、満ちていれば1体が生まれ直す */
 function accumulateRebirth(state: SimulationWorldState, species: 'highlander' | 'abyssal'): boolean {
@@ -105,6 +106,7 @@ export function processLifeCycleAndFates(state: SimulationWorldState, rng: Seede
     if (a.species === 'highlander' && (a.etherealness >= 100 || a.age >= a.maxAge || a.energy <= 0)) {
       state.dispersedCount++;
       state.naturalDeaths++;
+      depositRemains(state, a);
       releasePartner(state, a);
       if (accumulateRebirth(state, 'highlander')) {
         state.reemergedCount++;
@@ -118,6 +120,7 @@ export function processLifeCycleAndFates(state: SimulationWorldState, rng: Seede
     if (a.species === 'abyssal' && (a.noise >= 98 || a.age >= a.maxAge || a.energy <= 0)) {
       state.sedimentCount++;
       state.naturalDeaths++;
+      depositRemains(state, a);
       state.coreMemory += 25;
       releasePartner(state, a);
       state.reefNodes.push({
@@ -174,6 +177,7 @@ export function processLifeCycleAndFates(state: SimulationWorldState, rng: Seede
 /** 人の死：語られていた人なら死も出来事として語られ、年代記に記され、遺品が世界に残りうる */
 function onHumanDeath(state: SimulationWorldState, a: WorldAgent, how: string): void {
   noteDeath(state, a, how);
+  depositRemains(state, a);
   if (personRenown(state, a) > 0) reportDeed(state, a, 'death', 2, `#${a.id}が${how}`);
   objectFromPerson(state, a, how);
   if (a.heldObjectId !== null) {
