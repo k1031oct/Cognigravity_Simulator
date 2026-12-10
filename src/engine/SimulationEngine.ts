@@ -37,6 +37,7 @@ import { reviewJobs } from './JobAssignment';
 import { processFoodConsumptionAndRegime } from './PopulationCarryingCapacity';
 import { processMissions } from './MissionSystem';
 import { processThreats } from './ThreatSystem';
+import { processWildPredators } from './WildPredators';
 import { processInformation } from './InformationSituations';
 
 export interface StepResult {
@@ -166,7 +167,8 @@ export class SimulationEngine {
     forEachEconomy(state, () => processFoodConsumptionAndRegime(state));
     processMissions(state, rng);
     processGrievance(state);
-    processThreats(state, rng, env.tideLevel);
+    processWildPredators(state, rng);
+    processThreats(state, rng, env.tideLevel, env.mistLevel);
     processInformation(state, env);
     processRenown(state);
     processWorldObjects(state, env);

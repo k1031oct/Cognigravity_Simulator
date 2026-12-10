@@ -1,0 +1,226 @@
+/**
+ * 野の捕食者（③）と特異点獣（④）の個体群（docs/ecosystem-biome-threats-spec-2026-12-10.md 4節・5節）
+ *
+ * ③の捕食者は人里の外でも個体として生きている（名簿 `wild.roster`）。MacroTick ごとに本来の獲物＝②の台帳を食べ、
+ * 食べられなかった分だけ飢える。飢えがそのまま人里へ来る動機になる（獲物を獲り尽くすと捕食圧として跳ね返る：飢餓スイッチ）。
+ * 満ちていれば子を産み、老いるか飢え切れば死ぬ（死骸は棲み家の分解者層へ）。
+ * 人里へ出るのは名簿の個体そのもので、生きて帰れば人を襲った履歴を持ち帰る。仕留められれば名簿から消える。
+ *
+ * 特異点獣は固定の種ではない。長く生き、人を襲った履歴を重ね、その姿が人々に語られている（目撃の噂を覚えている人が多い）
+ * ③の個体が昇格する（偉人と同じく、情報が大きいだけ）。山の捕食者は岩喰いの巨獣（棲み家：結晶峰）、
+ * 海の捕食者は深淵の海竜（棲み家：外洋）になる。特異点獣は繁栄（人の多さと倉庫の蓄え）に呼応して人里へ来る。
+ */
+
+import type { SimulationWorldState } from '../models/WorldState';
+import { appendWorldLog } from '../models/WorldState';
+import type { SeededRandom } from '../utils/prng';
+import { ECOLOGY_MACRO_TICK } from '../data/ecologyAndIndustries';
+import type { EcoSpeciesId } from '../data/ecologyAndIndustries';
+import { bandCenterY } from '../data/biomes';
+import { addDetritusToPatch } from '../models/DecomposerLayer';
+import { getSpeciesDefinition, isPatchDepleted } from '../models/EcosystemGrid';
+import {
+  APEX_OF,
+  APEX_PREY,
+  LAIR_BAND,
+  PREDATOR_PREY,
+  THREAT_DEFINITIONS,
+  type ApexKind,
+  type PredatorKind,
+} from '../data/threats';
+import { HARVEST_RESIDUE } from '../data/decomposerConstants';
+import { depositThreatRemains } from './DecomposerEngine';
+import { scaleCount } from '../data/worldScale';
+
+export interface WildIndividual {
+  /** 人里に出た時の脅威の id と同じ（目撃の噂の subject もこの id） */
+  id: number;
+  kind: PredatorKind;
+  /** 昇格していれば特異点獣の種類 */
+  apex: ApexKind | null;
+  bornTick: number;
+  /** 飢え（0〜1） */
+  hunger: number;
+  /** 人里に出ているか */
+  out: boolean;
+  /** 人に与えた傷の累計と、もとで倒れた人の数 */
+  humanHarm: number;
+  humanKills: number;
+}
+
+export interface WildState {
+  roster: WildIndividual[];
+  initialized: boolean;
+  births: number;
+  deaths: number;
+  promotions: number;
+  /** 特異点獣が人里に現れた記録（その時の文明紀・人間の数） */
+  apexAppearances: { tick: number; cycle: number; kind: ApexKind; humans: number }[];
+}
+
+export function createWildState(): WildState {
+  return { roster: [], initialized: false, births: 0, deaths: 0, promotions: 0, apexAppearances: [] };
+}
+
+/** 初めにいる捕食者の数と、獲物が満ちているときに増えられる上限（legacy の規模） */
+const INITIAL: Record<PredatorKind, number> = { mist_wolf: 6, salt_eel: 4, scissor_shark: 4 };
+const CAP: Record<PredatorKind, number> = { mist_wolf: 12, salt_eel: 8, scissor_shark: 8 };
+/** 1回の MacroTick に食べる量（②の台帳から）。特異点獣は大食い */
+const APPETITE: Record<PredatorKind, number> = { mist_wolf: 0.12, salt_eel: 0.15, scissor_shark: 0.2 };
+const APEX_APPETITE = 1;
+const LIFESPAN: Record<PredatorKind, number> = { mist_wolf: 3000, salt_eel: 4000, scissor_shark: 4000 };
+const APEX_LIFESPAN = 12000;
+/** 飢えの寄り方（食べられなかった割合へ） */
+const HUNGER_ADAPT = 0.1;
+/** 満ちた個体（飢え0.3未満）が MacroTick ごとに子を産む確率と、飢え切った個体（0.9超）が死ぬ確率 */
+const BIRTH_CHANCE = 0.012;
+const STARVE_CHANCE = 0.02;
+/** 昇格の条件：生きた長さ・人を襲った履歴（傷の累計か倒した人数）・語られる大きさ（目撃の噂を覚えている人） */
+const APEX_MIN_AGE = 2000;
+const APEX_MIN_HARM = 60;
+const APEX_MIN_KILLS = 2;
+const APEX_MIN_TOLD = 5;
+/** 同じ種類の特異点獣は世界に1体まで（legacy の規模） */
+const APEX_MAX_PER_KIND = 1;
+
+/** 獲物の台帳から量を食べる（枯渇していないパッチから、バイオマスに比例して）。戻り値は食べた量 */
+function eatFrom(state: SimulationWorldState, prey: readonly EcoSpeciesId[], amount: number): number {
+  const eco = state.ecosystem;
+  const targets: { patches: number[]; p: number; avail: number; band: 1 | 2 | 3 | 4 | 5 | 6 }[] = [];
+  let total = 0;
+  for (const sp of eco.species) {
+    if (!prey.includes(sp.speciesId)) continue;
+    const def = getSpeciesDefinition(sp.speciesId);
+    for (let p = 0; p < sp.patches.length; p++) {
+      if (isPatchDepleted(def, sp.patches[p])) continue;
+      const avail = sp.patches[p] - 0.15 * def.carryingCapacity;
+      if (avail <= 0) continue;
+      targets.push({ patches: sp.patches, p, avail, band: def.band });
+      total += avail;
+    }
+  }
+  if (total <= 0) return 0;
+  let eaten = 0;
+  for (const t of targets) {
+    const take = Math.min(t.avail, amount * (t.avail / total));
+    t.patches[t.p] -= take;
+    eaten += take;
+    addDetritusToPatch(eco.decomposer, t.band, t.p, take * HARVEST_RESIDUE);
+  }
+  return eaten;
+}
+
+/** 名簿の個体の飢えの平均（その種がいない時は 0：来る者がいない） */
+export function meanHunger(state: SimulationWorldState, kind: PredatorKind): number {
+  let sum = 0;
+  let n = 0;
+  for (const w of state.wild.roster) {
+    if (w.kind !== kind || w.apex) continue;
+    sum += w.hunger;
+    n++;
+  }
+  return n > 0 ? sum / n : 0;
+}
+
+function newIndividual(state: SimulationWorldState, kind: PredatorKind): WildIndividual {
+  return { id: state.nextThreatId++, kind, apex: null, bornTick: state.tick, hunger: 0.3, out: false, humanHarm: 0, humanKills: 0 };
+}
+
+function lairY(w: WildIndividual): number {
+  return bandCenterY(LAIR_BAND[w.apex ?? w.kind]);
+}
+
+/** 目撃の噂として、この個体を覚えている人の数（語られる大きさ） */
+function toldSize(state: SimulationWorldState, id: number): number {
+  let n = 0;
+  for (const a of state.agents) if (a.knownMemories.threat?.packet.subject === id) n++;
+  return n;
+}
+
+/** 毎ティック呼ぶ（MacroTick の境目だけ動く）：食べ、飢え、産み、死に、昇格する */
+export function processWildPredators(state: SimulationWorldState, rng: SeededRandom): void {
+  if (state.tick % ECOLOGY_MACRO_TICK !== 0) return;
+  const wild = state.wild;
+  if (!wild.initialized) {
+    wild.initialized = true;
+    for (const kind of Object.keys(INITIAL) as PredatorKind[]) {
+      for (let i = 0; i < scaleCount(state.scale, INITIAL[kind]); i++) {
+        const w = newIndividual(state, kind);
+        w.bornTick = state.tick - rng.int(0, LIFESPAN[kind] / 2);
+        wild.roster.push(w);
+      }
+    }
+  }
+  const survivors: WildIndividual[] = [];
+  const newborns: WildIndividual[] = [];
+  for (const w of wild.roster) {
+    if (!w.out) {
+      const need = w.apex ? APEX_APPETITE : APPETITE[w.kind];
+      const eaten = eatFrom(state, w.apex ? APEX_PREY[w.apex] : PREDATOR_PREY[w.kind], need);
+      w.hunger += HUNGER_ADAPT * (1 - eaten / need - w.hunger);
+    }
+    const age = state.tick - w.bornTick;
+    const old = age > (w.apex ? APEX_LIFESPAN : LIFESPAN[w.kind]);
+    const starved = w.hunger > 0.9 && rng.next() < STARVE_CHANCE;
+    if (!w.out && (old || starved)) {
+      wild.deaths++;
+      depositThreatRemains(state, THREAT_DEFINITIONS[w.apex ?? w.kind].body, rng.range(0.1, 0.9), lairY(w));
+      continue;
+    }
+    survivors.push(w);
+    if (!w.apex && w.hunger < 0.3 && rng.next() < BIRTH_CHANCE) {
+      const count = wild.roster.filter((x) => x.kind === w.kind && !x.apex).length + newborns.filter((x) => x.kind === w.kind).length;
+      if (count < scaleCount(state.scale, CAP[w.kind])) newborns.push(newIndividual(state, w.kind));
+    }
+    const apexRoom = (k: ApexKind): boolean => survivors.filter((x) => x.apex === k).length + wild.roster.filter((x) => x.apex === k && !survivors.includes(x)).length < scaleCount(state.scale, APEX_MAX_PER_KIND);
+    if (!w.apex && !w.out && age >= APEX_MIN_AGE && (w.humanHarm >= APEX_MIN_HARM || w.humanKills >= APEX_MIN_KILLS) && apexRoom(APEX_OF[w.kind]) && toldSize(state, w.id) >= APEX_MIN_TOLD) {
+      w.apex = APEX_OF[w.kind];
+      w.hunger = 0.5;
+      wild.promotions++;
+      appendWorldLog(
+        state,
+        `🐉【野生の特異点】人を襲い続け、その姿を語られ続けた${THREAT_DEFINITIONS[w.kind].label}が、${THREAT_DEFINITIONS[w.apex].label}になりました。`,
+        'text-rose-300'
+      );
+    }
+  }
+  wild.births += newborns.length;
+  wild.roster = survivors.concat(newborns);
+}
+
+/** 人里へ出られる（いま野にいる）個体を、飢えた順に */
+export function availableIndividuals(state: SimulationWorldState, kind: PredatorKind | ApexKind): WildIndividual[] {
+  const isApex = kind === 'rock_devourer' || kind === 'abyss_wyrm';
+  return state.wild.roster
+    .filter((w) => !w.out && (isApex ? w.apex === kind : w.kind === kind && !w.apex))
+    .sort((a, b) => b.hunger - a.hunger || a.id - b.id);
+}
+
+/** 人里から生きて帰った：満たされた分だけ飢えが和らぎ、人を襲った履歴を持ち帰る */
+export function returnToWild(state: SimulationWorldState, id: number, fed: number, satiety: number): void {
+  const w = state.wild.roster.find((x) => x.id === id);
+  if (!w) return;
+  w.out = false;
+  w.hunger = Math.max(0, w.hunger - 0.6 * Math.min(1, fed / Math.max(1, satiety)));
+}
+
+/** 人里で仕留められた */
+export function slainInVillage(state: SimulationWorldState, id: number): void {
+  state.wild.roster = state.wild.roster.filter((w) => w.id !== id);
+}
+
+export function noteHumanHarm(state: SimulationWorldState, id: number, harm: number): void {
+  const w = state.wild.roster.find((x) => x.id === id);
+  if (w) w.humanHarm += harm;
+}
+
+/** 脅威の傷がもとで人が倒れた */
+export function noteHumanKill(state: SimulationWorldState, id: number): void {
+  const w = state.wild.roster.find((x) => x.id === id);
+  if (w) w.humanKills++;
+}
+
+/** その個体が特異点獣なら種類を返す */
+export function apexOf(state: SimulationWorldState, id: number): ApexKind | null {
+  return state.wild.roster.find((x) => x.id === id)?.apex ?? null;
+}

@@ -474,20 +474,39 @@ export class WorldCanvasRenderer {
     ctx.textAlign = 'left';
     ctx.font = '10px Inter, sans-serif';
 
-    // 9. 自然の脅威（ウツボ＝赤い菱形、クラゲ＝薄紫の丸、カニ＝橙の小さな四角）
+    // 9. 自然の脅威（ウツボ＝赤い菱形、鋏鮫＝紺の菱形、霧狼＝灰の三角、クラゲ＝薄紫の丸、カニ＝橙の小さな四角、特異点獣＝大きな深紅の星形）
     for (const t of state.threats) {
       const tx = X(t.x);
       const ty = Y(t.y);
       ctx.save();
       ctx.globalAlpha = t.retreating ? 0.45 : 0.95;
-      if (t.kind === 'salt_eel') {
+      if (t.kind === 'salt_eel' || t.kind === 'scissor_shark') {
         ctx.beginPath();
         ctx.moveTo(tx, ty - 7);
         ctx.lineTo(tx + 6, ty);
         ctx.lineTo(tx, ty + 7);
         ctx.lineTo(tx - 6, ty);
         ctx.closePath();
-        ctx.fillStyle = '#ef4444';
+        ctx.fillStyle = t.kind === 'salt_eel' ? '#ef4444' : '#1e3a8a';
+        ctx.fill();
+      } else if (t.kind === 'mist_wolf') {
+        ctx.beginPath();
+        ctx.moveTo(tx, ty - 6);
+        ctx.lineTo(tx + 5, ty + 4);
+        ctx.lineTo(tx - 5, ty + 4);
+        ctx.closePath();
+        ctx.fillStyle = '#94a3b8';
+        ctx.fill();
+      } else if (t.kind === 'rock_devourer' || t.kind === 'abyss_wyrm') {
+        ctx.beginPath();
+        for (let k = 0; k < 10; k++) {
+          const r = k % 2 === 0 ? 13 : 6;
+          const ang = (Math.PI / 5) * k - Math.PI / 2;
+          if (k === 0) ctx.moveTo(tx + Math.cos(ang) * r, ty + Math.sin(ang) * r);
+          else ctx.lineTo(tx + Math.cos(ang) * r, ty + Math.sin(ang) * r);
+        }
+        ctx.closePath();
+        ctx.fillStyle = t.kind === 'rock_devourer' ? '#9f1239' : '#4c1d95';
         ctx.fill();
       } else if (t.kind === 'memory_jelly') {
         ctx.beginPath();

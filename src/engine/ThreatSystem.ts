@@ -1,13 +1,14 @@
 /**
- * 自然の脅威：人を襲う生物（企画書 v2.2 2.3 の固有動植物から、脅威になりうる3種）
+ * 自然の脅威：人里に来る生物（企画書 v2.2 2.3 ／ バイオーム仕様 docs/ecosystem-biome-threats-spec-2026-12-10.md）
  *
- * 動機は思考偏差 W ではなく、空腹（餌になる生物の減少）・匂い（倉庫の食料）・接近・潮の満ち引きといった単純な仕組みで決まる。
- *  - 塩食いウツボ（海・単独）：餌の鏡ウロコイワシが減るほど飢え、満ち潮に乗って浅瀬へ来て、近くの人間に食らいつく。
- *    満腹になると深みへ帰る
- *  - 記憶クラゲ（海・群れ）：満ち潮に乗って群れで漂着し、触れた人間を刺す（体力を削り、思考を濁らせ、
- *    記憶＝時間執着 w4 を少し奪う）。潮が引くと沖へ流される
- *  - 二息ガニ（境界・大群）：倉庫の食料の匂いが強いほど集まり、引き潮に大群で上陸して倉庫の食料をかすめ取る。
- *    行く手の人間を挟む。食料を抱えると浜へ帰る
+ * 動機は思考偏差 W ではなく、飢え（本来の獲物＝②の台帳の減少）・匂い（倉庫の食料）・接近・潮と霧といった単純な仕組みで決まる。
+ *  - ③ 霧狼・塩食いウツボ・鋏鮫：野で②を食べて暮らす個体（WildPredators の名簿）が、飢えるほど人里へ来る（飢餓スイッチ）。
+ *    霧狼は霧の濃い時に霧樹林から平野へ、ウツボと鋏鮫は満ち潮に乗って浅瀬へ。満たされるか居座りの上限で棲み家へ帰る
+ *  - ④ 特異点獣（岩喰いの巨獣・深淵の海竜）：昇格した個体が、繁栄（人の多さと倉庫の蓄え）に呼応して棲み家から来る
+ *  - ② 二息ガニ：坩堝の台帳が満ちていて、倉庫の匂いが強いほど、引き潮に大群で上陸して食料をかすめ取る（資源競合）
+ *  - 記憶クラゲ（認知の逆流連鎖）：満ち潮に乗って、浜近くの人の w4 の過剰とノイズに引き寄せられて漂着し、触れた人の
+ *    体力を削り、思考を濁らせ、w4 を少し奪う。潮が引くと沖へ流される
+ * 人間が5人未満のときは出現が0.3倍（捕食者・収奪者は獲物と食料のあるところに集まる）。
  *
  * 人間の応じ方：
  *  - 傭兵・武具を持つ者は脅威に向かって行き、近くで戦う（闘う力・武具・傭兵で与える傷が増える）
@@ -25,13 +26,35 @@ import type { SeededRandom } from '../utils/prng';
 import type { EcoSpeciesId } from '../data/ecologyAndIndustries';
 import { ECOLOGY_MACRO_TICK } from '../data/ecologyAndIndustries';
 import { getSpeciesDefinition, addFood, rawFoodTotal, preservedFoodTotal, takeFood } from '../models/EcosystemGrid';
+import {
+  CRAB_GRAB_PER_TICK,
+  DENSITY_BRAKE,
+  DENSITY_BRAKE_HUMANS,
+  MAX_THREATS,
+  THREAT_DEFINITIONS,
+  isApexKind,
+  isPredatorKind,
+  PREDATOR_PREY,
+  type PredatorKind,
+  type ThreatDefinition,
+  type ThreatKind,
+} from '../data/threats';
+import { bandAt } from '../data/biomes';
+import {
+  availableIndividuals,
+  meanHunger,
+  noteHumanHarm,
+  returnToWild,
+  slainInVillage,
+} from './WildPredators';
 import { clamp } from '../utils/math';
 import { scaleCount } from '../data/worldScale';
 import { warnedOfThreatNear } from './InformationPropagation';
 import { reportDeed } from './Renown';
 import { depositThreatRemains } from './DecomposerEngine';
 
-export type ThreatKind = 'salt_eel' | 'memory_jelly' | 'twobreath_crab';
+export type { ThreatKind } from '../data/threats';
+export { THREAT_DEFINITIONS } from '../data/threats';
 
 export interface Threat {
   id: number;
@@ -55,73 +78,6 @@ export interface Threat {
   infoPacket?: InformationPacket;
 }
 
-interface ThreatDefinition {
-  label: string;
-  /** 群れの大きさ [最小, 最大] */
-  pack: [number, number];
-  hp: number;
-  /** 1ティックの移動 */
-  speed: number;
-  /** 近くの人間を感知する距離 */
-  sense: number;
-  /** 1ティックに与える傷（接触時） */
-  damage: number;
-  /** この量だけ満たされたら帰る */
-  satiety: number;
-  /** 現れる場所の y 範囲 */
-  spawnY: [number, number];
-  /** 入ってこられる y の範囲（陸の奥へは来ない） */
-  rangeY: [number, number];
-  /** 現れる基準確率（MacroTick ごと、動機1のとき） */
-  spawnChance: number;
-  /** 仕留めたときに得られる肉 */
-  meat: number;
-}
-
-export const THREAT_DEFINITIONS: Record<ThreatKind, ThreatDefinition> = {
-  salt_eel: {
-    label: '塩食いウツボ',
-    pack: [1, 1],
-    hp: 30,
-    speed: 0.007,
-    sense: 0.12,
-    damage: 4.0,
-    satiety: 40,
-    spawnY: [0.74, 0.8],
-    rangeY: [0.58, 0.82],
-    spawnChance: 0.05,
-    meat: 3,
-  },
-  memory_jelly: {
-    label: '記憶クラゲ',
-    pack: [4, 8],
-    hp: 5,
-    speed: 0.003,
-    sense: 0.06,
-    damage: 0.6,
-    satiety: 8,
-    spawnY: [0.72, 0.8],
-    rangeY: [0.6, 0.82],
-    spawnChance: 0.035,
-    meat: 0,
-  },
-  twobreath_crab: {
-    label: '二息ガニ',
-    pack: [6, 12],
-    hp: 7,
-    speed: 0.0045,
-    sense: 0.08,
-    damage: 0.4,
-    satiety: 0.6,
-    spawnY: [0.62, 0.68],
-    rangeY: [0.44, 0.7],
-    spawnChance: 0.04,
-    meat: 0.5,
-  },
-};
-
-/** 同時にいられる脅威の上限 */
-const MAX_THREATS = 30;
 /** 脅威が居座れる最長ティック（これを過ぎると帰る） */
 const THREAT_MAX_STAY = 240;
 /** 接触の距離 */
@@ -148,38 +104,108 @@ function isPrey(a: WorldAgent): boolean {
   return a.species === 'human';
 }
 
+/** 水辺（y がこれより大きい所）にいる人の割合 */
+function shareInWater(state: SimulationWorldState, minY: number): number {
+  const people = Math.max(1, state.lastFedHumans);
+  return state.agents.filter((a) => isPrey(a) && a.y > minY).length / people;
+}
+
+/** 倉庫の食料の匂い（1人あたりの在庫） */
+function foodSmell(state: SimulationWorldState): number {
+  const people = Math.max(1, state.lastFedHumans);
+  return clamp((rawFoodTotal(state.warehouse) + preservedFoodTotal(state.warehouse)) / people / 3, 0, 1);
+}
+
+/** 浜近く（平野と坩堝）の人の思考の偏り：w4 の過剰とノイズ（記憶クラゲを引き寄せる） */
+function cognitiveExcess(state: SimulationWorldState): number {
+  let sum = 0;
+  let n = 0;
+  for (const a of state.agents) {
+    if (!isPrey(a)) continue;
+    const b = bandAt(a.y);
+    if (b !== 3 && b !== 4) continue;
+    sum += Math.max(0, a.w[3] - 0.3) + a.noise / 250;
+    n++;
+  }
+  return n > 0 ? sum / n : 0;
+}
+
+/** 繁栄：人の多さ（30人から）と倉庫の蓄え。特異点獣はこれに呼応して来る */
+export const APEX_MIN_HUMANS = 30;
+export function prosperity(state: SimulationWorldState): number {
+  const humans = state.lastFedHumans;
+  if (humans < APEX_MIN_HUMANS) return 0;
+  return clamp((humans - APEX_MIN_HUMANS) / 60, 0, 1) * (0.4 + 0.6 * foodSmell(state));
+}
+
+/** 本来の獲物（②の台帳）の満ち具合の平均 */
+function preyFullness(prey: readonly EcoSpeciesId[], state: SimulationWorldState): number {
+  let sum = 0;
+  for (const id of prey) sum += speciesFullness(state, id);
+  return prey.length > 0 ? sum / prey.length : 1;
+}
+
+/**
+ * ③の飢え：本来の獲物の台帳の減り（1.3 − 満ち具合。これまでのウツボの動機の形）と、野の個体が実際に食べられなかった飢えの大きいほう。
+ * 名簿にその種の個体がいなければ 0（来る者がいない）
+ */
+export function predatorHunger(state: SimulationWorldState, kind: PredatorKind): number {
+  if (!state.wild.roster.some((w) => w.kind === kind && !w.apex)) return 0;
+  return Math.max(clamp(1.3 - preyFullness(PREDATOR_PREY[kind], state), 0, 1), meanHunger(state, kind));
+}
+
 /** 動機（0〜1）：その種がいま人里へ来る理由の強さ */
-function motive(state: SimulationWorldState, kind: ThreatKind, tideLevel: number): number {
+export function motive(state: SimulationWorldState, kind: ThreatKind, tideLevel: number, mistLevel: number): number {
   switch (kind) {
     case 'salt_eel':
-    {
-      // 餌の魚が減るほど飢え、浅瀬に人が多いほど引き寄せられる。満ち潮で浅瀬に来られる
-      const hunger = clamp(1.3 - speciesFullness(state, 'mirror_sardine'), 0, 1);
-      const people = Math.max(1, state.lastFedHumans);
-      const inWater = state.agents.filter((a) => isPrey(a) && a.y > 0.6).length / people;
-      return clamp(hunger * 0.6 + inWater, 0, 1) * (tideLevel > 0.55 ? 1 : 0.2);
+      // 野の獲物（イワシ・発光小魚）が減って飢えるほど、浅瀬に人が多いほど。満ち潮で浅瀬に来られる
+      return clamp(predatorHunger(state, kind) * 0.6 + shareInWater(state, 0.6), 0, 1) * (tideLevel > 0.55 ? 1 : 0.2);
+    case 'scissor_shark':
+      // 外洋の回遊魚・発光小魚が減って飢えるほど。満ち潮で珊瑚棚の縁まで来る
+      return clamp(predatorHunger(state, kind) * 0.6 + shareInWater(state, 0.62) * 0.6, 0, 1) * (tideLevel > 0.6 ? 1 : 0.15);
+    case 'mist_wolf': {
+      // 森鹿・カモシカ・岩羊・野生ヤギが減って飢えるほど。霧の濃い時に霧樹林から平野へ下りる
+      const nearForest = state.agents.filter((a) => isPrey(a) && a.y < 0.42).length / Math.max(1, state.lastFedHumans);
+      return clamp(predatorHunger(state, kind) * 0.6 + nearForest * 0.5, 0, 1) * (mistLevel > 0.45 ? 1 : 0.3);
+    }
+    case 'rock_devourer':
+    case 'abyss_wyrm': {
+      const ind = availableIndividuals(state, kind);
+      if (ind.length === 0) return 0;
+      return prosperity(state) * (0.5 + 0.5 * ind[0].hunger);
     }
     case 'memory_jelly':
-      // 満ち潮に乗って漂着する
-      return tideLevel > 0.6 ? clamp((tideLevel - 0.6) / 0.4, 0, 1) : 0;
-    case 'twobreath_crab': {
-      // 倉庫の食料の匂い（1人あたりの在庫）が強く、引き潮で浜が広いほど集まる
-      const people = Math.max(1, state.lastFedHumans);
-      const smell = clamp((rawFoodTotal(state.warehouse) + preservedFoodTotal(state.warehouse)) / people / 3, 0, 1);
-      return smell * (tideLevel < 0.4 ? 1 : 0.15);
-    }
+      // 満ち潮に乗り、浜近くの人の w4 の過剰とノイズに引き寄せられて漂着する（認知の逆流連鎖）
+      return tideLevel > 0.6 ? clamp((tideLevel - 0.6) / 0.4, 0, 1) * clamp(0.3 + 1.4 * cognitiveExcess(state), 0, 1) : 0;
+    case 'twobreath_crab':
+      // 坩堝の台帳が満ちているほど、倉庫の匂いが強いほど。引き潮で浜が広いほど集まる
+      return foodSmell(state) * clamp(speciesFullness(state, 'twobreath_crab') / 0.6, 0, 1) * (tideLevel < 0.4 ? 1 : 0.15);
   }
+}
+
+/** 棲み家の側の縁（山の生き物は上、海の生き物は下へ帰る） */
+function homeEdge(def: ThreatDefinition): { y: number; up: boolean } {
+  const up = def.spawnY[1] < 0.5;
+  return up ? { y: def.spawnY[0] - 0.04, up } : { y: def.spawnY[1] + 0.04, up };
 }
 
 function spawnPack(state: SimulationWorldState, kind: ThreatKind, rng: SeededRandom): void {
   const def = THREAT_DEFINITIONS[kind];
-  const size = Math.min(MAX_THREATS - state.threats.length, Math.round(rng.range(def.pack[0], def.pack[1])));
+  const room = scaleCount(state.scale, MAX_THREATS) - state.threats.length;
+  let size = Math.min(room, Math.round(rng.range(def.pack[0], def.pack[1])));
+  // 二息ガニの群れの大きさは坩堝の台帳の満ち具合に比例する
+  if (kind === 'twobreath_crab') size = Math.min(room, Math.max(1, Math.round(size * clamp(speciesFullness(state, kind), 0, 1))));
+  // 野に生きる個体（③・④）は名簿から飢えた順に出てくる。出られる個体がいなければ来ない
+  const individuals = isPredatorKind(kind) || isApexKind(kind) ? availableIndividuals(state, kind).slice(0, size) : null;
+  if (individuals) size = individuals.length;
   if (size <= 0) return;
   const cx = rng.range(0.15, 0.85);
   const cy = rng.range(def.spawnY[0], def.spawnY[1]);
   let leaderId: number | null = null;
   for (let i = 0; i < size; i++) {
-    const id = state.nextThreatId++;
+    const w = individuals ? individuals[i] : null;
+    if (w) w.out = true;
+    const id = w ? w.id : state.nextThreatId++;
     state.threats.push({
       id,
       kind,
@@ -195,13 +221,26 @@ function spawnPack(state: SimulationWorldState, kind: ThreatKind, rng: SeededRan
     if (leaderId === null) leaderId = id;
   }
   state.threatStats.appeared += size;
+  kindStats(state, kind).appeared += size;
+  if (isApexKind(kind)) {
+    state.wild.apexAppearances.push({ tick: state.tick, cycle: state.cycleCount, kind, humans: state.lastFedHumans });
+    appendWorldLog(state, `🐉【特異点獣】${def.label}が棲み家を出て、栄える人里へ向かっています。`, 'text-rose-400');
+    return;
+  }
   logThreat(
     state,
     kind,
     size > 1
       ? `🦀【自然の脅威】${def.label}の群れ（${size}体）が人里へ近づいています。`
-      : `🐍【自然の脅威】${def.label}が浅瀬に現れました。`
+      : `🐍【自然の脅威】${def.label}が人里の近くに現れました。`
   );
+}
+
+/** 種類ごとの累計 */
+export function kindStats(state: SimulationWorldState, kind: ThreatKind): { appeared: number; slain: number; humanDeaths: number } {
+  const byKind = state.threatStats.byKind;
+  if (!byKind[kind]) byKind[kind] = { appeared: 0, slain: 0, humanDeaths: 0 };
+  return byKind[kind]!;
 }
 
 function logThreat(state: SimulationWorldState, kind: ThreatKind, text: string): void {
@@ -240,14 +279,15 @@ function isDefender(a: WorldAgent): boolean {
 }
 
 /** 毎ティック呼ぶ。脅威の出現・移動・襲撃・人間の逃走と反撃を処理する */
-export function processThreats(state: SimulationWorldState, rng: SeededRandom, tideLevel: number): void {
+export function processThreats(state: SimulationWorldState, rng: SeededRandom, tideLevel: number, mistLevel = 0): void {
   const humans = state.agents.filter(isPrey);
 
-  // 出現：人里に人間がいる間だけ、MacroTick ごとに動機に応じて現れる
+  // 出現：人里に人間がいる間だけ、MacroTick ごとに動機に応じて現れる。人が少なすぎれば捕食者も収奪者も寄りつかない
   if (humans.length > 0 && state.tick % ECOLOGY_MACRO_TICK === 0 && state.threats.length < scaleCount(state.scale, MAX_THREATS)) {
+    const brake = humans.length < DENSITY_BRAKE_HUMANS ? DENSITY_BRAKE : 1;
     for (const kind of Object.keys(THREAT_DEFINITIONS) as ThreatKind[]) {
-      const m = motive(state, kind, tideLevel);
-      if (m > 0 && rng.next() < THREAT_DEFINITIONS[kind].spawnChance * m) spawnPack(state, kind, rng);
+      const m = motive(state, kind, tideLevel, mistLevel);
+      if (m > 0 && rng.next() < THREAT_DEFINITIONS[kind].spawnChance * m * brake) spawnPack(state, kind, rng);
     }
   }
   if (state.threats.length === 0) return;
@@ -261,7 +301,8 @@ export function processThreats(state: SimulationWorldState, rng: SeededRandom, t
       if (t.kind === 'memory_jelly' && tideLevel < 0.45) t.retreating = true;
     }
     if (t.retreating) {
-      moveToward(t, t.x, def.spawnY[1] + 0.05, def.speed * 1.2);
+      const edge = homeEdge(def);
+      moveToward(t, t.x, edge.up ? edge.y - 0.01 : edge.y + 0.01, def.speed * 1.2);
       continue;
     }
 
@@ -272,8 +313,9 @@ export function processThreats(state: SimulationWorldState, rng: SeededRandom, t
     if (!goal && t.kind === 'twobreath_crab') goal = WAREHOUSE;
     if (!goal && anchor !== t) goal = { x: anchor.x + (t.id % 5 - 2) * 0.012, y: anchor.y };
     if (!goal) {
-      // 獲物が見えなければ人里の方へうろつく
-      goal = { x: t.x + Math.sin(state.tick * 0.05 + t.id) * 0.05, y: def.rangeY[0] + 0.05 };
+      // 獲物が見えなければ人里の方へうろつく（山の生き物は下へ、海の生き物は上へ）
+      const villageY = homeEdge(def).up ? def.rangeY[1] - 0.05 : def.rangeY[0] + 0.05;
+      goal = { x: t.x + Math.sin(state.tick * 0.05 + t.id) * 0.05, y: villageY };
     }
     moveToward(t, goal.x, goal.y, def.speed);
     t.y = clamp(t.y, def.rangeY[0], def.rangeY[1]);
@@ -281,7 +323,7 @@ export function processThreats(state: SimulationWorldState, rng: SeededRandom, t
     // 二息ガニは倉庫にたどり着くと食料を抱えて帰る
     if (t.kind === 'twobreath_crab' && Math.hypot(t.x - WAREHOUSE.x, t.y - WAREHOUSE.y) < 0.05) {
       const before = rawFoodTotal(state.warehouse) + preservedFoodTotal(state.warehouse);
-      takeFood(state.warehouse, 0.08);
+      takeFood(state.warehouse, CRAB_GRAB_PER_TICK);
       const stolen = before - (rawFoodTotal(state.warehouse) + preservedFoodTotal(state.warehouse));
       t.fed += stolen;
       state.threatStats.foodStolen += stolen;
@@ -293,6 +335,8 @@ export function processThreats(state: SimulationWorldState, rng: SeededRandom, t
       if (Math.hypot(a.x - t.x, a.y - t.y) > CONTACT) continue;
       a.sufferCombatAttrition(def.damage);
       a.lastThreatHitTick = state.tick;
+      a.lastThreatHitBy = t.id;
+      if (isPredatorKind(t.kind) || isApexKind(t.kind)) noteHumanHarm(state, t.id, def.damage);
       t.fed += t.kind === 'twobreath_crab' ? 0 : def.damage;
       if (t.kind === 'memory_jelly') {
         a.noise = Math.min(100, a.noise + 0.8);
@@ -339,14 +383,21 @@ export function processThreats(state: SimulationWorldState, rng: SeededRandom, t
     const def = THREAT_DEFINITIONS[t.kind];
     if (t.hp <= 0) {
       state.threatStats.slain++;
-      depositThreatRemains(state, t.kind, t.x, t.y);
+      kindStats(state, t.kind).slain++;
+      depositThreatRemains(state, def.body, t.x, t.y);
+      slainInVillage(state, t.id);
       if (def.meat > 0) addFood(state.warehouse, 'meat', def.meat);
       const slayer = state.agents.find((x) => x.id === t.lastHitBy);
       if (slayer) reportDeed(state, slayer, 'threat_slain', def.meat > 0 ? 2 : 1, `#${slayer.id}が${def.label}を仕留めた`, { x: t.x, y: t.y });
       logThreat(state, t.kind, `⚔️【脅威の撃退】人々が${def.label}を仕留め、その肉を倉庫へ運びました。`);
       continue;
     }
-    if (t.retreating && t.y >= def.spawnY[1] + 0.04) continue;
+    const edge = homeEdge(def);
+    if (t.retreating && (edge.up ? t.y <= edge.y : t.y >= edge.y)) {
+      // 棲み家へ帰りきった：野に生きる個体は、満たされた分と人を襲った履歴を持ち帰る
+      returnToWild(state, t.id, t.fed, def.satiety);
+      continue;
+    }
     remaining.push(t);
   }
   state.threats = remaining;

@@ -7,11 +7,14 @@
  * - 山＝菌糸ネットワーク（分解は遅く、情報は長く残る）、海＝塩溶菌層（分解は速く、情報はすぐ消える）、汽水＝混合層
  * - 濁り＝分解の滞りの可視化。デトリタスが分解能力を超えて溜まった分が濁りになり、人間への毒圧になる
  *
- * 現行の3領域（海・山・汽水）× パッチの上に乗る。6帯域への再編後は帯域ごとのセルに細分できる形にしてある。
+ * 6帯域（data/biomes.ts）× パッチごとに置く。分解の速さと情報の保持は帯域の属する従来の領域（山・汽水・海）で決まる。
+ * 深淵海溝・外洋（帯域6）には一次生産者がなく、珊瑚棚（帯域5）の死骸が沈んで届く。
  * DOM・Canvas に依存しない純粋 TypeScript。乱数は使わない（決定論的）。
  */
 
 import type { EcoZone } from '../data/ecologyAndIndustries';
+import { BANDS, bandAt, bandZone } from '../data/biomes';
+import type { BandId } from '../data/biomes';
 import type { InformationPacket } from './InformationTypes';
 import {
   DECOMPOSE_CAPACITY,
@@ -29,7 +32,9 @@ import {
   TURBID_BACKLOG_START,
 } from '../data/decomposerConstants';
 
-export const DECOMPOSER_ZONES: readonly EcoZone[] = ['yama', 'kisui', 'umi'];
+export const DECOMPOSER_BANDS: readonly BandId[] = BANDS;
+/** 珊瑚棚の死骸のうち、MacroTick ごとに深淵へ沈む割合 */
+const SINK_TO_ABYSS = 0.1;
 
 /** パッチ1つぶんの分解者層 */
 export interface DecomposerCell {
@@ -45,7 +50,7 @@ export interface DecomposerCell {
 
 /** 分解者層に残る記憶の断片 */
 export interface MemoryFragment {
-  zone: EcoZone;
+  band: BandId;
   patch: number;
   packet: InformationPacket;
   /** 残された時の正確さ（時間とともに薄れる） */
@@ -73,10 +78,10 @@ export interface DecomposerStats {
 }
 
 export interface DecomposerState {
-  cells: Record<EcoZone, DecomposerCell[]>;
+  cells: Record<BandId, DecomposerCell[]>;
   fragments: MemoryFragment[];
   /** 死んだ人の帯域と死んだティック（年代記・記憶の忘却の補正に使う） */
-  deathPlaces: Record<number, { zone: EcoZone; tick: number; human: boolean }>;
+  deathPlaces: Record<number, { band: BandId; tick: number; human: boolean }>;
   stats: DecomposerStats;
 }
 
@@ -85,7 +90,7 @@ export function createDecomposerState(patchesPerZone: number): DecomposerState {
     Array.from({ length: patchesPerZone }, () => ({ detritus: 2, decomposer: 0.3, nutrients: NUTRIENT_HALF_SAT, turbidity: 0 }));
   const zero = (): { count: number; ticks: number } => ({ count: 0, ticks: 0 });
   return {
-    cells: { yama: cells(), kisui: cells(), umi: cells() },
+    cells: { 1: cells(), 2: cells(), 3: cells(), 4: cells(), 5: cells(), 6: cells() },
     fragments: [],
     deathPlaces: {},
     stats: {
@@ -103,20 +108,13 @@ export function createDecomposerState(patchesPerZone: number): DecomposerState {
   };
 }
 
-/** 位置の帯域（WorldAgent.getZone と同じ境界。潮間帯は汽水） */
-export function zoneAt(y: number): EcoZone {
-  if (y < 0.28) return 'yama';
-  if (y > 0.68) return 'umi';
-  return 'kisui';
-}
-
 /** 位置のパッチ（x 方向に並ぶ） */
 export function patchAt(x: number, patches: number): number {
   return Math.max(0, Math.min(patches - 1, Math.floor(x * patches)));
 }
 
 export function cellAt(d: DecomposerState, x: number, y: number): DecomposerCell {
-  const row = d.cells[zoneAt(y)];
+  const row = d.cells[bandAt(y)];
   return row[patchAt(x, row.length)];
 }
 
@@ -145,18 +143,26 @@ function decomposerTarget(zone: EcoZone, detritus: number, mistLevel: number): n
 }
 
 /** 1パッチの全力の分解能力（1 MacroTick） */
-export function fullCapacity(zone: EcoZone): number {
-  return DECOMPOSE_CAPACITY * DECOMPOSE_SPEED[zone];
+export function fullCapacity(band: BandId): number {
+  return DECOMPOSE_CAPACITY * DECOMPOSE_SPEED[bandZone(band)];
 }
 
 /**
  * MacroTick 1回分の分解を進める：分解者層が育ち、デトリタスを分解して栄養塩へ還し、滞った分が濁りになる
  */
 export function stepDecomposition(d: DecomposerState, tideLevel: number, mistLevel: number): void {
-  for (const zone of DECOMPOSER_ZONES) {
-    const cap = fullCapacity(zone);
+  // 珊瑚棚の死骸の一部は深淵へ沈み、外洋の回遊魚群を養う
+  d.cells[5].forEach((c, p) => {
+    const sink = c.detritus * SINK_TO_ABYSS;
+    c.detritus -= sink;
+    const abyss = d.cells[6][p];
+    if (abyss) abyss.detritus += sink;
+  });
+  for (const band of DECOMPOSER_BANDS) {
+    const zone = bandZone(band);
+    const cap = fullCapacity(band);
     const mod = speedModifier(zone, tideLevel);
-    for (const c of d.cells[zone]) {
+    for (const c of d.cells[band]) {
       c.decomposer += DECOMPOSER_ADAPT * (decomposerTarget(zone, c.detritus, mistLevel) - c.decomposer);
       const amount = Math.min(c.detritus, c.decomposer * cap * mod);
       c.detritus -= amount;
@@ -177,8 +183,8 @@ export function addDetritusAt(d: DecomposerState, x: number, y: number, amount: 
 }
 
 /** 帯域とパッチ番号でデトリタスを加える（生態系のパッチから） */
-export function addDetritusToPatch(d: DecomposerState, zone: EcoZone, patch: number, amount: number): void {
-  const row = d.cells[zone];
+export function addDetritusToPatch(d: DecomposerState, band: BandId, patch: number, amount: number): void {
+  const row = d.cells[band];
   const c = row[Math.max(0, Math.min(row.length - 1, patch))];
   if (c && amount > 0) c.detritus += amount;
 }
@@ -189,8 +195,8 @@ export function turbiditySummary(d: DecomposerState): { mean: number; max: numbe
   let n = 0;
   let max = 0;
   let detritus = 0;
-  for (const zone of DECOMPOSER_ZONES) {
-    for (const c of d.cells[zone]) {
+  for (const band of DECOMPOSER_BANDS) {
+    for (const c of d.cells[band]) {
       sum += c.turbidity;
       max = Math.max(max, c.turbidity);
       detritus += c.detritus;

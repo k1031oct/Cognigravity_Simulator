@@ -26,6 +26,8 @@ import { personRenown, reportDeed } from './Renown';
 import { noteDeath } from './LegendChronicle';
 import { objectFromPerson } from './WorldObjects';
 import { depositRemains } from './DecomposerEngine';
+import { kindStats } from './ThreatSystem';
+import { noteHumanKill } from './WildPredators';
 
 /** 海・山の民が死んだ時、空きに応じて生まれ直す力を溜め、満ちていれば1体が生まれ直す */
 function accumulateRebirth(state: SimulationWorldState, species: 'highlander' | 'abyssal'): boolean {
@@ -164,7 +166,12 @@ export function processLifeCycleAndFates(state: SimulationWorldState, rng: Seede
     if (a.energy <= 0 || a.age >= a.maxAge || a.etherealness >= 100) {
       state.naturalDeaths++;
       // 自然の脅威の傷がもとで倒れた
-      if (a.energy <= 0 && state.tick - a.lastThreatHitTick <= 20) state.threatStats.humanDeaths++;
+      if (a.energy <= 0 && state.tick - a.lastThreatHitTick <= 20) {
+        state.threatStats.humanDeaths++;
+        const t = state.threats.find((x) => x.id === a.lastThreatHitBy);
+        if (t) kindStats(state, t.kind).humanDeaths++;
+        if (a.lastThreatHitBy !== null) noteHumanKill(state, a.lastThreatHitBy);
+      }
       onHumanDeath(state, a, a.etherealness >= 100 ? '霧に溶けた' : a.age >= a.maxAge ? '天寿を全うした' : '倒れた');
       releasePartner(state, a);
       lastHumans.push(a);

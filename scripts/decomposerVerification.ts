@@ -12,7 +12,7 @@ import { WorldConfigRepository } from '../src/repositories/WorldConfigRepository
 import { SimulationHistoryRepository } from '../src/repositories/SimulationHistoryRepository';
 import { SimulationEngine } from '../src/engine/SimulationEngine';
 import { wildBiomassIndex } from '../src/models/EcosystemGrid';
-import { DECOMPOSER_ZONES, turbidityAt, turbiditySummary } from '../src/models/DecomposerLayer';
+import { DECOMPOSER_BANDS, turbidityAt, turbiditySummary } from '../src/models/DecomposerLayer';
 import { createInitialWorldState } from '../src/models/WorldState';
 import { WorldAgent } from '../src/models/WorldAgent';
 import { SeededRandom } from '../src/utils/prng';
@@ -69,7 +69,7 @@ function runNaturalRuns(): void {
       if (t % 10 === 0) {
         bioSum += wildBiomassIndex(st.ecosystem);
         bioN++;
-        for (const z of DECOMPOSER_ZONES) {
+        for (const z of DECOMPOSER_BANDS) {
           for (const c of d.cells[z]) {
             assert(Number.isFinite(c.detritus) && Number.isFinite(c.nutrients) && Number.isFinite(c.turbidity), `分解者層の数値が壊れています (seed=${seed})`);
             maxCellDetritus = Math.max(maxCellDetritus, c.detritus);
@@ -157,7 +157,8 @@ function runForgettingScene(): void {
   depositRemains(state, carrier(0.2));
   depositRemains(state, carrier(0.8));
   const lifeOf = (zone: string): number => {
-    const f = d.fragments.find((x) => x.zone === zone);
+    const band = zone === 'yama' ? 2 : 5;
+    const f = d.fragments.find((x) => x.band === band);
     return f ? f.expiresTick - f.depositedTick : 0;
   };
   assert(lifeOf('yama') > lifeOf('umi') && lifeOf('umi') > 0, `記憶の断片が山で長く残りません: 山${lifeOf('yama')} / 海${lifeOf('umi')}`);

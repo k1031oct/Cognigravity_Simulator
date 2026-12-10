@@ -22,14 +22,11 @@ export const DECOMPOSER_ADAPT = 0.15;
 /** 濃霧の山では菌糸が育ちやすい（充足率の目標への倍率） */
 export const MIST_MYCELIUM_BOOST = 1.3;
 
-/** 死骸の大きさ（人間 1.0 を基準にした種ごとの係数） */
+/** 死骸の大きさ（人間 1.0 を基準にした種ごとの係数。自然の脅威は data/threats.ts の body） */
 export const BODY_SIZE = {
   human: 1.0,
   highlander: 1.2,
   abyssal: 1.2,
-  salt_eel: 1.5,
-  memory_jelly: 0.3,
-  twobreath_crab: 0.2,
 } as const;
 /** 1人の1ティックあたりの排泄（人と海・山の民） */
 export const EXCRETA_PER_TICK = 0.005;

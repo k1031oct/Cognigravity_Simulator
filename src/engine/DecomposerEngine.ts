@@ -17,13 +17,14 @@ import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { InformationPacket } from '../models/InformationTypes';
 import type { EcoZone } from '../data/ecologyAndIndustries';
+import { bandAt, bandZone } from '../data/biomes';
+import type { BandId } from '../data/biomes';
 import { ECOLOGY_MACRO_TICK } from '../data/ecologyAndIndustries';
 import {
   addDetritusAt,
   patchAt,
   stepDecomposition,
   turbidityAt,
-  zoneAt,
 } from '../models/DecomposerLayer';
 import type { MemoryFragment } from '../models/DecomposerLayer';
 import {
@@ -58,32 +59,31 @@ export function depositRemains(state: SimulationWorldState, a: WorldAgent): void
   addDetritusAt(d, a.x, a.y, size);
   d.stats.fromDeaths += size;
   d.stats.bodies++;
-  const zone = zoneAt(a.y);
-  d.deathPlaces[a.id] = { zone, tick: state.tick, human: a.species === 'human' };
-  depositFragments(state, a, zone);
+  const band = bandAt(a.y);
+  d.deathPlaces[a.id] = { band, tick: state.tick, human: a.species === 'human' };
+  depositFragments(state, a, band);
 }
 
-/** 自然の脅威が仕留められた：持ち帰られなかった残りがその場のデトリタスになる */
-export function depositThreatRemains(state: SimulationWorldState, kind: keyof typeof BODY_SIZE, x: number, y: number): void {
+/** 自然の脅威・野の捕食者が死んだ：死骸（size は人間 1.0 基準）がその場のデトリタスになる */
+export function depositThreatRemains(state: SimulationWorldState, size: number, x: number, y: number): void {
   const d = state.ecosystem.decomposer;
-  const size = BODY_SIZE[kind];
   addDetritusAt(d, x, y, size);
   d.stats.fromDeaths += size;
   d.stats.bodies++;
 }
 
-function depositFragments(state: SimulationWorldState, a: WorldAgent, zone: EcoZone): void {
+function depositFragments(state: SimulationWorldState, a: WorldAgent, band: BandId): void {
   const d = state.ecosystem.decomposer;
   const lasting = a.eventMemories
     .filter((m) => m.lasting && m.fidelity >= 0.3)
     .sort((m1, m2) => m2.magnitude * m2.fidelity - m1.magnitude * m1.fidelity)
     .slice(0, FRAGMENTS_PER_DEATH);
   if (lasting.length === 0) return;
-  const row = d.cells[zone];
+  const row = d.cells[band];
   const patch = patchAt(a.x, row.length);
-  const life = FRAGMENT_TICKS_PER_RETENTION * INFO_RETENTION[zone];
+  const life = FRAGMENT_TICKS_PER_RETENTION * INFO_RETENTION[bandZone(band)];
   for (const m of lasting) {
-    d.fragments.push({ zone, patch, packet: m.packet, fidelity: m.fidelity, depositedTick: state.tick, expiresTick: state.tick + life });
+    d.fragments.push({ band, patch, packet: m.packet, fidelity: m.fidelity, depositedTick: state.tick, expiresTick: state.tick + life });
     d.stats.fragmentsDeposited++;
   }
   if (d.fragments.length > MAX_FRAGMENTS) {
@@ -127,14 +127,14 @@ function uptakeFragments(state: SimulationWorldState): void {
   const d = state.ecosystem.decomposer;
   const byCell = new Map<string, MemoryFragment[]>();
   for (const f of d.fragments) {
-    const key = `${f.zone}:${f.patch}`;
+    const key = `${f.band}:${f.patch}`;
     const list = byCell.get(key);
     if (list) list.push(f);
     else byCell.set(key, [f]);
   }
   for (const a of state.agents) {
-    const zone = zoneAt(a.y);
-    const list = byCell.get(`${zone}:${patchAt(a.x, d.cells[zone].length)}`);
+    const band = bandAt(a.y);
+    const list = byCell.get(`${band}:${patchAt(a.x, d.cells[band].length)}`);
     if (!list) continue;
     if (hash01(a.id, state.tick, 1) >= FRAGMENT_UPTAKE_CHANCE) continue;
     const f = list[Math.floor(hash01(a.id, state.tick, 2) * list.length)];
@@ -171,7 +171,7 @@ export function deathPlaceForgetFactor(state: SimulationWorldState, packet: Info
   for (const s of packet.about ?? []) {
     if (s.kind !== 'person') continue;
     const p = places[s.id];
-    if (p) factor = Math.max(factor, FORGET_FACTOR[p.zone]);
+    if (p) factor = Math.max(factor, FORGET_FACTOR[bandZone(p.band)]);
   }
   return factor > 0 ? factor : 1;
 }
@@ -181,7 +181,7 @@ export function noteForgottenAfterDeath(state: SimulationWorldState, personId: n
   const d = state.ecosystem.decomposer;
   const p = d.deathPlaces[personId];
   if (!p || !p.human) return;
-  const rec = d.stats.forgottenAfterDeath[p.zone];
+  const rec = d.stats.forgottenAfterDeath[bandZone(p.band)];
   rec.count++;
   rec.ticks += state.tick - p.tick;
 }

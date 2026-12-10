@@ -7,6 +7,8 @@ import type { BuildProject, Building, NoticeBoard, SocialStats } from './SocialT
 import { createSocialStats } from './SocialTypes';
 import type { MarketState } from '../engine/MarketPrices';
 import type { Threat, ThreatKind } from '../engine/ThreatSystem';
+import { createWildState } from '../engine/WildPredators';
+import type { WildState } from '../engine/WildPredators';
 import { createMarketState } from '../engine/MarketPrices';
 import type { EraObservation } from '../engine/EraObserver';
 import type { RenownEntry, RenownStats } from '../engine/Renown';
@@ -128,7 +130,17 @@ export interface SimulationWorldState {
   threats: Threat[];
   nextThreatId: number;
   /** 自然の脅威の累計（現れた数・仕留めた数・脅威による人間の死者・かすめ取られた食料） */
-  threatStats: { appeared: number; slain: number; humanDeaths: number; foodStolen: number; lastLogTick: Partial<Record<ThreatKind, number>> };
+  threatStats: {
+    appeared: number;
+    slain: number;
+    humanDeaths: number;
+    foodStolen: number;
+    lastLogTick: Partial<Record<ThreatKind, number>>;
+    /** 種類ごとの累計 */
+    byKind: Partial<Record<ThreatKind, { appeared: number; slain: number; humanDeaths: number }>>;
+  };
+  /** 野の捕食者（③）と特異点獣（④）の名簿（WildPredators） */
+  wild: WildState;
   /** ミッションの創発の累計（引き受け・解決・破綻・助けを求めた回数・助けが得られた回数） */
   missionStats: { started: number; completed: number; failed: number; sos: number; helped: number; lastSosLogTick: number };
   /** 空間に刻まれた記録（砂絵・アシ紙・木札・潮珀結晶・塩像・石碑。RecordedMedia） */
@@ -291,7 +303,8 @@ export function createInitialWorldState(worldSeed: number, scale: WorldScale = D
     market: createMarketState(),
     threats: [],
     nextThreatId: 1,
-    threatStats: { appeared: 0, slain: 0, humanDeaths: 0, foodStolen: 0, lastLogTick: {} },
+    threatStats: { appeared: 0, slain: 0, humanDeaths: 0, foodStolen: 0, lastLogTick: {}, byKind: {} },
+    wild: createWildState(),
     missionStats: { started: 0, completed: 0, failed: 0, sos: 0, helped: 0, lastSosLogTick: -9999 },
     infoRecords: [],
     infoStats: createInformationStats(),

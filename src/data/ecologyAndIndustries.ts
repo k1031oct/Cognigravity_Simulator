@@ -8,22 +8,36 @@
  * 後半に18職業（v3_5.md 第3節）を定義する。10共同体（第5節）は後続の段階で追加する。
  */
 
+import type { BandId } from './biomes';
+
 /** 生態系の領域（海・山・汽水=潮間帯） */
 export type EcoZone = 'umi' | 'yama' | 'kisui';
 
-/** 主要11種のID */
+/**
+ * 生態系の台帳の ID（①一次生産者・②一次消費者。帯域ごとに1台帳。同じ種が複数の帯域に棲むときは群れごとに分ける）
+ * ③二次消費者と④頂点脅威は個体として ThreatSystem / WildPredators が持つ
+ */
 export type EcoSpeciesId =
   | 'lantern_kelp'
   | 'mirror_sardine'
   | 'salt_coral'
   | 'shellback_turtle'
+  | 'glow_minnow'
+  | 'migratory_shoal'
   | 'mist_moss'
+  | 'mist_moss_high'
   | 'white_serow'
+  | 'white_serow_high'
+  | 'rock_sheep'
+  | 'rock_sheep_low'
+  | 'forest_deer'
   | 'shadowless_fern'
   | 'tide_grass'
+  | 'tide_grass_inland'
   | 'blackwood_tree'
   | 'saltflower_reed'
-  | 'salt_goat';
+  | 'salt_goat'
+  | 'twobreath_crab';
 
 /** 産出物の種類（都市倉庫のどの在庫に入るか） */
 export type EcoProduct = 'rawFood' | 'materials' | 'mistMoss' | 'herbs' | 'reeds' | 'coral';
@@ -34,7 +48,11 @@ export type EcoEnvModifier = 'none' | 'mist_double' | 'tide_change';
 export interface EcoSpeciesDefinition {
   id: EcoSpeciesId;
   label: string;
+  /** 棲む帯域（data/biomes.ts）。zone はその帯域の属する従来の領域 */
+  band: BandId;
   zone: EcoZone;
+  /** 食物連鎖の段階（1 一次生産者・2 一次消費者） */
+  trophic: 1 | 2;
   /** MacroTick あたりのロジスティック成長率 r */
   growthRate: number;
   /** パッチあたりの環境収容上限 K（食料ユニット） */
@@ -71,19 +89,37 @@ export const RECOLONIZE_FLOW_RATIO = 0.01;
 /** パッチの行きやすさ（x方向の並び順）。集落に近い中央のパッチほど採取が集中する */
 export const PATCH_ACCESSIBILITY: readonly number[] = [0.6, 1.4, 1.4, 0.6];
 
-/** 主要11種の基準パラメータ（v3_5.md 2.1） */
+/**
+ * 帯域ごとの台帳（v3_5.md 2.1 の11種を6帯域へ再配置し、新しい種を加えた。バイオーム仕様 3節）
+ * 深淵海溝・外洋（6）には一次生産者を置かず、珊瑚棚から沈む死骸（分解者層）が回遊魚群を養う
+ */
 export const ECO_SPECIES: readonly EcoSpeciesDefinition[] = [
-  { id: 'lantern_kelp', label: '灯籠海藻', zone: 'umi', growthRate: 0.08, carryingCapacity: 56, envModifier: 'none', product: 'rawFood', productLabel: '生海藻' },
-  { id: 'mirror_sardine', label: '鏡ウロコイワシ', zone: 'umi', growthRate: 0.05, carryingCapacity: 88, envModifier: 'none', product: 'rawFood', productLabel: '鮮魚', harvestPreference: 2 },
-  { id: 'salt_coral', label: '塩晶珊瑚', zone: 'umi', growthRate: 0.02, carryingCapacity: 40, envModifier: 'none', product: 'coral', productLabel: '原石珊瑚' },
-  { id: 'shellback_turtle', label: '殻背カメ', zone: 'umi', growthRate: 0.01, carryingCapacity: 40, envModifier: 'none', product: 'rawFood', productLabel: '高級卵', harvestPreference: 8 },
-  { id: 'mist_moss', label: '霧吸い苔', zone: 'yama', growthRate: 0.08, carryingCapacity: 40, envModifier: 'mist_double', product: 'mistMoss', productLabel: '霧水原料' },
-  { id: 'white_serow', label: '白翼カモシカ', zone: 'yama', growthRate: 0.02, carryingCapacity: 64, envModifier: 'none', product: 'rawFood', productLabel: '獣肉', harvestPreference: 5 },
-  { id: 'shadowless_fern', label: '無影シダ', zone: 'yama', growthRate: 0.04, carryingCapacity: 32, envModifier: 'none', product: 'herbs', productLabel: '冷却薬草' },
-  { id: 'tide_grass', label: '潮待ち草', zone: 'kisui', growthRate: 0.08, carryingCapacity: 56, envModifier: 'tide_change', product: 'rawFood', productLabel: '野草' },
-  { id: 'blackwood_tree', label: '黒木マングローブ', zone: 'kisui', growthRate: 0.02, carryingCapacity: 48, envModifier: 'none', product: 'materials', productLabel: '黒木材' },
-  { id: 'saltflower_reed', label: '塩華アシ', zone: 'kisui', growthRate: 0.07, carryingCapacity: 32, envModifier: 'none', product: 'reeds', productLabel: '可燃アシ茎' },
-  { id: 'salt_goat', label: '塩舐めヤギ', zone: 'kisui', growthRate: 0.04, carryingCapacity: 56, envModifier: 'none', product: 'rawFood', productLabel: 'ヤギ乳' },
+  // 1. 結晶峰・古岩帯
+  { id: 'mist_moss_high', label: '霧吸い苔（高所型）', band: 1, zone: 'yama', trophic: 1, growthRate: 0.06, carryingCapacity: 24, envModifier: 'mist_double', product: 'mistMoss', productLabel: '霧水原料' },
+  { id: 'white_serow_high', label: '白翼カモシカ（高所群）', band: 1, zone: 'yama', trophic: 2, growthRate: 0.02, carryingCapacity: 28, envModifier: 'none', product: 'rawFood', productLabel: '獣肉', harvestPreference: 5 },
+  { id: 'rock_sheep', label: '岩羊', band: 1, zone: 'yama', trophic: 2, growthRate: 0.03, carryingCapacity: 32, envModifier: 'none', product: 'rawFood', productLabel: '獣肉', harvestPreference: 3 },
+  // 2. 霧樹林・渓谷帯（菌糸ネットワークは分解者層が担う）
+  { id: 'mist_moss', label: '霧吸い苔', band: 2, zone: 'yama', trophic: 1, growthRate: 0.08, carryingCapacity: 40, envModifier: 'mist_double', product: 'mistMoss', productLabel: '霧水原料' },
+  { id: 'shadowless_fern', label: '無影シダ', band: 2, zone: 'yama', trophic: 1, growthRate: 0.04, carryingCapacity: 32, envModifier: 'none', product: 'herbs', productLabel: '冷却薬草' },
+  { id: 'forest_deer', label: '森鹿', band: 2, zone: 'yama', trophic: 2, growthRate: 0.03, carryingCapacity: 48, envModifier: 'none', product: 'rawFood', productLabel: '獣肉', harvestPreference: 4 },
+  { id: 'white_serow', label: '白翼カモシカ（低所群）', band: 2, zone: 'yama', trophic: 2, growthRate: 0.02, carryingCapacity: 40, envModifier: 'none', product: 'rawFood', productLabel: '獣肉', harvestPreference: 5 },
+  // 3. 沖積平野・境界草原
+  { id: 'tide_grass_inland', label: '潮待ち草（内陸型）', band: 3, zone: 'kisui', trophic: 1, growthRate: 0.07, carryingCapacity: 40, envModifier: 'none', product: 'rawFood', productLabel: '野草' },
+  { id: 'salt_goat', label: '塩舐めヤギ（野生群）', band: 3, zone: 'kisui', trophic: 2, growthRate: 0.04, carryingCapacity: 56, envModifier: 'none', product: 'rawFood', productLabel: 'ヤギ乳' },
+  { id: 'rock_sheep_low', label: '岩羊（平野の群れ）', band: 3, zone: 'kisui', trophic: 2, growthRate: 0.03, carryingCapacity: 24, envModifier: 'none', product: 'rawFood', productLabel: '獣肉', harvestPreference: 3 },
+  // 4. 潮汐の坩堝
+  { id: 'tide_grass', label: '潮待ち草', band: 4, zone: 'kisui', trophic: 1, growthRate: 0.08, carryingCapacity: 56, envModifier: 'tide_change', product: 'rawFood', productLabel: '野草' },
+  { id: 'blackwood_tree', label: '黒木マングローブ', band: 4, zone: 'kisui', trophic: 1, growthRate: 0.02, carryingCapacity: 48, envModifier: 'none', product: 'materials', productLabel: '黒木材' },
+  { id: 'saltflower_reed', label: '塩華アシ', band: 4, zone: 'kisui', trophic: 1, growthRate: 0.07, carryingCapacity: 32, envModifier: 'none', product: 'reeds', productLabel: '可燃アシ茎' },
+  { id: 'twobreath_crab', label: '二息ガニ', band: 4, zone: 'kisui', trophic: 2, growthRate: 0.06, carryingCapacity: 48, envModifier: 'tide_change', product: 'rawFood', productLabel: 'カニ', harvestPreference: 0.5 },
+  // 5. 珊瑚棚・発光藻場
+  { id: 'lantern_kelp', label: '灯籠海藻', band: 5, zone: 'umi', trophic: 1, growthRate: 0.08, carryingCapacity: 56, envModifier: 'none', product: 'rawFood', productLabel: '生海藻' },
+  { id: 'salt_coral', label: '塩晶珊瑚', band: 5, zone: 'umi', trophic: 1, growthRate: 0.02, carryingCapacity: 40, envModifier: 'none', product: 'coral', productLabel: '原石珊瑚' },
+  { id: 'mirror_sardine', label: '鏡ウロコイワシ', band: 5, zone: 'umi', trophic: 2, growthRate: 0.05, carryingCapacity: 88, envModifier: 'none', product: 'rawFood', productLabel: '鮮魚', harvestPreference: 2 },
+  { id: 'glow_minnow', label: '発光小魚', band: 5, zone: 'umi', trophic: 2, growthRate: 0.07, carryingCapacity: 48, envModifier: 'none', product: 'rawFood', productLabel: '鮮魚' },
+  { id: 'shellback_turtle', label: '殻背カメ', band: 5, zone: 'umi', trophic: 2, growthRate: 0.01, carryingCapacity: 40, envModifier: 'none', product: 'rawFood', productLabel: '高級卵', harvestPreference: 8 },
+  // 6. 深淵海溝・外洋（①は死骸の沈降で代替）
+  { id: 'migratory_shoal', label: '回遊魚群', band: 6, zone: 'umi', trophic: 2, growthRate: 0.04, carryingCapacity: 80, envModifier: 'none', product: 'rawFood', productLabel: '鮮魚', harvestPreference: 1.5 },
 ];
 
 /* ─────────────────────────── 18職業（v3_5.md 第3節） ─────────────────────────── */

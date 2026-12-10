@@ -15,8 +15,11 @@ import { SimulationHistoryRepository } from '../src/repositories/SimulationHisto
 import { SimulationEngine } from '../src/engine/SimulationEngine';
 import { wildBiomassIndex } from '../src/models/EcosystemGrid';
 import type { WorldAgent } from '../src/models/WorldAgent';
+import { APEX_MIN_HUMANS } from '../src/engine/ThreatSystem';
+import { THREAT_DEFINITIONS, type ThreatKind } from '../src/data/threats';
 
-const SEEDS: readonly number[] = [1000, 1148, 1296, 1333, 1703, 2026, 4242, 7];
+/** 4446 は介入検証で第2文明紀の点火を見るシード（バイオーム仕様 9節） */
+const SEEDS: readonly number[] = [1000, 1148, 1296, 1333, 1703, 2026, 4242, 7, 4446];
 const TICKS_PER_SEED = 12000;
 /** 人間の数の健全さの上限（際限ない膨張の検出） */
 const MAX_HUMANS = 400;
@@ -55,6 +58,10 @@ export function runMultiSeedVerification(): void {
   const society = { posted: 0, done: 0, failed: 0, bazaars: 0, festivals: 0, built: 0, collapsed: 0, boards: 0 };
   let objects = 0;
   let rediffs = 0;
+  const threats = { appeared: 0, slain: 0, deaths: 0, stolen: 0, promotions: 0 };
+  const threatKinds: Partial<Record<ThreatKind, { appeared: number; slain: number; humanDeaths: number }>> = {};
+  const apexSeen: { seed: number; cycle: number; humans: number; label: string }[] = [];
+  let secondEraTick4446 = -1;
 
   for (const seed of SEEDS) {
     const engine = new SimulationEngine(config, new SimulationHistoryRepository(), seed);
@@ -73,6 +80,7 @@ export function runMultiSeedVerification(): void {
         cyclePeak = 0;
       }
       wasDormant = st.isDormantEra;
+      if (seed === 4446 && secondEraTick4446 < 0 && st.cycleCount >= 2 && !st.isDormantEra) secondEraTick4446 = st.tick;
       let humans = 0;
       let natives = { highlander: 0, abyssal: 0 };
       for (const a of st.agents) {
@@ -124,6 +132,19 @@ export function runMultiSeedVerification(): void {
     society.boards += st.socialStats.boardsOpened;
     objects += st.worldObjects.length;
     rediffs += st.rediffCount;
+    const ts = st.threatStats;
+    threats.appeared += ts.appeared;
+    threats.slain += ts.slain;
+    threats.deaths += ts.humanDeaths;
+    threats.stolen += ts.foodStolen;
+    threats.promotions += st.wild.promotions;
+    for (const [k, v] of Object.entries(ts.byKind) as [ThreatKind, { appeared: number; slain: number; humanDeaths: number }][]) {
+      const t = (threatKinds[k] ??= { appeared: 0, slain: 0, humanDeaths: 0 });
+      t.appeared += v.appeared;
+      t.slain += v.slain;
+      t.humanDeaths += v.humanDeaths;
+    }
+    for (const x of st.wild.apexAppearances) apexSeen.push({ seed, cycle: x.cycle, humans: x.humans, label: THREAT_DEFINITIONS[x.kind].label });
   }
 
   for (const r of results) {
@@ -133,6 +154,8 @@ export function runMultiSeedVerification(): void {
   assert(minNatives >= MIN_NATIVES, `海・山の民が枯渇しました: 最小 ${minNatives}`);
   assert(travelerCounts.every((n) => n >= 1), '名もなき旅人のいない世界の終わりがありました');
   assert(chronicle.told > 0, '年代記に語られ続ける項目が一度も記されません');
+  // 特異点獣は繁栄した文明紀にだけ現れる（人間が APEX_MIN_HUMANS 人に満たない低迷期の紀には来ない）
+  assert(apexSeen.every((x) => x.humans >= APEX_MIN_HUMANS), `低迷期の紀に特異点獣が現れました: ${JSON.stringify(apexSeen)}`);
 
   const sortedPeaks = [...cyclePeaks].sort((x, y) => x - y);
   const avg = (xs: number[]): string => (xs.reduce((x, y) => x + y, 0) / Math.max(1, xs.length)).toFixed(1);
@@ -162,6 +185,16 @@ export function runMultiSeedVerification(): void {
   );
   console.log(
     `     人間間抗争: ${Object.entries(conflictTotals).map(([k, v]) => `${k} ${v}`).join(' / ')}`
+  );
+  const runs = SEEDS.length;
+  console.log(
+    `     自然の脅威（A帯）: 出現 1ラン平均${(threats.appeared / runs).toFixed(1)}体、仕留めた ${threats.slain}体、脅威による人間の死 ${threats.deaths}人（1ラン平均${(threats.deaths / runs).toFixed(2)}人）、カニの盗難 1ラン平均${(threats.stolen / runs).toFixed(1)}`
+  );
+  console.log(
+    `       種類別（出現/仕留め/死者）: ${Object.entries(threatKinds).map(([k, v]) => `${THREAT_DEFINITIONS[k as ThreatKind].label} ${v.appeared}/${v.slain}/${v.humanDeaths}`).join('・')}`
+  );
+  console.log(
+    `       特異点獣: 昇格 ${threats.promotions}体、人里への出現 ${apexSeen.length}回（${apexSeen.map((x) => `${x.seed} 第${x.cycle}紀 ${x.label} 人間${x.humans}人`).join('、') || 'なし'}）。シード4446 の第2文明紀の点火 Tick ${secondEraTick4446}`
   );
   console.log(
     `     共同体の目的 ${purposesSeen.size}種（${[...purposesSeen].join(', ')}）、事後ラベル ${labelsSeen.size}種`

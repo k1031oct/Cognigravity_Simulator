@@ -139,6 +139,8 @@ export class WorldAgent {
   public zealCharge = 0;
   /** 最後に自然の脅威から傷を受けたティック */
   public lastThreatHitTick = -9999;
+  /** 最後に傷を負わせた脅威の id（野の捕食者なら、その個体の履歴に倒した人として数える） */
+  public lastThreatHitBy: number | null = null;
   public saltLevel = 0;
   public etherealness = 0;
   public isMute = false;

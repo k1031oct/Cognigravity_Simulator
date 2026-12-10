@@ -31,6 +31,7 @@ import {
 import type { FoodItemId, PreservedFoodId, RawFoodId } from '../data/foodItems';
 import { addDetritusToPatch, createDecomposerState, nutrientGrowthFactor } from './DecomposerLayer';
 import type { DecomposerState } from './DecomposerLayer';
+import { BAND_DEFINITIONS } from '../data/biomes';
 import { HARVEST_RESIDUE, NUTRIENT_UPTAKE, WILD_TURNOVER } from '../data/decomposerConstants';
 
 /** 1種の全パッチのバイオマス */
@@ -146,7 +147,7 @@ export function growEcosystem(eco: EcosystemState, tideLevel: number, mistLevel:
     const def = getSpeciesDefinition(sp.speciesId);
     const K = def.carryingCapacity;
     const mod = envModifier(def, tideLevel, mistLevel);
-    const row = dec.cells[def.zone];
+    const row = dec.cells[def.band];
     const before = [...sp.patches];
     for (let p = 0; p < sp.patches.length; p++) {
       const B = before[p];
@@ -197,7 +198,8 @@ export function harvestProduct(
       if (isPatchDepleted(def, B)) continue;
       // 枯渇線を少し割り込むまで獲り尽くせる（乱獲）。割り込んだパッチは次から枯渇状態になる
       const avail = Math.max(0, B - OVERHARVEST_FLOOR_RATIO * def.carryingCapacity);
-      const pull = B * (def.harvestPreference ?? 1) * (PATCH_ACCESSIBILITY[p] ?? 1);
+      // 帯域の遠さ（山頂・外洋は手が届きにくい）も配分に掛かる
+      const pull = B * (def.harvestPreference ?? 1) * (PATCH_ACCESSIBILITY[p] ?? 1) * BAND_DEFINITIONS[def.band].access;
       targets.push({ sp, def, p, avail, pull });
     }
   }
@@ -213,7 +215,7 @@ export function harvestProduct(
     t.sp.patches[t.p] -= amount;
     taken += amount;
     // 採取・狩猟の残渣はその場の分解者層へ
-    addDetritusToPatch(eco.decomposer, t.def.zone, t.p, amount * HARVEST_RESIDUE);
+    addDetritusToPatch(eco.decomposer, t.def.band, t.p, amount * HARVEST_RESIDUE);
     eco.decomposer.stats.fromResidue += amount * HARVEST_RESIDUE;
     if (onTake && amount > 0) onTake(t.sp.speciesId, amount);
   }

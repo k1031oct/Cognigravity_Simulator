@@ -52,10 +52,18 @@ export const PRESERVED_FOOD_ITEMS = FOOD_ITEMS.filter((f) => f.kind === 'preserv
 /** 野生の生態系種から獲れる生食料 */
 export const SPECIES_FOOD_ITEM: Partial<Record<EcoSpeciesId, RawFoodId>> = {
   mirror_sardine: 'fish',
+  glow_minnow: 'fish',
+  migratory_shoal: 'fish',
+  twobreath_crab: 'fish',
   shellback_turtle: 'eggs',
   lantern_kelp: 'kelp',
   white_serow: 'meat',
+  white_serow_high: 'meat',
+  rock_sheep: 'meat',
+  rock_sheep_low: 'meat',
+  forest_deer: 'meat',
   tide_grass: 'greens',
+  tide_grass_inland: 'greens',
   salt_goat: 'milk',
 };
 
