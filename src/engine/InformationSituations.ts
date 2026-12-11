@@ -99,7 +99,7 @@ function memoryToShare(state: SimulationWorldState, a: WorldAgent, channel: Comm
 /** 世界にひとつの「道具と手袋の作り方」（文明紀ごとに職人が編み出す） */
 function recipePacket(state: SimulationWorldState, a: WorldAgent): InformationPacket {
   if (!state.recipePacket || state.recipeCycle !== state.cycleCount) {
-    state.recipePacket = newPacket(state, 'recipe', 0, 0.32, 0.58, '道具・亜鉛手袋', a.id);
+    state.recipePacket = newPacket(state, 'recipe', 0, a.x, a.y, '道具・亜鉛手袋', a.id);
     state.recipeCycle = state.cycleCount;
   }
   return state.recipePacket;

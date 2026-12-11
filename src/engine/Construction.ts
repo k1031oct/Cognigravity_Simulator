@@ -1,16 +1,17 @@
 /**
  * 施設を建てる（性質定義 9-1）
  *
- * 施設は世界のカウンタで自動に現れるのではなく、誰かが目的を持って建てるもの：
+ * 施設の場所と種類は、営みの繰り返しから結晶化する（Venues）。建てるのは、結晶化した施設に建物を与えること。
+ * 固定の候補地はなく、建物は結晶化した場所に建つ。建てたいと思うのは、住まいの近くの施設をよく使う次の人：
  *   酒場     … 時を共にする場を求める人（w4 の高い人）
- *   市場     … 商いで栄えたい人（商人・仲介屋、または「商いで栄える未来」を目的にする人）
+ *   市       … 商いで栄えたい人（商人・仲介屋・運ぶ担い手、または「商いで栄える未来」を目的にする人）
  *   工房     … 作り方を知る職人
- *   診療所   … 塩化（濁りの毒）に苦しむ人、またはその仲間
- *   鈴守り詰所 … 白霧で迷う人が重なった土地で、仲間を案じる人（w4 の高い人）
- *   神殿     … 霧の毒で声を失った人、または「霧の静けさに還る未来」を目的にする人
+ *   診療所   … 塩化（濁りの毒）に苦しむ人、塩剥ぎ師、またはその仲間
+ *   詰所     … 取り残された時に、仲間を案じる人（w4 の高い人）
+ *   祈りの場 … 霧の毒で声を失った人、または「霧の静けさに還る未来」を目的にする人
  * 建てると決めた人は、建てる手間賃（塩貨）を預け、材（黒木材）は倉庫から集める。足りなければ自分で採取の依頼を出す。
  * 手を動かすのは建築家・大工：建築の予定がある間、大工の職は求められ（JobAssignment）、大工は現場へ通って手間を積む。
- * 建ち上がると、建てた人・大工が出来事として語られる。使う人がいない間は傷み、崩れれば施設はなくなる。
+ * 建ち上がると、建てた人・大工が出来事として語られる。使う人がいない間は傷み、崩れれば建物はなくなる（施設そのものは営みが続く限り残る）。
  */
 
 import { isSocialBeing } from '../models/SpeciesSociety';
@@ -19,7 +20,9 @@ import { appendWorldLog } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { BuildingKind, BuildProject } from '../models/SocialTypes';
 import type { FacilityId } from '../models/types';
-import { FACILITIES } from '../data/worldConstants';
+import type { Venue } from '../models/VenueTypes';
+import { venueAt, venueFor } from './Venues';
+import { genericName, venueDescriptor } from '../models/ItemNaming';
 import { personName } from '../data/organizations';
 import { metersToNorm } from '../data/worldScale';
 import { purposeOf } from './CommunityPatterns';
@@ -47,17 +50,22 @@ const PURPOSE_TEXT: Record<BuildingKind, string> = {
   shrine: '霧の毒を鎮める場がほしい',
 };
 
-/** その人がいま建てたい施設（なければ null） */
-function wantsToBuild(state: SimulationWorldState, a: WorldAgent): BuildingKind | null {
-  const fa = state.facilityActive;
+/** その人がいま建物を与えたい施設（住まいから通える、まだ建物のない結晶化した施設。なければ null） */
+function wantsToBuild(state: SimulationWorldState, a: WorldAgent): Venue | null {
   const purpose = purposeOf(state, a);
-  if (!fa.tavern && a.w[3] > 0.3) return 'tavern';
-  if (!fa.market && (a.job === 'merchant' || a.job === 'broker' || purpose === 'future_trade')) return 'market';
-  if (!fa.workshop && knowsRecipe(state, a)) return 'workshop';
-  if (!fa.clinic && (a.saltLevel >= 25 || purpose === 'relieve_poison')) return 'clinic';
-  if (!fa.bellpost && state.strandedEvents >= 12 && a.w[3] > 0.3 && a.cycleState === 'stranded') return 'bellpost';
-  if (!fa.shrine && (a.isMute || purpose === 'future_mist')) return 'shrine';
-  return null;
+  const open = (kind: BuildingKind): Venue | null => {
+    const v = venueFor(state, a, kind);
+    return v && !v.built ? v : null;
+  };
+  const pick = (kind: BuildingKind, wants: boolean): Venue | null => (wants ? open(kind) : null);
+  return (
+    pick('tavern', a.w[3] > 0.3) ??
+    pick('market', a.job === 'merchant' || a.job === 'broker' || a.carrier || purpose === 'future_trade') ??
+    pick('workshop', knowsRecipe(state, a)) ??
+    pick('clinic', a.saltLevel >= 25 || a.job === 'salt_scraper' || purpose === 'relieve_poison') ??
+    pick('bellpost', a.w[3] > 0.3 && a.cycleState === 'stranded') ??
+    pick('shrine', a.isMute || purpose === 'future_mist')
+  );
 }
 
 /** 毎ティック呼ぶ */
@@ -84,9 +92,9 @@ function reviewConstruction(state: SimulationWorldState): void {
   // 建てると決める（同じ施設の建築は一つだけ）
   for (const a of humans) {
     if (!isAdult(a) || a.wealth < BUILD_FEE * 1.5) continue;
-    const kind = wantsToBuild(state, a);
-    if (!kind || state.buildProjects.some((p) => p.kind === kind)) continue;
-    const def = FACILITIES.find((f) => f.id === kind)!;
+    const venue = wantsToBuild(state, a);
+    if (!venue || state.buildProjects.some((p) => p.kind === venue.kind && p.x === venue.x && p.y === venue.y)) continue;
+    const kind = venue.kind;
     a.wealth -= BUILD_FEE;
     a.dayExemptLoss += BUILD_FEE;
     state.buildProjects.push({
@@ -94,8 +102,8 @@ function reviewConstruction(state: SimulationWorldState): void {
       kind,
       ownerId: a.id,
       purpose: PURPOSE_TEXT[kind],
-      x: def.rx,
-      y: def.ry,
+      x: venue.x,
+      y: venue.y,
       materialsNeeded: MATERIALS_NEEDED,
       materials: 0,
       laborNeeded: LABOR_NEEDED,
@@ -130,7 +138,7 @@ function reviewConstruction(state: SimulationWorldState): void {
     if (p.materials < p.materialsNeeded) continue;
     for (const a of humans) {
       if (a.job !== 'builder' || (a.task !== null && a.task.kind !== 'build')) continue;
-      a.task = { kind: 'build', refId: p.id, x: p.x, y: p.y, until: state.tick + REVIEW_TICKS + 1, intent: `${FACILITIES.find((f) => f.id === p.kind)!.name}を建てる` };
+      a.task = { kind: 'build', refId: p.id, x: p.x, y: p.y, until: state.tick + REVIEW_TICKS + 1, intent: `${venueLabel(state, p)}を建てる` };
     }
   }
   wearBuildings(state, humans.length > 0);
@@ -139,7 +147,8 @@ function reviewConstruction(state: SimulationWorldState): void {
 function complete(state: SimulationWorldState, p: BuildProject): void {
   state.buildProjects = state.buildProjects.filter((x) => x !== p);
   const kind = p.kind as FacilityId;
-  state.facilityActive[kind] = true;
+  const venue = venueAt(state, kind, p.x, p.y);
+  if (venue) venue.built = true;
   const builders = p.builderIds.map((id) => state.agents.find((a) => a.id === id)).filter((a): a is WorldAgent => a !== undefined);
   for (const b of builders) {
     b.wealth += p.fee / Math.max(1, builders.length);
@@ -149,7 +158,7 @@ function complete(state: SimulationWorldState, p: BuildProject): void {
   if (builders.length === 0) state.warehouse.saltCurrency += p.fee;
   state.buildings.push({ id: p.id, kind: p.kind, ownerId: p.ownerId, builderIds: [...p.builderIds], x: p.x, y: p.y, builtTick: state.tick, wear: 0, purpose: p.purpose });
   state.socialStats.buildingsBuilt++;
-  const def = FACILITIES.find((f) => f.id === kind)!;
+  const label = venue?.name ?? venueLabel(state, p);
   const owner = state.agents.find((a) => a.id === p.ownerId);
   if (owner) {
     satisfyDesire(state, owner, 'complete');
@@ -157,7 +166,7 @@ function complete(state: SimulationWorldState, p: BuildProject): void {
   }
   const who = owner ? `${personName(state.worldSeed, owner.id)}（#${owner.id}）` : '今はいない人';
   const by = builders.length > 0 ? `大工${builders.map((b) => `#${b.id}`).join('・')}の手で` : '';
-  const text = `🏗️【施設の建立：${def.name}】「${p.purpose}」と願った${who}が建てると決め、${by}${def.name}が建ち上がりました。`;
+  const text = `🏗️【施設の建立：${label}】「${p.purpose}」と願った${who}が建てると決め、${by}${label}の建物が建ち上がりました。`;
   appendWorldLog(state, text, 'text-amber-200');
   if (owner) reportDeed(state, owner, 'founding', 2, text, { alsoAbout: builders.slice(0, 2).map((b) => ({ kind: 'person' as const, id: b.id })) });
 }
@@ -169,7 +178,13 @@ function wearBuildings(state: SimulationWorldState, inUse: boolean): void {
     b.wear += WEAR_PER_REVIEW;
     if (b.wear < 1) continue;
     state.buildings = state.buildings.filter((x) => x !== b);
-    state.facilityActive[b.kind as FacilityId] = false;
+    const venue = venueAt(state, b.kind as FacilityId, b.x, b.y);
+    if (venue) venue.built = false;
     state.socialStats.buildingsCollapsed++;
   }
+}
+
+/** 建築の現場の呼び名（結晶化した施設の名、なければ形と機能の一般名） */
+function venueLabel(state: SimulationWorldState, p: BuildProject): string {
+  return venueAt(state, p.kind as FacilityId, p.x, p.y)?.name ?? genericName(venueDescriptor(p.kind as FacilityId, p.y));
 }

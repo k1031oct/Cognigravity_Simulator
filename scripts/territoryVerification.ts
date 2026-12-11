@@ -13,7 +13,8 @@ import { SeededRandom } from '../src/utils/prng';
 import { WORLD_SCALE, metersToNorm } from '../src/data/worldScale';
 import { TOWN_POP } from '../src/data/territories';
 import { reviewTerritories } from '../src/engine/TerritorySystem';
-import { economyTerritoryOf, siteFor } from '../src/engine/LocalEconomy';
+import { economyTerritoryOf } from '../src/engine/LocalEconomy';
+import { gatherPlace } from '../src/engine/Venues';
 import { territoryLabel } from '../src/models/TerritoryTypes';
 
 function assert(condition: boolean, message: string): void {
@@ -66,7 +67,7 @@ function verifyEmergence(): void {
   assert(state.territories.length === 1 && state.territories[0].tier === 'settlement', '6人の住まいで集落が生まれません');
 
   // 1.5km 離れた2つの集落は別々に生まれる。領域に倉庫と市場は自動では付かない（必需品と商売 2章）。
-  // 酒場から離れた集落の人の集まり場・仕事場は、その集落の境界の中に写る
+  // 集落の人の集まり場は、その集落の中心（固定の施設の場所はない）
   settle(state, rng, 0.5, 0.48, 10, 100);
   review(state);
   const cityT = state.territories.find((t) => t.memberIds.length === 10)!;
@@ -74,9 +75,9 @@ function verifyEmergence(): void {
   const far = settle(state, rng, 0.06 + km(1500), 0.45, 8, 150);
   review(state);
   assert(!state.hasLocalEconomies && state.territories.every((t) => t.economy === null), '領域に倉庫と市場が自動で付いています');
-  const workshop = siteFor(state, far[0], 0.32, 0.58);
+  const place = gatherPlace(state, far[0]);
   const farT0 = state.territories.find((t) => t.id === far[0].territoryId)!;
-  assert(Math.hypot(workshop.x - farT0.x, workshop.y - farT0.y) <= farT0.radius, '集落の工房が境界の外にあります');
+  assert(Math.hypot(place.x - farT0.x, place.y - farT0.y) <= farT0.radius, '集落の人の集まり場が境界の外にあります');
   assert(state.territories.filter((t) => t.ruinTick === null).length === 3, '離れた住まいの集まりが別の集落になっていません');
   assert(economyTerritoryOf(state, far[0]) === null, '酒場から離れた集落の人が領域の倉庫と市場を持っています');
 

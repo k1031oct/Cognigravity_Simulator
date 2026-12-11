@@ -51,12 +51,10 @@ export type BranchId =
 /** 施設ID */
 export type FacilityId = 'shrine' | 'tavern' | 'clinic' | 'workshop' | 'bellpost' | 'market';
 
-/** 施設マスターデータ */
+/** 施設の種類の表示（種類の呼び名と色だけ。場所は持たない：施設は営みの繰り返しから結晶化する。Venues） */
 export interface FacilityDefinition {
   id: FacilityId;
   name: string;
-  rx: number;
-  ry: number;
   color: string;
 }
 

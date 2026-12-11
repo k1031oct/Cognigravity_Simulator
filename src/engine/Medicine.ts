@@ -16,6 +16,7 @@
  * - 老化・風化は治らない（医療は不自然な死を減らすもの）
  */
 
+import { noteActivity, venueAt } from './Venues';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -212,8 +213,9 @@ export function processMedicine(state: SimulationWorldState): void {
       const r = conceptRadius(state);
       for (const h of humans) if (!healers.includes(h) && isAbleHealer(h, p.unit) && Math.hypot(h.x - day.x, h.y - day.y) <= r) healers.push(h);
     }
-    const capacity = (state.facilityActive.clinic ? 2 : 1) + (day ? 1 : 0);
-    const free = healers.filter((h) => (busy.get(h.id) ?? 0) < capacity);
+    // 結晶化した診療所にいる治療者は、1人多く診られる（施設の有無は世界の印ではなく、治療者のいる場所で決まる）
+    const capacityOf = (h: WorldAgent): number => (venueAt(state, 'clinic', h.x, h.y) ? 2 : 1) + (day ? 1 : 0);
+    const free = healers.filter((h) => (busy.get(h.id) ?? 0) < capacityOf(h));
     const h = chooseHealer(p.a, free);
     const load = patients.length / (healers.length + 1);
     if (!h) {
@@ -224,6 +226,8 @@ export function processMedicine(state: SimulationWorldState): void {
       continue;
     }
     busy.set(h.id, (busy.get(h.id) ?? 0) + 1);
+    // 治す営みは、治療者のいる場所で起きる（繰り返されれば、その場所が診療所になる。Venues）
+    noteActivity(state, 'clinic', h, h.x, h.y);
     // 治療は時間と物資を使う（届かなくても使う）。薬草があれば薬草を、なければ食料を使い、どちらもなければ手当てにならない
     h.energy -= 2;
     const wh = eco.warehouse;

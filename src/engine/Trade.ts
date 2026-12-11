@@ -21,6 +21,8 @@ import { metersToNorm } from '../data/worldScale';
 import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import { clamp } from '../utils/math';
 import { nearbyAgents } from './InformationPropagation';
+import { noteActivity } from './Venues';
+import { personalDailyFoodNeed } from './PopulationCarryingCapacity';
 
 /** 売り買いの相手を探す範囲（m）。声と足の届く、暮らしの範囲 */
 export const TRADE_REACH_M = 2000;
@@ -40,11 +42,8 @@ export const tradeReach = (state: SimulationWorldState): number => metersToNorm(
 
 export const foodHeld = (a: WorldAgent): number => rawFoodTotal(a.larder) + preservedFoodTotal(a.larder);
 
-/** 食料を食べる量に換えた、その人の1日分（PopulationCarryingCapacity と同じ基準） */
-let dailyNeedOf: (a: WorldAgent) => number = () => 1;
-export function setDailyNeed(f: (a: WorldAgent) => number): void {
-  dailyNeedOf = f;
-}
+/** 食料を食べる量に換えた、その人の1日分（PopulationCarryingCapacity と同じ基準。循環する読み込みでも呼ぶ時に解決する） */
+const dailyNeedOf = (a: WorldAgent): number => personalDailyFoodNeed(a);
 
 /** 売りに出せる量（食料は自分の蓄えを残した分） */
 export function sellable(a: WorldAgent, kind: TradeKind): number {
@@ -111,6 +110,9 @@ function noteDeal(state: SimulationWorldState, b: WorldAgent, s: WorldAgent, kin
   noteTrade(state.speciesSociety, b, s.species, coin);
   b.priceSeen[kind] += LEARN_DEAL * (price - b.priceSeen[kind]);
   s.lastSoldTick = state.tick;
+  // 商いの営みは売り手のいる場所で起きる（繰り返されれば市に、作り手の品の売り買いは工房にも数える。Venues）
+  noteActivity(state, 'market', s, s.x, s.y);
+  if (kind !== 'food' && kind !== 'mistWater') noteActivity(state, 'workshop', s, s.x, s.y);
   if (kind === 'food') {
     // 買えた場所を覚える（近くで買えない時の買い出しの先）。遠くに住む買い手が来れば、売り手はそこで食料が足りないと知る
     b.foodSource = { x: s.homeX, y: s.homeY, tick: state.tick };

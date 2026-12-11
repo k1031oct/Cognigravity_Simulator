@@ -21,7 +21,7 @@ import type { WorldAgent } from '../models/WorldAgent';
 import { getJobDefinition } from '../data/ecologyAndIndustries';
 import { preservedFoodTotal, rawFoodTotal, takeFood } from '../models/EcosystemGrid';
 import { purchasedFoodShare, isSavingsDayBoundary, settleSavingsDay } from './FoodMarket';
-import { buyFood, receiveCharity, setDailyNeed } from './Trade';
+import { buyFood, receiveCharity } from './Trade';
 
 /** 人間1人が1日に食べる食料ユニット */
 export const DAILY_FOOD_PER_CAPITA = 1;
@@ -229,4 +229,3 @@ export function processFoodConsumptionAndRegime(state: SimulationWorldState): vo
   state.foodRegime = humans > 0 ? classifyFoodRegime(satietySum / humans) : 'abundance';
 }
 
-setDailyNeed(personalDailyFoodNeed);

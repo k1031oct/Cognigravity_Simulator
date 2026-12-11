@@ -11,6 +11,7 @@
  */
 
 import { FOOT_ROAD_TRIPS } from '../models/CommerceTypes';
+import { displayName, venueDescriptor } from '../models/ItemNaming';
 import type { SimulationWorldState } from '../models/WorldState';
 import { territoryLabel } from '../models/TerritoryTypes';
 import { getCommunityDefinition } from '../data/conflictsAndCommunities';
@@ -148,6 +149,11 @@ export function societyLines(state: SimulationWorldState): string[] {
   for (const c of state.caravans) {
     const cargo = Object.values(c.cargo).reduce((s, v) => s + (v ?? 0), 0);
     out.push(`[隊商] 『${c.fromName}』→『${c.toName}』 食料${cargo.toFixed(1)}・護衛${c.escortIds.length}人（${fmtTick(c.departedTick)}出発${c.attacks > 0 ? `・襲われた${c.attacks}回` : ''}）`);
+  }
+  // 結晶化した施設：固有名に一般名・ジャンル・機能を併記する（ItemNaming）
+  for (const v of state.venues.venues) {
+    const d = { ...venueDescriptor(v.kind, v.y), proper: v.name !== v.generic ? v.name : undefined };
+    out.push(`[施設] ${displayName(d)} 利用${v.uses}回（${fmtTick(v.foundedTick)}〜${v.built ? '・建物あり' : ''}）`);
   }
   for (const g of state.gatherings) {
     out.push(`[${g.kind === 'bazaar' ? '市' : '祭り'}] 『${g.name}』 ${g.attendeeIds.length}人（${fmtTick(g.startTick)}〜${fmtTick(g.endTick)}）`);

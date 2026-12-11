@@ -198,14 +198,14 @@ export const NAME_POOLS: Record<Species, readonly string[]> = {
   ],
 };
 
-/** 潮間帯〜海辺の6施設マスター定義 */
+/** 施設の種類（呼び名と色だけ。固定の候補地・座標はない：施設は営みの繰り返しから結晶化する。Venues） */
 export const FACILITIES: readonly FacilityDefinition[] = [
-  { id: 'shrine', name: '霧水の神殿', rx: 0.20, ry: 0.36, color: '#38bdf8' },
-  { id: 'tavern', name: '半塩の酒場', rx: 0.50, ry: 0.48, color: '#f59e0b' },
-  { id: 'clinic', name: '塩剥ぎ診療所', rx: 0.80, ry: 0.38, color: '#fb7185' },
-  { id: 'workshop', name: '量産品工房', rx: 0.32, ry: 0.58, color: '#a78bfa' },
-  { id: 'bellpost', name: '鈴守り詰所', rx: 0.74, ry: 0.28, color: '#34d399' },
-  { id: 'market', name: '水没市場', rx: 0.50, ry: 0.73, color: '#22d3ee' },
+  { id: 'shrine', name: '祈りの場', color: '#38bdf8' },
+  { id: 'tavern', name: '酒場', color: '#f59e0b' },
+  { id: 'clinic', name: '診療所', color: '#fb7185' },
+  { id: 'workshop', name: '工房', color: '#a78bfa' },
+  { id: 'bellpost', name: '詰所', color: '#34d399' },
+  { id: 'market', name: '市', color: '#22d3ee' },
 ];
 
 /** 滋養が満ちた男性の、紛争の消耗に対する闘う力の上乗せ（vigor 1 で +30%） */

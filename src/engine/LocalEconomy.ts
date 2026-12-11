@@ -22,9 +22,6 @@ import type { WorldAgent } from '../models/WorldAgent';
 import type { WarehouseInventory } from '../models/EcosystemGrid';
 import type { Territory } from '../models/TerritoryTypes';
 import type { FoodRegime } from './PopulationCarryingCapacity';
-import { FACILITIES } from '../data/worldConstants';
-import { metersToNorm } from '../data/worldScale';
-import { SETTLEMENT_FOUND_POP } from '../data/territories';
 import type { ConflictType } from '../data/conflictsAndCommunities';
 
 /** 領域ごとに持つ、暮らし向きのフィールド（SimulationWorldState の同名フィールドと同じ形） */
@@ -78,10 +75,6 @@ export function inEconomyScope(a: WorldAgent): boolean {
 }
 
 /* ───────────── 誰がどの経済に属するか ───────────── */
-
-const TAVERN = FACILITIES.find((f) => f.id === 'tavern') ?? { rx: 0.5, ry: 0.48 };
-/** 都市の施設の広がり（酒場からいちばん遠い施設まで、正規化座標） */
-const CITY_LAYOUT_RADIUS = 0.35;
 
 /** 自分の経済を持つ領域（酒場から離れた、生きている集落・街） */
 export function ownsEconomy(t: Territory): boolean {
@@ -164,46 +157,6 @@ export function forEachEconomy(state: SimulationWorldState, fn: () => void): voi
   const ownerIds = new Set(owners.map((t) => t.id));
   withEconomy(state, null, fn, (a) => a.territoryId === null || !ownerIds.has(a.territoryId));
   for (const t of owners) withEconomy(state, t, fn, (a) => a.territoryId === t.id);
-}
-
-/* ───────────── 施設の場所 ───────────── */
-
-/**
- * 酒場から離れた（酒場が境界の外にある）生きている領域で、人間が集落を作れるだけ（6人）住んでいれば、その領域。
- * 集まり場や仕事場はそこに写す（以前の「自分の倉庫を持つ領域」と同じ範囲）
- */
-export function remoteTerritoryOf(state: SimulationWorldState, a: WorldAgent): Territory | null {
-  if (a.territoryId === null) return null;
-  const t = state.territories.find((x) => x.id === a.territoryId);
-  if (!t || t.ruinTick !== null || Math.hypot(t.x - TAVERN.rx, t.y - TAVERN.ry) <= t.radius) return null;
-  let humans = 0;
-  const ids = new Set(t.memberIds);
-  for (const x of state.agents) if (x.species === 'human' && ids.has(x.id) && ++humans >= SETTLEMENT_FOUND_POP) return t;
-  return null;
-}
-
-/**
- * 都市の施設の場所 (x, y) を、個体の領域の中の同じ並びの場所に写す。
- * 自分の経済を持つ領域では、都市の施設の並びを集まり場を中心に境界の大きさへ縮めて置く。都市ではそのまま。
- */
-export function siteFor(state: SimulationWorldState, a: WorldAgent, x: number, y: number): { x: number; y: number } {
-  const t = remoteTerritoryOf(state, a);
-  if (!t) return { x, y };
-  const k = t.radius / CITY_LAYOUT_RADIUS;
-  return { x: t.x + (x - TAVERN.rx) * k, y: t.y + (y - TAVERN.ry) * k };
-}
-
-/** 施設に着いたとみなす距離（都市では r のまま、領域では縮めた分だけ近く。ただし 15m より近くはしない） */
-export function siteReach(state: SimulationWorldState, a: WorldAgent, r: number): number {
-  const t = remoteTerritoryOf(state, a);
-  if (!t) return r;
-  return Math.max(metersToNorm(state.scale, 15), (r * t.radius) / CITY_LAYOUT_RADIUS);
-}
-
-/** 個体が (x, y) の施設に着いているか */
-export function atSite(state: SimulationWorldState, a: WorldAgent, x: number, y: number, r: number): boolean {
-  const s = siteFor(state, a, x, y);
-  return Math.hypot(a.x - s.x, a.y - s.y) < siteReach(state, a, r);
 }
 
 /* ───────────── 経済を持つ・手放す ───────────── */

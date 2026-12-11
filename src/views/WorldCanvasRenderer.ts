@@ -294,13 +294,14 @@ export class WorldCanvasRenderer {
       ctx.fill();
     }
 
-    // 6. 6施設マーカー
-    if (state.cycleCount >= 1 || state.agents.some((a) => a.species === 'human')) {
-      for (const fac of this.facilities) {
-        const isActive = state.facilityActive[fac.id];
-        ctx.globalAlpha = isActive ? 1 : 0.22;
-        const fx = X(fac.rx);
-        const fy = Y(fac.ry);
+    // 6. 結晶化した施設（固定の候補地はない。営みの繰り返しから生まれた場所だけを描く。Venues）
+    for (const v of state.venues.venues) {
+      const fac = this.facilities.find((f) => f.id === v.kind);
+      if (!fac) continue;
+      {
+        ctx.globalAlpha = v.built ? 1 : 0.75;
+        const fx = X(v.x);
+        const fy = Y(v.y);
         ctx.beginPath();
         ctx.arc(fx, fy, 13, 0, Math.PI * 2);
         ctx.fillStyle = fac.color + '18';
@@ -312,7 +313,7 @@ export class WorldCanvasRenderer {
         ctx.font = '600 9px Inter, sans-serif';
         ctx.fillStyle = fac.color;
         ctx.textAlign = 'center';
-        ctx.fillText(isActive ? fac.name : `${fac.name}（未発生）`, fx, fy - 16);
+        ctx.fillText(v.name, fx, fy - 16);
         ctx.globalAlpha = 1;
       }
     }

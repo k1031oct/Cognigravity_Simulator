@@ -17,9 +17,10 @@ export interface CommerceAgg {
   caravansArrived: number;
   bazaars: number;
   carriersAlive: number;
+  venues: { crystallized: Record<string, number>; faded: Record<string, number>; organic: Record<string, number>; inVenue: Record<string, number>; alive: string[]; built: number };
 }
 
-export const createCommerceAgg = (): CommerceAgg => ({ totals: createCommerceStats(), gini: [], richMax: 0, caravans: 0, caravansArrived: 0, bazaars: 0, carriersAlive: 0 });
+export const createCommerceAgg = (): CommerceAgg => ({ totals: createCommerceStats(), gini: [], richMax: 0, caravans: 0, caravansArrived: 0, bazaars: 0, carriersAlive: 0, venues: { crystallized: {}, faded: {}, organic: {}, inVenue: {}, alive: [], built: 0 } });
 
 function gini(values: number[]): number {
   const v = values.filter((x) => x >= 0).sort((a, b) => a - b);
@@ -58,6 +59,16 @@ export function collectCommerce(agg: CommerceAgg, st: SimulationWorldState): voi
   agg.caravansArrived += st.societyStats.caravansArrived;
   agg.bazaars += st.societyStats.bazaars;
   agg.carriersAlive += st.agents.filter((a) => a.carrier).length;
+  const vs = st.venues;
+  const add = (to: Record<string, number>, from: Record<string, number>): void => {
+    for (const [k, v] of Object.entries(from)) to[k] = (to[k] ?? 0) + v;
+  };
+  add(agg.venues.crystallized, vs.stats.crystallized);
+  add(agg.venues.faded, vs.stats.faded);
+  add(agg.venues.organic, vs.stats.organicActs);
+  add(agg.venues.inVenue, vs.stats.venueActs);
+  for (const v of vs.venues) agg.venues.alive.push(`${v.name}（tick${v.foundedTick}〜・利用${v.uses}${v.built ? '・建物' : ''}）`);
+  agg.venues.built += vs.venues.filter((v) => v.built).length;
   const humans = st.agents.filter((a) => a.species === 'human');
   if (humans.length > 1) agg.gini.push(gini(humans.map((a) => a.wealth)));
   for (const a of humans) agg.richMax = Math.max(agg.richMax, a.wealth);
@@ -89,6 +100,12 @@ export function printCommerce(agg: CommerceAgg): void {
   console.log(
     `     結晶化：運ぶ担い手 ${r.carriersBorn}人（終了時 ${agg.carriersAlive}人）・隊商 ${agg.caravans}（担い手から ${r.patternCaravans}・協定から ${r.pactCaravans}、着いた ${agg.caravansArrived}）・足の街道 ${r.footRoads}（街道を通った道中 ${r.roadTrips}）・市 ${agg.bazaars}。` +
       `市の発火の内訳（領域の見直し ${r.bazaarReviews}回）：買い手が3人未満 ${r.bazaarFewBuyers}・開く人がいない ${r.bazaarNoOpener}・開いた ${r.bazaarOpened}（買い手の平均 ${(r.bazaarBuyersSum / Math.max(1, r.bazaarReviews)).toFixed(1)}人）`
+  );
+  const V = agg.venues;
+  const KL: Record<string, string> = { workshop: '工房', tavern: '酒場', clinic: '診療所', market: '市', shrine: '祈りの場', bellpost: '詰所' };
+  const kinds = Object.keys(KL);
+  console.log(
+    `     施設の結晶化（種類：結晶化/消えた・施設なしの営み/施設での営み）：${kinds.map((k) => `${KL[k]} ${V.crystallized[k] ?? 0}/${V.faded[k] ?? 0}・${V.organic[k] ?? 0}/${V.inVenue[k] ?? 0}`).join('、')}。終了時に残る施設 ${V.alive.length}（建物 ${V.built}）${V.alive.length > 0 ? '：' + V.alive.slice(0, 8).join('・') : ''}`
   );
   const g = agg.gini.length > 0 ? agg.gini.reduce((s, x) => s + x, 0) / agg.gini.length : 0;
   console.log(
