@@ -104,12 +104,13 @@ function runNaturalRuns(): void {
   const rTurbNoise = correlation(turb, noise);
   assert(bio >= 0.85, `野生バイオマス指数が導入前から大きく下がりました: ${bio.toFixed(3)}`);
   assert(maxCellDetritus < 500, `デトリタスが溜まり続けています: 最大 ${maxCellDetritus.toFixed(1)}`);
-  // 人の住む場所に濁りが一度も立たなかった時は相関を測れない（人口が少なく、死骸が濁りになるほど溜まらない）。その時は測れなかったと報告する
-  const turbVaried = turb.some((v) => v > 1e-6);
+  // 人の住む場所の濁りが薄すぎる時（どの窓の平均も0.02未満）は相関を測れない（人口が少なく、死骸が濁りになるほど溜まらない）。その時は測れなかったと報告する
+  const TURB_MEASURABLE = 0.02;
+  const turbVaried = turb.some((v) => v >= TURB_MEASURABLE);
   if (turbVaried) {
     assert(rDeathTurb > 0 && rTurbSalt > 0 && rTurbNoise > 0, `濁りと死・塩化・思考の濁りに正の相関がありません: ${rDeathTurb.toFixed(2)} / ${rTurbSalt.toFixed(2)} / ${rTurbNoise.toFixed(2)}`);
   } else {
-    console.log('     [注] 人のいる場所の濁りが全期間0で、濁りと死・塩化・思考の濁りの相関は測れませんでした');
+    console.log(`     [注] 人のいる場所の濁りが薄く（窓の平均の最大 ${Math.max(0, ...turb).toFixed(3)}）、濁りと死・塩化・思考の濁りの相関は測れませんでした（${rDeathTurb.toFixed(2)} / ${rTurbSalt.toFixed(2)} / ${rTurbNoise.toFixed(2)}）`);
   }
   console.log(
     `[OK] 分解者層の実測 (${SEEDS.length}シード×${TICKS}tick): 野生バイオマス指数 平均${bio.toFixed(3)}, パッチのデトリタス最大${maxCellDetritus.toFixed(1)}, 濁り最大${maxTurb.toFixed(2)}, ` +

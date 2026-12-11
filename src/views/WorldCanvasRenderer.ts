@@ -2,6 +2,7 @@
  * 連続空間フィールド（山 / タイダルゾーン / 海）Canvas 2D レンダラー
  */
 
+import { FOOT_ROAD_TRIPS } from '../models/CommerceTypes';
 import { CREED_LABELS } from '../models/BeliefTypes';
 import type { ChronicleEntry, EnvClocks, FacilityDefinition } from '../models/types';
 import type { SimulationWorldState } from '../models/WorldState';
@@ -178,6 +179,18 @@ export class WorldCanvasRenderer {
 
     // 4c. 街道（隊商が通った道。2回で街道として太く）と、開かれている市・祭り
     for (const r of state.roads) {
+      // 足の街道（運ぶ人に繰り返し歩かれた区画どうしの道。Carrying）は踏み固められてから描く
+      if (r.aId < 0) {
+        if (r.trips < FOOT_ROAD_TRIPS) continue;
+        ctx.strokeStyle = 'rgba(190, 160, 110, 0.55)';
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.moveTo(X(r.ax), Y(r.ay));
+        ctx.lineTo(X(r.bx), Y(r.by));
+        ctx.stroke();
+        continue;
+      }
       // 領域が廃墟になって消えても、道は古道として薄く残る
       const a = state.territories.find((t) => t.id === r.aId && t.ruinTick === null);
       const b = state.territories.find((t) => t.id === r.bId && t.ruinTick === null);

@@ -14,6 +14,7 @@ import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { WarehouseInventory } from '../models/EcosystemGrid';
 import { preservedFoodTotal, rawFoodTotal, takeFood } from '../models/EcosystemGrid';
+import { FOOD_ITEMS } from '../data/foodItems';
 import { FIRST_PRICES, notePrice, type GoodKind, type TradeKind } from '../models/CommerceTypes';
 import { isSocialBeing, noteTrade } from '../models/SpeciesSociety';
 import { metersToNorm } from '../data/worldScale';
@@ -110,6 +111,52 @@ function noteDeal(state: SimulationWorldState, b: WorldAgent, s: WorldAgent, kin
   noteTrade(state.speciesSociety, b, s.species, coin);
   b.priceSeen[kind] += LEARN_DEAL * (price - b.priceSeen[kind]);
   s.lastSoldTick = state.tick;
+  if (kind === 'food') {
+    // 買えた場所を覚える（近くで買えない時の買い出しの先）。遠くに住む買い手が来れば、売り手はそこで食料が足りないと知る
+    b.foodSource = { x: s.homeX, y: s.homeY, tick: state.tick };
+    if (Math.hypot(b.homeX - s.homeX, b.homeY - s.homeY) > tradeReach(state) * 0.6) s.demandAt = { x: b.homeX, y: b.homeY, tick: state.tick };
+  }
+}
+
+/** 食料を from の蓄えから to の蓄えへ qty まで移す（傷みやすいものから）。移った量を返す */
+export function moveFood(from: WarehouseInventory, to: WarehouseInventory, qty: number): number {
+  let left = qty;
+  for (const f of FOOD_ITEMS) {
+    if (left <= 1e-12) break;
+    const v = Math.min(from.food[f.id], left);
+    if (v <= 0) continue;
+    from.food[f.id] -= v;
+    to.food[f.id] += v;
+    left -= v;
+  }
+  return qty - left;
+}
+
+/**
+ * 持ち帰るために食料を買う（買い出し）：近くの売り手から、言い値で want まで、払える分だけ自分の蓄えへ。
+ * 何人もの売り手から順に買う。買えた量を返す
+ */
+export function buyToLarder(state: SimulationWorldState, b: WorldAgent, want: number): number {
+  let got = 0;
+  for (let k = 0; k < 4 && got < want - 1e-6; k++) {
+    const found = findSeller(state, b, 'food', 0.05);
+    if (!found) {
+      if (k === 0) state.commerce.noSeller.food++;
+      break;
+    }
+    const { s, ask, stock } = found;
+    const qty = Math.min(want - got, stock, b.wealth / Math.max(1e-6, ask));
+    if (qty <= 0.01) {
+      state.commerce.noMoney.food++;
+      break;
+    }
+    const moved = moveFood(s.larder, b.larder, qty);
+    const coin = b.spend(moved * ask);
+    s.wealth += coin;
+    noteDeal(state, b, s, 'food', moved, ask, coin);
+    got += moved;
+  }
+  return got;
 }
 
 /**
@@ -121,6 +168,7 @@ export function buyFood(state: SimulationWorldState, b: WorldAgent, want: number
   const found = findSeller(state, b, 'food', Math.min(want, 0.05));
   if (!found) {
     cs.noSeller.food++;
+    b.noSellerTick = state.tick;
     return 0;
   }
   const { s, ask, stock } = found;

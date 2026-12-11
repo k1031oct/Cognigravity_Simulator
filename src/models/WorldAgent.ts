@@ -4,7 +4,7 @@
  */
 
 import { createInitialWarehouse, type WarehouseInventory } from './EcosystemGrid';
-import { createPriceMemory, type TradeKind } from './CommerceTypes';
+import { createPriceMemory, type CarryTrip, type TradeKind } from './CommerceTypes';
 import type { BeliefMission } from './BeliefTypes';
 import type { SocialTask } from './SocietyTypes';
 import type { LifestyleActivity } from './LifestyleFeedback';
@@ -64,6 +64,18 @@ export class WorldAgent {
   public priceSeen: Record<TradeKind, number>;
   /** 最後に売れた・売ろうとして売れなかったティック（売れ残れば言い値を下げる） */
   public lastSoldTick = 0;
+  /** 最後に食料を買えた場所（売り手のいた所）。近くで買えない時に買い出しに行く先（Carrying） */
+  public foodSource: { x: number; y: number; tick: number; heard?: boolean } | null = null;
+  /** 買い出しで空振りした人が、次に考えるまでのティック */
+  public fetchRestUntil = 0;
+  /** 遠くから買いに来た人の住まい（そこでは食料が足りていない、と売り手が知る。Carrying） */
+  public demandAt: { x: number; y: number; tick: number } | null = null;
+  /** 近くに売り手がいなくて食料を買えなかった最後のティック */
+  public noSellerTick = -9999;
+  /** 運んで売る道中（買い出し・運び売り）。成功の回数が溜まると担い手になる（Carrying） */
+  public trip: CarryTrip | null = null;
+  public carrySuccess = 0;
+  public carrier = false;
   public clothing = 0;
   public clothingSpecies: Species | null = null;
   /** 住まい（そこにいる間は曝露を遮る。Exposure） */

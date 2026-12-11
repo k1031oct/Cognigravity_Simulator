@@ -878,17 +878,17 @@ function updateStatus(state: SimulationWorldState, rel: PolityRelation, A: Polit
 }
 
 /**
- * 余っている側から足りない側へ食料を送る隊商。領域の倉庫と市場を撤去したため（必需品と商売 2章）、
- * 送り出す倉庫がなく、この経路は働かない（隊商は運んで売る成功パターンの結晶化として生まれる形へ置き換える）
+ * 交易の協定を結んだ領域どうしで、蓄えの余っている側から足りない側へ食料を送る隊商（率いる人が住人の余りを買い集める）。
+ * 隊商の入口はこれだけではない：運んで売る成功が重なった担い手も隊商を率いる（Carrying）
  */
 function trade(state: SimulationWorldState, rel: PolityRelation, A: Polity, B: Polity, byId: Map<number, WorldAgent>): void {
-  if (A.econ === B.econ) return;
   const [seller, buyer] = foodPerHead(A) >= foodPerHead(B) ? [A, B] : [B, A];
   const gap = foodPerHead(seller) - foodPerHead(buyer);
   if (gap < 0.1) return;
   const share = TRADE_FOOD_SHARE * (rel.status === 'alliance' ? 1.5 : 1) * Math.min(1, gap / (foodPerHead(seller) + 1e-9));
   // 食料は隊商が運ぶ。代金は着いたときに買い手の市場が払う（SocietySystem）
   const moved = dispatchCaravan(state, seller.seat, buyer.seat, share, byId);
+  if (moved > 0) state.commerce.carry.pactCaravans++;
   rel.traded += moved;
   state.orgStats.foodTraded += moved;
 }

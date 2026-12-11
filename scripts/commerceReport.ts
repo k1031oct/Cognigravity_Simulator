@@ -13,9 +13,13 @@ export interface CommerceAgg {
   totals: CommerceStats;
   gini: number[];
   richMax: number;
+  caravans: number;
+  caravansArrived: number;
+  bazaars: number;
+  carriersAlive: number;
 }
 
-export const createCommerceAgg = (): CommerceAgg => ({ totals: createCommerceStats(), gini: [], richMax: 0 });
+export const createCommerceAgg = (): CommerceAgg => ({ totals: createCommerceStats(), gini: [], richMax: 0, caravans: 0, caravansArrived: 0, bazaars: 0, carriersAlive: 0 });
 
 function gini(values: number[]): number {
   const v = values.filter((x) => x >= 0).sort((a, b) => a - b);
@@ -49,6 +53,11 @@ export function collectCommerce(agg: CommerceAgg, st: SimulationWorldState): voi
   for (const key of ['crossSpecies', 'foodOwn', 'foodFromParent', 'foodBought', 'foodCharity', 'charityGifts', 'foodUnmet', 'foodRotted', 'inheritances', 'inheritedCoin', 'vanishedCoin', 'larderPassed'] as const) {
     (t[key] as number) += c[key];
   }
+  for (const key of Object.keys(c.carry) as (keyof typeof c.carry)[]) t.carry[key] += c.carry[key];
+  agg.caravans += st.societyStats.caravansSent;
+  agg.caravansArrived += st.societyStats.caravansArrived;
+  agg.bazaars += st.societyStats.bazaars;
+  agg.carriersAlive += st.agents.filter((a) => a.carrier).length;
   const humans = st.agents.filter((a) => a.species === 'human');
   if (humans.length > 1) agg.gini.push(gini(humans.map((a) => a.wealth)));
   for (const a of humans) agg.richMax = Math.max(agg.richMax, a.wealth);
@@ -72,6 +81,14 @@ export function printCommerce(agg: CommerceAgg): void {
   const pct = (v: number): string => (eaten > 0 ? `${((100 * v) / eaten).toFixed(0)}%` : '—');
   console.log(
     `     食料の入手：自分の蓄え ${pct(t.foodOwn)}・家族の蓄え ${pct(t.foodFromParent)}・買った ${pct(t.foodBought)}・施し ${pct(t.foodCharity)}（施し ${t.charityGifts}回）、どこからも食べられなかった ${t.foodUnmet}回、蓄えの傷み ${t.foodRotted.toFixed(0)}（食べた量 ${eaten.toFixed(0)}）、種族を越えた売り買い ${t.crossSpecies}`
+  );
+  const r = t.carry;
+  console.log(
+    `     運ぶこと：買い出し ${r.fetchTrips}回（買えた ${r.fetchOk}・売り手がいなかった ${r.fetchEmpty}、持ち帰った食料 ${r.fetchFood.toFixed(0)}、聞き伝えで先を知った ${r.sourceHeard}）・運び売り ${r.carryTrips}回（売れた ${r.carryOk}・売れず ${r.carryFail}、売れた量 ${r.carrySold.toFixed(0)}）・途中で終えた ${r.tripsAbandoned}、歩いた距離 ${(r.tripMeters / 1000).toFixed(0)}km・体力の費え ${r.tripEnergy.toFixed(0)}`
+  );
+  console.log(
+    `     結晶化：運ぶ担い手 ${r.carriersBorn}人（終了時 ${agg.carriersAlive}人）・隊商 ${agg.caravans}（担い手から ${r.patternCaravans}・協定から ${r.pactCaravans}、着いた ${agg.caravansArrived}）・足の街道 ${r.footRoads}（街道を通った道中 ${r.roadTrips}）・市 ${agg.bazaars}。` +
+      `市の発火の内訳（領域の見直し ${r.bazaarReviews}回）：買い手が3人未満 ${r.bazaarFewBuyers}・開く人がいない ${r.bazaarNoOpener}・開いた ${r.bazaarOpened}（買い手の平均 ${(r.bazaarBuyersSum / Math.max(1, r.bazaarReviews)).toFixed(1)}人）`
   );
   const g = agg.gini.length > 0 ? agg.gini.reduce((s, x) => s + x, 0) / agg.gini.length : 0;
   console.log(

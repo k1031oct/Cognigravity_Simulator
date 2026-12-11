@@ -25,6 +25,7 @@ import { runDesireVerification } from './desireVerification';
 import { runSpeciesSocietyVerification } from './speciesSocietyVerification';
 import { runSpeciesTraitsVerification } from './speciesTraitsVerification';
 import { runNecessitiesVerification } from './necessitiesVerification';
+import { runCarryingVerification } from './carryingVerification';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) {
@@ -160,4 +161,5 @@ runDesireVerification();
 runSpeciesSocietyVerification();
 runSpeciesTraitsVerification();
 runNecessitiesVerification();
+runCarryingVerification();
 runLoreIntegrityTest();

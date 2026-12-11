@@ -3,13 +3,16 @@
  *
  * 暦で自動に開かれることはない。
  * - 市は商人・仲介屋が商売として開く：自分の領域に買いたい物を探している人が集まっているのを見て、塩貨を払って場を設ける。
- *   集まるのは、買い物の課題を抱えた人と、商い（w3）を好む人。値切りが交わされ、開いた人と居合わせた商人が手数料を得る。
+ *   買い手には食料を近くで買えずにいる人も数え、開く人には余りを売りたい人と運ぶ担い手も入る（Carrying）。
+ *   集まるのは、買い物の課題を抱えた人・食料を買いたい人・余りを売りたい人と、商い（w3）を好む人。集まった場では、いつもの売り買いが近くで成る。値切りが交わされ、開いた人と居合わせた商人が手数料を得る。
  * - 祭りは共同体・組織が目的として開く：不満を解きたい共同体の構成員、または金庫に余裕のある組織の長が、
  *   仲間と近しい人を集め、宴の食料を自分たちの懐から買う。商人や仲介屋が加われば、祭りの場で市も立つ（祭りと市が同じものになる）。
  * - 効果は、参加して実際に起きたことの結果として個人に残る：近くに仲間がいた分だけ不満と濁りが和らぎ、市では値切れる。
  */
 
-import { buyFeast } from './Trade';
+import { buyFeast, sellable } from './Trade';
+import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
+import { DAILY_FOOD_PER_CAPITA } from './PopulationCarryingCapacity';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { Territory } from '../models/TerritoryTypes';
@@ -55,17 +58,34 @@ export function runGatherings(state: SimulationWorldState, byId: Map<number, Wor
   }
 }
 
+/** 食料を買えずにいる住人（近くに売り手がいなかったのが1日以内） */
+const wantsFood = (state: SimulationWorldState, a: WorldAgent): boolean => state.tick - a.noSellerTick < FOOD_DAY_TICKS;
+/** 余りを売りたい住人（自分の1日分の2倍以上の売れる食料） */
+const hasSurplus = (a: WorldAgent): boolean => sellable(a, 'food') >= 2 * DAILY_FOOD_PER_CAPITA;
+
 function tryBazaar(state: SimulationWorldState, t: Territory, residents: WorldAgent[]): boolean {
-  const buyers = residents.filter((a) => a.mission && a.mission.route === 'buy' && a.task === null);
-  if (buyers.length < BAZAAR_MIN_BUYERS) return false;
+  const cs = state.commerce.carry;
+  cs.bazaarReviews++;
+  // 買いたい課題を抱えた人と、食料を買えずにいる人が、市を求める買い手
+  const buyers = residents.filter((a) => a.task === null && ((a.mission && a.mission.route === 'buy') || wantsFood(state, a)));
+  cs.bazaarBuyersSum += buyers.length;
+  if (buyers.length < BAZAAR_MIN_BUYERS) {
+    cs.bazaarFewBuyers++;
+    return false;
+  }
+  // 開くのは商売として場を設ける人：商人・仲介屋・運ぶ担い手・余りを売りたい人
   const opener = residents
-    .filter((a) => (a.job === 'merchant' || a.job === 'broker') && a.task === null && a.wealth >= BAZAAR_OPEN_COST)
+    .filter((a) => (a.job === 'merchant' || a.job === 'broker' || a.carrier || hasSurplus(a)) && a.task === null && a.wealth >= BAZAAR_OPEN_COST)
     .sort((x, y) => y.w[2] - x.w[2] || x.id - y.id)[0];
-  if (!opener) return false;
+  if (!opener) {
+    cs.bazaarNoOpener++;
+    return false;
+  }
+  cs.bazaarOpened++;
   opener.wealth -= BAZAAR_OPEN_COST;
   opener.dayExemptLoss += BAZAAR_OPEN_COST;
   state.warehouse.saltCurrency += BAZAAR_OPEN_COST;
-  const comers = residents.filter((a) => a.task === null && isAdult(a) && (buyers.includes(a) || a.job === 'merchant' || a.w[2] > 0.3));
+  const comers = residents.filter((a) => a.task === null && isAdult(a) && (buyers.includes(a) || a.job === 'merchant' || a.carrier || hasSurplus(a) || a.w[2] > 0.3));
   open(state, t, 'bazaar', opener, `${personName(state.worldSeed, opener.id)}（${opener.job === 'broker' ? '仲介屋' : '商人'}）`, comers, 0);
   return true;
 }

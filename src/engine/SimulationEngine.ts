@@ -30,6 +30,7 @@ import { processEcologyAndSupply } from './IndustrySupplyChainEngine';
 import { processConflictsAndCommunities } from './ConflictAndCommunityEngine';
 import { processTerritories } from './TerritorySystem';
 import { processSociety } from './SocietySystem';
+import { processCarrying } from './Carrying';
 import { processCivilization } from './CivilizationSystem';
 import { processBelief } from './BeliefSystem';
 import { forEachEconomy, withAgentEconomy } from './LocalEconomy';
@@ -192,6 +193,7 @@ export class SimulationEngine {
     processConflictsAndCommunities(state, env.tideLevel);
     processTerritories(state);
     processSociety(state);
+    processCarrying(state);
     processConstruction(state);
     processCivilization(state);
     processBelief(state);

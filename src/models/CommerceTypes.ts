@@ -29,6 +29,69 @@ export interface PriceTally {
   bins: number[];
 }
 
+/** 同じ区画どうしを結ぶ道中がこの回数繰り返されると、踏み固められて足の街道になる（Carrying） */
+export const FOOT_ROAD_TRIPS = 6;
+
+/** 運ぶ道中：買い出し（fetch：売り手のいる所へ買いに行き持ち帰る）と運び売り（carry：余りを足りない所へ運んで売る） */
+export interface CarryTrip {
+  kind: 'fetch' | 'carry';
+  phase: 'go' | 'stay' | 'back';
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  startTick: number;
+  /** 着いた先に留まる最後のティック（運び売り） */
+  stayUntil: number;
+  /** 出る時に持っていた売れる分（運び売り）・買えた量（買い出し） */
+  carried: number;
+  /** 出る時の塩貨（運び売りで得た分を見る） */
+  coinStart: number;
+}
+
+/** 運搬・市・隊商・街道の集計（外から数えるだけ） */
+export interface CarryStats {
+  fetchTrips: number;
+  fetchOk: number;
+  fetchEmpty: number;
+  fetchFood: number;
+  carryTrips: number;
+  carryOk: number;
+  carryFail: number;
+  carrySold: number;
+  /** 道中で傷んだ・食べた分は数えず、出た時の量に対して届いて売れた割合を見る */
+  tripMeters: number;
+  tripEnergy: number;
+  /** 途中で倒れた・時間切れで引き返した道中 */
+  tripsAbandoned: number;
+  /** 聞き伝えで買い出しの先を知った */
+  sourceHeard: number;
+  /** 運んで売る成功が重なって担い手になった人・その人が率いた隊商 */
+  carriersBorn: number;
+  patternCaravans: number;
+  /** 協定（関係値）から出た隊商 */
+  pactCaravans: number;
+  /** 繰り返し歩かれて踏み固められた道（足の街道）・街道を通った道中 */
+  footRoads: number;
+  roadTrips: number;
+  /** 市の発火条件の内訳（領域の見直しごと）：買いたい住人が足りない・開く人（商人・仲介屋・余りのある売り手）がいない・開いた */
+  bazaarFewBuyers: number;
+  bazaarNoOpener: number;
+  bazaarOpened: number;
+  bazaarBuyersSum: number;
+  bazaarReviews: number;
+}
+
+export function createCarryStats(): CarryStats {
+  return {
+    fetchTrips: 0, fetchOk: 0, fetchEmpty: 0, fetchFood: 0,
+    carryTrips: 0, carryOk: 0, carryFail: 0, carrySold: 0,
+    tripMeters: 0, tripEnergy: 0, tripsAbandoned: 0, sourceHeard: 0,
+    carriersBorn: 0, patternCaravans: 0, pactCaravans: 0, footRoads: 0, roadTrips: 0,
+    bazaarFewBuyers: 0, bazaarNoOpener: 0, bazaarOpened: 0, bazaarBuyersSum: 0, bazaarReviews: 0,
+  };
+}
+
 const tally = (): PriceTally => ({ n: 0, sum: 0, sumSq: 0, min: Infinity, max: 0, bins: new Array(PRICE_BINS.length + 1).fill(0) });
 
 export interface CommerceStats {
@@ -58,6 +121,7 @@ export interface CommerceStats {
   inheritedCoin: number;
   vanishedCoin: number;
   larderPassed: number;
+  carry: CarryStats;
 }
 
 export function createCommerceStats(): CommerceStats {
@@ -83,6 +147,7 @@ export function createCommerceStats(): CommerceStats {
     inheritedCoin: 0,
     vanishedCoin: 0,
     larderPassed: 0,
+    carry: createCarryStats(),
   };
 }
 

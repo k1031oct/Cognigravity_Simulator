@@ -1,0 +1,276 @@
+/**
+ * 運ぶこと（docs/necessities-commerce-spec-2026-12-11.md 3〜4章）
+ *
+ * 物の移動は人の行いで、時間と体力がかかり、届かない・売れない・傷むことがある。乱数は使わない。
+ *  - 買い出し（fetch）：近くに売り手がいなくて食料を買えなかった人が、前に買えた場所（または家族や近くの人から聞いた場所）へ
+ *    歩いて買いに行き、自分の蓄えに入れて持ち帰る。行った先に売り手がいなければ、その場所を忘れる
+ *  - 運び売り（carry）：遠くから買いに来た人がいた売り手は、その人の住む所で食料が足りないと知る。
+ *    余りが売れ残った売り手は、余りを持ってそこへ運び、しばらく留まって売る（買い手は近くの売り手から買う、いつもの売り買い）
+ *  - 結晶化：運び売りの成功が重なった人は運ぶ担い手になり、売れ残りを待たずに運ぶ。住まいと行き先がどちらも領域なら、
+ *    住人の余りを買い集めて隊商を率いる（関係値の協定は隊商の唯一の入口ではない）
+ *  - 街道：同じ区画どうしを結ぶ道中が繰り返されると、踏み固められて足の街道になり、通る体力が半分で済む
+ * 場所による偏り（食料は作り手のいる平野と浜に、塩と潮珀は海側に）が、そのまま運ぶ動機になる。
+ */
+
+import type { SimulationWorldState } from '../models/WorldState';
+import type { WorldAgent } from '../models/WorldAgent';
+import type { Territory } from '../models/TerritoryTypes';
+import { FOOT_ROAD_TRIPS, type CarryTrip } from '../models/CommerceTypes';
+import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
+import { metersToNorm } from '../data/worldScale';
+import { buyToLarder, foodHeld, sellable, tradeReach } from './Trade';
+import { purchasedFoodShare } from './FoodMarket';
+import { personalDailyFoodNeed } from './PopulationCarryingCapacity';
+import { dispatchCaravan } from './SocietySystem';
+import { addOrgRecord } from './OrganizationSystem';
+
+/** 手の空いた人が運ぶかどうかを考える間隔（id で位相をずらす） */
+const REVIEW_TICKS = 5;
+/** 買い出しで持ち帰る量（自分の1日分の何倍か） */
+const FETCH_DAYS = 2;
+/** 覚えた場所を当てにする長さ（自分で買えた場所）・人から聞いて当てにする新しさ */
+const MEMORY_TICKS = FOOD_DAY_TICKS * 3;
+const HEARSAY_TICKS = FOOD_DAY_TICKS;
+/** 空振りした人が、次に買い出しを考えるまでの間 */
+const EMPTY_REST_TICKS = FOOD_DAY_TICKS * 2;
+/** 聞き伝えが届く距離（m）：会話の距離 */
+const HEAR_M = 150;
+/** 着いたとみなす距離（m） */
+const ARRIVE_M = 80;
+/** 道中の体力の費え（1kmあたり、往き） */
+const ENERGY_PER_KM = 4;
+const MIN_ENERGY = 45;
+/** 運び売りで留まる長さ・持って出る最小の余り（自分の1日分の何倍か）・成功とみなす売れた割合 */
+const CARRY_STAY = 16;
+const CARRY_MIN_DAYS = 1.5;
+const CARRY_OK_SHARE = 0.4;
+/** 担い手になる成功の回数 */
+const CARRIER_SUCCESSES = 3;
+/** 担い手が隊商を出す時に住人の余りから積む割合 */
+const CARAVAN_SHARE = 0.5;
+/** 道中の上限（これを越えたら引き返して終わる） */
+const TRIP_TIMEOUT = 320;
+/** 街道の区画（m）と、街道の上の体力の費え（足の街道になる回数は CommerceTypes） */
+const ROAD_CELL_M = 500;
+
+const ROAD_COST = 0.5;
+
+const m = (state: SimulationWorldState, meters: number): number => metersToNorm(state.scale, meters);
+const toMeters = (state: SimulationWorldState, d: number): number => d / metersToNorm(state.scale, 1);
+const isAdult = (a: WorldAgent): boolean => a.age / Math.max(1, a.maxAge) >= 0.2 && a.workCapacity > 0;
+const fresh = (state: SimulationWorldState, p: { tick: number } | null): boolean => p !== null && state.tick - p.tick < MEMORY_TICKS;
+
+export function processCarrying(state: SimulationWorldState): void {
+  for (const a of state.agents) {
+    if (a.trip) {
+      stepTrip(state, a, a.trip);
+      continue;
+    }
+    if ((a.id + state.tick) % REVIEW_TICKS !== 0) continue;
+    if (a.task !== null || a.species !== 'human' || !isAdult(a)) continue;
+    if (!tryFetch(state, a)) tryCarry(state, a);
+  }
+}
+
+/* ─────────────────────────── 街道 ─────────────────────────── */
+
+function cellOf(state: SimulationWorldState, x: number, y: number): number {
+  const c = m(state, ROAD_CELL_M);
+  return Math.floor(y / c) * 1000 + Math.floor(x / c);
+}
+
+function footRoadKey(state: SimulationWorldState, ax: number, ay: number, bx: number, by: number): [number, number] {
+  const p = -(cellOf(state, ax, ay) + 1);
+  const q = -(cellOf(state, bx, by) + 1);
+  return p < q ? [p, q] : [q, p];
+}
+
+function footRoad(state: SimulationWorldState, ax: number, ay: number, bx: number, by: number) {
+  const [p, q] = footRoadKey(state, ax, ay, bx, by);
+  return state.roads.find((r) => r.aId === p && r.bId === q);
+}
+
+/** 道中の体力の費え（街道になっていれば半分） */
+function tripCost(state: SimulationWorldState, a: WorldAgent, x: number, y: number): number {
+  const km = toMeters(state, Math.hypot(a.x - x, a.y - y)) / 1000;
+  const road = footRoad(state, a.x, a.y, x, y);
+  return km * ENERGY_PER_KM * (road && road.trips >= FOOT_ROAD_TRIPS ? ROAD_COST : 1);
+}
+
+function noteFootTrip(state: SimulationWorldState, t: CarryTrip): void {
+  const [p, q] = footRoadKey(state, t.fromX, t.fromY, t.toX, t.toY);
+  if (p === q) return;
+  let road = state.roads.find((r) => r.aId === p && r.bId === q);
+  if (!road) {
+    road = { aId: p, bId: q, aName: '', bName: '', ax: t.fromX, ay: t.fromY, bx: t.toX, by: t.toY, trips: 0, cycle: state.cycleCount };
+    state.roads.push(road);
+  }
+  road.cycle = state.cycleCount;
+  road.trips++;
+  if (road.trips > FOOT_ROAD_TRIPS) state.commerce.carry.roadTrips++;
+  if (road.trips === FOOT_ROAD_TRIPS) {
+    state.commerce.carry.footRoads++;
+    state.societyStats.roadsBuilt++;
+    addOrgRecord(state, 'society', '足の街道', `食料を運ぶ人々に繰り返し歩かれた道が踏み固められ、街道になりました。`, 'text-amber-200');
+  }
+}
+
+/* ─────────────────────────── 買い出し ─────────────────────────── */
+
+/** 買い出しの先：自分が前に買えた所、なければ家族か近くの人から聞いた所 */
+function sourceFor(state: SimulationWorldState, a: WorldAgent): { x: number; y: number; tick: number; heard?: boolean } | null {
+  if (fresh(state, a.foodSource)) return a.foodSource;
+  const kin = [a.partnerId ?? -1, a.motherId, a.fatherId];
+  const hear = m(state, HEAR_M);
+  let heard: WorldAgent | null = null;
+  for (const o of state.agents) {
+    if (o === a || o.foodSource === null || state.tick - o.foodSource.tick >= HEARSAY_TICKS) continue;
+    // 聞き伝えは、その人が自分で買えた新しい場所だけ（又聞きは伝わらない）
+    if (o.foodSource.heard) continue;
+    if (kin.includes(o.id) || (Math.abs(o.x - a.x) <= hear && Math.abs(o.y - a.y) <= hear && Math.hypot(o.x - a.x, o.y - a.y) <= hear)) {
+      if (!heard || o.foodSource!.tick > heard.foodSource!.tick || (o.foodSource!.tick === heard.foodSource!.tick && o.id < heard.id)) heard = o;
+    }
+  }
+  if (!heard) return null;
+  state.commerce.carry.sourceHeard++;
+  a.foodSource = { ...heard.foodSource!, heard: true };
+  return a.foodSource;
+}
+
+function tryFetch(state: SimulationWorldState, a: WorldAgent): boolean {
+  if (purchasedFoodShare(state, a) <= 0) return false;
+  if (state.tick - a.noSellerTick >= FOOD_DAY_TICKS || state.tick < a.fetchRestUntil) return false;
+  const need = personalDailyFoodNeed(a);
+  if (foodHeld(a) >= need || a.wealth < a.priceSeen.food * 0.5) return false;
+  const src = sourceFor(state, a);
+  if (!src) return false;
+  // 近くの売り手が尽きたのなら、そこを当てにしない
+  if (Math.hypot(src.x - a.x, src.y - a.y) <= tradeReach(state) * 0.6) {
+    a.foodSource = null;
+    return false;
+  }
+  const cost = tripCost(state, a, src.x, src.y);
+  if (a.energy < MIN_ENERGY + cost) return false;
+  start(state, a, 'fetch', src.x, src.y, cost, 0, '近くで買えず、遠くの売り手のもとへ食料を買いに行く');
+  return true;
+}
+
+/* ─────────────────────────── 運び売り ─────────────────────────── */
+
+function territoryAt(state: SimulationWorldState, x: number, y: number): Territory | undefined {
+  return state.territories.find((t) => t.ruinTick === null && Math.hypot(t.x - x, t.y - y) <= t.radius);
+}
+
+function tryCarry(state: SimulationWorldState, a: WorldAgent): boolean {
+  if (!fresh(state, a.demandAt)) return false;
+  const d = a.demandAt!;
+  if (Math.hypot(d.x - a.x, d.y - a.y) <= tradeReach(state) * 0.6) return false;
+  const unsold = state.tick - a.lastSoldTick >= FOOD_DAY_TICKS;
+  if (!unsold && !a.carrier) return false;
+  // 担い手は、住まいと行き先がどちらも領域なら住人の余りを買い集めて隊商を率いる
+  if (a.carrier) {
+    const from = territoryAt(state, a.homeX, a.homeY);
+    const to = territoryAt(state, d.x, d.y);
+    if (from && to && from !== to && from.memberIds.includes(a.id) && a.energy >= MIN_ENERGY) {
+      const byId = new Map(state.agents.map((x) => [x.id, x]));
+      if (dispatchCaravan(state, from, to, CARAVAN_SHARE, byId, a) > 0) {
+        state.commerce.carry.patternCaravans++;
+        return true;
+      }
+    }
+  }
+  const stock = sellable(a, 'food');
+  if (stock < CARRY_MIN_DAYS * personalDailyFoodNeed(a)) return false;
+  const cost = tripCost(state, a, d.x, d.y);
+  if (a.energy < MIN_ENERGY + cost) return false;
+  start(state, a, 'carry', d.x, d.y, cost, stock, '余った食料を、足りない所へ運んで売りに行く');
+  return true;
+}
+
+/* ─────────────────────────── 道中 ─────────────────────────── */
+
+function start(state: SimulationWorldState, a: WorldAgent, kind: 'fetch' | 'carry', x: number, y: number, cost: number, carried: number, intent: string): void {
+  const cs = state.commerce.carry;
+  a.energy -= cost;
+  cs.tripEnergy += cost;
+  cs.tripMeters += toMeters(state, Math.hypot(a.x - x, a.y - y)) * 2;
+  if (kind === 'fetch') cs.fetchTrips++;
+  else cs.carryTrips++;
+  a.trip = { kind, phase: 'go', fromX: a.x, fromY: a.y, toX: x, toY: y, startTick: state.tick, stayUntil: 0, carried, coinStart: a.wealth };
+  a.task = { kind, refId: -1, x, y, until: state.tick + TRIP_TIMEOUT, intent };
+}
+
+function finish(state: SimulationWorldState, a: WorldAgent, t: CarryTrip, done: boolean): void {
+  a.trip = null;
+  if (a.task?.kind === t.kind) a.task = null;
+  if (!done) {
+    state.commerce.carry.tripsAbandoned++;
+    return;
+  }
+  noteFootTrip(state, t);
+}
+
+function stepTrip(state: SimulationWorldState, a: WorldAgent, t: CarryTrip): void {
+  const cs = state.commerce.carry;
+  if (state.tick - t.startTick > TRIP_TIMEOUT || a.energy <= 0) {
+    finish(state, a, t, false);
+    return;
+  }
+  // 務めが他のもの（市・祭り・隊商など）に変わっていれば、道中はそこで終わる
+  if (a.task?.kind !== t.kind) {
+    finish(state, a, t, false);
+    return;
+  }
+  const arrive = m(state, ARRIVE_M);
+  if (t.phase === 'go') {
+    if (Math.hypot(a.x - t.toX, a.y - t.toY) > arrive) return;
+    if (t.kind === 'fetch') {
+      const got = buyToLarder(state, a, FETCH_DAYS * personalDailyFoodNeed(a));
+      if (got > 0) {
+        cs.fetchOk++;
+        cs.fetchFood += got;
+      } else {
+        cs.fetchEmpty++;
+        a.foodSource = null;
+        a.fetchRestUntil = state.tick + EMPTY_REST_TICKS;
+      }
+      t.carried = got;
+      back(a, t);
+    } else {
+      t.phase = 'stay';
+      t.stayUntil = state.tick + CARRY_STAY;
+    }
+    return;
+  }
+  if (t.phase === 'stay') {
+    const left = sellable(a, 'food');
+    if (state.tick < t.stayUntil && left >= 0.25) return;
+    const sold = Math.max(0, t.carried - left);
+    const ok = sold >= t.carried * CARRY_OK_SHARE && a.wealth > t.coinStart;
+    if (ok) {
+      cs.carryOk++;
+      cs.carrySold += sold;
+      a.carrySuccess++;
+      if (!a.carrier && a.carrySuccess >= CARRIER_SUCCESSES) {
+        a.carrier = true;
+        cs.carriersBorn++;
+        addOrgRecord(state, 'society', '運ぶ担い手', `余った食料を足りない所へ運んで売ることを${a.carrySuccess}度成し遂げた者が、運ぶことを生業にし始めました。`);
+      }
+    } else {
+      cs.carryFail++;
+      a.demandAt = null;
+    }
+    back(a, t);
+    return;
+  }
+  if (Math.hypot(a.x - t.fromX, a.y - t.fromY) <= arrive) finish(state, a, t, true);
+}
+
+function back(a: WorldAgent, t: CarryTrip): void {
+  t.phase = 'back';
+  if (a.task) {
+    a.task.x = t.fromX;
+    a.task.y = t.fromY;
+    a.task.intent = t.kind === 'fetch' ? '買った食料を持って家へ帰る' : '運び売りから家へ帰る';
+  }
+}

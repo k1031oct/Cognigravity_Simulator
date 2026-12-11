@@ -202,11 +202,13 @@ export function dispatchCaravan(
   from: Territory,
   to: Territory,
   share: number,
-  byId: Map<number, WorldAgent>
+  byId: Map<number, WorldAgent>,
+  /** 運んで売る成功から担い手になった人が率いる時（Carrying） */
+  leaderPick?: WorldAgent
 ): number {
   if (state.caravans.some((c) => (c.fromId === from.id && c.toId === to.id) || (c.fromId === to.id && c.toId === from.id))) return 0;
   const free = freeResidents(state, from, byId);
-  const leader = free.filter((a) => a.job === 'merchant').sort((x, y) => x.id - y.id)[0] ?? [...free].sort((x, y) => y.energy - x.energy || x.id - y.id)[0];
+  const leader = leaderPick ?? free.filter((a) => a.job === 'merchant').sort((x, y) => x.id - y.id)[0] ?? [...free].sort((x, y) => y.energy - x.energy || x.id - y.id)[0];
   if (!leader) return 0;
   const cargo: Partial<Record<FoodItemId, number>> = {};
   let loaded = 0;

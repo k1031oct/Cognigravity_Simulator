@@ -10,6 +10,7 @@
  * - 刻まれた記録：石碑・木札・砂絵・潮珀結晶・塩像に残っている情報
  */
 
+import { FOOT_ROAD_TRIPS } from '../models/CommerceTypes';
 import type { SimulationWorldState } from '../models/WorldState';
 import { territoryLabel } from '../models/TerritoryTypes';
 import { getCommunityDefinition } from '../data/conflictsAndCommunities';
@@ -152,6 +153,10 @@ export function societyLines(state: SimulationWorldState): string[] {
     out.push(`[${g.kind === 'bazaar' ? '市' : '祭り'}] 『${g.name}』 ${g.attendeeIds.length}人（${fmtTick(g.startTick)}〜${fmtTick(g.endTick)}）`);
   }
   for (const r of state.roads) {
+    if (r.aId < 0) {
+      if (r.trips >= FOOT_ROAD_TRIPS) out.push(`[足の街道] 食料を運ぶ人に${r.trips}回歩かれた道（第${r.cycle}文明紀）`);
+      continue;
+    }
     const alive = (id: number): boolean => state.territories.some((t) => t.id === id && t.ruinTick === null);
     const old = !alive(r.aId) || !alive(r.bId);
     const kind = old ? `古道・第${r.cycle}文明紀` : r.trips >= 2 ? '街道' : '道';
