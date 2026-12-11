@@ -3,6 +3,8 @@
  * 属性初期化・非遺伝w4計算・文化反抗・偉人昇格を担当する。
  */
 
+import { createInitialWarehouse, type WarehouseInventory } from './EcosystemGrid';
+import { createPriceMemory, type TradeKind } from './CommerceTypes';
 import type { BeliefMission } from './BeliefTypes';
 import type { SocialTask } from './SocietyTypes';
 import type { LifestyleActivity } from './LifestyleFeedback';
@@ -56,6 +58,12 @@ export class WorldAgent {
   /** 山の民の風化欲求（欲求が満たされるたびに溜まり、稜線で風化に身を任せると抜ける。WeatheringDesire） */
   public weatherUrge = 0;
   /** 衣（曝露を減らす。0〜1、着るほど擦り切れる）と、その形の種族（他種族の衣はそのまま着られない。Exposure） */
+  /** 自分の蓄え（食料・品物・材。倉庫と市場はなく、物は人が持つ。docs/necessities-commerce-spec-2026-12-11.md 2章） */
+  public larder: WarehouseInventory = createInitialWarehouse();
+  /** 品目ごとに覚えている値段（売り買いの記録だけが動かす。生まれた子は母の覚えを受け継ぐ） */
+  public priceSeen: Record<TradeKind, number>;
+  /** 最後に売れた・売ろうとして売れなかったティック（売れ残れば言い値を下げる） */
+  public lastSoldTick = 0;
   public clothing = 0;
   public clothingSpecies: Species | null = null;
   /** 住まい（そこにいる間は曝露を遮る。Exposure） */
@@ -240,6 +248,7 @@ export class WorldAgent {
     this.rebellion = rng.range(0, 22);
     this.sex = rng.next() < FEMALE_BIRTH_RATIO ? 'female' : 'male';
     this.motherId = parentA?.sex === 'female' ? parentA.id : parentB?.sex === 'female' ? parentB.id : -1;
+    this.priceSeen = createPriceMemory(parentA?.sex === 'female' ? parentA.priceSeen : parentB?.priceSeen);
     this.fatherId = parentA?.sex === 'male' ? parentA.id : parentB?.sex === 'male' ? parentB.id : -1;
     // 生まれつきの知性：大多数は低く稀に外れ値。異性の親からだけ弱く寄せる（IntellectEndowment。シード乱数の流れは消費しない）
     const oppositeParent = oppositeSexParent(this.sex, parentA, parentB);

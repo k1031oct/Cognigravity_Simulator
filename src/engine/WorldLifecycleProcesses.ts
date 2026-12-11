@@ -110,10 +110,6 @@ export function processWorldDecayAndHealing(state: SimulationWorldState): void {
     state.coreMemory = Math.max(400, state.coreMemory - ((state.coreMemory - 400) * 0.008 + 1.4));
   }
   weatherAbandonedWarehouse(state.warehouse);
-  if (state.goodsStock > 0) {
-    state.goodsStock = Math.max(0, state.goodsStock * 0.98 - 0.1);
-    if (state.goodsStock < 0.1) state.goodsStock = 0;
-  }
 }
 
 /**

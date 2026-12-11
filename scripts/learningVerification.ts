@@ -162,22 +162,22 @@ function runLowIntellect(): void {
 function runWindowExtension(): void {
   const state = createInitialWorldState(41);
   const rng = new SeededRandom(41);
-  addFood(state.warehouse, 'fish', 20);
   const a = person(state, rng, null, { intellect: 0.9 });
+  addFood(a.larder, 'fish', 20); // 倉庫はない：食料は本人の蓄えにある
   a.satiety = 10;
   state.tick = 1;
   encounterProblem(state, a, a, 'hunger', false);
   const h = learningOf(a).hypotheses[0];
-  assert(h && h.counter === 'eat_from_store', `飢えに「倉庫から多めに食べる」を立てません: ${h?.counter}`);
+  assert(h && h.counter === 'eat_from_store', `飢えに「蓄えから多めに食べる」を立てません: ${h?.counter}`);
   const w0 = h.window;
   advance(state, 1 + Math.ceil(w0 / 4));
   assert(state.learning.stats.shortOk === 1, '短期判定で改善が見えません');
-  // 倉庫から食べた分は続かない：窓の終わりまでに飢えがぶり返す
+  // 蓄えから食べた分は続かない：窓の終わりまでに飢えがぶり返す
   a.satiety = 8;
   advance(state, 1 + w0);
   const ls = state.learning.stats;
   assert(ls.mismatches === 1 && h.window === w0 * 2 && learningOf(a).windowByUnit.hunger === w0 * 2, `短期成功・長期失敗で窓が延びません: ${h.window}`);
-  console.log(`[OK] 評価の窓：飢えに「倉庫から多めに食べる」→ 短期判定で改善、長期判定でぶり返し → 食い違いを検出し、飢えの評価の窓が ${w0}→${h.window}tick に延長`);
+  console.log(`[OK] 評価の窓：飢えに「蓄えから多めに食べる」→ 短期判定で改善、長期判定でぶり返し → 食い違いを検出し、飢えの評価の窓が ${w0}→${h.window}tick に延長`);
 }
 
 function runSurvivorshipAndSelfSettle(): void {

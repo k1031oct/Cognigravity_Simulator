@@ -42,7 +42,6 @@ import {
 } from './LearningVectors';
 import { candidateCount, executeCountermeasure, rankCandidates } from './LearningCountermeasures';
 import { addGrievance } from './Grievance';
-import { economyOf } from './LocalEconomy';
 import { noteFailureNearConcepts } from './ConceptEmergence';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import { nativeUnitValue, processNativeProblems } from './NativeProblems';
@@ -171,10 +170,8 @@ export function encounterProblem(
   const lw = state.learning;
   if (!lw.enabled || !isSocialBeing(owner) || state.isDormantEra) return;
   const L = learningOf(owner);
-  const eco = economyOf(state, owner);
-  let humans = 0;
-  for (const x of state.agents) if (x.species === 'human' && economyOf(state, x) === eco) humans++;
-  const ctx: CareContext = { load: seen.load ?? 0, untreated: seen.untreated, noSupply: seen.noSupply, foodPerHead: foodPerHead(eco.warehouse, humans) };
+  // 食料の手当て：当人の蓄え（倉庫はない）
+  const ctx: CareContext = { load: seen.load ?? 0, untreated: seen.untreated, noSupply: seen.noSupply, foodPerHead: foodPerHead(subject.larder, 1) };
   const vec = problemVectorOf(state, subject, unit, provider, ctx);
   rememberProblem(state, L, vec, unit, subject);
   if (state.tick < (L.nextTrialTick[unit] ?? -1)) return;

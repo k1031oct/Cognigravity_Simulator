@@ -111,10 +111,24 @@ function shareInWater(state: SimulationWorldState, minY: number): number {
   return state.agents.filter((a) => isPrey(a) && a.y > minY).length / people;
 }
 
-/** 倉庫の食料の匂い（1人あたりの在庫） */
+const heldFood = (a: WorldAgent): number => rawFoodTotal(a.larder) + preservedFoodTotal(a.larder);
+
+/** 人の蓄えの食料の匂い（1人あたりの蓄え。倉庫はない） */
 function foodSmell(state: SimulationWorldState): number {
   const people = Math.max(1, state.lastFedHumans);
-  return clamp((rawFoodTotal(state.warehouse) + preservedFoodTotal(state.warehouse)) / people / 3, 0, 1);
+  let held = 0;
+  for (const a of state.agents) if (a.species === 'human') held += heldFood(a);
+  return clamp(held / people / 3, 0, 1);
+}
+
+/** いちばん食料の匂いが強い人（蓄えのいちばん多い人間。同じなら id の小さい人） */
+function richestLarder(state: SimulationWorldState): WorldAgent | null {
+  let best: WorldAgent | null = null;
+  for (const a of state.agents) {
+    if (a.species !== 'human' || heldFood(a) <= 0.5) continue;
+    if (!best || heldFood(a) > heldFood(best)) best = a;
+  }
+  return best;
 }
 
 /** 浜近く（平野と坩堝）の人の思考の偏り：w4 の過剰とノイズ（記憶クラゲを引き寄せる） */
@@ -311,7 +325,9 @@ export function processThreats(state: SimulationWorldState, rng: SeededRandom, t
     const leader = t.leaderId !== null ? byId.get(t.leaderId) : undefined;
     const anchor = leader && !leader.retreating ? leader : t;
     let goal: { x: number; y: number } | null = nearestPrey(t, humans, def.sense);
-    if (!goal && t.kind === 'twobreath_crab') goal = WAREHOUSE;
+    // 二息ガニは食料の匂いのいちばん強い蓄えへ向かう
+    const larder = t.kind === 'twobreath_crab' ? richestLarder(state) : null;
+    if (!goal && t.kind === 'twobreath_crab') goal = larder ?? WAREHOUSE;
     if (!goal && anchor !== t) goal = { x: anchor.x + (t.id % 5 - 2) * 0.012, y: anchor.y };
     if (!goal) {
       // 獲物が見えなければ人里の方へうろつく（山の生き物は下へ、海の生き物は上へ）
@@ -321,11 +337,9 @@ export function processThreats(state: SimulationWorldState, rng: SeededRandom, t
     moveToward(t, goal.x, goal.y, def.speed);
     t.y = clamp(t.y, def.rangeY[0], def.rangeY[1]);
 
-    // 二息ガニは倉庫にたどり着くと食料を抱えて帰る
-    if (t.kind === 'twobreath_crab' && Math.hypot(t.x - WAREHOUSE.x, t.y - WAREHOUSE.y) < 0.05) {
-      const before = rawFoodTotal(state.warehouse) + preservedFoodTotal(state.warehouse);
-      takeFood(state.warehouse, CRAB_GRAB_PER_TICK);
-      const stolen = before - (rawFoodTotal(state.warehouse) + preservedFoodTotal(state.warehouse));
+    // 二息ガニは蓄えの持ち主にたどり着くと、その食料を抱えて帰る
+    if (t.kind === 'twobreath_crab' && larder && Math.hypot(t.x - larder.x, t.y - larder.y) < 0.05) {
+      const stolen = takeFood(larder.larder, CRAB_GRAB_PER_TICK);
       t.fed += stolen;
       state.threatStats.foodStolen += stolen;
       if (stolen <= 0) t.retreating = true;
@@ -388,10 +402,11 @@ export function processThreats(state: SimulationWorldState, rng: SeededRandom, t
       kindStats(state, t.kind).slain++;
       depositThreatRemains(state, def.body, t.x, t.y);
       slainInVillage(state, t.id);
-      if (def.meat > 0) addFood(state.warehouse, 'meat', def.meat);
       const slayer = state.agents.find((x) => x.id === t.lastHitBy);
+      // 仕留めた肉は仕留めた人の蓄えへ（倉庫はない）
+      if (def.meat > 0 && slayer) addFood(slayer.larder, 'meat', def.meat);
       if (slayer) reportDeed(state, slayer, 'threat_slain', def.meat > 0 ? 2 : 1, `#${slayer.id}が${def.label}を仕留めた`, { x: t.x, y: t.y });
-      logThreat(state, t.kind, `⚔️【脅威の撃退】人々が${def.label}を仕留め、その肉を倉庫へ運びました。`);
+      logThreat(state, t.kind, `⚔️【脅威の撃退】人々が${def.label}を仕留め、その肉を持ち帰りました。`);
       continue;
     }
     const edge = homeEdge(def);

@@ -19,7 +19,8 @@ import {
 } from '../data/worldConstants';
 import { applyLifestyleDay } from './LifestyleFeedback';
 import { isSavingForMission } from '../engine/MissionSystem';
-import { priceRatio } from '../engine/MarketPrices';
+import { FIRST_PRICES } from './CommerceTypes';
+import { buyFood } from '../engine/Trade';
 import { checkMisledByRumor, recalledVeinTarget } from '../engine/InformationPropagation';
 import { TOOL_WORK_BONUS } from '../data/worldConstants';
 import { atSite, economyTerritoryOf, siteFor, siteReach } from '../engine/LocalEconomy';
@@ -49,17 +50,19 @@ export function behaveHuman(
   }
 
   if (agent.energy < 35) {
-    const wh = state.warehouse;
-    // 課題のために貯めている間は、倒れそうなほど疲れていなければ酒場の一皿を控える
+    // 課題のために貯めている間は、倒れそうなほど疲れていなければ滋養の一皿を控える
     const thrifty = (isSavingForMission(agent) || isHoarding(agent)) && agent.energy >= 20;
-    if (!thrifty && agent.wealth >= 6 && rawFoodTotal(wh) + preservedFoodTotal(wh) >= 0.25) {
+    const own = rawFoodTotal(agent.larder) + preservedFoodTotal(agent.larder);
+    if (!thrifty && (own >= 0.25 || agent.wealth >= 1)) {
       agent.intent = '酒場で塩魚と山菜を摂取';
       if (atSite(state, agent, 0.50, 0.48, 0.06)) {
-        agent.spend(6);
-        // 酒場の一皿（日々の食事とは別の滋養食）。生食料から先に使う
-        takeFood(wh, 0.25);
-        agent.energy = Math.min(100, agent.energy + 38 * agent.body.energyRecovery);
-        applyLifestyleDay(agent, 'tavern', state.tick);
+        // 滋養の一皿（日々の食事とは別）：自分の蓄えから、なければ居合わせた人から買う（倉庫と市場はない）
+        let got = takeFood(agent.larder, 0.25);
+        if (got < 0.25) got += buyFood(state, agent, 0.25 - got, 0.5);
+        if (got > 0) {
+          agent.energy = Math.min(100, agent.energy + 38 * agent.body.energyRecovery * (got / 0.25));
+          applyLifestyleDay(agent, 'tavern', state.tick);
+        }
       }
       return siteFor(state, agent, 0.50, 0.48);
     }
@@ -121,11 +124,10 @@ export function behaveHuman(
       agent.noise = Math.max(0, agent.noise - 0.12);
       agent.w[1] = clamp(agent.w[1] + 0.005, -1, 1);
       const seat = siteFor(state, agent, 0.50 + Math.cos(agent.id * 1.3) * 0.13, 0.48 + Math.sin(agent.id) * 0.06);
-      // 酒場で和音と食事を共有する（倉庫に食料がある時だけ）
-      const wh = state.warehouse;
+      // 酒場で和音と食事を共有する（持ち寄る食料がある時だけ）
       if (
         Math.hypot(agent.x - seat.x, agent.y - seat.y) < siteReach(state, agent, 0.06) &&
-        rawFoodTotal(wh) + preservedFoodTotal(wh) >= 1 &&
+        rawFoodTotal(agent.larder) + preservedFoodTotal(agent.larder) >= 0.25 &&
         state.facilityActive.tavern
       ) {
         applyLifestyleDay(agent, 'tavern', state.tick);
@@ -187,15 +189,14 @@ export function behaveHuman(
   if (behavior === 'workshop') {
     agent.intent = '独自人間周期[昼]：工房で量産品クラフト';
     if (atSite(state, agent, 0.32, 0.58, 0.06)) {
-      // 売れない品は作る手が鈍り、値上がりした品は精が出る（手袋の値段の比 0.25〜1.5 倍）
-      const demandPace = clamp(priceRatio(state, 'gloves'), 0.25, 1.5);
+      // 売れ残りが手元に溜まるほど、覚えている値段が下がるほど手が鈍る（市場はない。Trade）
+      const demandPace = clamp(agent.priceSeen.gloves / FIRST_PRICES.gloves, 0.25, 1.5) * clamp(1.5 - 0.1 * agent.larder.wares, 0.2, 1);
       agent.craftProgress += CRAFT_PROGRESS_PER_TICK * (agent.hasTool ? TOOL_WORK_BONUS : 1) * demandPace;
     }
     if (agent.craftProgress >= 1) {
       agent.craftProgress -= 1;
-      state.goodsStock++;
-      // 出来高の手間賃は品の値段に連れて上下する
-      agent.wealth += 6 * clamp(priceRatio(state, 'gloves'), 0.25, 1.5);
+      // 作った品は自分の手元に置き、買い手に売る
+      agent.larder.wares++;
       agent.noise += 2;
       agent.w[1] = clamp(agent.w[1] + 0.02, -1, 1);
       agent.gainTransgression(rng.range(2.5, 5.5), state);

@@ -19,7 +19,6 @@ import { resolveBirth } from './Medicine';
 import type { SeededRandom } from '../utils/prng';
 import { clamp } from '../utils/math';
 import { gestationRate, payBirthFood } from './PopulationCarryingCapacity';
-import { economyOf, withAgentEconomy } from './LocalEconomy';
 import { carryRelicsIntoNewWorld } from './WorldObjects';
 import { reportDeed } from './Renown';
 import { noteCrossIncident } from './OrganizationSystem';
@@ -85,7 +84,7 @@ export function processReproduction(state: SimulationWorldState, rng: SeededRand
         const reqTime = isCross ? 34 : HUMAN_GESTATION_TICKS;
 
         // 人口に固定の上限はない。食料充足率が下がると懐胎が止まり、人口は糧の釣り合いで自然に収束する
-        if (mother.gestationTimer >= reqTime && (isCross || withAgentEconomy(state, mother, () => payBirthFood(state)))) {
+        if (mother.gestationTimer >= reqTime && (isCross || payBirthFood(mother, mother === a ? p : a))) {
           const childX = clamp((a.x + p.x) / 2 + rng.range(-0.02, 0.02), 0.12, 0.88);
           const childY = clamp((a.y + p.y) / 2 + rng.range(-0.02, 0.02), 0.34, 0.60);
 
@@ -97,7 +96,7 @@ export function processReproduction(state: SimulationWorldState, rng: SeededRand
             const hybrid = new WorldAgent(state.nextId++, 'human', childX, childY, state, rng, a, p);
             newBorns.push(hybrid);
             // 海と山の親が我が子の揺りかごに境界の自然から摘んだ生の糧だけを添える（人工保存食は0のまま）
-            addFood(economyOf(state, mother).warehouse, 'greens', 2.2);
+            addFood(mother.larder, 'greens', 2.2);
             state.totalHybridsBorn++;
             reportDeed(state, hybrid, 'birth', 2, `山の民と海の民の間に#${hybrid.id}が産まれた`, {
               alsoAbout: [{ kind: 'person', id: a.id }, { kind: 'person', id: p.id }],

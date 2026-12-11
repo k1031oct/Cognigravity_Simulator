@@ -33,9 +33,10 @@ import type { JobId } from '../data/ecologyAndIndustries';
 import { ABYSSAL_OWN_FOOD_JOBS, FOOD_JOBS, countJobLabor, isWorkingHuman } from './JobAssignment';
 import { eatSeaBiomass, nativeDailyNeed } from './NativeMetabolism';
 import { clamp } from '../utils/math';
-import { payForDelivery, payPreserveWages } from './FoodMarket';
 import { TOOL_WORK_BONUS } from '../data/worldConstants';
-import { priceRatio } from './MarketPrices';
+import { metersToNorm } from '../data/worldScale';
+import { nearbyAgents } from './InformationPropagation';
+import { FIRST_PRICES } from '../models/CommerceTypes';
 import { processDecomposers } from './DecomposerEngine';
 
 const MACRO_PER_DAY = FOOD_DAY_TICKS / ECOLOGY_MACRO_TICK;
@@ -85,8 +86,22 @@ const SUPPLY_CYCLE_TICKS: Partial<Record<JobId, number>> = {
   merchant: 24,
 };
 
-/** 大潮律の管理倉庫では保存食の傷みが半分になる */
-const TIDAL_LAW_PRESERVED_ROT = 0.5;
+/** 保存食づくりの手間賃（覚えている食料の値段に対する割合）と、保存の手を貸す範囲（m） */
+const PRESERVE_FEE_SHARE = 0.3;
+const PRESERVE_REACH_M = 250;
+
+/** 毎ティック：一人ひとりの蓄えの食料が傷む */
+function rotLarders(state: SimulationWorldState): void {
+  let rotted = 0;
+  for (const a of state.agents) {
+    const l = a.larder;
+    const before = rawFoodTotal(l) + preservedFoodTotal(l);
+    if (before <= 0) continue;
+    decayFoodPerTick(l, 1);
+    rotted += before - (rawFoodTotal(l) + preservedFoodTotal(l));
+  }
+  state.commerce.foodRotted += rotted;
+}
 
 /**
  * 毎ティック呼ぶ。食料の納品・塩蔵・腐敗は毎ティック、生態系とその他の供給は MacroTick の境目で進める。
@@ -97,8 +112,9 @@ export function processEcologyAndSupply(
   tideLevel: number,
   mistLevel: number
 ): void {
+  // 蓄えの食料は持ち主の手元で傷む（倉庫はない。必需品と商売 2章）
+  rotLarders(state);
   forEachEconomy(state, () => {
-    decayFoodPerTick(state.warehouse, false ? TIDAL_LAW_PRESERVED_ROT : 1);
     const workers = state.agents.filter(isWorkingHuman);
     // 生産・加工・サービスの量は、就業人数ではなく年齢で重み付けした労働力から決まる
     const jobs = countJobLabor(state);
@@ -142,7 +158,6 @@ function deliverWorkerFood(
   jobs: Record<JobId, number>
 ): void {
   const eco = state.ecosystem;
-  const wh = state.warehouse;
   const share = (total: number, n: number): number => (n > 0 ? total / n : 0);
   const perWorkerDaily: Partial<Record<JobId, number>> = {
     aquaculturist: share(cultivated(jobs.aquaculturist, AQUACULTURE_CAPACITY, eco.aquacultureLevel), jobs.aquaculturist),
@@ -169,6 +184,8 @@ function deliverWorkerFood(
       }
       continue;
     }
+    // 獲った食料は自分の蓄えに入る（倉庫へ納めない。売るか食べるかは本人が決める）
+    const wh = a.larder;
     const stockBefore = rawFoodTotal(wh);
     switch (a.job) {
       case 'fisher_hunter':
@@ -195,26 +212,38 @@ function deliverWorkerFood(
         }
         break;
     }
-    // 納めた食料の代金を市場の金庫から受け取る
-    const delivered = rawFoodTotal(wh) - stockBefore;
-    state.market.foodProduced += delivered;
-    state.foodInflowThisTick += delivered;
-    payForDelivery(state, a, delivered);
+    // 観測：獲れた食料の流れ（R_food 用）
+    state.foodInflowThisTick += rawFoodTotal(wh) - stockBefore;
   }
 }
 
-/** 塩蔵・発酵加工師と各家庭の塩漬けで、生食料を毎ティック少しずつ保存食へ移す（労働力に比例） */
+/**
+ * 各家庭の塩漬けと塩蔵・発酵加工師で、生食料を毎ティック少しずつ保存食へ移す（労働力に比例）。
+ * 家庭の塩漬けは自分の蓄えに、加工師はまず自分の蓄え、余った手で近くの人の蓄えを塩蔵し、持ち主から手間賃を受け取る
+ */
 function preserveFoodPerTick(
   state: SimulationWorldState,
   workers: WorldAgent[],
-  jobs: Record<JobId, number>,
-  labor: number
+  _jobs: Record<JobId, number>,
+  _labor: number
 ): void {
-  const byPreservers = jobs.food_preserver * PRESERVE_PER_WORKER;
-  const perDay = byPreservers + labor * HOUSEHOLD_PRESERVE;
-  const preserved = preserveRawFood(state.warehouse, perDay / FOOD_DAY_TICKS);
-  // 塩蔵・発酵加工師は、自分たちが加工した分の手間賃を受け取る（各家庭の塩漬けは無償）
-  if (perDay > 0) payPreserveWages(state, workers, (preserved * byPreservers) / perDay);
+  const reach = metersToNorm(state.scale, PRESERVE_REACH_M);
+  for (const a of workers) {
+    if (a.workCapacity <= 0) continue;
+    preserveRawFood(a.larder, (a.workCapacity * HOUSEHOLD_PRESERVE) / FOOD_DAY_TICKS);
+    if (a.job !== 'food_preserver') continue;
+    let hands = (a.workCapacity * PRESERVE_PER_WORKER) / FOOD_DAY_TICKS;
+    hands -= preserveRawFood(a.larder, hands);
+    if (hands <= 1e-6) continue;
+    for (const h of nearbyAgents(state, a.x, a.y, reach)) {
+      if (hands <= 1e-6) break;
+      if (h === a || h.species !== 'human' || Math.hypot(h.x - a.x, h.y - a.y) > reach || rawFoodTotal(h.larder) <= 0) continue;
+      const moved = preserveRawFood(h.larder, hands);
+      hands -= moved;
+      const fee = h.spend(moved * h.priceSeen.food * PRESERVE_FEE_SHARE);
+      a.wealth += fee;
+    }
+  }
 }
 
 /** 土地の上限に向かって逓減する生産（人が増えるほど1人あたりは減る） */
@@ -285,29 +314,35 @@ function runSecondaryIndustry(state: SimulationWorldState, jobs: Record<JobId, n
   wh.rawShiohaku -= mint;
   wh.saltCurrency += mint * 3;
 
-  // 境界道具職人：資材 → 亜鉛手袋・骨笛・風鈴
-  const craft = Math.min(wh.materials, perMacro(jobs.artisan * CRAFT_PER_WORKER));
-  wh.materials -= craft;
-  wh.tools += craft;
-  // 手袋・骨笛・風鈴は売れ行き（値段）に応じて作る
-  state.goodsStock += craft * clamp(priceRatio(state, 'gloves'), 0.25, 1);
+  // 作った品は作り手の手元に置き、売り買いで渡す（市場はない）。作り手は自分の覚えている値段が下がり、
+  // 手元に売れ残りが溜まっているほど手が鈍る
+  const pace = (a: WorldAgent, kind: 'gloves' | 'tool' | 'weapon' | 'mistWater', held: number): number =>
+    clamp(a.priceSeen[kind] / FIRST_PRICES[kind], 0.25, 1) * clamp(1.5 - 0.1 * held, 0.2, 1);
+  const workersOf = (job: JobId): WorldAgent[] => state.agents.filter((a) => a.job === job && a.workCapacity > 0 && isWorkingHuman(a));
+
+  // 境界道具職人：資材 → 道具（亜鉛手袋・骨笛・風鈴）と、手袋・防護具の量産品
+  for (const a of workersOf('artisan')) {
+    const craft = Math.min(wh.materials, perMacro(a.workCapacity * CRAFT_PER_WORKER) * pace(a, 'tool', a.larder.tools));
+    wh.materials -= craft;
+    a.larder.tools += craft;
+    a.larder.wares += craft * pace(a, 'gloves', a.larder.wares);
+  }
 
   // 霧水・薬草調合師：霧吸い苔 → 精製霧水
-  const brew = Math.min(wh.mistMoss, perMacro(jobs.apothecary * BREW_PER_WORKER));
-  wh.mistMoss -= brew;
-  state.kirimizuStock += brew * 2;
+  for (const a of workersOf('apothecary')) {
+    const brew = Math.min(wh.mistMoss, perMacro(a.workCapacity * BREW_PER_WORKER) * pace(a, 'mistWater', a.larder.mistWater));
+    wh.mistMoss -= brew;
+    a.larder.mistWater += brew * 2;
+  }
   // 冷え手の煎じ薬（無影シダ）は、調合師が患者を診るときに使う（Medicine。治るかどうかは習熟と重症度で決まる）
 
   // 境界武具師：黒木・塩華アシ → 黒木の打撃槍・煙幕筒・潮珀の共鳴鈴
-  // 武具も売れ行き（値段）に応じて作る
-  const forge = Math.min(
-    wh.materials,
-    wh.reeds * 2,
-    perMacro(jobs.weaponsmith * CRAFT_PER_WORKER) * clamp(priceRatio(state, 'weapon'), 0.25, 1)
-  );
-  wh.materials -= forge;
-  wh.reeds = Math.max(0, wh.reeds - forge * 0.5);
-  wh.weapons += forge;
+  for (const a of workersOf('weaponsmith')) {
+    const forge = Math.min(wh.materials, wh.reeds * 2, perMacro(a.workCapacity * CRAFT_PER_WORKER) * pace(a, 'weapon', a.larder.weapons));
+    wh.materials -= forge;
+    wh.reeds = Math.max(0, wh.reeds - forge * 0.5);
+    a.larder.weapons += forge;
+  }
 }
 
 function runTertiaryIndustry(
@@ -338,16 +373,18 @@ function runTertiaryIndustry(
     for (const a of workers) if (a.wealth >= 60) a.wealth += perMacro(1.5);
   }
 
-  // 酒場亭主：保存食を振る舞い、疲れた者の生命力と思考の濁りを回復させる
-  let meals = Math.min(preservedFoodTotal(wh), perMacro(jobs.innkeeper * 3));
-  if (meals >= 0.25) {
-    const tired = [...workers].sort((x, y) => x.energy - y.energy);
-    for (const a of tired) {
-      if (meals < 0.25) break;
+  // 酒場亭主：自分の蓄えの保存食を振る舞い、疲れた者の生命力と思考の濁りを回復させる
+  const tired = [...workers].sort((x, y) => x.energy - y.energy || x.id - y.id);
+  let next = 0;
+  for (const keeper of workers) {
+    if (keeper.job !== 'innkeeper') continue;
+    let meals = Math.min(preservedFoodTotal(keeper.larder), perMacro(keeper.workCapacity * 3));
+    while (meals >= 0.25 && next < tired.length) {
+      const a = tired[next++];
       a.energy = Math.min(100, a.energy + 12);
       a.noise = Math.max(0, a.noise - 6);
       meals -= 0.25;
-      takeFood(wh, 0.25, 'preserved');
+      takeFood(keeper.larder, 0.25, 'preserved');
     }
   }
 

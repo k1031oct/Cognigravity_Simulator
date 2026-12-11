@@ -9,7 +9,8 @@
  */
 
 import { inEconomyScope } from './LocalEconomy';
-import { priceJobSignal } from './MarketPrices';
+import { ownPriceSignal } from './Trade';
+import type { TradeKind } from '../models/CommerceTypes';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import { MASTERY_KEPT_ON_SWITCH } from './Medicine';
@@ -99,8 +100,8 @@ export function countJobLabor(state: SimulationWorldState): Record<JobId, number
 
 /**
  * 市場で誰の目にも見える合図から、職業ごとの「その品・働きを求める量」を求める（性質定義 5）。
- *  - 値段：値上がりした品の作り手は稼げる（MarketPrices）
- *  - 不足：倉庫の在庫の薄さ、腹を空かせた人・買いたい物を探している人の多さ
+ *  - 値段：本人が覚えている値段が上がった品の作り手は稼げると見込む（Trade。値段は人ごとの覚えで、世界の値ではない）
+ *  - 不足：手元の品の薄さ、腹を空かせた人・買いたい物を探している人の多さ
  *  - 客の懐：商い・宿・語りは、暮らしに余る塩貨を持つ客がいるだけ求められる
  * 社会が「何人がこの職に就くべきか」を決めることはない。これを就業人数で割った値が、その職に就いた人の見込みの取り分になる
  */
@@ -108,17 +109,25 @@ export function computeJobSignals(state: SimulationWorldState, workers: WorldAge
   const n = Math.max(1, workers.length);
   const wh = state.warehouse;
   const fa = state.facilityActive;
-  // 人間の倉庫の食料を求める腹（海・山の民の空腹は人間の食料の需要にならない）
+  // 人間の食料を求める腹（海・山の民の空腹は人間の食料の需要にならない）
   const hungry = workers.filter((a) => a.species === 'human' && a.satiety < HUNGRY_SATIETY).length / n;
   const foodPressure = clamp(0.8 + hungry * 3, 0.8, 3);
-  const raw = rawFoodTotal(wh);
-  const preserveNeed = clamp(0.4 + (raw / (raw + preservedFoodTotal(wh) + 1)) * 2, 0.4, 2.4);
+  // 蓄えの食料は人の手元にある（倉庫はない）。生のまま傷みかけている食料の多さが、塩蔵の手を求める
+  let raw = 0;
+  let preserved = 0;
+  let toolsHeld = 0;
+  for (const a of workers) {
+    raw += rawFoodTotal(a.larder);
+    preserved += preservedFoodTotal(a.larder);
+    toolsHeld += a.larder.tools;
+  }
+  const preserveNeed = clamp(0.4 + (raw / (raw + preserved + 1)) * 2, 0.4, 2.4);
   const perCapita = (v: number): number => v / n;
   const materialsNeed = clamp(1.4 - perCapita(wh.materials) * 2, 0.3, 1.4);
   // 市場で買おうとしている人（ミッション）の数が、作り手への需要として届く
   const wanting = (kinds: string[]): number =>
     workers.filter((a) => a.mission && a.mission.route === 'buy' && kinds.includes(a.mission.kind)).length / n;
-  const toolsNeed = clamp(1.3 - perCapita(wh.tools) * 2 + wanting(['tool', 'gloves', 'gear']) * 3, 0.3, 2);
+  const toolsNeed = clamp(1.3 - perCapita(toolsHeld) * 2 + wanting(['tool', 'gloves', 'gear']) * 3, 0.3, 2);
   const rebels = state.agents.filter((a) => a.isRebel && inEconomyScope(a)).length;
   const weaponsNeed = clamp(0.5 + (rebels / n) * 4 + wanting(['weapon']) * 3, 0.5, 2);
   // 塩貨の不足：人々の懐が空なのが誰の目にも見える（塩貨は持っているだけで溶けて減るので、掘り・鋳る人がいないと消えていく）
@@ -132,24 +141,22 @@ export function computeJobSignals(state: SimulationWorldState, workers: WorldAge
   const careNeed = Math.min(8, state.medicalStats.careDemand * (n / humansAll));
   // 客の懐：暮らしの蓄え（SPARE_WEALTH）を超えて持つ人の割合
   const spare = clamp(workers.filter((a) => a.wealth > SPARE_WEALTH).length / n * 2, 0, 1.5);
-  const foodPrice = priceJobSignal(state, 'food');
-  const toolPrice = (priceJobSignal(state, 'tool') + priceJobSignal(state, 'gloves')) / 2;
   // 掲示板がまだない領域では、口伝えで頼まれている依頼の多さが仲介屋の商売の芽になる
   const openRequests = state.quests.filter((q) => q.status === 'open').length;
   const plannedBuildings = state.buildProjects.length;
 
   return {
-    fisher_hunter: 1.0 * foodPressure * foodPrice,
-    farmer: 1.0 * foodPressure * foodPrice,
-    aquaculturist: 0.8 * foodPressure * foodPrice,
-    herder: 0.4 * foodPressure * foodPrice,
+    fisher_hunter: 1.0 * foodPressure,
+    farmer: 1.0 * foodPressure,
+    aquaculturist: 0.8 * foodPressure,
+    herder: 0.4 * foodPressure,
     miner: 0.6 * currencyNeed,
     forester: 0.3 * materialsNeed + 0.1 * plannedBuildings,
     food_preserver: 0.35 * preserveNeed,
     minter: wh.rawShiohaku > 1 ? 0.4 * currencyNeed : 0,
-    artisan: 0.25 * toolsNeed * toolPrice,
-    apothecary: 0.15 * clamp(avgNoise / 35, 0.3, 2) * priceJobSignal(state, 'mistWater') + 0.06 * careNeed,
-    weaponsmith: 0.12 * weaponsNeed * priceJobSignal(state, 'weapon'),
+    artisan: 0.25 * toolsNeed,
+    apothecary: 0.15 * clamp(avgNoise / 35, 0.3, 2) + 0.06 * careNeed,
+    weaponsmith: 0.12 * weaponsNeed,
     merchant: 0.35 * spare * (fa.market ? 1 : 0.4),
     banker: 0.08 * spare,
     salt_scraper: (fa.clinic ? 1 : 0.6) * Math.min(afflicted, 8) * 0.08 + 0.06 * careNeed,
@@ -160,6 +167,22 @@ export function computeJobSignals(state: SimulationWorldState, workers: WorldAge
     broker: 0.04 * openRequests,
     builder: 0.25 * plannedBuildings,
   };
+}
+
+/** 作る品と、その値段の覚え（作り手の稼ぎの見込みは、本人が覚えている値段で動く） */
+const JOB_PRODUCT: Partial<Record<JobId, TradeKind[]>> = {
+  fisher_hunter: ['food'],
+  farmer: ['food'],
+  aquaculturist: ['food'],
+  herder: ['food'],
+  artisan: ['tool', 'gloves'],
+  apothecary: ['mistWater'],
+  weaponsmith: ['weapon'],
+};
+function priceHope(a: WorldAgent, job: JobId): number {
+  const ks = JOB_PRODUCT[job];
+  if (!ks) return 1;
+  return ks.reduce((s, k) => s + ownPriceSignal(a, k), 0) / ks.length;
 }
 
 /** 職に就いた人の見込みの取り分：その職を求める量を、すでに就いている人と自分で分ける */
@@ -208,7 +231,7 @@ export function reviewJobs(state: SimulationWorldState): void {
     const myDay = (state.tick + a.id) % JOB_REVIEW_INTERVAL === 0;
     if (!myDay && a.job !== null) continue;
     const shareOf = (id: JobId): number =>
-      shareFor(a, id, expectedShare(signals[id], counts[id] - (a.job === id && countsAsWorker(a, id) ? 1 : 0)));
+      shareFor(a, id, expectedShare(signals[id], counts[id] - (a.job === id && countsAsWorker(a, id) ? 1 : 0))) * priceHope(a, id);
     let best: JobDefinition | null = null;
     let bestScore = 0;
     for (const job of JOBS) {

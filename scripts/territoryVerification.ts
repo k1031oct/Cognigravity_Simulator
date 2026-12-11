@@ -13,7 +13,7 @@ import { SeededRandom } from '../src/utils/prng';
 import { WORLD_SCALE, metersToNorm } from '../src/data/worldScale';
 import { TOWN_POP } from '../src/data/territories';
 import { reviewTerritories } from '../src/engine/TerritorySystem';
-import { allEconomies, economyTerritoryOf, siteFor } from '../src/engine/LocalEconomy';
+import { economyTerritoryOf, siteFor } from '../src/engine/LocalEconomy';
 import { territoryLabel } from '../src/models/TerritoryTypes';
 
 function assert(condition: boolean, message: string): void {
@@ -65,32 +65,20 @@ function verifyEmergence(): void {
   review(state);
   assert(state.territories.length === 1 && state.territories[0].tier === 'settlement', '6人の住まいで集落が生まれません');
 
-  // 1.5km 離れた2つの集落は別々に生まれ、酒場から離れているので自分の倉庫と市場を持つ。
-  // 倉庫の在庫と市場の金庫は都市から人数の割合で分けてもらい、増えも減りもしない
-  // 酒場のまわりの都市（世界の倉庫を使う）。最初の集落からは 2.5km より遠い
+  // 1.5km 離れた2つの集落は別々に生まれる。領域に倉庫と市場は自動では付かない（必需品と商売 2章）。
+  // 酒場から離れた集落の人の集まり場・仕事場は、その集落の境界の中に写る
   settle(state, rng, 0.5, 0.48, 10, 100);
   review(state);
   const cityT = state.territories.find((t) => t.memberIds.length === 10)!;
-  assert(cityT.economy === null, '酒場を含む都市の領域が自分の倉庫を持っています（世界の倉庫を使うはず）');
-  state.warehouse.food.fish = 100;
-  state.warehouse.saltCurrency = 50;
-  state.foodMarketCoin = 30;
-  const totalBefore = (): number =>
-    allEconomies(state).reduce((sum, e) => sum + e.warehouse.food.fish + e.warehouse.saltCurrency + e.foodMarketCoin, 0);
-  const before = totalBefore();
+  assert(cityT.economy === null, '酒場を含む都市の領域が倉庫を持っています');
   const far = settle(state, rng, 0.06 + km(1500), 0.45, 8, 150);
   review(state);
-  assert(state.hasLocalEconomies, '酒場から離れた集落が自分の倉庫を持っていません');
-  assert(Math.abs(totalBefore() - before) < 1e-9, '倉庫を分けたときに在庫か金庫が増減しています');
-  const farEcon = state.territories.find((t) => t.id === far[0].territoryId)!.economy!;
-  assert(farEcon.warehouse.food.fish > 0 && farEcon.warehouse.food.fish < 100, '集落が都市の在庫を人数の割合で分けてもらっていません');
-  // 集落の人が働く施設は、その集落の境界の中にある
+  assert(!state.hasLocalEconomies && state.territories.every((t) => t.economy === null), '領域に倉庫と市場が自動で付いています');
   const workshop = siteFor(state, far[0], 0.32, 0.58);
   const farT0 = state.territories.find((t) => t.id === far[0].territoryId)!;
   assert(Math.hypot(workshop.x - farT0.x, workshop.y - farT0.y) <= farT0.radius, '集落の工房が境界の外にあります');
   assert(state.territories.filter((t) => t.ruinTick === null).length === 3, '離れた住まいの集まりが別の集落になっていません');
-  const square = economyTerritoryOf(state, far[0]);
-  assert(square !== null && square.id === far[0].territoryId, '酒場から離れた集落の人が自分の倉庫と市場を持っていません');
+  assert(economyTerritoryOf(state, far[0]) === null, '酒場から離れた集落の人が領域の倉庫と市場を持っています');
 
   // 人が増えると街になり、境界が広がる
   const first = state.territories[0];
@@ -115,7 +103,6 @@ function verifyEmergence(): void {
   assert(farT.ruinTick === null, '1回の見直しで廃墟になっています（2回続いたときだけ）');
   review(state);
   assert(farT.ruinTick !== null, '人の絶えた集落が廃墟になりません');
-  assert(farT.economy === null && Math.abs(totalBefore() - before) < 1e-9, '廃墟の倉庫の在庫が都市へ戻っていません');
   assert(state.nations.length === 1 && state.nations[0].territoryIds.length === 2, '廃墟になった集落が国に残っているか、国が早く解けています');
   // 残る集落も絶えると、都だけになった国は解ける
   const southId = state.nations[0].territoryIds.find((id) => id !== first.id)!;
@@ -124,29 +111,25 @@ function verifyEmergence(): void {
   assert(state.nations.length === 0, '都のほかに領域がなくなっても国が解けません');
 
   console.log(
-    `[OK] 領域の創発：6人で集落、${TOWN_POP}人で街、都の街と2つの集落で国、酒場から離れた集落は在庫を分けてもらって自分の倉庫と市場を持ち、人が絶えると2回の見直しで廃墟（在庫は都市へ戻る）、都だけになると国は解ける（${state.territories.map(territoryLabel).join(' / ')}）`
+    `[OK] 領域の創発：6人で集落、${TOWN_POP}人で街、都の街と2つの集落で国、領域に倉庫と市場は付かず（離れた集落の集まり場は境界の中）、人が絶えると2回の見直しで廃墟、都だけになると国は解ける（${state.territories.map(territoryLabel).join(' / ')}）`
   );
 }
 
-/** 領域ごとの経済を含めて同じシードなら同じ結果になり、社会が育つこと */
+/** 個人の蓄えと売り買いを含めて同じシードなら同じ結果になり、社会が育つこと */
 function verifyDeterminismAndRun(): void {
-  const run = (ticks: number): { csv: string; st: SimulationWorldState; peak: number; local: boolean } => {
+  const run = (ticks: number): { csv: string; st: SimulationWorldState; peak: number } => {
     const history = new SimulationHistoryRepository();
     const engine = new SimulationEngine(new WorldConfigRepository(), history, 4242);
     let peak = 0;
-    let local = false;
     for (let t = 0; t < ticks; t++) {
       engine.step();
       peak = Math.max(peak, engine.getState().agents.filter((a) => a.species === 'human').length);
-      local ||= engine.getState().hasLocalEconomies;
     }
-    return { csv: history.exportToCsvString(), st: engine.getState(), peak, local };
+    return { csv: history.exportToCsvString(), st: engine.getState(), peak };
   };
-  // 食性と種族偏差の導入（2026-12-10）で、このシードの人間の立ち上がりが遅くなり、自分の倉庫を持つ集落は 1925Tick に初めて生まれる
   const a = run(2400);
-  assert(a.local, '2400Tickで、自分の倉庫を持つ集落・街が生まれていません');
   assert(a.csv === run(2400).csv, '同じシードの結果が一致しません');
-  console.log('[OK] 再現性 (Seed=4242, 2400Tick)：領域ごとの倉庫と市場を含めて完全一致');
+  console.log('[OK] 再現性 (Seed=4242, 2400Tick)：個人の蓄えと売り買いを含めて完全一致');
 
   // 通しの実行（実測の報告）：時代の門を撤去したので、人の数・街・国・特異点・周回は要件にしない（ユーザー決定 2026-12-09）。
   // 壊れていないこと（人が生まれて集落ができ、組織と統治が立つ）だけを確かめる

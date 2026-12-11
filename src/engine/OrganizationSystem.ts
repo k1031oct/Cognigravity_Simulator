@@ -764,8 +764,9 @@ function polities(state: SimulationWorldState, byId: Map<number, WorldAgent>): P
   return out.filter((p) => p.residents.length > 0).sort((a, b) => (a.key < b.key ? -1 : 1));
 }
 
+/** 住人の蓄えの食料の1人あたり（倉庫はない） */
 const foodPerHead = (p: Polity): number =>
-  (rawFoodTotal(p.econ.warehouse) + preservedFoodTotal(p.econ.warehouse)) / Math.max(1, p.residents.length);
+  p.residents.reduce((s, a) => s + rawFoodTotal(a.larder) + preservedFoodTotal(a.larder), 0) / Math.max(1, p.residents.length);
 
 /** 揉め事1回・運んだ食料1単位・戦に倦んだ住人の割合1が関係を動かす量 */
 const INCIDENT_DRIFT = 0.04;
@@ -876,7 +877,10 @@ function updateStatus(state: SimulationWorldState, rel: PolityRelation, A: Polit
   }
 }
 
-/** 余っている側から足りない側へ食料を売る（代金は買い手の市場の金庫から売り手の金庫へ） */
+/**
+ * 余っている側から足りない側へ食料を送る隊商。領域の倉庫と市場を撤去したため（必需品と商売 2章）、
+ * 送り出す倉庫がなく、この経路は働かない（隊商は運んで売る成功パターンの結晶化として生まれる形へ置き換える）
+ */
 function trade(state: SimulationWorldState, rel: PolityRelation, A: Polity, B: Polity, byId: Map<number, WorldAgent>): void {
   if (A.econ === B.econ) return;
   const [seller, buyer] = foodPerHead(A) >= foodPerHead(B) ? [A, B] : [B, A];
@@ -889,7 +893,7 @@ function trade(state: SimulationWorldState, rel: PolityRelation, A: Polity, B: P
   state.orgStats.foodTraded += moved;
 }
 
-/** 戦：見直しごとに双方の戦い手が小競り合い、勝った側が負けた側の倉庫から食料を奪う */
+/** 戦：見直しごとに双方の戦い手が小競り合い、勝った側が負けた側の蓄えから食料を奪う */
 function raid(state: SimulationWorldState, rel: PolityRelation, A: Polity, B: Polity): void {
   // 統治は住人から民兵を集めて国境へ向かわせる（SocietySystem）。傭兵・守りの傭兵団・民兵が先に戦う
   const militia = new Set([...draftMilitia(state, A.seat, B.seat, A.residents), ...draftMilitia(state, B.seat, A.seat, B.residents)]);
@@ -908,7 +912,7 @@ function raid(state: SimulationWorldState, rel: PolityRelation, A: Polity, B: Po
   const fb = fighters(B).slice(0, RAID_FIGHTERS);
   if (fa.length === 0 || fb.length === 0) return;
   const power = (fs: WorldAgent[], p: Polity): number =>
-    fs.reduce((s, a) => s + a.energy * (a.hasWeapon ? 1.2 : 1), 0) + Math.min(10, p.econ.warehouse.weapons) * 5;
+    fs.reduce((s, a) => s + a.energy * (a.hasWeapon ? 1.2 : 1), 0) + Math.min(10, p.residents.reduce((s, a) => s + a.larder.weapons, 0)) * 5;
   const aWins = power(fa, A) >= power(fb, B);
   const [winners, losers, winP, loseP] = aWins ? [fa, fb, A, B] : [fb, fa, B, A];
   for (const a of winners) a.sufferCombatAttrition(8);
@@ -916,12 +920,15 @@ function raid(state: SimulationWorldState, rel: PolityRelation, A: Polity, B: Po
     a.sufferCombatAttrition(16);
     a.holdGrudge(state.tick);
   }
-  if (winP.econ !== loseP.econ) {
-    for (const f of FOOD_ITEMS) {
-      const loot = loseP.econ.warehouse.food[f.id] * RAID_LOOT_SHARE;
-      loseP.econ.warehouse.food[f.id] -= loot;
-      winP.econ.warehouse.food[f.id] += loot;
+  // 勝った戦い手が、負けた戦い手の蓄えの食料を奪って分ける（倉庫はない）
+  for (const f of FOOD_ITEMS) {
+    let loot = 0;
+    for (const a of losers) {
+      const v = a.larder.food[f.id] * RAID_LOOT_SHARE;
+      a.larder.food[f.id] -= v;
+      loot += v;
     }
+    for (const a of winners) a.larder.food[f.id] += loot / winners.length;
   }
   rel.raids++;
   state.orgStats.raids++;

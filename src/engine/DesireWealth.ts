@@ -21,7 +21,7 @@ import { clamp } from '../utils/math';
 import { nearbyAgents } from './InformationPropagation';
 import { reportDeed } from './Renown';
 import { postPersonalQuest } from './QuestBoard';
-import { paySellers } from './MissionSystem';
+import { buyGood } from './Trade';
 import { inEconomyScope } from './LocalEconomy';
 import { desireStrength, satisfyDesire } from './Desires';
 
@@ -34,7 +34,7 @@ const HOARD_SATISFACTION_CAP = 0.6;
 /** 見栄に要る見る者の数（本人を除く） */
 const AUDIENCE_MIN = 3;
 /** 見せる品の値（手袋の値段の何倍か）・振る舞いに使う割合 */
-const DISPLAY_PRICE_RATIO = 1.5;
+const DISPLAY_URGENCY = 1;
 const FEAST_SHARE = 0.1;
 /** 貸す：手持ちに対する上限、利、返す期限、同時に貸す数 */
 const LEND_SHARE = 0.3;
@@ -88,14 +88,12 @@ function display(state: SimulationWorldState, a: WorldAgent): void {
     st.displaysNoAudience++;
     return;
   }
-  const price = state.market.itemPrices.gloves * DISPLAY_PRICE_RATIO;
   let text: string;
-  if (state.goodsStock >= 1 && a.wealth >= price) {
-    state.goodsStock--;
-    const paid = a.spend(price);
+  // 見栄の買い物は、近くの作り手から上乗せの付け値で買う（市場はない。Trade）
+  const paid = buyGood(state, a, 'gloves', DISPLAY_URGENCY);
+  if (paid >= 0) {
     a.daySpend -= paid;
     a.dayExemptLoss += paid;
-    paySellers(state, 'workshop', paid, a);
     text = `#${a.id}が人前で工房の上等な品を買い、身に着けて見せた`;
   } else {
     const feast = a.wealth * FEAST_SHARE;

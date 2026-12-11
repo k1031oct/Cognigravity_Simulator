@@ -4,6 +4,7 @@
 
 import { createSpeciesTraitStats, type SpeciesTraitStats } from './SpeciesEndowment';
 import { createGreatCrystal, type GreatCrystal } from './GreatCrystalTypes';
+import { createCommerceStats, type CommerceStats } from './CommerceTypes';
 import { createNecessityStats, type NecessityStats } from './NecessityTypes';
 import { createLearningWorld, type LearningWorld } from './LearningTypes';
 import { createDesireWorld, type DesireWorld } from './DesireTypes';
@@ -11,13 +12,11 @@ import { createSpeciesSocietyStats, type SpeciesSocietyStats } from './SpeciesSo
 import type { Community } from '../engine/CommunityPatterns';
 import type { BuildProject, Building, NoticeBoard, SocialStats } from './SocialTypes';
 import { createSocialStats } from './SocialTypes';
-import type { MarketState } from '../engine/MarketPrices';
 import type { Threat, ThreatKind } from '../engine/ThreatSystem';
 import { createWildState } from '../engine/WildPredators';
 import { createMedicalStats } from '../engine/Medicine';
 import type { MedicalStats } from '../engine/Medicine';
 import type { WildState } from '../engine/WildPredators';
-import { createMarketState } from '../engine/MarketPrices';
 import type { EraObservation } from '../engine/EraObserver';
 import type { RenownEntry, RenownStats } from '../engine/Renown';
 import { createRenownStats } from '../engine/Renown';
@@ -128,12 +127,6 @@ export interface SimulationWorldState {
    * 出産できる水準を保てるところまで、最低 0.4 倍まで切り詰められる。
    */
   menRationFactor: number;
-  /** 食料1ユニットの市場値（塩貨）。食料事情の実感で上下する */
-  foodPrice: number;
-  /** 食料市場の金庫（食べる者の代金を受け取り、納めた者に払う） */
-  foodMarketCoin: number;
-  /** 需給で動く物品の値段と、見直し期間の需要・供給の集計 */
-  market: MarketState;
   /** 人里に現れている自然の脅威（ThreatSystem） */
   threats: Threat[];
   nextThreatId: number;
@@ -163,6 +156,8 @@ export interface SimulationWorldState {
   greatCrystal: GreatCrystal;
   /** 必需品（衣・住）と商売の累計（外から数える。NecessityTypes） */
   necessities: NecessityStats;
+  /** 売り買い・施し・運搬の累計（外から数えるだけ。CommerceTypes） */
+  commerce: CommerceStats;
   /** ミッションの創発の累計（引き受け・解決・破綻・助けを求めた回数・助けが得られた回数） */
   missionStats: { started: number; completed: number; failed: number; sos: number; helped: number; lastSosLogTick: number };
   /** 空間に刻まれた記録（砂絵・アシ紙・木札・潮珀結晶・塩像・石碑。RecordedMedia） */
@@ -218,7 +213,6 @@ export interface SimulationWorldState {
   lastCommunityLogTick: number;
   /** 共同体を最後に判定した時代名 */
   communityEraName: string;
-  goodsStock: number;
   sedimentCount: number;
   dispersedCount: number;
   naturalDeaths: number;
@@ -320,9 +314,6 @@ export function createInitialWorldState(worldSeed: number, scale: WorldScale = W
     foodInflowThisTick: 0,
     foodRegime: 'abundance',
     menRationFactor: 1,
-    foodPrice: 0.5,
-    foodMarketCoin: 0,
-    market: createMarketState(),
     threats: [],
     nextThreatId: 1,
     threatStats: { appeared: 0, slain: 0, humanDeaths: 0, foodStolen: 0, lastLogTick: {}, byKind: {} },
@@ -334,6 +325,7 @@ export function createInitialWorldState(worldSeed: number, scale: WorldScale = W
     speciesTraits: createSpeciesTraitStats(),
     greatCrystal: createGreatCrystal(),
     necessities: createNecessityStats(),
+    commerce: createCommerceStats(),
     missionStats: { started: 0, completed: 0, failed: 0, sos: 0, helped: 0, lastSosLogTick: -9999 },
     infoRecords: [],
     infoStats: createInformationStats(),
@@ -369,7 +361,6 @@ export function createInitialWorldState(worldSeed: number, scale: WorldScale = W
     communities: [],
     lastCommunityLogTick: -999,
     communityEraName: '',
-    goodsStock: 0,
     sedimentCount: 0,
     dispersedCount: 0,
     naturalDeaths: 0,

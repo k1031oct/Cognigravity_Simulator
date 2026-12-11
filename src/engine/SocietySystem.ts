@@ -14,6 +14,7 @@
  * 食料は隊商の積荷として道中にある間も数え、脅威に奪われた分だけ減る。
  */
 
+import { askPrice, foodHeld, noteBulkTrade, sellable } from './Trade';
 import { runGatherings } from './Gatherings';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -192,8 +193,9 @@ function roadBetween(state: SimulationWorldState, a: number, b: number) {
 }
 
 /**
- * 交易協定・同盟の食料を隊商で送る（OrganizationSystem の交易から）。同じ2つの領域の間に隊商が出ている間は送らない。
- * 積荷は送り手の倉庫から降ろし、着いたら買い手の倉庫へ入れて、買い手の市場が代金を払う
+ * 隊商で食料を運んで売る（OrganizationSystem の交易から）。同じ2つの領域の間に隊商が出ている間は送らない。
+ * 倉庫はないので、隊商を率いる人が送り手の領域の住人から余った食料を言い値で買い集め（share は余りのうち買う割合）、
+ * 着いたら行き先の住人に売る（売れ残りは率いる人の蓄えへ）。塩貨と食料は人から人へ移るだけで増えも減りもしない
  */
 export function dispatchCaravan(
   state: SimulationWorldState,
@@ -203,19 +205,31 @@ export function dispatchCaravan(
   byId: Map<number, WorldAgent>
 ): number {
   if (state.caravans.some((c) => (c.fromId === from.id && c.toId === to.id) || (c.fromId === to.id && c.toId === from.id))) return 0;
-  const econ = economyOf(state, from);
+  const free = freeResidents(state, from, byId);
+  const leader = free.filter((a) => a.job === 'merchant').sort((x, y) => x.id - y.id)[0] ?? [...free].sort((x, y) => y.energy - x.energy || x.id - y.id)[0];
+  if (!leader) return 0;
   const cargo: Partial<Record<FoodItemId, number>> = {};
   let loaded = 0;
-  for (const f of FOOD_ITEMS) {
-    const amount = econ.warehouse.food[f.id] * share;
-    if (amount <= 0) continue;
-    econ.warehouse.food[f.id] -= amount;
-    cargo[f.id] = amount;
-    loaded += amount;
+  const sellers = from.memberIds.map((id) => byId.get(id)).filter((a): a is WorldAgent => !!a && a !== leader && a.species === 'human');
+  for (const s0 of sellers) {
+    const spare = sellable(s0, 'food') * share;
+    if (spare <= 0.01) continue;
+    const price = askPrice(s0, 'food', sellable(s0, 'food'));
+    const qty = Math.min(spare, leader.wealth / Math.max(1e-6, price));
+    if (qty <= 0.01) break;
+    const held = foodHeld(s0);
+    for (const f of FOOD_ITEMS) {
+      const take = (s0.larder.food[f.id] / held) * qty;
+      if (take <= 0) continue;
+      s0.larder.food[f.id] -= take;
+      cargo[f.id] = (cargo[f.id] ?? 0) + take;
+    }
+    const paid = leader.spend(qty * price);
+    s0.wealth += paid;
+    noteBulkTrade(state, leader, s0, qty, price, paid);
+    loaded += qty;
   }
   if (loaded <= 0) return 0;
-  const free = freeResidents(state, from, byId);
-  const leader = free.filter((a) => a.job === 'merchant').sort((x, y) => x.id - y.id)[0] ?? free.sort((x, y) => y.energy - x.energy || x.id - y.id)[0];
   const caravan: Caravan = {
     id: state.societyStats.nextCaravanId++,
     fromId: from.id,
@@ -225,7 +239,7 @@ export function dispatchCaravan(
     x: from.x,
     y: from.y,
     cargo,
-    leaderId: leader?.id ?? null,
+    leaderId: leader.id,
     escortIds: [],
     departedTick: state.tick,
     attacks: 0,
@@ -233,7 +247,7 @@ export function dispatchCaravan(
   };
   state.caravans.push(caravan);
   state.societyStats.caravansSent++;
-  if (leader) assign(leader, { kind: 'caravan', refId: caravan.id, x: from.x, y: from.y, until: state.tick + 400, intent: `隊商を率いて『${caravan.toName}』へ` });
+  assign(leader, { kind: 'caravan', refId: caravan.id, x: from.x, y: from.y, until: state.tick + 400, intent: `隊商を率いて『${caravan.toName}』へ` });
   // 護衛：守りの契約を結んだ傭兵団がいればその団員、いなければ護衛の依頼を掲示する
   const guardOrg = from.government?.guardOrgId != null ? state.organizations.find((o) => o.id === from.government!.guardOrgId) : undefined;
   const guards = guardOrg ? guardOrg.memberIds.map((id) => byId.get(id)).filter((a): a is WorldAgent => !!a && a.task === null && isAdult(a)).slice(0, 2) : [];
@@ -242,7 +256,7 @@ export function dispatchCaravan(
     assign(g, { kind: 'caravan', refId: caravan.id, x: from.x, y: from.y, until: state.tick + 400, intent: `守りの契約で隊商を護衛（『${caravan.toName}』へ）` });
   }
   // 守りがいなければ、隊商を率いる本人が護衛を頼む（報酬は本人が決めて預ける）
-  if (guards.length === 0 && leader) {
+  if (guards.length === 0) {
     const q = postPersonalQuest(state, leader, {
       kind: 'escort',
       territoryId: from.id,
@@ -320,19 +334,8 @@ function moveCaravans(state: SimulationWorldState, byId: Map<number, WorldAgent>
 }
 
 function finishCaravan(state: SimulationWorldState, c: Caravan, to: Territory | null, byId: Map<number, WorldAgent>): void {
-  const buyer = to ? economyOf(state, to) : state;
-  const seller = economyOf(state, liveTerritory(state, c.fromId));
-  let delivered = 0;
-  for (const f of FOOD_ITEMS) {
-    const v = c.cargo[f.id] ?? 0;
-    buyer.warehouse.food[f.id] += v;
-    delivered += v;
-  }
-  if (to && buyer !== seller) {
-    const price = Math.min(buyer.foodMarketCoin, delivered * buyer.foodPrice);
-    buyer.foodMarketCoin -= price;
-    seller.foodMarketCoin += price;
-  }
+  const delivered = FOOD_ITEMS.reduce((s0, f) => s0 + (c.cargo[f.id] ?? 0), 0);
+  sellCargo(state, c, to, byId);
   state.caravans = state.caravans.filter((x) => x !== c);
   for (const id of [c.leaderId, ...c.escortIds]) {
     const a = id !== null ? byId.get(id) : undefined;
@@ -390,3 +393,41 @@ function finishCaravan(state: SimulationWorldState, c: Caravan, to: Territory | 
 
 /* 裁き・民兵・徒弟と免許は SocialInstitutions（W の分布から出る制度） */
 export { draftMilitia, guildCrafts, holdTrials } from './SocialInstitutions';
+
+/**
+ * 着いた積荷を売る：行き先の住人のうち蓄えの薄い人（2日分に満たない人）が、率いる人の言い値で買えるだけ買う。
+ * 売れ残りは率いる人の蓄えへ。率いる人がいなければ（倒れた）、積荷は行き先の住人に分けられる
+ */
+function sellCargo(state: SimulationWorldState, c: Caravan, to: Territory | null, byId: Map<number, WorldAgent>): void {
+  const leader = c.leaderId !== null ? byId.get(c.leaderId) : undefined;
+  const total = FOOD_ITEMS.reduce((s0, f) => s0 + (c.cargo[f.id] ?? 0), 0);
+  if (total <= 0) return;
+  const residents = to ? to.memberIds.map((id) => byId.get(id)).filter((a): a is WorldAgent => !!a && a.species === 'human' && a !== leader) : [];
+  const move = (dst: WorldAgent, qty: number): void => {
+    const left = FOOD_ITEMS.reduce((s0, f) => s0 + (c.cargo[f.id] ?? 0), 0);
+    if (left <= 0) return;
+    for (const f of FOOD_ITEMS) {
+      const v = c.cargo[f.id] ?? 0;
+      if (v <= 0) continue;
+      const take = (v / left) * Math.min(qty, left);
+      c.cargo[f.id] = v - take;
+      dst.larder.food[f.id] += take;
+    }
+  };
+  if (!leader) {
+    for (const r of residents) move(r, total / residents.length);
+    return;
+  }
+  const price = leader.priceSeen.food * 1.2;
+  for (const r of residents) {
+    const want = 2 - foodHeld(r);
+    if (want <= 0) continue;
+    const qty = Math.min(want, r.wealth / Math.max(1e-6, price), FOOD_ITEMS.reduce((s0, f) => s0 + (c.cargo[f.id] ?? 0), 0));
+    if (qty <= 0.01) continue;
+    const paid = r.spend(qty * price);
+    leader.wealth += paid;
+    move(r, qty);
+    noteBulkTrade(state, r, leader, qty, price, paid);
+  }
+  move(leader, Infinity);
+}

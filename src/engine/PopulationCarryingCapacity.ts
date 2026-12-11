@@ -3,14 +3,15 @@
  *
  * 社会全体の食料局面（R_food による豊穣・均衡・緊縮・飢饉の切り替え）は持たない。
  * 人はそれぞれ食料値 satiety（0〜100）を持ち、暮らすほど減る（personalDailyFoodNeed）。
- * 減ってきたら自分で倉庫（市場）から食料を買って食べ、食料値を戻す。払えない分は施しで一部だけ食べられ、
- * 倉庫に食料がなければ食べられない。食料値が尽きかけると体が削れる（高齢・虚弱ほど重い）。
+ * 減ってきたら自分の蓄え・家族（伴侶・親）の蓄えから食べ、足りなければ近くで食料を余らせている人から買う（Trade）。
+ * 払えない分は売り手の施しで一部だけ食べられ、近くに売り手がいなければ食べられない。食料値が尽きかけると体が削れる（高齢・虚弱ほど重い）。
+ * 倉庫と市場はない（必需品と商売 2章）。
  * 伴侶と結ばれるか・身ごもった子が育つかは、本人の食料値と体で決まる（canBond・gestationRate）。
  *
- * R_food（倉庫の在庫と納品の流れが消費の何日分か）は、観測のための値として残す。行いを決めることはない。
+ * R_food（人間の蓄えの合計と納品の流れが消費の何日分か）は、観測のための値として残す。行いを決めることはない。
  * 局面の名（豊穣期など）も、R_food から後で読んだラベルにすぎない。
  *
- * 人間同士の出産には「育児の糧」BIRTH_FOOD_COST を倉庫から支払う。
+ * 人間同士の出産には「育児の糧」BIRTH_FOOD_COST を母と父の蓄えから出す。
  */
 
 import { inEconomyScope } from './LocalEconomy';
@@ -19,14 +20,8 @@ import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import type { WorldAgent } from '../models/WorldAgent';
 import { getJobDefinition } from '../data/ecologyAndIndustries';
 import { preservedFoodTotal, rawFoodTotal, takeFood } from '../models/EcosystemGrid';
-import {
-  FOOD_CHARITY_SHARE,
-  buyMeal,
-  purchasedFoodShare,
-  isSavingsDayBoundary,
-  settleSavingsDay,
-} from './FoodMarket';
-import { updateMarketPrices } from './MarketPrices';
+import { purchasedFoodShare, isSavingsDayBoundary, settleSavingsDay } from './FoodMarket';
+import { buyFood, receiveCharity, setDailyNeed } from './Trade';
 
 /** 人間1人が1日に食べる食料ユニット */
 export const DAILY_FOOD_PER_CAPITA = 1;
@@ -106,18 +101,29 @@ export function computeDailyFoodNeed(state: SimulationWorldState): number {
   return sum;
 }
 
-/** 出産時に育児の糧を倉庫から取る（傷みやすいものから使う。ある分だけ） */
-export function payBirthFood(state: SimulationWorldState): boolean {
-  const wh = state.warehouse;
-  const available = rawFoodTotal(wh) + preservedFoodTotal(wh);
-  if (available > 0) takeFood(wh, Math.min(BIRTH_FOOD_COST, available));
+/** 出産時に育児の糧を母の蓄え、足りなければ父の蓄えから取る（傷みやすいものから使う。ある分だけ） */
+export function payBirthFood(mother: WorldAgent, father: WorldAgent | null): boolean {
+  const got = takeFood(mother.larder, BIRTH_FOOD_COST);
+  if (father && got < BIRTH_FOOD_COST) takeFood(father.larder, BIRTH_FOOD_COST - got);
   return true;
 }
 
-/** R_food（観測用）：倉庫の在庫（保存食は1.5倍）＋1生活日の納品の見込みが、1生活日の消費の何日分か */
+/** 人間の蓄えの合計（観測用：生食料・保存食） */
+export function humanFoodHeld(state: SimulationWorldState): { raw: number; preserved: number } {
+  let raw = 0;
+  let preserved = 0;
+  for (const a of state.agents) {
+    if (a.species !== 'human') continue;
+    raw += rawFoodTotal(a.larder);
+    preserved += preservedFoodTotal(a.larder);
+  }
+  return { raw, preserved };
+}
+
+/** R_food（観測用）：人間の蓄え（保存食は1.5倍）＋1生活日の納品の見込みが、1生活日の消費の何日分か */
 export function computeFoodSufficiency(state: SimulationWorldState, dailyNeed: number): number {
-  const wh = state.warehouse;
-  return (rawFoodTotal(wh) + preservedFoodTotal(wh) * 1.5 + state.foodInflowDaily) / Math.max(1, dailyNeed);
+  const held = humanFoodHeld(state);
+  return (held.raw + held.preserved * 1.5 + state.foodInflowDaily) / Math.max(1, dailyNeed);
 }
 
 /** 観測のためのラベル（人々の食料値の平均から読む） */
@@ -132,9 +138,13 @@ export function classifyFoodRegime(meanSatiety: number): FoodRegime {
  * 身ごもった子の育つ速さ：母本人の食料値で決まる（食べられていない母の胎は育たない）。
  * 加えて、身ごもるには、伴侶と二人の懐で、市場の値段で子の数日分の糧が買えると見込めること（本人たちの懐と、目に見える値段）
  */
-export function gestationRate(state: SimulationWorldState, mother: WorldAgent, partner: WorldAgent): number {
+const foodHeldOf = (a: WorldAgent): number => rawFoodTotal(a.larder) + preservedFoodTotal(a.larder);
+
+export function gestationRate(_state: SimulationWorldState, mother: WorldAgent, partner: WorldAgent): number {
   if (mother.satiety < GESTATION_SATIETY) return 0;
-  if (mother.gestationTimer <= 0 && mother.wealth + partner.wealth < CHILD_FOOD_DAYS * DAILY_FOOD_PER_CAPITA * 0.7 * state.foodPrice) return 0;
+  // 子の糧の見込みは、二人の蓄えと、母の覚えている食料の値段で買える分
+  const means = foodHeldOf(mother) + foodHeldOf(partner) + (mother.wealth + partner.wealth) / Math.max(0.01, mother.priceSeen.food);
+  if (mother.gestationTimer <= 0 && means < CHILD_FOOD_DAYS * DAILY_FOOD_PER_CAPITA * 0.7) return 0;
   if (mother.satiety >= GESTATION_RICH_SATIETY) return 1.3;
   return 1;
 }
@@ -154,9 +164,16 @@ export function processFoodConsumptionAndRegime(state: SimulationWorldState): vo
   let dailyNeed = 0;
   let satietySum = 0;
   const dayBoundary = isSavingsDayBoundary(state.tick);
-  const wh = state.warehouse;
-  let available = rawFoodTotal(wh) + preservedFoodTotal(wh);
-  let eaten = 0;
+  const cs = state.commerce;
+  let byId: Map<number, WorldAgent> | null = null;
+  const family = (id: number): WorldAgent | undefined => {
+    if (id < 0) return undefined;
+    if (!byId) {
+      byId = new Map();
+      for (const x of state.agents) byId.set(x.id, x);
+    }
+    return byId.get(id);
+  };
   for (const a of state.agents) {
     if (!isFedHuman(a)) continue;
     humans++;
@@ -164,18 +181,27 @@ export function processFoodConsumptionAndRegime(state: SimulationWorldState): vo
     dailyNeed += need;
     // 暮らしで減る
     a.satiety = Math.max(0, a.satiety - (SATIETY_PER_DAY / FOOD_DAY_TICKS) * a.body.satietyUse);
-    // 腹が減ったら、1回の食事の分だけ食べる（倉庫にある分まで）
-    if (a.satiety < APPETITE_SATIETY && available > 0) {
-      const want = Math.min(need * MEAL_DAY_SHARE, (need * (100 - a.satiety)) / SATIETY_PER_DAY, available);
-      const bought = purchasedFoodShare(state, a);
-      const paidRatio = bought > 0 ? buyMeal(state, a, want * bought * state.foodPrice) : 1;
-      const unpaid = bought * (1 - paidRatio);
-      const portion = want * (1 - unpaid * (1 - FOOD_CHARITY_SHARE));
-      available -= portion;
-      eaten += portion;
-      a.satiety = Math.min(100, a.satiety + (portion / need) * SATIETY_PER_DAY);
+    // 腹が減ったら、1回の食事の分だけ食べる：自分の蓄え → 伴侶・親の蓄え → 近くの人から買う（子どもは施し）
+    if (a.satiety < APPETITE_SATIETY) {
+      const want = Math.min(need * MEAL_DAY_SHARE, (need * (100 - a.satiety)) / SATIETY_PER_DAY);
+      let got = takeFood(a.larder, want);
+      cs.foodOwn += got;
+      for (const id of [a.partnerId ?? -1, a.motherId, a.fatherId]) {
+        if (got >= want - 1e-9) break;
+        const kin = family(id);
+        if (!kin || kin.species !== 'human') continue;
+        const k = takeFood(kin.larder, want - got);
+        got += k;
+        cs.foodFromParent += k;
+      }
+      if (got < want - 1e-9) {
+        const urgency = 1 - a.satiety / APPETITE_SATIETY;
+        got += purchasedFoodShare(state, a) > 0 ? buyFood(state, a, want - got, urgency) : receiveCharity(state, a, want - got);
+      }
+      if (got <= 1e-9) cs.foodUnmet++;
+      a.satiety = Math.min(100, a.satiety + (got / need) * SATIETY_PER_DAY);
     }
-    satietySum += a.satiety;
+  satietySum += a.satiety;
     if (a.satiety < HUNGER_NOISE_SATIETY) a.noise = Math.min(100, a.noise + HUNGER_NOISE);
     if (a.satiety < STARVING_SATIETY) {
       const frailty = 0.6 + 0.8 * Math.min(1, a.age / Math.max(1, a.maxAge));
@@ -190,8 +216,6 @@ export function processFoodConsumptionAndRegime(state: SimulationWorldState): vo
     if (dayBoundary) settleSavingsDay(a);
   }
 
-  takeFood(wh, eaten);
-  state.market.foodConsumed += eaten;
 
   // 観測：納品の流れを1生活日でならし、R_food と食卓のラベルを更新する
   state.foodInflowDaily += (state.foodInflowThisTick * FOOD_DAY_TICKS - state.foodInflowDaily) / FOOD_DAY_TICKS;
@@ -203,5 +227,6 @@ export function processFoodConsumptionAndRegime(state: SimulationWorldState): vo
       : state.foodSufficiency;
   state.lastFedHumans = humans;
   state.foodRegime = humans > 0 ? classifyFoodRegime(satietySum / humans) : 'abundance';
-  updateMarketPrices(state, dailyNeed);
 }
+
+setDailyNeed(personalDailyFoodNeed);

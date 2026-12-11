@@ -17,6 +17,7 @@
  * 共同体（COMMUNITY_REVIEW_INTERVAL ごと）の判定と拠点バフは CommunityPatterns.ts。
  */
 
+import { destroyHeld } from './Trade';
 import type { SimulationWorldState } from "../models/WorldState";
 import { appendWorldLog } from "../models/WorldState";
 import type { WorldAgent } from "../models/WorldAgent";
@@ -217,15 +218,15 @@ function tryFactionStrife(state: SimulationWorldState, humans: WorldAgent[]): vo
   const near = (p: WorldAgent, side: WorldAgent[]): WorldAgent[] =>
     side.filter((x) => Math.hypot(x.x - p.x, x.y - p.y) < 0.2).slice(0, 3);
   const participants = [...near(pair[0], sea), ...near(pair[1], mountain)];
-  const wh = state.warehouse;
   // 傭兵に加え、街と守りの契約を結んだ傭兵団の団員も鎮圧に駆けつける（OrganizationSystem）
   const mercenaries = humans.filter((a) => a.job === "mercenary" || isContractedGuard(state, a));
   const suppressed = mercenaries.length > 0;
   const damage = suppressed ? 1 : 2;
   // 風鈴破壊・煙幕筒襲撃
-  state.goodsStock = Math.max(0, state.goodsStock - damage);
-  wh.tools = Math.max(0, wh.tools - damage);
-  wh.weapons = Math.max(0, wh.weapons - 1);
+  // 作り手の手元の品が壊される（倉庫はない）
+  destroyHeld(state, 'gloves', damage);
+  destroyHeld(state, 'tool', damage);
+  destroyHeld(state, 'weapon', 1);
   for (const p of participants) {
     p.sufferCombatAttrition(suppressed ? 6 : 12);
     if (suppressed) p.rebellion = Math.max(0, p.rebellion - 20);

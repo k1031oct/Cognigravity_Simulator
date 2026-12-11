@@ -20,14 +20,11 @@
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { WarehouseInventory } from '../models/EcosystemGrid';
-import { createInitialWarehouse } from '../models/EcosystemGrid';
 import type { Territory } from '../models/TerritoryTypes';
 import type { FoodRegime } from './PopulationCarryingCapacity';
-import type { MarketState } from './MarketPrices';
-import { createMarketState } from './MarketPrices';
 import { FACILITIES } from '../data/worldConstants';
 import { metersToNorm } from '../data/worldScale';
-import { RUIN_POP, SETTLEMENT_FOUND_POP } from '../data/territories';
+import { SETTLEMENT_FOUND_POP } from '../data/territories';
 import type { ConflictType } from '../data/conflictsAndCommunities';
 
 /** 領域ごとに持つ、暮らし向きのフィールド（SimulationWorldState の同名フィールドと同じ形） */
@@ -39,13 +36,9 @@ export interface LocalEconomy {
   foodInflowThisTick: number;
   foodRegime: FoodRegime;
   menRationFactor: number;
-  foodPrice: number;
-  foodMarketCoin: number;
-  market: MarketState;
   maternalFoodSufficiency: number;
   maternalFoodRegime: FoodRegime;
   lastFedHumans: number;
-  goodsStock: number;
   /** 抗争の火種（街ごとに溜まる。ConflictAndCommunityEngine） */
   conflictFuse: Record<ConflictType, number>;
 }
@@ -58,13 +51,9 @@ const ECONOMY_KEYS = [
   'foodInflowThisTick',
   'foodRegime',
   'menRationFactor',
-  'foodPrice',
-  'foodMarketCoin',
-  'market',
   'maternalFoodSufficiency',
   'maternalFoodRegime',
   'lastFedHumans',
-  'goodsStock',
   'conflictFuse',
 ] as const satisfies readonly (keyof LocalEconomy)[];
 
@@ -180,11 +169,25 @@ export function forEachEconomy(state: SimulationWorldState, fn: () => void): voi
 /* ───────────── 施設の場所 ───────────── */
 
 /**
+ * 酒場から離れた（酒場が境界の外にある）生きている領域で、人間が集落を作れるだけ（6人）住んでいれば、その領域。
+ * 集まり場や仕事場はそこに写す（以前の「自分の倉庫を持つ領域」と同じ範囲）
+ */
+export function remoteTerritoryOf(state: SimulationWorldState, a: WorldAgent): Territory | null {
+  if (a.territoryId === null) return null;
+  const t = state.territories.find((x) => x.id === a.territoryId);
+  if (!t || t.ruinTick !== null || Math.hypot(t.x - TAVERN.rx, t.y - TAVERN.ry) <= t.radius) return null;
+  let humans = 0;
+  const ids = new Set(t.memberIds);
+  for (const x of state.agents) if (x.species === 'human' && ids.has(x.id) && ++humans >= SETTLEMENT_FOUND_POP) return t;
+  return null;
+}
+
+/**
  * 都市の施設の場所 (x, y) を、個体の領域の中の同じ並びの場所に写す。
  * 自分の経済を持つ領域では、都市の施設の並びを集まり場を中心に境界の大きさへ縮めて置く。都市ではそのまま。
  */
 export function siteFor(state: SimulationWorldState, a: WorldAgent, x: number, y: number): { x: number; y: number } {
-  const t = economyTerritoryOf(state, a);
+  const t = remoteTerritoryOf(state, a);
   if (!t) return { x, y };
   const k = t.radius / CITY_LAYOUT_RADIUS;
   return { x: t.x + (x - TAVERN.rx) * k, y: t.y + (y - TAVERN.ry) * k };
@@ -192,7 +195,7 @@ export function siteFor(state: SimulationWorldState, a: WorldAgent, x: number, y
 
 /** 施設に着いたとみなす距離（都市では r のまま、領域では縮めた分だけ近く。ただし 15m より近くはしない） */
 export function siteReach(state: SimulationWorldState, a: WorldAgent, r: number): number {
-  const t = economyTerritoryOf(state, a);
+  const t = remoteTerritoryOf(state, a);
   if (!t) return r;
   return Math.max(metersToNorm(state.scale, 15), (r * t.radius) / CITY_LAYOUT_RADIUS);
 }
@@ -204,26 +207,6 @@ export function atSite(state: SimulationWorldState, a: WorldAgent, x: number, y:
 }
 
 /* ───────────── 経済を持つ・手放す ───────────── */
-
-function newEconomy(state: SimulationWorldState): LocalEconomy {
-  return {
-    warehouse: createInitialWarehouse(),
-    foodSufficiency: state.foodSufficiency,
-    foodSufficiencyFelt: state.foodSufficiencyFelt,
-    foodInflowDaily: 0,
-    foodInflowThisTick: 0,
-    foodRegime: state.foodRegime,
-    menRationFactor: state.menRationFactor,
-    foodPrice: state.foodPrice,
-    foodMarketCoin: 0,
-    market: { ...createMarketState(), itemPrices: { ...state.market.itemPrices } },
-    maternalFoodSufficiency: state.maternalFoodSufficiency,
-    maternalFoodRegime: state.maternalFoodRegime,
-    lastFedHumans: 0,
-    goodsStock: 0,
-    conflictFuse: { mining_skirmish: 0, faction_strife: 0, salt_riot: 0, tidepool_duel: 0 },
-  };
-}
 
 /** 倉庫の在庫を share の割合だけ from から to へ移す（数値の在庫すべて） */
 function moveWarehouse(from: WarehouseInventory, to: WarehouseInventory, share: number): void {
@@ -250,12 +233,6 @@ function moveWarehouse(from: WarehouseInventory, to: WarehouseInventory, share: 
 
 function moveStocks(from: LocalEconomy, to: LocalEconomy, share: number): void {
   moveWarehouse(from.warehouse, to.warehouse, share);
-  const coin = from.foodMarketCoin * share;
-  from.foodMarketCoin -= coin;
-  to.foodMarketCoin += coin;
-  const goods = from.goodsStock * share;
-  from.goodsStock -= goods;
-  to.goodsStock += goods;
 }
 
 /**
@@ -264,46 +241,10 @@ function moveStocks(from: LocalEconomy, to: LocalEconomy, share: number): void {
  * 手放す領域（廃墟・都市になった領域）は在庫を都市へ戻す。合わさって消えた領域の在庫は reviewTerritories が戻す。
  */
 export function syncLocalEconomies(state: SimulationWorldState): void {
-  const live = state.territories.filter((t) => t.ruinTick === null);
-  let city: Territory | null = null;
-  let best = Infinity;
-  for (const t of live) {
-    const d = Math.hypot(t.x - TAVERN.rx, t.y - TAVERN.ry);
-    if (d <= t.radius && d < best) {
-      city = t;
-      best = d;
-    }
-  }
-
-  // 倉庫と市場は、倉庫の食料で暮らす人間の営み。海・山の民だけで数の揃った領域は倉庫を持たない（3種族の社会形成）。
-  // 人間が SETTLEMENT_FOUND_POP 人いれば持ち始め、RUIN_POP 人を割ると手放して都市の倉庫へ戻る
-  const fedOf = (t: Territory): number => {
-    const ids = new Set(t.memberIds);
-    let n = 0;
-    for (const a of state.agents) if (a.species === 'human' && ids.has(a.id)) n++;
-    return n;
-  };
-
-  // 手放す
-  for (const t of state.territories) {
-    if (!t.economy) continue;
-    if (t.ruinTick !== null || t === city || fedOf(t) < RUIN_POP) releaseEconomy(state, t);
-  }
-
-  // 持ち始める（都市の人数に対する割合で在庫を分ける）
-  const cityPop = state.agents.filter(
-    (a) => a.species === 'human' && (a.territoryId === null || a.territoryId === city?.id)
-  ).length;
-  for (const t of live) {
-    if (t === city || t.economy) continue;
-    const fed = fedOf(t);
-    if (fed < SETTLEMENT_FOUND_POP) continue;
-    t.economy = newEconomy(state);
-    // 在庫を分けるのは倉庫で食べる人間の人数の割合だけ（海・山の民は倉庫の食料で暮らさない）
-    const share = fed / Math.max(1, cityPop + fed);
-    moveStocks(state, t.economy, share);
-  }
-  state.hasLocalEconomies = state.territories.some(ownsEconomy);
+  // 領域に自動で付く倉庫と市場は廃止した（必需品と商売 2章）。物は人が持ち、売り買いは個体同士で成る。
+  // 以前の版の状態から続けても、持っている経済は都市へ戻して手放す
+  for (const t of state.territories) if (t.economy) releaseEconomy(state, t);
+  state.hasLocalEconomies = false;
 }
 
 /** 領域の経済を手放し、在庫と金庫を都市へ戻す */

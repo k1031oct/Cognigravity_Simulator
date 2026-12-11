@@ -6,6 +6,7 @@
  * 人間が一人もいなくなった時、その文明紀は終わり、静寂期に入る。
  */
 
+import { inheritOnDeath } from './Inheritance';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog } from '../models/WorldState';
 import { WorldAgent } from '../models/WorldAgent';
@@ -195,6 +196,8 @@ export function processLifeCycleAndFates(state: SimulationWorldState, rng: Seede
 /** 人の死：語られていた人なら死も出来事として語られ、年代記に記され、遺品が世界に残りうる */
 function onHumanDeath(state: SimulationWorldState, a: WorldAgent, how: string): void {
   classifyDeath(state, a);
+  // 残った塩貨と蓄えは生きている子へ分かれて渡る（子がいなければ消える。Inheritance）
+  inheritOnDeath(state, a);
   noteDeath(state, a, how);
   depositRemains(state, a);
   if (personRenown(state, a) > 0) reportDeed(state, a, 'death', 2, `#${a.id}が${how}`);

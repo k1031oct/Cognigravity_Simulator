@@ -73,6 +73,10 @@ export interface WarehouseInventory {
   tools: number;
   /** 武具（黒木槍・煙幕筒・共鳴鈴） */
   weapons: number;
+  /** 工房の量産品（亜鉛手袋・防護具） */
+  wares: number;
+  /** 精製霧水 */
+  mistWater: number;
 }
 
 /** 1回の採取で獲り尽くせる下限（K に対する割合）。枯渇線 DEPLETION_RATIO より低い */
@@ -119,6 +123,8 @@ export function createInitialWarehouse(): WarehouseInventory {
     coral: 0,
     tools: 0,
     weapons: 0,
+    wares: 0,
+    mistWater: 0,
   };
 }
 

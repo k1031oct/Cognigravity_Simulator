@@ -27,6 +27,7 @@ import { isNativeUnit } from '../models/LearningTypes';
 import { isSocialBeing, noteTrade } from '../models/SpeciesSociety';
 import { infoDistance } from '../data/informationChannels';
 import { nearbyAgents } from './InformationPropagation';
+import { buyFood, buyGood } from './Trade';
 import { buildDwelling, makeClothing } from './Exposure';
 
 export interface Candidate {
@@ -60,7 +61,7 @@ export const COUNTER_LABEL: Record<CountermeasureId, string> = {
   take_up_healing: '自分が治す道に入る',
   move_home: '住まいを移す',
   get_gear: '防護具を手に入れる',
-  eat_from_store: '倉庫から多めに食べる',
+  eat_from_store: '蓄えから多めに食べる',
   pray: '祈る',
   shed_at_tide: '潮に合わせて浅瀬で吐き出す',
   drink_mist_water: '霧水を買って濁りを晴らす',
@@ -178,15 +179,16 @@ function executeNativeCountermeasure(state: SimulationWorldState, counter: Count
       owner.cycleState = 'excursion';
       return true;
     case 'drink_mist_water': {
-      // 山の民が恵む霧水を、人の市（神殿）で塩貨で買う：種族を越えた売り買い
-      if (owner.wealth < MIST_WATER_PRICE || state.kirimizuStock < 1) return false;
-      const paid = owner.spend(MIST_WATER_PRICE);
-      owner.daySpend -= paid;
-      owner.dayExemptLoss += paid;
-      state.warehouse.saltCurrency += paid;
-      state.kirimizuStock--;
+      // 霧水を、近くの調合師から買う。売り手がいなければ神殿の湧き霧水を塩貨の供え物で汲む：種族を越えた売り買い
+      const bought = buyGood(state, owner, 'mistWater', 0.8);
+      if (bought < 0) {
+        if (owner.wealth < MIST_WATER_PRICE || state.kirimizuStock < 1) return false;
+        const paid = owner.spend(MIST_WATER_PRICE);
+        state.warehouse.saltCurrency += paid;
+        state.kirimizuStock--;
+        noteTrade(state.speciesSociety, owner, 'human', paid);
+      }
       owner.noise = Math.max(0, owner.noise - 45);
-      noteTrade(state.speciesSociety, owner, 'human', paid);
       return true;
     }
     case 'sink_to_crystal':
@@ -296,7 +298,9 @@ export function executeCountermeasure(
     }
     case 'nourish_patient':
     case 'eat_from_store': {
-      const eaten = takeFood(economyOf(state, owner).warehouse, 0.6);
+      // 自分の蓄えから、足りなければ近くで食料を余らせている人から買って食べさせる（倉庫はない）
+      let eaten = takeFood(owner.larder, 0.6);
+      if (eaten < 0.6 && owner.species === 'human') eaten += buyFood(state, owner, 0.6 - eaten, 0.8);
       if (eaten <= 0) return false;
       subject.satiety = Math.min(100, subject.satiety + 50 * eaten);
       return true;
@@ -331,14 +335,12 @@ export function executeCountermeasure(
     case 'build_dwelling':
       return buildDwelling(state, owner);
     case 'get_gear': {
-      const eco = economyOf(state, owner);
-      const price = eco.market.itemPrices.gear;
-      if (owner.hasGear || eco.goodsStock < 1 || owner.wealth < price) return false;
-      eco.goodsStock--;
-      const paid = owner.spend(price);
+      // 近くの作り手から買う（市場はない。Trade）
+      if (owner.hasGear) return false;
+      const paid = buyGood(state, owner, 'gear', 0.7);
+      if (paid < 0) return false;
       owner.daySpend -= paid;
       owner.dayExemptLoss += paid;
-      eco.warehouse.saltCurrency += paid;
       owner.hasGear = true;
       return true;
     }

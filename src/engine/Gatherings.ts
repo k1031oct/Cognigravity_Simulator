@@ -9,6 +9,7 @@
  * - 効果は、参加して実際に起きたことの結果として個人に残る：近くに仲間がいた分だけ不満と濁りが和らぎ、市では値切れる。
  */
 
+import { buyFeast } from './Trade';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { Territory } from '../models/TerritoryTypes';
@@ -122,10 +123,11 @@ function open(state: SimulationWorldState, t: Territory, kind: 'bazaar' | 'festi
     };
     a.task = task;
   }
-  // 宴の食料は開いた側の懐から市場で買う
+  // 宴の食料は開いた側の懐から、近くで食料を余らせている人に買う（市場はない。使い残しは開いた人の懐へ戻る）
   if (kind === 'festival' && spend > 0) {
-    (t.economy ?? state).foodMarketCoin += spend;
-    state.societyStats.festivalSpend += spend;
+    const used = buyFeast(state, t.x, t.y, spend);
+    organizer.wealth += spend - used;
+    state.societyStats.festivalSpend += used;
   }
   state.gatherings.push(g);
 }

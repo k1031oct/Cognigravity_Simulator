@@ -14,7 +14,6 @@ import { WorldAgent } from '../src/models/WorldAgent';
 import { SeededRandom } from '../src/utils/prng';
 import { WORLD_SCALE, metersToNorm } from '../src/data/worldScale';
 import { reviewTerritories } from '../src/engine/TerritorySystem';
-import { allEconomies } from '../src/engine/LocalEconomy';
 import { reviewOrganizations } from '../src/engine/OrganizationSystem';
 import { dispatchCaravan, foodInTransit, holdTrials, processSociety } from '../src/engine/SocietySystem';
 import { rawFoodTotal, preservedFoodTotal } from '../src/models/EcosystemGrid';
@@ -48,10 +47,10 @@ const totalCoin = (state: SimulationWorldState): number =>
   state.territories.reduce((s, t) => s + (t.government?.treasury ?? 0), 0) +
   // 依頼主が預けた報酬（依頼が果たされるか返されるまで依頼の中にある）
   state.quests.reduce((s, q) => s + (q.payer.kind === 'person' ? q.payer.escrow : 0), 0) +
-  allEconomies(state).reduce((s, e) => s + e.warehouse.saltCurrency + e.foodMarketCoin, 0);
+  state.warehouse.saltCurrency;
 
 const totalFood = (state: SimulationWorldState): number =>
-  allEconomies(state).reduce((s, e) => s + rawFoodTotal(e.warehouse) + preservedFoodTotal(e.warehouse), 0) + foodInTransit(state);
+  state.agents.reduce((s, a) => s + rawFoodTotal(a.larder) + preservedFoodTotal(a.larder), 0) + foodInTransit(state);
 
 /** 務めのある人をその場所まで歩かせる（行動の処理の代わり） */
 function walk(state: SimulationWorldState): void {
@@ -86,14 +85,13 @@ export function runSocietyVerification(): void {
   reviewOrganizations(state);
   const cityT = state.territories.find((t) => t.memberIds.includes(city[0].id))!;
   const farT = state.territories.find((t) => t.memberIds.includes(far[0].id))!;
-  assert(!!cityT.government && !!farT.government && farT.economy !== null, '2つの街に統治が立っていません');
+  assert(!!cityT.government && !!farT.government, '2つの街に統治が立っていません');
   cityT.government!.treasury = 30;
   farT.government!.treasury = 30;
-  state.warehouse.food.fish = 200;
-  state.foodMarketCoin = 40;
-  farT.economy!.warehouse.food.fish = 120;
-  farT.economy!.warehouse.materials = 100;
-  state.warehouse.materials = 100;
+  // 食料は人が持つ（倉庫はない）：離れた街の人は余るほど蓄え、都市の人は少しだけ
+  for (const a of city) a.larder.food.fish = 1;
+  for (const a of far) a.larder.food.fish = 120 / far.length;
+  state.warehouse.materials = 200;
   // 街には懐の寂しい者もいる（小さな報酬でも依頼を引き受ける）
   for (const a of city.slice(10, 18)) a.wealth = 1;
   // 市と祭りが始まらない時刻から始める
@@ -128,7 +126,7 @@ export function runSocietyVerification(): void {
   assert(Math.abs(hunters.reduce((s, a) => s + a.wealth, 0) - wealthBefore - hunt!.reward) < 1e-6, '討伐の報酬が引き受け手に渡っていません');
   assert(hunters.every((a) => a.task === null), '依頼を果たした者の務めが解かれていません');
 
-  // 2. 隊商：積荷は道中にあり、着くと買い手の倉庫に入って代金が払われる。2回通ると街道になる
+  // 2. 隊商：率いる人が送り手の住人から余った食料を買い集め、積荷は道中にあり、着くと行き先の住人に売る。2回通ると街道になる
   const byId = new Map(state.agents.map((a) => [a.id, a]));
   for (let trip = 0; trip < 2; trip++) {
     const loaded = dispatchCaravan(state, farT, cityT, 0.1, byId);

@@ -15,7 +15,6 @@ import { WorldAgent } from '../src/models/WorldAgent';
 import { SeededRandom } from '../src/utils/prng';
 import { WORLD_SCALE, metersToNorm } from '../src/data/worldScale';
 import { reviewTerritories } from '../src/engine/TerritorySystem';
-import { allEconomies } from '../src/engine/LocalEconomy';
 import { reviewOrganizations } from '../src/engine/OrganizationSystem';
 import { foodInTransit } from '../src/engine/SocietySystem';
 import { rawFoodTotal, preservedFoodTotal } from '../src/models/EcosystemGrid';
@@ -48,10 +47,10 @@ const totalCoin = (state: SimulationWorldState): number =>
   state.agents.reduce((s, a) => s + a.wealth, 0) +
   state.organizations.reduce((s, o) => s + o.treasury, 0) +
   state.territories.reduce((s, t) => s + (t.government?.treasury ?? 0), 0) +
-  allEconomies(state).reduce((s, e) => s + e.warehouse.saltCurrency + e.foodMarketCoin, 0);
+  state.warehouse.saltCurrency;
 
 const totalFood = (state: SimulationWorldState): number =>
-  allEconomies(state).reduce((s, e) => s + rawFoodTotal(e.warehouse) + preservedFoodTotal(e.warehouse), 0) + foodInTransit(state);
+  state.agents.reduce((s, a) => s + rawFoodTotal(a.larder) + preservedFoodTotal(a.larder), 0) + foodInTransit(state);
 
 /** 組織の見直し（100tick ごと）を1回。領域の見直しも2回まわして住人を数え直す */
 function asCommunities(groups: { type: CommunityTypeId; memberIds: number[] }[]): Community[] {
@@ -77,7 +76,7 @@ export function runOrganizationVerification(): void {
   state.agents = [];
   const rng = new SeededRandom(11);
 
-  // 酒場のまわりの都市（世界の倉庫）と、5km ほど離れた自前の倉庫を持つ街
+  // 酒場のまわりの都市と、5km ほど離れた街
   const city = settle(state, rng, 0.5, 0.48, 30, 150);
   const far = settle(state, rng, 0.06, 0.45, 26, 150);
   review(state, [], [
@@ -86,17 +85,17 @@ export function runOrganizationVerification(): void {
   ]);
   const cityT = state.territories.find((t) => t.memberIds.includes(city[0].id))!;
   const farT = state.territories.find((t) => t.memberIds.includes(far[0].id))!;
-  assert(cityT && farT && cityT !== farT && farT.economy !== null, '2つの街が別々の領域として生まれていません');
-  state.warehouse.food.fish = 200;
-  farT.economy!.warehouse.food.fish = 40;
-  farT.economy!.foodMarketCoin = 30;
+  assert(cityT && farT && cityT !== farT, '2つの街が別々の領域として生まれていません');
+  // 食料は人が持つ（倉庫はない）：都市の人は多く、離れた街の人は少なく蓄えている
+  for (const a of city) a.larder.food.fish = 200 / city.length;
+  for (const a of far) a.larder.food.fish = 40 / far.length;
 
   // 1. 共同体から組織が生まれ、統治が立つ
   const guild = city.slice(0, 10).map((a) => a.id);
   const house = far.slice(0, 6).map((a) => a.id);
   const mercs = city.slice(20, 28).map((a) => a.id);
   let coin0 = totalCoin(state);
-  const food0 = totalFood(state);
+  let food0 = totalFood(state);
   review(state, [
     { type: 'tidal_guild', memberIds: guild },
     { type: 'noble_bloodline', memberIds: house },
@@ -115,7 +114,8 @@ export function runOrganizationVerification(): void {
   const leaderBefore = guildOrg.leaderId!;
   const dead = state.agents.find((a) => a.id === leaderBefore)!;
   state.agents = state.agents.filter((a) => a !== dead);
-  coin0 -= dead.wealth; // 死者の富は数えない
+  coin0 -= dead.wealth; // 死者の富と蓄えは数えない
+  food0 -= rawFoodTotal(dead.larder) + preservedFoodTotal(dead.larder);
   review(state, [
     { type: 'tidal_guild', memberIds: [...guild.filter((id) => id !== leaderBefore), city[10].id, city[11].id] },
     { type: 'noble_bloodline', memberIds: house },

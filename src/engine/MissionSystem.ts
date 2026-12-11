@@ -5,7 +5,7 @@
  *   ① 現象の知覚：食料の値段と手持ちの塩貨、手袋・道具・武具の有無、戦乱、塩化、思考の濁り
  *   ② 課題認識：思考偏差 W と状態から、今いちばん差し迫った課題（ミッション）を1つ選ぶ
  *   ③ 自律解決：W で手段が分かれる
- *        - 買う（buy）：目標額を決めて不要な出費（酒場の一皿・霧水）を控えて貯め、貯まったら市場で買う
+ *        - 買う（buy）：目標額を決めて不要な出費（酒場の一皿・霧水）を控えて貯め、貯まったら近くの作り手から買う
  *        - 作る（make）：時間執着 w4 が強く w3 を上回り、作り方（レシピ）を知る者は、道具と手袋を時間をかけて自分で作る（資材1を使う）
  *   ④ 解決不能 → 助けの表出：一定の日数で解決できなければ骨笛で周囲へ助けを求める（InformationPropagation の会話）。
  *        霧と水に減衰する声を聞き取れた、思考の近い（近似率0.65以上）、余裕のある者が塩貨を分ければ解決し、
@@ -13,17 +13,17 @@
  *        破綻は反抗思想（rebellion）に変わる：破綻の瞬間に +5、さらに最近の破綻率に応じて見直しごとに溜まる
  *        （どちらも × (1 − 同調性)）。反抗思想は塩一揆・反逆者化・襲撃の火種になる。
  *
- * 物品は市場で塩貨と交換する。値段は需要と供給で動く（MarketPrices）。代金は作り手へ渡る（作り手がいなければ都市の鋳造庫へ入り、賃金として巡る）。
- *   手袋（goodsStock・工房の作り手）：塩貨の溶解を抑える（既存）
+ * 物品は作り手の手元にあり、近くの作り手と塩貨で売り買いする。市場はなく、値段は言い値と付け値の釣り合いで成る（Trade）。代金は売り手へ直接渡る。
+ *   手袋・防護具（量産品・工房の作り手）：塩貨の溶解を抑える・毒を防ぐ
  *   道具（tools・道具職人）：仕事の進みが 1.15 倍。1日に約3% × 扱いの粗さ（w1・w4 が低いほど壊しやすい）の確率で壊れる
  *   武具（weapons・武具師）：紛争の消耗に対する闘う力が 1.2 倍。1日に約2% の確率で壊れる
- *   霧水（kirimizuStock・調合師）：神殿で思考の濁りを晴らす（既存の施設利用）
+ *   霧水（調合師）：思考の濁りを晴らす
  * 税の制度はない。
  */
 
-import { isSocialBeing, noteTrade } from '../models/SpeciesSociety';
+import { isSocialBeing } from '../models/SpeciesSociety';
 import { addGrievance, easeGrievance } from './Grievance';
-import { inEconomyScope, withAgentEconomyScoped } from './LocalEconomy';
+import { withAgentEconomyScoped } from './LocalEconomy';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -33,7 +33,8 @@ import { getJobDefinition } from '../data/ecologyAndIndustries';
 import { FERTILE_START_RATIO } from '../data/worldConstants';
 import { calcAffinity, clamp } from '../utils/math';
 import { purchasedFoodShare } from './FoodMarket';
-import type { GoodKind } from './MarketPrices';
+import type { GoodKind } from '../models/CommerceTypes';
+import { buyGood } from './Trade';
 import { personalDailyFoodNeed } from './PopulationCarryingCapacity';
 import { knowsRecipe } from './InformationPropagation';
 import { askForRecipe, broadcastSos, learnRecipeByPractice } from './InformationSituations';
@@ -74,7 +75,7 @@ export const MISSION_LABELS: Record<MissionKind, string> = {
   clear_mind: '霧水で濁りを晴らす',
 };
 
-/** 診療代（サービスの料金で、需給では動かない）。物品の値段は MarketPrices が需給で動かす */
+/** 診療代（サービスの料金）。物品の値段は売り手と買い手の売り買いで決まる（Trade） */
 export const SALT_CURE_FEE = 3;
 
 const MISSION_GOOD: Partial<Record<MissionKind, GoodKind>> = {
@@ -128,12 +129,13 @@ function perceiveMissions(state: SimulationWorldState, a: WorldAgent): { kind: M
   const w3 = Math.max(0, a.w[2]);
   const w4 = Math.max(0, a.w[3]);
   const out: { kind: MissionKind; urgency: number; target: number }[] = [];
-  const prices = state.market.itemPrices;
+  // 値段は本人が覚えている値段（売り買いの記録だけが動かす。Trade）
+  const prices = a.priceSeen;
 
   // 食費の蓄え：数日分の食費に手持ちが届かないほど、先を案じる者（w4）ほど差し迫る
   const bought = purchasedFoodShare(state, a);
   if (bought > 0) {
-    const dailyCost = personalDailyFoodNeed(a) * bought * state.foodPrice;
+    const dailyCost = personalDailyFoodNeed(a) * bought * prices.food;
     const target = dailyCost * FOOD_RESERVE_DAYS;
     // 自分が腹を空かせているほど差し迫る（社会の食料局面ではなく、本人の食料値）
     const scarcity = a.satiety < 40 ? 1.5 : 1;
@@ -193,78 +195,27 @@ function isMissionObsolete(state: SimulationWorldState, a: WorldAgent, m: Missio
   }
 }
 
-/**
- * 長く使う物品（手袋・道具・武具）を買う。貯めた塩貨を形を変えて持ち続ける「投資」なので、
- * その日の貯蓄の釣り合いでは支出に数えない（食料・霧水・診療代のような使い切る出費だけを支出とする）。
- */
-function investIn(a: WorldAgent, price: number): number {
-  const paid = a.spend(price);
+/** 物品を近くの作り手から買う（手元に品があり、言い値と付け値が合い、払えるときだけ。Trade）。買えたら true */
+function tryBuy(state: SimulationWorldState, a: WorldAgent, kind: MissionKind): boolean {
+  const good = MISSION_GOOD[kind];
+  if (!good) return false;
+  const urgency = clamp(a.mission?.urgency ?? 0.5, 0, 1);
+  if (good === 'mistWater') {
+    if (buyGood(state, a, 'mistWater', urgency) < 0) return false;
+    a.noise = Math.max(0, a.noise - 45);
+    a.w[0] = clamp(a.w[0] + 0.035, -1, 1);
+    return true;
+  }
+  // 長く使う物品は、貯めた塩貨を形を変えて持ち続ける投資（その日の支出に数えない。霧水・診療代のような使い切る出費だけを支出とする）
+  const paid = buyGood(state, a, good, urgency);
+  if (paid < 0) return false;
   a.daySpend -= paid;
   a.dayExemptLoss += paid;
-  return paid;
-}
-
-/** 物品の代金を作り手へ渡す（作り手がいなければ都市の鋳造庫へ） */
-export function paySellers(state: SimulationWorldState, sellerJob: JobId | 'workshop', coin: number, buyer: WorldAgent | null = null): void {
-  const sellers = state.agents.filter(
-    (x) =>
-      isSocialBeing(x) &&
-      inEconomyScope(x) &&
-      x.job !== null &&
-      (sellerJob === 'workshop' ? getJobDefinition(x.job).behavior === 'workshop' : x.job === sellerJob)
-  );
-  if (sellers.length === 0) {
-    state.warehouse.saltCurrency += coin;
-    return;
-  }
-  for (const s of sellers) {
-    s.wealth += coin / sellers.length;
-    // 種族を越えた売り買い（3種族の社会形成。外から数える）
-    if (buyer) noteTrade(state.speciesSociety, buyer, s.species, coin / sellers.length);
-  }
-}
-
-/** 市場で物品を買う（在庫があり、払えるときだけ）。買えたら true */
-function tryBuy(state: SimulationWorldState, a: WorldAgent, kind: MissionKind): boolean {
-  const wh = state.warehouse;
-  const prices = state.market.itemPrices;
-  switch (kind) {
-    case 'gloves':
-      if (state.goodsStock < 1 || a.wealth < prices.gloves) return false;
-      state.goodsStock--;
-      paySellers(state, 'workshop', investIn(a, prices.gloves), a);
-      a.hasGloves = true;
-      return true;
-    case 'gear':
-      if (state.goodsStock < 1 || a.wealth < prices.gear) return false;
-      state.goodsStock--;
-      paySellers(state, 'workshop', investIn(a, prices.gear), a);
-      a.hasGear = true;
-      return true;
-    case 'tool':
-      if (wh.tools < 1 || a.wealth < prices.tool) return false;
-      wh.tools--;
-      paySellers(state, 'artisan', investIn(a, prices.tool), a);
-      a.hasTool = true;
-      return true;
-    case 'weapon':
-      if (wh.weapons < 1 || a.wealth < prices.weapon) return false;
-      wh.weapons--;
-      paySellers(state, 'weaponsmith', investIn(a, prices.weapon), a);
-      a.hasWeapon = true;
-      return true;
-    case 'clear_mind':
-      if (state.kirimizuStock < 1 || a.wealth < prices.mistWater) return false;
-      state.kirimizuStock--;
-      paySellers(state, 'apothecary', a.spend(prices.mistWater), a);
-      a.noise = Math.max(0, a.noise - 45);
-      a.w[0] = clamp(a.w[0] + 0.035, -1, 1);
-      return true;
-    case 'food_security':
-    case 'salt_cure':
-      // 蓄え・診療代は手持ちが目標に届いた時点で解決（診療代は診療所で支払う）
-      return false;
-  }
+  if (good === 'gloves') a.hasGloves = true;
+  else if (good === 'gear') a.hasGear = true;
+  else if (good === 'tool') a.hasTool = true;
+  else a.hasWeapon = true;
+  return true;
 }
 
 /** ④ 助けを求める。応えた者がいれば塩貨を分けてもらって true */
@@ -438,9 +389,6 @@ function reviewMission(state: SimulationWorldState, a: WorldAgent, rng: SeededRa
       current.target = top.target;
       current.urgency = top.urgency;
     }
-    // 市場で買いたいという需要が、物品の値段を押し上げる（MarketPrices）
-    const good = a.mission && a.mission.route === 'buy' ? MISSION_GOOD[a.mission.kind] : undefined;
-    if (good) state.market.wanted[good]++;
     if (a.mission) advanceMission(state, a, a.mission);
   }
 }

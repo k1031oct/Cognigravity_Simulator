@@ -15,7 +15,6 @@ import { WorldAgent } from '../src/models/WorldAgent';
 import { SeededRandom } from '../src/utils/prng';
 import { WORLD_SCALE, metersToNorm } from '../src/data/worldScale';
 import { reviewTerritories } from '../src/engine/TerritorySystem';
-import { allEconomies } from '../src/engine/LocalEconomy';
 import { reviewOrganizations } from '../src/engine/OrganizationSystem';
 import { CIV_REVIEW_INTERVAL, processCivilization } from '../src/engine/CivilizationSystem';
 import { activeSingularity, processBelief, reviewBeliefs, singularityOfOrg, unitStats } from '../src/engine/BeliefSystem';
@@ -50,7 +49,7 @@ const totalCoin = (state: SimulationWorldState): number =>
   state.agents.reduce((s, a) => s + a.wealth, 0) +
   state.organizations.reduce((s, o) => s + o.treasury, 0) +
   state.territories.reduce((s, t) => s + (t.government?.treasury ?? 0), 0) +
-  allEconomies(state).reduce((s, e) => s + e.warehouse.saltCurrency + e.foodMarketCoin, 0);
+  state.warehouse.saltCurrency;
 
 let nextCommunityId = 1;
 function community(state: SimulationWorldState, type: CommunityTypeId, purpose: PurposeKind, members: WorldAgent[]): Community {
