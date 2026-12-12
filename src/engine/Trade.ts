@@ -40,6 +40,16 @@ const UNSOLD_DROP = 0.95;
 const SOLD_OUT_RISE = 1.03;
 /** 払えなかった分のうち、売り手が施しで分ける割合 */
 export const CHARITY_SHARE = 0.5;
+/** 子どもに分ける時の割合（子は自分で買わないので、余らせている人はまるごと分ける） */
+export const CHILD_CHARITY_SHARE = 1;
+/** 付け値が言い値のこの割合まで来ていれば、間を取って売り買いが成る（値切り） */
+const HAGGLE_SHARE = 0.8;
+/** 断られた付け値を聞いた売り手が、覚えをそちらへ寄せる速さ */
+const LEARN_REFUSED = 0.1;
+/** 傷みやすい生の食料を抱えた売り手が、傷む前に売ろうと言い値を下げる幅（蓄えがすべて生なら） */
+const PERISH_DISCOUNT = 0.25;
+/** 言葉が通じなかった時に、ほかの売り手を当たる数 */
+const SELLER_TRIES = 3;
 
 export const tradeReach = (state: SimulationWorldState): number => metersToNorm(state.scale, TRADE_REACH_M);
 
@@ -53,7 +63,8 @@ export function sellable(a: WorldAgent, kind: TradeKind): number {
   const l = a.larder;
   switch (kind) {
     case 'food':
-      return Math.max(0, foodHeld(a) - FOOD_RESERVE_DAYS * dailyNeedOf(a));
+      // 自分と、養っている子の分は残す
+      return Math.max(0, foodHeld(a) - FOOD_RESERVE_DAYS * (dailyNeedOf(a) + a.familyNeed));
     case 'gloves':
     case 'gear':
       return l.wares;
@@ -76,26 +87,75 @@ function takeGood(l: WarehouseInventory, kind: GoodKind, n: number): void {
 /** 言い値：手持ちが多いほど安く、少ないほど高く言う */
 export function askPrice(s: WorldAgent, kind: TradeKind, stock: number): number {
   const mem = s.priceSeen[kind];
-  if (kind === 'food') return mem * clamp(1.2 - 0.2 * (stock / Math.max(0.1, dailyNeedOf(s))), 0.7, 1.2);
+  if (kind === 'food') {
+    // 生の食料は傷むので、傷む前に売り切ろうと安く言う
+    const held = foodHeld(s);
+    const perish = held > 0 ? rawFoodTotal(s.larder) / held : 0;
+    return mem * clamp(1.2 - 0.2 * (stock / Math.max(0.1, dailyNeedOf(s))), 0.7, 1.2) * (1 - PERISH_DISCOUNT * perish);
+  }
   return mem * clamp(1.2 - 0.1 * stock, 0.8, 1.2);
 }
 
 /** 付け値：覚えより安く付けるところから始め、差し迫り（0〜1）が強いほど高く付ける */
 export const bidPrice = (b: WorldAgent, kind: TradeKind, urgency: number): number => b.priceSeen[kind] * (0.8 + 1.2 * clamp(urgency, 0, 1));
 
-/** 近くで品を余らせている人のうち、言い値のいちばん安い人 */
-function findSeller(state: SimulationWorldState, b: WorldAgent, kind: TradeKind, minQty: number): { s: WorldAgent; ask: number; stock: number } | null {
+type Offer = { s: WorldAgent; ask: number; stock: number };
+const cheaper = (x: Offer, y: Offer): boolean => x.ask < y.ask || (x.ask === y.ask && x.s.id < y.s.id);
+
+/** 近くで品を余らせている人のうち、言い値の安い順に n 人（skip の人は除く） */
+function findSellers(state: SimulationWorldState, b: WorldAgent, kind: TradeKind, minQty: number, n: number, skip?: Set<WorldAgent>): Offer[] {
   const r = tradeReach(state);
-  let best: { s: WorldAgent; ask: number; stock: number } | null = null;
+  const best: Offer[] = [];
   for (const s of nearbyAgents(state, b.x, b.y, r)) {
-    if (s === b || !isSocialBeing(s)) continue;
+    if (s === b || !isSocialBeing(s) || skip?.has(s)) continue;
     if (Math.abs(s.x - b.x) > r || Math.abs(s.y - b.y) > r || Math.hypot(s.x - b.x, s.y - b.y) > r) continue;
     const stock = sellable(s, kind);
     if (stock < minQty) continue;
-    const ask = askPrice(s, kind, stock);
-    if (!best || ask < best.ask || (ask === best.ask && s.id < best.s.id)) best = { s, ask, stock };
+    const o = { s, ask: askPrice(s, kind, stock), stock };
+    let i = best.length;
+    while (i > 0 && cheaper(o, best[i - 1])) i--;
+    if (i < n) {
+      best.splice(i, 0, o);
+      if (best.length > n) best.pop();
+    }
   }
   return best;
+}
+
+/** 近くで品を余らせている人のうち、言い値のいちばん安い人 */
+function findSeller(state: SimulationWorldState, b: WorldAgent, kind: TradeKind, minQty: number): Offer | null {
+  return findSellers(state, b, kind, minQty, 1)[0] ?? null;
+}
+
+/** 言葉の通じる売り手を、安い順に SELLER_TRIES 人まで当たる（いちばん安い人と通じなくても、ほかの人から買える） */
+function reachableSeller(state: SimulationWorldState, b: WorldAgent, kind: TradeKind, minQty: number, skip?: Set<WorldAgent>): Offer | null | 'none' {
+  const offers = findSellers(state, b, kind, minQty, SELLER_TRIES, skip);
+  if (offers.length === 0) return 'none';
+  for (let i = 0; i < offers.length; i++) {
+    if (!negotiable(state, b, offers[i].s, kind)) continue;
+    if (i > 0) state.commerce.carry.otherSeller++;
+    return offers[i];
+  }
+  return null;
+}
+
+/**
+ * 付け値と言い値の折り合い：届けば言い値で、届かなくても近ければ間を取って成る（値切り）。成らなければ null。
+ * 成らなかった時は、買い手は言い値の方へ、売り手は断られた付け値の方へ覚えを寄せる（両方から歩み寄る）
+ */
+function settlePrice(state: SimulationWorldState, b: WorldAgent, s: WorldAgent, kind: TradeKind, bid: number, ask: number): number | null {
+  if (bid >= ask) return ask;
+  if (bid >= ask * HAGGLE_SHARE) {
+    const price = (bid + ask) / 2;
+    state.commerce.carry.haggles++;
+    s.priceSeen[kind] += LEARN_DEAL * (price - s.priceSeen[kind]);
+    return price;
+  }
+  state.commerce.priceGap[kind]++;
+  noteCompetitionLoss(state, b, s, kind);
+  b.priceSeen[kind] += LEARN_GAP * (ask - b.priceSeen[kind]);
+  s.priceSeen[kind] += LEARN_REFUSED * (bid - s.priceSeen[kind]);
+  return null;
 }
 
 /**
@@ -170,15 +230,17 @@ export function moveFood(from: WarehouseInventory, to: WarehouseInventory, qty: 
  */
 export function buyToLarder(state: SimulationWorldState, b: WorldAgent, want: number): number {
   let got = 0;
+  const tried = new Set<WorldAgent>();
   for (let k = 0; k < 4 && got < want - 1e-6; k++) {
-    const found = findSeller(state, b, 'food', 0.05);
-    if (!found) {
+    // 言葉が通じなければ交渉が成らない（三言語。身ぶりで半ばは通じ、仲介者が取り持つこともある）。通じる売り手を当たる
+    const found = reachableSeller(state, b, 'food', 0.05, tried);
+    if (found === 'none') {
       if (k === 0) state.commerce.noSeller.food++;
       break;
     }
+    if (!found) break;
     const { s, ask, stock } = found;
-    // 言葉が通じなければ交渉が成らない（三言語。身ぶりで半ばは通じ、仲介者が取り持つこともある）
-    if (!negotiable(state, b, s, 'food')) break;
+    tried.add(s);
     const qty = Math.min(want - got, stock, b.wealth / Math.max(1e-6, ask));
     if (qty <= 0.01) {
       state.commerce.noMoney.food++;
@@ -199,23 +261,17 @@ export function buyToLarder(state: SimulationWorldState, b: WorldAgent, want: nu
  */
 export function buyFood(state: SimulationWorldState, b: WorldAgent, want: number, urgency: number): number {
   const cs = state.commerce;
-  const found = findSeller(state, b, 'food', Math.min(want, 0.05));
-  if (!found) {
+  const found = reachableSeller(state, b, 'food', Math.min(want, 0.05));
+  if (found === 'none') {
     cs.noSeller.food++;
     b.noSellerTick = state.tick;
     return 0;
   }
+  if (!found) return 0;
   const { s, ask, stock } = found;
-  if (!negotiable(state, b, s, 'food')) return 0;
-  const bid = bidPrice(b, 'food', urgency);
-  if (bid < ask) {
-    cs.priceGap.food++;
-    noteCompetitionLoss(state, b, s, 'food');
-    b.priceSeen.food += LEARN_GAP * (ask - b.priceSeen.food);
-    return 0;
-  }
-  // 付け値が言い値に届けば、言い値で売り買いが成る（言い値は売り手の手持ちの多さを映す）
-  const price = ask;
+  // 付け値が言い値に届けば言い値で、近ければ間を取って成る（言い値は売り手の手持ちの多さと傷みやすさを映す）
+  const price = settlePrice(state, b, s, 'food', bidPrice(b, 'food', urgency), ask);
+  if (price === null) return 0;
   const qty = Math.min(want, stock);
   const coin = b.spend(Math.min(b.wealth, qty * price));
   s.wealth += coin;
@@ -237,10 +293,10 @@ export function buyFood(state: SimulationWorldState, b: WorldAgent, want: number
 }
 
 /** 施しだけを受ける（子どもなど買わない人）。近くで食料を余らせている人が分ける */
-export function receiveCharity(state: SimulationWorldState, b: WorldAgent, want: number): number {
+export function receiveCharity(state: SimulationWorldState, b: WorldAgent, want: number, share = CHARITY_SHARE): number {
   const found = findSeller(state, b, 'food', 0.05);
   if (!found) return 0;
-  const gift = takeFood(found.s.larder, Math.min(want, found.stock) * CHARITY_SHARE);
+  const gift = takeFood(found.s.larder, Math.min(want, found.stock) * share);
   if (gift > 0) {
     state.commerce.foodCharity += gift;
     state.commerce.charityGifts++;
@@ -254,22 +310,16 @@ export function receiveCharity(state: SimulationWorldState, b: WorldAgent, want:
  */
 export function buyGood(state: SimulationWorldState, b: WorldAgent, kind: GoodKind, urgency: number): number {
   const cs = state.commerce;
-  const found = findSeller(state, b, kind, 1);
-  if (!found) {
+  const found = reachableSeller(state, b, kind, 1);
+  if (found === 'none') {
     cs.noSeller[kind]++;
     return -1;
   }
+  if (!found) return -1;
   const { s, ask } = found;
-  if (!negotiable(state, b, s, kind)) return -1;
-  const bid = bidPrice(b, kind, urgency);
-  if (bid < ask) {
-    cs.priceGap[kind]++;
-    noteCompetitionLoss(state, b, s, kind);
-    b.priceSeen[kind] += LEARN_GAP * (ask - b.priceSeen[kind]);
-    return -1;
-  }
-  // 付け値が言い値に届けば、言い値で売り買いが成る（言い値は売り手の手持ちの多さを映す）
-  const price = ask;
+  // 付け値が言い値に届けば言い値で、近ければ間を取って成る（言い値は売り手の手持ちの多さを映す）
+  const price = settlePrice(state, b, s, kind, bidPrice(b, kind, urgency), ask);
+  if (price === null) return -1;
   if (b.wealth < price) {
     cs.noMoney[kind]++;
     return -1;

@@ -64,7 +64,7 @@ export const ABYSSAL_OWN_FOOD_JOBS: ReadonlySet<JobId> = new Set<JobId>(['fisher
 const OWN_FOOD_SHARE = 0.6;
 
 /** 人間の食料の働き手に数えるか（食料を生む職の海・山の民は数えない） */
-function countsAsWorker(a: WorldAgent, job: JobId): boolean {
+export function countsAsWorker(a: WorldAgent, job: JobId): boolean {
   return a.species === 'human' || !FOOD_JOBS.has(job);
 }
 

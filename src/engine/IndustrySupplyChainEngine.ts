@@ -30,7 +30,7 @@ import {
 } from '../models/EcosystemGrid';
 import { ECOLOGY_MACRO_TICK, FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import type { JobId } from '../data/ecologyAndIndustries';
-import { ABYSSAL_OWN_FOOD_JOBS, FOOD_JOBS, countJobLabor, isWorkingHuman } from './JobAssignment';
+import { ABYSSAL_OWN_FOOD_JOBS, FOOD_JOBS, countJobLabor, countsAsWorker, isWorkingHuman } from './JobAssignment';
 import { eatSeaBiomass, nativeDailyNeed } from './NativeMetabolism';
 import { clamp } from '../utils/math';
 import { TOOL_WORK_BONUS } from '../data/worldConstants';
@@ -86,9 +86,11 @@ const SUPPLY_CYCLE_TICKS: Partial<Record<JobId, number>> = {
   merchant: 24,
 };
 
-/** 保存食づくりの手間賃（覚えている食料の値段に対する割合）と、保存の手を貸す範囲（m） */
+/** 保存食づくりの手間賃（覚えている食料の値段に対する割合）と、保存の手を貸す範囲（m。歩いて預けに来られる範囲） */
 const PRESERVE_FEE_SHARE = 0.3;
-const PRESERVE_REACH_M = 250;
+const PRESERVE_REACH_M = 1500;
+/** 自分たちの土地を拓いたと数える、領域に住む人間の数（集落の始まりと同じ） */
+const SETTLED_LAND_HUMANS = 6;
 
 /** 毎ティック：一人ひとりの蓄えの食料が傷む */
 function rotLarders(state: SimulationWorldState): void {
@@ -159,11 +161,28 @@ function deliverWorkerFood(
 ): void {
   const eco = state.ecosystem;
   const share = (total: number, n: number): number => (n > 0 ? total / n : 0);
-  const perWorkerDaily: Partial<Record<JobId, number>> = {
-    aquaculturist: share(cultivated(jobs.aquaculturist, AQUACULTURE_CAPACITY, eco.aquacultureLevel), jobs.aquaculturist),
-    farmer: share(cultivated(jobs.farmer, FARMLAND_CAPACITY, eco.farmlandLevel), jobs.farmer),
-    herder: share(cultivated(jobs.herder, PASTURE_CAPACITY, eco.farmlandLevel), jobs.herder),
-  };
+  // 畑・牧草地・珊瑚棚・漁場は土地ごとに上限がある：同じ土地（人間が集落の人数まで住む領域。それ以外の人は入会地）で
+  // 同じ職に就く人どうしで分ける。倉庫がなくなっても、拓かれた土地は集落の数だけある（以前は領域の倉庫ごとに数えていた）
+  const humansIn = new Map<number, number>();
+  for (const a of state.agents) if (a.species === 'human' && a.territoryId !== null) humansIn.set(a.territoryId, (humansIn.get(a.territoryId) ?? 0) + 1);
+  const landOf = (a: WorldAgent): number => (a.territoryId !== null && (humansIn.get(a.territoryId) ?? 0) >= SETTLED_LAND_HUMANS ? a.territoryId : -1);
+  const landLabor = new Map<number, Record<JobId, number>>();
+  for (const a of workers) {
+    if (!a.job || !countsAsWorker(a, a.job)) continue;
+    const key = landOf(a);
+    let rec = landLabor.get(key);
+    if (!rec) landLabor.set(key, (rec = { ...jobs, aquaculturist: 0, farmer: 0, herder: 0, fisher_hunter: 0 }));
+    rec[a.job] += a.workCapacity;
+  }
+  const perLand = new Map<number, Partial<Record<JobId, number>>>();
+  for (const [key, lj] of landLabor) {
+    perLand.set(key, {
+      aquaculturist: share(cultivated(lj.aquaculturist, AQUACULTURE_CAPACITY, eco.aquacultureLevel), lj.aquaculturist),
+      farmer: share(cultivated(lj.farmer, FARMLAND_CAPACITY, eco.farmlandLevel), lj.farmer),
+      herder: share(cultivated(lj.herder, PASTURE_CAPACITY, eco.farmlandLevel), lj.herder),
+      fisher_hunter: lj.fisher_hunter,
+    });
+  }
   const nativesPresent = state.agents.some((a) => a.species !== 'human');
 
   for (const a of workers) {
@@ -187,10 +206,11 @@ function deliverWorkerFood(
     // 獲った食料は自分の蓄えに入る（倉庫へ納めない。売るか食べるかは本人が決める）
     const wh = a.larder;
     const stockBefore = rawFoodTotal(wh);
+    const perWorkerDaily = perLand.get(landOf(a)) ?? {};
     switch (a.job) {
       case 'fisher_hunter':
         // 野生の鮮魚・獣肉・卵・野草を獲る（乱獲すると枯渇する）
-        harvestWildFood(eco, wh, (WILD_HARVEST_PER_WORKER * days) / (1 + jobs.fisher_hunter / FISHING_GROUNDS));
+        harvestWildFood(eco, wh, (WILD_HARVEST_PER_WORKER * days) / (1 + (perWorkerDaily.fisher_hunter ?? 0) / FISHING_GROUNDS));
         break;
       case 'aquaculturist':
         // 珊瑚棚の灯籠海藻（野生を減らさない）

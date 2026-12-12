@@ -73,6 +73,10 @@ export class WorldAgent {
   public foodSource: { x: number; y: number; tick: number; heard?: boolean } | null = null;
   /** 買い出しで空振りした人が、次に考えるまでのティック */
   public fetchRestUntil = 0;
+  /** 次に集まり場へ売り買いに出られるティック（Carrying） */
+  public marketRestUntil = 0;
+  /** 養っている子の1日分の食料（親が売りに出さずに残す分。PopulationCarryingCapacity が毎ティック数える） */
+  public familyNeed = 0;
   /** 遠くから買いに来た人の住まい（そこでは食料が足りていない、と売り手が知る。Carrying） */
   public demandAt: { x: number; y: number; tick: number } | null = null;
   /** 近くに売り手がいなくて食料を買えなかった最後のティック */

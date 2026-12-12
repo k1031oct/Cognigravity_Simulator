@@ -75,7 +75,7 @@ export interface Road {
   cycle: number;
 }
 
-export type SocialTaskKind = 'quest' | 'caravan' | 'bazaar' | 'festival' | 'militia' | 'build' | 'desire' | 'fetch' | 'carry' | 'player';
+export type SocialTaskKind = 'quest' | 'caravan' | 'bazaar' | 'festival' | 'militia' | 'build' | 'desire' | 'fetch' | 'carry' | 'market' | 'player';
 
 export interface SocialTask {
   kind: SocialTaskKind;

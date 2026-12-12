@@ -36,7 +36,7 @@ export const FOOT_ROAD_TRIPS = 6;
 
 /** 運ぶ道中：買い出し（fetch：売り手のいる所へ買いに行き持ち帰る）と運び売り（carry：余りを足りない所へ運んで売る） */
 export interface CarryTrip {
-  kind: 'fetch' | 'carry';
+  kind: 'fetch' | 'carry' | 'market';
   phase: 'go' | 'stay' | 'back';
   fromX: number;
   fromY: number;
@@ -84,6 +84,16 @@ export interface CarryStats {
   bazaarOpened: number;
   bazaarBuyersSum: number;
   bazaarReviews: number;
+  /** 余りを集まり場へ持って行った売り手の道中・近くに売り手がいなくて集まり場へ買いに行った道中・集まり場で売れた量 */
+  marketSellerTrips: number;
+  marketBuyerTrips: number;
+  marketSold: number;
+  /** 付け値が言い値に近く、間を取って成った売り買い */
+  haggles: number;
+  /** いちばん安い売り手と言葉が通じず、ほかの売り手から買えた */
+  otherSeller: number;
+  /** 親が子のために買った食料の量 */
+  childBought: number;
 }
 
 export function createCarryStats(): CarryStats {
@@ -93,6 +103,7 @@ export function createCarryStats(): CarryStats {
     tripMeters: 0, tripEnergy: 0, tripsAbandoned: 0, sourceHeard: 0,
     carriersBorn: 0, patternCaravans: 0, pactCaravans: 0, footRoads: 0, roadTrips: 0,
     bazaarFewBuyers: 0, bazaarNoOpener: 0, bazaarOpened: 0, bazaarBuyersSum: 0, bazaarReviews: 0,
+    marketSellerTrips: 0, marketBuyerTrips: 0, marketSold: 0, haggles: 0, otherSeller: 0, childBought: 0,
   };
 }
 

@@ -21,7 +21,7 @@ import type { WorldAgent } from '../models/WorldAgent';
 import { getJobDefinition } from '../data/ecologyAndIndustries';
 import { preservedFoodTotal, rawFoodTotal, takeFood } from '../models/EcosystemGrid';
 import { purchasedFoodShare, isSavingsDayBoundary, settleSavingsDay } from './FoodMarket';
-import { buyFood, receiveCharity } from './Trade';
+import { buyFood, receiveCharity, CHILD_CHARITY_SHARE } from './Trade';
 
 /** 人間1人が1日に食べる食料ユニット */
 export const DAILY_FOOD_PER_CAPITA = 1;
@@ -174,6 +174,16 @@ export function processFoodConsumptionAndRegime(state: SimulationWorldState): vo
     }
     return byId.get(id);
   };
+  // 親は養っている子の分を売りに出さずに残す（子は自分で買わない）
+  for (const a of state.agents) a.familyNeed = 0;
+  for (const a of state.agents) {
+    if (!isFedHuman(a) || purchasedFoodShare(state, a) > 0) continue;
+    const need = personalDailyFoodNeed(a);
+    for (const id of [a.motherId, a.fatherId]) {
+      const parent = family(id);
+      if (parent && parent.species === 'human') parent.familyNeed += need;
+    }
+  }
   for (const a of state.agents) {
     if (!isFedHuman(a)) continue;
     humans++;
@@ -196,7 +206,19 @@ export function processFoodConsumptionAndRegime(state: SimulationWorldState): vo
       }
       if (got < want - 1e-9) {
         const urgency = 1 - a.satiety / APPETITE_SATIETY;
-        got += purchasedFoodShare(state, a) > 0 ? buyFood(state, a, want - got, urgency) : receiveCharity(state, a, want - got);
+        if (purchasedFoodShare(state, a) > 0) got += buyFood(state, a, want - got, urgency);
+        else {
+          // 子どもは自分で買わない：親が自分の懐で子の分を買い、それでも足りなければ余らせている人がまるごと分ける
+          for (const id of [a.motherId, a.fatherId]) {
+            if (got >= want - 1e-9) break;
+            const parent = family(id);
+            if (!parent || parent.species !== 'human' || parent.wealth <= 0) continue;
+            const bought = buyFood(state, parent, want - got, urgency);
+            got += bought;
+            cs.carry.childBought += bought;
+          }
+          if (got < want - 1e-9) got += receiveCharity(state, a, want - got, CHILD_CHARITY_SHARE);
+        }
       }
       if (got <= 1e-9) cs.foodUnmet++;
       a.satiety = Math.min(100, a.satiety + (got / need) * SATIETY_PER_DAY);

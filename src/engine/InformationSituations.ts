@@ -159,7 +159,7 @@ function perceiveVeins(state: SimulationWorldState, env: EnvClocks, a: WorldAgen
 
 /** 集まり場（領域の中心・近所の空き地・結晶化した施設）に居合わせた人の輪（固定の酒場がなくなったので、場に居合わせた人どうしで数える） */
 const PLACE_CIRCLE_M = 30;
-function isInGathering(state: SimulationWorldState, a: WorldAgent): boolean {
+export function isInGathering(state: SimulationWorldState, a: WorldAgent): boolean {
   const atPlace = a.species === 'human' && isAt(state, a, gatherPlace(state, a));
   const r = atPlace ? metersToNorm(state.scale, PLACE_CIRCLE_M) : infoDistance(state.scale, 'gathering');
   let n = 0;
