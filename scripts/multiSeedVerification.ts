@@ -15,6 +15,7 @@ import { SimulationHistoryRepository } from '../src/repositories/SimulationHisto
 import { SimulationEngine } from '../src/engine/SimulationEngine';
 import { wildBiomassIndex } from '../src/models/EcosystemGrid';
 import type { WorldAgent } from '../src/models/WorldAgent';
+import type { SimulationWorldState } from '../src/models/WorldState';
 import { APEX_MIN_HUMANS } from '../src/engine/ThreatSystem';
 import { THREAT_DEFINITIONS, type ThreatKind } from '../src/data/threats';
 import { COUNTER_LABEL } from '../src/engine/LearningCountermeasures';
@@ -57,7 +58,13 @@ interface SeedResult {
   endHumans: number;
 }
 
-export function runMultiSeedVerification(seeds: readonly number[] = SEEDS, ticks = TICKS_PER_SEED, strict = true): void {
+/** onSeedEnd: 各シードの終了時の状態を外から見るための口（一致の確認用。世界には触らない） */
+export function runMultiSeedVerification(
+  seeds: readonly number[] = SEEDS,
+  ticks = TICKS_PER_SEED,
+  strict = true,
+  onSeedEnd?: (seed: number, state: SimulationWorldState) => void
+): void {
   const config = new WorldConfigRepository();
   const results: SeedResult[] = [];
   const cyclePeaks: number[] = [];
@@ -174,6 +181,7 @@ export function runMultiSeedVerification(seeds: readonly number[] = SEEDS, ticks
       }
     }
     const st = engine.getState();
+    onSeedEnd?.(seed, st);
     if (cyclePeak > 0) cyclePeaks.push(cyclePeak);
     results.push({ seed, cycles: st.cycleCount, firstHumanTick, maxHumans, endings, minHumans: Number.isFinite(minHumansAfter) ? minHumansAfter : 0, endHumans: st.agents.filter((a) => a.species === 'human').length });
     for (const [k, v] of Object.entries(st.conflictCounts)) conflictTotals[k] = (conflictTotals[k] ?? 0) + v;

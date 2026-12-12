@@ -17,6 +17,7 @@
     "compare:pc": "tsx scripts/playerComparison.ts",
     "report:final": "tsx scripts/finalReport.ts",
     "report:write": "node scripts/writeReport.mjs",
+    "report:parallel": "node scripts/parallel/stageReport.mjs",
     "verify:sim": "tsx scripts/verifySimulation.ts"
   },
   "build": {
