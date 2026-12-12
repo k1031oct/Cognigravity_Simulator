@@ -94,6 +94,26 @@ export interface CarryStats {
   otherSeller: number;
   /** 親が子のために買った食料の量 */
   childBought: number;
+  /** 買い出しの失敗の内訳：着いた先に誰もいない・人はいるが余りがない・言葉が通じない・締め出された・払えない・その他・着けなかった（時間切れ・倒れた・ほかの務め） */
+  fetchNoOne: number;
+  fetchNoSurplus: number;
+  fetchLanguage: number;
+  fetchBlocked: number;
+  fetchMoney: number;
+  fetchOther: number;
+  fetchUnreached: number;
+  /** 買い出しの先で作り手に飢えが伝わった・作り手が売り置きした量 */
+  demandTold: number;
+  setAsideFood: number;
+  /** 売れた先を覚えて、同じ道をまた運ぶことにした回数 */
+  routeKept: number;
+  /** ひとりが重ねた運ぶことの成功の最多・一本の道に積み重なった成功の最多・道の型を継いで担い手になった人 */
+  bestCarrySuccess: number;
+  bestRouteOk: number;
+  carriersFromRoute: number;
+  /** 担い手が隊商を出せなかった理由：住まいか行き先が領域でない・住人から買い集める余りがない */
+  caravanNoEnds: number;
+  caravanNoCargo: number;
 }
 
 export function createCarryStats(): CarryStats {
@@ -104,6 +124,7 @@ export function createCarryStats(): CarryStats {
     carriersBorn: 0, patternCaravans: 0, pactCaravans: 0, footRoads: 0, roadTrips: 0,
     bazaarFewBuyers: 0, bazaarNoOpener: 0, bazaarOpened: 0, bazaarBuyersSum: 0, bazaarReviews: 0,
     marketSellerTrips: 0, marketBuyerTrips: 0, marketSold: 0, haggles: 0, otherSeller: 0, childBought: 0,
+    fetchNoOne: 0, fetchNoSurplus: 0, fetchLanguage: 0, fetchBlocked: 0, fetchMoney: 0, fetchOther: 0, fetchUnreached: 0, demandTold: 0, setAsideFood: 0, routeKept: 0, bestCarrySuccess: 0, bestRouteOk: 0, carriersFromRoute: 0, caravanNoEnds: 0, caravanNoCargo: 0,
   };
 }
 
@@ -137,6 +158,8 @@ export interface CommerceStats {
   vanishedCoin: number;
   larderPassed: number;
   carry: CarryStats;
+  /** 道（住まいと行き先の500m区画の組）ごとの、運んで売れた回数。誰が運んでも積み重なる成功の型 */
+  routeOk: Record<string, number>;
   /** 取引記録と経済不戦協定（TradeLedger） */
   ledger: LedgerState;
 }
@@ -165,6 +188,7 @@ export function createCommerceStats(): CommerceStats {
     vanishedCoin: 0,
     larderPassed: 0,
     carry: createCarryStats(),
+    routeOk: {},
     ledger: createLedgerState(),
   };
 }

@@ -25,6 +25,8 @@ const add = (k: string, v: number): void => {
   acc[k] = (acc[k] ?? 0) + v;
 };
 const g = (k: string): number => acc[k] ?? 0;
+let bestRun = 0;
+let bestRoute = 0;
 const pct = (a: number, b: number): string => `${Math.round((100 * a) / Math.max(1e-9, b))}%`;
 const cellMax: Record<VenueKind, { n: number; users: number }> = Object.fromEntries(VENUE_KINDS.map((k) => [k, { n: 0, users: 0 }])) as Record<VenueKind, { n: number; users: number }>;
 
@@ -113,6 +115,8 @@ for (const seed of ALL.slice(0, n)) {
   const cs = st.commerce;
   const c = cs.carry;
   for (const [k, v] of Object.entries(c)) add(`carry.${k}`, v as number);
+  bestRun = Math.max(bestRun, c.bestCarrySuccess);
+  bestRoute = Math.max(bestRoute, c.bestRouteOk);
   add('roads', st.roads.filter((r) => r.aId < 0).length);
   add('caravansLive', st.caravans?.length ?? 0);
   const L = cs.ledger;
@@ -155,6 +159,7 @@ console.log(`1 飢え ${pct(g('starve'), g('h'))}（子ども ${pct(g('starveChi
 console.log(`  衣 ${pct(g('clothed'), g('h'))}（子ども ${pct(g('childClothed'), g('child'))}）・住まい ${pct(g('housed'), g('h'))}・曝露を受けている ${pct(g('exposed'), g('h'))}。曝露の失敗 ${g('exposureFail')}`);
 console.log(`  衣の循環：作った ${g('clothMade')}（溜め場 ${g('fromStore')}・親が子に ${g('forChild')}）・繕った ${g('repaired')}・受け継いだ ${g('inherited')}／擦り切れ ${g('wornOut')}・死で失われた ${g('lostDeath')}、材が採れず ${g('materialShort')}。住まい 建てた ${g('dwellBuilt')}（親を見て ${g('dwLearned')}）・伴侶と共に ${g('dwShared')}・崩れた ${g('dwellCollapsed')}`);
 console.log(`2 買い出し ${C('fetchTrips')}回（買えた ${C('fetchOk')}・売り手なし ${C('fetchEmpty')}）・集まり場へ 売り手 ${C('marketSellerTrips')}／買い手 ${C('marketBuyerTrips')}（売れた量 ${C('marketSold').toFixed(0)}）・運び売り ${C('carryTrips')}回（売れた ${C('carryOk')}・売れず ${C('carryFail')}・締め出し ${C('carryExcluded')}）`);
+console.log(`  買い出しの失敗の内訳：着いた先に誰もいない ${C('fetchNoOne')}・人はいるが余りがない ${C('fetchNoSurplus')}・言葉 ${C('fetchLanguage')}・締め出し ${C('fetchBlocked')}・払えない ${C('fetchMoney')}・その他 ${C('fetchOther')}・着けなかった ${C('fetchUnreached')}、作り手に飢えが伝わった ${C('demandTold')}・売り置き ${C('setAsideFood').toFixed(0)}・売れた道を覚えた ${C('routeKept')}・ひとりの成功の最多 ${bestRun}・一本の道の成功の最多 ${bestRoute}・道から担い手 ${C('carriersFromRoute')}、担い手が隊商を出せない：両端が領域でない ${C('caravanNoEnds')}・買い集める余りがない ${C('caravanNoCargo')}`);
 console.log(`  余りのある人（1日分の0.4倍以上）${pct(g('seller04'), g('h'))}・（0.75倍以上）${pct(g('seller075'), g('h'))}、余り2日分以上の領域と空腹3人以上の別の領域が同時にある日 ${pct(g('imbalanceDays'), g('days'))}`);
 console.log(`  担い手 ${C('carriersBorn')}・隊商 担い手から ${C('patternCaravans')}／協定から ${C('pactCaravans')}・足の街道 ${C('footRoads')}（通った ${C('roadTrips')}）・市の発火 買い手不足 ${C('bazaarFewBuyers')}／開く人なし ${C('bazaarNoOpener')}／開いた ${C('bazaarOpened')}`);
 const kinds = ['exclude', 'refuse', 'harass', 'loot', 'default'];

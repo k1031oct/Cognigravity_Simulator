@@ -21,7 +21,8 @@ import type { Territory } from '../models/TerritoryTypes';
 import { FOOT_ROAD_TRIPS, type CarryTrip } from '../models/CommerceTypes';
 import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import { metersToNorm } from '../data/worldScale';
-import { buyToLarder, foodHeld, sellable, tradeReach } from './Trade';
+import { buyToLarder, demandFresh, foodHeld, lastBuyFail, sellable, sellableFar, tradeReach } from './Trade';
+import { FOOD_JOBS } from './JobAssignment';
 import { purchasedFoodShare } from './FoodMarket';
 import { personalDailyFoodNeed } from './PopulationCarryingCapacity';
 import { dispatchCaravan } from './SocietySystem';
@@ -39,6 +40,8 @@ const MEMORY_TICKS = FOOD_DAY_TICKS * 3;
 const HEARSAY_TICKS = FOOD_DAY_TICKS;
 /** 空振りした人が、次に買い出しを考えるまでの間 */
 const EMPTY_REST_TICKS = FOOD_DAY_TICKS * 2;
+/** 買い出しの先で、作り手の獲れ高を待つ長さ */
+const FETCH_WAIT = 18;
 /** 聞き伝えが届く距離（m）：会話の距離 */
 const HEAR_M = 150;
 /** 着いたとみなす距離（m） */
@@ -175,7 +178,7 @@ function territoryAt(state: SimulationWorldState, x: number, y: number): Territo
 
 /** 担い手の行き先：足りないと知った所、なければ売り買いの覚えのいちばん多い、よその領域の集まり場 */
 function carrierTarget(state: SimulationWorldState, a: WorldAgent): { x: number; y: number } | null {
-  if (fresh(state, a.demandAt)) return a.demandAt;
+  if (demandFresh(state, a) && a.demandAt) return a.demandAt;
   if (!a.carrier) return null;
   let best: { x: number; y: number } | null = null;
   let bestOk = 0;
@@ -194,20 +197,25 @@ function tryCarry(state: SimulationWorldState, a: WorldAgent): boolean {
   if (!d) return false;
   if (Math.hypot(d.x - a.x, d.y - a.y) <= tradeReach(state) * 0.6) return false;
   const unsold = state.tick - a.lastSoldTick >= FOOD_DAY_TICKS;
-  if (!unsold && !a.carrier) return false;
+  // 売り置きが溜まった作り手は、地元で売れていても運びに出る
+  const stocked = a.setAside >= CARRY_MIN_DAYS * personalDailyFoodNeed(a);
+  if (!unsold && !stocked && !a.carrier) return false;
   // 担い手は、住まいと行き先がどちらも領域なら住人の余りを買い集めて隊商を率いる
   if (a.carrier) {
     const from = territoryAt(state, a.homeX, a.homeY);
     const to = territoryAt(state, d.x, d.y);
-    if (from && to && from !== to && from.memberIds.includes(a.id) && a.energy >= MIN_ENERGY) {
+    const cs = state.commerce.carry;
+    if (!from || !to || from === to || !from.memberIds.includes(a.id)) cs.caravanNoEnds++;
+    else if (a.energy >= MIN_ENERGY) {
       const byId = new Map(state.agents.map((x) => [x.id, x]));
       if (dispatchCaravan(state, from, to, CARAVAN_SHARE, byId, a) > 0) {
-        state.commerce.carry.patternCaravans++;
+        cs.patternCaravans++;
         return true;
       }
+      cs.caravanNoCargo++;
     }
   }
-  const stock = sellable(a, 'food');
+  const stock = sellableFar(a);
   if (stock < CARRY_MIN_DAYS * personalDailyFoodNeed(a)) return false;
   const cost = tripCost(state, a, d.x, d.y);
   if (a.energy < MIN_ENERGY + cost) return false;
@@ -264,6 +272,7 @@ function finish(state: SimulationWorldState, a: WorldAgent, t: CarryTrip, done: 
   if (a.task?.kind === t.kind) a.task = null;
   if (!done) {
     state.commerce.carry.tripsAbandoned++;
+    if (t.kind === 'fetch' && t.phase === 'go') state.commerce.carry.fetchUnreached++;
     return;
   }
   noteFootTrip(state, t);
@@ -289,31 +298,50 @@ function stepTrip(state: SimulationWorldState, a: WorldAgent, t: CarryTrip): voi
       return;
     }
     if (t.kind === 'fetch') {
-      const got = buyToLarder(state, a, FETCH_DAYS * personalDailyFoodNeed(a));
-      if (got > 0) {
-        cs.fetchOk++;
-        cs.fetchFood += got;
-      } else {
-        cs.fetchEmpty++;
-        a.foodSource = null;
-        a.fetchRestUntil = state.tick + EMPTY_REST_TICKS;
-      }
-      t.carried = got;
-      back(a, t);
-    } else {
-      // 着いた先の地元の売り手が、よそ者の売り手を締め出すことがある（妨害。TradeLedger）
-      const r = tradeReach(state);
-      const locals = nearbyAgents(state, a.x, a.y, r).filter((o) => o !== a && o.species === 'human' && Math.hypot(o.x - a.x, o.y - a.y) <= r && sellable(o, 'food') >= 0.25);
-      if (carryExcluded(state, a, locals, t.carried)) {
-        cs.carryFail++;
-        cs.carryExcluded++;
-        a.demandAt = null;
-        back(a, t);
-        return;
-      }
+      // 着いたら、作り手の獲れ高が出るまで少し待って買う（FETCH_WAIT の間、3ティックごとに当たる）
       t.phase = 'stay';
-      t.stayUntil = state.tick + CARRY_STAY;
+      t.stayUntil = state.tick + FETCH_WAIT;
+      return;
     }
+    // 着いた先の地元の売り手が、よそ者の売り手を締め出すことがある（妨害。TradeLedger）
+    const r = tradeReach(state);
+    const locals = nearbyAgents(state, a.x, a.y, r).filter((o) => o !== a && o.species === 'human' && Math.hypot(o.x - a.x, o.y - a.y) <= r && sellable(o, 'food') >= 0.25);
+    if (carryExcluded(state, a, locals, t.carried)) {
+      cs.carryFail++;
+      cs.carryExcluded++;
+      a.demandAt = null;
+      back(a, t);
+      return;
+    }
+    // 着いた先では、売り置きも含めて売る
+    a.setAside = 0;
+    t.phase = 'stay';
+    t.stayUntil = state.tick + CARRY_STAY;
+    return;
+  }
+  if (t.phase === 'stay' && t.kind === 'fetch') {
+    if (state.tick < t.stayUntil && (state.tick + a.id) % 3 !== 0) return;
+    const got = buyToLarder(state, a, FETCH_DAYS * personalDailyFoodNeed(a), true);
+    if (got <= 0 && state.tick < t.stayUntil) return;
+    if (got > 0) {
+      cs.fetchOk++;
+      cs.fetchFood += got;
+    } else {
+      cs.fetchEmpty++;
+      const why = lastBuyFail;
+      if (why === 'noOne') cs.fetchNoOne++;
+      else if (why === 'noSurplus') cs.fetchNoSurplus++;
+      else if (why === 'language') cs.fetchLanguage++;
+      else if (why === 'blocked') cs.fetchBlocked++;
+      else if (why === 'money') cs.fetchMoney++;
+      else cs.fetchOther++;
+      // 買えずに帰る人は、居合わせた作り手に自分の住む所の飢えを伝える（作り手は売り置きを始める）
+      tellProducers(state, a);
+      a.foodSource = null;
+      a.fetchRestUntil = state.tick + EMPTY_REST_TICKS;
+    }
+    t.carried = got;
+    back(a, t);
     return;
   }
   if (t.phase === 'stay' && t.kind === 'market') {
@@ -343,6 +371,10 @@ function stepTrip(state: SimulationWorldState, a: WorldAgent, t: CarryTrip): voi
     if (ok) {
       cs.carryOk++;
       cs.carrySold += sold;
+      // 売れた先は覚えておく：また売り置きを始め、同じ道をもう一度運ぶ（成功の型が重なる）
+      a.demandAt = { x: t.toX, y: t.toY, tick: state.tick };
+      cs.routeKept++;
+      noteRouteSuccess(state, a, t);
       noteCarrySuccess(state, a);
     } else {
       cs.carryFail++;
@@ -356,9 +388,40 @@ function stepTrip(state: SimulationWorldState, a: WorldAgent, t: CarryTrip): voi
   if (Math.hypot(a.x - t.fromX, a.y - t.fromY) <= arrive) finish(state, a, t, true);
 }
 
+/** 買い出しの先で、近くの食料の作り手に、遠くの住まいで食料が足りないことを伝える */
+function tellProducers(state: SimulationWorldState, a: WorldAgent): void {
+  const r = tradeReach(state);
+  for (const o of nearbyAgents(state, a.x, a.y, r)) {
+    if (o === a || o.species !== 'human' || !o.job || !FOOD_JOBS.has(o.job) || o.job === 'food_preserver') continue;
+    if (Math.hypot(o.x - a.x, o.y - a.y) > r || Math.hypot(o.homeX - a.homeX, o.homeY - a.homeY) <= r * 0.6) continue;
+    o.demandAt = { x: a.homeX, y: a.homeY, tick: state.tick };
+    state.commerce.carry.demandTold++;
+  }
+}
+
+/**
+ * 道に積み重なった成功：人の一生は運びを何度も重ねるには短いので、同じ道（住まいと行き先の区画の組）で
+ * 誰かが運んで売れた回数を道に残す。型のできた道で売れた人は、自分の成功が少なくても運ぶことを生業にし始める
+ */
+function noteRouteSuccess(state: SimulationWorldState, a: WorldAgent, t: CarryTrip): void {
+  const [p, q] = footRoadKey(state, t.fromX, t.fromY, t.toX, t.toY);
+  const key = `${p}:${q}`;
+  const routes = state.commerce.routeOk;
+  const n = (routes[key] ?? 0) + 1;
+  routes[key] = n;
+  const cs = state.commerce.carry;
+  cs.bestRouteOk = Math.max(cs.bestRouteOk, n);
+  if (a.carrier || n < CARRIER_SUCCESSES) return;
+  a.carrier = true;
+  cs.carriersBorn++;
+  cs.carriersFromRoute++;
+  addOrgRecord(state, 'society', '運ぶ担い手', `同じ道で余った食料を運んで売ることが${n}度成った。その道を歩いた者が、運ぶことを生業にし始めました。`);
+}
+
 /** 運んで売る成功が重なると、運ぶことを生業にし始める */
 function noteCarrySuccess(state: SimulationWorldState, a: WorldAgent): void {
   a.carrySuccess++;
+  state.commerce.carry.bestCarrySuccess = Math.max(state.commerce.carry.bestCarrySuccess, a.carrySuccess);
   if (a.carrier || a.carrySuccess < CARRIER_SUCCESSES) return;
   a.carrier = true;
   state.commerce.carry.carriersBorn++;

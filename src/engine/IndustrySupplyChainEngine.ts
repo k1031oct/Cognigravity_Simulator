@@ -14,6 +14,7 @@
  * を職業別の就業人数（JobAssignment.ts）から進める。量はすべて「1人1生活日あたり」で定義する。
  */
 
+import { noteHarvest } from './Trade';
 import { forEachEconomy } from './LocalEconomy';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -232,8 +233,9 @@ function deliverWorkerFood(
         }
         break;
     }
-    // 観測：獲れた食料の流れ（R_food 用）
+    // 観測：獲れた食料の流れ（R_food 用）。遠くの飢えを知る作り手は、その一部を売り置きにする（Trade）
     state.foodInflowThisTick += rawFoodTotal(wh) - stockBefore;
+    noteHarvest(state, a, rawFoodTotal(wh) - stockBefore);
   }
 }
 

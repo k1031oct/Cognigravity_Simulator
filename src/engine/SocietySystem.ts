@@ -14,7 +14,7 @@
  * 食料は隊商の積荷として道中にある間も数え、脅威に奪われた分だけ減る。
  */
 
-import { askPrice, foodHeld, noteBulkTrade, sellable } from './Trade';
+import { askPrice, foodHeld, noteBulkTrade, sellable, sellableFar } from './Trade';
 import { runGatherings } from './Gatherings';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -214,9 +214,11 @@ export function dispatchCaravan(
   let loaded = 0;
   const sellers = from.memberIds.map((id) => byId.get(id)).filter((a): a is WorldAgent => !!a && a !== leader && a.species === 'human');
   for (const s0 of sellers) {
-    const spare = sellable(s0, 'food') * share;
+    // 担い手が率いる時は、遠くへ運ぶために住人が取り置いた売り置きも買い集める
+    const avail = leaderPick ? sellableFar(s0) : sellable(s0, 'food');
+    const spare = avail * share;
     if (spare <= 0.01) continue;
-    const price = askPrice(s0, 'food', sellable(s0, 'food'));
+    const price = askPrice(s0, 'food', avail);
     const qty = Math.min(spare, leader.wealth / Math.max(1e-6, price));
     if (qty <= 0.01) break;
     const held = foodHeld(s0);
@@ -228,6 +230,7 @@ export function dispatchCaravan(
     }
     const paid = leader.spend(qty * price);
     s0.wealth += paid;
+    if (leaderPick) s0.setAside = Math.max(0, s0.setAside - qty);
     noteBulkTrade(state, leader, s0, qty, price, paid);
     loaded += qty;
   }

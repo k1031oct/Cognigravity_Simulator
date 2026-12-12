@@ -65,8 +65,8 @@ export function sellable(a: WorldAgent, kind: TradeKind): number {
   const l = a.larder;
   switch (kind) {
     case 'food':
-      // 自分と、養っている子の分は残す
-      return Math.max(0, foodHeld(a) - FOOD_RESERVE_DAYS * (dailyNeedOf(a) + a.familyNeed));
+      // 自分と、養っている子の分と、売り置き（遠くから来る人のための分）は残す
+      return Math.max(0, foodHeld(a) - FOOD_RESERVE_DAYS * (dailyNeedOf(a) + a.familyNeed) - a.setAside);
     case 'gloves':
     case 'gear':
       return l.wares;
@@ -84,6 +84,38 @@ function takeGood(l: WarehouseInventory, kind: GoodKind, n: number): void {
   else if (kind === 'tool') l.tools -= n;
   else if (kind === 'weapon') l.weapons -= n;
   else l.mistWater -= n;
+}
+
+/** 売り置きの割合（獲れ高のうち）・上限（自分の1日分の何倍）・遠くの飢えを覚えている長さ */
+const SET_ASIDE_SHARE = 0.3;
+const SET_ASIDE_DAYS = 3;
+const DEMAND_MEMORY = FOOD_DAY_TICKS * 3;
+const PROVEN_ROUTE_MEMORY = FOOD_DAY_TICKS * 10;
+
+/**
+ * 作り手が獲れ高を蓄えに入れた：遠くで食料が足りないと知っていれば、その一部を売り置きにする。
+ * 遠くの飢えの覚えが古くなれば、売り置きはやめて地元に売る
+ */
+/** 足りない所の知らせが生きているか。運んで売れたことのある道は、聞いた話より長く当てにする */
+export function demandFresh(state: SimulationWorldState, a: WorldAgent): boolean {
+  if (!a.demandAt) return false;
+  return state.tick - a.demandAt.tick < (a.carrySuccess > 0 ? PROVEN_ROUTE_MEMORY : DEMAND_MEMORY);
+}
+
+export function noteHarvest(state: SimulationWorldState, a: WorldAgent, delivered: number): void {
+  if (a.species !== 'human' || delivered <= 0) return;
+  if (!demandFresh(state, a)) {
+    a.setAside = 0;
+    return;
+  }
+  const add = Math.min(SET_ASIDE_SHARE * delivered, Math.max(0, SET_ASIDE_DAYS * dailyNeedOf(a) - a.setAside));
+  a.setAside += add;
+  state.commerce.carry.setAsideFood += add;
+}
+
+/** 遠くから来た人・運び売りに出せる量（売り置きも含む） */
+export function sellableFar(a: WorldAgent): number {
+  return Math.max(0, foodHeld(a) - FOOD_RESERVE_DAYS * (dailyNeedOf(a) + a.familyNeed));
 }
 
 /** 言い値：手持ちが多いほど安く、少ないほど高く言う */
@@ -105,13 +137,13 @@ type Offer = { s: WorldAgent; ask: number; stock: number };
 const cheaper = (x: Offer, y: Offer): boolean => x.ask < y.ask || (x.ask === y.ask && x.s.id < y.s.id);
 
 /** 近くで品を余らせている人のうち、言い値の安い順に n 人（skip の人は除く） */
-function findSellers(state: SimulationWorldState, b: WorldAgent, kind: TradeKind, minQty: number, n: number, skip?: Set<WorldAgent>): Offer[] {
+function findSellers(state: SimulationWorldState, b: WorldAgent, kind: TradeKind, minQty: number, n: number, skip?: Set<WorldAgent>, far = false): Offer[] {
   const r = tradeReach(state);
   const best: Offer[] = [];
   for (const s of nearbyAgents(state, b.x, b.y, r)) {
     if (s === b || !isSocialBeing(s) || skip?.has(s)) continue;
     if (Math.abs(s.x - b.x) > r || Math.abs(s.y - b.y) > r || Math.hypot(s.x - b.x, s.y - b.y) > r) continue;
-    const stock = sellable(s, kind);
+    const stock = far && kind === 'food' ? sellableFar(s) : sellable(s, kind);
     if (stock < minQty) continue;
     const o = { s, ask: askPrice(s, kind, stock), stock };
     let i = best.length;
@@ -130,8 +162,8 @@ function findSeller(state: SimulationWorldState, b: WorldAgent, kind: TradeKind,
 }
 
 /** 言葉の通じる売り手を、安い順に SELLER_TRIES 人まで当たる（いちばん安い人と通じなくても、ほかの人から買える） */
-function reachableSeller(state: SimulationWorldState, b: WorldAgent, kind: TradeKind, minQty: number, skip?: Set<WorldAgent>): Offer | null | 'none' {
-  const offers = findSellers(state, b, kind, minQty, SELLER_TRIES, skip);
+function reachableSeller(state: SimulationWorldState, b: WorldAgent, kind: TradeKind, minQty: number, skip?: Set<WorldAgent>, far = false): Offer | null | 'none' {
+  const offers = findSellers(state, b, kind, minQty, SELLER_TRIES, skip, far);
   if (offers.length === 0) return 'none';
   for (let i = 0; i < offers.length; i++) {
     if (!negotiable(state, b, offers[i].s, kind)) continue;
@@ -164,15 +196,33 @@ function settlePrice(state: SimulationWorldState, b: WorldAgent, s: WorldAgent, 
  * 交渉の入口：言葉が通じ（三言語。通じなければ言葉の失敗として記録）、違う領域の住人どうしなら地元の側が受け付けるか
  * （受け付けなければ妨害として記録。TradeLedger）
  */
+/** 最後の買い付けが成らなかった理由（観測用。買い出しの失敗の内訳に使う） */
+export type BuyFail = 'noOne' | 'noSurplus' | 'language' | 'blocked' | 'money';
+export let lastBuyFail: BuyFail | null = null;
+
 function negotiable(state: SimulationWorldState, b: WorldAgent, s: WorldAgent, kind: TradeKind): boolean {
   if (!tradeUnderstood(state, b, s)) {
+    lastBuyFail = 'language';
     // 同じ相手との言葉の行き違いは1生活日に1度だけ記録する
     const key = s.territoryId !== null ? s.territoryId : -(s.id + 1);
     const e = b.ledger.find((x) => x.key === key);
     if (!e || state.tick - e.lastTick >= FOOD_DAY_TICKS || e.commFail === 0) recordTrade(state, b, s, 'comm', kind, 0);
     return false;
   }
-  return !crossDealBlocked(state, b, s, kind);
+  if (crossDealBlocked(state, b, s, kind)) {
+    lastBuyFail = 'blocked';
+    return false;
+  }
+  return true;
+}
+
+/** 近くに人はいるが、売れる余りのある人がいないか（いなければ誰もいない） */
+function noOneOrNoSurplus(state: SimulationWorldState, b: WorldAgent): BuyFail {
+  const r = tradeReach(state);
+  for (const o of nearbyAgents(state, b.x, b.y, r)) {
+    if (o !== b && isSocialBeing(o) && Math.hypot(o.x - b.x, o.y - b.y) <= r && foodHeld(o) > 0.05) return 'noSurplus';
+  }
+  return 'noOne';
 }
 
 /** 値が合わずに買えなかった（ふつうの競争の負け）。同じ相手には1生活日に1度だけ記録する */
@@ -235,14 +285,19 @@ export function moveFood(from: WarehouseInventory, to: WarehouseInventory, qty: 
  * 持ち帰るために食料を買う（買い出し）：近くの売り手から、言い値で want まで、払える分だけ自分の蓄えへ。
  * 何人もの売り手から順に買う。買えた量を返す
  */
-export function buyToLarder(state: SimulationWorldState, b: WorldAgent, want: number): number {
+export function buyToLarder(state: SimulationWorldState, b: WorldAgent, want: number, far = false): number {
   let got = 0;
   const tried = new Set<WorldAgent>();
+  lastBuyFail = null;
   for (let k = 0; k < 4 && got < want - 1e-6; k++) {
     // 言葉が通じなければ交渉が成らない（三言語。身ぶりで半ばは通じ、仲介者が取り持つこともある）。通じる売り手を当たる
-    const found = reachableSeller(state, b, 'food', 0.05, tried);
+    // 遠くから買い出しに来た人には、作り手は売り置きからも売る
+    const found = reachableSeller(state, b, 'food', 0.05, tried, far);
     if (found === 'none') {
-      if (k === 0) state.commerce.noSeller.food++;
+      if (k === 0) {
+        state.commerce.noSeller.food++;
+        lastBuyFail = noOneOrNoSurplus(state, b);
+      }
       break;
     }
     if (!found) break;
@@ -251,9 +306,11 @@ export function buyToLarder(state: SimulationWorldState, b: WorldAgent, want: nu
     const qty = Math.min(want - got, stock, b.wealth / Math.max(1e-6, ask));
     if (qty <= 0.01) {
       state.commerce.noMoney.food++;
+      lastBuyFail = 'money';
       break;
     }
     const moved = moveFood(s.larder, b.larder, qty);
+    if (far) s.setAside = Math.max(0, s.setAside - moved);
     const coin = b.spend(moved * ask);
     s.wealth += coin;
     noteDeal(state, b, s, 'food', moved, ask, coin);

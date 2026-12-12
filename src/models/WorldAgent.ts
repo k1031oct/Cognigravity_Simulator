@@ -77,6 +77,8 @@ export class WorldAgent {
   public marketRestUntil = 0;
   /** 養っている子の1日分の食料（親が売りに出さずに残す分。PopulationCarryingCapacity が毎ティック数える） */
   public familyNeed = 0;
+  /** 売り置き：遠くの飢えを聞いた作り手が、遠くから来る人と運び売りのために取っておく食料（地元の売り買いには出さない。Trade・Carrying） */
+  public setAside = 0;
   /** 養っている子が飢えている（PopulationCarryingCapacity が毎ティック見る） */
   public childHungry = false;
   /** 遠くから買いに来た人の住まい（そこでは食料が足りていない、と売り手が知る。Carrying） */
