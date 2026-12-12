@@ -21,7 +21,7 @@ import type { WorldAgent } from '../models/WorldAgent';
 import { getJobDefinition } from '../data/ecologyAndIndustries';
 import { preservedFoodTotal, rawFoodTotal, takeFood } from '../models/EcosystemGrid';
 import { purchasedFoodShare, isSavingsDayBoundary, settleSavingsDay } from './FoodMarket';
-import { buyFood, receiveCharity, CHILD_CHARITY_SHARE } from './Trade';
+import { buyFood, buyToLarder, receiveCharity, CHILD_CHARITY_SHARE } from './Trade';
 
 /** 人間1人が1日に食べる食料ユニット */
 export const DAILY_FOOD_PER_CAPITA = 1;
@@ -50,6 +50,12 @@ const GESTATION_SATIETY = 60;
 const GESTATION_RICH_SATIETY = 85;
 /** 身ごもる前に二人の懐で見込む、子の糧の日数 */
 const CHILD_FOOD_DAYS = 4;
+/** 身ごもる前に、今養っている子の何日分を見込むか */
+const DEPENDENT_FOOD_DAYS = 2;
+/** 親がこれより飢えていれば、子の分を残さずに食べる */
+const PARENT_SELF_FIRST = 30;
+/** 親が「子が飢えている」と見る子の食料値 */
+const CHILD_HUNGRY_SATIETY = 15;
 /** 満ち足りた体に蓄えられる滋養（vigor）：食料値がこれ以上で満ち、下回ると抜ける */
 const VIGOR_SATIETY = 80;
 const VIGOR_GAIN_TICKS = 120;
@@ -142,9 +148,13 @@ const foodHeldOf = (a: WorldAgent): number => rawFoodTotal(a.larder) + preserved
 
 export function gestationRate(_state: SimulationWorldState, mother: WorldAgent, partner: WorldAgent): number {
   if (mother.satiety < GESTATION_SATIETY) return 0;
+  // 今いる子が飢えているうちは、次の子を身ごもらない（食べさせられない子を増やさない）
+  if (mother.gestationTimer <= 0 && (mother.childHungry || partner.childHungry)) return 0;
   // 子の糧の見込みは、二人の蓄えと、母の覚えている食料の値段で買える分
   const means = foodHeldOf(mother) + foodHeldOf(partner) + (mother.wealth + partner.wealth) / Math.max(0.01, mother.priceSeen.food);
-  if (mother.gestationTimer <= 0 && means < CHILD_FOOD_DAYS * DAILY_FOOD_PER_CAPITA * 0.7) return 0;
+  // 今養っている子の分も見込む（食べさせられない子を増やさない）
+  const dependents = Math.max(mother.familyNeed, partner.familyNeed);
+  if (mother.gestationTimer <= 0 && means < (CHILD_FOOD_DAYS * DAILY_FOOD_PER_CAPITA + dependents * DEPENDENT_FOOD_DAYS) * 0.7) return 0;
   if (mother.satiety >= GESTATION_RICH_SATIETY) return 1.3;
   return 1;
 }
@@ -175,13 +185,18 @@ export function processFoodConsumptionAndRegime(state: SimulationWorldState): vo
     return byId.get(id);
   };
   // 親は養っている子の分を売りに出さずに残す（子は自分で買わない）
-  for (const a of state.agents) a.familyNeed = 0;
+  for (const a of state.agents) {
+    a.familyNeed = 0;
+    a.childHungry = false;
+  }
   for (const a of state.agents) {
     if (!isFedHuman(a) || purchasedFoodShare(state, a) > 0) continue;
     const need = personalDailyFoodNeed(a);
     for (const id of [a.motherId, a.fatherId]) {
       const parent = family(id);
-      if (parent && parent.species === 'human') parent.familyNeed += need;
+      if (!parent || parent.species !== 'human') continue;
+      parent.familyNeed += need;
+      if (a.satiety < CHILD_HUNGRY_SATIETY) parent.childHungry = true;
     }
   }
   for (const a of state.agents) {
@@ -194,7 +209,9 @@ export function processFoodConsumptionAndRegime(state: SimulationWorldState): vo
     // 腹が減ったら、1回の食事の分だけ食べる：自分の蓄え → 伴侶・親の蓄え → 近くの人から買う（子どもは施し）
     if (a.satiety < APPETITE_SATIETY) {
       const want = Math.min(need * MEAL_DAY_SHARE, (need * (100 - a.satiety)) / SATIETY_PER_DAY);
-      let got = takeFood(a.larder, want);
+      // 子を養う親は、ひどく飢えていない限り子の分（半日分）を残して食べる
+      const keepForChildren = a.familyNeed > 0 && a.satiety >= PARENT_SELF_FIRST ? a.familyNeed * 0.5 : 0;
+      let got = takeFood(a.larder, Math.min(want, Math.max(0, foodHeldOf(a) - keepForChildren)));
       cs.foodOwn += got;
       for (const id of [a.partnerId ?? -1, a.motherId, a.fatherId]) {
         if (got >= want - 1e-9) break;
@@ -206,7 +223,12 @@ export function processFoodConsumptionAndRegime(state: SimulationWorldState): vo
       }
       if (got < want - 1e-9) {
         const urgency = 1 - a.satiety / APPETITE_SATIETY;
-        if (purchasedFoodShare(state, a) > 0) got += buyFood(state, a, want - got, urgency);
+        if (purchasedFoodShare(state, a) > 0) {
+          got += buyFood(state, a, want - got, urgency);
+          // 子を養う親は、買えるうちに子の分（半日分）も持ち帰る
+          const short = a.familyNeed * 0.5 - foodHeldOf(a);
+          if (short > 0.05 && a.wealth > 0) cs.carry.childBought += buyToLarder(state, a, short);
+        }
         else {
           // 子どもは自分で買わない：親が自分の懐で子の分を買い、それでも足りなければ余らせている人がまるごと分ける
           for (const id of [a.motherId, a.fatherId]) {

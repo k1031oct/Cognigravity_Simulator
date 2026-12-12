@@ -23,7 +23,7 @@ import { FIRST_PRICES } from './CommerceTypes';
 import { buyFood } from '../engine/Trade';
 import { checkMisledByRumor, recalledVeinTarget } from '../engine/InformationPropagation';
 import { TOOL_WORK_BONUS } from '../data/worldConstants';
-import { gatherPlace, isAt, noteActivity, venueFor } from '../engine/Venues';
+import { gatherPlace, isAt, noteActivity, noteWatch, venueFor } from '../engine/Venues';
 import { metersToNorm } from '../data/worldScale';
 import { isHoarding } from '../engine/DesireWealth';
 
@@ -42,6 +42,8 @@ export function behaveHuman(
   // 引き受けた務め（依頼・隊商・市・祭り・民兵）があれば、倒れそうでない限りその場所へ向かう（SocietySystem）
   if (agent.task && agent.energy >= 35) {
     agent.intent = agent.task.intent;
+    // 民兵は持ち場に立って見張る（見守りの営み。同じ持ち場で重なれば詰所になる）
+    if (agent.task.kind === 'militia' && (state.tick + agent.id) % 4 === 0 && isAt(state, agent, agent.task)) noteWatch(state, agent);
     return { x: agent.task.x, y: agent.task.y };
   }
 
@@ -143,8 +145,8 @@ export function behaveHuman(
       agent.w[1] = clamp(agent.w[1] + 0.005, -1, 1);
       const r = metersToNorm(state.scale, 30);
       const seat = { x: center.x + Math.cos(agent.id * 1.3) * r, y: center.y + Math.sin(agent.id) * r };
-      // 食事と語りを共にする（持ち寄る食料がある時だけ）。繰り返されれば、その場所が酒場になる
-      if (isAt(state, agent, seat) && rawFoodTotal(agent.larder) + preservedFoodTotal(agent.larder) >= 0.25 && (state.tick + agent.id) % 4 === 0) {
+      // 食事と語りを共にする（食料を持ち寄れなくても語りは共にする）。繰り返されれば、その場所が酒場になる
+      if (isAt(state, agent, seat) && (state.tick + agent.id) % 4 === 0) {
         if (tavern) applyLifestyleDay(agent, 'tavern', state.tick);
         noteActivity(state, 'tavern', agent, agent.x, agent.y);
       }
@@ -166,6 +168,14 @@ export function behaveHuman(
         }
       }
       return { x: lost.x, y: lost.y };
+    }
+    if (mistLevel > 0.25) {
+      // 迷子がいなくても、霧の濃い間は集まり場の外れに立って見張る（見守りの営み）
+      const p = gatherPlace(state, agent);
+      const post = { x: p.x, y: p.y - metersToNorm(state.scale, 40) };
+      agent.intent = '霧の中、集まり場の外れで見張る';
+      if (isAt(state, agent, post) && (state.tick + agent.id) % 4 === 0) noteWatch(state, agent);
+      return post;
     }
   }
 

@@ -8,6 +8,9 @@
  *  - 衣：種族の材（人間はアシの繊維・海の民は塩晶珊瑚の塩の衣・山の民は霧吸い苔の霧除け）で作る。他種族の衣は効かない
  *  - 住まい：故郷に建てる（人間は黒木材・海の民は塩晶珊瑚・山の民は霧吸い苔）。そこにいる間は曝露を遮り、
  *    脅威の傷を和らげ、そこで生まれた子を守る。使わなくても傷み、崩れればなくなる
+ *  - 衣の循環：衣を作ったことのある人は、擦り切れかけた衣を繕い（少ない材で）、身をさらす自分の子にも作る。
+ *    亡くなった人の衣は、衣のない子（いなければ伴侶）へ受け継がれる（Inheritance）。
+ *    伴侶の住まいがあればそこに共に住み、親の住まいで育った大人は身をさらしていれば自分の住まいを建てる
  * 乱数は使わない。
  */
 
@@ -104,7 +107,10 @@ export function processExposure(state: SimulationWorldState, env: EnvClocks): vo
     const raw = rawExposure(state, a, env);
     const felt = raw * (1 - coverOf(a)) * (1 - shelterOf(a));
     a.exposureLevel += (felt - a.exposureLevel) * 0.25;
-    if (raw > 0 && a.clothing > 0) a.clothing = Math.max(0, a.clothing - CLOTHING_WEAR * EXPOSURE_INTERVAL);
+    if (raw > 0 && a.clothing > 0) {
+      a.clothing = Math.max(0, a.clothing - CLOTHING_WEAR * EXPOSURE_INTERVAL);
+      if (a.clothing === 0 && a.species === 'human') ns.clothingWornOut++;
+    }
     const over = felt - EXPOSURE_TOLERANCE;
     if (over <= 0) continue;
     const damage = EXPOSURE_DAMAGE * over * EXPOSURE_INTERVAL;
@@ -121,8 +127,82 @@ export function processExposure(state: SimulationWorldState, env: EnvClocks): vo
   }
 }
 
+/** 繕う・子に作るのを考える間隔（1生活日に1度、id で位相をずらす）と、繕う目安・繕いに要る材 */
+const CARE_INTERVAL = 40;
+const MEND_BELOW = 0.35;
+const MEND_EFFORT = 0.6;
+const MEND_MIN = 0.25;
+
+/**
+ * 1生活日に1度：衣を作ったことのある人間の大人（clothingSpecies が自分の種族）は、擦り切れかけた衣を繕い、
+ * 衣のない自分の子が身をさらしていれば作ってやる（材は自分で採る。採れなければ作れない）
+ */
+export function processClothingCare(state: SimulationWorldState): void {
+  const ns = state.necessities;
+  const phase = state.tick % CARE_INTERVAL;
+  let children: Map<number, WorldAgent[]> | null = null;
+  let byId: Map<number, WorldAgent> | null = null;
+  for (const a of state.agents) {
+    if (a.id % CARE_INTERVAL !== phase || a.species !== 'human' || a.energy < 30) continue;
+    // 住まい：伴侶の住まいがあれば共に住み、親の住まいで育った大人は、身をさらしていれば自分の住まいを建てる
+    if (!a.dwelling && a.age / Math.max(1, a.maxAge) >= 0.2) {
+      byId ??= new Map(state.agents.map((x) => [x.id, x]));
+      const partner = a.partnerId !== null ? byId.get(a.partnerId) : undefined;
+      if (partner?.dwelling && partner.dwelling.species === a.species) {
+        a.dwelling = partner.dwelling;
+        ns.dwellingsShared++;
+      } else if (a.exposureLevel >= 0.15 && [a.motherId, a.fatherId].some((id) => byId!.get(id)?.dwelling) && buildDwelling(state, a)) {
+        ns.dwellingsLearned++;
+      }
+    }
+    if (a.clothingSpecies !== a.species || a.energy < 30) continue;
+    if (a.clothing > 0 && a.clothing < MEND_BELOW) {
+      const got = harvestProduct(state.ecosystem, CLOTHING_MATERIAL[a.species], MEND_EFFORT);
+      a.energy -= 2;
+      if (got >= MEND_MIN) {
+        a.clothing = Math.min(1, a.clothing + 0.5);
+        ns.clothingRepaired++;
+      } else ns.materialShort++;
+    }
+    if (!children) {
+      children = new Map();
+      for (const c of state.agents) {
+        if (c.species !== 'human' || c.age / Math.max(1, c.maxAge) >= 0.2) continue;
+        for (const pid of [c.motherId, c.fatherId]) {
+          if (pid < 0) continue;
+          const list = children.get(pid) ?? [];
+          list.push(c);
+          children.set(pid, list);
+        }
+      }
+    }
+    for (const c of children.get(a.id) ?? []) {
+      if ((c.clothing > 0.1 && c.clothingSpecies === c.species) || c.exposureLevel < 0.15 || a.energy < 30) continue;
+      if (!makeClothing(state, a, c)) break;
+      ns.clothingForChild++;
+    }
+  }
+}
+
+/** 亡くなった人の衣を、衣のない子（いなければ伴侶）へ渡す。渡せれば true */
+export function passOnClothing(state: SimulationWorldState, dead: WorldAgent, heirs: readonly WorldAgent[]): boolean {
+  if (dead.clothing <= 0.1) return false;
+  const bare = (x: WorldAgent | undefined): boolean => !!x && x.species === dead.clothingSpecies && !(x.clothing > 0.1 && x.clothingSpecies === x.species);
+  let to = heirs.find(bare);
+  if (!to && dead.partnerId !== null) {
+    const p = state.agents.find((x) => x.id === dead.partnerId);
+    if (bare(p)) to = p;
+  }
+  if (!to) return false;
+  to.clothing = dead.clothing;
+  to.clothingSpecies = dead.clothingSpecies;
+  dead.clothing = 0;
+  state.necessities.clothingInherited++;
+  return true;
+}
+
 /** 対策：衣を作る（種族の材を採って、その種族の形の衣を作る） */
-export function makeClothing(state: SimulationWorldState, a: WorldAgent): boolean {
+export function makeClothing(state: SimulationWorldState, a: WorldAgent, wearer: WorldAgent = a): boolean {
   if (a.energy < 20) return false;
   const got = harvestProduct(state.ecosystem, CLOTHING_MATERIAL[a.species], CLOTHING_EFFORT);
   a.energy -= 4;
@@ -130,8 +210,8 @@ export function makeClothing(state: SimulationWorldState, a: WorldAgent): boolea
     state.necessities.materialShort++;
     return false;
   }
-  a.clothing = Math.min(1, 0.5 + got / (CLOTHING_EFFORT * 2));
-  a.clothingSpecies = a.species;
+  wearer.clothing = Math.min(1, 0.5 + got / (CLOTHING_EFFORT * 2));
+  wearer.clothingSpecies = a.species;
   state.necessities.clothingMade[a.species]++;
   return true;
 }

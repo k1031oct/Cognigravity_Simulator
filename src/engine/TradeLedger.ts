@@ -65,7 +65,11 @@ const NEGOTIATION_COOLDOWN = FOOD_DAY_TICKS * 10;
 /** 受け入れの線 */
 const ACCEPT_SCORE = 0.25;
 const PACT_EVAL = FOOD_DAY_TICKS * 10;
-const VIOLATION_HIT = 0.34;
+/** 協定破り1度で削れる強さ（妨害の重さで違う）と、破られずに過ぎた1生活日ごとの持ち直し */
+const VIOLATION_HIT: Record<ObstructionKind, number> = { exclude: 0.25, refuse: 0.25, harass: 0.2, loot: 0.5, default: 0.3, violation: 0.25 };
+const PACT_RECOVERY = 0.03;
+/** 協定のある間柄の住人どうしの揉め事が、協定に従って当人どうしで収められる割合 */
+const PACT_SETTLE = 0.8;
 const VIOLATION_RELATION = 0.1;
 
 function hash01(a: number, b: number, c: number): number {
@@ -181,19 +185,21 @@ export function recordTrade(
 }
 
 /** 協定のある相手から妨害を受けた：協定破り。記録・関係に残り、強さが削れ、尽きれば破棄 */
-function noteViolation(state: SimulationWorldState, pact: EconomicPact, victim: WorldAgent, by: WorldAgent | null): void {
+function noteViolation(state: SimulationWorldState, pact: EconomicPact, victim: WorldAgent, by: WorldAgent | null, kind: ObstructionKind): void {
   const st = state.commerce.ledger.stats;
   pact.violations++;
-  pact.strength -= VIOLATION_HIT;
+  pact.strength -= VIOLATION_HIT[kind];
   st.violations++;
   st.byObstruction.violation++;
   if (by) {
     const e = entryOf(victim, keyOf(by), by, state.tick);
     e.stress += 0.3;
   }
+  // 協定が生きている間は、破りは記録と強さに残るだけで関係値は下げない（下げると敵意が増えて締め出しが重なる）。
+  // 捨てられた時に、重なった破りの分だけ関係が下がる
   const rel = polityRelation(state, pact.a, pact.b);
-  if (rel) rel.value = Math.max(-1, rel.value - VIOLATION_RELATION);
   if (pact.strength <= 1e-9) {
+    if (rel) rel.value = Math.max(-1, rel.value - VIOLATION_RELATION * pact.violations);
     pact.broken = state.tick;
     st.pactsBroken++;
     if (rel && (rel.status === 'trade' || rel.status === 'alliance')) {
@@ -219,7 +225,10 @@ function pactName(state: SimulationWorldState, p: EconomicPact): string {
 export function recordObstruction(state: SimulationWorldState, victim: WorldAgent, by: WorldAgent | null, kind: ObstructionKind, goods: string, loss: number): void {
   recordTrade(state, victim, by, 'obstruction', goods, loss, kind);
   const pact = by ? pactBetween(state, victim.territoryId, by.territoryId) : null;
-  if (pact) noteViolation(state, pact, victim, by);
+  if (pact) {
+    state.commerce.ledger.stats.underPact[kind]++;
+    noteViolation(state, pact, victim, by, kind);
+  }
 }
 
 /** host が outsider をどれだけ受け付けないか（W の非対称な重み・覚えている関係・領域どうしの関係・恨み） */
@@ -272,6 +281,11 @@ export function carryExcluded(state: SimulationWorldState, carrier: WorldAgent, 
 /** 抗争・決闘・襲撃が、取引のあった相手の領域の住人との間で起きた（通行妨害） */
 export function noteIncidentObstruction(state: SimulationWorldState, x: WorldAgent, y: WorldAgent): void {
   if (x.territoryId === null || y.territoryId === null || x.territoryId === y.territoryId) return;
+  // 協定のある間柄なら、揉め事の多くは協定に従って当人どうしで収められ、売り買いの通行は妨げない
+  if (pactBetween(state, x.territoryId, y.territoryId) && hash01(x.id * 31 + y.id, state.tick, 3) < PACT_SETTLE) {
+    state.commerce.ledger.stats.settledUnderPact++;
+    return;
+  }
   for (const [v, by] of [
     [x, y],
     [y, x],
@@ -340,6 +354,8 @@ export function processLedgers(state: SimulationWorldState): void {
       negotiate(state, who, other, byId);
     }
   }
+  // 破られずに過ぎた日ごとに、協定は持ち直す
+  for (const p of L.pacts) if (p.broken === null) p.strength = Math.min(1, p.strength + PACT_RECOVERY);
   for (const p of L.pacts) {
     if (p.postRate !== null) continue;
     // 協定の前後の妨害率は、協定が生きている間で比べる（破棄されたらその時点で）

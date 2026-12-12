@@ -173,9 +173,25 @@ function territoryAt(state: SimulationWorldState, x: number, y: number): Territo
   return state.territories.find((t) => t.ruinTick === null && Math.hypot(t.x - x, t.y - y) <= t.radius);
 }
 
+/** 担い手の行き先：足りないと知った所、なければ売り買いの覚えのいちばん多い、よその領域の集まり場 */
+function carrierTarget(state: SimulationWorldState, a: WorldAgent): { x: number; y: number } | null {
+  if (fresh(state, a.demandAt)) return a.demandAt;
+  if (!a.carrier) return null;
+  let best: { x: number; y: number } | null = null;
+  let bestOk = 0;
+  for (const e of a.ledger) {
+    if (e.key < 0 || e.key === a.territoryId || e.ok <= bestOk) continue;
+    const t = state.territories.find((x) => x.id === e.key && x.ruinTick === null);
+    if (!t) continue;
+    best = { x: t.x, y: t.y };
+    bestOk = e.ok;
+  }
+  return best;
+}
+
 function tryCarry(state: SimulationWorldState, a: WorldAgent): boolean {
-  if (!fresh(state, a.demandAt)) return false;
-  const d = a.demandAt!;
+  const d = carrierTarget(state, a);
+  if (!d) return false;
   if (Math.hypot(d.x - a.x, d.y - a.y) <= tradeReach(state) * 0.6) return false;
   const unsold = state.tick - a.lastSoldTick >= FOOD_DAY_TICKS;
   if (!unsold && !a.carrier) return false;
@@ -217,6 +233,10 @@ function tryMarket(state: SimulationWorldState, a: WorldAgent): boolean {
     foodHeld(a) < need &&
     a.wealth >= a.priceSeen.food * 0.5;
   if (!seller && !buyer) return false;
+  // 買い手は、余りを持って集まり場へ向かった（向かっている）売り手を見聞きした時だけ行く（無駄足を減らす）
+  if (buyer && !state.agents.some((o) => o.trip?.kind === 'market' && o.trip.carried > 0 && Math.hypot(o.trip.toX - p.x, o.trip.toY - p.y) <= m(state, ARRIVE_M))) {
+    return false;
+  }
   const cost = tripCost(state, a, p.x, p.y);
   if (a.energy < MIN_ENERGY + cost) return false;
   a.marketRestUntil = state.tick + MARKET_REST;
@@ -301,7 +321,10 @@ function stepTrip(state: SimulationWorldState, a: WorldAgent, t: CarryTrip): voi
       // 売り手：売り切れるか、留まる間が尽きるまで居る（買い手は集まり場で、いつもの売り買いで買う）
       const left = sellable(a, 'food');
       if (state.tick < t.stayUntil && left >= 0.25) return;
-      cs.marketSold += Math.max(0, t.carried - left);
+      const sold = Math.max(0, t.carried - left);
+      cs.marketSold += sold;
+      // 持って行った余りが売れれば、運ぶことの成功に数える（重なれば運ぶ担い手になる）
+      if (sold >= t.carried * CARRY_OK_SHARE && a.wealth > t.coinStart) noteCarrySuccess(state, a);
     } else {
       // 買い手：集まり場に来ている売り手から、買えるまで留まる（3ティックごとに当たる）
       if (state.tick < t.stayUntil && (state.tick + a.id) % 3 !== 0) return;
@@ -320,12 +343,7 @@ function stepTrip(state: SimulationWorldState, a: WorldAgent, t: CarryTrip): voi
     if (ok) {
       cs.carryOk++;
       cs.carrySold += sold;
-      a.carrySuccess++;
-      if (!a.carrier && a.carrySuccess >= CARRIER_SUCCESSES) {
-        a.carrier = true;
-        cs.carriersBorn++;
-        addOrgRecord(state, 'society', '運ぶ担い手', `余った食料を足りない所へ運んで売ることを${a.carrySuccess}度成し遂げた者が、運ぶことを生業にし始めました。`);
-      }
+      noteCarrySuccess(state, a);
     } else {
       cs.carryFail++;
       a.demandAt = null;
@@ -336,6 +354,15 @@ function stepTrip(state: SimulationWorldState, a: WorldAgent, t: CarryTrip): voi
     return;
   }
   if (Math.hypot(a.x - t.fromX, a.y - t.fromY) <= arrive) finish(state, a, t, true);
+}
+
+/** 運んで売る成功が重なると、運ぶことを生業にし始める */
+function noteCarrySuccess(state: SimulationWorldState, a: WorldAgent): void {
+  a.carrySuccess++;
+  if (a.carrier || a.carrySuccess < CARRIER_SUCCESSES) return;
+  a.carrier = true;
+  state.commerce.carry.carriersBorn++;
+  addOrgRecord(state, 'society', '運ぶ担い手', `余った食料を人の集まる所や足りない所へ運んで売ることを${a.carrySuccess}度成し遂げた者が、運ぶことを生業にし始めました。`);
 }
 
 function back(a: WorldAgent, t: CarryTrip): void {

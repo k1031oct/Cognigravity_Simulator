@@ -147,6 +147,30 @@ export function noteActivity(state: SimulationWorldState, kind: VenueKind, a: Wo
   else cell.users.push({ id: a.id, tick: state.tick });
 }
 
+/** 祈り：住まいから通える集まり場（祈りの場があればそこ）で祈る。遠ければその場で祈り、数えない */
+export function notePrayer(state: SimulationWorldState, a: WorldAgent): void {
+  const shrine = venueFor(state, a, 'shrine');
+  const p = shrine ?? gatherPlace(state, a);
+  if (Math.hypot(p.x - a.homeX, p.y - a.homeY) > m(state, VISIT_M)) return;
+  vsPrayers(state);
+  noteActivity(state, 'shrine', a, p.x, p.y);
+}
+const vsPrayers = (state: SimulationWorldState): void => {
+  state.venues.stats.prayers = (state.venues.stats.prayers ?? 0) + 1;
+};
+
+/**
+ * 見守り：脅威を見て警告した人・持ち場に立つ民兵・霧の中で見張る鐘守りの見守りは、その人のいる所で起きる。
+ * 住まいの集まり場の近く（300m）なら集まり場の見張りとして数える（同じ場所で重なれば、そこが詰所になる）
+ */
+export function noteWatch(state: SimulationWorldState, a: WorldAgent): void {
+  if (a.species !== 'human') return;
+  const p = gatherPlace(state, a);
+  const near = Math.hypot(p.x - a.x, p.y - a.y) <= m(state, VENUE_REACH_M);
+  state.venues.stats.watches = (state.venues.stats.watches ?? 0) + 1;
+  noteActivity(state, 'bellpost', a, near ? p.x : a.x, near ? p.y : a.y);
+}
+
 /* ─────────────────────────── 見直し（1生活日ごと） ─────────────────────────── */
 
 export function processVenues(state: SimulationWorldState): void {

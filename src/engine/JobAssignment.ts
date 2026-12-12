@@ -14,7 +14,7 @@ import type { TradeKind } from '../models/CommerceTypes';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import { MASTERY_KEPT_ON_SWITCH } from './Medicine';
-import { JOBS, JOB_REVIEW_INTERVAL, getJobDefinition } from '../data/ecologyAndIndustries';
+import { JOBS, JOB_REVIEW_INTERVAL, getJobDefinition, FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import type { JobDefinition, JobId } from '../data/ecologyAndIndustries';
 import { calcAffinity, clamp } from '../utils/math';
 import { preservedFoodTotal, rawFoodTotal } from '../models/EcosystemGrid';
@@ -185,6 +185,16 @@ function priceHope(a: WorldAgent, job: JobId): number {
   return ks.reduce((s, k) => s + ownPriceSignal(a, k), 0) / ks.length;
 }
 
+/**
+ * 自分で食べる道：腹を空かせ、近くで食料を買えなかった人間は、食料を獲る職をそれだけ望む（世界の合図ではなく本人の飢え）
+ */
+const SELF_FEED_DAYS = 3;
+function selfFeedHope(state: SimulationWorldState, a: WorldAgent, job: JobId): number {
+  if (a.species !== 'human' || job === 'food_preserver' || !FOOD_JOBS.has(job)) return 1;
+  if (a.satiety >= HUNGRY_SATIETY || state.tick - a.noSellerTick > FOOD_DAY_TICKS * SELF_FEED_DAYS) return 1;
+  return 1 + 2 * (1 - a.satiety / HUNGRY_SATIETY);
+}
+
 /** 職に就いた人の見込みの取り分：その職を求める量を、すでに就いている人と自分で分ける */
 function expectedShare(signal: number, count: number): number {
   return signal <= 0 ? 0 : signal / (count + 1);
@@ -233,7 +243,7 @@ export function reviewJobs(state: SimulationWorldState): void {
     const myDay = (state.tick + a.id) % JOB_REVIEW_INTERVAL === 0;
     if (!myDay && a.job !== null) continue;
     const shareOf = (id: JobId): number =>
-      shareFor(a, id, expectedShare(signals[id], counts[id] - (a.job === id && countsAsWorker(a, id) ? 1 : 0))) * priceHope(a, id);
+      shareFor(a, id, expectedShare(signals[id], counts[id] - (a.job === id && countsAsWorker(a, id) ? 1 : 0))) * priceHope(a, id) * selfFeedHope(state, a, id);
     let best: JobDefinition | null = null;
     let bestScore = 0;
     for (const job of JOBS) {

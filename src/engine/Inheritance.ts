@@ -8,6 +8,7 @@
  */
 
 import { inheritLedger } from './TradeLedger';
+import { passOnClothing } from './Exposure';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { WarehouseInventory } from '../models/EcosystemGrid';
@@ -42,6 +43,7 @@ export function inheritOnDeath(state: SimulationWorldState, a: WorldAgent): void
   a.wealth = 0;
   // 取引の覚え（台帳）は、書いた言葉の理解に応じて子へ受け継がれる（TradeLedger）
   inheritLedger(state, a, heirs);
+  if (a.clothing > 0.1 && !passOnClothing(state, a, heirs)) state.necessities.clothingLostAtDeath++;
   if (heirs.length === 0) {
     cs.vanishedCoin += coin;
     return;

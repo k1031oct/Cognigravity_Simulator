@@ -38,6 +38,15 @@ export interface NecessityStats {
   samples: PerSpecies<number>;
   /** 住まいに守られたお産（母が住まいを持つ） */
   shelteredBirths: number;
+  /** 衣の循環：擦り切れてなくなった・持ち主の死で失われた・繕った・子へ受け継がれた・親が子に作った */
+  clothingWornOut: number;
+  clothingLostAtDeath: number;
+  clothingRepaired: number;
+  clothingInherited: number;
+  clothingForChild: number;
+  /** 住まいの循環：伴侶の住まいに共に住んだ・親の住まいを見て育った人が建てた */
+  dwellingsShared: number;
+  dwellingsLearned: number;
 }
 
 export function createNecessityStats(): NecessityStats {
@@ -53,5 +62,12 @@ export function createNecessityStats(): NecessityStats {
     housedSamples: per(() => 0),
     samples: per(() => 0),
     shelteredBirths: 0,
+    clothingWornOut: 0,
+    clothingLostAtDeath: 0,
+    clothingRepaired: 0,
+    clothingInherited: 0,
+    clothingForChild: 0,
+    dwellingsShared: 0,
+    dwellingsLearned: 0,
   };
 }

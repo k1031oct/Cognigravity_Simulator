@@ -5,7 +5,7 @@
  * - 締め出し：違う領域の住人どうしで、地元の側が W の非対称な重みで相手を受け付けない時だけ起き、受け付ける相手や同じ領域では起きない
  * - 交渉：ふつうの競争の負けだけでは交渉しない。妨害が繰り返すと交渉し、相手側に利益があれば受け入れられて協定になる。
  *   戦のさなかは退けられ、言葉が通じなければ物別れ、両方の言葉がわかる人がいれば取り持つ
- * - 協定のあと妨害が下がる。それでも妨害が3度起きれば協定破りとして破棄される
+ * - 協定のあと妨害が下がる。それでも妨害が重なれば（日ごとの持ち直しを越えて）協定破りとして破棄される
  * - 台帳の継承：亡くなった人の覚えが、言葉の理解に応じて子へ受け継がれる
  * - 同じ場面は同じ結果になる（決定性）
  */
@@ -138,8 +138,10 @@ function scenario(seed: number): { text: string; key: string } {
   }
   const postRate = blockedAfter / triesAfter;
   assert(postRate < preRate, `協定のあとも締め出しが下がりません（${preRate}→${postRate}）`);
-  // それでも妨害が3度起きれば協定破りとして破棄される
-  for (let k = 0; k < 3 && pact!.broken === null; k++) recordObstruction(state, merchant, hostile, 'harass', 'passage', 0.5);
+  // それでも妨害が重なれば協定破りとして破棄される（1度では破棄しない）
+  recordObstruction(state, merchant, hostile, 'refuse', 'food', 0.5);
+  assert(pact!.broken === null || st.violations - v0 >= 3, '協定破り1度で協定が破棄されました');
+  for (let k = 0; k < 8 && pact!.broken === null; k++) recordObstruction(state, merchant, hostile, 'refuse', 'food', 0.5);
   assert(pact!.broken !== null && st.pactsBroken === 1 && st.violations - v0 >= 3 && (state.relations[0].status as string) === 'neutral', '協定破りが重なっても破棄されません');
 
   // 台帳の継承：同じ言葉の子はまるごと、言葉の違う子は理解の分だけ受け継ぐ

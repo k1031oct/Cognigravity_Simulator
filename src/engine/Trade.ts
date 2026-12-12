@@ -48,6 +48,8 @@ const HAGGLE_SHARE = 0.8;
 const LEARN_REFUSED = 0.1;
 /** 傷みやすい生の食料を抱えた売り手が、傷む前に売ろうと言い値を下げる幅（蓄えがすべて生なら） */
 const PERISH_DISCOUNT = 0.25;
+/** 売り手にこれだけ（1日分の何倍）残っていれば、その場所を買える場所として覚える */
+const SOURCE_LEFT = 0.5;
 /** 言葉が通じなかった時に、ほかの売り手を当たる数 */
 const SELLER_TRIES = 3;
 
@@ -204,8 +206,13 @@ function noteDeal(state: SimulationWorldState, b: WorldAgent, s: WorldAgent, kin
   noteActivity(state, 'market', s, s.x, s.y);
   if (kind !== 'food' && kind !== 'mistWater') noteActivity(state, 'workshop', s, s.x, s.y);
   if (kind === 'food') {
-    // 買えた場所を覚える（近くで買えない時の買い出しの先）。遠くに住む買い手が来れば、売り手はそこで食料が足りないと知る
-    b.foodSource = { x: s.homeX, y: s.homeY, tick: state.tick };
+    // 買えた場所を覚える（近くで買えない時の買い出しの先）：売り手がまだ余りを持っていれば、売り買いの成った場所
+    // （売り手の住まいか、売り手が持って来た集まり場）。遠くに住む買い手が来れば、売り手はそこで食料が足りないと知る
+    // （運び売りの道中の売り手なら、品の出どころの売り手の住まい）
+    if (sellable(s, 'food') >= SOURCE_LEFT * dailyNeedOf(s)) {
+      const away = s.trip !== null && s.trip.kind === 'carry';
+      b.foodSource = { x: away ? s.homeX : s.x, y: away ? s.homeY : s.y, tick: state.tick };
+    }
     if (Math.hypot(b.homeX - s.homeX, b.homeY - s.homeY) > tradeReach(state) * 0.6) s.demandAt = { x: b.homeX, y: b.homeY, tick: state.tick };
   }
 }

@@ -6,6 +6,7 @@
  * 対策は既存の仕組みに実際に効く行動で、成否は確率で振らず、窓の終わりの問題ベクトルの前後比較で決まる。
  */
 
+import { notePrayer } from './Venues';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import {
@@ -345,7 +346,9 @@ export function executeCountermeasure(
       return true;
     }
     case 'pray':
-      // 操作できない要因への対策：世界には何も起きない（偶然の改善が成功に数えられると迷信になる）
+      // 操作できない要因への対策：世界には何も起きない（偶然の改善が成功に数えられると迷信になる）。
+      // 人間は、近くに集まり場があればそこで祈る（祈る人が同じ場所に重なれば、そこが祈りの場になる。Venues）
+      if (owner.species === 'human') notePrayer(state, owner);
       return true;
     default:
       return false;

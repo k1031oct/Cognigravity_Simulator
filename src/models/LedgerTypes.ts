@@ -99,6 +99,10 @@ export interface LedgerStats {
   learned: number;
   /** 台帳の継承（亡くなった人の覚えを子が受け継いだ） */
   inherited: number;
+  /** 協定のある領域どうしで起きた妨害（種類別） */
+  underPact: Record<ObstructionKind, number>;
+  /** 協定のある間柄の揉め事が、協定に従って当人どうしで収められた */
+  settledUnderPact: number;
 }
 
 export interface LedgerState {
@@ -132,6 +136,8 @@ export function createLedgerState(): LedgerState {
       pactsBroken: 0,
       learned: 0,
       inherited: 0,
+      underPact: { exclude: 0, refuse: 0, harass: 0, loot: 0, default: 0, violation: 0 },
+      settledUnderPact: 0,
     },
     log: [],
     pacts: [],

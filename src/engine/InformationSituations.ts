@@ -36,7 +36,7 @@ import {
   utter,
 } from './InformationPropagation';
 import { considerWritingRecord, processRecordedMedia } from './RecordedMedia';
-import { gatherPlace, isAt } from './Venues';
+import { gatherPlace, isAt, noteWatch } from './Venues';
 import { metersToNorm } from '../data/worldScale';
 
 /** 脅威が動いて新しい目撃になる距離と、見続けているときに数え直す間隔 */
@@ -135,6 +135,7 @@ function perceiveThreats(state: SimulationWorldState, env: EnvClocks): void {
         // 最初に見た者は、その場で警告を発する
         utter(state, env, a, t.infoPacket, 1, emergencyChannelFor(a));
         state.infoStats.warnings++;
+        noteWatch(state, a);
         continue;
       }
       remember(state, a, p, 1, 'witness');

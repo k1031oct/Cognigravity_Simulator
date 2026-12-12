@@ -47,6 +47,9 @@ export interface VenueStats {
   /** 施設のないところで起きた営み（住まい・集まり場・広場）と、施設で起きた営み */
   organicActs: Record<VenueKind, number>;
   venueActs: Record<VenueKind, number>;
+  /** 祈り・見守りの営みの回数（施設の有無を問わず） */
+  prayers?: number;
+  watches?: number;
   /** 消えた施設の記録（種類・名前・成立・消えたティック・利用回数） */
   fadedLog: { kind: VenueKind; name: string; founded: number; faded: number; uses: number }[];
 }

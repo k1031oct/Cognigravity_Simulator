@@ -34,8 +34,9 @@ function person(state: SimulationWorldState, rng: SeededRandom, job: JobId | nul
 function treatOnce(m: number): boolean {
   const state = createInitialWorldState(11);
   const rng = new SeededRandom(11);
-  addFood(state.warehouse, 'fish', 10);
-  person(state, rng, 'salt_scraper', m);
+  // 物資は治療者の蓄えにある（倉庫はない）
+  const healer = person(state, rng, 'salt_scraper', m);
+  addFood(healer.larder, 'fish', 10);
   const patient = person(state, rng, null);
   patient.saltLevel = 55;
   state.tick = 5;

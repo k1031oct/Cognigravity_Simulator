@@ -17,6 +17,7 @@
  */
 
 import { noteActivity, venueAt } from './Venues';
+import { buyToLarder, foodHeld } from './Trade';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -231,21 +232,28 @@ export function processMedicine(state: SimulationWorldState): void {
     // 治療は時間と物資を使う（届かなくても使う）。薬草があれば薬草を、なければ食料を使い、どちらもなければ手当てにならない
     h.energy -= 2;
     const wh = eco.warehouse;
-    let supplied = false;
+    let source: SupplySource = 'none';
     const reserve = h.learning;
     if (wh.herbs >= CARE_HERBS) {
       wh.herbs -= CARE_HERBS;
-      supplied = true;
+      source = 'herbs';
     } else if (reserve && reserve.herbReserve >= CARE_HERBS) {
       // 自分で集めて蓄えた薬草（学習の対策「薬草を集めて蓄える」）
       reserve.herbReserve -= CARE_HERBS;
-      supplied = true;
+      source = 'reserve';
     } else if (drawConceptHerbs(state, h, CARE_HERBS)) {
       // 薬草の蓄え場（概念の実体。ConceptEmergence）
-      supplied = true;
-    } else {
-      supplied = takeFood(wh, CARE_FOOD) >= CARE_FOOD * 0.99;
+      source = 'concept';
+    } else if (foodHeld(h) >= CARE_FOOD && takeFood(h.larder, CARE_FOOD) >= CARE_FOOD * 0.99) {
+      // 倉庫はない：滋養の食料は治療者の蓄えから、なければ患者が持ち寄り、それもなければ治療者が近くで買う
+      source = 'healerFood';
+    } else if (foodHeld(p.a) >= CARE_FOOD && takeFood(p.a.larder, CARE_FOOD) >= CARE_FOOD * 0.99) {
+      source = 'patientFood';
+    } else if (h.wealth > 0 && buyToLarder(state, h, CARE_FOOD) >= CARE_FOOD * 0.99 && takeFood(h.larder, CARE_FOOD) >= CARE_FOOD * 0.99) {
+      source = 'bought';
     }
+    ms.supplyFrom[source]++;
+    const supplied = source !== 'none';
     ms.treated++;
     const ss = state.speciesSociety;
     ss.healerTreated[h.species]++;
@@ -274,7 +282,10 @@ export function processMedicine(state: SimulationWorldState): void {
       }
     } else {
       ms.failed++;
-      if (!supplied) ms.failedNoSupply++;
+      if (!supplied) {
+        ms.failedNoSupply++;
+        if (h.mastery >= p.severity) ms.failedOnlySupply++;
+      }
       p.a.grievance = Math.min(100, p.a.grievance + 0.2 * p.severity);
       // 治せなかった：治療者は提供側の失敗として、患者は自分の身体の問題として、要因と対策を考える（LearningCycle）
       encounterProblem(state, h, p.a, p.unit as ProblemUnit, true, { noSupply: !supplied, load });
@@ -339,6 +350,8 @@ function checkNewborns(state: SimulationWorldState): void {
 
 /* ─────────────────────── 記録 ─────────────────────── */
 
+export type SupplySource = 'herbs' | 'reserve' | 'concept' | 'healerFood' | 'patientFood' | 'bought' | 'none';
+
 export interface MedicalStats {
   /** 患者と身重の人の数をならした値（世界全体。職の見直しが医療職の需要として見る） */
   careDemand: number;
@@ -347,6 +360,10 @@ export interface MedicalStats {
   failed: number;
   /** 失敗のうち、物資（薬草・食料）がなかったもの（残りは習熟が届かなかった） */
   failedNoSupply: number;
+  /** 物資の出どころ（治療1回ごと）：世界の薬草の蓄え・自分で集めた薬草・薬草の蓄え場・治療者の食料・患者の食料・買った食料・なし */
+  supplyFrom: Record<SupplySource, number>;
+  /** 物資がなかった失敗のうち、習熟は届いていた（物資さえあれば治った） */
+  failedOnlySupply: number;
   untreated: number;
   /** 治せた重症度の帯域（0〜0.25・〜0.5・〜0.75・それ以上） */
   curedBySeverity: [number, number, number, number];
@@ -372,6 +389,8 @@ export function createMedicalStats(): MedicalStats {
     cured: 0,
     failed: 0,
     failedNoSupply: 0,
+    supplyFrom: { herbs: 0, reserve: 0, concept: 0, healerFood: 0, patientFood: 0, bought: 0, none: 0 },
+    failedOnlySupply: 0,
     untreated: 0,
     curedBySeverity: [0, 0, 0, 0],
     birthsWithHealer: birth(),
