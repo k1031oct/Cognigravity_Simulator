@@ -2,6 +2,7 @@
  * 空間の1ティック（DATA_FLOW.md 7章）：粗い層 → 中区画 → 個体の足元、と、社会の後の後始末
  */
 
+import { AMBER_KG, noteHaul, noteHeavyHaul } from './Load';
 import type { SimulationWorldState } from '../../models/WorldState';
 import type { EnvClocks } from '../../models/types';
 import { coarseIndex } from '../../models/SpaceTypes';
@@ -58,6 +59,9 @@ export function beginSpace(state: SimulationWorldState, env: EnvClocks): void {
       s.heat = f.heat[cell];
     }
     if (s.amber > 0 && Math.hypot(a.x - a.homeX, a.y - a.homeY) <= HOME_REACH) {
+      // 掘った潮珀を住まいまで運び終えた：重い荷の道のりは覚えになり、重なれば住まいを掘る所の近くへ移す（Load）
+      const ratio = noteHaul(state, a, 'amber', s.amber * AMBER_KG);
+      noteHeavyHaul(state, a, ratio, s.amberX, s.amberY);
       f.amber[cell] += s.amber;
       st.amberCarried += s.amber;
       s.amber = 0;

@@ -31,6 +31,7 @@ import { seenGathering } from '../engine/space/SightChoices';
 import { gatherPlace, isAt, noteActivity, noteWatch, venueFor } from '../engine/Venues';
 import { metersToNorm } from '../data/worldScale';
 import { isHoarding } from '../engine/DesireWealth';
+import { AMBER_KG, fitLoad } from '../engine/space/Load';
 
 /**
  * 人間個体の次の目標座標および施設利用・採掘・クラフト効果を計算する
@@ -212,18 +213,31 @@ export function behaveHuman(
       if (shunsSpot(state, agent, node.x, node.y)) node = state.shiohakuNodes.find((n) => !shunsSpot(state, agent, n.x, n.y)) ?? node;
       agent.intent = '独自人間周期[昼]：干潟で潮珀採掘';
       if (Math.hypot(agent.x - node.x, agent.y - node.y) < 0.04) {
-        applyLifestyleDay(agent, 'commerce', state.tick);
-        agent.wealth += node.value;
-        practise(state, agent, 'miner');
-        // 掘った跡は穴になって残り、潮珀は掘った人とともに住まいへ動く（engine/space）
-        digAt(state, node.x, node.y, node.value / 20, agent, '干潟の潮珀を掘った');
-        agent.spatial.amber += node.value;
-        state.space.stats.amberMined += node.value;
-        agent.noise += 10;
-        agent.w[2] = clamp(agent.w[2] + 0.025, -1, 1);
-        agent.gainTransgression(rng.range(3.5, 8.5), state);
-        const idx = state.shiohakuNodes.indexOf(node);
-        if (idx !== -1) state.shiohakuNodes.splice(idx, 1);
+        // 持ち帰れる分だけ掘り出す。持ちきれない残りは鉱脈に残り、また掘りに来る（重さ＝体積×密度。space/Load）
+        const take = fitLoad(state, agent, 'amber', node.value, AMBER_KG, 1);
+        if (take > 0) {
+          applyLifestyleDay(agent, 'commerce', state.tick);
+          agent.wealth += take;
+          practise(state, agent, 'miner');
+          // 掘った跡は穴になって残り、潮珀は掘った人とともに住まいへ動く（engine/space）
+          digAt(state, node.x, node.y, take / 20, agent, '干潟の潮珀を掘った');
+          agent.spatial.amber += take;
+          agent.spatial.amberX = node.x;
+          agent.spatial.amberY = node.y;
+          state.space.stats.amberMined += take;
+          agent.noise += 10 * (take / node.value);
+          agent.w[2] = clamp(agent.w[2] + 0.025, -1, 1);
+          agent.gainTransgression(rng.range(3.5, 8.5), state);
+          node.value -= take;
+          if (node.value < 1) {
+            const idx = state.shiohakuNodes.indexOf(node);
+            if (idx !== -1) state.shiohakuNodes.splice(idx, 1);
+          }
+        } else {
+          // 背負いきれず掘れない：住まいへ持ち帰ってからまた来る
+          agent.intent = '独自人間周期[昼]：掘った潮珀が重く、住まいへ持ち帰る';
+          return { x: agent.homeX, y: agent.homeY };
+        }
       }
       return { x: node.x, y: node.y };
     }

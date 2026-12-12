@@ -52,6 +52,10 @@ export interface CarryTrip {
   coinStart: number;
   /** 買い出しの先を何で知ったか（自分の覚え・聞き伝え・見えた所） */
   basis?: 'own' | 'heard' | 'seen';
+  /** 運ぶ食料1ユニットの重さ（kg。出る時の蓄えの取り合わせ。space/Load） */
+  unitKg?: number;
+  /** 重いほうの道のりの荷の、持てる上限に対する割合（重い道のりの覚えに使う。space/Load） */
+  loadRatio?: number;
 }
 
 /** 運搬・市・隊商・街道の集計（外から数えるだけ） */

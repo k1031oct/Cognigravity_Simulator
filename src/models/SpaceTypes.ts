@@ -11,6 +11,8 @@ import { createOcclusionState, type OcclusionState } from './OcclusionTypes';
 import { createTerrain, type TerrainState } from './TerrainTypes';
 
 /** 粗い層の升（横16×縦24。約380×250m） */
+import { createLoadStats, type LoadStats } from './LoadTypes';
+
 export const COARSE_COLS = 16;
 export const COARSE_ROWS = 24;
 export const COARSE_CELLS = COARSE_COLS * COARSE_ROWS;
@@ -274,6 +276,8 @@ export interface SpaceState {
   /** 視線を遮る建物と、遮られた数の累計（Occlusion） */
   occlusion: OcclusionState;
   stats: SpaceStats;
+  /** 荷の重さの累計（space/Load。外から数えるだけ） */
+  load: LoadStats;
 }
 
 const zeros = (): number[] => new Array<number>(COARSE_CELLS).fill(0);
@@ -329,6 +333,7 @@ export function createSpaceState(seed: number): SpaceState {
       treads: 0, groundHardened: 0, groundSoftened: 0, placesBuilt: 0, inscriptions: 0,
       amberMined: 0, amberCarried: 0, samples: 0, mistSum: 0, windSum: 0, indoorSamples: 0,
     },
+    load: createLoadStats(),
   };
 }
 
@@ -394,8 +399,12 @@ export interface AgentSpatial {
   known: Map<number, number>;
   /** 空間の出来事の記憶（器なので数に上限がある） */
   memories: { kind: SpatialEventKind; cell: number; x: number; y: number; tick: number }[];
-  /** 掘り出して、まだ住まいへ持ち帰っていない潮珀 */
+  /** 掘り出して、まだ住まいへ持ち帰っていない潮珀と、掘った所 */
   amber: number;
+  amberX: number;
+  amberY: number;
+  /** 重い荷を運んだ先の覚え（同じ先への重い道のりの数。space/Load） */
+  heavy: { x: number; y: number; n: number } | null;
 }
 
 export function createAgentSpatial(): AgentSpatial {
@@ -407,6 +416,6 @@ export function createAgentSpatial(): AgentSpatial {
     seen: new Map(), unseenRun: 0, misseenRun: 0, joinedTick: -9999,
     trapped: null, rescue: null, caveinTick: -1,
     omens: new Map(), lastX: 0, lastY: 0,
-    known: new Map(), memories: [], amber: 0,
+    known: new Map(), memories: [], amber: 0, amberX: 0, amberY: 0, heavy: null,
   };
 }

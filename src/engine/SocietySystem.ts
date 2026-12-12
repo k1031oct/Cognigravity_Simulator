@@ -14,6 +14,7 @@
  * 食料は隊商の積荷として道中にある間も数え、脅威に奪われた分だけ減る。
  */
 
+import { MATERIAL_UNIT_KG, carryCapKg, fitLoad, foodMixKg, foodUnitKg, loadDragAt, noteHaul } from './space/Load';
 import { askPrice, foodHeld, noteBulkTrade, sellable, sellableFar } from './Trade';
 import { runGatherings } from './Gatherings';
 import type { SimulationWorldState } from '../models/WorldState';
@@ -163,8 +164,15 @@ function followTasks(state: SimulationWorldState, byId: Map<number, WorldAgent>)
       if (arrived.length > 0 && arrived.some((a) => a.task!.until <= state.tick)) {
         const t = liveTerritory(state, q.territoryId);
         const eco = economyOf(state, t);
-        eco.warehouse.materials += GATHER_AMOUNT * arrived.length;
-        state.societyStats.materialsGathered += GATHER_AMOUNT * arrived.length;
+        // 一人が持ち帰れる建材は背負える重さまで（建材1単位の重さ＝体積×密度。space/Load）
+        let brought = 0;
+        for (const a of arrived) {
+          const got = fitLoad(state, a, 'gather', GATHER_AMOUNT, MATERIAL_UNIT_KG, 0.25);
+          noteHaul(state, a, 'gather', got * MATERIAL_UNIT_KG);
+          brought += got;
+        }
+        eco.warehouse.materials += brought;
+        state.societyStats.materialsGathered += brought;
         completeQuest(state, q, byId, arrived);
         // 人を雇った採取なら、雇い主が資材を倉庫へ売って利を取る（蓄財の欲：DesireWealth）
         if (q.employerId !== undefined) onHireDelivered(state, q, byId.get(q.employerId), eco.warehouse);
@@ -212,6 +220,9 @@ export function dispatchCaravan(
   if (!leader) return 0;
   const cargo: Partial<Record<FoodItemId, number>> = {};
   let loaded = 0;
+  // 積めるのは率いる者が背負える重さまで（重さ＝体積×密度。space/Load）
+  let room = carryCapKg(leader);
+  let wanted = 0;
   const sellers = from.memberIds.map((id) => byId.get(id)).filter((a): a is WorldAgent => !!a && a !== leader && a.species === 'human');
   for (const s0 of sellers) {
     // 担い手が率いる時は、遠くへ運ぶために住人が取り置いた売り置きも買い集める
@@ -219,9 +230,13 @@ export function dispatchCaravan(
     const spare = avail * share;
     if (spare <= 0.01) continue;
     const price = askPrice(s0, 'food', avail);
-    const qty = Math.min(spare, leader.wealth / Math.max(1e-6, price));
-    if (qty <= 0.01) break;
+    const afford = Math.min(spare, leader.wealth / Math.max(1e-6, price));
     const held = foodHeld(s0);
+    const unitKg = foodUnitKg(s0);
+    wanted += afford * unitKg;
+    const qty = Math.min(afford, room / unitKg);
+    if (qty <= 0.01) break;
+    room -= qty * unitKg;
     for (const f of FOOD_ITEMS) {
       const take = (s0.larder.food[f.id] / held) * qty;
       if (take <= 0) continue;
@@ -234,7 +249,15 @@ export function dispatchCaravan(
     noteBulkTrade(state, leader, s0, qty, price, paid);
     loaded += qty;
   }
+  const ls = state.space.load;
+  const kg = foodMixKg(cargo);
+  if (wanted > kg + 1e-6) {
+    if (loaded > 0) ls.split.caravan++;
+    else ls.cannot.caravan++;
+    ls.leftKg.caravan += wanted - kg;
+  }
   if (loaded <= 0) return 0;
+  noteHaul(state, leader, 'caravan', kg);
   const caravan: Caravan = {
     id: state.societyStats.nextCaravanId++,
     fromId: from.id,
@@ -294,7 +317,12 @@ function moveCaravans(state: SimulationWorldState, byId: Map<number, WorldAgent>
       finishCaravan(state, c, null, byId);
       continue;
     }
-    const speed = CARAVAN_SPEED * (roadBetween(state, c.fromId, c.toId) ? ROAD_SPEED_BONUS : 1);
+    // 積荷が重いほど隊商の歩みは遅い（率いる者が背負える重さに対する割合。space/Load）
+    const leader = c.leaderId !== null ? byId.get(c.leaderId) : undefined;
+    const heavy = leader ? loadDragAt(foodMixKg(c.cargo) / Math.max(1, carryCapKg(leader))) : 1;
+    state.space.load.caravanTicks++;
+    state.space.load.caravanSpeedSum += 1 / heavy;
+    const speed = (CARAVAN_SPEED * (roadBetween(state, c.fromId, c.toId) ? ROAD_SPEED_BONUS : 1)) / heavy;
     const dx = dest.x - c.x;
     const dy = dest.y - c.y;
     const d = Math.hypot(dx, dy);

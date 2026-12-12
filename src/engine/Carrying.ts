@@ -14,6 +14,7 @@
  *    持って行ってしばらく留まり、近くに売り手がいなくて買えなかった人も集まり場へ買いに行く。売り手と買い手が同じ場所で出会い、
  *    そこでの売り買いが繰り返されれば市が結晶化する（倉庫や市場の値段は置かない。持って行くのも買うのも本人）
  * 場所による偏り（食料は作り手のいる平野と浜に、塩と潮珀は海側に）が、そのまま運ぶ動機になる。
+ * 荷には重さがある（space/Load）：持てる分だけ持って出て、持ちきれない残りは置いていき、重い荷ほど歩みが遅く疲れ、落としやすい。
  */
 
 import type { SimulationWorldState } from '../models/WorldState';
@@ -38,6 +39,7 @@ import { troddenAlong } from './space/Ground';
 import { hillyKm } from './space/Terrain';
 import { dragOf } from './space/SpatialMovement';
 import { practise } from './Skills';
+import { carryCapKg, fitLoad, foodUnitKg, loadCostMul, loadDrag, noteHaul, noteHeavyHaul } from './space/Load';
 
 /** 手の空いた人が運ぶかどうかを考える間隔（id で位相をずらす） */
 const REVIEW_TICKS = 5;
@@ -226,11 +228,16 @@ function tryCarry(state: SimulationWorldState, a: WorldAgent): boolean {
     }
   }
   // 荷を減らすと決めた人は、持つ量を控える
-  const stock = sellableFar(a) * (a.spatial.lightUntil > state.tick ? LIGHT_SHARE : 1);
-  if (stock < CARRY_MIN_DAYS * personalDailyFoodNeed(a)) return false;
-  const cost = tripCost(state, a, d.x, d.y);
+  const want = sellableFar(a) * (a.spatial.lightUntil > state.tick ? LIGHT_SHARE : 1);
+  const min = CARRY_MIN_DAYS * personalDailyFoodNeed(a);
+  if (want < min) return false;
+  // 持てる分だけ持って出る（持ちきれない残りは置いていき、次の道中で運ぶ）
+  const unitKg = foodUnitKg(a);
+  const stock = fitLoad(state, a, 'carry', want, unitKg, min);
+  if (stock <= 0) return false;
+  const cost = loadedCost(state, a, d.x, d.y, stock * unitKg);
   if (a.energy < MIN_ENERGY + cost) return false;
-  start(state, a, 'carry', d.x, d.y, cost, stock, '余った食料を、足りない所へ運んで売りに行く');
+  start(state, a, 'carry', d.x, d.y, cost, stock, '余った食料を、足りない所へ運んで売りに行く', unitKg);
   return true;
 }
 
@@ -257,19 +264,29 @@ function tryMarket(state: SimulationWorldState, a: WorldAgent): boolean {
   if (buyer && !saw && !state.agents.some((o) => o.trip?.kind === 'market' && o.trip.carried > 0 && Math.hypot(o.trip.toX - p.x, o.trip.toY - p.y) <= m(state, ARRIVE_M))) {
     return false;
   }
-  const cost = tripCost(state, a, p.x, p.y);
+  const unitKg = foodUnitKg(a);
+  const carried = seller ? fitLoad(state, a, 'market', stock, unitKg, MARKET_MIN_DAYS * need) : 0;
+  if (seller && carried <= 0) return false;
+  const cost = loadedCost(state, a, p.x, p.y, carried * unitKg);
   if (a.energy < MIN_ENERGY + cost) return false;
   a.marketRestUntil = state.tick + MARKET_REST;
   if (saw) state.space.sight.stats.marketBySight++;
   if (seller) state.commerce.carry.marketSellerTrips++;
   else state.commerce.carry.marketBuyerTrips++;
-  start(state, a, 'market', p.x, p.y, cost, seller ? stock : 0, seller ? '余った食料を、傷む前に集まり場へ持って行って売る' : '近くで買えず、集まり場へ食料を買いに行く');
+  start(state, a, 'market', p.x, p.y, cost, carried, seller ? '余った食料を、傷む前に集まり場へ持って行って売る' : '近くで買えず、集まり場へ食料を買いに行く', unitKg);
   return true;
 }
 
 /* ─────────────────────────── 道中 ─────────────────────────── */
 
-function start(state: SimulationWorldState, a: WorldAgent, kind: CarryTrip['kind'], x: number, y: number, cost: number, carried: number, intent: string): void {
+/** 荷を持って出る時の体力の費え：道のりの費えが荷の重さで増える（増えた分は外から数える） */
+function loadedCost(state: SimulationWorldState, a: WorldAgent, x: number, y: number, kg: number): number {
+  const base = tripCost(state, a, x, y);
+  if (kg <= 0) return base;
+  return base * loadCostMul(kg / Math.max(1, carryCapKg(a)));
+}
+
+function start(state: SimulationWorldState, a: WorldAgent, kind: CarryTrip['kind'], x: number, y: number, cost: number, carried: number, intent: string, unitKg?: number): void {
   const cs = state.commerce.carry;
   a.energy -= cost;
   cs.tripEnergy += cost;
@@ -282,7 +299,12 @@ function start(state: SimulationWorldState, a: WorldAgent, kind: CarryTrip['kind
   else if (kind === 'carry') cs.carryTrips++;
   const src = a.foodSource;
   const basis = kind !== 'fetch' ? undefined : src?.seen ? 'seen' : src?.heard ? 'heard' : 'own';
-  a.trip = { kind, phase: 'go', fromX: a.x, fromY: a.y, toX: x, toY: y, startTick: state.tick, stayUntil: 0, carried, coinStart: a.wealth, basis };
+  a.trip = { kind, phase: 'go', fromX: a.x, fromY: a.y, toX: x, toY: y, startTick: state.tick, stayUntil: 0, carried, coinStart: a.wealth, basis, unitKg: unitKg ?? foodUnitKg(a) };
+  if (carried > 0) {
+    const kg = carried * a.trip.unitKg!;
+    a.trip.loadRatio = noteHaul(state, a, kind, kg);
+    state.space.load.loadTripEnergy += cost - tripCost(state, a, x, y);
+  }
   a.task = { kind, refId: -1, x, y, until: state.tick + TRIP_TIMEOUT, intent };
 }
 
@@ -296,6 +318,8 @@ function finish(state: SimulationWorldState, a: WorldAgent, t: CarryTrip, done: 
   }
   noteFootTrip(state, t);
   noteHaulDone(state, a, t.carried);
+  // 重い荷を運んだ道のりは「重かった」覚えになり、同じ先への道のりが重なると住まいを近くへ移す（space/Load）
+  if (t.loadRatio !== undefined) noteHeavyHaul(state, a, t.loadRatio, t.toX, t.toY);
 }
 
 function stepTrip(state: SimulationWorldState, a: WorldAgent, t: CarryTrip): void {
@@ -311,7 +335,7 @@ function stepTrip(state: SimulationWorldState, a: WorldAgent, t: CarryTrip): voi
   }
   const arrive = m(state, ARRIVE_M);
   // 道中で風に煽られ、迷い、足元が重いと荷を落とす（engine/space/SpatialEvents）
-  if (t.phase !== 'stay' && t.carried > 0) t.carried = Math.max(0, t.carried - jostleLoad(state, a, t.carried, dragOf(state, a)));
+  if (t.phase !== 'stay' && t.carried > 0) t.carried = Math.max(0, t.carried - jostleLoad(state, a, t.carried, dragOf(state, a) * loadDrag(state, a)));
   if (t.phase === 'go') {
     if (Math.hypot(a.x - t.toX, a.y - t.toY) > arrive) return;
     if (t.kind === 'market') {
@@ -344,7 +368,14 @@ function stepTrip(state: SimulationWorldState, a: WorldAgent, t: CarryTrip): voi
   if (t.phase === 'stay' && t.kind === 'fetch') {
     if (state.tick < t.stayUntil && (state.tick + a.id) % 3 !== 0) return;
     const seen = a.foodSource?.seen;
-    const got = buyToLarder(state, a, FETCH_DAYS * (a.spatial.lightUntil > state.tick ? LIGHT_SHARE : 1) * personalDailyFoodNeed(a), true);
+    // 持ち帰れる分だけ買う（持ちきれない分は買わない）
+    const unitKg = foodUnitKg(a);
+    const want = fitLoad(state, a, 'fetch', FETCH_DAYS * (a.spatial.lightUntil > state.tick ? LIGHT_SHARE : 1) * personalDailyFoodNeed(a), unitKg);
+    const got = want > 0 ? buyToLarder(state, a, want, true) : 0;
+    if (got > 0) {
+      t.unitKg = unitKg;
+      t.loadRatio = noteHaul(state, a, 'fetch', got * unitKg);
+    }
     if (got <= 0 && state.tick < t.stayUntil) return;
     if (seen) {
       // 見えたものを当てに来た：ぼんやり見えただけなら、見誤りだったかがここで分かる
@@ -382,12 +413,20 @@ function stepTrip(state: SimulationWorldState, a: WorldAgent, t: CarryTrip): voi
       cs.marketSold += sold;
       // 持って行った余りが売れれば、運ぶことの成功に数える（重なれば運ぶ担い手になる）
       if (sold >= t.carried * CARRY_OK_SHARE && a.wealth > t.coinStart) noteCarrySuccess(state, a);
+      // 帰りは売れ残りだけを背負う
+      t.carried = Math.max(0, t.carried - sold);
     } else {
       // 買い手：集まり場に来ている売り手から、買えるまで留まる（3ティックごとに当たる）
       if (state.tick < t.stayUntil && (state.tick + a.id) % 3 !== 0) return;
-      const got = buyToLarder(state, a, FETCH_DAYS * personalDailyFoodNeed(a));
-      if (got > 0) cs.fetchFood += got;
-      else if (state.tick < t.stayUntil) return;
+      const unitKg = foodUnitKg(a);
+      const want = fitLoad(state, a, 'market', FETCH_DAYS * personalDailyFoodNeed(a), unitKg);
+      const got = want > 0 ? buyToLarder(state, a, want) : 0;
+      if (got > 0) {
+        cs.fetchFood += got;
+        t.carried = got;
+        t.unitKg = unitKg;
+        t.loadRatio = noteHaul(state, a, 'market', got * unitKg);
+      } else if (state.tick < t.stayUntil) return;
     }
     back(a, t);
     return;
@@ -411,6 +450,7 @@ function stepTrip(state: SimulationWorldState, a: WorldAgent, t: CarryTrip): voi
       // 売れなかったのはふつうの競争の負け（需要が足りない）。妨害には数えない
       recordTrade(state, a, null, 'competition', 'food', 0, 'demand');
     }
+    t.carried = Math.max(0, t.carried - sold);
     back(a, t);
     return;
   }

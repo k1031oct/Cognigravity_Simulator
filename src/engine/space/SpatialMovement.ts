@@ -19,6 +19,7 @@ import { avoidOmens } from './CaveOmens';
 import { avoidCaves, rescueWay } from './CaveIns';
 import { seesAim } from './Sight';
 import { gradeAlong, gradeDrag, mediumDrag, noteStep } from './Terrain';
+import { loadDrag, noteLoadedStep } from './Load';
 
 /** 遠出とみなす、行き先までの距離（m） */
 const FAR_M = 300;
@@ -76,7 +77,9 @@ export function spatialStep(state: SimulationWorldState, a: WorldAgent, dx: numb
   let ux = dx / dist;
   let uy = dy / dist;
   const grade = gradeAlong(state, a, ux, uy);
-  const drag = dragOf(state, a) * gradeDrag(a, grade);
+  // 背負った荷が重いほど歩みが遅く、疲れる（space/Load。重さそのものは社会の側へ渡さない）
+  const load = loadDrag(state, a);
+  const drag = dragOf(state, a) * gradeDrag(a, grade) * load;
   const head = Math.max(0, -(ux * s.windX + uy * s.windY));
   let mul = (1 / drag) * (1 - 0.2 * Math.max(0, s.mist - THICK_MIST)) * (1 - 0.15 * Math.min(1, head));
   const far = dist > metersToNorm(state.scale, FAR_M);
@@ -84,6 +87,7 @@ export function spatialStep(state: SimulationWorldState, a: WorldAgent, dx: numb
     const fatigue = FATIGUE * Math.max(0, 1 / mul - 1);
     a.energy -= fatigue;
     noteStep(state, a, grade, mul, fatigue);
+    if (load > 1) noteLoadedStep(state, load, fatigue, FATIGUE * Math.max(0, 1 / (mul * load) - 1));
   }
 
   // 迷っている間は、ずれた向きへ歩く
