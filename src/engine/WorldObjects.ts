@@ -16,6 +16,7 @@
  */
 
 import { digAt } from './space/PlacePackets';
+import { restsFromDigging } from './space/CaveOmens';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -204,7 +205,7 @@ function digRuins(state: SimulationWorldState): void {
   for (const site of state.legacies) {
     if (site.cycle >= state.cycleCount || site.excavated) continue;
     const digger = state.agents.find(
-      (a) => a.species === 'human' && a.heldObjectId === null && a.job !== null && Math.hypot(a.x - site.x, a.y - site.y) <= r
+      (a) => a.species === 'human' && a.heldObjectId === null && a.job !== null && !restsFromDigging(state, a) && Math.hypot(a.x - site.x, a.y - site.y) <= r
     );
     if (!digger) continue;
     site.digProgress = (site.digProgress ?? 0) + 1;

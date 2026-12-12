@@ -4,10 +4,11 @@
 
 import type { SimulationWorldState } from '../../models/WorldState';
 import type { EnvClocks } from '../../models/types';
-import { COARSE_COLS, COARSE_ROWS, coarseIndex } from '../../models/SpaceTypes';
-import { FOOT_ROAD_TRIPS } from '../../models/CommerceTypes';
+import { coarseIndex } from '../../models/SpaceTypes';
 import { stepCoarseField, windSpeedAt } from './CoarseField';
 import { placeAt, updatePlaces } from './PlacePackets';
+import { wearGround } from './Ground';
+import { processOmens } from './CaveOmens';
 import { learnGround } from './SpatialMovement';
 import { processDrops } from './SpatialEvents';
 import { processSocialPackets } from './SocialPackets';
@@ -21,9 +22,10 @@ const HOME_REACH = 0.03;
 /** 個体の行動の前：場を進め、足元の気候を入れる */
 export function beginSpace(state: SimulationWorldState, env: EnvClocks): void {
   const sp = state.space;
-  if (state.tick % REFRESH_INTERVAL === 1) refreshGround(state);
+  if (state.tick % REFRESH_INTERVAL === 1) refreshLandmarks(state);
   sp.running = true;
   stepCoarseField(sp, env, state.worldSeed, state.tick);
+  wearGround(state);
   const index = updatePlaces(state, env.tideLevel);
   const f = sp.field;
   const st = sp.stats;
@@ -58,6 +60,7 @@ export function beginSpace(state: SimulationWorldState, env: EnvClocks): void {
       if (p) st.indoorSamples++;
     }
   }
+  processOmens(state);
 }
 
 /** 社会の行動の後：落ちた荷・道しるべの傷み・社会の区画 */
@@ -73,20 +76,9 @@ export function endSpace(state: SimulationWorldState): void {
   processSocialPackets(state);
 }
 
-/** 踏み跡（街道の通る升）と目印を集め直す */
-function refreshGround(state: SimulationWorldState): void {
+/** 霧の中の目印を集め直す */
+function refreshLandmarks(state: SimulationWorldState): void {
   const sp = state.space;
-  const t = sp.field.trodden;
-  t.fill(0);
-  for (const r of state.roads) {
-    if (r.trips <= 1) continue;
-    const worn = Math.min(1, r.trips / FOOT_ROAD_TRIPS);
-    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(r.bx - r.ax) * COARSE_COLS, Math.abs(r.by - r.ay) * COARSE_ROWS) * 2));
-    for (let i = 0; i <= steps; i++) {
-      const c = coarseIndex(r.ax + ((r.bx - r.ax) * i) / steps, r.ay + ((r.by - r.ay) * i) / steps);
-      t[c] = Math.max(t[c], worn);
-    }
-  }
   sp.landmarks = [
     ...sp.waymarks.map((w) => ({ x: w.x, y: w.y })),
     ...sp.places.filter((p) => p.kind === 'building' || p.kind === 'settlement' || p.kind === 'ruin').map((p) => ({ x: p.x, y: p.y })),

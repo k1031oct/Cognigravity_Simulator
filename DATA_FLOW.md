@@ -285,17 +285,21 @@
 computeEnvClocks（霧律・潮律）
  └ beginSpace：stepCoarseField → updatePlaces → senseSpace（個体の足元の霧・風・熱を a.spatial へ）
     ├ 連続的な効き：動く重さ・疲れ・霧の毒・曝露（Exposure）・声と記録の届き方（InformationPropagation / RecordedMedia）
-    └ 出来事（SpatialEvents）：道に迷った astray ／ 声が届かなかった unheard ／ 荷を落とした spill
-         └ 個体の記憶 → encounterProblem（問題ベクトル 20〜22）→ 仮説 → 対策（SpatialCountermeasures）→ 評価の窓
+    └ 出来事（SpatialEvents）：道に迷った astray ／ 声が届かなかった unheard ／ 荷を落とした spill ／ 崩落の予兆に出くわした omen
+         └ 個体の記憶 → encounterProblem（問題ベクトル 20〜23）→ 仮説 → 対策（SpatialCountermeasures）→ 評価の窓
  社会の行動 → 空間（その場で書き換わる）
     掘る（採掘・遺構の発掘）→ 穴が深まり洞窟になる、水に浸かれば崩れる
-    建てる（Construction.complete）→ 建物の区画　運ぶ（Carrying・採掘）→ 潮珀が升から升へ、荷は道に落ち、踏まれた升は歩きやすくなる
+    建てる（Construction.complete）→ 建物の区画　運ぶ（Carrying・採掘）→ 潮珀が升から升へ、荷は道に落ちる
+    通る（個体の歩み）→ 地面が踏み固まり歩きやすくなる。通らなければ戻る（Ground）
     刻む（RecordedMedia.inscribe）→ 場所の履歴と目印
  └ endSpace：社会の区画（SocialPackets、120tickごと）
 ```
 
-- 問題の値（`strayLevel`・`unheardLevel`・`spillLevel`）は「危ない機会のうち失敗した割合」をならした値。機会がなければ動かないので、待つだけで成功とは数えない
+- 問題の値（`strayLevel`・`unheardLevel`・`spillLevel`・`omenLevel`）は「危ない機会のうち失敗した割合」をならした値。機会がなければ動かないので、待つだけで成功とは数えない
 - **社会の区画**：家族 → 近隣（住まいの300m升）→ 地域（領域）。下から上へは記憶・関係・記録・取引が集まり、上から下へは「近隣の複数人が迷った升は危ない」という知らせ・施設・目印が暮らしの条件として返る（危ない升では用心し、霧の薄いほうへ回り道する）
 - **場所** `PlacePacket` は状態（形・深さ・崩れ具合・中の気候）と履歴（誰が掘った・建てた・刻んだ、何が眠っているか）を持つ。`nest` は後の段階（洞窟・遺構の巣）のための空き
+- **崩落の予兆** `engine/space/CaveOmens`（2026-12-12 修正計画3章）：穴の丈夫さ（`integrity`）が 0.45・0.25・0.1 を下回るごとに、ひび（縁から60m）→ 落石（150m）→ 地鳴りの音（350m）を出す。届く所の個体は気づいて覚え、崩れる範囲（縁から60m）の中で気づいた時は学習の問題 `omen` になる。対策は 避ける（範囲から出る・手前で止まる）・補強する（材と体力で丈夫さが 0.4 戻る）・掘るのをやめる。傷む速さと崩れる条件は変えていない（補強された穴だけ長く保つ）
+- **地面の踏み固め** `engine/space/Ground`（同4章）：粗い層の3倍の細かさ（48×72升、約127×85m）で、個体が升に入るたびに少し固まり（残りの 1.2%）、毎tick 0.2% ずつ戻る（約29日で半分）。動く重さ・迷いにくさ・運ぶ道中の体力の費え（固まりきって半分）はこの値だけで決まる。足の街道・隊商の街道の記録（`state.roads`）は社会の側の記録として残り、歩きやすさは決めない
+- **切り分けの測定** `scripts/causeReport.ts`（同1章・6章）：衣（仕事の内訳・曝露の失敗のあとの選び方・衣のない人の様子）と通訳（なった年齢・いた長さ・仲介の回数・使われなかった理由）。外から数えるだけ
 - 空間の歪みは扱わない（社会への効きが未定義のため後回し）。潮珀の量は升ごとに数えるだけで、まだ何にも効かない
 - 計測は `scripts/spaceReport.ts`、場面検証は `scripts/spaceVerification.ts`、エンジンとの接続の確認は `scripts/spaceFineCheck.ts`

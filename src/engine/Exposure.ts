@@ -110,6 +110,11 @@ export function processExposure(state: SimulationWorldState, env: EnvClocks): vo
     const raw = rawExposure(state, a, env);
     const felt = raw * (1 - coverOf(a)) * (1 - shelterOf(a));
     a.exposureLevel += (felt - a.exposureLevel) * 0.25;
+    if (a.species === 'human') {
+      ns.cloth.rawSum += raw;
+      ns.cloth.feltSum += felt;
+      ns.cloth.feltN++;
+    }
     if (raw > 0 && a.clothing > 0) {
       a.clothing = Math.max(0, a.clothing - CLOTHING_WEAR * EXPOSURE_INTERVAL);
       if (a.clothing === 0 && a.species === 'human') ns.clothingWornOut++;
@@ -124,6 +129,7 @@ export function processExposure(state: SimulationWorldState, env: EnvClocks): vo
       a.exposureStrain = 0;
       if (isSocialBeing(a)) {
         ns.exposureFailures[a.species]++;
+        if (a.species === 'human') ns.cloth[a.clothing > 0.1 && a.clothingSpecies === a.species ? 'failClothed' : 'failBare']++;
         encounterProblem(state, a, a, 'exposure', false);
       }
     }
@@ -162,10 +168,15 @@ export function processClothingCare(state: SimulationWorldState): void {
     if (a.clothing > 0 && a.clothing < MEND_BELOW) {
       const got = harvestProduct(state.ecosystem, CLOTHING_MATERIAL[a.species], MEND_EFFORT);
       a.energy -= 2;
+      ns.cloth.tries.mend++;
       if (got >= MEND_MIN) {
         a.clothing = Math.min(1, a.clothing + 0.5);
         ns.clothingRepaired++;
-      } else ns.materialShort++;
+        ns.cloth.made.mend++;
+      } else {
+        ns.materialShort++;
+        ns.cloth.noMaterial.mend++;
+      }
     }
     if (!children) {
       children = new Map();
@@ -206,15 +217,23 @@ export function passOnClothing(state: SimulationWorldState, dead: WorldAgent, he
 
 /** 対策：衣を作る（種族の材を採って、その種族の形の衣を作る） */
 export function makeClothing(state: SimulationWorldState, a: WorldAgent, wearer: WorldAgent = a): boolean {
-  if (a.energy < 20) return false;
+  const cs = state.necessities.cloth;
+  const work = wearer === a ? 'self' : 'child';
+  cs.tries[work]++;
+  if (a.energy < 20) {
+    cs.tired[work]++;
+    return false;
+  }
   const got = harvestProduct(state.ecosystem, CLOTHING_MATERIAL[a.species], CLOTHING_EFFORT);
   a.energy -= 4;
   if (got < CLOTHING_MIN) {
+    cs.noMaterial[work]++;
     state.necessities.materialShort++;
     return false;
   }
   wearer.clothing = Math.min(1, 0.5 + got / (CLOTHING_EFFORT * 2));
   wearer.clothingSpecies = a.species;
+  cs.made[work]++;
   state.necessities.clothingMade[a.species]++;
   return true;
 }

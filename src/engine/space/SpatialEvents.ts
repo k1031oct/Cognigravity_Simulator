@@ -20,8 +20,8 @@ import { noteAtPlace } from './PlacePackets';
 
 const MEMORIES_MAX = 8;
 /** 1つの機会が値を動かす重み（声は機会が多いので軽い） */
-const WEIGHT: Record<SpatialEventKind, number> = { astray: 0.35, unheard: 0.12, spill: 0.35 };
-const LEVEL: Record<SpatialEventKind, 'strayLevel' | 'unheardLevel' | 'spillLevel'> = { astray: 'strayLevel', unheard: 'unheardLevel', spill: 'spillLevel' };
+const WEIGHT: Record<SpatialEventKind, number> = { astray: 0.35, unheard: 0.12, spill: 0.35, omen: 0.35 };
+const LEVEL: Record<SpatialEventKind, 'strayLevel' | 'unheardLevel' | 'spillLevel' | 'omenLevel'> = { astray: 'strayLevel', unheard: 'unheardLevel', spill: 'spillLevel', omen: 'omenLevel' };
 /** 続けてこれだけ声が届かなければ、出来事として気づく */
 const UNHEARD_RUN = 3;
 /** 荷の煽られ（1ティックあたり）：荒い風・迷い・重い足元 */

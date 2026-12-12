@@ -126,10 +126,45 @@ export function findMediator(state: SimulationWorldState, a: WorldAgent, b: Worl
   return best;
 }
 
+/** 両方の言葉がわかる人が世界にいる組（ティックごとに一度だけ数える。外から数えるための覚え） */
+const spoken = new WeakMap<SimulationWorldState, { tick: number; pairs: Set<number> }>();
+
+function someoneSpeaks(state: SimulationWorldState, la: LangId, lb: LangId): boolean {
+  let c = spoken.get(state);
+  if (!c || c.tick !== state.tick) {
+    c = { tick: state.tick, pairs: new Set() };
+    for (const a of state.agents) {
+      if (a.age < 1) continue;
+      for (let p = 0 as LangId; p < LANG_COUNT; p = (p + 1) as LangId) {
+        if (!isPractical(a, p)) continue;
+        for (let q = 0 as LangId; q < LANG_COUNT; q = (q + 1) as LangId) if (isPractical(a, q)) c.pairs.add(p * LANG_COUNT + q);
+      }
+    }
+    spoken.set(state, c);
+  }
+  return c.pairs.has(la * LANG_COUNT + lb);
+}
+
+/** 取り持つ人が見つからなかった理由を数える（LanguageStats.unmediatedTalk の並び） */
+function noteUnmediated(state: SimulationWorldState, to: number[], a: WorldAgent, b: WorldAgent, meters: number): void {
+  const la = langOf(a);
+  const lb = langOf(b);
+  if (isPractical(a, lb) || isPractical(b, la)) to[0]++;
+  else if (!someoneSpeaks(state, la, lb)) to[1]++;
+  else {
+    const r = metersToNorm(state.scale, meters);
+    const other = nearbyAgents(state, a.x, a.y, r).some((m) => m !== a && m !== b && m.age >= 1 && Math.hypot(m.x - a.x, m.y - a.y) <= r);
+    to[other ? 3 : 2]++;
+  }
+}
+
 /** 会話の仲介：話し手の言葉がわからなかった聞き手に、近くの人が取り持って伝える。取り持った人を返す */
 export function mediateTalk(state: SimulationWorldState, speaker: WorldAgent, listener: WorldAgent): WorldAgent | null {
   const m = findMediator(state, speaker, listener);
-  if (!m) return null;
+  if (!m) {
+    noteUnmediated(state, state.languages.unmediatedTalk, speaker, listener, MEDIATE_M);
+    return null;
+  }
   state.languages.mediatedTalk++;
   noteMediation(state, m, speaker, listener);
   return m;
@@ -158,6 +193,7 @@ export function tradeUnderstood(state: SimulationWorldState, b: WorldAgent, s: W
     noteMediation(state, m, b, s);
     return true;
   }
+  noteUnmediated(state, ls.unmediatedTrade, b, s, TRADE_MEDIATE_M);
   ls.tradeCommFail++;
   return false;
 }

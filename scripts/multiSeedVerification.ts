@@ -22,7 +22,8 @@ import { CURE_EPOCH_TICKS } from '../src/engine/LearningCycle';
 import type { CountermeasureId } from '../src/models/LearningTypes';
 import { collectSpecies, createSpeciesAgg, printSpecies, sampleSpecies } from './speciesSocietyReport';
 import { collectTraits, createTraitsAgg, printTraits, sampleTraits } from './speciesTraitsReport';
-import { collectSpace, createSpaceAgg, printSpace } from './spaceReport';
+import { collectSpace, createSpaceAgg, printSpace, sampleSpace } from './spaceReport';
+import { collectCauses, createCauseAgg, printClothingCauses, printInterpreterCauses, trackCauses } from './causeReport';
 import { collectNecessity, createNecessityAgg, printNecessity } from './necessitiesReport';
 import { collectCommerce, createCommerceAgg, printCommerce } from './commerceReport';
 import { collectRelations, createRelationAgg, printRelations } from './relationReport';
@@ -91,6 +92,7 @@ export function runMultiSeedVerification(seeds: readonly number[] = SEEDS, ticks
   const sa = createSpeciesAgg();
   const ta = createTraitsAgg();
   const na = createNecessityAgg();
+  const cz = createCauseAgg();
   const sp = createSpaceAgg();
   const ca = createCommerceAgg();
   const ra = createRelationAgg();
@@ -109,6 +111,7 @@ export function runMultiSeedVerification(seeds: readonly number[] = SEEDS, ticks
     for (let t = 0; t < ticks; t++) {
       engine.step();
       const st = engine.getState();
+      trackCauses(cz, st, seed);
       if (st.isDormantEra && !wasDormant) {
         endings++;
         travelerCounts.push(st.namelessTravelers.length);
@@ -135,6 +138,7 @@ export function runMultiSeedVerification(seeds: readonly number[] = SEEDS, ticks
       if (t % 500 === 0) {
         sampleDesireIntellect(di, st);
         sampleLanguages(la, st, seed);
+        sampleSpace(sp, st);
         sampleLedger(lg, st);
         sampleSpecies(sa, st);
         sampleTraits(ta, st);
@@ -255,6 +259,7 @@ export function runMultiSeedVerification(seeds: readonly number[] = SEEDS, ticks
     collectSpecies(sa, st);
     collectTraits(ta, st);
     collectNecessity(na, st);
+    collectCauses(cz, st);
     collectSpace(sp, st);
     collectCommerce(ca, st);
     collectRelations(ra, st);
@@ -360,10 +365,12 @@ export function runMultiSeedVerification(seeds: readonly number[] = SEEDS, ticks
   printSpecies(sa);
   printTraits(ta);
   printNecessity(na);
+  printClothingCauses(cz);
   printSpace(sp);
   printCommerce(ca);
   printRelations(ra);
   printLanguages(la);
+  printInterpreterCauses(cz);
   printLedger(lg, seeds.length);
   console.log(
     `     共同体の目的 ${purposesSeen.size}種（${[...purposesSeen].join(', ')}）、事後ラベル ${labelsSeen.size}種`

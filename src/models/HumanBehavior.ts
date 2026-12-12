@@ -3,6 +3,7 @@
  */
 
 import { digAt } from '../engine/space/PlacePackets';
+import { restsFromDigging } from '../engine/space/CaveOmens';
 import type { Point2D } from './types';
 import { preservedFoodTotal, rawFoodTotal, takeFood } from './EcosystemGrid';
 import type { SimulationWorldState } from './WorldState';
@@ -195,7 +196,7 @@ export function behaveHuman(
       }
     }
     const tideLimit = agent.w[2] > 0.45 ? 0.72 : 0.55;
-    if (tideLevel < tideLimit && state.shiohakuNodes.length > 0) {
+    if (tideLevel < tideLimit && state.shiohakuNodes.length > 0 && !restsFromDigging(state, agent)) {
       // 鉱脈の噂を聞いていれば、噂の場所へ向かう。欠けた噂で場所がずれていれば、着いても何もない（InformationPropagation）
       const rumor = recalledVeinTarget(state, agent);
       if (rumor && !rumor.node) {

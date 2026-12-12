@@ -14,6 +14,7 @@ import { coarseIndex, COARSE_COLS, COARSE_ROWS, type PlaceEventKind, type PlaceK
 import { metersToNorm } from '../../data/worldScale';
 import { clamp } from '../../utils/math';
 import { deepenCell, windSpeedAt } from './CoarseField';
+import { clearOmen, knowsOmen } from './CaveOmens';
 
 /** 人のいない場所をまとめて更新する間隔 */
 const IDLE_INTERVAL = 12;
@@ -53,7 +54,7 @@ function newPlace(state: SimulationWorldState, kind: PlaceKind, x: number, y: nu
   const p: PlacePacket = {
     id: state.space.nextPlaceId++, kind, x, y, radius, depth: 0, wall, integrity: 1,
     mist: f.mist[i], wind: windSpeedAt(f, i), heat: f.heat[i], updatedTick: state.tick,
-    refId, history: [], workers: {}, rests: [], nest: null,
+    refId, history: [], workers: {}, rests: [], omen: 0, omenRound: 0, noticed: 0, shoredUntil: -1, nest: null,
   };
   state.space.places.push(p);
   if (state.space.places.length > PLACES_MAX) dropFaintest(state);
@@ -217,6 +218,7 @@ function wearPits(state: SimulationWorldState, tide: number, inside: Map<number,
     if (tide > FLOOD_TIDE && p.y > SHORE_Y) p.integrity -= FLOOD_WEAR * (p.depth / CAVE_DEPTH);
     if (p.integrity <= 0) {
       sp.stats.collapses++;
+      if (p.noticed > 0) sp.stats.collapsesNoticed++;
       p.depth *= 0.3;
       p.integrity = 1;
       p.kind = 'pit';
@@ -226,7 +228,9 @@ function wearPits(state: SimulationWorldState, tide: number, inside: Map<number,
         a.energy -= BURIED_ENERGY;
         a.lastWoundTick = state.tick;
         sp.stats.buried++;
+        if (knowsOmen(a, p)) sp.stats.buriedNoticed++;
       }
+      clearOmen(p);
     }
     if (p.depth <= 0) gone = true;
   }

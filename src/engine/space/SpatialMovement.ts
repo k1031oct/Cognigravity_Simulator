@@ -1,7 +1,7 @@
 /**
  * 歩くことと空間（DATA_FLOW.md 7章）
  *
- * - 動く重さ：帯域の流体・霧・向かい風で進みにくく、踏み固められた升では進みやすい。重い所を歩けば疲れる
+ * - 動く重さ：帯域の流体・霧・向かい風で進みにくく、踏み固められた地面（Ground）では進みやすい。重い所を歩けば疲れる
  * - 道に迷う：濃い霧の中を遠くまで歩くと方角を見失っていく。よく歩いた升・踏み跡・目印・霧に慣れた山の民では見失わない。
  *   見失いきると、しばらくずれた向きへ歩き、目印に出会うか時が経つまで戻れない
  * - 道を選ぶ：迷った覚えのある升・近隣で危ないと知られた升が霧に包まれていれば、霧の薄いほうへ回り道する
@@ -9,12 +9,13 @@
 
 import type { SimulationWorldState } from '../../models/WorldState';
 import type { WorldAgent } from '../../models/WorldAgent';
-import { COARSE_COLS, COARSE_ROWS, coarseIndex, spaceHash } from '../../models/SpaceTypes';
+import { COARSE_COLS, COARSE_ROWS, coarseIndex, groundIndex, spaceHash } from '../../models/SpaceTypes';
 import { bandAt } from '../../data/biomes';
 import { SPACE_MEDIA, THICK_MIST } from '../../data/spaceMedia';
 import { metersToNorm } from '../../data/worldScale';
 import { noteChance, spatialFailure } from './SpatialEvents';
 import { hazardsFor } from './SocialPackets';
+import { avoidOmens } from './CaveOmens';
 
 /** 遠出とみなす、行き先までの距離（m） */
 const FAR_M = 300;
@@ -34,11 +35,13 @@ export interface SpatialStep {
   uy: number;
   /** 進む力の倍率（0 なら留まる） */
   mul: number;
+  /** 行き先に着いていても動く（崩れそうな穴から出る） */
+  leave?: boolean;
 }
 
 /** いまの足元の重さ（1 がふつう） */
 export function dragOf(state: SimulationWorldState, a: WorldAgent): number {
-  const road = state.space.field.trodden[a.spatial.cell];
+  const road = state.space.field.trodden[groundIndex(a.x, a.y)];
   return 1 + (SPACE_MEDIA[bandAt(a.y)].drag[a.species] - 1) * (1 - 0.6 * road);
 }
 
@@ -84,6 +87,10 @@ export function spatialStep(state: SimulationWorldState, a: WorldAgent, dx: numb
     }
   }
 
+  // 予兆のある穴を避けると決めた人
+  const flee = avoidOmens(state, a, dx, dy);
+  if (flee) return flee.stop ? { ux, uy, mul: 0 } : { ux: flee.ux, uy: flee.uy, mul, leave: true };
+
   // 霧は山の民の住みか、水の中の海の民は潮の響きで方角を知る
   const thick = s.mist > THICK_MIST && a.species !== 'highlander' && !(a.species === 'abyssal' && a.y > 0.68);
   if (!far || !thick) {
@@ -128,7 +135,7 @@ export function spatialStep(state: SimulationWorldState, a: WorldAgent, dx: numb
   }
   const depth = (s.mist - THICK_MIST) / (1 - THICK_MIST);
   const familiar = 1 / (1 + (s.known.get(s.cell) ?? 0) / 3);
-  s.stray += STRAY_RATE * depth * familiar * (1 - 0.7 * state.space.field.trodden[s.cell]) * (wary ? 0.6 : 1);
+  s.stray += STRAY_RATE * depth * familiar * (1 - 0.7 * state.space.field.trodden[groundIndex(a.x, a.y)]) * (wary ? 0.6 : 1);
   if (s.stray >= 1) {
     s.stray = 0;
     s.inMistTrip = false;

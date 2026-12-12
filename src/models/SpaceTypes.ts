@@ -18,6 +18,16 @@ export function coarseIndex(x: number, y: number): number {
   return r * COARSE_COLS + c;
 }
 
+/** 踏み固めを覚える地面の升（粗い層の3倍の細かさ。約127×85m） */
+export const GROUND_COLS = COARSE_COLS * 3;
+export const GROUND_ROWS = COARSE_ROWS * 3;
+
+export function groundIndex(x: number, y: number): number {
+  const c = Math.max(0, Math.min(GROUND_COLS - 1, Math.floor(x * GROUND_COLS)));
+  const r = Math.max(0, Math.min(GROUND_ROWS - 1, Math.floor(y * GROUND_ROWS)));
+  return r * GROUND_COLS + c;
+}
+
 export interface CoarseField {
   /** 霧の濃さ（0〜1） */
   mist: number[];
@@ -28,14 +38,19 @@ export interface CoarseField {
   heat: number[];
   /** 窪み（0 尾根〜1 窪地。霧が溜まり風が弱い）。地形はシードで決まり、掘られると深まる */
   hollow: number[];
-  /** 踏み固められた度合い（0〜1。街道の通る升） */
+  /** 地面の升ごとの、踏み固められた度合い（0〜1。通るたびに上がり、通らなければ戻る。Ground） */
   trodden: number[];
+  /** 踏み固まった道になっている升（1）。外から数えるための印 */
+  hard: number[];
   /** 升にある潮珀の量（掘れば減り、持ち帰れば増える。まだ何にも効かない） */
   amber: number[];
 }
 
 export type PlaceKind = 'building' | 'settlement' | 'pit' | 'cave' | 'ruin';
-export type PlaceEventKind = 'dug' | 'built' | 'founded' | 'inscribed' | 'dropped' | 'collapsed' | 'abandoned';
+export type PlaceEventKind = 'dug' | 'built' | 'founded' | 'inscribed' | 'dropped' | 'collapsed' | 'abandoned' | 'omen' | 'shored';
+/** 崩落の予兆：ひび → 落石 → 地鳴りの音（CaveOmens） */
+export type OmenKind = 'crack' | 'rockfall' | 'rumble';
+export const OMEN_KINDS: readonly OmenKind[] = ['crack', 'rockfall', 'rumble'];
 
 export interface PlaceEvent {
   tick: number;
@@ -72,6 +87,11 @@ export interface PlacePacket {
   workers: Record<number, number>;
   /** ここに眠るもの（落ちた荷・刻まれた記録の名） */
   rests: string[];
+  /** 予兆の段（0 なし〜3 地鳴り）・何巡目の予兆か・気づいた個体の数・補強の効いている期限 */
+  omen: number;
+  omenRound: number;
+  noticed: number;
+  shoredUntil: number;
   /** 住み着いたもの（後の段階：洞窟・遺構の巣） */
   nest: null;
 }
@@ -95,8 +115,8 @@ export interface DroppedGoods {
   tick: number;
 }
 
-export type SpatialEventKind = 'astray' | 'unheard' | 'spill';
-export const SPATIAL_EVENT_KINDS: readonly SpatialEventKind[] = ['astray', 'unheard', 'spill'];
+export type SpatialEventKind = 'astray' | 'unheard' | 'spill' | 'omen';
+export const SPATIAL_EVENT_KINDS: readonly SpatialEventKind[] = ['astray', 'unheard', 'spill', 'omen'];
 
 /** 社会の区画（家族 → 近隣 → 地域） */
 export interface SocialPacket {
@@ -143,6 +163,18 @@ export interface SpaceStats {
   cavesFormed: number;
   collapses: number;
   buried: number;
+  /** 予兆：出た数・気づかれた数（種類ごと）、気づかれていた崩落、気づいていて埋まった人、避けた歩み、補強、掘るのをやめた決心 */
+  omens: Record<OmenKind, number>;
+  omensNoticed: Record<OmenKind, number>;
+  collapsesNoticed: number;
+  buriedNoticed: number;
+  omensAvoided: number;
+  shored: number;
+  digsStopped: number;
+  /** 地面：升を踏んだ数・踏み固まった道になった升・元の柔らかさに戻った升 */
+  treads: number;
+  groundHardened: number;
+  groundSoftened: number;
   placesBuilt: number;
   inscriptions: number;
   amberMined: number;
@@ -163,6 +195,8 @@ export interface SpaceState {
   drops: DroppedGoods[];
   /** 霧の中でも見分けられる目印（道しるべ・建物・集落・残る記録。20ティックごとに集め直す） */
   landmarks: { x: number; y: number }[];
+  /** いま予兆の出ている穴の、崩れる範囲 */
+  warned: { placeId: number; round: number; x: number; y: number; r: number }[];
   social: SocialPacket[];
   /** 近隣の区画 → 危ないと知られた升（個体の判断に使う） */
   hazardsByHome: Record<number, number[]>;
@@ -171,7 +205,8 @@ export interface SpaceState {
 }
 
 const zeros = (): number[] => new Array<number>(COARSE_CELLS).fill(0);
-const byEvent = (): Record<SpatialEventKind, number> => ({ astray: 0, unheard: 0, spill: 0 });
+const byEvent = (): Record<SpatialEventKind, number> => ({ astray: 0, unheard: 0, spill: 0, omen: 0 });
+const byOmen = (): Record<OmenKind, number> => ({ crack: 0, rockfall: 0, rumble: 0 });
 
 /** 地形の揺らぎ（シードから決まる。世界の乱数は使わない） */
 export function spaceHash(a: number, b: number): number {
@@ -199,18 +234,21 @@ export function createSpaceState(seed: number): SpaceState {
   });
   return {
     running: false,
-    field: { mist: zeros(), windX: zeros(), windY: zeros(), heat: zeros(), hollow, trodden: zeros(), amber: zeros() },
+    field: { mist: zeros(), windX: zeros(), windY: zeros(), heat: zeros(), hollow, trodden: new Array<number>(GROUND_COLS * GROUND_ROWS).fill(0), hard: new Array<number>(GROUND_COLS * GROUND_ROWS).fill(0), amber: zeros() },
     places: [],
     waymarks: [],
     drops: [],
     landmarks: [],
+    warned: [],
     social: [],
     hazardsByHome: {},
     nextPlaceId: 1,
     stats: {
       events: byEvent(), chances: byEvent(), toLearning: byEvent(),
       astrayTicks: 0, detours: 0, waits: 0, heldTongue: 0, waymarksSet: 0, waymarksLost: 0, waysTaught: 0, loadsBound: 0, notesLeft: 0,
-      foodSpilled: 0, foodFound: 0, foodRotted: 0, dugWork: 0, cavesFormed: 0, collapses: 0, buried: 0, placesBuilt: 0, inscriptions: 0,
+      foodSpilled: 0, foodFound: 0, foodRotted: 0, dugWork: 0, cavesFormed: 0, collapses: 0, buried: 0,
+      omens: byOmen(), omensNoticed: byOmen(), collapsesNoticed: 0, buriedNoticed: 0, omensAvoided: 0, shored: 0, digsStopped: 0,
+      treads: 0, groundHardened: 0, groundSoftened: 0, placesBuilt: 0, inscriptions: 0,
       amberMined: 0, amberCarried: 0, samples: 0, mistSum: 0, windSum: 0, indoorSamples: 0,
     },
   };
@@ -242,12 +280,20 @@ export interface AgentSpatial {
   strayLevel: number;
   unheardLevel: number;
   spillLevel: number;
+  omenLevel: number;
   /** 対策の効いている期限 */
   waitClearUntil: number;
   bindUntil: number;
   lightUntil: number;
   speakCloseUntil: number;
   noteUntil: number;
+  avoidOmenUntil: number;
+  stopDigUntil: number;
+  /** 気づいた予兆（場所 id → 何巡目×4＋段） */
+  omens: Map<number, number>;
+  /** 前のティックの位置（通った地面を踏み固める） */
+  lastX: number;
+  lastY: number;
   /** 歩いて覚えた升 → 通った回数 */
   known: Map<number, number>;
   /** 空間の出来事の記憶（器なので数に上限がある） */
@@ -260,8 +306,9 @@ export function createAgentSpatial(): AgentSpatial {
   return {
     sensed: false, mist: 0, wind: 0, windX: 0, windY: 0, heat: 0, cell: 0, placeId: null,
     stray: 0, astrayUntil: -1, astrayTurn: 0, inMistTrip: false, jostle: 0, unheardRun: 0,
-    strayLevel: 0, unheardLevel: 0, spillLevel: 0,
-    waitClearUntil: -1, bindUntil: -1, lightUntil: -1, speakCloseUntil: -1, noteUntil: -1,
+    strayLevel: 0, unheardLevel: 0, spillLevel: 0, omenLevel: 0,
+    waitClearUntil: -1, bindUntil: -1, lightUntil: -1, speakCloseUntil: -1, noteUntil: -1, avoidOmenUntil: -1, stopDigUntil: -1,
+    omens: new Map(), lastX: 0, lastY: 0,
     known: new Map(), memories: [], amber: 0,
   };
 }

@@ -15,6 +15,7 @@
  */
 
 import { digAt } from './space/PlacePackets';
+import { restsFromDigging } from './space/CaveOmens';
 import { noteHarvest } from './Trade';
 import { forEachEconomy } from './LocalEconomy';
 import type { SimulationWorldState } from '../models/WorldState';
@@ -312,7 +313,10 @@ function runPrimaryIndustry(state: SimulationWorldState, jobs: Record<JobId, num
   wh.coral += harvestProduct(eco, 'coral', perMacro(jobs.fisher_hunter * 0.1));
 
   // 潮珀採掘師：天然の潮珀鉱脈（shiohakuNodes）を掘る。掘り尽くせば鉱脈は消える
-  mineShiohaku(state, perMacro(jobs.miner * 1.0));
+  // 崩落の予兆から掘るのをやめると決めた採掘師の手は、その間は止まる
+  let resting = 0;
+  for (const a of state.agents) if (a.job === 'miner' && restsFromDigging(state, a) && isWorkingHuman(a)) resting += a.workCapacity;
+  mineShiohaku(state, perMacro(Math.max(0, jobs.miner - resting)));
 }
 
 function mineShiohaku(state: SimulationWorldState, amount: number): void {

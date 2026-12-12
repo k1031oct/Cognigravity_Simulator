@@ -59,6 +59,7 @@ const BASE_WINDOW: Record<ProblemUnit, number> = {
   astray: 100,
   unheard: 60,
   spill: 100,
+  omen: 60,
   // 海・山の民の生理：潮の一巡り（120tick＝10日）・霧の一巡り（240tick）を単位にする
   murk: 120,
   shed: 60,
@@ -245,7 +246,9 @@ export function runHypothesis(state: SimulationWorldState, owner: WorldAgent, su
   const by = (st.byCounter[h.counter] ??= { executed: 0, ok: 0 });
   // 実行前の状態（前後比較の「前」）
   const before = rawVectorOf(state, subject, h.unit, h.provider, vec);
-  if (!executeCountermeasure(state, h.counter, owner, subject, h.unit, h.window)) {
+  const done = executeCountermeasure(state, h.counter, owner, subject, h.unit, h.window);
+  if (h.unit === 'exposure' && owner.species === 'human') (state.necessities.cloth.chosen[h.counter] ??= { executed: 0, failed: 0 })[done ? 'executed' : 'failed']++;
+  if (!done) {
     st.unexecutable++;
     settleHypothesis(state, owner, h, false, 'direct', 1);
     return;
@@ -294,6 +297,7 @@ function rawUnitValue(state: SimulationWorldState, a: WorldAgent, unit: ProblemU
   if (unit === 'astray') return a.spatial.strayLevel;
   if (unit === 'unheard') return a.spatial.unheardLevel;
   if (unit === 'spill') return a.spatial.spillLevel;
+  if (unit === 'omen') return a.spatial.omenLevel;
   const hurt = state.tick - Math.max(a.lastWoundTick, a.lastThreatHitTick) <= 60;
   return hurt ? band(100 - a.energy) : 0;
 }
@@ -389,6 +393,9 @@ const DIRECT_COUNTERS = new Set([
   'leave_note',
   'bind_load',
   'lighten_load',
+  'avoid_omen',
+  'shore_up',
+  'stop_digging',
 ]);
 
 function creditFor(state: SimulationWorldState, ev: OpenEvaluation, h: Hypothesis, subject: WorldAgent | undefined): number {

@@ -1,7 +1,8 @@
 /**
  * 空間の出来事への対策（DATA_FLOW.md 7章）
  *
- * 道しるべを立てる・道を知る人に教わる・霧が晴れるのを待つ／近寄って話す・書き残す／荷を縛る・荷を減らす。
+ * 道しるべを立てる・道を知る人に教わる・霧が晴れるのを待つ／近寄って話す・書き残す／荷を縛る・荷を減らす／
+ * 予兆のある穴を避ける・補強する・掘るのをやめる。
  * どれも次の危ない機会での振る舞いを実際に変え、成否は評価の窓での「しくじる割合」の前後比較で決まる。
  */
 
@@ -14,6 +15,7 @@ import { GROW_TEACH, growIntellect } from '../LearningVectors';
 import { nearbyAgents } from '../InformationPropagation';
 import { understanding } from '../../models/LanguageTypes';
 import { langOf } from '../../models/WorldAgent';
+import { dugWarned, shoreUp } from './CaveOmens';
 
 interface SpatialCandidate {
   factor: FactorId;
@@ -32,7 +34,7 @@ const TEACH_M = 300;
 const TEACH_MORE = 2;
 const BIND_EFFORT = 0.3;
 
-export function spatialCandidates(state: { tick: number }, a: WorldAgent, unit: ProblemUnit, list: SpatialCandidate[]): void {
+export function spatialCandidates(state: SimulationWorldState, a: WorldAgent, unit: ProblemUnit, list: SpatialCandidate[]): void {
   const s = a.spatial;
   switch (unit) {
     case 'astray':
@@ -51,6 +53,14 @@ export function spatialCandidates(state: { tick: number }, a: WorldAgent, unit: 
       list.push({ factor: 'loose_load', counter: 'bind_load', score: s.bindUntil > state.tick ? 0.1 : 0.7 });
       list.push({ factor: 'heavy_load', counter: 'lighten_load', score: s.lightUntil > state.tick ? 0.1 : 0.45 });
       return;
+    case 'omen': {
+      const dug = a.species === 'human' && (a.job === 'miner' || dugWarned(state, a));
+      list.push({ factor: 'weak_ground', counter: 'avoid_omen', score: s.avoidOmenUntil > state.tick ? 0.1 : 0.6 });
+      // 自分で掘った穴なら、支えることと掘り過ぎたことが思い浮かぶ
+      list.push({ factor: 'weak_ground', counter: 'shore_up', score: dug ? 0.7 : 0.45 });
+      if (a.species === 'human') list.push({ factor: 'dug_too_deep', counter: 'stop_digging', score: s.stopDigUntil > state.tick ? 0.1 : dug ? 0.65 : 0.25 });
+      return;
+    }
   }
 }
 
@@ -117,6 +127,15 @@ export function executeSpatialCountermeasure(state: SimulationWorldState, counte
       return true;
     case 'lighten_load':
       s.lightUntil = until;
+      return true;
+    case 'avoid_omen':
+      s.avoidOmenUntil = until;
+      return true;
+    case 'shore_up':
+      return shoreUp(state, a, until);
+    case 'stop_digging':
+      s.stopDigUntil = until;
+      state.space.stats.digsStopped++;
       return true;
     default:
       return null;

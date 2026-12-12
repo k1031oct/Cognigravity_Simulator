@@ -59,6 +59,8 @@ const FACTOR_LABEL: Record<FactorId, string> = {
   voice_fades: '声は残らない',
   loose_load: '荷の縛りが甘い',
   heavy_load: '荷が重すぎる',
+  weak_ground: '穴が崩れかけている',
+  dug_too_deep: '掘り過ぎた',
 };
 export const COUNTER_LABEL: Record<CountermeasureId, string> = {
   learn_from_master: '腕の立つ治療者に教わる',
@@ -86,6 +88,9 @@ export const COUNTER_LABEL: Record<CountermeasureId, string> = {
   leave_note: '書き残す',
   bind_load: '荷を縛る',
   lighten_load: '荷を減らす',
+  avoid_omen: '予兆のある穴を避ける',
+  shore_up: '穴を補強する',
+  stop_digging: '掘るのをやめる',
 };
 export const factorLabel = (f: FactorId): string => FACTOR_LABEL[f];
 

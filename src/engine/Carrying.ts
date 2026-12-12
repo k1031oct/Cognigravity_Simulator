@@ -8,7 +8,8 @@
  *    余りが売れ残った売り手は、余りを持ってそこへ運び、しばらく留まって売る（買い手は近くの売り手から買う、いつもの売り買い）
  *  - 結晶化：運び売りの成功が重なった人は運ぶ担い手になり、売れ残りを待たずに運ぶ。住まいと行き先がどちらも領域なら、
  *    住人の余りを買い集めて隊商を率いる（関係値の協定は隊商の唯一の入口ではない）
- *  - 街道：同じ区画どうしを結ぶ道中が繰り返されると、踏み固められて足の街道になり、通る体力が半分で済む
+ *  - 街道：同じ区画どうしを結ぶ道中が繰り返されると、足の街道として記録される。歩きやすさは街道の記録ではなく、
+ *    通るたびに踏み固まり通らなければ戻る地面の状態で決まる（space/Ground）
  *  - 集まり場へ（market）：余りを抱えて売れ残った人は、傷む前に住まいの集まり場（領域の中心・近所の空き地・結晶化した市）へ
  *    持って行ってしばらく留まり、近くに売り手がいなくて買えなかった人も集まり場へ買いに行く。売り手と買い手が同じ場所で出会い、
  *    そこでの売り買いが繰り返されれば市が結晶化する（倉庫や市場の値段は置かない。持って行くのも買うのも本人）
@@ -31,6 +32,7 @@ import { carryExcluded, recordTrade } from './TradeLedger';
 import { nearbyAgents } from './InformationPropagation';
 import { gatherPlace, isAt } from './Venues';
 import { jostleLoad, noteHaulDone } from './space/SpatialEvents';
+import { troddenAlong } from './space/Ground';
 import { dragOf } from './space/SpatialMovement';
 
 /** 手の空いた人が運ぶかどうかを考える間隔（id で位相をずらす） */
@@ -63,7 +65,7 @@ const CARRIER_SUCCESSES = 3;
 const CARAVAN_SHARE = 0.5;
 /** 道中の上限（これを越えたら引き返して終わる） */
 const TRIP_TIMEOUT = 320;
-/** 街道の区画（m）と、街道の上の体力の費え（足の街道になる回数は CommerceTypes） */
+/** 街道の区画（m）と、踏み固まりきった地面の上の体力の費え（足の街道になる回数は CommerceTypes） */
 const ROAD_CELL_M = 500;
 
 const ROAD_COST = 0.5;
@@ -104,16 +106,10 @@ function footRoadKey(state: SimulationWorldState, ax: number, ay: number, bx: nu
   return p < q ? [p, q] : [q, p];
 }
 
-function footRoad(state: SimulationWorldState, ax: number, ay: number, bx: number, by: number) {
-  const [p, q] = footRoadKey(state, ax, ay, bx, by);
-  return state.roads.find((r) => r.aId === p && r.bId === q);
-}
-
-/** 道中の体力の費え（街道になっていれば半分） */
+/** 道中の体力の費え：道のりが踏み固まっているほど軽く、固まりきっていれば半分（空間の側の地面の状態。space/Ground） */
 function tripCost(state: SimulationWorldState, a: WorldAgent, x: number, y: number): number {
   const km = toMeters(state, Math.hypot(a.x - x, a.y - y)) / 1000;
-  const road = footRoad(state, a.x, a.y, x, y);
-  return km * ENERGY_PER_KM * (road && road.trips >= FOOT_ROAD_TRIPS ? ROAD_COST : 1);
+  return km * ENERGY_PER_KM * (1 - (1 - ROAD_COST) * troddenAlong(state, a.x, a.y, x, y));
 }
 
 function noteFootTrip(state: SimulationWorldState, t: CarryTrip): void {

@@ -50,7 +50,7 @@ export function applyAgentInteractionsAndMovement(
 
   // 流体の重さ・風・霧で歩みが変わり、霧の中では迷い、危ない所は避ける（engine/space/SpatialMovement）
   const step = spatialStep(state, agent, dx, dy, dist);
-  if (dist > 0.015) {
+  if (dist > 0.015 || step.leave) {
     agent.vx += step.ux * speed * step.mul;
     agent.vy += step.uy * speed * step.mul;
   }

@@ -5,9 +5,12 @@
  */
 
 import type { SimulationWorldState } from '../src/models/WorldState';
-import { SPATIAL_EVENT_KINDS, createSpaceState, type SpaceStats, type SpatialEventKind } from '../src/models/SpaceTypes';
+import { OMEN_KINDS, SPATIAL_EVENT_KINDS, createSpaceState, type OmenKind, type SpaceStats, type SpatialEventKind } from '../src/models/SpaceTypes';
+import { FOOT_ROAD_TRIPS } from '../src/models/CommerceTypes';
+import { HARD_GROUND, troddenAlong } from '../src/engine/space/Ground';
 
-const LABEL: Record<SpatialEventKind, string> = { astray: '道に迷った', unheard: '声が届かなかった', spill: '荷を落とした' };
+const LABEL: Record<SpatialEventKind, string> = { astray: '道に迷った', unheard: '声が届かなかった', spill: '荷を落とした', omen: '予兆の出ている穴の崩れる範囲にいた' };
+const OMEN: Record<OmenKind, string> = { crack: 'ひび', rockfall: '落石', rumble: '地鳴りの音' };
 
 export interface SpaceAgg {
   totals: SpaceStats;
@@ -17,11 +20,22 @@ export interface SpaceAgg {
   hazardCells: number;
   social: Record<string, number>;
   story: string;
+  /** 終わりの地面：升の数（固い・いくらか踏まれた・ほとんど踏まれていない）と、足の街道の記録の下の地面（固い・中ほど・戻った） */
+  ground: [number, number, number];
+  roads: [number, number, number];
+  /** 踏み固まった道の升（500tickごと、シードの合計） */
+  hardBy: number[];
 }
 
 export function createSpaceAgg(): SpaceAgg {
   const h = () => ({ held: 0, trusted: 0 });
-  return { totals: createSpaceState(0).stats, hypotheses: { astray: h(), unheard: h(), spill: h() }, places: {}, deepest: 0, hazardCells: 0, social: {}, story: '' };
+  return { totals: createSpaceState(0).stats, hypotheses: { astray: h(), unheard: h(), spill: h(), omen: h() }, places: {}, deepest: 0, hazardCells: 0, social: {}, story: '', ground: [0, 0, 0], roads: [0, 0, 0], hardBy: [] };
+}
+
+/** 走行中の標本（500tick ごと） */
+export function sampleSpace(agg: SpaceAgg, st: SimulationWorldState): void {
+  const i = Math.floor(st.tick / 500);
+  agg.hardBy[i] = (agg.hardBy[i] ?? 0) + st.space.field.hard.reduce((s, v) => s + v, 0);
 }
 
 export function collectSpace(agg: SpaceAgg, st: SimulationWorldState): void {
@@ -30,7 +44,7 @@ export function collectSpace(agg: SpaceAgg, st: SimulationWorldState): void {
   for (const k of Object.keys(t) as (keyof SpaceStats)[]) {
     const v = s[k];
     if (typeof v === 'number') (t[k] as number) += v;
-    else for (const e of SPATIAL_EVENT_KINDS) (t[k] as Record<SpatialEventKind, number>)[e] += v[e];
+    else for (const [e, n] of Object.entries(v)) (t[k] as Record<string, number>)[e] += n;
   }
   for (const a of st.agents)
     for (const h of a.learning?.hypotheses ?? []) {
@@ -46,6 +60,12 @@ export function collectSpace(agg: SpaceAgg, st: SimulationWorldState): void {
       agg.deepest = p.depth;
       agg.story = p.history.slice(0, 4).map((e) => `t${e.tick} ${e.who === null ? '' : `#${e.who} `}${e.what}`).join(' ← ');
     }
+  }
+  for (const v of st.space.field.trodden) agg.ground[v >= HARD_GROUND ? 0 : v >= 0.1 ? 1 : 2]++;
+  for (const r of st.roads) {
+    if (r.trips < FOOT_ROAD_TRIPS) continue;
+    const v = troddenAlong(st, r.ax, r.ay, r.bx, r.by);
+    agg.roads[v >= HARD_GROUND ? 0 : v >= 0.1 ? 1 : 2]++;
   }
   for (const p of st.space.social) agg.social[p.level] = (agg.social[p.level] ?? 0) + 1;
   agg.hazardCells += new Set(Object.values(st.space.hazardsByHome).flat()).size;
@@ -64,6 +84,11 @@ export function printSpace(agg: SpaceAgg): void {
   console.log(`     振る舞いの変化：回り道 ${t.detours}・霧が晴れるのを待った ${t.waits}・話すのを控えた ${t.heldTongue}・書き残した ${t.notesLeft}・道を教わった ${t.waysTaught}・荷を縛った ${t.loadsBound}・道しるべ ${t.waymarksSet}（朽ちた ${t.waymarksLost}）・迷っていたティック ${t.astrayTicks}`);
   console.log(`     荷：落ちた食料 ${t.foodSpilled.toFixed(1)}・拾われた ${t.foodFound.toFixed(1)}・傷んだ ${t.foodRotted.toFixed(1)}`);
   console.log(`     空間の変化：掘った仕事 ${t.dugWork.toFixed(0)}・洞窟になった ${t.cavesFormed}・崩れた ${t.collapses}（埋まった人 ${t.buried}）・建物の区画 ${t.placesBuilt}・刻まれた記録 ${t.inscriptions}・掘られた潮珀 ${t.amberMined.toFixed(0)}（住まいへ ${t.amberCarried.toFixed(0)}）`);
+  const om = (v: Record<OmenKind, number>): string => OMEN_KINDS.map((k) => `${OMEN[k]} ${v[k]}`).join('・');
+  console.log(`     崩落の予兆：出た ${om(t.omens)}／気づかれた ${om(t.omensNoticed)}。崩れた ${t.collapses} のうち誰かが予兆に気づいていた ${t.collapsesNoticed}・埋まった人 ${t.buried} のうち気づいていた ${t.buriedNoticed}`);
+  console.log(`       予兆からの行動：避けた歩み ${t.omensAvoided}・穴を補強した ${t.shored}・掘るのをやめた決心 ${t.digsStopped}`);
+  console.log(`     地面：通って踏んだ升 ${t.treads}・踏み固まった道になった ${t.groundHardened}・元の柔らかさに戻った ${t.groundSoftened}、終わりの升 固い ${agg.ground[0]}・いくらか踏まれた ${agg.ground[1]}・ほとんど踏まれていない ${agg.ground[2]}、足の街道の記録の下の地面 固い ${agg.roads[0]}・中ほど ${agg.roads[1]}・戻った ${agg.roads[2]}`);
+  console.log(`       踏み固まった道の升（500tickごと）：${Array.from(agg.hardBy, (v) => v ?? 0).join('・')}`);
   console.log(`     終わりの場所：${Object.entries(agg.places).map(([k, v]) => `${k}×${v}`).join('・') || 'なし'}・いちばん深い穴 ${agg.deepest.toFixed(1)}（${agg.story}）`);
   console.log(`     終わりの社会の区画：${Object.entries(agg.social).map(([k, v]) => `${k}×${v}`).join('・') || 'なし'}・危ないと知られた升 ${agg.hazardCells}`);
 }

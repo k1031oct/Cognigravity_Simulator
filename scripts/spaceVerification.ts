@@ -4,6 +4,8 @@
  * - 粗い層：帯域で流体の性格が違う（谷は平野より霧が残り、水は昼夜で冷えにくい）。値は範囲に収まる
  * - 中区画：建物の中は外より霧と風が弱い。人のいない場所をまとめて更新しても、毎回更新したのと同じ値になる
  * - 掘る：同じ所を掘り続けると穴が深まって洞窟になり、誰が掘ったかが残る
+ * - 予兆：崩れる前にひび・落石・地鳴りの順に出て、そばの人の学習の問題になる。崩れるまでの時間は変わらず、補強した穴は長く保つ
+ * - 地面：通るほど踏み固まって歩きやすくなり、通らなければ戻る
  * - 迷い：濃霧の遠出で迷い、記憶と学習の問題になる。目印のそばでは迷わない
  * - 荷：落ちた食料の量は、蓄えから減った量と同じ（増えも消えもしない）
  * - 細かい層：平均が粗い値と同じになり、世界の状態を変えない
@@ -12,9 +14,12 @@
 import { createInitialWorldState, computeEnvClocks, type SimulationWorldState } from '../src/models/WorldState';
 import { WorldAgent } from '../src/models/WorldAgent';
 import { SeededRandom } from '../src/utils/prng';
-import { COARSE_COLS, coarseIndex } from '../src/models/SpaceTypes';
+import { COARSE_COLS, OMEN_KINDS, coarseIndex } from '../src/models/SpaceTypes';
 import { stepCoarseField } from '../src/engine/space/CoarseField';
 import { CAVE_DEPTH, digAt, raiseBuilding, updatePlaces } from '../src/engine/space/PlacePackets';
+import { processOmens } from '../src/engine/space/CaveOmens';
+import { troddenAlong, wearGround } from '../src/engine/space/Ground';
+import { executeSpatialCountermeasure } from '../src/engine/space/SpatialCountermeasures';
 import { spatialStep } from '../src/engine/space/SpatialMovement';
 import { jostleLoad } from '../src/engine/space/SpatialEvents';
 import { runFineWindow, type FineEngine } from '../src/engine/space/FineWindow';
@@ -99,6 +104,48 @@ function digScenario(): void {
   assert(p.workers[a.id] === 5 && p.history.some((h) => h.who === a.id), '誰が掘ったかが場所に残っていません');
 }
 
+/** 潮に浸かる深い穴のそばに人を置き、崩れるまで進める */
+function omenScenario(people: boolean, shore: boolean): { ticks: number; kinds: string[]; problems: number; out: boolean } {
+  const state = createInitialWorldState(7);
+  for (let i = 0; i < 8; i++) digAt(state, 0.4, 0.75, 1, null, '検証の採掘');
+  const p = state.space.places[0];
+  const a = people ? human(state, new SeededRandom(5), 0.4, 0.75) : null;
+  const kinds: string[] = [];
+  let shored = false;
+  let out = false;
+  while (state.space.stats.collapses === 0 && state.tick < 5000) {
+    state.tick++;
+    updatePlaces(state, 1);
+    processOmens(state);
+    for (const k of OMEN_KINDS) if (state.space.stats.omens[k] > 0 && !kinds.includes(k)) kinds.push(k);
+    if (a && shore && !shored && p.omen > 0) shored = executeSpatialCountermeasure(state, 'shore_up', a, 60) === true;
+    if (a && !shore && p.omen === 1 && !out) {
+      executeSpatialCountermeasure(state, 'avoid_omen', a, 60);
+      const s = spatialStep(state, a, 0.0001, 0, 0.0001);
+      out = s.leave === true && s.mul > 0;
+    }
+  }
+  assert(!shore || shored, '予兆のある穴を補強できません');
+  return { ticks: state.tick, kinds, problems: a?.learning?.problems.filter((x) => x.unit === 'omen').length ?? 0, out };
+}
+
+function groundScenario(): { fresh: number; worn: number; rested: number } {
+  const state = createInitialWorldState(7);
+  const a = human(state, new SeededRandom(6), 0.3, 0.45);
+  const along = (): number => troddenAlong(state, 0.3, 0.45, 0.4, 0.45);
+  a.spatial.lastX = a.x;
+  a.spatial.lastY = a.y;
+  const fresh = along();
+  for (let i = 0; i < 1500; i++) {
+    // 同じ道を行き来する
+    a.x = 0.3 + 0.1 * Math.abs(((i / 5) % 2) - 1);
+    wearGround(state);
+  }
+  const worn = along();
+  for (let i = 0; i < 1500; i++) wearGround(state);
+  return { fresh, worn, rested: along() };
+}
+
 function strayScenario(landmark: boolean): { astray: number; problems: number } {
   const state = createInitialWorldState(7);
   const a = human(state, new SeededRandom(3), 0.3, 0.4);
@@ -170,11 +217,20 @@ export function runSpaceVerification(): void {
   assert(a !== fieldScenario(1148), '違うシードの粗い層が同じです');
   placeScenario();
   digScenario();
+  const alone = omenScenario(false, false);
+  const near = omenScenario(true, false);
+  const shored = omenScenario(true, true);
+  assert(alone.kinds.join() === OMEN_KINDS.join(), `予兆がひび・落石・地鳴りの順に出ません（${alone.kinds.join()}）`);
+  assert(near.problems > 0 && near.out, '予兆が学習の問題にならない、または避けると決めた人が穴から出ません');
+  assert(alone.ticks === near.ticks, `予兆に気づく人がいるだけで、崩れる時期が変わっています（${alone.ticks}・${near.ticks}）`);
+  assert(shored.ticks > alone.ticks, '補強した穴が長く保ちません');
+  const g = groundScenario();
+  assert(g.fresh === 0 && g.worn > 0.3 && g.rested < g.worn * 0.2, `地面が踏み固まらない、または戻りません（${JSON.stringify(g)}）`);
   const lost = strayScenario(false);
   assert(lost.astray > 0 && lost.problems > 0, `濃霧の遠出で迷わない、または学習に渡っていません（${JSON.stringify(lost)}）`);
   assert(strayScenario(true).astray === 0, '目印のそばで迷っています');
   spillScenario();
   fineScenario();
   assert(metersToNorm(createInitialWorldState(1).scale, 6100) === 1, 'ワールドの広さの前提が変わっています');
-  console.log('[OK] 空間と社会の結合の場面検証完了（流体の違い・区画の更新の一致・掘ると洞窟・迷いと目印・荷の量・細かい層の平均）');
+  console.log('[OK] 空間と社会の結合の場面検証完了（流体の違い・区画の更新の一致・掘ると洞窟・崩落の予兆と補強・踏み固めと戻り・迷いと目印・荷の量・細かい層の平均）');
 }

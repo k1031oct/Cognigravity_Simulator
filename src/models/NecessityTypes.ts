@@ -20,7 +20,33 @@ export interface Dwelling {
 type PerSpecies<T> = Record<Species, T>;
 const per = <T>(f: () => T): PerSpecies<T> => ({ human: f(), abyssal: f(), highlander: f() });
 
+type ClothWork = Record<'self' | 'child' | 'mend', number>;
+
+/** 衣の仕事の内訳（自分の衣・子の衣・繕い）と、曝露の失敗のあとの選び方。外から数えるだけ */
+export interface ClothingStats {
+  tries: ClothWork;
+  made: ClothWork;
+  /** 体力が足りず始められなかった・材が採れなかった */
+  tired: ClothWork;
+  noMaterial: ClothWork;
+  /** 人間が曝露の失敗のあとに選んだ対策（できた・できなかった） */
+  chosen: Record<string, { executed: number; failed: number }>;
+  /** 人間の曝露の失敗：衣のない時・ある時 */
+  failBare: number;
+  failClothed: number;
+  /** 人間の曝露の強さの合計（守りの前・後）と標本数 */
+  rawSum: number;
+  feltSum: number;
+  feltN: number;
+}
+
+export function createClothingStats(): ClothingStats {
+  const w = (): ClothWork => ({ self: 0, child: 0, mend: 0 });
+  return { tries: w(), made: w(), tired: w(), noMaterial: w(), chosen: {}, failBare: 0, failClothed: 0, rawSum: 0, feltSum: 0, feltN: 0 };
+}
+
 export interface NecessityStats {
+  cloth: ClothingStats;
   /** 曝露で削れた体力（種族別）・曝露の失敗として学習に渡した件数 */
   exposureDamage: PerSpecies<number>;
   exposureFailures: PerSpecies<number>;
@@ -51,6 +77,7 @@ export interface NecessityStats {
 
 export function createNecessityStats(): NecessityStats {
   return {
+    cloth: createClothingStats(),
     exposureDamage: per(() => 0),
     exposureFailures: per(() => 0),
     clothingMade: per(() => 0),

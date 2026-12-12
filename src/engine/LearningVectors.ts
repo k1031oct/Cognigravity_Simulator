@@ -118,6 +118,7 @@ export function problemVectorOf(
   v[UNIT_INDEX.astray] = subject.spatial.strayLevel;
   v[UNIT_INDEX.unheard] = subject.spatial.unheardLevel;
   v[UNIT_INDEX.spill] = subject.spatial.spillLevel;
+  v[UNIT_INDEX.omen] = subject.spatial.omenLevel;
   // 問題の単位そのものは、いま値が戻っていても「この問題」として必ず立てておく
   v[UNIT_INDEX[unit]] = Math.max(v[UNIT_INDEX[unit]], 0.25);
   const zone = subject.getZone();

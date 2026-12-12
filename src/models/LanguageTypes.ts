@@ -103,6 +103,12 @@ export interface LanguageStats {
   diplomats: number;
   /** 売り買いの交渉が言葉で通じなかった */
   tradeCommFail: number;
+  /**
+   * 仲介が使われなかった理由（会話・売り買い）：0 どちらかが相手の言葉もわかる（自分は取り持ちに数えない）・
+   * 1 両方の言葉がわかる人が世界にいない・2 いるが離れていて、そばに他の人もいない・3 いるが離れていて、そばの人は片方しかわからない
+   */
+  unmediatedTalk: number[];
+  unmediatedTrade: number[];
   /** 隔たりのある言葉の売り買いが通じた */
   tradeForeignOk: number;
   /** 隔たりのある言葉の記録を読んだ・読めなかった・訳して書いた */
@@ -124,6 +130,8 @@ export function createLanguageStats(): LanguageStats {
     mediatedTrade: 0,
     interpreters: 0,
     diplomats: 0,
+    unmediatedTalk: [0, 0, 0, 0],
+    unmediatedTrade: [0, 0, 0, 0],
     tradeCommFail: 0,
     tradeForeignOk: 0,
     recordForeignRead: 0,
