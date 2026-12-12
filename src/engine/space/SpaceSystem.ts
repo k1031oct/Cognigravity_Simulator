@@ -17,6 +17,8 @@ import { processSight, refreshScene } from './Sight';
 import { learnGround } from './SpatialMovement';
 import { processDrops } from './SpatialEvents';
 import { processSocialPackets } from './SocialPackets';
+import { processFatigue } from './Fatigue';
+import { collapseBuilding } from '../Construction';
 
 const REFRESH_INTERVAL = 20;
 /** 道しるべが傷んで消えるまで（風が強いほど早い） */
@@ -78,10 +80,11 @@ export function beginSpace(state: SimulationWorldState, env: EnvClocks): void {
   processSight(state);
 }
 
-/** 社会の行動の後：落ちた荷・道しるべの傷み・社会の区画 */
-export function endSpace(state: SimulationWorldState): void {
+/** 社会の行動の後：落ちた荷・マテリアルの疲労・道しるべの傷み・社会の区画 */
+export function endSpace(state: SimulationWorldState, tide: number): void {
   const sp = state.space;
   processDrops(state);
+  processFatigue(state, tide, (b) => collapseBuilding(state, b));
   if (sp.waymarks.length > 0) {
     const before = sp.waymarks.length;
     for (const w of sp.waymarks) w.wear += (1 + windSpeedAt(sp.field, coarseIndex(w.x, w.y))) / WAYMARK_LIFE;

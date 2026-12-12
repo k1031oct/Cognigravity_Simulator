@@ -82,7 +82,7 @@ function formScenario(seed: number): void {
   assert(coverOf(h) === 0, '他種族の衣が人間を守っています');
   h.clothingSpecies = 'human';
   assert(coverOf(h) > 0.4, '自分の種族の衣が守りません');
-  h.dwelling = { x: 0.5, y: 0.5, integrity: 1, species: 'human', builtTick: 0 };
+  h.dwelling = { x: 0.5, y: 0.5, integrity: 1, species: 'human', builtTick: 0, fatigue: 0, sign: 0, noticedSign: 0 };
   assert(shelterOf(h) > 0.8 && shelterDamageFactor(h) < 0.6, '住まいの中で曝露・脅威の傷が和らぎません');
   h.x = 0.7;
   assert(shelterOf(h) === 0 && shelterDamageFactor(h) === 1, '住まいの外でも住まいが守っています');

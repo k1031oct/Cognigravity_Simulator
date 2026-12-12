@@ -11,7 +11,7 @@
  *   祈りの場 … 霧の毒で声を失った人、または「霧の静けさに還る未来」を目的にする人
  * 建てると決めた人は、建てる手間賃（塩貨）を預け、材（黒木材）は倉庫から集める。足りなければ自分で採取の依頼を出す。
  * 手を動かすのは建築家・大工：建築の予定がある間、大工の職は求められ（JobAssignment）、大工は現場へ通って手間を積む。
- * 建ち上がると、建てた人・大工が出来事として語られる。使う人がいない間は傷み、崩れれば建物はなくなる（施設そのものは営みが続く限り残る）。
+ * 建ち上がると、建てた人・大工が出来事として語られる。建物はマテリアルの疲労（霧・潮・濁り・高低差・経年・使う人）で傷み、崩れれば建物はなくなる（space/Fatigue）（施設そのものは営みが続く限り残る）。
  */
 
 import { raiseBuilding } from './space/PlacePackets';
@@ -19,7 +19,7 @@ import { isSocialBeing } from '../models/SpeciesSociety';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
-import type { BuildingKind, BuildProject } from '../models/SocialTypes';
+import type { Building, BuildingKind, BuildProject } from '../models/SocialTypes';
 import type { FacilityId } from '../models/types';
 import type { Venue } from '../models/VenueTypes';
 import { venueAt, venueFor } from './Venues';
@@ -37,8 +37,6 @@ const REVIEW_TICKS = 20;
 const BUILD_FEE = 6;
 const MATERIALS_NEEDED = 6;
 const LABOR_NEEDED = 60;
-/** 傷み：使う人間がいない見直しごとに進み、1 で崩れる */
-const WEAR_PER_REVIEW = 0.04;
 
 const isAdult = (a: WorldAgent): boolean => a.age / Math.max(1, a.maxAge) >= 0.2 && a.workCapacity > 0;
 
@@ -142,7 +140,6 @@ function reviewConstruction(state: SimulationWorldState): void {
       a.task = { kind: 'build', refId: p.id, x: p.x, y: p.y, until: state.tick + REVIEW_TICKS + 1, intent: `${venueLabel(state, p)}を建てる` };
     }
   }
-  wearBuildings(state, humans.length > 0);
 }
 
 function complete(state: SimulationWorldState, p: BuildProject): void {
@@ -157,7 +154,7 @@ function complete(state: SimulationWorldState, p: BuildProject): void {
     satisfyDesire(state, b, 'complete');
   }
   if (builders.length === 0) state.warehouse.saltCurrency += p.fee;
-  state.buildings.push({ id: p.id, kind: p.kind, ownerId: p.ownerId, builderIds: [...p.builderIds], x: p.x, y: p.y, builtTick: state.tick, wear: 0, purpose: p.purpose });
+  state.buildings.push({ id: p.id, kind: p.kind, ownerId: p.ownerId, builderIds: [...p.builderIds], x: p.x, y: p.y, builtTick: state.tick, wear: 0, fatigue: 0, sign: 0, noticedSign: 0, purpose: p.purpose });
   state.socialStats.buildingsBuilt++;
   const label = venue?.name ?? venueLabel(state, p);
   // 建った建物は、霧と風を遮る区画になる（engine/space/PlacePackets）
@@ -174,12 +171,9 @@ function complete(state: SimulationWorldState, p: BuildProject): void {
   if (owner) reportDeed(state, owner, 'founding', 2, text, { alsoAbout: builders.slice(0, 2).map((b) => ({ kind: 'person' as const, id: b.id })) });
 }
 
-/** 使う人のいない間は傷み、崩れれば施設はなくなる */
-function wearBuildings(state: SimulationWorldState, inUse: boolean): void {
-  if (inUse) return;
-  for (const b of [...state.buildings]) {
-    b.wear += WEAR_PER_REVIEW;
-    if (b.wear < 1) continue;
+/** 建物が崩れた（マテリアルの疲労が限界を超えた。space/Fatigue）：施設は建物のない営みに戻る */
+export function collapseBuilding(state: SimulationWorldState, b: Building): void {
+  {
     state.buildings = state.buildings.filter((x) => x !== b);
     const venue = venueAt(state, b.kind as FacilityId, b.x, b.y);
     if (venue) venue.built = false;

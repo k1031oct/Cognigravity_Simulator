@@ -170,6 +170,9 @@ export class WorldAgent {
   public hasGear = false;
   /** 仕事の道具（市場で買うか自作する。壊れることがある） */
   public hasTool = false;
+  /** 道具のマテリアルの疲労（使うほど溜まり、限界で使えなくなる）と、出ている兆しの段（space/Fatigue） */
+  public toolFatigue = 0;
+  public toolSign: 0 | 1 | 2 | 3 = 0;
   /** 身を守る武具（市場で買う。壊れることがある） */
   public hasWeapon = false;
   /** 今取り組んでいる課題（ミッション）。MissionSystem が1生活日ごとに見直す */

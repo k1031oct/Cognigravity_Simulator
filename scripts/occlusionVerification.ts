@@ -41,7 +41,7 @@ function scene(species: Species): { state: SimulationWorldState; a: WorldAgent; 
 }
 
 function build(state: SimulationWorldState, x: number, y: number): void {
-  state.buildings.push({ id: state.nextId++, kind: 'clinic', ownerId: 0, builderIds: [], x, y, builtTick: 0, wear: 0, purpose: '' });
+  state.buildings.push({ id: state.nextId++, kind: 'clinic', ownerId: 0, builderIds: [], x, y, builtTick: 0, wear: 0, fatigue: 0, sign: 0, noticedSign: 0, purpose: '' });
   refreshBlockers(state);
 }
 
@@ -64,7 +64,7 @@ function lineScenario(): void {
   }
   // 住まいも遮る
   const { state, a, m } = scene('human');
-  a.dwelling = { x: X + m(100), y: Y, integrity: 1, species: 'human', builtTick: 0 };
+  a.dwelling = { x: X + m(100), y: Y, integrity: 1, species: 'human', builtTick: 0, fatigue: 0, sign: 0, noticedSign: 0 };
   refreshBlockers(state);
   assert(shadeOf(state, a, X + m(300), Y, 2) === 'building', '住まいが視線を遮りません');
   // 丘は地面として数える

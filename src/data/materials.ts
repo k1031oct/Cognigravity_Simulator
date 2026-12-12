@@ -6,8 +6,8 @@
  * 衣など）は、作る時に使った素材の体積と質量をそのまま引き継ぐ（composeMatter。密度は質量÷体積で決まる）。
  * 重さは空間の側の状態で、社会の側へは数字ではなく「重くて歩みが遅い・疲れる・持ちきれない・落とす」として渡す（engine/space/Load）。
  *
- * 後から足す所：マテリアルの疲労度（洞窟・遺跡の経年劣化）は MaterialDef に性質を足し、品物の Matter から引けるようにする。
- * 品物は素材の内訳（parts）を残しているので、疲労度は素材ごとに積み上げられる。
+ * マテリアルの疲労（docs/material-fatigue-spec-2026-12-13.md）：マテリアルごとに疲労の溜まりやすさ（経年・霧・潮・濁り・高低差・使う事）と
+ * 限界を持つ。物質の側の固定値。品物の疲労の溜まりやすさと限界は、素材の内訳（parts）の体積で重み付けて引く（fatigueOf）。
  */
 
 import type { FoodItemId, RawFoodId } from './foodItems';
@@ -36,26 +36,40 @@ export interface MaterialDef {
   label: string;
   /** 密度（kg/L） */
   density: number;
+  /** 疲労の限界（これを超えると壊れる） */
+  limit: number;
+  /** 疲労の溜まりやすさ（1ティックあたり、条件の強さ 1 の時。use は使う1ティックあたり） */
+  fatigue: FatigueRates;
 }
+
+/** 疲労を溜める条件：経年・霧・潮（水に浸かる）・濁り・高低差（傾いた地面の荷重）・使う事 */
+export const FATIGUE_FACTORS = ['time', 'mist', 'tide', 'murk', 'relief', 'use'] as const;
+export type FatigueFactor = (typeof FATIGUE_FACTORS)[number];
+export type FatigueRates = Record<FatigueFactor, number>;
+
+/** 溜まりやすさ（経年・霧・潮・濁り・高低差・使う） */
+const rates = (time: number, mist: number, tide: number, murk: number, relief: number, use: number): FatigueRates => ({ time, mist, tide, murk, relief, use });
+/** 建物に使わない（食べ物・水の）マテリアルの疲労：すぐ傷む */
+const SOFT = rates(0.002, 0.004, 0.01, 0.006, 0.0005, 0.004);
 
 /** マテリアルの密度（固定値。ばら積みの隙間は品物の体積の側に含める） */
 export const MATERIALS: Record<MaterialId, MaterialDef> = {
-  water: { id: 'water', label: '水', density: 1 },
-  flesh: { id: 'flesh', label: '肉・魚の身', density: 1.05 },
-  milk: { id: 'milk', label: '乳', density: 1.03 },
-  egg: { id: 'egg', label: '卵（殻つき・詰めた嵩）', density: 0.65 },
-  kelp: { id: 'kelp', label: '濡れた海藻', density: 1.0 },
-  leaf: { id: 'leaf', label: '野草の葉（束ねた嵩）', density: 0.35 },
-  salt: { id: 'salt', label: '塩', density: 1.2 },
-  amber: { id: 'amber', label: '潮珀', density: 1.08 },
-  blackwood: { id: 'blackwood', label: '黒木', density: 0.75 },
-  bone: { id: 'bone', label: '獣骨', density: 1.9 },
-  zinc: { id: 'zinc', label: '亜鉛', density: 7.1 },
-  reed: { id: 'reed', label: 'アシ', density: 0.3 },
-  coral: { id: 'coral', label: '塩晶珊瑚', density: 1.5 },
-  moss: { id: 'moss', label: '霧吸い苔', density: 0.2 },
-  shell: { id: 'shell', label: '貝殻', density: 1.4 },
-  stone: { id: 'stone', label: '石', density: 2.6 },
+  water: { id: 'water', label: '水', density: 1, limit: 5, fatigue: SOFT },
+  flesh: { id: 'flesh', label: '肉・魚の身', density: 1.05, limit: 5, fatigue: SOFT },
+  milk: { id: 'milk', label: '乳', density: 1.03, limit: 5, fatigue: SOFT },
+  egg: { id: 'egg', label: '卵（殻つき・詰めた嵩）', density: 0.65, limit: 5, fatigue: SOFT },
+  kelp: { id: 'kelp', label: '濡れた海藻', density: 1.0, limit: 5, fatigue: SOFT },
+  leaf: { id: 'leaf', label: '野草の葉（束ねた嵩）', density: 0.35, limit: 5, fatigue: SOFT },
+  salt: { id: 'salt', label: '塩', density: 1.2, limit: 20, fatigue: rates(0.0005, 0.006, 0.05, 0.002, 0.0005, 0.002) },
+  amber: { id: 'amber', label: '潮珀', density: 1.08, limit: 40, fatigue: rates(0.0006, 0.001, 0.002, 0.004, 0.0005, 0.004) },
+  blackwood: { id: 'blackwood', label: '黒木', density: 0.75, limit: 60, fatigue: rates(0.004, 0.01, 0.02, 0.01, 0.003, 0.003) },
+  bone: { id: 'bone', label: '獣骨', density: 1.9, limit: 50, fatigue: rates(0.001, 0.002, 0.01, 0.005, 0.001, 0.004) },
+  zinc: { id: 'zinc', label: '亜鉛', density: 7.1, limit: 80, fatigue: rates(0.0004, 0.004, 0.04, 0.004, 0.0005, 0.002) },
+  reed: { id: 'reed', label: 'アシ', density: 0.3, limit: 15, fatigue: rates(0.0015, 0.002, 0.01, 0.003, 0.0005, 0.003) },
+  coral: { id: 'coral', label: '塩晶珊瑚', density: 1.5, limit: 40, fatigue: rates(0.003, 0.004, 0.0005, 0.008, 0.001, 0.003) },
+  moss: { id: 'moss', label: '霧吸い苔', density: 0.2, limit: 10, fatigue: rates(0.003, 0, 0.01, 0.004, 0.0005, 0.002) },
+  shell: { id: 'shell', label: '貝殻', density: 1.4, limit: 30, fatigue: rates(0.0006, 0.001, 0.002, 0.004, 0.0005, 0.004) },
+  stone: { id: 'stone', label: '石', density: 2.6, limit: 100, fatigue: rates(0.0005, 0.001, 0.12, 0.0033, 0.005, 0.002) },
 };
 
 /** 素材の一片：どのマテリアルを何リットル（負の体積は、作る時に抜けた分。干して抜けた水など） */
@@ -80,6 +94,23 @@ export function composeMatter(parts: MatterPart[]): Matter {
     mass += p.volume * MATERIALS[p.material].density;
   }
   return { parts, volume: Math.max(1e-6, volume), density: volume > 1e-6 ? Math.max(0, mass) / volume : 0 };
+}
+
+/** 品物の疲労の溜まりやすさと限界：素材の体積で重み付ける（抜けた分＝負の体積は数えない） */
+export function fatigueOf(m: Matter): { limit: number; rates: FatigueRates } {
+  const out: FatigueRates = rates(0, 0, 0, 0, 0, 0);
+  let limit = 0;
+  let vol = 0;
+  for (const p of m.parts) {
+    if (p.volume <= 0) continue;
+    const def = MATERIALS[p.material];
+    vol += p.volume;
+    limit += def.limit * p.volume;
+    for (const f of FATIGUE_FACTORS) out[f] += def.fatigue[f] * p.volume;
+  }
+  if (vol <= 0) return { limit: 1, rates: out };
+  for (const f of FATIGUE_FACTORS) out[f] /= vol;
+  return { limit: limit / vol, rates: out };
 }
 
 /** 重さ（kg）＝体積×密度 */
@@ -147,6 +178,17 @@ export const CLOTHING_MATTER: Record<Species, Matter> = {
   abyssal: one('coral', 1.2),
   highlander: one('moss', 6),
 };
+
+/** 施設の建物（建材の束を MATERIALS_NEEDED＝6 単位） */
+export const FACILITY_MATTER: Matter = composeMatter(BUILDING_MATERIAL_UNIT.parts.map((p) => ({ material: p.material, volume: p.volume * 6 })));
+/** 住まい（種族の形で、種族の材から建てる。Exposure.DWELLING_MATERIAL） */
+export const DWELLING_MATTER: Record<Species, Matter> = {
+  human: composeMatter(BUILDING_MATERIAL_UNIT.parts.map((p) => ({ material: p.material, volume: p.volume * 2 }))),
+  abyssal: composeMatter([{ material: 'coral', volume: 40 }, { material: 'shell', volume: 8 }]),
+  highlander: composeMatter([{ material: 'moss', volume: 60 }, { material: 'stone', volume: 20 }]),
+};
+/** 洞窟・穴の壁（掘り抜いた岩） */
+export const CAVE_MATTER: Matter = one('stone', 1);
 
 /** 品物の一覧（ItemNaming の ITEM_CATALOG の、手で運べる物）の物としての形 */
 export const ITEM_MATTER: Record<string, Matter> = {

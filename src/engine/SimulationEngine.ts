@@ -221,7 +221,7 @@ export class SimulationEngine {
 
     processLifeCycleAndFates(state, rng);
     processEnvironmentMaintenance(state, rng, env.tideLevel, env.mistLevel, env.windLevel);
-    endSpace(state);
+    endSpace(state, env.tideLevel);
     observeEra(state);
 
     this.historyRepo.recordSnapshot(state);

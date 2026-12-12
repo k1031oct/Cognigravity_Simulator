@@ -12,6 +12,7 @@ import { createTerrain, type TerrainState } from './TerrainTypes';
 
 /** 粗い層の升（横16×縦24。約380×250m） */
 import { createLoadStats, type LoadStats } from './LoadTypes';
+import { createFatigueStats, type FatigueStats } from './FatigueTypes';
 
 export const COARSE_COLS = 16;
 export const COARSE_ROWS = 24;
@@ -52,7 +53,7 @@ export interface CoarseField {
 }
 
 export type PlaceKind = 'building' | 'settlement' | 'pit' | 'cave' | 'ruin';
-export type PlaceEventKind = 'dug' | 'cleared' | 'escaped' | 'built' | 'founded' | 'inscribed' | 'dropped' | 'collapsed' | 'abandoned' | 'omen' | 'shored';
+export type PlaceEventKind = 'dug' | 'cleared' | 'escaped' | 'built' | 'founded' | 'inscribed' | 'dropped' | 'collapsed' | 'abandoned' | 'omen' | 'shored' | 'worn' | 'mended';
 /** 崩落の予兆：ひび → 落石 → 地鳴りの音（CaveOmens） */
 export type OmenKind = 'crack' | 'rockfall' | 'rumble';
 export const OMEN_KINDS: readonly OmenKind[] = ['crack', 'rockfall', 'rumble'];
@@ -122,8 +123,8 @@ export interface DroppedGoods {
   tick: number;
 }
 
-export type SpatialEventKind = 'astray' | 'unheard' | 'spill' | 'omen' | 'unseen' | 'misseen' | 'trapped' | 'cavein';
-export const SPATIAL_EVENT_KINDS: readonly SpatialEventKind[] = ['astray', 'unheard', 'spill', 'omen', 'unseen', 'misseen', 'trapped', 'cavein'];
+export type SpatialEventKind = 'astray' | 'unheard' | 'spill' | 'omen' | 'unseen' | 'misseen' | 'trapped' | 'cavein' | 'decay';
+export const SPATIAL_EVENT_KINDS: readonly SpatialEventKind[] = ['astray', 'unheard', 'spill', 'omen', 'unseen', 'misseen', 'trapped', 'cavein', 'decay'];
 
 /** 社会の区画（家族 → 近隣 → 地域） */
 export interface SocialPacket {
@@ -278,10 +279,12 @@ export interface SpaceState {
   stats: SpaceStats;
   /** 荷の重さの累計（space/Load。外から数えるだけ） */
   load: LoadStats;
+  /** マテリアルの疲労の累計（space/Fatigue。外から数えるだけ） */
+  fatigue: FatigueStats;
 }
 
 const zeros = (): number[] => new Array<number>(COARSE_CELLS).fill(0);
-const byEvent = (): Record<SpatialEventKind, number> => ({ astray: 0, unheard: 0, spill: 0, omen: 0, unseen: 0, misseen: 0, trapped: 0, cavein: 0 });
+const byEvent = (): Record<SpatialEventKind, number> => ({ astray: 0, unheard: 0, spill: 0, omen: 0, unseen: 0, misseen: 0, trapped: 0, cavein: 0, decay: 0 });
 const byOmen = (): Record<OmenKind, number> => ({ crack: 0, rockfall: 0, rumble: 0 });
 
 /** 地形の揺らぎ（シードから決まる。世界の乱数は使わない） */
@@ -334,6 +337,7 @@ export function createSpaceState(seed: number): SpaceState {
       amberMined: 0, amberCarried: 0, samples: 0, mistSum: 0, windSum: 0, indoorSamples: 0,
     },
     load: createLoadStats(),
+    fatigue: createFatigueStats(),
   };
 }
 
@@ -368,6 +372,8 @@ export interface AgentSpatial {
   misseenLevel: number;
   trappedLevel: number;
   caveinLevel: number;
+  /** 持ち物・住まいの傷みの兆しに出くわした割合（space/Fatigue） */
+  decayLevel: number;
   /** 対策の効いている期限 */
   waitClearUntil: number;
   /** 霧や風が収まるまで話すのも控える期限（見えなかったために待つ人は、出かけないだけで話はする） */
@@ -380,6 +386,8 @@ export interface AgentSpatial {
   stopDigUntil: number;
   avoidCaveUntil: number;
   lookTwiceUntil: number;
+  /** 対策「大事に使う」の期限（使って溜まる疲労が減る） */
+  spareUntil: number;
   /** 見て覚えているもの（器なので数に上限がある）・続けて見えなかった／見誤った数・見えた集まりに加わった最後のティック */
   seen: Map<number, SeenThing>;
   unseenRun: number;
@@ -411,8 +419,8 @@ export function createAgentSpatial(): AgentSpatial {
   return {
     sensed: false, mist: 0, wind: 0, windX: 0, windY: 0, heat: 0, cell: 0, placeId: null,
     stray: 0, astrayUntil: -1, astrayTurn: 0, inMistTrip: false, jostle: 0, unheardRun: 0,
-    strayLevel: 0, unheardLevel: 0, spillLevel: 0, omenLevel: 0, unseenLevel: 0, misseenLevel: 0, trappedLevel: 0, caveinLevel: 0,
-    waitClearUntil: -1, hushUntil: -1, bindUntil: -1, lightUntil: -1, speakCloseUntil: -1, noteUntil: -1, avoidOmenUntil: -1, stopDigUntil: -1, avoidCaveUntil: -1, lookTwiceUntil: -1,
+    strayLevel: 0, unheardLevel: 0, spillLevel: 0, omenLevel: 0, unseenLevel: 0, misseenLevel: 0, trappedLevel: 0, caveinLevel: 0, decayLevel: 0,
+    waitClearUntil: -1, hushUntil: -1, bindUntil: -1, lightUntil: -1, speakCloseUntil: -1, noteUntil: -1, avoidOmenUntil: -1, stopDigUntil: -1, avoidCaveUntil: -1, lookTwiceUntil: -1, spareUntil: -1,
     seen: new Map(), unseenRun: 0, misseenRun: 0, joinedTick: -9999,
     trapped: null, rescue: null, caveinTick: -1,
     omens: new Map(), lastX: 0, lastY: 0,

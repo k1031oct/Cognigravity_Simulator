@@ -17,7 +17,6 @@
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { EnvClocks, Species } from '../models/types';
-import type { Dwelling } from '../models/NecessityTypes';
 import type { EcoProduct } from '../data/ecologyAndIndustries';
 import { harvestProduct } from '../models/EcosystemGrid';
 import { turbidityAt } from '../models/DecomposerLayer';
@@ -41,7 +40,6 @@ const DWELLING_GUARD = 0.85;
 const DWELLING_REACH = 0.03;
 /** 擦り切れ・傷み（1ティックあたり） */
 const CLOTHING_WEAR = 0.0006;
-const DWELLING_WEAR = 0.00012;
 /** 作る・建てるのに要る材（採取の手間）と、要る量 */
 const CLOTHING_EFFORT = 1.2;
 const CLOTHING_MIN = 0.5;
@@ -90,16 +88,10 @@ export function processExposure(state: SimulationWorldState, env: EnvClocks): vo
   const ns = state.necessities;
   const phase = state.tick % EXPOSURE_INTERVAL;
   const sample = state.tick % 100 === 0;
-  // 住まいは家族で分け合う（親の住まいで生まれた子）。傷みは住まい1つにつき1回
-  const worn = new Set<Dwelling>();
   for (const a of state.agents) {
     const d = a.dwelling;
     if (d) {
-      if (!worn.has(d)) {
-        worn.add(d);
-        d.integrity -= DWELLING_WEAR;
-        if (d.integrity <= 0) ns.dwellingsCollapsed[d.species]++;
-      }
+      // 傷みはマテリアルの疲労として space/Fatigue が進める（壊れた時の数えもそちら）
       if (d.integrity <= 0) a.dwelling = null;
     }
     if (sample && isSocialBeing(a)) {
@@ -250,7 +242,7 @@ export function buildDwelling(state: SimulationWorldState, a: WorldAgent): boole
     state.necessities.materialShort++;
     return false;
   }
-  a.dwelling = { x: a.homeX, y: a.homeY, integrity: 1, species: a.species, builtTick: state.tick };
+  a.dwelling = { x: a.homeX, y: a.homeY, integrity: 1, species: a.species, builtTick: state.tick, fatigue: 0, sign: 0, noticedSign: 0 };
   state.necessities.dwellingsBuilt[a.species]++;
   return true;
 }

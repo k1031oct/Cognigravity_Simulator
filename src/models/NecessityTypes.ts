@@ -6,6 +6,7 @@
  */
 
 import type { Species } from './types';
+import type { SignStage } from './FatigueTypes';
 
 /** 住まい：建てた場所と傷み。そこにいる間は曝露を遮り、子を守る。持ち主の種族の形で建つ */
 export interface Dwelling {
@@ -15,6 +16,10 @@ export interface Dwelling {
   integrity: number;
   species: Species;
   builtTick: number;
+  /** マテリアルの疲労（限界を超えると住めなくなる）と、出ている兆しの段・気づかれた段（space/Fatigue） */
+  fatigue: number;
+  sign: SignStage;
+  noticedSign: SignStage;
 }
 
 type PerSpecies<T> = Record<Species, T>;

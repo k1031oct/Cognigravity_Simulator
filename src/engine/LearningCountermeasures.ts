@@ -68,6 +68,8 @@ const FACTOR_LABEL: Record<FactorId, string> = {
   too_much_alone: '一人では掘り切れない',
   spent_strength: '力を使い過ぎている',
   deep_hole: '深い穴に近づいた',
+  worn_out: '傷んだまま使っている',
+  rough_use: '手荒く使っている',
   no_trade: '稼ぐ技がない',
 };
 export const COUNTER_LABEL: Record<CountermeasureId, string> = {
@@ -104,6 +106,8 @@ export const COUNTER_LABEL: Record<CountermeasureId, string> = {
   call_help: '声を上げて助けを呼ぶ',
   save_strength: '力を残して少しずつ掘る',
   avoid_caves: '深い穴に近づかない',
+  mend: '傷んだ所を直す',
+  spare_use: '大事に使う',
   learn_trade: '稼げる技を教わる',
 };
 export const factorLabel = (f: FactorId): string => FACTOR_LABEL[f];

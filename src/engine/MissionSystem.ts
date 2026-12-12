@@ -87,8 +87,7 @@ const MISSION_GOOD: Partial<Record<MissionKind, GoodKind>> = {
 };
 /** 課題を見直す間隔（ティック。人間の一生は7〜10生活日と短いため、1日に4回見直す） */
 const MISSION_REVIEW_TICKS = 10;
-/** 見直し1回ごとに道具・武具が壊れる確率（1日にそれぞれ約3%・2%） */
-const TOOL_BREAK_PER_REVIEW = 0.0075;
+/** 見直し1回ごとに武具・装具が壊れる確率（道具はマテリアルの疲労で壊れる。space/Fatigue） */
 const WEAPON_BREAK_PER_REVIEW = 0.005;
 const GEAR_BREAK_PER_REVIEW = 0.006;
 /** 食費の蓄えの目標（何日分の食費か） */
@@ -213,7 +212,7 @@ function tryBuy(state: SimulationWorldState, a: WorldAgent, kind: MissionKind): 
   a.dayExemptLoss += paid;
   if (good === 'gloves') a.hasGloves = true;
   else if (good === 'gear') a.hasGear = true;
-  else if (good === 'tool') a.hasTool = true;
+  else if (good === 'tool') newTool(a);
   else a.hasWeapon = true;
   return true;
 }
@@ -276,9 +275,15 @@ export function toolWearFactor(a: WorldAgent): number {
   return clamp(1.4 - 0.5 * a.w[0] - 0.5 * a.w[3], 0.4, 1.8);
 }
 
-/** 道具・武具の消耗（見直しごと） */
+/** 新しい道具を手にする（疲労は0から） */
+function newTool(a: WorldAgent): void {
+  a.hasTool = true;
+  a.toolFatigue = 0;
+  a.toolSign = 0;
+}
+
+/** 武具・装具の消耗（見直しごと） */
 function wearItems(a: WorldAgent, rng: SeededRandom): void {
-  if (a.hasTool && rng.next() < TOOL_BREAK_PER_REVIEW * toolWearFactor(a)) a.hasTool = false;
   if (a.hasWeapon && rng.next() < WEAPON_BREAK_PER_REVIEW) a.hasWeapon = false;
   if (a.hasGear && rng.next() < GEAR_BREAK_PER_REVIEW) a.hasGear = false;
 }
@@ -312,7 +317,7 @@ function advanceMission(state: SimulationWorldState, a: WorldAgent, m: Mission):
       return;
     }
     state.warehouse.materials--;
-    if (m.kind === 'tool') a.hasTool = true;
+    if (m.kind === 'tool') newTool(a);
     else a.hasGloves = true;
     learnRecipeByPractice(state, a);
     finish(true);

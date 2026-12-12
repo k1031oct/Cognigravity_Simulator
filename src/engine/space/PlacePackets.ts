@@ -17,6 +17,7 @@ import { deepenCell, windSpeedAt } from './CoarseField';
 import { waterDepth } from './Terrain';
 import { clearOmen, knowsOmen } from './CaveOmens';
 import { caveIn, clearRubble } from './CaveIns';
+import { caveFatigue } from './Fatigue';
 
 /** 人のいない場所をまとめて更新する間隔 */
 const IDLE_INTERVAL = 12;
@@ -31,8 +32,6 @@ const PIT_MERGE_M = 120;
 export const CAVE_DEPTH = 4;
 /** 穴が砂と潮で埋まる速さ（1ティック。洞窟は埋まりにくい） */
 const PIT_FILL = 0.0012;
-/** 潮に浸かった穴が崩れに近づく速さ（深いほど速い。浸かるかどうかは海面と地面の高さで決まる） */
-const FLOOD_WEAR = 0.0012;
 /** 崩れた時に、土砂のかぶさった人が失う体力 */
 const BURIED_ENERGY = 12;
 /** 掘る仕事1で除けられる、入口を塞いだ土砂 */
@@ -217,20 +216,23 @@ function relax(state: SimulationWorldState, p: PlacePacket): void {
   p.updatedTick = state.tick;
 }
 
-/** 穴は埋まり、潮に浸かって崩れる。崩れれば、中にいた人は閉じ込められる（CaveIns） */
+/** 穴は埋まり、岩の疲労（潮・霧・濁り・高低差・経年・使う事）が溜まって崩れる。崩れれば、中にいた人は閉じ込められる（CaveIns） */
 function wearPits(state: SimulationWorldState, tide: number, inside: Map<number, WorldAgent[]>): void {
   const sp = state.space;
   let gone = false;
   for (const p of sp.places) {
     if (p.kind !== 'pit' && p.kind !== 'cave') continue;
     if (p.kind === 'pit') p.depth -= PIT_FILL;
-    if (waterDepth(state, p.x, p.y, tide) > 0) {
-      p.integrity -= FLOOD_WEAR * (p.depth / CAVE_DEPTH);
-      sp.terrain.stats.pitsFlooded++;
-    }
+    if (waterDepth(state, p.x, p.y, tide) > 0) sp.terrain.stats.pitsFlooded++;
+    // 岩の疲労：潮（深い穴ほど奥まで洗う）・霧・濁り・高低差・経年と、中にいる人で溜まる（space/Fatigue）
+    p.integrity -= caveFatigue(state, p, tide, inside.get(p.id) ?? [], p.depth / CAVE_DEPTH);
     if (p.integrity <= 0) {
       sp.stats.collapses++;
-      if (p.noticed > 0) sp.stats.collapsesNoticed++;
+      sp.fatigue.broken.cave++;
+      if (p.noticed > 0) {
+        sp.stats.collapsesNoticed++;
+        sp.fatigue.brokenNoticed.cave++;
+      }
       const caught = caveIn(state, p, inside.get(p.id) ?? []);
       p.integrity = 1;
       p.kind = p.depth >= CAVE_DEPTH ? 'cave' : 'pit';

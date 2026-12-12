@@ -6,6 +6,8 @@
  * 施設は誰かが目的を持って建てるもので、建築家・大工が材を集めて手を動かして初めて建つ。
  */
 
+import type { SignStage } from './FatigueTypes';
+
 import type { FacilityId } from './types';
 
 /** 仲介屋が営む掲示板 */
@@ -55,8 +57,12 @@ export interface Building {
   x: number;
   y: number;
   builtTick: number;
-  /** 傷み（0〜1。1 で崩れる）。使う人がいない間に進む */
+  /** 傷み（0〜1。1 で崩れる）。疲労÷限界（space/Fatigue） */
   wear: number;
+  /** マテリアルの疲労（限界を超えると崩れる）と、出ている兆しの段・気づかれた段 */
+  fatigue: number;
+  sign: SignStage;
+  noticedSign: SignStage;
   purpose: string;
 }
 

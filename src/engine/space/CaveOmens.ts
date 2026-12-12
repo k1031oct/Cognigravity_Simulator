@@ -68,6 +68,7 @@ function perceive(state: SimulationWorldState, a: WorldAgent, p: PlacePacket, ki
   if (known.size > KNOWN_OMENS_MAX) known.delete(known.keys().next().value as number);
   p.noticed++;
   state.space.stats.omensNoticed[kind]++;
+  state.space.fatigue.noticed.cave[p.omen - 1]++;
   if (!inDanger) return;
   noteChance(state, a, 'omen', true);
   spatialFailure(state, a, 'omen');
@@ -83,7 +84,10 @@ export function processOmens(state: SimulationWorldState): void {
     const stage = stageOf(p);
     if (stage === 0) clearOmen(p);
     else if (stage > p.omen) {
-      for (let s = p.omen; s < stage; s++) sp.stats.omens[STAGES[s].kind]++;
+      for (let s = p.omen; s < stage; s++) {
+        sp.stats.omens[STAGES[s].kind]++;
+        sp.fatigue.signs.cave[s]++;
+      }
       notePlace(p, state.tick, 'omen', null, STAGES[stage - 1].label);
     }
     p.omen = stage;
@@ -150,6 +154,7 @@ export function shoreUp(state: SimulationWorldState, a: WorldAgent, until: numbe
   p.shoredUntil = until;
   notePlace(p, state.tick, 'shored', a.id, '支えを入れて補強した');
   state.space.stats.shored++;
+  state.space.fatigue.mended.cave++;
   return true;
 }
 

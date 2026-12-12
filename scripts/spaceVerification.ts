@@ -75,7 +75,7 @@ function placeScenario(): void {
     const s = createInitialWorldState(7);
     s.space.field.mist.fill(0.8);
     s.space.field.windX.fill(0.6);
-    s.buildings.push({ id: 1, kind: 'clinic', ownerId: 1, builderIds: [1], x: 0.5, y: 0.4, builtTick: 0, wear: 0, purpose: '検証' });
+    s.buildings.push({ id: 1, kind: 'clinic', ownerId: 1, builderIds: [1], x: 0.5, y: 0.4, builtTick: 0, wear: 0, fatigue: 0, sign: 0, noticedSign: 0, purpose: '検証' });
     raiseBuilding(s, s.buildings[0], '検証の診療所');
     return s;
   };

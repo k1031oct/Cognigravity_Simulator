@@ -19,6 +19,7 @@ import { understanding } from '../../models/LanguageTypes';
 import { langOf } from '../../models/WorldAgent';
 import { dugWarned, shoreUp } from './CaveOmens';
 import { chooseEscape } from './CaveIns';
+import { decayCandidates, mendThing, spareUse } from './Fatigue';
 import { clamp } from '../../utils/math';
 
 interface SpatialCandidate {
@@ -89,6 +90,9 @@ export function spatialCandidates(state: SimulationWorldState, a: WorldAgent, un
       if (a.species === 'human') list.push({ factor: 'dug_too_deep', counter: 'stop_digging', score: s.stopDigUntil > state.tick ? 0.1 : digs ? 0.6 : 0.3 });
       return;
     }
+    case 'decay':
+      decayCandidates(state, a, list);
+      return;
   }
 }
 
@@ -174,6 +178,10 @@ export function executeSpatialCountermeasure(state: SimulationWorldState, counte
     case 'avoid_caves':
       s.avoidCaveUntil = until;
       return true;
+    case 'mend':
+      return mendThing(state, a);
+    case 'spare_use':
+      return spareUse(state, a, until);
     case 'stop_digging':
       s.stopDigUntil = until;
       state.space.stats.digsStopped++;
