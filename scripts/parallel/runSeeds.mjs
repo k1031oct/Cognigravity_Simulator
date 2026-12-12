@@ -1,7 +1,7 @@
 /**
  * 複数シードを、指定した並列度で測る
  *
- * 並列度1（既定）は従来通り、1つのプロセスで順に回す。2以上はシードごとに別のプロセスにし、同時に動く数を並列度までに抑える。
+ * 既定の並列度は2。1は1つのプロセスで順に回す（一致確認の基準）。2以上はシードごとに別のプロセスにし、同時に動く数を並列度までに抑える。
  * 子が異常終了したら新しいシードは始めず、動いている子の終わりを待って failures に理由を入れて返す。
  */
 import { fork } from 'node:child_process';
@@ -10,6 +10,8 @@ import { freemem } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const WORKER = fileURLToPath(new URL('./seedWorker.mjs', import.meta.url));
+/** 既定の並列度（docs/parallel-default-2-2026-12-12.md） */
+export const DEFAULT_PARALLEL = 2;
 const MEMORY_SAMPLE_MS = 500;
 const MB = 1024 * 1024;
 
@@ -34,7 +36,7 @@ function runWorker(seeds, ticks, onResult) {
 }
 
 /** @returns 全体の所要時間・シードごとの結果・メモリ・失敗の理由 */
-export async function runSeeds(seeds, ticks, parallel = 1) {
+export async function runSeeds(seeds, ticks, parallel = DEFAULT_PARALLEL) {
   const queue = parallel <= 1 ? [[...seeds]] : seeds.map((s) => [s]);
   const results = new Map();
   const failures = [];
