@@ -9,6 +9,7 @@ import { createAgentSpatial, type AgentSpatial } from './SpaceTypes';
 import type { ContactMemory } from './RelationTypes';
 import type { LedgerEntry } from './LedgerTypes';
 import type { PlayerPolicy } from './PlayerTypes';
+import type { SeenThing } from './SightTypes';
 import { LANG_COUNT, langPos, motherTongue, nativeLangOf, type LangId } from './LanguageTypes';
 import { metersToNorm } from '../data/worldScale';
 import type { BeliefMission } from './BeliefTypes';
@@ -71,7 +72,7 @@ export class WorldAgent {
   /** 最後に売れた・売ろうとして売れなかったティック（売れ残れば言い値を下げる） */
   public lastSoldTick = 0;
   /** 最後に食料を買えた場所（売り手のいた所）。近くで買えない時に買い出しに行く先（Carrying） */
-  public foodSource: { x: number; y: number; tick: number; heard?: boolean } | null = null;
+  public foodSource: { x: number; y: number; tick: number; heard?: boolean; seen?: SeenThing } | null = null;
   /** 買い出しで空振りした人が、次に考えるまでのティック */
   public fetchRestUntil = 0;
   /** 次に集まり場へ売り買いに出られるティック（Carrying） */

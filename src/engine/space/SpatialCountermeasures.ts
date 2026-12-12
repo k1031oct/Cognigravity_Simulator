@@ -2,7 +2,8 @@
  * 空間の出来事への対策（DATA_FLOW.md 7章）
  *
  * 道しるべを立てる・道を知る人に教わる・霧が晴れるのを待つ／近寄って話す・書き残す／荷を縛る・荷を減らす／
- * 予兆のある穴を避ける・補強する・掘るのをやめる。
+ * 予兆のある穴を避ける・補強する・掘るのをやめる／近寄って確かめる。
+ * 見えなかった時は、霧待ち・道しるべ・道を教わるをそのまま使う。
  * どれも次の危ない機会での振る舞いを実際に変え、成否は評価の窓での「しくじる割合」の前後比較で決まる。
  */
 
@@ -53,6 +54,15 @@ export function spatialCandidates(state: SimulationWorldState, a: WorldAgent, un
       list.push({ factor: 'loose_load', counter: 'bind_load', score: s.bindUntil > state.tick ? 0.1 : 0.7 });
       list.push({ factor: 'heavy_load', counter: 'lighten_load', score: s.lightUntil > state.tick ? 0.1 : 0.45 });
       return;
+    case 'unseen':
+      list.push({ factor: 'thick_air', counter: 'wait_clear', score: s.waitClearUntil > state.tick ? 0.1 : 0.45 + 0.3 * s.mist });
+      list.push({ factor: 'no_landmark', counter: 'set_waymark', score: 0.5 });
+      list.push({ factor: 'unknown_ground', counter: 'learn_way', score: 0.3 + 0.4 / (1 + s.known.size / 8) });
+      return;
+    case 'misseen':
+      list.push({ factor: 'blurred_sight', counter: 'look_twice', score: s.lookTwiceUntil > state.tick ? 0.1 : 0.65 });
+      list.push({ factor: 'thick_air', counter: 'wait_clear', score: s.waitClearUntil > state.tick ? 0.1 : 0.35 + 0.3 * s.mist });
+      return;
     case 'omen': {
       const dug = a.species === 'human' && (a.job === 'miner' || dugWarned(state, a));
       list.push({ factor: 'weak_ground', counter: 'avoid_omen', score: s.avoidOmenUntil > state.tick ? 0.1 : 0.6 });
@@ -65,10 +75,10 @@ export function spatialCandidates(state: SimulationWorldState, a: WorldAgent, un
 }
 
 function setWaymark(state: SimulationWorldState, a: WorldAgent): boolean {
-  // 最後に迷った所に立てる
+  // 最後に迷った・見えなかった所に立てる
   const sp = state.space;
   let at: { x: number; y: number } = a;
-  for (const m of a.spatial.memories) if (m.kind === 'astray') at = m;
+  for (const m of a.spatial.memories) if (m.kind === 'astray' || m.kind === 'unseen') at = m;
   const apart = metersToNorm(state.scale, MARK_APART_M);
   const old = sp.waymarks.find((w) => Math.hypot(w.x - at.x, w.y - at.y) < apart);
   if (a.energy < 25 || harvestProduct(state.ecosystem, 'materials', MARK_EFFORT) <= 0) return false;
@@ -102,7 +112,7 @@ function learnWay(state: SimulationWorldState, a: WorldAgent): boolean {
 }
 
 /** 空間の対策を実行する。空間の対策でなければ null、実行できなければ false */
-export function executeSpatialCountermeasure(state: SimulationWorldState, counter: CountermeasureId, a: WorldAgent, window: number): boolean | null {
+export function executeSpatialCountermeasure(state: SimulationWorldState, counter: CountermeasureId, a: WorldAgent, window: number, unit?: ProblemUnit): boolean | null {
   const s = a.spatial;
   const until = state.tick + window * KEEP_WINDOWS;
   switch (counter) {
@@ -112,6 +122,10 @@ export function executeSpatialCountermeasure(state: SimulationWorldState, counte
       return learnWay(state, a);
     case 'wait_clear':
       s.waitClearUntil = until;
+      if (unit !== 'unseen' && unit !== 'misseen') s.hushUntil = until;
+      return true;
+    case 'look_twice':
+      s.lookTwiceUntil = until;
       return true;
     case 'speak_close':
       s.speakCloseUntil = until;

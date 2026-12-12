@@ -9,6 +9,7 @@ import { stepCoarseField, windSpeedAt } from './CoarseField';
 import { placeAt, updatePlaces } from './PlacePackets';
 import { wearGround } from './Ground';
 import { processOmens } from './CaveOmens';
+import { processSight, refreshScene } from './Sight';
 import { learnGround } from './SpatialMovement';
 import { processDrops } from './SpatialEvents';
 import { processSocialPackets } from './SocialPackets';
@@ -22,7 +23,10 @@ const HOME_REACH = 0.03;
 /** 個体の行動の前：場を進め、足元の気候を入れる */
 export function beginSpace(state: SimulationWorldState, env: EnvClocks): void {
   const sp = state.space;
-  if (state.tick % REFRESH_INTERVAL === 1) refreshLandmarks(state);
+  if (state.tick % REFRESH_INTERVAL === 1) {
+    refreshLandmarks(state);
+    refreshScene(state);
+  }
   sp.running = true;
   stepCoarseField(sp, env, state.worldSeed, state.tick);
   wearGround(state);
@@ -61,6 +65,7 @@ export function beginSpace(state: SimulationWorldState, env: EnvClocks): void {
     }
   }
   processOmens(state);
+  processSight(state);
 }
 
 /** 社会の行動の後：落ちた荷・道しるべの傷み・社会の区画 */

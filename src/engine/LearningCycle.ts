@@ -60,6 +60,8 @@ const BASE_WINDOW: Record<ProblemUnit, number> = {
   unheard: 60,
   spill: 100,
   omen: 60,
+  unseen: 60,
+  misseen: 100,
   // 海・山の民の生理：潮の一巡り（120tick＝10日）・霧の一巡り（240tick）を単位にする
   murk: 120,
   shed: 60,
@@ -298,6 +300,8 @@ function rawUnitValue(state: SimulationWorldState, a: WorldAgent, unit: ProblemU
   if (unit === 'unheard') return a.spatial.unheardLevel;
   if (unit === 'spill') return a.spatial.spillLevel;
   if (unit === 'omen') return a.spatial.omenLevel;
+  if (unit === 'unseen') return a.spatial.unseenLevel;
+  if (unit === 'misseen') return a.spatial.misseenLevel;
   const hurt = state.tick - Math.max(a.lastWoundTick, a.lastThreatHitTick) <= 60;
   return hurt ? band(100 - a.energy) : 0;
 }
@@ -396,6 +400,7 @@ const DIRECT_COUNTERS = new Set([
   'avoid_omen',
   'shore_up',
   'stop_digging',
+  'look_twice',
 ]);
 
 function creditFor(state: SimulationWorldState, ev: OpenEvaluation, h: Hypothesis, subject: WorldAgent | undefined): number {

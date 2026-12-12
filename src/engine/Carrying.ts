@@ -32,6 +32,8 @@ import { carryExcluded, recordTrade } from './TradeLedger';
 import { nearbyAgents } from './InformationPropagation';
 import { gatherPlace, isAt } from './Venues';
 import { jostleLoad, noteHaulDone } from './space/SpatialEvents';
+import { settleSighting } from './space/Sight';
+import { sawSellerAt, seenSource } from './space/SightChoices';
 import { troddenAlong } from './space/Ground';
 import { dragOf } from './space/SpatialMovement';
 
@@ -132,16 +134,21 @@ function noteFootTrip(state: SimulationWorldState, t: CarryTrip): void {
 
 /* ─────────────────────────── 買い出し ─────────────────────────── */
 
-/** 買い出しの先：自分が前に買えた所、なければ家族か近くの人から聞いた所 */
-function sourceFor(state: SimulationWorldState, a: WorldAgent): { x: number; y: number; tick: number; heard?: boolean } | null {
+/** 買い出しの先：自分が前に買えた所、なければ自分が見た市・売る荷を運ぶ人・集落、なければ家族か近くの人から聞いた所 */
+function sourceFor(state: SimulationWorldState, a: WorldAgent): WorldAgent['foodSource'] {
   if (fresh(state, a.foodSource)) return a.foodSource;
+  const seen = seenSource(state, a, tradeReach(state) * 0.6);
+  if (seen) {
+    a.foodSource = { x: seen.x, y: seen.y, tick: state.tick, seen };
+    return a.foodSource;
+  }
   const kin = [a.partnerId ?? -1, a.motherId, a.fatherId];
   const hear = m(state, HEAR_M);
   let heard: WorldAgent | null = null;
   for (const o of state.agents) {
     if (o === a || o.foodSource === null || state.tick - o.foodSource.tick >= HEARSAY_TICKS) continue;
     // 聞き伝えは、その人が自分で買えた新しい場所だけ（又聞きは伝わらない）
-    if (o.foodSource.heard) continue;
+    if (o.foodSource.heard || o.foodSource.seen) continue;
     if (kin.includes(o.id) || (Math.abs(o.x - a.x) <= hear && Math.abs(o.y - a.y) <= hear && Math.hypot(o.x - a.x, o.y - a.y) <= hear)) {
       if (!heard || o.foodSource!.tick > heard.foodSource!.tick || (o.foodSource!.tick === heard.foodSource!.tick && o.id < heard.id)) heard = o;
     }
@@ -166,6 +173,7 @@ function tryFetch(state: SimulationWorldState, a: WorldAgent): boolean {
   }
   const cost = tripCost(state, a, src.x, src.y);
   if (a.energy < MIN_ENERGY + cost) return false;
+  if (src.seen) state.space.sight.stats.fetchBySight++;
   start(state, a, 'fetch', src.x, src.y, cost, 0, '近くで買えず、遠くの売り手のもとへ食料を買いに行く');
   return true;
 }
@@ -243,12 +251,14 @@ function tryMarket(state: SimulationWorldState, a: WorldAgent): boolean {
     a.wealth >= a.priceSeen.food * 0.5;
   if (!seller && !buyer) return false;
   // 買い手は、余りを持って集まり場へ向かった（向かっている）売り手を見聞きした時だけ行く（無駄足を減らす）
-  if (buyer && !state.agents.some((o) => o.trip?.kind === 'market' && o.trip.carried > 0 && Math.hypot(o.trip.toX - p.x, o.trip.toY - p.y) <= m(state, ARRIVE_M))) {
+  const saw = buyer && sawSellerAt(state, a, p);
+  if (buyer && !saw && !state.agents.some((o) => o.trip?.kind === 'market' && o.trip.carried > 0 && Math.hypot(o.trip.toX - p.x, o.trip.toY - p.y) <= m(state, ARRIVE_M))) {
     return false;
   }
   const cost = tripCost(state, a, p.x, p.y);
   if (a.energy < MIN_ENERGY + cost) return false;
   a.marketRestUntil = state.tick + MARKET_REST;
+  if (saw) state.space.sight.stats.marketBySight++;
   if (seller) state.commerce.carry.marketSellerTrips++;
   else state.commerce.carry.marketBuyerTrips++;
   start(state, a, 'market', p.x, p.y, cost, seller ? stock : 0, seller ? '余った食料を、傷む前に集まり場へ持って行って売る' : '近くで買えず、集まり場へ食料を買いに行く');
@@ -325,8 +335,15 @@ function stepTrip(state: SimulationWorldState, a: WorldAgent, t: CarryTrip): voi
   }
   if (t.phase === 'stay' && t.kind === 'fetch') {
     if (state.tick < t.stayUntil && (state.tick + a.id) % 3 !== 0) return;
+    const seen = a.foodSource?.seen;
     const got = buyToLarder(state, a, FETCH_DAYS * (a.spatial.lightUntil > state.tick ? LIGHT_SHARE : 1) * personalDailyFoodNeed(a), true);
     if (got <= 0 && state.tick < t.stayUntil) return;
+    if (seen) {
+      // 見えたものを当てに来た：ぼんやり見えただけなら、見誤りだったかがここで分かる
+      if (seen.unsure) settleSighting(state, a, seen.wrong);
+      if (got > 0) state.space.sight.stats.fetchBySightOk++;
+      else a.spatial.seen.delete(seen.key);
+    }
     if (got > 0) {
       cs.fetchOk++;
       cs.fetchFood += got;

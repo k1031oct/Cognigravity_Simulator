@@ -23,6 +23,7 @@ import { isSocialBeing, noteTrade } from '../models/SpeciesSociety';
 import { metersToNorm } from '../data/worldScale';
 import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import { clamp } from '../utils/math';
+import { sellerFeel } from './space/SightChoices';
 import { nearbyAgents } from './InformationPropagation';
 import { noteActivity } from './Venues';
 import { personalDailyFoodNeed } from './PopulationCarryingCapacity';
@@ -133,8 +134,9 @@ export function askPrice(s: WorldAgent, kind: TradeKind, stock: number): number 
 /** 付け値：覚えより安く付けるところから始め、差し迫り（0〜1）が強いほど高く付ける */
 export const bidPrice = (b: WorldAgent, kind: TradeKind, urgency: number): number => b.priceSeen[kind] * (0.8 + 1.2 * clamp(urgency, 0, 1));
 
-type Offer = { s: WorldAgent; ask: number; stock: number };
-const cheaper = (x: Offer, y: Offer): boolean => x.ask < y.ask || (x.ask === y.ask && x.s.id < y.s.id);
+/** feel：相手を選ぶ時の言い値の感じ方（見えている売り手は少し安く感じる。払う額は ask のまま） */
+type Offer = { s: WorldAgent; ask: number; stock: number; feel: number };
+const cheaper = (x: Offer, y: Offer): boolean => x.feel < y.feel || (x.feel === y.feel && x.s.id < y.s.id);
 
 /** 近くで品を余らせている人のうち、言い値の安い順に n 人（skip の人は除く） */
 function findSellers(state: SimulationWorldState, b: WorldAgent, kind: TradeKind, minQty: number, n: number, skip?: Set<WorldAgent>, far = false): Offer[] {
@@ -145,7 +147,8 @@ function findSellers(state: SimulationWorldState, b: WorldAgent, kind: TradeKind
     if (Math.abs(s.x - b.x) > r || Math.abs(s.y - b.y) > r || Math.hypot(s.x - b.x, s.y - b.y) > r) continue;
     const stock = far && kind === 'food' ? sellableFar(s) : sellable(s, kind);
     if (stock < minQty) continue;
-    const o = { s, ask: askPrice(s, kind, stock), stock };
+    const ask = askPrice(s, kind, stock);
+    const o = { s, ask, stock, feel: ask * sellerFeel(state, b, s.id) };
     let i = best.length;
     while (i > 0 && cheaper(o, best[i - 1])) i--;
     if (i < n) {
@@ -168,6 +171,11 @@ function reachableSeller(state: SimulationWorldState, b: WorldAgent, kind: Trade
   for (let i = 0; i < offers.length; i++) {
     if (!negotiable(state, b, offers[i].s, kind)) continue;
     if (i > 0) state.commerce.carry.otherSeller++;
+    if (offers[i].feel < offers[i].ask) {
+      state.space.sight.stats.sellerSeen++;
+      // 見えていたことで、もっと安い売り手より先に選んだ
+      if (offers.some((o, j) => j > i && o.ask < offers[i].ask)) state.space.sight.stats.sellerSwayed++;
+    }
     return offers[i];
   }
   return null;

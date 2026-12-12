@@ -26,6 +26,7 @@ import { knowsStoryOf } from './Renown';
 import { GROW_TEACH, growIntellect, learningOf } from './LearningVectors';
 import { isNativeUnit, isSpatialUnit } from '../models/LearningTypes';
 import { executeSpatialCountermeasure, spatialCandidates } from './space/SpatialCountermeasures';
+import { sawCover } from './space/SightChoices';
 import { isSocialBeing, noteTrade } from '../models/SpeciesSociety';
 import { infoDistance } from '../data/informationChannels';
 import { nearbyAgents } from './InformationPropagation';
@@ -61,6 +62,7 @@ const FACTOR_LABEL: Record<FactorId, string> = {
   heavy_load: '荷が重すぎる',
   weak_ground: '穴が崩れかけている',
   dug_too_deep: '掘り過ぎた',
+  blurred_sight: 'ぼんやりとしか見ていない',
 };
 export const COUNTER_LABEL: Record<CountermeasureId, string> = {
   learn_from_master: '腕の立つ治療者に教わる',
@@ -91,11 +93,15 @@ export const COUNTER_LABEL: Record<CountermeasureId, string> = {
   avoid_omen: '予兆のある穴を避ける',
   shore_up: '穴を補強する',
   stop_digging: '掘るのをやめる',
+  look_twice: '近寄って確かめる',
 };
 export const factorLabel = (f: FactorId): string => FACTOR_LABEL[f];
 
 /** 思いつける要因候補の数 */
 export const candidateCount = (intellect: number): number => 1 + Math.floor(4 * clamp(intellect, 0, 1));
+
+/** 見て覚えているものが、対策の思いつきを後押しする点 */
+const SEEN_IDEA = 0.12;
 
 /**
  * 要因候補を点の高い順に並べる（同点は並べた順。決定的）。
@@ -119,10 +125,14 @@ export function rankCandidates(
     spatialCandidates(state, owner, unit, list);
   } else if (unit === 'exposure') {
     // 身をさらして削れた：衣・住まい（種族の形）を作るか、場所を変えるか、防護具か
-    list.push({ factor: 'no_cover', counter: 'make_clothing', score: owner.clothing < 0.3 || owner.clothingSpecies !== owner.species ? 0.7 : 0.2 });
+    // 衣をまとった人や誰かの住まいを見て覚えていれば、自分もと思いつきやすい
+    const saw = sawCover(state, owner);
+    const bare = owner.clothing < 0.3 || owner.clothingSpecies !== owner.species;
+    if ((saw.clothes && bare) || (saw.home && !owner.dwelling)) state.space.sight.stats.coverIdeas++;
+    list.push({ factor: 'no_cover', counter: 'make_clothing', score: bare ? 0.7 + (saw.clothes ? SEEN_IDEA : 0) : 0.2 });
     // 故郷で削れたなら住まいが、出先で削れたなら衣が先に思い浮かぶ
     const atHome = Math.hypot(owner.x - owner.homeX, owner.y - owner.homeY) < 0.05;
-    list.push({ factor: 'no_cover', counter: 'build_dwelling', score: owner.dwelling ? 0.15 : atHome ? 0.8 : 0.5 });
+    list.push({ factor: 'no_cover', counter: 'build_dwelling', score: owner.dwelling ? 0.15 : (atHome ? 0.8 : 0.5) + (saw.home ? SEEN_IDEA : 0) });
     if (owner.species === 'human') {
       list.push({ factor: 'place', counter: 'move_home', score: 0.35 });
       if (!owner.hasGear) list.push({ factor: 'exposure', counter: 'get_gear', score: 0.3 });
@@ -285,7 +295,7 @@ export function executeCountermeasure(
   const ls = state.learning.stats;
   const native = executeNativeCountermeasure(state, counter, owner, window);
   if (native !== null) return native;
-  const spatial = executeSpatialCountermeasure(state, counter, owner, window);
+  const spatial = executeSpatialCountermeasure(state, counter, owner, window, unit);
   if (spatial !== null) return spatial;
   switch (counter) {
     case 'learn_from_master': {

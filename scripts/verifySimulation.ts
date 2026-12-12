@@ -31,6 +31,7 @@ import { runRelationVerification } from './relationVerification';
 import { runLanguageVerification } from './languageVerification';
 import { runLedgerVerification } from './ledgerVerification';
 import { runPlayerVerification } from './playerVerification';
+import { runSightVerification } from './sightVerification';
 import { runSpaceVerification } from './spaceVerification';
 
 function assert(condition: boolean, message: string): void {
@@ -174,4 +175,5 @@ runLanguageVerification();
 runLedgerVerification();
 runPlayerVerification();
 runSpaceVerification();
+runSightVerification();
 runLoreIntegrityTest();

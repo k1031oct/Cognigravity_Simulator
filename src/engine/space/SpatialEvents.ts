@@ -18,10 +18,10 @@ import { nearbyAgents } from '../InformationPropagation';
 import { writeWhatIKnow } from '../RecordedMedia';
 import { noteAtPlace } from './PlacePackets';
 
-const MEMORIES_MAX = 8;
+const MEMORIES_MAX = 12;
 /** 1つの機会が値を動かす重み（声は機会が多いので軽い） */
-const WEIGHT: Record<SpatialEventKind, number> = { astray: 0.35, unheard: 0.12, spill: 0.35, omen: 0.35 };
-const LEVEL: Record<SpatialEventKind, 'strayLevel' | 'unheardLevel' | 'spillLevel' | 'omenLevel'> = { astray: 'strayLevel', unheard: 'unheardLevel', spill: 'spillLevel', omen: 'omenLevel' };
+const WEIGHT: Record<SpatialEventKind, number> = { astray: 0.35, unheard: 0.12, spill: 0.35, omen: 0.35, unseen: 0.12, misseen: 0.35 };
+const LEVEL: Record<SpatialEventKind, 'strayLevel' | 'unheardLevel' | 'spillLevel' | 'omenLevel' | 'unseenLevel' | 'misseenLevel'> = { astray: 'strayLevel', unheard: 'unheardLevel', spill: 'spillLevel', omen: 'omenLevel', unseen: 'unseenLevel', misseen: 'misseenLevel' };
 /** 続けてこれだけ声が届かなければ、出来事として気づく */
 const UNHEARD_RUN = 3;
 /** 荷の煽られ（1ティックあたり）：荒い風・迷い・重い足元 */
@@ -58,7 +58,7 @@ export function spatialFailure(state: SimulationWorldState, a: WorldAgent, kind:
 /** 霧か風で声が弱まる所で、話すのを控える人か（対策「収まるのを待つ」） */
 export function holdsTongue(state: SimulationWorldState, a: WorldAgent): boolean {
   const s = a.spatial;
-  if (s.waitClearUntil <= state.tick || (s.mist <= THICK_MIST && s.wind <= ROUGH_WIND)) return false;
+  if (s.hushUntil <= state.tick || (s.mist <= THICK_MIST && s.wind <= ROUGH_WIND)) return false;
   state.space.stats.heldTongue++;
   return true;
 }

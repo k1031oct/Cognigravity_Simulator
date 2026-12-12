@@ -4,7 +4,8 @@
  * - 動く重さ：帯域の流体・霧・向かい風で進みにくく、踏み固められた地面（Ground）では進みやすい。重い所を歩けば疲れる
  * - 道に迷う：濃い霧の中を遠くまで歩くと方角を見失っていく。よく歩いた升・踏み跡・目印・霧に慣れた山の民では見失わない。
  *   見失いきると、しばらくずれた向きへ歩き、目印に出会うか時が経つまで戻れない
- * - 道を選ぶ：迷った覚えのある升・近隣で危ないと知られた升が霧に包まれていれば、霧の薄いほうへ回り道する
+ *   行き先が見えている間も見失わない（Sight）
+ * - 道を選ぶ：迷った覚え・行き先が見えなかった覚えのある升・近隣で危ないと知られた升が霧に包まれていれば、霧の薄いほうへ回り道する
  */
 
 import type { SimulationWorldState } from '../../models/WorldState';
@@ -16,6 +17,7 @@ import { metersToNorm } from '../../data/worldScale';
 import { noteChance, spatialFailure } from './SpatialEvents';
 import { hazardsFor } from './SocialPackets';
 import { avoidOmens } from './CaveOmens';
+import { seesAim } from './Sight';
 
 /** 遠出とみなす、行き先までの距離（m） */
 const FAR_M = 300;
@@ -61,7 +63,7 @@ export function learnGround(a: WorldAgent, cell: number): void {
 }
 
 function dangerous(state: SimulationWorldState, a: WorldAgent, cell: number): boolean {
-  for (const m of a.spatial.memories) if (m.kind === 'astray' && m.cell === cell) return true;
+  for (const m of a.spatial.memories) if ((m.kind === 'astray' || m.kind === 'unseen') && m.cell === cell) return true;
   return hazardsFor(state, a).includes(cell);
 }
 
@@ -90,6 +92,8 @@ export function spatialStep(state: SimulationWorldState, a: WorldAgent, dx: numb
   // 予兆のある穴を避けると決めた人
   const flee = avoidOmens(state, a, dx, dy);
   if (flee) return flee.stop ? { ux, uy, mul: 0 } : { ux: flee.ux, uy: flee.uy, mul, leave: true };
+
+  const aimSeen = seesAim(state, a, a.x + dx, a.y + dy, dist);
 
   // 霧は山の民の住みか、水の中の海の民は潮の響きで方角を知る
   const thick = s.mist > THICK_MIST && a.species !== 'highlander' && !(a.species === 'abyssal' && a.y > 0.68);
@@ -129,7 +133,8 @@ export function spatialStep(state: SimulationWorldState, a: WorldAgent, dx: numb
       st.detours++;
     }
   }
-  if (nearLandmark(state, a)) {
+  if (aimSeen) state.space.sight.stats.strayAverted++;
+  if (aimSeen || nearLandmark(state, a)) {
     s.stray = Math.max(0, s.stray - STRAY_RECOVERY);
     return { ux, uy, mul };
   }

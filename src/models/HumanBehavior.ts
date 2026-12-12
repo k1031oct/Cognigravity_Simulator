@@ -25,6 +25,7 @@ import { FIRST_PRICES } from './CommerceTypes';
 import { buyFood } from '../engine/Trade';
 import { checkMisledByRumor, recalledVeinTarget } from '../engine/InformationPropagation';
 import { TOOL_WORK_BONUS } from '../data/worldConstants';
+import { seenGathering } from '../engine/space/SightChoices';
 import { gatherPlace, isAt, noteActivity, noteWatch, venueFor } from '../engine/Venues';
 import { metersToNorm } from '../data/worldScale';
 import { isHoarding } from '../engine/DesireWealth';
@@ -141,7 +142,8 @@ export function behaveHuman(
     if (rhythmProgress >= 0.62 && rhythmProgress <= 0.82) {
       // 夕べは、酒場が結晶化していればそこで、なければ集まり場（住む領域の中心・近所の空き地）で過ごす
       const tavern = venueFor(state, agent, 'tavern');
-      const center = tavern ?? gatherPlace(state, agent);
+      // 酒場がなければ、近くに見えた人の集まりのほうへ行くこともある
+      const center = tavern ?? seenGathering(state, agent, gatherPlace(state, agent), 1500);
       agent.intent = tavern ? `独自人間周期[夕]：${tavern.name}で社交` : '独自人間周期[夕]：集まり場で社交';
       agent.noise = Math.max(0, agent.noise - 0.12);
       agent.w[1] = clamp(agent.w[1] + 0.005, -1, 1);

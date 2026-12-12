@@ -22,25 +22,25 @@ export type CommonProblemUnit = 'exposure';
 /**
  * 空間の出来事のドメイン（docs/spatial-social-coupling-spec-2026-12-12.md。3種族共通）。
  * 道に迷った astray・声が届かなかった unheard・荷を落とした spill・
- * 崩落の予兆に出くわした omen。値は危ない機会のうちしくじった割合
+ * 崩落の予兆に出くわした omen・探すものが霧で見えなかった unseen・見誤った misseen。値は危ない機会のうちしくじった割合
  */
-export type SpatialProblemUnit = 'astray' | 'unheard' | 'spill' | 'omen';
+export type SpatialProblemUnit = 'astray' | 'unheard' | 'spill' | 'omen' | 'unseen' | 'misseen';
 export type ProblemUnit = HumanProblemUnit | NativeProblemUnit | CommonProblemUnit | SpatialProblemUnit;
-export const isSpatialUnit = (u: ProblemUnit): u is SpatialProblemUnit => u === 'astray' || u === 'unheard' || u === 'spill' || u === 'omen';
+export const isSpatialUnit = (u: ProblemUnit): u is SpatialProblemUnit => u === 'astray' || u === 'unheard' || u === 'spill' || u === 'omen' || u === 'unseen' || u === 'misseen';
 export const NATIVE_UNITS: readonly NativeProblemUnit[] = ['murk', 'shed', 'tide', 'weather', 'overmist', 'vow'];
 export const isNativeUnit = (u: ProblemUnit): u is NativeProblemUnit => (NATIVE_UNITS as readonly string[]).includes(u);
 
 /**
- * 問題ベクトル（24成分）。
+ * 問題ベクトル（26成分）。
  * 表層 0〜8：傷・塩化・霧の毒・飢え・お産（予約）・山・潮間帯・海・提供側（治療者として見た問題か）
  * 構造 9〜12：枯渇型・閾値超過型・競合型・連鎖型
  * 表層 13〜18：海・山の民の生理（濁り・排出の滞り・潮のずれ・風化の停滞・霧化の進み過ぎ・戒律との摩擦）。人間では常に0
  * 表層 19：曝露（寒さ・濃霧・濁りで体が削れる。3種族共通。衣と住まいで減る）
- * 表層 20〜23：空間の出来事（道に迷う・声が届かない・荷を落とす・崩落の予兆に出くわす。3種族共通）
+ * 表層 20〜25：空間の出来事（道に迷う・声が届かない・荷を落とす・崩落の予兆に出くわす・見えない・見誤る。3種族共通）
  */
 export type ProblemVector = number[];
 export const SURFACE_DIMS = 9;
-export const VECTOR_DIMS = 24;
+export const VECTOR_DIMS = 26;
 /** 海・山の民の生理の表層成分の始まり（ここから先は表層として重み付ける） */
 export const NATIVE_SURFACE_START = 13;
 export const isSurfaceDim = (i: number): boolean => i < SURFACE_DIMS || i >= NATIVE_SURFACE_START;
@@ -49,7 +49,7 @@ export const STRUCT_THRESHOLD = 10;
 export const STRUCT_CONTENTION = 11;
 export const STRUCT_CHAIN = 12;
 /** 問題の単位 → 表層の成分の位置 */
-export const UNIT_INDEX: Record<ProblemUnit, number> = { wound: 0, salt: 1, mist: 2, hunger: 3, murk: 13, shed: 14, tide: 15, weather: 16, overmist: 17, vow: 18, exposure: 19, astray: 20, unheard: 21, spill: 22, omen: 23 };
+export const UNIT_INDEX: Record<ProblemUnit, number> = { wound: 0, salt: 1, mist: 2, hunger: 3, murk: 13, shed: 14, tide: 15, weather: 16, overmist: 17, vow: 18, exposure: 19, astray: 20, unheard: 21, spill: 22, omen: 23, unseen: 24, misseen: 25 };
 
 /** 要因（何のせいだと考えたか） */
 export type FactorId =
@@ -77,7 +77,8 @@ export type FactorId =
   | 'loose_load'
   | 'heavy_load'
   | 'weak_ground'
-  | 'dug_too_deep';
+  | 'dug_too_deep'
+  | 'blurred_sight';
 /** 対策（何をしてみるか） */
 export type CountermeasureId =
   | 'learn_from_master'
@@ -110,7 +111,8 @@ export type CountermeasureId =
   | 'lighten_load'
   | 'avoid_omen'
   | 'shore_up'
-  | 'stop_digging';
+  | 'stop_digging'
+  | 'look_twice';
 
 /** 仮説：問題ベクトル → 要因 → 対策の組（試行回数と成否の内訳を持つ。信頼度は成功率そのもの） */
 export interface Hypothesis {

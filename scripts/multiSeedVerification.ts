@@ -23,6 +23,7 @@ import type { CountermeasureId } from '../src/models/LearningTypes';
 import { collectSpecies, createSpeciesAgg, printSpecies, sampleSpecies } from './speciesSocietyReport';
 import { collectTraits, createTraitsAgg, printTraits, sampleTraits } from './speciesTraitsReport';
 import { collectSpace, createSpaceAgg, printSpace, sampleSpace } from './spaceReport';
+import { collectSight, createSightAgg, printSight } from './sightReport';
 import { collectCauses, createCauseAgg, printClothingCauses, printInterpreterCauses, trackCauses } from './causeReport';
 import { collectNecessity, createNecessityAgg, printNecessity } from './necessitiesReport';
 import { collectCommerce, createCommerceAgg, printCommerce } from './commerceReport';
@@ -94,6 +95,7 @@ export function runMultiSeedVerification(seeds: readonly number[] = SEEDS, ticks
   const na = createNecessityAgg();
   const cz = createCauseAgg();
   const sp = createSpaceAgg();
+  const si = createSightAgg();
   const ca = createCommerceAgg();
   const ra = createRelationAgg();
   const la = createLanguageAgg();
@@ -261,6 +263,7 @@ export function runMultiSeedVerification(seeds: readonly number[] = SEEDS, ticks
     collectNecessity(na, st);
     collectCauses(cz, st);
     collectSpace(sp, st);
+    collectSight(si, st);
     collectCommerce(ca, st);
     collectRelations(ra, st);
     collectLanguages(la, st);
@@ -367,6 +370,7 @@ export function runMultiSeedVerification(seeds: readonly number[] = SEEDS, ticks
   printNecessity(na);
   printClothingCauses(cz);
   printSpace(sp);
+  printSight(si);
   printCommerce(ca);
   printRelations(ra);
   printLanguages(la);

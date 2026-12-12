@@ -6,6 +6,7 @@
  */
 
 import type { FoodItemId } from '../data/foodItems';
+import { createSightState, type SeenThing, type SightState } from './SightTypes';
 
 /** 粗い層の升（横16×縦24。約380×250m） */
 export const COARSE_COLS = 16;
@@ -115,8 +116,8 @@ export interface DroppedGoods {
   tick: number;
 }
 
-export type SpatialEventKind = 'astray' | 'unheard' | 'spill' | 'omen';
-export const SPATIAL_EVENT_KINDS: readonly SpatialEventKind[] = ['astray', 'unheard', 'spill', 'omen'];
+export type SpatialEventKind = 'astray' | 'unheard' | 'spill' | 'omen' | 'unseen' | 'misseen';
+export const SPATIAL_EVENT_KINDS: readonly SpatialEventKind[] = ['astray', 'unheard', 'spill', 'omen', 'unseen', 'misseen'];
 
 /** 社会の区画（家族 → 近隣 → 地域） */
 export interface SocialPacket {
@@ -201,11 +202,13 @@ export interface SpaceState {
   /** 近隣の区画 → 危ないと知られた升（個体の判断に使う） */
   hazardsByHome: Record<number, number[]>;
   nextPlaceId: number;
+  /** 見る対象の一覧と、見えた・見えなかったの累計（Sight） */
+  sight: SightState;
   stats: SpaceStats;
 }
 
 const zeros = (): number[] => new Array<number>(COARSE_CELLS).fill(0);
-const byEvent = (): Record<SpatialEventKind, number> => ({ astray: 0, unheard: 0, spill: 0, omen: 0 });
+const byEvent = (): Record<SpatialEventKind, number> => ({ astray: 0, unheard: 0, spill: 0, omen: 0, unseen: 0, misseen: 0 });
 const byOmen = (): Record<OmenKind, number> => ({ crack: 0, rockfall: 0, rumble: 0 });
 
 /** 地形の揺らぎ（シードから決まる。世界の乱数は使わない） */
@@ -243,6 +246,7 @@ export function createSpaceState(seed: number): SpaceState {
     social: [],
     hazardsByHome: {},
     nextPlaceId: 1,
+    sight: createSightState(),
     stats: {
       events: byEvent(), chances: byEvent(), toLearning: byEvent(),
       astrayTicks: 0, detours: 0, waits: 0, heldTongue: 0, waymarksSet: 0, waymarksLost: 0, waysTaught: 0, loadsBound: 0, notesLeft: 0,
@@ -281,14 +285,24 @@ export interface AgentSpatial {
   unheardLevel: number;
   spillLevel: number;
   omenLevel: number;
+  unseenLevel: number;
+  misseenLevel: number;
   /** 対策の効いている期限 */
   waitClearUntil: number;
+  /** 霧や風が収まるまで話すのも控える期限（見えなかったために待つ人は、出かけないだけで話はする） */
+  hushUntil: number;
   bindUntil: number;
   lightUntil: number;
   speakCloseUntil: number;
   noteUntil: number;
   avoidOmenUntil: number;
   stopDigUntil: number;
+  lookTwiceUntil: number;
+  /** 見て覚えているもの（器なので数に上限がある）・続けて見えなかった／見誤った数・見えた集まりに加わった最後のティック */
+  seen: Map<number, SeenThing>;
+  unseenRun: number;
+  misseenRun: number;
+  joinedTick: number;
   /** 気づいた予兆（場所 id → 何巡目×4＋段） */
   omens: Map<number, number>;
   /** 前のティックの位置（通った地面を踏み固める） */
@@ -306,8 +320,9 @@ export function createAgentSpatial(): AgentSpatial {
   return {
     sensed: false, mist: 0, wind: 0, windX: 0, windY: 0, heat: 0, cell: 0, placeId: null,
     stray: 0, astrayUntil: -1, astrayTurn: 0, inMistTrip: false, jostle: 0, unheardRun: 0,
-    strayLevel: 0, unheardLevel: 0, spillLevel: 0, omenLevel: 0,
-    waitClearUntil: -1, bindUntil: -1, lightUntil: -1, speakCloseUntil: -1, noteUntil: -1, avoidOmenUntil: -1, stopDigUntil: -1,
+    strayLevel: 0, unheardLevel: 0, spillLevel: 0, omenLevel: 0, unseenLevel: 0, misseenLevel: 0,
+    waitClearUntil: -1, hushUntil: -1, bindUntil: -1, lightUntil: -1, speakCloseUntil: -1, noteUntil: -1, avoidOmenUntil: -1, stopDigUntil: -1, lookTwiceUntil: -1,
+    seen: new Map(), unseenRun: 0, misseenRun: 0, joinedTick: -9999,
     omens: new Map(), lastX: 0, lastY: 0,
     known: new Map(), memories: [], amber: 0,
   };

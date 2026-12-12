@@ -9,7 +9,7 @@ import { OMEN_KINDS, SPATIAL_EVENT_KINDS, createSpaceState, type OmenKind, type 
 import { FOOT_ROAD_TRIPS } from '../src/models/CommerceTypes';
 import { HARD_GROUND, troddenAlong } from '../src/engine/space/Ground';
 
-const LABEL: Record<SpatialEventKind, string> = { astray: '道に迷った', unheard: '声が届かなかった', spill: '荷を落とした', omen: '予兆の出ている穴の崩れる範囲にいた' };
+const LABEL: Record<SpatialEventKind, string> = { astray: '道に迷った', unheard: '声が届かなかった', spill: '荷を落とした', omen: '予兆の出ている穴の崩れる範囲にいた', unseen: '行き先や売り手が見えなかった', misseen: '見誤っていた' };
 const OMEN: Record<OmenKind, string> = { crack: 'ひび', rockfall: '落石', rumble: '地鳴りの音' };
 
 export interface SpaceAgg {
@@ -29,7 +29,7 @@ export interface SpaceAgg {
 
 export function createSpaceAgg(): SpaceAgg {
   const h = () => ({ held: 0, trusted: 0 });
-  return { totals: createSpaceState(0).stats, hypotheses: { astray: h(), unheard: h(), spill: h(), omen: h() }, places: {}, deepest: 0, hazardCells: 0, social: {}, story: '', ground: [0, 0, 0], roads: [0, 0, 0], hardBy: [] };
+  return { totals: createSpaceState(0).stats, hypotheses: { astray: h(), unheard: h(), spill: h(), omen: h(), unseen: h(), misseen: h() }, places: {}, deepest: 0, hazardCells: 0, social: {}, story: '', ground: [0, 0, 0], roads: [0, 0, 0], hardBy: [] };
 }
 
 /** 走行中の標本（500tick ごと） */
