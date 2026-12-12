@@ -2,6 +2,7 @@
  * 個体間の認知重力相互作用・斥力・W伝播・反逆蓄積・ボンディング・物理移動（DATA_FLOW.md Step 2e〜2f 準拠）
  */
 
+import { asymmetricInfluence } from '../engine/Relations';
 import { markGuard } from '../engine/ConceptEmergence';
 import type { EnvClocks, Point2D } from './types';
 import { HUMAN_BOND_THRESHOLD } from '../data/worldConstants';
@@ -105,8 +106,10 @@ export function applyAgentInteractionsAndMovement(
       // 人どうしの考え方の伝播は、近くにいる人の数だけ重なる（町では何十人もの影響を同時に受ける）。
       // 一人ひとりの考え方が溶けて一つにならないよう、人間どうしでは一組あたりの伝播を細くする（性質定義 6-7：傾向の伝播は個人間の相互影響）
       const humanPair = agent.species === 'human' && other.species === 'human';
+      // 人間どうしの寄りは非対称の重み（受け手の W × 重み行列 × 送り手の W）で決まり、負なら離れる（Relations）。
+      // 近づくかどうか（近似率）とは別系統
       const transferRate =
-        isCrossSpecies && tidalPair ? 0.03 : (humanPair ? HUMAN_W_TRANSFER : 0.0020) * agent.scaleFactor;
+        isCrossSpecies && tidalPair ? 0.03 : humanPair ? HUMAN_W_TRANSFER * asymmetricInfluence(other.w, agent.w) * agent.scaleFactor : 0.002 * agent.scaleFactor;
 
       for (let k = 0; k < 4; k++) {
         other.w[k] = clamp(other.w[k] + (agent.w[k] - other.w[k]) * transferRate, -1, 1);

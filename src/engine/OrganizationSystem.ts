@@ -24,6 +24,7 @@
  * 出来事は state.orgRecords に記録され、統治の成立・協定・開戦・講和は石碑にも刻まれる（RecordedMedia）。
  */
 
+import { memoryDrift } from './Relations';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -771,6 +772,8 @@ const foodPerHead = (p: Polity): number =>
 /** 揉め事1回・運んだ食料1単位・戦に倦んだ住人の割合1が関係を動かす量 */
 const INCIDENT_DRIFT = 0.04;
 const TRADE_DRIFT = 0.01;
+/** 住人が相手の住人について持つ記憶（関係）の集計を、領域どうしの関係へ下から積む重み（Relations） */
+const MEMORY_DRIFT = 0.1;
 const WEARY_DRIFT = 0.08;
 const WEARY_GRIEVANCE = 30;
 
@@ -817,6 +820,11 @@ function reviewRelations(state: SimulationWorldState, byId: Map<number, WorldAge
       rel.tradedSeen = rel.traded;
       let drift = -INCIDENT_DRIFT * incidents + TRADE_DRIFT * Math.min(5, tradedNow);
       drift += beliefDrift(state, A.seat, B.seat);
+      // 越境した記憶（相手の領域の住人から聞いた・読んだこと）の集計が、関係を下から動かす
+      const up = MEMORY_DRIFT * memoryDrift(state, A.residents, B.residents);
+      drift += up;
+      if (up >= 0) state.relationStats.territoryUp += up;
+      else state.relationStats.territoryDown -= up;
       if (rel.status === 'war') drift += WEARY_DRIFT * (wearyShare(A) + wearyShare(B));
       rel.value = clamp(rel.value * RELATION_DECAY + drift, -1, 1);
       updateStatus(state, rel, A, B);
@@ -852,10 +860,8 @@ function updateStatus(state: SimulationWorldState, rel: PolityRelation, A: Polit
               : `『${A.name}』と『${B.name}』が戦を始めました。`,
           true
         );
-      } else if (v >= TRADE_THRESHOLD) {
-        state.orgStats.treaties++;
-        set('trade', `『${A.name}』と『${B.name}』が交易の協定を結びました。`, true);
       }
+      // 関係値は協定の発生条件にしない（協定は交渉から生まれる。関係値は受け入れやすさ・違反への耐性の補助指標）
       break;
     case 'trade':
       if (v >= ALLIANCE_THRESHOLD) {

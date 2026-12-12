@@ -5,6 +5,7 @@
 
 import { createInitialWarehouse, type WarehouseInventory } from './EcosystemGrid';
 import { createPriceMemory, type CarryTrip, type TradeKind } from './CommerceTypes';
+import type { ContactMemory } from './RelationTypes';
 import type { BeliefMission } from './BeliefTypes';
 import type { SocialTask } from './SocietyTypes';
 import type { LifestyleActivity } from './LifestyleFeedback';
@@ -76,6 +77,8 @@ export class WorldAgent {
   public trip: CarryTrip | null = null;
   public carrySuccess = 0;
   public carrier = false;
+  /** 会話で聞いた・記録で読んだ送り手ごとの記憶（近似率と非対称の重みを残す。関係値はこの集計として読む。Relations） */
+  public contacts: ContactMemory[] = [];
   public clothing = 0;
   public clothingSpecies: Species | null = null;
   /** 住まい（そこにいる間は曝露を遮る。Exposure） */

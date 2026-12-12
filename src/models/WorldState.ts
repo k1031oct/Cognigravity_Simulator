@@ -3,6 +3,7 @@
  */
 
 import { createVenueState, type VenueState } from './VenueTypes';
+import { createRelationStats, type RelationStats } from './RelationTypes';
 import { createSpeciesTraitStats, type SpeciesTraitStats } from './SpeciesEndowment';
 import { createGreatCrystal, type GreatCrystal } from './GreatCrystalTypes';
 import { createCommerceStats, type CommerceStats } from './CommerceTypes';
@@ -161,6 +162,8 @@ export interface SimulationWorldState {
   commerce: CommerceStats;
   /** 結晶化した施設と、営みの繰り返しの記録（Venues） */
   venues: VenueState;
+  /** 関係値の内訳と W の寄りの集計（Relations） */
+  relationStats: RelationStats;
   /** ミッションの創発の累計（引き受け・解決・破綻・助けを求めた回数・助けが得られた回数） */
   missionStats: { started: number; completed: number; failed: number; sos: number; helped: number; lastSosLogTick: number };
   /** 空間に刻まれた記録（砂絵・アシ紙・木札・潮珀結晶・塩像・石碑。RecordedMedia） */
@@ -330,6 +333,7 @@ export function createInitialWorldState(worldSeed: number, scale: WorldScale = W
     necessities: createNecessityStats(),
     commerce: createCommerceStats(),
     venues: createVenueState(),
+    relationStats: createRelationStats(),
     missionStats: { started: 0, completed: 0, failed: 0, sos: 0, helped: 0, lastSosLogTick: -9999 },
     infoRecords: [],
     infoStats: createInformationStats(),

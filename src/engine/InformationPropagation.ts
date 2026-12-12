@@ -18,6 +18,7 @@
  *   - 助けを求める声は骨笛で発し、聞き取れた者だけが応えられる（MissionSystem の callForHelp）
  */
 
+import { noteContact } from './Relations';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -208,6 +209,8 @@ export function utter(
     if (!wouldRemember(state, l, sent, got)) continue;
     remember(state, l, corruptOnReceipt(state, sent, got, l.id), got, channel);
     stats.deliveries++;
+    // 聞いた側の記憶に、話し手と受けた時の近似率・非対称の重みを残す（関係値の正の入口。Relations）
+    noteContact(state, l, speaker.id, speaker.w, 'talk', true);
   }
   return understood;
 }

@@ -36,6 +36,8 @@ import {
   utter,
 } from './InformationPropagation';
 import { considerWritingRecord, processRecordedMedia } from './RecordedMedia';
+import { gatherPlace, isAt } from './Venues';
+import { metersToNorm } from '../data/worldScale';
 
 /** 脅威が動いて新しい目撃になる距離と、見続けているときに数え直す間隔 */
 const THREAT_RESIGHT_TICKS = 6;
@@ -155,8 +157,11 @@ function perceiveVeins(state: SimulationWorldState, env: EnvClocks, a: WorldAgen
   }
 }
 
+/** 集まり場（領域の中心・近所の空き地・結晶化した施設）に居合わせた人の輪（固定の酒場がなくなったので、場に居合わせた人どうしで数える） */
+const PLACE_CIRCLE_M = 30;
 function isInGathering(state: SimulationWorldState, a: WorldAgent): boolean {
-  const r = infoDistance(state.scale, 'gathering');
+  const atPlace = a.species === 'human' && isAt(state, a, gatherPlace(state, a));
+  const r = atPlace ? metersToNorm(state.scale, PLACE_CIRCLE_M) : infoDistance(state.scale, 'gathering');
   let n = 0;
   for (const o of nearbyAgents(state, a.x, a.y, r)) {
     if (o === a || Math.abs(o.x - a.x) > r || Math.abs(o.y - a.y) > r) continue;

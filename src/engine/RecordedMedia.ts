@@ -20,6 +20,7 @@
  *   潮珀結晶・塩像・石碑は触れると記憶残響（シルエット＋翻訳字幕）を再生するので翻訳率に +0.3。
  */
 
+import { noteContact } from './Relations';
 import { economyOf } from './LocalEconomy';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog } from '../models/WorldState';
@@ -265,6 +266,7 @@ function decayRecords(state: SimulationWorldState, env: EnvClocks): void {
 function readRecords(state: SimulationWorldState): void {
   const readR = infoDistance(state.scale, 'read');
   if (state.infoRecords.length === 0) return;
+  let byId: Map<number, WorldAgent> | null = null;
   const phase = (state.tick + 2) % SPEAK_INTERVAL;
   for (const a of state.agents) {
     if (a.id % SPEAK_INTERVAL !== phase || !isInformationAgent(a)) continue;
@@ -281,6 +283,11 @@ function readRecords(state: SimulationWorldState): void {
       if (!wouldRemember(state, a, r.packet, got)) continue;
       remember(state, a, corruptOnReceipt(state, r.packet, got, a.id), got, r.kind);
       state.infoStats.recordsRead++;
+      // 読んだ側の記憶に書き手を残す。亡くなった書き手は記録に残る語り口（tone）で（死者との関係も記録の間は続く。Relations）
+      byId ??= new Map(state.agents.map((x) => [x.id, x]));
+      const author = byId.get(r.authorId);
+      const tone = author?.w ?? r.packet.tone;
+      if (tone) noteContact(state, a, r.authorId, tone, 'record', author !== undefined);
       if (r.cycle < state.cycleCount) {
         state.infoStats.ancientReads++;
         logOnce(

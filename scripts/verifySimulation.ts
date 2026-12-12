@@ -27,6 +27,7 @@ import { runSpeciesTraitsVerification } from './speciesTraitsVerification';
 import { runNecessitiesVerification } from './necessitiesVerification';
 import { runCarryingVerification } from './carryingVerification';
 import { runVenueVerification } from './venueVerification';
+import { runRelationVerification } from './relationVerification';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) {
@@ -164,4 +165,5 @@ runSpeciesTraitsVerification();
 runNecessitiesVerification();
 runCarryingVerification();
 runVenueVerification();
+runRelationVerification();
 runLoreIntegrityTest();

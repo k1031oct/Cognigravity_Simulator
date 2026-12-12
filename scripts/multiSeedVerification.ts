@@ -24,6 +24,7 @@ import { collectSpecies, createSpeciesAgg, printSpecies, sampleSpecies } from '.
 import { collectTraits, createTraitsAgg, printTraits, sampleTraits } from './speciesTraitsReport';
 import { collectNecessity, createNecessityAgg, printNecessity } from './necessitiesReport';
 import { collectCommerce, createCommerceAgg, printCommerce } from './commerceReport';
+import { collectRelations, createRelationAgg, printRelations } from './relationReport';
 import { collectDesireIntellect, createDesireIntellectAgg, printDesireIntellect, sampleDesireIntellect } from './desireIntellectReport';
 
 /** 4446 は介入検証で第2文明紀の点火を見るシード（バイオーム仕様 9節） */
@@ -86,6 +87,7 @@ export function runMultiSeedVerification(): void {
   const ta = createTraitsAgg();
   const na = createNecessityAgg();
   const ca = createCommerceAgg();
+  const ra = createRelationAgg();
   const med = { treated: 0, cured: 0, failed: 0, noSupply: 0, untreated: 0, bySeverity: [0, 0, 0, 0], causes: {} as Record<string, number>, bw: [0, 0, 0, 0], bwo: [0, 0, 0, 0], nw: [0, 0], nwo: [0, 0] };
 
   for (const seed of SEEDS) {
@@ -242,6 +244,7 @@ export function runMultiSeedVerification(): void {
     collectTraits(ta, st);
     collectNecessity(na, st);
     collectCommerce(ca, st);
+    collectRelations(ra, st);
     for (const x of st.wild.apexAppearances) apexSeen.push({ seed, cycle: x.cycle, humans: x.humans, label: THREAT_DEFINITIONS[x.kind].label });
   }
 
@@ -338,6 +341,7 @@ export function runMultiSeedVerification(): void {
   printTraits(ta);
   printNecessity(na);
   printCommerce(ca);
+  printRelations(ra);
   console.log(
     `     共同体の目的 ${purposesSeen.size}種（${[...purposesSeen].join(', ')}）、事後ラベル ${labelsSeen.size}種`
   );
