@@ -33,6 +33,7 @@ import { runLedgerVerification } from './ledgerVerification';
 import { runPlayerVerification } from './playerVerification';
 import { runSightVerification } from './sightVerification';
 import { runSpaceVerification } from './spaceVerification';
+import { runTerrainVerification } from './terrainVerification';
 import { runCaveInVerification } from './caveInVerification';
 import { runSkillVerification } from './skillVerification';
 
@@ -177,6 +178,7 @@ runLanguageVerification();
 runLedgerVerification();
 runPlayerVerification();
 runSpaceVerification();
+runTerrainVerification();
 runCaveInVerification();
 runSkillVerification();
 runSightVerification();

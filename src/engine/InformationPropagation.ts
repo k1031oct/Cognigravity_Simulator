@@ -29,9 +29,7 @@ import type { EnvClocks } from '../models/types';
 import type { CommChannel, InfoTopic, InformationPacket, KnownMemory } from '../models/InformationTypes';
 import {
   CHANNEL_DEFINITIONS,
-  FLOOD_TIDE,
   TOPIC_DEFINITIONS,
-  WATER_LINE_Y,
   channelBaseRange,
   infoDistance,
   translationRate,
@@ -42,6 +40,7 @@ import { onMemoryDisplaced } from './RecordedMedia';
 import { garbleText } from './InformationTranslation';
 import { rememberEvent } from './Renown';
 import { mistOf, windOf } from './space/Climate';
+import { isInWater } from './space/Terrain';
 import { holdsTongue, noteVoice, someoneBeyond } from './space/SpatialEvents';
 
 /** 届く距離がこの割合より縮む空気を、声の弱まる空気とみなす */
@@ -81,11 +80,6 @@ const GRID_MARGIN = 0.05;
  */
 export function nearbyAgents(state: SimulationWorldState, x: number, y: number, r: number): readonly WorldAgent[] {
   return state.agentGrid ? state.agentGrid.candidates(x, y, r + GRID_MARGIN) : state.agents;
-}
-
-/** 水の中か（深い海は常に、浅瀬は満ち潮のとき） */
-export function isInWater(y: number, tideLevel: number): boolean {
-  return y > 0.84 || (y > WATER_LINE_Y && tideLevel > FLOOD_TIDE);
 }
 
 export function newPacket(
@@ -184,7 +178,7 @@ function airDamping(channel: CommChannel, speaker: WorldAgent, env: EnvClocks): 
 function transmissionRange(state: SimulationWorldState, channel: CommChannel, speaker: WorldAgent, env: EnvClocks): number {
   const def = CHANNEL_DEFINITIONS[channel];
   let range = channelBaseRange(state.scale, channel) * airDamping(channel, speaker, env);
-  if (isInWater(speaker.y, env.tideLevel)) range *= def.waterFactor;
+  if (isInWater(state, speaker, env.tideLevel)) range *= def.waterFactor;
   if (channel !== 'bone_flute') range *= 0.7 + 0.3 * Math.max(0, speaker.w[1]);
   return Math.max(0, range);
 }
@@ -227,7 +221,7 @@ export function utter(
     if (Math.abs(l.x - speaker.x) > range || Math.abs(l.y - speaker.y) > range) continue;
     if (Math.hypot(l.x - speaker.x, l.y - speaker.y) > range) continue;
     // 様式の受け取りやすさ × 聞き手の言葉の理解（三言語。骨笛のコードは言葉ではない）
-    const modality = translationRate(channel, l.species, isInWater(l.y, env.tideLevel));
+    const modality = translationRate(channel, l.species, isInWater(state, l, env.tideLevel));
     const plain = fidelity * RELAY_DECAY * modality * (1 - Math.min(100, l.noise) / 250) * mistLoss;
     let clarity = 1;
     if (spoken) {

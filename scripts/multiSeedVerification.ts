@@ -24,6 +24,7 @@ import type { CountermeasureId } from '../src/models/LearningTypes';
 import { collectSpecies, createSpeciesAgg, printSpecies, sampleSpecies } from './speciesSocietyReport';
 import { collectTraits, createTraitsAgg, printTraits, sampleTraits } from './speciesTraitsReport';
 import { collectSpace, createSpaceAgg, printSpace, sampleSpace } from './spaceReport';
+import { collectTerrain, createTerrainAgg, printTerrain } from './terrainReport';
 import { collectSight, createSightAgg, printSight } from './sightReport';
 import { collectCauses, createCauseAgg, printClothingCauses, printInterpreterCauses, trackCauses } from './causeReport';
 import { collectSkills, createSkillAgg, printSkills } from './skillReport';
@@ -104,6 +105,7 @@ export function runMultiSeedVerification(
   const na = createNecessityAgg();
   const cz = createCauseAgg();
   const sp = createSpaceAgg();
+  const te = createTerrainAgg();
   const si = createSightAgg();
   const sk = createSkillAgg();
   const tc = createTradeCauseAgg();
@@ -276,6 +278,7 @@ export function runMultiSeedVerification(
     collectNecessity(na, st);
     collectCauses(cz, st);
     collectSpace(sp, st);
+    collectTerrain(te, st);
     collectSight(si, st);
     collectSkills(sk, st);
     collectTradeCauses(tc, st);
@@ -308,6 +311,9 @@ export function runMultiSeedVerification(
   console.log(
     `     人間の数（立ち上がり400Tick後の最小/最大/終了時）: ${results.map((r) => `${r.seed}: ${r.minHumans}/${r.maxHumans}/${r.endHumans}`).join('、')}`
   );
+  const spread = (label: string, xs: number[]): string =>
+    `${label} 平均 ${avg(xs)}・最小 ${Math.min(...xs)}・最大 ${Math.max(...xs)}（シード差 ${Math.max(...xs) - Math.min(...xs)}）`;
+  console.log(`     人口（人間）シードごと：${results.map((r) => `${r.seed} 最大${r.maxHumans}・終了時${r.endHumans}`).join('／')}。${spread('最大は', results.map((r) => r.maxHumans))}、${spread('終了時は', results.map((r) => r.endHumans))}`);
   console.log(
     `     最初の人間の誕生 Tick ${results.map((r) => r.firstHumanTick).join(' / ')}、世界の終わり 計${results.reduce((x, r) => x + r.endings, 0)}回、人間の最大 ${Math.max(...results.map((r) => r.maxHumans))}人`
   );
@@ -385,6 +391,7 @@ export function runMultiSeedVerification(
   printNecessity(na);
   printClothingCauses(cz);
   printSpace(sp);
+  printTerrain(te);
   printSight(si);
   printTradeCauses(tc);
   printSkills(sk);

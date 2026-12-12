@@ -7,6 +7,7 @@
 
 import type { FoodItemId } from '../data/foodItems';
 import { createSightState, type SeenThing, type SightState } from './SightTypes';
+import { createTerrain, type TerrainState } from './TerrainTypes';
 
 /** 粗い層の升（横16×縦24。約380×250m） */
 export const COARSE_COLS = 16;
@@ -250,6 +251,8 @@ export interface SpaceState {
   /** 場が進み始めたか（まだなら、世界の時計の値で代える） */
   running: boolean;
   field: CoarseField;
+  /** 地形の高さ・見晴らし・海面（Terrain） */
+  terrain: TerrainState;
   places: PlacePacket[];
   waymarks: Waymark[];
   drops: DroppedGoods[];
@@ -301,6 +304,7 @@ export function createSpaceState(seed: number): SpaceState {
   return {
     running: false,
     field: { mist: zeros(), windX: zeros(), windY: zeros(), heat: zeros(), hollow, trodden: new Array<number>(GROUND_COLS * GROUND_ROWS).fill(0), hard: new Array<number>(GROUND_COLS * GROUND_ROWS).fill(0), amber: zeros() },
+    terrain: createTerrain(hollow, COARSE_COLS, COARSE_ROWS, GROUND_COLS, GROUND_ROWS),
     places: [],
     waymarks: [],
     drops: [],

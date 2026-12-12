@@ -270,7 +270,7 @@
 
 ## 7. 空間と社会の結合（2026-12-12）
 
-正本 `docs/spatial-social-coupling-spec-2026-12-12.md`。平面の世界（y＝山頂からの位置）を地図とみなし、標高は y から導く。乱数は使わない（揺らぎは位置・id・tick の決定論的ハッシュ）。社会全体の値は置かない。
+正本 `docs/spatial-social-coupling-spec-2026-12-12.md`。平面の世界（y＝山頂からの位置）を地図とみなし、高さは地形の側の状態として持つ（位置は平面のまま）。乱数は使わない（揺らぎは位置・id・tick の決定論的ハッシュ）。社会全体の値は置かない。
 
 **3段の粗さ（LOD）**：上の段が下の段の境界条件になる。社会に効くのは粗い層と中区画だけで、細かい層は社会へ書き戻さない（プレイヤーがいるかどうかで歴史は変わらない）。
 
@@ -284,7 +284,7 @@
 
 ```text
 computeEnvClocks（霧律・潮律）
- └ beginSpace：stepCoarseField → updatePlaces → senseSpace（個体の足元の霧・風・熱を a.spatial へ）→ processOmens → processCaveIns（閉じ込められた人と助ける人が掘る）→ processSight（見回して a.spatial.seen へ）
+ └ beginSpace：stepCoarseField → stepTerrain（潮で海面が上下する）→ wearGround → updatePlaces → senseSpace（個体の足元の霧・風・熱を a.spatial へ）→ processOmens → processCaveIns（閉じ込められた人と助ける人が掘る）→ processSight（見回して a.spatial.seen へ）
     ├ 連続的な効き：動く重さ・疲れ・霧の毒・曝露（Exposure）・声と記録の届き方（InformationPropagation / RecordedMedia）
     └ 出来事（SpatialEvents）：道に迷った astray ／ 声が届かなかった unheard ／ 荷を落とした spill ／ 崩落の予兆に出くわした omen ／ 探すものが見えなかった unseen ／ 見誤った misseen ／ 崩れた穴に閉じ込められた trapped ／ 人が埋まるのを見た・自分が埋まった cavein
          └ 個体の記憶 → encounterProblem（問題ベクトル 20〜27）→ 仮説 → 対策（SpatialCountermeasures）→ 評価の窓
@@ -304,6 +304,11 @@ computeEnvClocks（霧律・潮律）
   - 見えた人（視覚の届く距離。霧で縮む）は覚えて学習の問題 `cavein` になり、伴侶・親子・親しい人は助けに向かって外から掘る。対策は 深い穴に近づかない（範囲から出る・掘る先から外す）・補強する・掘るのをやめる
   - 閉じ込められた本人の問題は `trapped`（12tickごとに考え直す）。対策は 掘って抜け出す（速いが体力を使う）・声を上げて助けを呼ぶ・力を残して少しずつ掘る。抜け出せば `cavein` の学習にもなる
 - **地面の踏み固め** `engine/space/Ground`（同4章）：粗い層の3倍の細かさ（48×72升、約127×85m）で、個体が升に入るたびに少し固まり（残りの 1.2%）、毎tick 0.2% ずつ戻る（約29日で半分）。動く重さ・迷いにくさ・運ぶ道中の体力の費え（固まりきって半分）はこの値だけで決まる。足の街道・隊商の街道の記録（`state.roads`）は社会の側の記録として残り、歩きやすさは決めない
+- **地形の高さと海の深さ** `engine/space/Terrain`・`data/terrain`（正本 `docs/terrain-height-spec-2026-12-12.md`）：地面の升（48×72）ごとの高さ（m。平均の海面が 0、海の底は負）。帯域の並びに沿った高さの形（山頂700m → 平野の端8m → 水際 y=0.68 で約1m → 珊瑚棚の端−25m → 海溝−600m）に、粗い層の窪み `hollow` の初めの値の起伏を重ねる。シードで決まり、変わらない。社会へは数字を渡さず、次の変化として届く
+  - 歩み：登りは勾配に応じて重く疲れ（人間2・海の民2.8・山の民0.6 × 勾配）、下りは最大12%軽い。道中の費えは登り1mを平らな道8mぶん、下り1mを2mぶん軽く数える
+  - 見晴らし：まわり500mより高い尾根では目の届く距離が最大1.6倍、窪地では最小0.6倍。間の地面に隠れたものは目では見えない（音は遮られない）。隠れた行き先は、霧の学習 `unseen` の機会には数えない
+  - 潮と深さ：海面は潮律で±4m動き、水深＝海面−地面。水の中か（深さ1m以上。声・人間の塩）・記録の水没・穴の傷みはこの深さで決まる。流体の重さは、水の外では陸の空気、浸かるほど海の水に近づく（海の民は潮が引くと重く、人間は満ちると重い）
+  - 霧の量は変えない（窪みに溜まり尾根で薄い、いまの仕組みのまま）。寒さ・生き物・脅威・行動の行き先は、これまでどおり y と帯域で決まる
 - **視覚** `engine/space/Sight`（正本 `docs/vision-coupling-spec-2026-12-12.md`）：個体は6tickごとにまわりを見回し、市・施設・集落・洞窟・遺構・踏み固まった道・住まい・人（荷・衣）・人の集まりに気づいて覚える（場所は10日、人は2日。一度に受け取る数と覚える数に上限）。届く距離は、ものの大きさ × 感覚の距離 ×（1 − 霧で縮む割合 × 両端の平均の霧）。数字は渡さず「何が・どこに見えたか」だけが残る
   - 種族の違い `data/senses`：山の民は目が遠くまで届き一度に多く受け取るが霧に弱い、海の民は音と振動で知り霧にほとんど曇らない、人間は中ほど。山寄り・海寄りの母語の人間は少しその側へ寄る。新しいものを見て知ると知性がごくわずかに伸びる（多く見える山の民ほど伸びる）
   - 霧の向こうのぼんやりした姿は見誤ることがある（近づけば気づく）
@@ -312,4 +317,4 @@ computeEnvClocks（霧律・潮律）
 - **切り分けの測定** `scripts/causeReport.ts`（同1章・6章）：衣（仕事の内訳・曝露の失敗のあとの選び方・衣のない人の様子）と通訳（なった年齢・いた長さ・仲介の回数・使われなかった理由）。外から数えるだけ
 - **取引の切り分けの測定** `engine/TradeTrace`・`scripts/tradeCauseReport.ts`（`docs/fix-plan-2-2026-12-12.md` 1章）：成った取引を相手の選び方（見えている売り手を安い人より先に・見えている・見えていない・買い出しの先を自分の覚え／聞き伝え／見えた所で・運び売り・まとめ買い）ごとに数え、住まいの距離・領域を越えた数・相手の数、協定の交渉の引き金の条件ごとに満たした数を出す。技能の測定は `scripts/skillReport.ts`。どちらも外から数えるだけ
 - 空間の歪みは扱わない（社会への効きが未定義のため後回し）。潮珀の量は升ごとに数えるだけで、まだ何にも効かない
-- 計測は `scripts/spaceReport.ts`・`scripts/sightReport.ts`、場面検証は `scripts/spaceVerification.ts`・`scripts/sightVerification.ts`・`scripts/caveInVerification.ts`（技能は `scripts/skillVerification.ts`）、エンジンとの接続の確認は `scripts/spaceFineCheck.ts`
+- 計測は `scripts/spaceReport.ts`・`scripts/terrainReport.ts`・`scripts/sightReport.ts`、場面検証は `scripts/spaceVerification.ts`・`scripts/terrainVerification.ts`・`scripts/sightVerification.ts`・`scripts/caveInVerification.ts`（技能は `scripts/skillVerification.ts`）、エンジンとの接続の確認は `scripts/spaceFineCheck.ts`

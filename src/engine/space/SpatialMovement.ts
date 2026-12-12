@@ -1,7 +1,7 @@
 /**
  * 歩くことと空間（DATA_FLOW.md 7章）
  *
- * - 動く重さ：帯域の流体・霧・向かい風で進みにくく、踏み固められた地面（Ground）では進みやすい。重い所を歩けば疲れる
+ * - 動く重さ：帯域の流体（水際は潮の深さ）・登り・霧・向かい風で進みにくく、下りと踏み固められた地面（Ground）では進みやすい。重い所を歩けば疲れる
  * - 道に迷う：濃い霧の中を遠くまで歩くと方角を見失っていく。よく歩いた升・踏み跡・目印・霧に慣れた山の民では見失わない。
  *   見失いきると、しばらくずれた向きへ歩き、目印に出会うか時が経つまで戻れない
  *   行き先が見えている間も見失わない（Sight）
@@ -11,14 +11,14 @@
 import type { SimulationWorldState } from '../../models/WorldState';
 import type { WorldAgent } from '../../models/WorldAgent';
 import { COARSE_COLS, COARSE_ROWS, coarseIndex, groundIndex, spaceHash } from '../../models/SpaceTypes';
-import { bandAt } from '../../data/biomes';
-import { SPACE_MEDIA, THICK_MIST } from '../../data/spaceMedia';
+import { THICK_MIST } from '../../data/spaceMedia';
 import { metersToNorm } from '../../data/worldScale';
 import { noteChance, spatialFailure } from './SpatialEvents';
 import { hazardsFor } from './SocialPackets';
 import { avoidOmens } from './CaveOmens';
 import { avoidCaves, rescueWay } from './CaveIns';
 import { seesAim } from './Sight';
+import { gradeAlong, gradeDrag, mediumDrag, noteStep } from './Terrain';
 
 /** 遠出とみなす、行き先までの距離（m） */
 const FAR_M = 300;
@@ -45,7 +45,7 @@ export interface SpatialStep {
 /** いまの足元の重さ（1 がふつう） */
 export function dragOf(state: SimulationWorldState, a: WorldAgent): number {
   const road = state.space.field.trodden[groundIndex(a.x, a.y)];
-  return 1 + (SPACE_MEDIA[bandAt(a.y)].drag[a.species] - 1) * (1 - 0.6 * road);
+  return 1 + (mediumDrag(state, a) - 1) * (1 - 0.6 * road);
 }
 
 function nearLandmark(state: SimulationWorldState, a: WorldAgent): boolean {
@@ -75,11 +75,16 @@ export function spatialStep(state: SimulationWorldState, a: WorldAgent, dx: numb
   if (s.trapped) return { ux: dx / dist, uy: dy / dist, mul: 0 };
   let ux = dx / dist;
   let uy = dy / dist;
-  const drag = dragOf(state, a);
+  const grade = gradeAlong(state, a, ux, uy);
+  const drag = dragOf(state, a) * gradeDrag(a, grade);
   const head = Math.max(0, -(ux * s.windX + uy * s.windY));
   let mul = (1 / drag) * (1 - 0.2 * Math.max(0, s.mist - THICK_MIST)) * (1 - 0.15 * Math.min(1, head));
   const far = dist > metersToNorm(state.scale, FAR_M);
-  if (dist > 0.015) a.energy -= FATIGUE * Math.max(0, 1 / mul - 1);
+  if (dist > 0.015) {
+    const fatigue = FATIGUE * Math.max(0, 1 / mul - 1);
+    a.energy -= fatigue;
+    noteStep(state, a, grade, mul, fatigue);
+  }
 
   // 迷っている間は、ずれた向きへ歩く
   if (s.astrayUntil > state.tick) {

@@ -36,15 +36,15 @@ export function sensesOf(a: { species: Species; tongue: LangId }): Senses {
   return a.tongue === 1 ? MOUNTAIN_TONGUE : a.tongue === 3 ? SEA_TONGUE : SPECIES_SENSES.human;
 }
 
-/** ものの見つけやすさ（目の届く距離の倍率）と、立てる音の届きやすさ（0 は音がしない） */
-export const SEEN_SIZE: Record<SeenKind, { eye: number; ear: number }> = {
-  settlement: { eye: 2, ear: 1.5 },
-  market: { eye: 1.3, ear: 1.5 },
-  facility: { eye: 1.3, ear: 1 },
-  crowd: { eye: 1.2, ear: 1.5 },
-  cave: { eye: 1, ear: 0.6 },
-  ruin: { eye: 1, ear: 0 },
-  home: { eye: 0.8, ear: 0 },
-  person: { eye: 0.7, ear: 0.8 },
-  road: { eye: 0.4, ear: 0 },
+/** ものの見つけやすさ（目の届く距離の倍率）・立てる音の届きやすさ（0 は音がしない）・地面からの高さ（m。間の地面に隠れるかどうか） */
+export const SEEN_SIZE: Record<SeenKind, { eye: number; ear: number; tall: number }> = {
+  settlement: { eye: 2, ear: 1.5, tall: 12 },
+  market: { eye: 1.3, ear: 1.5, tall: 6 },
+  facility: { eye: 1.3, ear: 1, tall: 6 },
+  crowd: { eye: 1.2, ear: 1.5, tall: 3 },
+  cave: { eye: 1, ear: 0.6, tall: 1 },
+  ruin: { eye: 1, ear: 0, tall: 4 },
+  home: { eye: 0.8, ear: 0, tall: 4 },
+  person: { eye: 0.7, ear: 0.8, tall: 2 },
+  road: { eye: 0.4, ear: 0, tall: 0 },
 };

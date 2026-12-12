@@ -35,6 +35,7 @@ import { jostleLoad, noteHaulDone } from './space/SpatialEvents';
 import { settleSighting } from './space/Sight';
 import { sawSellerAt, seenSource } from './space/SightChoices';
 import { troddenAlong } from './space/Ground';
+import { hillyKm } from './space/Terrain';
 import { dragOf } from './space/SpatialMovement';
 import { practise } from './Skills';
 
@@ -109,10 +110,10 @@ function footRoadKey(state: SimulationWorldState, ax: number, ay: number, bx: nu
   return p < q ? [p, q] : [q, p];
 }
 
-/** 道中の体力の費え：道のりが踏み固まっているほど軽く、固まりきっていれば半分（空間の側の地面の状態。space/Ground） */
-function tripCost(state: SimulationWorldState, a: WorldAgent, x: number, y: number): number {
+/** 道中の体力の費え：登りがあるほど重く、道のりが踏み固まっているほど軽く、固まりきっていれば半分（空間の側の地面の状態。space/Ground） */
+function tripCost(state: SimulationWorldState, a: WorldAgent, x: number, y: number, flat = false): number {
   const km = toMeters(state, Math.hypot(a.x - x, a.y - y)) / 1000;
-  return km * ENERGY_PER_KM * (1 - (1 - ROAD_COST) * troddenAlong(state, a.x, a.y, x, y));
+  return (flat ? km : hillyKm(state, km, a.x, a.y, x, y)) * ENERGY_PER_KM * (1 - (1 - ROAD_COST) * troddenAlong(state, a.x, a.y, x, y));
 }
 
 function noteFootTrip(state: SimulationWorldState, t: CarryTrip): void {
@@ -272,6 +273,10 @@ function start(state: SimulationWorldState, a: WorldAgent, kind: CarryTrip['kind
   const cs = state.commerce.carry;
   a.energy -= cost;
   cs.tripEnergy += cost;
+  const hills = state.space.terrain.stats;
+  hills.trips++;
+  hills.tripCost += cost;
+  hills.tripFlat += tripCost(state, a, x, y, true);
   cs.tripMeters += toMeters(state, Math.hypot(a.x - x, a.y - y)) * 2;
   if (kind === 'fetch') cs.fetchTrips++;
   else if (kind === 'carry') cs.carryTrips++;

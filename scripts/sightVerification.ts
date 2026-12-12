@@ -28,6 +28,9 @@ function scene(species: Species, mist: number): { state: SimulationWorldState; a
   state.agents.length = 0;
   state.space.running = true;
   state.space.field.mist.fill(mist);
+  // 霧だけの効きを見るため、地形は平らにする
+  state.space.terrain.height.fill(10);
+  state.space.terrain.vantage.fill(1);
   const a = new WorldAgent(state.nextId++, species, X, Y, state, new SeededRandom(3));
   a.tongue = species === 'human' ? 2 : a.tongue;
   a.spatial.sensed = true;

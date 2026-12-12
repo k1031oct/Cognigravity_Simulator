@@ -22,6 +22,7 @@
 
 import { placeClimate } from './space/Climate';
 import { noteAtPlace } from './space/PlacePackets';
+import { waterDepth } from './space/Terrain';
 import { noteContact } from './Relations';
 import { economyOf } from './LocalEconomy';
 import type { SimulationWorldState } from '../models/WorldState';
@@ -47,7 +48,6 @@ import { FERTILE_START_RATIO } from '../data/worldConstants';
 import {
   SPEAK_INTERVAL,
   UNDERSTAND_FIDELITY,
-  isInWater,
   isInformationAgent,
   corruptOnReceipt,
   isPacketCurrent,
@@ -248,7 +248,8 @@ function decayRecords(state: SimulationWorldState, env: EnvClocks): void {
         cause = air.wind > STRONG_WIND ? '強風' : air.mist > DENSE_MIST ? '濃霧' : '風化';
       }
     } else {
-      const flooded = isInWater(r.y, env.tideLevel);
+      const flooded = waterDepth(state, r.x, r.y, env.tideLevel) > 0;
+      if (flooded) state.space.terrain.stats.recordsFlooded++;
       r.legibility -=
         def.baseDecay +
         def.mistDecay * air.mist +

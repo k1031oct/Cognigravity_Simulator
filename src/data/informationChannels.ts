@@ -1,9 +1,8 @@
 /**
  * 伝達様式・翻訳率・記録媒体・話題の定義（情報の伝播 Step 3-2）
  *
- * 距離はシミュレーターの正規化座標（0〜1）。霧は霧律 mistLevel、水の中かどうかは
- * 「浅瀬より深い（y > WATER_LINE_Y）かつ満ち潮（tideLevel > FLOOD_TIDE）」で近似する
- * （AgentInteraction の浅瀬の塩害と同じ境界）。
+ * 距離はシミュレーターの正規化座標（0〜1）。霧は足元の霧、水の中かどうかは潮で動く海面と地面の高さで決まる
+ * （engine/space/Terrain。浅瀬の塩害と同じ境界）。
  */
 
 import type { CommChannel, InfoTopic, MediumKind } from '../models/InformationTypes';
@@ -11,7 +10,6 @@ import type { Species } from '../models/types';
 import { metersToNorm, type WorldScale } from './worldScale';
 
 export const WATER_LINE_Y = 0.68;
-export const FLOOD_TIDE = 0.6;
 /** 濃霧（砂絵が数時間で消える霧の濃さ） */
 export const DENSE_MIST = 0.65;
 /** 強風（砂絵が数時間で消える風の強さ。風の仕組みが入るまで windLevel は常に 0） */

@@ -5,6 +5,7 @@
 import { asymmetricInfluence } from '../engine/Relations';
 import { spatialStep } from '../engine/space/SpatialMovement';
 import { mistOf } from '../engine/space/Climate';
+import { isInWater } from '../engine/space/Terrain';
 import { markGuard } from '../engine/ConceptEmergence';
 import type { EnvClocks, Point2D } from './types';
 import { HUMAN_BOND_THRESHOLD } from '../data/worldConstants';
@@ -204,7 +205,7 @@ export function applyAgentInteractionsAndMovement(
   }
 
   if (agent.species === 'human') {
-    if (agent.y > 0.70 && env.tideLevel > 0.60) {
+    if (isInWater(state, agent, env.tideLevel)) {
       agent.saltLevel += 0.85 * (agent.hasGear ? PROTECTIVE_GEAR_FACTOR : 1) * markGuard(agent, state.tick) * agent.body.saltIntake;
       agent.noise += 0.4;
       agent.gainTransgression(0.5, state);

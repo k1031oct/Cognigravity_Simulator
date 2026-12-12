@@ -8,6 +8,7 @@ import { coarseIndex } from '../../models/SpaceTypes';
 import { stepCoarseField, windSpeedAt } from './CoarseField';
 import { placeAt, updatePlaces } from './PlacePackets';
 import { wearGround } from './Ground';
+import { stepTerrain } from './Terrain';
 import { processOmens } from './CaveOmens';
 import { processCaveIns } from './CaveIns';
 import { processSight, refreshScene } from './Sight';
@@ -30,6 +31,7 @@ export function beginSpace(state: SimulationWorldState, env: EnvClocks): void {
   }
   sp.running = true;
   stepCoarseField(sp, env, state.worldSeed, state.tick);
+  stepTerrain(state, env.tideLevel);
   wearGround(state);
   const index = updatePlaces(state, env.tideLevel);
   const f = sp.field;

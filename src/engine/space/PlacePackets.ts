@@ -14,6 +14,7 @@ import { coarseIndex, COARSE_COLS, COARSE_ROWS, type PlaceEventKind, type PlaceK
 import { metersToNorm } from '../../data/worldScale';
 import { clamp } from '../../utils/math';
 import { deepenCell, windSpeedAt } from './CoarseField';
+import { waterDepth } from './Terrain';
 import { clearOmen, knowsOmen } from './CaveOmens';
 import { caveIn, clearRubble } from './CaveIns';
 
@@ -30,10 +31,8 @@ const PIT_MERGE_M = 120;
 export const CAVE_DEPTH = 4;
 /** 穴が砂と潮で埋まる速さ（1ティック。洞窟は埋まりにくい） */
 const PIT_FILL = 0.0012;
-/** 満ち潮に浸かった穴が崩れに近づく速さ（深いほど速い） */
+/** 潮に浸かった穴が崩れに近づく速さ（深いほど速い。浸かるかどうかは海面と地面の高さで決まる） */
 const FLOOD_WEAR = 0.0012;
-const FLOOD_TIDE = 0.6;
-const SHORE_Y = 0.62;
 /** 崩れた時に、土砂のかぶさった人が失う体力 */
 const BURIED_ENERGY = 12;
 /** 掘る仕事1で除けられる、入口を塞いだ土砂 */
@@ -225,7 +224,10 @@ function wearPits(state: SimulationWorldState, tide: number, inside: Map<number,
   for (const p of sp.places) {
     if (p.kind !== 'pit' && p.kind !== 'cave') continue;
     if (p.kind === 'pit') p.depth -= PIT_FILL;
-    if (tide > FLOOD_TIDE && p.y > SHORE_Y) p.integrity -= FLOOD_WEAR * (p.depth / CAVE_DEPTH);
+    if (waterDepth(state, p.x, p.y, tide) > 0) {
+      p.integrity -= FLOOD_WEAR * (p.depth / CAVE_DEPTH);
+      sp.terrain.stats.pitsFlooded++;
+    }
     if (p.integrity <= 0) {
       sp.stats.collapses++;
       if (p.noticed > 0) sp.stats.collapsesNoticed++;
