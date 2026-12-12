@@ -36,6 +36,7 @@ import { settleSighting } from './space/Sight';
 import { sawSellerAt, seenSource } from './space/SightChoices';
 import { troddenAlong } from './space/Ground';
 import { dragOf } from './space/SpatialMovement';
+import { practise } from './Skills';
 
 /** 手の空いた人が運ぶかどうかを考える間隔（id で位相をずらす） */
 const REVIEW_TICKS = 5;
@@ -274,7 +275,9 @@ function start(state: SimulationWorldState, a: WorldAgent, kind: CarryTrip['kind
   cs.tripMeters += toMeters(state, Math.hypot(a.x - x, a.y - y)) * 2;
   if (kind === 'fetch') cs.fetchTrips++;
   else if (kind === 'carry') cs.carryTrips++;
-  a.trip = { kind, phase: 'go', fromX: a.x, fromY: a.y, toX: x, toY: y, startTick: state.tick, stayUntil: 0, carried, coinStart: a.wealth };
+  const src = a.foodSource;
+  const basis = kind !== 'fetch' ? undefined : src?.seen ? 'seen' : src?.heard ? 'heard' : 'own';
+  a.trip = { kind, phase: 'go', fromX: a.x, fromY: a.y, toX: x, toY: y, startTick: state.tick, stayUntil: 0, carried, coinStart: a.wealth, basis };
   a.task = { kind, refId: -1, x, y, until: state.tick + TRIP_TIMEOUT, intent };
 }
 
@@ -442,6 +445,7 @@ function noteRouteSuccess(state: SimulationWorldState, a: WorldAgent, t: CarryTr
 /** 運んで売る成功が重なると、運ぶことを生業にし始める */
 function noteCarrySuccess(state: SimulationWorldState, a: WorldAgent): void {
   a.carrySuccess++;
+  practise(state, a, 'carry');
   state.commerce.carry.bestCarrySuccess = Math.max(state.commerce.carry.bestCarrySuccess, a.carrySuccess);
   if (a.carrier || a.carrySuccess < CARRIER_SUCCESSES) return;
   a.carrier = true;

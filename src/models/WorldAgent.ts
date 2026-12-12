@@ -10,6 +10,7 @@ import type { ContactMemory } from './RelationTypes';
 import type { LedgerEntry } from './LedgerTypes';
 import type { PlayerPolicy } from './PlayerTypes';
 import type { SeenThing } from './SightTypes';
+import type { SkillId, SkillSet } from './SkillTypes';
 import { LANG_COUNT, langPos, motherTongue, nativeLangOf, type LangId } from './LanguageTypes';
 import { metersToNorm } from '../data/worldScale';
 import type { BeliefMission } from './BeliefTypes';
@@ -192,8 +193,24 @@ export class WorldAgent {
   public grievance = 0;
   /** 熱量（0〜1）。組織の結成・加入で付与され、信念型ミッションの成否で増減する（性質定義 6-2） */
   public zeal = 0;
-  /** 没入・習熟（その道への蓄積、0〜1）。職に就いて働くほど溜まり、転職で薄れる（性質定義 10-1-1。Medicine.accumulateMastery） */
-  public mastery = 0;
+  /** これまでに取引した相手（外から広がりを数えるだけ。TradeTrace） */
+  public tradedWith = new Set<number>();
+  /** 技能（習熟・使った数・稼ぎ）と、いま呼ばれている名の技能（engine/Skills） */
+  public skills: SkillSet = {};
+  public label: SkillId | null = null;
+
+  /** 没入・習熟（0〜1）：昼の仕事の技能の習熟。職に就いていなければ、身についた技能のいちばん高い習熟（性質定義 10-1-1） */
+  public get mastery(): number {
+    if (this.job !== null) return this.skills[this.job]?.level ?? 0;
+    let best = 0;
+    for (const id in this.skills) best = Math.max(best, this.skills[id as SkillId]!.level);
+    return best;
+  }
+
+  public set mastery(level: number) {
+    if (this.job === null) return;
+    (this.skills[this.job] ??= { level: 0, uses: 0, earned: 0, recentUse: 0, recentEarn: 0 }).level = level;
+  }
   /**
    * 知性（0〜1。身体の値として保存する1つ。docs/learning-cycle-spec-2026-12-10.md 2章）。
    * 問題解決の試行・教える行為・発見で伸び、年齢で頭打ちになる。生まれつきの値は異性の親から弱く受け継ぐ（IntellectEndowment）。
@@ -472,6 +489,8 @@ export class WorldAgent {
    * 生産量・加工量・サービスの量はこの値で重み付けした「労働力」から決まる。
    */
   public get workCapacity(): number {
+    // 崩れた穴に閉じ込められている間は働けない（engine/space/CaveIns）
+    if (this.spatial.trapped) return 0;
     const r = this.age / Math.max(1, this.maxAge);
     if (r < 0.08) return 0;
     if (r < 0.2) return 0.3 + 0.7 * ((r - 0.08) / 0.12);

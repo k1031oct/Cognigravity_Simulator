@@ -7,6 +7,7 @@
  * - 習熟：聞くたび（接触）と、伴侶・親と暮らす間（同居、1生活日ごと）に上がり、知性と w2（言語・枠組み）で速まる。
  *   1生活日聞かなければ衰える。学習して実用水準（理解0.8）に達した母語以外の言語の数でバイリンガル・トリリンガルを数える
  * - 仲介：言葉が通じずに会話・売り買いが成らない時、近く（20m）に両方の言葉が実用水準でわかる人がいれば取り持つ。
+ *   取り持つたびに、双方が手間賃を払う（技能「通訳」の稼ぎ。Skills）。
  *   仲介の成功が5回で通訳になり、別々の領域に住む人どうしの仲介が5回重なると外交官的役割になる（あらかじめ置く職業ではない）
  * - 記録：記録は書き手の言語を持つ。読み手の言葉と違えば理解で減り、実用水準でわかる言葉を重んじる人（w2）は自分の母語へ訳して書き残す
  *
@@ -20,6 +21,7 @@ import { LANG_COUNT, LANG_SHORT, PRACTICAL_UNDERSTANDING, understanding, type La
 import { metersToNorm } from '../data/worldScale';
 import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import { nearbyAgents } from './InformationPropagation';
+import { earnFrom, practise, skillLevel } from './Skills';
 
 /** 1回聞くごとの習熟の伸び（残りの伸びしろ × 知性と w2 の係数に掛かる） */
 const LEARN_PER_HEAR = 0.01;
@@ -36,6 +38,9 @@ const TRADE_MEDIATE_M = 300;
 /** 通訳・外交官的役割になる仲介の回数 */
 const INTERPRETER_AT = 5;
 const DIPLOMAT_AT = 5;
+/** 仲介1回の手間賃（塩貨。双方で半分ずつ。習熟0なら半額、1なら全額）：会話・売り買い・領域どうしの約束 */
+const MEDIATION_FEE = { talk: 0.1, trade: 0.4, pact: 2 } as const;
+export type MediationKind = keyof typeof MEDIATION_FEE;
 /** 交渉は身ぶりと物を指して半ばは通じる：通じる割合＝0.3＋0.7×互いの理解 */
 const TRADE_GESTURE = 0.3;
 
@@ -89,8 +94,15 @@ export function hearLanguage(state: SimulationWorldState, a: WorldAgent, lang: L
 }
 
 /** 仲介した人の記録。重なると通訳・外交官的役割になる */
-export function noteMediation(state: SimulationWorldState, m: WorldAgent, a: WorldAgent, b: WorldAgent): void {
+export function noteMediation(state: SimulationWorldState, m: WorldAgent, a: WorldAgent, b: WorldAgent, kind: MediationKind): void {
   m.mediations++;
+  const half = (MEDIATION_FEE[kind] * (0.5 + 0.5 * skillLevel(m, 'interpret'))) / 2;
+  const coin = earnFrom(state, m, a, 'interpret', half) + earnFrom(state, m, b, 'interpret', half);
+  practise(state, m, 'interpret');
+  if (m.interpreter) {
+    state.skills.mediationsAfter++;
+    state.skills.coinAfter += coin;
+  }
   // 外交の口：別々の領域に住む人どうしを取り持つ（同じ領域の中や、領域に住まない人との仲介は数えない）
   const across = a.territoryId !== null && b.territoryId !== null && a.territoryId !== b.territoryId;
   if (across) m.mediationsAcross++;
@@ -111,17 +123,18 @@ export function noteMediation(state: SimulationWorldState, m: WorldAgent, a: Wor
   }
 }
 
-/** a と b の両方の言葉が実用水準でわかる、近くの人（いなければ null） */
+/** a と b の両方の言葉が実用水準でわかる、近くの人のうち、取り持つ技のいちばん高い人（いなければ null） */
 export function findMediator(state: SimulationWorldState, a: WorldAgent, b: WorldAgent, meters = MEDIATE_M): WorldAgent | null {
   const r = metersToNorm(state.scale, meters);
   const la = langOf(a);
   const lb = langOf(b);
   let best: WorldAgent | null = null;
   for (const m of nearbyAgents(state, a.x, a.y, r)) {
-    if (m === a || m === b || m.age < 1) continue;
+    if (m === a || m === b || m.age < 1 || m.spatial.trapped) continue;
     if (Math.abs(m.x - a.x) > r || Math.abs(m.y - a.y) > r || Math.hypot(m.x - a.x, m.y - a.y) > r) continue;
     if (!isPractical(m, la) || !isPractical(m, lb)) continue;
-    if (!best || m.id < best.id) best = m;
+    const d = best ? skillLevel(m, 'interpret') - skillLevel(best, 'interpret') : 1;
+    if (!best || d > 0 || (d === 0 && m.id < best.id)) best = m;
   }
   return best;
 }
@@ -166,7 +179,7 @@ export function mediateTalk(state: SimulationWorldState, speaker: WorldAgent, li
     return null;
   }
   state.languages.mediatedTalk++;
-  noteMediation(state, m, speaker, listener);
+  noteMediation(state, m, speaker, listener, 'talk');
   return m;
 }
 
@@ -190,7 +203,7 @@ export function tradeUnderstood(state: SimulationWorldState, b: WorldAgent, s: W
   const m = findMediator(state, b, s, TRADE_MEDIATE_M);
   if (m) {
     ls.mediatedTrade++;
-    noteMediation(state, m, b, s);
+    noteMediation(state, m, b, s, 'trade');
     return true;
   }
   noteUnmediated(state, ls.unmediatedTrade, b, s, TRADE_MEDIATE_M);

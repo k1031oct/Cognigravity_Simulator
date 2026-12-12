@@ -15,6 +15,7 @@ import { metersToNorm } from '../../data/worldScale';
 import { clamp } from '../../utils/math';
 import { deepenCell, windSpeedAt } from './CoarseField';
 import { clearOmen, knowsOmen } from './CaveOmens';
+import { caveIn, clearRubble } from './CaveIns';
 
 /** 人のいない場所をまとめて更新する間隔 */
 const IDLE_INTERVAL = 12;
@@ -33,8 +34,10 @@ const PIT_FILL = 0.0012;
 const FLOOD_WEAR = 0.0012;
 const FLOOD_TIDE = 0.6;
 const SHORE_Y = 0.62;
-/** 崩れた時に中にいた人が失う体力 */
+/** 崩れた時に、土砂のかぶさった人が失う体力 */
 const BURIED_ENERGY = 12;
+/** 掘る仕事1で除けられる、入口を塞いだ土砂 */
+const RUBBLE_PER_WORK = 0.2;
 const BUILDING_M = 28;
 
 export function notePlace(p: PlacePacket, tick: number, kind: PlaceEventKind, who: number | null, what: string): void {
@@ -54,7 +57,7 @@ function newPlace(state: SimulationWorldState, kind: PlaceKind, x: number, y: nu
   const p: PlacePacket = {
     id: state.space.nextPlaceId++, kind, x, y, radius, depth: 0, wall, integrity: 1,
     mist: f.mist[i], wind: windSpeedAt(f, i), heat: f.heat[i], updatedTick: state.tick,
-    refId, history: [], workers: {}, rests: [], omen: 0, omenRound: 0, noticed: 0, shoredUntil: -1, nest: null,
+    refId, history: [], workers: {}, rests: [], omen: 0, omenRound: 0, noticed: 0, shoredUntil: -1, blocked: 0, nest: null,
   };
   state.space.places.push(p);
   if (state.space.places.length > PLACES_MAX) dropFaintest(state);
@@ -63,7 +66,7 @@ function newPlace(state: SimulationWorldState, kind: PlaceKind, x: number, y: nu
 
 function dropFaintest(state: SimulationWorldState): void {
   const ps = state.space.places;
-  const rank = (p: PlacePacket): number => (p.kind === 'building' || p.kind === 'settlement' ? 1000 : 0) + p.depth * 4 + p.history.length + p.rests.length * 2;
+  const rank = (p: PlacePacket): number => (p.kind === 'building' || p.kind === 'settlement' || state.space.trapped.some((t) => t.placeId === p.id) ? 1000 : 0) + p.depth * 4 + p.history.length + p.rests.length * 2;
   let worst = 0;
   for (let i = 1; i < ps.length; i++) if (rank(ps[i]) < rank(ps[worst])) worst = i;
   ps.splice(worst, 1);
@@ -91,12 +94,19 @@ export function digAt(state: SimulationWorldState, x: number, y: number, work: n
   const p =
     nearestPlace(state, x, y, metersToNorm(state.scale, PIT_MERGE_M), ['pit', 'cave', 'ruin']) ??
     newPlace(state, 'pit', x, y, metersToNorm(state.scale, 12), 0.3, -1);
-  p.depth += work;
-  st.dugWork += work;
-  if (who) p.workers[who.id] = (p.workers[who.id] ?? 0) + work;
+  // 崩れて塞がっていれば、まず土砂を除ける（残った手で深める）
+  let dug = work;
+  if (p.blocked > 0) {
+    dug -= clearRubble(state, p, work * RUBBLE_PER_WORK) / RUBBLE_PER_WORK;
+    notePlace(p, state.tick, 'cleared', who?.id ?? null, '崩れた土砂を除けた');
+    if (dug <= 1e-9) return p;
+  }
+  p.depth += dug;
+  st.dugWork += dug;
+  if (who) p.workers[who.id] = (p.workers[who.id] ?? 0) + dug;
   p.radius = metersToNorm(state.scale, Math.min(60, 12 + 5 * p.depth));
   if (p.kind !== 'ruin') p.wall = Math.min(0.9, 0.3 + 0.12 * p.depth);
-  deepenCell(state.space.field, coarseIndex(x, y), work);
+  deepenCell(state.space.field, coarseIndex(x, y), dug);
   // 毎ティックの採掘で履歴が埋まらないよう、同じ人の続きの掘りは1つにまとめる
   const last = p.history[0];
   if (!last || last.kind !== 'dug' || last.who !== (who?.id ?? null)) notePlace(p, state.tick, 'dug', who?.id ?? null, what);
@@ -208,7 +218,7 @@ function relax(state: SimulationWorldState, p: PlacePacket): void {
   p.updatedTick = state.tick;
 }
 
-/** 穴は埋まり、潮に浸かって崩れる。崩れれば中の人が埋まる */
+/** 穴は埋まり、潮に浸かって崩れる。崩れれば、中にいた人は閉じ込められる（CaveIns） */
 function wearPits(state: SimulationWorldState, tide: number, inside: Map<number, WorldAgent[]>): void {
   const sp = state.space;
   let gone = false;
@@ -219,12 +229,12 @@ function wearPits(state: SimulationWorldState, tide: number, inside: Map<number,
     if (p.integrity <= 0) {
       sp.stats.collapses++;
       if (p.noticed > 0) sp.stats.collapsesNoticed++;
-      p.depth *= 0.3;
+      const caught = caveIn(state, p, inside.get(p.id) ?? []);
       p.integrity = 1;
-      p.kind = 'pit';
+      p.kind = p.depth >= CAVE_DEPTH ? 'cave' : 'pit';
       p.wall = Math.min(0.9, 0.3 + 0.12 * p.depth);
-      notePlace(p, state.tick, 'collapsed', null, '潮に洗われて崩れた');
-      for (const a of inside.get(p.id) ?? []) {
+      notePlace(p, state.tick, 'collapsed', null, p.blocked < 0.9 ? '潮に洗われて、一部が崩れた' : '潮に洗われて崩れた');
+      for (const a of caught) {
         a.energy -= BURIED_ENERGY;
         a.lastWoundTick = state.tick;
         sp.stats.buried++;

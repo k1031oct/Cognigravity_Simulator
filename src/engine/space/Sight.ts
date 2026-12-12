@@ -81,6 +81,12 @@ function mistBetween(state: SimulationWorldState, a: WorldAgent, x: number, y: n
   return state.space.running ? (here + state.space.field.mist[coarseIndex(x, y)]) / 2 : here;
 }
 
+/** (x, y) の kind のものに、いま気づける距離（目と耳の遠いほう。霧で縮む） */
+export function sightReach(state: SimulationWorldState, a: WorldAgent, kind: SeenKind, x: number, y: number): number {
+  const r = reachOf(state, sensesOf(a), kind, mistBetween(state, a, x, y));
+  return Math.max(r.eye, r.ear);
+}
+
 /** まだ覚えているか */
 export const remembers = (state: { tick: number }, t: SeenThing | undefined): t is SeenThing =>
   t !== undefined && state.tick - t.tick < (t.kind === 'person' || t.kind === 'crowd' ? PERSON_MEMORY : PLACE_MEMORY);

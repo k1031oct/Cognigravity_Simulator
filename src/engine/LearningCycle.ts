@@ -62,6 +62,9 @@ const BASE_WINDOW: Record<ProblemUnit, number> = {
   omen: 60,
   unseen: 60,
   misseen: 100,
+  // 閉じ込められた：体力の続くうちに、掘り進んだか・抜け出せたかを見る
+  trapped: 12,
+  cavein: 100,
   // 海・山の民の生理：潮の一巡り（120tick＝10日）・霧の一巡り（240tick）を単位にする
   murk: 120,
   shed: 60,
@@ -302,6 +305,8 @@ function rawUnitValue(state: SimulationWorldState, a: WorldAgent, unit: ProblemU
   if (unit === 'omen') return a.spatial.omenLevel;
   if (unit === 'unseen') return a.spatial.unseenLevel;
   if (unit === 'misseen') return a.spatial.misseenLevel;
+  if (unit === 'trapped') return a.spatial.trappedLevel;
+  if (unit === 'cavein') return a.spatial.caveinLevel;
   const hurt = state.tick - Math.max(a.lastWoundTick, a.lastThreatHitTick) <= 60;
   return hurt ? band(100 - a.energy) : 0;
 }

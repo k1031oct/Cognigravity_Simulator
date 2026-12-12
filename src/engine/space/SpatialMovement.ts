@@ -17,6 +17,7 @@ import { metersToNorm } from '../../data/worldScale';
 import { noteChance, spatialFailure } from './SpatialEvents';
 import { hazardsFor } from './SocialPackets';
 import { avoidOmens } from './CaveOmens';
+import { avoidCaves, rescueWay } from './CaveIns';
 import { seesAim } from './Sight';
 
 /** 遠出とみなす、行き先までの距離（m） */
@@ -70,6 +71,8 @@ function dangerous(state: SimulationWorldState, a: WorldAgent, cell: number): bo
 export function spatialStep(state: SimulationWorldState, a: WorldAgent, dx: number, dy: number, dist: number): SpatialStep {
   const s = a.spatial;
   const st = state.space.stats;
+  // 崩れた穴に閉じ込められていれば動けない（CaveIns）
+  if (s.trapped) return { ux: dx / dist, uy: dy / dist, mul: 0 };
   let ux = dx / dist;
   let uy = dy / dist;
   const drag = dragOf(state, a);
@@ -89,8 +92,12 @@ export function spatialStep(state: SimulationWorldState, a: WorldAgent, dx: numb
     }
   }
 
-  // 予兆のある穴を避けると決めた人
-  const flee = avoidOmens(state, a, dx, dy);
+  // 埋まった人を助けに向かう人は、穴を避けない
+  const aid = rescueWay(state, a);
+  if (aid) return aid.stop ? { ux, uy, mul: 0 } : { ux: aid.ux, uy: aid.uy, mul, leave: true };
+
+  // 予兆のある穴・深い穴を避けると決めた人
+  const flee = avoidOmens(state, a, dx, dy) ?? avoidCaves(state, a, dx, dy);
   if (flee) return flee.stop ? { ux, uy, mul: 0 } : { ux: flee.ux, uy: flee.uy, mul, leave: true };
 
   const aimSeen = seesAim(state, a, a.x + dx, a.y + dy, dist);

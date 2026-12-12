@@ -20,10 +20,11 @@ import {
 import { clamp } from '../utils/math';
 import { economyOf } from './LocalEconomy';
 import { harvestProduct, takeFood } from '../models/EcosystemGrid';
-import { MASTERY_KEPT_ON_SWITCH, MEDICAL_JOBS, careJobsFor } from './Medicine';
-import { getJobDefinition } from '../data/ecologyAndIndustries';
+import { MEDICAL_JOBS, careSkillOf, careJobsFor, type CareUnit } from './Medicine';
+import { learnFrom, learnTrade, skillLevel } from './Skills';
+import type { JobId } from '../data/ecologyAndIndustries';
 import { knowsStoryOf } from './Renown';
-import { GROW_TEACH, growIntellect, learningOf } from './LearningVectors';
+import { learningOf } from './LearningVectors';
 import { isNativeUnit, isSpatialUnit } from '../models/LearningTypes';
 import { executeSpatialCountermeasure, spatialCandidates } from './space/SpatialCountermeasures';
 import { sawCover } from './space/SightChoices';
@@ -63,6 +64,11 @@ const FACTOR_LABEL: Record<FactorId, string> = {
   weak_ground: '穴が崩れかけている',
   dug_too_deep: '掘り過ぎた',
   blurred_sight: 'ぼんやりとしか見ていない',
+  rubble: '土砂が塞いでいる',
+  too_much_alone: '一人では掘り切れない',
+  spent_strength: '力を使い過ぎている',
+  deep_hole: '深い穴に近づいた',
+  no_trade: '稼ぐ技がない',
 };
 export const COUNTER_LABEL: Record<CountermeasureId, string> = {
   learn_from_master: '腕の立つ治療者に教わる',
@@ -94,12 +100,19 @@ export const COUNTER_LABEL: Record<CountermeasureId, string> = {
   shore_up: '穴を補強する',
   stop_digging: '掘るのをやめる',
   look_twice: '近寄って確かめる',
+  dig_out: '土砂を掘って抜け出す',
+  call_help: '声を上げて助けを呼ぶ',
+  save_strength: '力を残して少しずつ掘る',
+  avoid_caves: '深い穴に近づかない',
+  learn_trade: '稼げる技を教わる',
 };
 export const factorLabel = (f: FactorId): string => FACTOR_LABEL[f];
 
 /** 思いつける要因候補の数 */
 export const candidateCount = (intellect: number): number => 1 + Math.floor(4 * clamp(intellect, 0, 1));
 
+/** これだけしか塩貨を持たない人は、懐が空だと感じる（食料2〜3日分） */
+const BROKE = 1.5;
 /** 見て覚えているものが、対策の思いつきを後押しする点 */
 const SEEN_IDEA = 0.12;
 
@@ -145,6 +158,8 @@ export function rankCandidates(
   } else if (unit === 'hunger') {
     list.push({ factor: 'hunger', counter: 'eat_from_store', score: 0.8 });
     list.push({ factor: 'place', counter: 'move_home', score: 0.3 });
+    // 懐が空で買えないなら、稼ぐ技がないせいだと考える
+    if (owner.species === 'human' && owner.workCapacity > 0) list.push({ factor: 'no_trade', counter: 'learn_trade', score: owner.wealth < BROKE ? 0.6 : 0.2 });
   } else {
     const zone = owner.getZone();
     const exposedPlace = (unit === 'salt' && (zone === 'umi' || owner.homeY > 0.55)) || (unit === 'mist' && (zone === 'yama' || owner.homeY < 0.4));
@@ -260,20 +275,22 @@ function executeNativeCountermeasure(state: SimulationWorldState, counter: Count
 
 /* ─────────────────────── 対策の実行 ─────────────────────── */
 
-/** 同じ経済で、自分より腕の立つ治療者（いちばん習熟の高い人。同点は id の小さい人） */
-function bestMaster(state: SimulationWorldState, a: WorldAgent): WorldAgent | null {
+/** 同じ経済で、own より腕の立つ治療者と、その治す技能（いちばん習熟の高い人。同点は id の小さい人） */
+function bestMaster(state: SimulationWorldState, a: WorldAgent, own: number): { m: WorldAgent; skill: JobId; level: number } | null {
   const eco = economyOf(state, a);
-  let best: WorldAgent | null = null;
+  let best: { m: WorldAgent; skill: JobId; level: number } | null = null;
   for (const h of state.agents) {
-    if (h === a || !isSocialBeing(h) || h.job === null || !MEDICAL_JOBS.has(h.job)) continue;
-    if (h.mastery < a.mastery + 0.1 || economyOf(state, h) !== eco) continue;
-    if (!best || h.mastery > best.mastery || (h.mastery === best.mastery && h.id < best.id)) best = h;
+    if (h === a || !isSocialBeing(h) || h.spatial.trapped) continue;
+    for (const skill of MEDICAL_JOBS) {
+      const level = skillLevel(h, skill);
+      if (level < own + 0.1 || (best && (level < best.level || (level === best.level && h.id >= best.m.id))) || economyOf(state, h) !== eco) continue;
+      best = { m: h, skill, level };
+    }
   }
   return best;
 }
 
-/** 習熟を教わる量：師との差の 35% を、実効の知性で 0.5〜1 倍 */
-const TEACH_SHARE = 0.35;
+const isCareUnit = (u: ProblemUnit): u is 'wound' | 'salt' | 'mist' => u === 'wound' || u === 'salt' || u === 'mist';
 /** 「この道に留まる」と決めた時の長さ（評価の窓の何倍か） */
 const COMMIT_WINDOWS = 3;
 /** 一度に集める薬草（生態系から）と、そのために使う体力 */
@@ -299,10 +316,13 @@ export function executeCountermeasure(
   if (spatial !== null) return spatial;
   switch (counter) {
     case 'learn_from_master': {
-      const m = bestMaster(state, owner);
-      if (!m) return false;
-      owner.mastery = Math.min(1, owner.mastery + (m.mastery - owner.mastery) * TEACH_SHARE * (0.5 + 0.5 * owner.effectiveIntellect));
-      growIntellect(m, GROW_TEACH);
+      // 自分が治すのに使っている技能（職の技能、または身についた治す技能）を教わる
+      const mine = (isCareUnit(unit) ? careSkillOf(owner, unit)?.skill : null) ?? (owner.job !== null && MEDICAL_JOBS.has(owner.job) ? owner.job : null);
+      if (!mine) return false;
+      const found = bestMaster(state, owner, skillLevel(owner, mine));
+      if (!found) return false;
+      const m = found.m;
+      learnFrom(state, owner, m, found.skill, mine);
       m.energy -= 2;
       ls.apprenticeships++;
       return true;
@@ -316,10 +336,8 @@ export function executeCountermeasure(
     case 'take_up_healing': {
       if (unit === 'hunger' || unit === 'exposure' || isNativeUnit(unit) || isSpatialUnit(unit) || owner.workCapacity <= 0 || (owner.job !== null && MEDICAL_JOBS.has(owner.job))) return false;
       const job = careJobsFor(unit)[0];
-      // 転職と同じく、前の道の習熟は薄れる。決めた期限まではこの道に留まる
-      if (owner.job !== null) owner.mastery *= MASTERY_KEPT_ON_SWITCH;
+      // 前の道で身についた技能は残る。決めた期限まではこの道に留まる
       owner.job = job;
-      owner.role = getJobDefinition(job).label;
       learningOf(owner).committedUntil = state.tick + window * COMMIT_WINDOWS;
       ls.commitments++;
       return true;
@@ -345,12 +363,15 @@ export function executeCountermeasure(
       const eco = economyOf(state, owner);
       let best: WorldAgent | null = null;
       let bestKnown = false;
+      let bestLevel = 0;
       for (const h of state.agents) {
-        if (h === owner || !isSocialBeing(h) || h.job === null || unit === 'hunger' || unit === 'exposure' || isNativeUnit(unit) || isSpatialUnit(unit) || !careJobsFor(unit).includes(h.job)) continue;
-        if (economyOf(state, h) !== eco) continue;
+        if (h === owner || !isSocialBeing(h) || !isCareUnit(unit)) continue;
+        const care = careSkillOf(h, unit as CareUnit);
+        if (!care || economyOf(state, h) !== eco) continue;
         const known = knowsStoryOf(owner, 'person', h.id) !== null;
-        if (!best || (known && !bestKnown) || (known === bestKnown && (h.mastery > best.mastery || (h.mastery === best.mastery && h.id < best.id)))) {
+        if (!best || (known && !bestKnown) || (known === bestKnown && (care.level > bestLevel || (care.level === bestLevel && h.id < best.id)))) {
           best = h;
+          bestLevel = care.level;
           bestKnown = known;
         }
       }
@@ -365,6 +386,8 @@ export function executeCountermeasure(
       owner.homeY = clamp(owner.homeY + toward, 0.34, 0.6);
       return true;
     }
+    case 'learn_trade':
+      return owner.species === 'human' && owner.workCapacity > 0 && learnTrade(state, owner);
     case 'make_clothing':
       return makeClothing(state, owner);
     case 'build_dwelling':

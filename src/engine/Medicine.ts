@@ -2,10 +2,11 @@
  * 医療（docs/medicine-system-spec-2026-12-10.md）
  *
  * 医療は「医療レベル」のような社会の値にしない。治療の知識と実践は個人が持ち、成否は確率で振らず、
- * 治療者の習熟（mastery）と患者の重症度だけで決まる（習熟 ≧ 重症度 なら回復する）。
+ * 治療者の治す技能の習熟（Skills）と患者の重症度だけで決まる（習熟 ≧ 重症度 なら回復する）。
  * 新しい身体の値は作らない。既存の5つ（食料値・滋養・体力・塩化・霧化）から健康度と重症度を導くだけ。
  *
- * - 習熟：職に就いて働くほど溜まり（年齢による働ける力で重み付け）、転職で薄れる（性質定義 10-1-1 の没入）
+ * - 習熟：職に就いて働くほど（年齢による働ける力で重み付け）、治療するたび・教わるたびに溜まり、転職しても残る（Skills）。
+ *   治す技能が身についた人は、ほかの職に就いていても頼られれば治す。治療のたびに患者が手間賃を払う
  * - 治療の単位：傷の手当て・塩剥ぎ・薬の調合と投与・霧からの救助と安静・出産介助・新生児のケア。
  *   塩剥ぎ師は塩剥ぎと傷、調合師は薬（塩化・霧化）と傷、鈴守りは霧からの救助と傷。出産と新生児は医療職みな
  * - 患者は治せる人を探す：治療の評判（覚えている治療の出来事）がある治療者のうち習熟の高い人へ、なければ近くの治療者へ。
@@ -30,6 +31,7 @@ import { economyOf } from './LocalEconomy';
 import { takeFood } from '../models/EcosystemGrid';
 import { knowsStoryOf, reportDeed } from './Renown';
 import { SALT_CURE_FEE } from './MissionSystem';
+import { earnFrom, practise, processSkills, skillLevel } from './Skills';
 import { CURE_EPOCH_TICKS, encounterProblem } from './LearningCycle';
 import { learningOf } from './LearningVectors';
 
@@ -57,9 +59,11 @@ export const MEDICAL_JOBS: ReadonlySet<JobId> = new Set(['salt_scraper', 'apothe
 /** その治療の単位の知識と実践を持つ職 */
 export const careJobsFor = (unit: CareUnit): readonly JobId[] => CARE_JOBS[unit];
 
-/** 習熟が溜まる時定数（働き盛りが1ティック働くと、残りの (1/τ) だけ近づく）と、転職で残る割合 */
-const MASTERY_TAU = 50;
-export const MASTERY_KEPT_ON_SWITCH = 0.3;
+/** 治す職に就いていなくても、この習熟があれば治療者として頼られる（いちばん軽い重症度を治せる腕） */
+const ABLE_LEVEL = 0.25;
+/** 治せなかった治療・お産の介助の手間賃（塩貨。治せば SALT_CURE_FEE） */
+const TRY_FEE = 1;
+const BIRTH_FEE = 1;
 /** 治療の見直しの間隔（ティック） */
 const CARE_INTERVAL = 5;
 /** 傷とみなす：最後の傷からの時間と、手当てを要する体力の欠け */
@@ -125,34 +129,37 @@ function worstCondition(state: SimulationWorldState, a: WorldAgent): { unit: Car
 }
 
 /** 健康度の帯域（0 低い・1 中ほど・2 高い）に、介助者の習熟の引き上げを足したもの */
-function effectiveBand(health: number, carer: WorldAgent | null): number {
+function effectiveBand(health: number, carer: WorldAgent | null, unit: CareUnit): number {
   const band = health >= HEALTH_HIGH ? 2 : health >= HEALTH_MID ? 1 : 0;
-  const lift = carer ? Math.floor(carer.mastery / LIFT_STEP) : 0;
+  const lift = carer ? Math.floor(careLevel(carer, unit) / LIFT_STEP) : 0;
   return Math.min(2, band + lift);
 }
 
-/* ─────────────────────── 習熟 ─────────────────────── */
+/* ─────────────────────── 治す技能 ─────────────────────── */
 
-/** 毎ティック：職に就いて働ける人ほど、その道の習熟が溜まる */
-export function accumulateMastery(state: SimulationWorldState): void {
-  for (const a of state.agents) {
-    if (a.job === null || !isSocialBeing(a)) continue;
-    const w = a.workCapacity;
-    if (w > 0) a.mastery += ((1 - a.mastery) * w) / MASTERY_TAU;
+/** その単位を治すのに使う技能：治す職に就いていればその技能か、より身についた治す技能。頼られる腕でなければ null */
+export function careSkillOf(a: WorldAgent, unit: CareUnit): { skill: JobId; level: number } | null {
+  let best: { skill: JobId; level: number } | null = null;
+  for (const skill of CARE_JOBS[unit]) {
+    const level = skillLevel(a, skill);
+    if (a.job !== skill && level < ABLE_LEVEL) continue;
+    if (!best || level > best.level) best = { skill, level };
   }
+  return best;
 }
+const careLevel = (a: WorldAgent, unit: CareUnit): number => careSkillOf(a, unit)?.level ?? 0;
 
 /* ─────────────────────── 治療 ─────────────────────── */
 
 function isAbleHealer(a: WorldAgent, unit: CareUnit): boolean {
-  return a.job !== null && isSocialBeing(a) && CARE_JOBS[unit].includes(a.job) && a.workCapacity > 0 && a.energy > 30;
+  return isSocialBeing(a) && a.energy > 30 && careSkillOf(a, unit) !== null && a.workCapacity > 0;
 }
 
 /**
  * 患者が頼る治療者：頼ると決めた治療者（学習の対策「腕の立つ治療者を探して頼る」）が空いていればその人、
  * でなければ治療の評判を覚えている治療者のうち習熟の高い人、いなければ近くの治療者
  */
-function chooseHealer(patient: WorldAgent, healers: WorldAgent[]): WorldAgent | null {
+function chooseHealer(patient: WorldAgent, healers: WorldAgent[], unit: CareUnit): WorldAgent | null {
   const preferred = patient.learning?.preferredHealerId;
   if (preferred !== null && preferred !== undefined) {
     const p = healers.find((h) => h.id === preferred);
@@ -163,7 +170,7 @@ function chooseHealer(patient: WorldAgent, healers: WorldAgent[]): WorldAgent | 
   let nearD = Infinity;
   for (const h of healers) {
     if (h === patient) continue;
-    if (knowsStoryOf(patient, 'person', h.id) && (!known || h.mastery > known.mastery)) known = h;
+    if (knowsStoryOf(patient, 'person', h.id) && (!known || careLevel(h, unit) > careLevel(known, unit))) known = h;
     const d = Math.hypot(h.x - patient.x, h.y - patient.y);
     if (d < nearD) {
       nearD = d;
@@ -185,9 +192,9 @@ function cure(a: WorldAgent, unit: CareUnit): void {
   }
 }
 
-/** 毎ティック呼ぶ：習熟を溜め、見直しの間隔で患者を診て、新生児の脆弱期を判定する */
+/** 毎ティック呼ぶ：技能を進め（Skills）、見直しの間隔で患者を診て、新生児の脆弱期を判定する */
 export function processMedicine(state: SimulationWorldState): void {
-  accumulateMastery(state);
+  processSkills(state);
   checkNewborns(state);
   if (state.tick % CARE_INTERVAL !== 0) return;
   // 治療者・患者の両側を3種族に開く（3種族の社会形成）
@@ -217,7 +224,7 @@ export function processMedicine(state: SimulationWorldState): void {
     // 結晶化した診療所にいる治療者は、1人多く診られる（施設の有無は世界の印ではなく、治療者のいる場所で決まる）
     const capacityOf = (h: WorldAgent): number => (venueAt(state, 'clinic', h.x, h.y) ? 2 : 1) + (day ? 1 : 0);
     const free = healers.filter((h) => (busy.get(h.id) ?? 0) < capacityOf(h));
-    const h = chooseHealer(p.a, free);
+    const h = chooseHealer(p.a, free, p.unit);
     const load = patients.length / (healers.length + 1);
     if (!h) {
       // 治せる人がいない：苦しみは不満として溜まる。患者は自分の問題として要因と対策を考える（LearningCycle）
@@ -261,7 +268,10 @@ export function processMedicine(state: SimulationWorldState): void {
     if (h.species !== p.a.species) ss.crossTreated++;
     const epoch = (state.learning.stats.cureByEpoch[Math.floor(state.tick / CURE_EPOCH_TICKS)] ??= { treated: 0, cured: 0 });
     epoch.treated++;
-    if (h.mastery >= p.severity && supplied) {
+    const care = careSkillOf(h, p.unit)!;
+    const offJob = h.job !== care.skill;
+    if (offJob) state.skills.treatedOffJob++;
+    if (care.level >= p.severity && supplied) {
       cure(p.a, p.unit);
       ms.cured++;
       ss.healerCured[h.species]++;
@@ -276,7 +286,8 @@ export function processMedicine(state: SimulationWorldState): void {
         experienceConcept(state, h, day.conceptId, 1);
       }
       ms.curedBySeverity[Math.min(3, Math.floor(p.severity * 4))]++;
-      h.wealth += p.a.spend(SALT_CURE_FEE);
+      earnFrom(state, h, p.a, care.skill, SALT_CURE_FEE);
+      if (offJob) state.skills.curedOffJob++;
       if (p.severity >= 0.5) {
         reportDeed(state, h, 'rescue', 2, `#${h.id}が#${p.a.id}の${UNIT_LABEL[p.unit]}を治した`, { alsoAbout: [{ kind: 'person', id: p.a.id }] });
       }
@@ -284,13 +295,14 @@ export function processMedicine(state: SimulationWorldState): void {
       ms.failed++;
       if (!supplied) {
         ms.failedNoSupply++;
-        if (h.mastery >= p.severity) ms.failedOnlySupply++;
-      }
+        if (care.level >= p.severity) ms.failedOnlySupply++;
+      } else earnFrom(state, h, p.a, care.skill, TRY_FEE);
       p.a.grievance = Math.min(100, p.a.grievance + 0.2 * p.severity);
       // 治せなかった：治療者は提供側の失敗として、患者は自分の身体の問題として、要因と対策を考える（LearningCycle）
       encounterProblem(state, h, p.a, p.unit as ProblemUnit, true, { noSupply: !supplied, load });
       encounterProblem(state, p.a, p.a, p.unit as ProblemUnit, false, { load });
     }
+    practise(state, h, care.skill);
   }
 }
 
@@ -302,7 +314,7 @@ function bestCarer(state: SimulationWorldState, of: WorldAgent, unit: CareUnit):
   let best: WorldAgent | null = null;
   for (const h of state.agents) {
     if (h === of || !isAbleHealer(h, unit) || economyOf(state, h) !== eco) continue;
-    if (!best || h.mastery > best.mastery) best = h;
+    if (!best || careLevel(h, unit) > careLevel(best, unit)) best = h;
   }
   return best;
 }
@@ -316,11 +328,16 @@ export type BirthOutcome = 'normal' | 'hard' | 'mother_dies' | 'child_dies' | 'b
 export function resolveBirth(state: SimulationWorldState, mother: WorldAgent, newbornSatiety: number): BirthOutcome {
   const carer = bestCarer(state, mother, 'childbirth');
   const health = healthOf(mother);
-  const band = effectiveBand(health, carer);
+  const band = effectiveBand(health, carer, 'childbirth');
   const ms = state.medicalStats;
   const group = carer ? ms.birthsWithHealer : ms.birthsWithoutHealer;
   group.births++;
-  if (carer) carer.energy -= 2;
+  if (carer) {
+    carer.energy -= 2;
+    const { skill } = careSkillOf(carer, 'childbirth')!;
+    earnFrom(state, carer, mother, skill, BIRTH_FEE);
+    practise(state, carer, skill);
+  }
   let outcome: BirthOutcome;
   if (band >= 2) outcome = 'normal';
   else if (band === 1) outcome = 'hard';
@@ -340,7 +357,7 @@ function checkNewborns(state: SimulationWorldState): void {
     const carer = bestCarer(state, a, 'newborn');
     const group = carer ? state.medicalStats.newbornsWithHealer : state.medicalStats.newbornsWithoutHealer;
     group.checked++;
-    if (effectiveBand(healthOf(a), carer) === 0) {
+    if (effectiveBand(healthOf(a), carer, 'newborn') === 0) {
       group.deaths++;
       a.energy = 0;
       a.deathCause = 'newborn';

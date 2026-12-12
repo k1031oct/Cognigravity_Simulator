@@ -33,6 +33,8 @@ import { runLedgerVerification } from './ledgerVerification';
 import { runPlayerVerification } from './playerVerification';
 import { runSightVerification } from './sightVerification';
 import { runSpaceVerification } from './spaceVerification';
+import { runCaveInVerification } from './caveInVerification';
+import { runSkillVerification } from './skillVerification';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) {
@@ -175,5 +177,7 @@ runLanguageVerification();
 runLedgerVerification();
 runPlayerVerification();
 runSpaceVerification();
+runCaveInVerification();
+runSkillVerification();
 runSightVerification();
 runLoreIntegrityTest();

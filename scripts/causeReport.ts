@@ -23,6 +23,8 @@ interface InterpreterLife {
   left: number;
   before: number;
   mediations: number;
+  earned0: number;
+  earned: number;
   wealth0: number;
   wealth: number;
   last: number;
@@ -71,10 +73,11 @@ export function trackCauses(agg: CauseAgg, st: SimulationWorldState, seed: numbe
     seen.add(key);
     let l = agg.lives.get(key);
     if (!l) {
-      l = { since: st.tick, age: a.age, left: 0, before: a.mediations, mediations: 0, wealth0: a.wealth, wealth: 0, last: 0, lastAge: 0, maxAge: 0, satiety: 0, diplomat: false, ended: false };
+      l = { since: st.tick, age: a.age, left: 0, before: a.mediations, mediations: 0, earned0: a.skills.interpret?.earned ?? 0, earned: 0, wealth0: a.wealth, wealth: 0, last: 0, lastAge: 0, maxAge: 0, satiety: 0, diplomat: false, ended: false };
       agg.lives.set(key, l);
     }
     l.mediations = a.mediations - l.before;
+    l.earned = (a.skills.interpret?.earned ?? 0) - l.earned0;
     l.wealth = a.wealth;
     l.last = st.tick;
     l.lastAge = a.age;
@@ -172,12 +175,12 @@ export function printInterpreterCauses(agg: CauseAgg): void {
   const dead = ls.filter((l) => l.ended);
   const old = dead.filter((l) => l.lastAge >= l.maxAge - 2).length;
   console.log('   [通訳の切り分け]');
-  console.log(`     通訳になった ${ls.length}人：終わりまでいた ${ls.length - dead.length}・亡くなった ${dead.length}（天寿 ${old}・それ以外 ${dead.length - old}）・役目を降りた 0（降りる仕組みはない）`);
+  console.log(`     通訳になった ${ls.length}人：終わりまでいた ${ls.length - dead.length}・亡くなった ${dead.length}（天寿 ${old}・それ以外 ${dead.length - old}）・通訳の名で呼ばれていた長さは［技能］の節`);
   if (ls.length > 0) {
     const n = ls.length;
     const sum = (f: (l: InterpreterLife) => number): number => ls.reduce((s, l) => s + f(l), 0);
     console.log(`     通訳になった時の年齢の割合 平均 ${pct(sum((l) => l.age / l.maxAge), n)}・寿命の中央 ${mid(ls.map((l) => l.maxAge))}、通訳でいた長さ 平均 ${(sum((l) => l.last - l.since) / n).toFixed(0)}tick・中央 ${mid(ls.map((l) => l.last - l.since))}`);
-    console.log(`     通訳になってからの仲介 計${sum((l) => l.mediations)}回（1人あたり ${(sum((l) => l.mediations) / n).toFixed(1)}・一度もない人 ${ls.filter((l) => l.mediations === 0).length}）、仲介の収入 0（仲介に払う仕組みはない。通訳の間の塩貨の増減 1人あたり ${(sum((l) => l.wealth - l.wealth0) / n).toFixed(1)}）`);
+    console.log(`     通訳になってからの仲介 計${sum((l) => l.mediations)}回（1人あたり ${(sum((l) => l.mediations) / n).toFixed(1)}・一度もない人 ${ls.filter((l) => l.mediations === 0).length}）、仲介の収入 計${sum((l) => l.earned).toFixed(1)}塩貨（1人あたり ${(sum((l) => l.earned) / n).toFixed(2)}。通訳の間の塩貨の増減 1人あたり ${(sum((l) => l.wealth - l.wealth0) / n).toFixed(1)}）`);
   }
   const why = ['どちらかが相手の言葉もわかるが取り持ちには数えない', '両方の言葉がわかる人が世界にいない', 'いるが離れていて、そばに他の人もいない', 'いるが離れていて、そばの人は片方しかわからない'];
   for (const [k, label] of [['talk', '会話'], ['trade', '売り買い']] as const) {

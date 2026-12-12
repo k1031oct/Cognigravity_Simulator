@@ -2,7 +2,8 @@
  * 空間の出来事への対策（DATA_FLOW.md 7章）
  *
  * 道しるべを立てる・道を知る人に教わる・霧が晴れるのを待つ／近寄って話す・書き残す／荷を縛る・荷を減らす／
- * 予兆のある穴を避ける・補強する・掘るのをやめる／近寄って確かめる。
+ * 予兆のある穴を避ける・補強する・掘るのをやめる／近寄って確かめる／
+ * 閉じ込められたら 掘って抜け出す・助けを呼ぶ・力を残す／人が埋まるのを見たら 深い穴に近づかない・補強する・掘るのをやめる。
  * 見えなかった時は、霧待ち・道しるべ・道を教わるをそのまま使う。
  * どれも次の危ない機会での振る舞いを実際に変え、成否は評価の窓での「しくじる割合」の前後比較で決まる。
  */
@@ -17,6 +18,8 @@ import { nearbyAgents } from '../InformationPropagation';
 import { understanding } from '../../models/LanguageTypes';
 import { langOf } from '../../models/WorldAgent';
 import { dugWarned, shoreUp } from './CaveOmens';
+import { chooseEscape } from './CaveIns';
+import { clamp } from '../../utils/math';
 
 interface SpatialCandidate {
   factor: FactorId;
@@ -69,6 +72,21 @@ export function spatialCandidates(state: SimulationWorldState, a: WorldAgent, un
       // 自分で掘った穴なら、支えることと掘り過ぎたことが思い浮かぶ
       list.push({ factor: 'weak_ground', counter: 'shore_up', score: dug ? 0.7 : 0.45 });
       if (a.species === 'human') list.push({ factor: 'dug_too_deep', counter: 'stop_digging', score: s.stopDigUntil > state.tick ? 0.1 : dug ? 0.65 : 0.25 });
+      return;
+    }
+    case 'trapped': {
+      const fit = clamp(a.energy / 100, 0, 1);
+      list.push({ factor: 'rubble', counter: 'dig_out', score: 0.35 + 0.4 * fit });
+      // 体にかぶさった土砂が重いほど、一人では無理だと考える
+      list.push({ factor: 'too_much_alone', counter: 'call_help', score: 0.35 + 0.4 * (s.trapped?.pinned ?? 0) });
+      list.push({ factor: 'spent_strength', counter: 'save_strength', score: 0.2 + 0.5 * (1 - fit) });
+      return;
+    }
+    case 'cavein': {
+      const digs = a.species === 'human' && a.job === 'miner';
+      list.push({ factor: 'deep_hole', counter: 'avoid_caves', score: s.avoidCaveUntil > state.tick ? 0.1 : 0.65 });
+      list.push({ factor: 'weak_ground', counter: 'shore_up', score: digs ? 0.6 : 0.4 });
+      if (a.species === 'human') list.push({ factor: 'dug_too_deep', counter: 'stop_digging', score: s.stopDigUntil > state.tick ? 0.1 : digs ? 0.6 : 0.3 });
       return;
     }
   }
@@ -147,6 +165,15 @@ export function executeSpatialCountermeasure(state: SimulationWorldState, counte
       return true;
     case 'shore_up':
       return shoreUp(state, a, until);
+    case 'dig_out':
+      return chooseEscape(state, a, 'dig', window);
+    case 'call_help':
+      return chooseEscape(state, a, 'call', window);
+    case 'save_strength':
+      return chooseEscape(state, a, 'rest', window);
+    case 'avoid_caves':
+      s.avoidCaveUntil = until;
+      return true;
     case 'stop_digging':
       s.stopDigUntil = until;
       state.space.stats.digsStopped++;

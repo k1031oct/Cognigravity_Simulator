@@ -26,6 +26,8 @@ import { collectTraits, createTraitsAgg, printTraits, sampleTraits } from './spe
 import { collectSpace, createSpaceAgg, printSpace, sampleSpace } from './spaceReport';
 import { collectSight, createSightAgg, printSight } from './sightReport';
 import { collectCauses, createCauseAgg, printClothingCauses, printInterpreterCauses, trackCauses } from './causeReport';
+import { collectSkills, createSkillAgg, printSkills } from './skillReport';
+import { collectTradeCauses, createTradeCauseAgg, printTradeCauses, sampleTradeCauses } from './tradeCauseReport';
 import { collectNecessity, createNecessityAgg, printNecessity } from './necessitiesReport';
 import { collectCommerce, createCommerceAgg, printCommerce } from './commerceReport';
 import { collectRelations, createRelationAgg, printRelations } from './relationReport';
@@ -103,6 +105,8 @@ export function runMultiSeedVerification(
   const cz = createCauseAgg();
   const sp = createSpaceAgg();
   const si = createSightAgg();
+  const sk = createSkillAgg();
+  const tc = createTradeCauseAgg();
   const ca = createCommerceAgg();
   const ra = createRelationAgg();
   const la = createLanguageAgg();
@@ -148,6 +152,7 @@ export function runMultiSeedVerification(
         sampleDesireIntellect(di, st);
         sampleLanguages(la, st, seed);
         sampleSpace(sp, st);
+        sampleTradeCauses(tc, st);
         sampleLedger(lg, st);
         sampleSpecies(sa, st);
         sampleTraits(ta, st);
@@ -272,6 +277,8 @@ export function runMultiSeedVerification(
     collectCauses(cz, st);
     collectSpace(sp, st);
     collectSight(si, st);
+    collectSkills(sk, st);
+    collectTradeCauses(tc, st);
     collectCommerce(ca, st);
     collectRelations(ra, st);
     collectLanguages(la, st);
@@ -379,6 +386,8 @@ export function runMultiSeedVerification(
   printClothingCauses(cz);
   printSpace(sp);
   printSight(si);
+  printTradeCauses(tc);
+  printSkills(sk);
   printCommerce(ca);
   printRelations(ra);
   printLanguages(la);

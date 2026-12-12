@@ -16,6 +16,7 @@
 
 import { digAt } from './space/PlacePackets';
 import { restsFromDigging } from './space/CaveOmens';
+import { noteEarning } from './Skills';
 import { noteHarvest } from './Trade';
 import { forEachEconomy } from './LocalEconomy';
 import type { SimulationWorldState } from '../models/WorldState';
@@ -266,6 +267,7 @@ function preserveFoodPerTick(
       hands -= moved;
       const fee = h.spend(moved * h.priceSeen.food * PRESERVE_FEE_SHARE);
       a.wealth += fee;
+      noteEarning(state, a, 'food_preserver', fee);
     }
   }
 }

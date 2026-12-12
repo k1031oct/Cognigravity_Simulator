@@ -15,6 +15,7 @@ import { metersToNorm } from '../../data/worldScale';
 import { nearbyAgents } from '../InformationPropagation';
 import { noteChance, spatialFailure } from './SpatialEvents';
 import { notePlace } from './PlacePackets';
+import { nearestDeepHole } from './CaveIns';
 
 interface OmenStage {
   kind: OmenKind;
@@ -140,9 +141,9 @@ function nearestWarned(state: SimulationWorldState, a: WorldAgent): PlacePacket 
 /** その人が、危ない穴を掘ったことがあるか（掘った人ほど、補強と掘り方を思いつく） */
 export const dugWarned = (state: SimulationWorldState, a: WorldAgent): boolean => (nearestWarned(state, a)?.workers[a.id] ?? 0) > 0;
 
-/** 対策：材で支えを入れる。丈夫さが戻り、予兆がやむ */
+/** 対策：材で支えを入れる（気づいた予兆がなければ、近くの深い穴に）。丈夫さが戻り、予兆がやむ */
 export function shoreUp(state: SimulationWorldState, a: WorldAgent, until: number): boolean {
-  const p = nearestWarned(state, a);
+  const p = nearestWarned(state, a) ?? (a.spatial.caveinTick >= 0 ? nearestDeepHole(state, a) : null);
   if (!p || a.energy < 25 || harvestProduct(state.ecosystem, 'materials', SHORE_EFFORT) <= 0) return false;
   a.energy -= SHORE_ENERGY;
   p.integrity = Math.min(1, p.integrity + SHORE_GAIN);

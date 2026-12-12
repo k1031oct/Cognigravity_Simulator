@@ -7,6 +7,7 @@
  */
 
 import { createLedgerState, type LedgerState } from './LedgerTypes';
+import { createTradeTrace, type TradeTrace } from './TradeTraceTypes';
 
 export type GoodKind = 'gloves' | 'tool' | 'weapon' | 'mistWater' | 'gear';
 export const GOOD_KINDS: readonly GoodKind[] = ['gloves', 'tool', 'weapon', 'mistWater', 'gear'];
@@ -49,6 +50,8 @@ export interface CarryTrip {
   carried: number;
   /** 出る時の塩貨（運び売りで得た分を見る） */
   coinStart: number;
+  /** 買い出しの先を何で知ったか（自分の覚え・聞き伝え・見えた所） */
+  basis?: 'own' | 'heard' | 'seen';
 }
 
 /** 運搬・市・隊商・街道の集計（外から数えるだけ） */
@@ -162,6 +165,8 @@ export interface CommerceStats {
   routeOk: Record<string, number>;
   /** 取引記録と経済不戦協定（TradeLedger） */
   ledger: LedgerState;
+  /** 取引の内訳（外から数えるだけ。TradeTrace） */
+  trace: TradeTrace;
 }
 
 export function createCommerceStats(): CommerceStats {
@@ -190,6 +195,7 @@ export function createCommerceStats(): CommerceStats {
     carry: createCarryStats(),
     routeOk: {},
     ledger: createLedgerState(),
+    trace: createTradeTrace(),
   };
 }
 

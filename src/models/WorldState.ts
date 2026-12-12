@@ -5,6 +5,7 @@
 import { createSpaceState, type SpaceState } from './SpaceTypes';
 import { createVenueState, type VenueState } from './VenueTypes';
 import { createRelationStats, type RelationStats } from './RelationTypes';
+import { createSkillStats, type SkillStats } from './SkillTypes';
 import { createLanguageStats, type LanguageStats } from './LanguageTypes';
 import { createPlayerState, type PlayerState } from './PlayerTypes';
 import { createSpeciesTraitStats, type SpeciesTraitStats } from './SpeciesEndowment';
@@ -171,6 +172,8 @@ export interface SimulationWorldState {
   relationStats: RelationStats;
   /** 三言語の累計（Languages） */
   languages: LanguageStats;
+  /** 技能の累計（Skills） */
+  skills: SkillStats;
   /** 投入されたプレイヤーキャラクター（PlayerCharacters） */
   players: PlayerState;
   /** ミッションの創発の累計（引き受け・解決・破綻・助けを求めた回数・助けが得られた回数） */
@@ -345,6 +348,7 @@ export function createInitialWorldState(worldSeed: number, scale: WorldScale = W
     venues: createVenueState(),
     relationStats: createRelationStats(),
     languages: createLanguageStats(),
+    skills: createSkillStats(),
     players: createPlayerState(),
     missionStats: { started: 0, completed: 0, failed: 0, sos: 0, helped: 0, lastSosLogTick: -9999 },
     infoRecords: [],

@@ -42,6 +42,7 @@ import { asymmetricInfluence, relationTo } from './Relations';
 import { findMediator, noteMediation } from './Languages';
 import { addOrgRecord, engraveStele } from './OrganizationSystem';
 import { guardedBy } from './PlayerCharacters';
+import { traceTrigger } from './TradeTrace';
 
 const LEDGER_CAP = 8;
 const LOG_CAP = 400;
@@ -299,6 +300,7 @@ export function noteIncidentObstruction(state: SimulationWorldState, x: WorldAge
 export function processLedgers(state: SimulationWorldState): void {
   if (state.tick % FOOD_DAY_TICKS !== 17) return;
   const L = state.commerce.ledger;
+  const T = state.commerce.trace;
   let byId: Map<number, WorldAgent> | null = null;
   for (const a of state.agents) {
     if (a.ledger.length === 0) continue;
@@ -306,14 +308,32 @@ export function processLedgers(state: SimulationWorldState): void {
       e.recentObs *= 0.9;
       e.stress *= 0.95;
     }
-    if (a.species !== 'human' || a.territoryId === null || a.wealth < NEGOTIATION_COST) continue;
+    if (a.species !== 'human') continue;
+    if (a.territoryId === null || a.wealth < NEGOTIATION_COST) {
+      T[a.territoryId === null ? 'homeless' : 'broke']++;
+      continue;
+    }
     const trig = a.pactLearned ? 0.6 : 1;
     for (const e of a.ledger) {
       if (e.key < 0 || e.key === a.territoryId) continue;
-      if (e.ok < TRIGGER_OK || e.obstructed < TRIGGER_OBS_TOTAL || e.recentObs < TRIGGER_OBS * trig || e.stress < TRIGGER_STRESS * trig || e.loss < NEGOTIATION_COST) continue;
-      if (pactBetween(state, a.territoryId, e.key)) continue;
+      const ready = traceTrigger(T.person, {
+        ok: e.ok >= TRIGGER_OK,
+        obstructed: e.obstructed >= TRIGGER_OBS_TOTAL,
+        recent: e.recentObs >= TRIGGER_OBS * trig,
+        stress: e.stress >= TRIGGER_STRESS * trig,
+        loss: e.loss >= NEGOTIATION_COST,
+      });
+      if (!ready) continue;
+      if (pactBetween(state, a.territoryId, e.key)) {
+        T.person.hasPact++;
+        continue;
+      }
       const k = pairKey(a.territoryId, e.key);
-      if (state.tick - (L.lastNegotiation[k] ?? -1e9) < NEGOTIATION_COOLDOWN) continue;
+      if (state.tick - (L.lastNegotiation[k] ?? -1e9) < NEGOTIATION_COOLDOWN) {
+        T.person.cooling++;
+        continue;
+      }
+      T.person.went++;
       L.lastNegotiation[k] = state.tick;
       byId ??= new Map(state.agents.map((x) => [x.id, x]));
       negotiate(state, a, e.key, byId);
@@ -343,13 +363,24 @@ export function processLedgers(state: SimulationWorldState): void {
       }
     }
     for (const [other, g] of agg) {
-      if (g.ok < TERRITORY_OK || g.obs < TERRITORY_OBS || g.recent < TRIGGER_OBS || g.loss < NEGOTIATION_COST) continue;
-      if (pactBetween(state, t.id, other)) continue;
+      const ready = traceTrigger(T.territory, { ok: g.ok >= TERRITORY_OK, obstructed: g.obs >= TERRITORY_OBS, recent: g.recent >= TRIGGER_OBS, stress: true, loss: g.loss >= NEGOTIATION_COST });
+      if (!ready) continue;
+      if (pactBetween(state, t.id, other)) {
+        T.territory.hasPact++;
+        continue;
+      }
       const k = pairKey(t.id, other);
-      if (state.tick - (L.lastNegotiation[k] ?? -1e9) < NEGOTIATION_COOLDOWN) continue;
+      if (state.tick - (L.lastNegotiation[k] ?? -1e9) < NEGOTIATION_COOLDOWN) {
+        T.territory.cooling++;
+        continue;
+      }
       const leader = t.government?.leaderId != null ? byId.get(t.government.leaderId) : undefined;
       const who = leader && leader.wealth >= NEGOTIATION_COST ? leader : g.top;
-      if (!who || who.wealth < NEGOTIATION_COST || who.territoryId !== t.id) continue;
+      if (!who || who.wealth < NEGOTIATION_COST || who.territoryId !== t.id) {
+        T.territory.noOne++;
+        continue;
+      }
+      T.territory.went++;
       L.lastNegotiation[k] = state.tick;
       negotiate(state, who, other, byId);
     }
@@ -452,7 +483,7 @@ function negotiate(state: SimulationWorldState, a: WorldAgent, other: number, by
   st.accepted++;
   if (mediator) {
     st.mediatedNegotiations++;
-    noteMediation(state, mediator, a, c);
+    noteMediation(state, mediator, a, c, 'pact');
   }
   const ps = L.pairs[pairKey(own, other)] ?? { deals: 0, obstructions: 0 };
   const pact: EconomicPact = {

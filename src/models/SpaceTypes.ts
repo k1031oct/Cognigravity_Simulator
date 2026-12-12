@@ -48,7 +48,7 @@ export interface CoarseField {
 }
 
 export type PlaceKind = 'building' | 'settlement' | 'pit' | 'cave' | 'ruin';
-export type PlaceEventKind = 'dug' | 'built' | 'founded' | 'inscribed' | 'dropped' | 'collapsed' | 'abandoned' | 'omen' | 'shored';
+export type PlaceEventKind = 'dug' | 'cleared' | 'escaped' | 'built' | 'founded' | 'inscribed' | 'dropped' | 'collapsed' | 'abandoned' | 'omen' | 'shored';
 /** 崩落の予兆：ひび → 落石 → 地鳴りの音（CaveOmens） */
 export type OmenKind = 'crack' | 'rockfall' | 'rumble';
 export const OMEN_KINDS: readonly OmenKind[] = ['crack', 'rockfall', 'rumble'];
@@ -93,6 +93,8 @@ export interface PlacePacket {
   omenRound: number;
   noticed: number;
   shoredUntil: number;
+  /** 崩れた土砂が塞いでいる割合（0 通れる〜1 完全に埋まった。CaveIns） */
+  blocked: number;
   /** 住み着いたもの（後の段階：洞窟・遺構の巣） */
   nest: null;
 }
@@ -116,8 +118,8 @@ export interface DroppedGoods {
   tick: number;
 }
 
-export type SpatialEventKind = 'astray' | 'unheard' | 'spill' | 'omen' | 'unseen' | 'misseen';
-export const SPATIAL_EVENT_KINDS: readonly SpatialEventKind[] = ['astray', 'unheard', 'spill', 'omen', 'unseen', 'misseen'];
+export type SpatialEventKind = 'astray' | 'unheard' | 'spill' | 'omen' | 'unseen' | 'misseen' | 'trapped' | 'cavein';
+export const SPATIAL_EVENT_KINDS: readonly SpatialEventKind[] = ['astray', 'unheard', 'spill', 'omen', 'unseen', 'misseen', 'trapped', 'cavein'];
 
 /** 社会の区画（家族 → 近隣 → 地域） */
 export interface SocialPacket {
@@ -141,8 +143,65 @@ export interface SocialPacket {
   pacts: number;
 }
 
+/** 崩れた穴の中に閉じ込められている状態（CaveIns） */
+export interface Trapped {
+  placeId: number;
+  x: number;
+  y: number;
+  since: number;
+  /** 体にかぶさった土砂（0 動ける〜1。かぶさっていなければ、閉じ込められただけ） */
+  pinned: number;
+  /** 学習の対策で選んだ振る舞いと、その期限（選んでいなければ、ただもがく） */
+  mode: 'dig' | 'call' | 'rest' | null;
+  modeUntil: number;
+  /** 外から掘ってくれた人がいたか */
+  helped: boolean;
+}
+
+/** 閉じ込めの累計（外から数えるだけ） */
+export interface CaveInStats {
+  /** 崩れ方：部分的に塞いだ・ほぼ完全に塞いだ */
+  partial: number;
+  complete: number;
+  /** 中にいて体に土砂がかぶさった人・かぶさらずに閉じ込められた人 */
+  pinned: number;
+  shutIn: number;
+  /** 抜け出した人（自分だけで・外から掘ってもらって）、抜け出すまでの合計ティック、場所ごと消えて自由になった人 */
+  escapedAlone: number;
+  escapedHelped: number;
+  escapeTicks: number;
+  released: number;
+  /** 閉じ込められたまま亡くなった人 */
+  died: number;
+  trappedTicks: number;
+  /** 埋まる場面・閉じ込められたままの死を見た人（のべ）と、見た人がまわりにいなかった場面 */
+  sawBurial: number;
+  sawDeath: number;
+  unseenScenes: number;
+  /** 見た人のうち学習のサイクルに渡った数・抜け出した本人が学習に渡った数 */
+  witnessLearned: number;
+  survivorLearned: number;
+  /** 見た・遭った人のその後：深い穴の近くにいた機会と、そのうち崩れる範囲に入っていた機会 */
+  afterNear: number;
+  afterInside: number;
+  /** 深い穴を避けた歩み・避けると決めて掘る先を変えた回数 */
+  avoidedSteps: number;
+  avoidedDigs: number;
+  /** 助けに向かった人・外から取り除いた土砂 */
+  rescuers: number;
+  rubbleByOthers: number;
+  rubbleBySelf: number;
+}
+
+export const createCaveInStats = (): CaveInStats => ({
+  partial: 0, complete: 0, pinned: 0, shutIn: 0, escapedAlone: 0, escapedHelped: 0, escapeTicks: 0, released: 0, died: 0, trappedTicks: 0,
+  sawBurial: 0, sawDeath: 0, unseenScenes: 0, witnessLearned: 0, survivorLearned: 0, afterNear: 0, afterInside: 0,
+  avoidedSteps: 0, avoidedDigs: 0, rescuers: 0, rubbleByOthers: 0, rubbleBySelf: 0,
+});
+
 /** 外から数える累計（検証・観察用） */
 export interface SpaceStats {
+  caveIns: CaveInStats;
   events: Record<SpatialEventKind, number>;
   /** 危ない機会（霧の中の遠出・霧や風の中の声・荷を持った道中）と、しくじらずに済んだ数 */
   chances: Record<SpatialEventKind, number>;
@@ -198,7 +257,11 @@ export interface SpaceState {
   landmarks: { x: number; y: number }[];
   /** いま予兆の出ている穴の、崩れる範囲 */
   warned: { placeId: number; round: number; x: number; y: number; r: number }[];
+  /** 深い穴（閉じ込められることのある深さ）の、崩れる範囲 */
+  deepHoles: { x: number; y: number; r: number }[];
   social: SocialPacket[];
+  /** いま閉じ込められている人（その場で亡くなったことを、まわりの人が見る） */
+  trapped: { id: number; placeId: number; x: number; y: number }[];
   /** 近隣の区画 → 危ないと知られた升（個体の判断に使う） */
   hazardsByHome: Record<number, number[]>;
   nextPlaceId: number;
@@ -208,7 +271,7 @@ export interface SpaceState {
 }
 
 const zeros = (): number[] => new Array<number>(COARSE_CELLS).fill(0);
-const byEvent = (): Record<SpatialEventKind, number> => ({ astray: 0, unheard: 0, spill: 0, omen: 0, unseen: 0, misseen: 0 });
+const byEvent = (): Record<SpatialEventKind, number> => ({ astray: 0, unheard: 0, spill: 0, omen: 0, unseen: 0, misseen: 0, trapped: 0, cavein: 0 });
 const byOmen = (): Record<OmenKind, number> => ({ crack: 0, rockfall: 0, rumble: 0 });
 
 /** 地形の揺らぎ（シードから決まる。世界の乱数は使わない） */
@@ -243,11 +306,14 @@ export function createSpaceState(seed: number): SpaceState {
     drops: [],
     landmarks: [],
     warned: [],
+    deepHoles: [],
     social: [],
+    trapped: [],
     hazardsByHome: {},
     nextPlaceId: 1,
     sight: createSightState(),
     stats: {
+      caveIns: createCaveInStats(),
       events: byEvent(), chances: byEvent(), toLearning: byEvent(),
       astrayTicks: 0, detours: 0, waits: 0, heldTongue: 0, waymarksSet: 0, waymarksLost: 0, waysTaught: 0, loadsBound: 0, notesLeft: 0,
       foodSpilled: 0, foodFound: 0, foodRotted: 0, dugWork: 0, cavesFormed: 0, collapses: 0, buried: 0,
@@ -287,6 +353,8 @@ export interface AgentSpatial {
   omenLevel: number;
   unseenLevel: number;
   misseenLevel: number;
+  trappedLevel: number;
+  caveinLevel: number;
   /** 対策の効いている期限 */
   waitClearUntil: number;
   /** 霧や風が収まるまで話すのも控える期限（見えなかったために待つ人は、出かけないだけで話はする） */
@@ -297,12 +365,18 @@ export interface AgentSpatial {
   noteUntil: number;
   avoidOmenUntil: number;
   stopDigUntil: number;
+  avoidCaveUntil: number;
   lookTwiceUntil: number;
   /** 見て覚えているもの（器なので数に上限がある）・続けて見えなかった／見誤った数・見えた集まりに加わった最後のティック */
   seen: Map<number, SeenThing>;
   unseenRun: number;
   misseenRun: number;
   joinedTick: number;
+  /** 崩れた穴の中に閉じ込められている（いなければ null）・助けに掘りに行く穴 */
+  trapped: Trapped | null;
+  rescue: { placeId: number; until: number } | null;
+  /** 人が埋まるのを見た・自分が埋まった最後のティック（なければ −1） */
+  caveinTick: number;
   /** 気づいた予兆（場所 id → 何巡目×4＋段） */
   omens: Map<number, number>;
   /** 前のティックの位置（通った地面を踏み固める） */
@@ -320,9 +394,10 @@ export function createAgentSpatial(): AgentSpatial {
   return {
     sensed: false, mist: 0, wind: 0, windX: 0, windY: 0, heat: 0, cell: 0, placeId: null,
     stray: 0, astrayUntil: -1, astrayTurn: 0, inMistTrip: false, jostle: 0, unheardRun: 0,
-    strayLevel: 0, unheardLevel: 0, spillLevel: 0, omenLevel: 0, unseenLevel: 0, misseenLevel: 0,
-    waitClearUntil: -1, hushUntil: -1, bindUntil: -1, lightUntil: -1, speakCloseUntil: -1, noteUntil: -1, avoidOmenUntil: -1, stopDigUntil: -1, lookTwiceUntil: -1,
+    strayLevel: 0, unheardLevel: 0, spillLevel: 0, omenLevel: 0, unseenLevel: 0, misseenLevel: 0, trappedLevel: 0, caveinLevel: 0,
+    waitClearUntil: -1, hushUntil: -1, bindUntil: -1, lightUntil: -1, speakCloseUntil: -1, noteUntil: -1, avoidOmenUntil: -1, stopDigUntil: -1, avoidCaveUntil: -1, lookTwiceUntil: -1,
     seen: new Map(), unseenRun: 0, misseenRun: 0, joinedTick: -9999,
+    trapped: null, rescue: null, caveinTick: -1,
     omens: new Map(), lastX: 0, lastY: 0,
     known: new Map(), memories: [], amber: 0,
   };

@@ -4,6 +4,8 @@
 
 import { digAt } from '../engine/space/PlacePackets';
 import { restsFromDigging } from '../engine/space/CaveOmens';
+import { shunsSpot } from '../engine/space/CaveIns';
+import { practise } from '../engine/Skills';
 import type { Point2D } from './types';
 import { preservedFoodTotal, rawFoodTotal, takeFood } from './EcosystemGrid';
 import type { SimulationWorldState } from './WorldState';
@@ -198,18 +200,21 @@ export function behaveHuman(
       }
     }
     const tideLimit = agent.w[2] > 0.45 ? 0.72 : 0.55;
-    if (tideLevel < tideLimit && state.shiohakuNodes.length > 0 && !restsFromDigging(state, agent)) {
+    if (tideLevel < tideLimit && state.shiohakuNodes.length > 0 && !restsFromDigging(state, agent) && !agent.spatial.trapped) {
       // 鉱脈の噂を聞いていれば、噂の場所へ向かう。欠けた噂で場所がずれていれば、着いても何もない（InformationPropagation）
       const rumor = recalledVeinTarget(state, agent);
       if (rumor && !rumor.node) {
         agent.intent = '独自人間周期[昼]：噂の鉱脈を探す';
         if (!checkMisledByRumor(state, agent, rumor.x, rumor.y)) return { x: rumor.x, y: rumor.y };
       }
-      const node = rumor?.node ?? state.shiohakuNodes[agent.id % state.shiohakuNodes.length];
+      let node = rumor?.node ?? state.shiohakuNodes[agent.id % state.shiohakuNodes.length];
+      // 深い穴に近づかないと決めた人は、その中の鉱脈を避けて、ほかの鉱脈を掘る
+      if (shunsSpot(state, agent, node.x, node.y)) node = state.shiohakuNodes.find((n) => !shunsSpot(state, agent, n.x, n.y)) ?? node;
       agent.intent = '独自人間周期[昼]：干潟で潮珀採掘';
       if (Math.hypot(agent.x - node.x, agent.y - node.y) < 0.04) {
         applyLifestyleDay(agent, 'commerce', state.tick);
         agent.wealth += node.value;
+        practise(state, agent, 'miner');
         // 掘った跡は穴になって残り、潮珀は掘った人とともに住まいへ動く（engine/space）
         digAt(state, node.x, node.y, node.value / 20, agent, '干潟の潮珀を掘った');
         agent.spatial.amber += node.value;
@@ -258,7 +263,7 @@ export function behaveHuman(
   if (behavior === 'field' && agent.job) {
     // 一次産業：浜・珊瑚棚・段々畑・牧草地・黒木林で働く（作業の合間に小さな越境チャージ）
     const y = getJobDefinition(agent.job).workY ?? 0.5;
-    agent.intent = `独自人間周期[昼]：${agent.role}として働く`;
+    agent.intent = `独自人間周期[昼]：${getJobDefinition(agent.job).label}として働く`;
     // 浜・汽水域・山麓の境界で働く者ほど越境に触れる（市場・工房と同程度の蓄積になるよう調整）
     agent.gainTransgression(boundaryTouch(agent, FIELD_TRANSGRESSION), state);
     // 働き手は住まいの近くの浜・畑で働く（高さは仕事の場所のまま）

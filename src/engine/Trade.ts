@@ -13,6 +13,8 @@
 import { tradeUnderstood } from './Languages';
 import { crossDealBlocked, recordTrade } from './TradeLedger';
 import { notePlayerSale } from './PlayerCharacters';
+import { noteSale } from './Skills';
+import { traceDeal } from './TradeTrace';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { WarehouseInventory } from '../models/EcosystemGrid';
@@ -143,7 +145,7 @@ function findSellers(state: SimulationWorldState, b: WorldAgent, kind: TradeKind
   const r = tradeReach(state);
   const best: Offer[] = [];
   for (const s of nearbyAgents(state, b.x, b.y, r)) {
-    if (s === b || !isSocialBeing(s) || skip?.has(s)) continue;
+    if (s === b || !isSocialBeing(s) || skip?.has(s) || s.spatial.trapped) continue;
     if (Math.abs(s.x - b.x) > r || Math.abs(s.y - b.y) > r || Math.hypot(s.x - b.x, s.y - b.y) > r) continue;
     const stock = far && kind === 'food' ? sellableFar(s) : sellable(s, kind);
     if (stock < minQty) continue;
@@ -164,17 +166,27 @@ function findSeller(state: SimulationWorldState, b: WorldAgent, kind: TradeKind,
   return findSellers(state, b, kind, minQty, 1)[0] ?? null;
 }
 
+/** 最後に選んだ売り手の見え方（観測用。取引の内訳に使う） */
+let lastPick: 'seenFirst' | 'seen' | 'unseen' = 'unseen';
+
 /** 言葉の通じる売り手を、安い順に SELLER_TRIES 人まで当たる（いちばん安い人と通じなくても、ほかの人から買える） */
 function reachableSeller(state: SimulationWorldState, b: WorldAgent, kind: TradeKind, minQty: number, skip?: Set<WorldAgent>, far = false): Offer | null | 'none' {
+  // 崩れた穴に閉じ込められた人は、誰からも買えない
+  if (b.spatial.trapped) return 'none';
   const offers = findSellers(state, b, kind, minQty, SELLER_TRIES, skip, far);
   if (offers.length === 0) return 'none';
   for (let i = 0; i < offers.length; i++) {
     if (!negotiable(state, b, offers[i].s, kind)) continue;
     if (i > 0) state.commerce.carry.otherSeller++;
+    lastPick = 'unseen';
     if (offers[i].feel < offers[i].ask) {
+      lastPick = 'seen';
       state.space.sight.stats.sellerSeen++;
       // 見えていたことで、もっと安い売り手より先に選んだ
-      if (offers.some((o, j) => j > i && o.ask < offers[i].ask)) state.space.sight.stats.sellerSwayed++;
+      if (offers.some((o, j) => j > i && o.ask < offers[i].ask)) {
+        state.space.sight.stats.sellerSwayed++;
+        lastPick = 'seenFirst';
+      }
     }
     return offers[i];
   }
@@ -243,11 +255,12 @@ function noteCompetitionLoss(state: SimulationWorldState, b: WorldAgent, s: Worl
 
 /** まとめ買い・まとめ売り（隊商）の記録。b が買い手、s が売り手 */
 export function noteBulkTrade(state: SimulationWorldState, b: WorldAgent, s: WorldAgent, qty: number, price: number, coin: number): void {
-  noteDeal(state, b, s, 'food', qty, price, coin);
+  noteDeal(state, b, s, 'food', qty, price, coin, true);
 }
 
-function noteDeal(state: SimulationWorldState, b: WorldAgent, s: WorldAgent, kind: TradeKind, qty: number, price: number, coin: number): void {
+function noteDeal(state: SimulationWorldState, b: WorldAgent, s: WorldAgent, kind: TradeKind, qty: number, price: number, coin: number, bulk = false): void {
   const cs = state.commerce;
+  traceDeal(state, b, s, coin, bulk ? 'bulk' : lastPick);
   cs.trades[kind]++;
   cs.volume[kind] += qty;
   cs.coin[kind] += coin;
@@ -259,6 +272,7 @@ function noteDeal(state: SimulationWorldState, b: WorldAgent, s: WorldAgent, kin
   // 取引記録：買い手と売り手がそれぞれ、相手との成った売り買いを覚える（TradeLedger）
   recordTrade(state, b, s, 'ok', kind, coin);
   recordTrade(state, s, b, 'ok', kind, coin, '', false);
+  noteSale(state, s, kind, coin);
   if (kind === 'food') notePlayerSale(state, s, qty);
   // 商いの営みは売り手のいる場所で起きる（繰り返されれば市に、作り手の品の売り買いは工房にも数える。Venues）
   noteActivity(state, 'market', s, s.x, s.y);

@@ -5,6 +5,7 @@
  *   JobScore(i, j) = S(W_i, W_j)² × ConditionBonus(i, j) × 見込みの取り分(j)
  * を計算し、最も高い職へ移る。S は思考偏差の近似率（calcAffinity、0〜1）。
  * 見込みの取り分は「市場の合図（値段・不足・客の懐）÷（就業人数＋自分）」。社会が職の枠を配ることはない。
+ * 身についた技能（Skills）のある職ほど見込みが高い（習熟は職を替えても残る）。
  * 転職の行ったり来たりを防ぐため、今の職業より 15% 以上高い職業があるときだけ移る。
  */
 
@@ -13,7 +14,7 @@ import { ownPriceSignal } from './Trade';
 import type { TradeKind } from '../models/CommerceTypes';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
-import { MASTERY_KEPT_ON_SWITCH } from './Medicine';
+import { skillLevel } from './Skills';
 import { JOBS, JOB_REVIEW_INTERVAL, getJobDefinition, FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import type { JobDefinition, JobId } from '../data/ecologyAndIndustries';
 import { calcAffinity, clamp } from '../utils/math';
@@ -23,8 +24,8 @@ import { isSocialBeing } from '../models/SpeciesSociety';
 import type { Species } from '../models/types';
 
 const SWITCH_MARGIN = 1.15;
-/** 習熟1の人は、今の職より (1 + これ) 倍よくなければ転職しない */
-const MASTERY_STICKINESS = 2;
+/** 習熟1の技能のある職は、見込みが (1 + これ) 倍になる */
+const SKILL_WEIGHT = 2;
 
 /** これを下回る食料値の人は「腹を空かせている」 */
 const HUNGRY_SATIETY = 40;
@@ -246,8 +247,12 @@ export function reviewJobs(state: SimulationWorldState): void {
       shareFor(a, id, expectedShare(signals[id], counts[id] - (a.job === id && countsAsWorker(a, id) ? 1 : 0))) * priceHope(a, id) * selfFeedHope(state, a, id);
     let best: JobDefinition | null = null;
     let bestScore = 0;
+    // 技能を数えない見込み（種族の営みと比べる）
+    let plain = 0;
     for (const job of JOBS) {
-      const sc = scoreJob(a, job, shareOf(job.id));
+      const raw = scoreJob(a, job, shareOf(job.id));
+      plain = Math.max(plain, raw);
+      const sc = raw * (1 + SKILL_WEIGHT * skillLevel(a, job.id));
       if (sc > bestScore) {
         bestScore = sc;
         best = job;
@@ -257,11 +262,11 @@ export function reviewJobs(state: SimulationWorldState): void {
       // 種族の営みのほうがよければ、職に就かない（就いていれば離れる）。「この道に留まる」と決めた間は離れない
       const way = nativeWayScore(a);
       const committed = a.learning !== null && a.learning.committedUntil > state.tick;
-      if ((!best || bestScore <= way) && !committed) {
+      if ((!best || plain <= way) && !committed) {
         if (a.job !== null) {
           if (countsAsWorker(a, a.job)) counts[a.job]--;
-          a.mastery *= MASTERY_KEPT_ON_SWITCH;
           a.job = null;
+          a.label = null;
           a.role = a.species === 'highlander' ? '山の流動氏族' : '深海結晶民';
           ss.jobsLeft[a.species]++;
         }
@@ -275,19 +280,16 @@ export function reviewJobs(state: SimulationWorldState): void {
       // 続けていたい欲（没入欲）を追っている間も、職を変えない（Desires）
       if (activeDesire(a) === 'immerse') continue;
       const cur = getJobDefinition(a.job);
-      // その道に没入した人ほど今の職を手放しにくい（習熟を捨てることになる。Medicine）
-      if (bestScore < scoreJob(a, cur, shareOf(cur.id)) * SWITCH_MARGIN * (1 + MASTERY_STICKINESS * a.mastery)) continue;
+      // その道に没入した人ほど今の職を手放しにくい（身についていない職の見込みは、技能のぶんだけ低い）
+      if (bestScore < scoreJob(a, cur, shareOf(cur.id)) * SWITCH_MARGIN * (1 + SKILL_WEIGHT * skillLevel(a, cur.id))) continue;
     }
     if (a.job !== best.id) {
-      if (a.job !== null) {
-        if (countsAsWorker(a, a.job)) counts[a.job]--;
-        // 転職すると、前の道で溜めた習熟は薄れる（Medicine）
-        a.mastery *= MASTERY_KEPT_ON_SWITCH;
-      }
+      if (a.job !== null && countsAsWorker(a, a.job)) counts[a.job]--;
       if (countsAsWorker(a, best.id)) counts[best.id]++;
       if (a.job === null) ss.jobsTaken[a.species]++;
       a.job = best.id;
-      a.role = best.label;
+      // 呼び名は、使った技能と稼ぎから後で付く（Skills）。まだ名のない人だけ、就いた職の名で呼ばれる
+      if (a.label === null) a.role = best.label;
     }
   }
 }

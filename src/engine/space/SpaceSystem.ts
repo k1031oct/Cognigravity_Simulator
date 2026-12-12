@@ -9,6 +9,7 @@ import { stepCoarseField, windSpeedAt } from './CoarseField';
 import { placeAt, updatePlaces } from './PlacePackets';
 import { wearGround } from './Ground';
 import { processOmens } from './CaveOmens';
+import { processCaveIns } from './CaveIns';
 import { processSight, refreshScene } from './Sight';
 import { learnGround } from './SpatialMovement';
 import { processDrops } from './SpatialEvents';
@@ -65,6 +66,7 @@ export function beginSpace(state: SimulationWorldState, env: EnvClocks): void {
     }
   }
   processOmens(state);
+  processCaveIns(state);
   processSight(state);
 }
 

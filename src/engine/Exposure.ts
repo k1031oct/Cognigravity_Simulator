@@ -25,6 +25,7 @@ import { isSocialBeing } from '../models/SpeciesSociety';
 import { clamp } from '../utils/math';
 import { encounterProblem } from './LearningCycle';
 import { chillOf, mistOf } from './space/Climate';
+import { practise } from './Skills';
 
 const EXPOSURE_INTERVAL = 4;
 /** 身体がそのまま耐えられる曝露（これを越えた分が削る） */
@@ -233,6 +234,8 @@ export function makeClothing(state: SimulationWorldState, a: WorldAgent, wearer:
   }
   wearer.clothing = Math.min(1, 0.5 + got / (CLOTHING_EFFORT * 2));
   wearer.clothingSpecies = a.species;
+  // 技能として数えるだけ（できばえは変えない）
+  practise(state, a, 'sew');
   cs.made[work]++;
   state.necessities.clothingMade[a.species]++;
   return true;
