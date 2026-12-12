@@ -89,7 +89,7 @@ export function hearLanguage(state: SimulationWorldState, a: WorldAgent, lang: L
 }
 
 /** 仲介した人の記録。重なると通訳・外交官的役割になる */
-function noteMediation(state: SimulationWorldState, m: WorldAgent, a: WorldAgent, b: WorldAgent): void {
+export function noteMediation(state: SimulationWorldState, m: WorldAgent, a: WorldAgent, b: WorldAgent): void {
   m.mediations++;
   // 外交の口：別々の領域に住む人どうしを取り持つ（同じ領域の中や、領域に住まない人との仲介は数えない）
   const across = a.territoryId !== null && b.territoryId !== null && a.territoryId !== b.territoryId;

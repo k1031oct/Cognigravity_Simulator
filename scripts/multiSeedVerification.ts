@@ -26,6 +26,7 @@ import { collectNecessity, createNecessityAgg, printNecessity } from './necessit
 import { collectCommerce, createCommerceAgg, printCommerce } from './commerceReport';
 import { collectRelations, createRelationAgg, printRelations } from './relationReport';
 import { collectLanguages, createLanguageAgg, printLanguages, sampleLanguages } from './languageReport';
+import { collectLedger, createLedgerAgg, printLedger, sampleLedger } from './ledgerReport';
 import { collectDesireIntellect, createDesireIntellectAgg, printDesireIntellect, sampleDesireIntellect } from './desireIntellectReport';
 
 /** 4446 は介入検証で第2文明紀の点火を見るシード（バイオーム仕様 9節） */
@@ -90,6 +91,7 @@ export function runMultiSeedVerification(): void {
   const ca = createCommerceAgg();
   const ra = createRelationAgg();
   const la = createLanguageAgg();
+  const lg = createLedgerAgg();
   const med = { treated: 0, cured: 0, failed: 0, noSupply: 0, untreated: 0, bySeverity: [0, 0, 0, 0], causes: {} as Record<string, number>, bw: [0, 0, 0, 0], bwo: [0, 0, 0, 0], nw: [0, 0], nwo: [0, 0] };
 
   for (const seed of SEEDS) {
@@ -127,6 +129,7 @@ export function runMultiSeedVerification(): void {
       if (t % 500 === 0) {
         sampleDesireIntellect(di, st);
         sampleLanguages(la, st, seed);
+        sampleLedger(lg, st);
         sampleSpecies(sa, st);
         sampleTraits(ta, st);
         const holders = new Map<number, number>();
@@ -249,6 +252,7 @@ export function runMultiSeedVerification(): void {
     collectCommerce(ca, st);
     collectRelations(ra, st);
     collectLanguages(la, st);
+    collectLedger(lg, st);
     for (const x of st.wild.apexAppearances) apexSeen.push({ seed, cycle: x.cycle, humans: x.humans, label: THREAT_DEFINITIONS[x.kind].label });
   }
 
@@ -347,6 +351,7 @@ export function runMultiSeedVerification(): void {
   printCommerce(ca);
   printRelations(ra);
   printLanguages(la);
+  printLedger(lg, SEEDS.length);
   console.log(
     `     共同体の目的 ${purposesSeen.size}種（${[...purposesSeen].join(', ')}）、事後ラベル ${labelsSeen.size}種`
   );

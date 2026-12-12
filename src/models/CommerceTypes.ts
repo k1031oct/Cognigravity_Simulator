@@ -6,6 +6,8 @@
  * 世界の側に置くのは外から数えるための累計だけ（市場価格のような集計値を世界の内側に持たない）。
  */
 
+import { createLedgerState, type LedgerState } from './LedgerTypes';
+
 export type GoodKind = 'gloves' | 'tool' | 'weapon' | 'mistWater' | 'gear';
 export const GOOD_KINDS: readonly GoodKind[] = ['gloves', 'tool', 'weapon', 'mistWater', 'gear'];
 export type TradeKind = 'food' | GoodKind;
@@ -58,6 +60,8 @@ export interface CarryStats {
   carryTrips: number;
   carryOk: number;
   carryFail: number;
+  /** 着いた先で地元の売り手に締め出された運び売り（妨害。TradeLedger） */
+  carryExcluded: number;
   carrySold: number;
   /** 道中で傷んだ・食べた分は数えず、出た時の量に対して届いて売れた割合を見る */
   tripMeters: number;
@@ -85,7 +89,7 @@ export interface CarryStats {
 export function createCarryStats(): CarryStats {
   return {
     fetchTrips: 0, fetchOk: 0, fetchEmpty: 0, fetchFood: 0,
-    carryTrips: 0, carryOk: 0, carryFail: 0, carrySold: 0,
+    carryTrips: 0, carryOk: 0, carryFail: 0, carryExcluded: 0, carrySold: 0,
     tripMeters: 0, tripEnergy: 0, tripsAbandoned: 0, sourceHeard: 0,
     carriersBorn: 0, patternCaravans: 0, pactCaravans: 0, footRoads: 0, roadTrips: 0,
     bazaarFewBuyers: 0, bazaarNoOpener: 0, bazaarOpened: 0, bazaarBuyersSum: 0, bazaarReviews: 0,
@@ -122,6 +126,8 @@ export interface CommerceStats {
   vanishedCoin: number;
   larderPassed: number;
   carry: CarryStats;
+  /** 取引記録と経済不戦協定（TradeLedger） */
+  ledger: LedgerState;
 }
 
 export function createCommerceStats(): CommerceStats {
@@ -148,6 +154,7 @@ export function createCommerceStats(): CommerceStats {
     vanishedCoin: 0,
     larderPassed: 0,
     carry: createCarryStats(),
+    ledger: createLedgerState(),
   };
 }
 

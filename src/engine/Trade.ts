@@ -11,6 +11,7 @@
  */
 
 import { tradeUnderstood } from './Languages';
+import { crossDealBlocked, recordTrade } from './TradeLedger';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { WarehouseInventory } from '../models/EcosystemGrid';
@@ -96,6 +97,29 @@ function findSeller(state: SimulationWorldState, b: WorldAgent, kind: TradeKind,
   return best;
 }
 
+/**
+ * 交渉の入口：言葉が通じ（三言語。通じなければ言葉の失敗として記録）、違う領域の住人どうしなら地元の側が受け付けるか
+ * （受け付けなければ妨害として記録。TradeLedger）
+ */
+function negotiable(state: SimulationWorldState, b: WorldAgent, s: WorldAgent, kind: TradeKind): boolean {
+  if (!tradeUnderstood(state, b, s)) {
+    // 同じ相手との言葉の行き違いは1生活日に1度だけ記録する
+    const key = s.territoryId !== null ? s.territoryId : -(s.id + 1);
+    const e = b.ledger.find((x) => x.key === key);
+    if (!e || state.tick - e.lastTick >= FOOD_DAY_TICKS || e.commFail === 0) recordTrade(state, b, s, 'comm', kind, 0);
+    return false;
+  }
+  return !crossDealBlocked(state, b, s, kind);
+}
+
+/** 値が合わずに買えなかった（ふつうの競争の負け）。同じ相手には1生活日に1度だけ記録する */
+function noteCompetitionLoss(state: SimulationWorldState, b: WorldAgent, s: WorldAgent, kind: TradeKind): void {
+  const key = s.territoryId !== null ? s.territoryId : -(s.id + 1);
+  const e = b.ledger.find((x) => x.key === key);
+  if (e && state.tick - e.lastTick < FOOD_DAY_TICKS && e.lost > 0) return;
+  recordTrade(state, b, s, 'competition', kind, 0, 'price');
+}
+
 /** まとめ買い・まとめ売り（隊商）の記録。b が買い手、s が売り手 */
 export function noteBulkTrade(state: SimulationWorldState, b: WorldAgent, s: WorldAgent, qty: number, price: number, coin: number): void {
   noteDeal(state, b, s, 'food', qty, price, coin);
@@ -111,6 +135,9 @@ function noteDeal(state: SimulationWorldState, b: WorldAgent, s: WorldAgent, kin
   noteTrade(state.speciesSociety, b, s.species, coin);
   b.priceSeen[kind] += LEARN_DEAL * (price - b.priceSeen[kind]);
   s.lastSoldTick = state.tick;
+  // 取引記録：買い手と売り手がそれぞれ、相手との成った売り買いを覚える（TradeLedger）
+  recordTrade(state, b, s, 'ok', kind, coin);
+  recordTrade(state, s, b, 'ok', kind, coin, '', false);
   // 商いの営みは売り手のいる場所で起きる（繰り返されれば市に、作り手の品の売り買いは工房にも数える。Venues）
   noteActivity(state, 'market', s, s.x, s.y);
   if (kind !== 'food' && kind !== 'mistWater') noteActivity(state, 'workshop', s, s.x, s.y);
@@ -149,7 +176,7 @@ export function buyToLarder(state: SimulationWorldState, b: WorldAgent, want: nu
     }
     const { s, ask, stock } = found;
     // 言葉が通じなければ交渉が成らない（三言語。身ぶりで半ばは通じ、仲介者が取り持つこともある）
-    if (!tradeUnderstood(state, b, s)) break;
+    if (!negotiable(state, b, s, 'food')) break;
     const qty = Math.min(want - got, stock, b.wealth / Math.max(1e-6, ask));
     if (qty <= 0.01) {
       state.commerce.noMoney.food++;
@@ -177,10 +204,11 @@ export function buyFood(state: SimulationWorldState, b: WorldAgent, want: number
     return 0;
   }
   const { s, ask, stock } = found;
-  if (!tradeUnderstood(state, b, s)) return 0;
+  if (!negotiable(state, b, s, 'food')) return 0;
   const bid = bidPrice(b, 'food', urgency);
   if (bid < ask) {
     cs.priceGap.food++;
+    noteCompetitionLoss(state, b, s, 'food');
     b.priceSeen.food += LEARN_GAP * (ask - b.priceSeen.food);
     return 0;
   }
@@ -230,10 +258,11 @@ export function buyGood(state: SimulationWorldState, b: WorldAgent, kind: GoodKi
     return -1;
   }
   const { s, ask } = found;
-  if (!tradeUnderstood(state, b, s)) return -1;
+  if (!negotiable(state, b, s, kind)) return -1;
   const bid = bidPrice(b, kind, urgency);
   if (bid < ask) {
     cs.priceGap[kind]++;
+    noteCompetitionLoss(state, b, s, kind);
     b.priceSeen[kind] += LEARN_GAP * (ask - b.priceSeen[kind]);
     return -1;
   }

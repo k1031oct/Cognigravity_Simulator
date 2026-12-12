@@ -23,6 +23,8 @@ import { purchasedFoodShare } from './FoodMarket';
 import { personalDailyFoodNeed } from './PopulationCarryingCapacity';
 import { dispatchCaravan } from './SocietySystem';
 import { addOrgRecord } from './OrganizationSystem';
+import { carryExcluded, recordTrade } from './TradeLedger';
+import { nearbyAgents } from './InformationPropagation';
 
 /** 手の空いた人が運ぶかどうかを考える間隔（id で位相をずらす） */
 const REVIEW_TICKS = 5;
@@ -237,6 +239,16 @@ function stepTrip(state: SimulationWorldState, a: WorldAgent, t: CarryTrip): voi
       t.carried = got;
       back(a, t);
     } else {
+      // 着いた先の地元の売り手が、よそ者の売り手を締め出すことがある（妨害。TradeLedger）
+      const r = tradeReach(state);
+      const locals = nearbyAgents(state, a.x, a.y, r).filter((o) => o !== a && o.species === 'human' && Math.hypot(o.x - a.x, o.y - a.y) <= r && sellable(o, 'food') >= 0.25);
+      if (carryExcluded(state, a, locals, t.carried)) {
+        cs.carryFail++;
+        cs.carryExcluded++;
+        a.demandAt = null;
+        back(a, t);
+        return;
+      }
       t.phase = 'stay';
       t.stayUntil = state.tick + CARRY_STAY;
     }
@@ -259,6 +271,8 @@ function stepTrip(state: SimulationWorldState, a: WorldAgent, t: CarryTrip): voi
     } else {
       cs.carryFail++;
       a.demandAt = null;
+      // 売れなかったのはふつうの競争の負け（需要が足りない）。妨害には数えない
+      recordTrade(state, a, null, 'competition', 'food', 0, 'demand');
     }
     back(a, t);
     return;

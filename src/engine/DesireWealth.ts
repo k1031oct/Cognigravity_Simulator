@@ -11,6 +11,7 @@
  * 乱数は使わない。
  */
 
+import { recordObstruction } from './TradeLedger';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -156,6 +157,8 @@ export function settleLoans(state: SimulationWorldState, lender: WorldAgent, byI
       if (b) b.wealth -= part;
       lender.wealth += part;
       st.defaulted++;
+      // 返されずに終わった貸しは、債務不履行として記録する（TradeLedger）
+      if (b) recordObstruction(state, lender, b, 'default', 'loan', l.due - part);
       settled = true;
     }
     if (settled) loans.splice(i, 1);

@@ -7,6 +7,7 @@
  * 相続で富が塩像化のしきい値を超えた子には、既存の規則（次の見直しで塩の像になる）がそのまま働く。
  */
 
+import { inheritLedger } from './TradeLedger';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { WarehouseInventory } from '../models/EcosystemGrid';
@@ -39,6 +40,8 @@ export function inheritOnDeath(state: SimulationWorldState, a: WorldAgent): void
   const heirs = state.agents.filter((c) => c !== a && c.species === 'human' && c.energy > 0 && (c.motherId === a.id || c.fatherId === a.id));
   const coin = Math.max(0, a.wealth);
   a.wealth = 0;
+  // 取引の覚え（台帳）は、書いた言葉の理解に応じて子へ受け継がれる（TradeLedger）
+  inheritLedger(state, a, heirs);
   if (heirs.length === 0) {
     cs.vanishedCoin += coin;
     return;

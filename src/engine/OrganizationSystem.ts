@@ -56,7 +56,6 @@ import {
   SUCCESSION_CONTEST_GAP,
   TAX_RATE,
   TRADE_FOOD_SHARE,
-  TRADE_THRESHOLD,
   WAR_THRESHOLD,
   CIVIL_WAR_THRESHOLD,
   personName,
@@ -65,6 +64,7 @@ import {
 import { COMMUNITY_MIN_MEMBERS } from '../data/conflictsAndCommunities';
 import { calcAffinity, clamp } from '../utils/math';
 import { isResident } from './TerritorySystem';
+import { noteIncidentObstruction, pactBetween, recordObstruction } from './TradeLedger';
 import { territoryLabel } from '../models/TerritoryTypes';
 import type { LocalEconomy } from './LocalEconomy';
 import { FOOD_ITEMS } from '../data/foodItems';
@@ -793,6 +793,8 @@ export function noteCrossIncident(state: SimulationWorldState, x: WorldAgent, y:
   const [a, b] = x.territoryId < y.territoryId ? [x.territoryId, y.territoryId] : [y.territoryId, x.territoryId];
   const key = `${a}-${b}`;
   state.crossIncidents[key] = (state.crossIncidents[key] ?? 0) + 1;
+  // 取引のあった相手の領域の住人との揉め事は、売り買いへの通行妨害としても記録される（TradeLedger）
+  noteIncidentObstruction(state, x, y);
 }
 
 function reviewRelations(state: SimulationWorldState, byId: Map<number, WorldAgent>): void {
@@ -864,11 +866,12 @@ function updateStatus(state: SimulationWorldState, rel: PolityRelation, A: Polit
       // 関係値は協定の発生条件にしない（協定は交渉から生まれる。関係値は受け入れやすさ・違反への耐性の補助指標）
       break;
     case 'trade':
-      if (v >= ALLIANCE_THRESHOLD) {
+      // 交易の協定は経済不戦協定（TradeLedger の交渉で結ばれ、破られて捨てられる）が続く間だけ続く。関係値では途絶えない
+      if (!pactBetween(state, A.seat.id, B.seat.id)) {
+        set('neutral', `『${A.name}』と『${B.name}』の交易の協定は途絶えました。`, false);
+      } else if (v >= ALLIANCE_THRESHOLD) {
         state.orgStats.alliances++;
         set('alliance', `『${A.name}』と『${B.name}』が同盟を結びました。`, true);
-      } else if (v < TRADE_THRESHOLD / 2) {
-        set('neutral', `『${A.name}』と『${B.name}』の交易の協定は途絶えました。`, false);
       }
       break;
     case 'alliance':
@@ -936,6 +939,8 @@ function raid(state: SimulationWorldState, rel: PolityRelation, A: Polity, B: Po
     }
     for (const a of winners) a.larder.food[f.id] += loot / winners.length;
   }
+  // 奪われた側の戦い手は、売り買いへの略奪として記録する（TradeLedger）
+  for (const a of losers) recordObstruction(state, a, winners[0], 'loot', 'food', 1);
   rel.raids++;
   state.orgStats.raids++;
   // 信念の特異点の戦では、勝った側が負けた側を信念へ引き寄せる（BeliefSystem）

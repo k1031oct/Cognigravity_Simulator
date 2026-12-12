@@ -6,6 +6,7 @@
 import { createInitialWarehouse, type WarehouseInventory } from './EcosystemGrid';
 import { createPriceMemory, type CarryTrip, type TradeKind } from './CommerceTypes';
 import type { ContactMemory } from './RelationTypes';
+import type { LedgerEntry } from './LedgerTypes';
 import { LANG_COUNT, langPos, motherTongue, nativeLangOf, type LangId } from './LanguageTypes';
 import { metersToNorm } from '../data/worldScale';
 import type { BeliefMission } from './BeliefTypes';
@@ -92,6 +93,9 @@ export class WorldAgent {
   public mediations = 0;
   public mediationsAcross = 0;
   public interpreter = false;
+  /** 取引の相手ごとの覚え（TradeLedger）と、協定が損失を減らすと学んだか */
+  public ledger: LedgerEntry[] = [];
+  public pactLearned = false;
   public diplomat = false;
   public clothing = 0;
   public clothingSpecies: Species | null = null;
