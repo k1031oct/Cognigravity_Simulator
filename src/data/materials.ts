@@ -12,6 +12,7 @@
 
 import type { FoodItemId, RawFoodId } from './foodItems';
 import type { Species } from '../models/types';
+import type { BandId } from './biomes';
 
 export type MaterialId =
   | 'water'
@@ -189,6 +190,18 @@ export const DWELLING_MATTER: Record<Species, Matter> = {
 };
 /** 洞窟・穴の壁（掘り抜いた岩） */
 export const CAVE_MATTER: Matter = one('stone', 1);
+/**
+ * 自然洞窟の壁（帯域ごと。docs/natural-caves-spec-2026-12-13.md）。山と潮間帯は岩、海は塩晶珊瑚に覆われた洞窟。
+ * 数値は仮：海中の岩は常に潮に浸かる扱いで数百ティックで崩れるため、海の帯域は珊瑚の壁にしている
+ */
+export const NATURAL_CAVE_MATTER: Record<BandId, Matter> = {
+  1: one('stone', 1),
+  2: one('stone', 1),
+  3: one('stone', 1),
+  4: one('stone', 1),
+  5: one('coral', 1),
+  6: one('coral', 1),
+};
 
 /** 品物の一覧（ItemNaming の ITEM_CATALOG の、手で運べる物）の物としての形 */
 export const ITEM_MATTER: Record<string, Matter> = {

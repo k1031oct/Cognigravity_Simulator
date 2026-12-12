@@ -19,7 +19,7 @@ import type { Building } from '../../models/SocialTypes';
 import type { Dwelling } from '../../models/NecessityTypes';
 import { coarseIndex, type PlacePacket } from '../../models/SpaceTypes';
 import type { FatigueStats, FatigueThing, SignStage } from '../../models/FatigueTypes';
-import { CAVE_MATTER, DWELLING_MATTER, FACILITY_MATTER, FATIGUE_FACTORS, ITEM_MATTER, fatigueOf, type FatigueRates } from '../../data/materials';
+import { CAVE_MATTER, NATURAL_CAVE_MATTER, DWELLING_MATTER, FACILITY_MATTER, FATIGUE_FACTORS, ITEM_MATTER, fatigueOf, type FatigueRates } from '../../data/materials';
 import { GRADE_MAX } from '../../data/terrain';
 import { harvestProduct } from '../../models/EcosystemGrid';
 import { turbidityAt } from '../../models/DecomposerLayer';
@@ -57,6 +57,7 @@ const RELIEF_SPAN_M = 30;
 
 const FACILITY = fatigueOf(FACILITY_MATTER);
 const CAVE = fatigueOf(CAVE_MATTER);
+const NATURAL_CAVE = Object.fromEntries(Object.entries(NATURAL_CAVE_MATTER).map(([b, m]) => [b, fatigueOf(m)])) as Record<string, ReturnType<typeof fatigueOf>>;
 const TOOL = fatigueOf(ITEM_MATTER.tool);
 const DWELLING: Record<Species, ReturnType<typeof fatigueOf>> = {
   human: fatigueOf(DWELLING_MATTER.human),
@@ -135,7 +136,9 @@ export function caveFatigue(state: SimulationWorldState, p: PlacePacket, tide: n
   env.tide *= depthShare;
   let use = 0;
   for (const a of inside) use += spareOf(state, a);
-  return accrue(state.space.fatigue, CAVE, env, use, 1) / CAVE.limit;
+  // 自然洞窟は帯域ごとの壁（山と潮間帯は岩、海は珊瑚）。掘った洞窟は掘り抜いた岩
+  const def = p.origin === 'natural' && p.band !== null ? NATURAL_CAVE[p.band] : CAVE;
+  return accrue(state.space.fatigue, def, env, use, 1) / def.limit;
 }
 
 /** 毎ティック（社会の行動の後）：住まい・施設・道具の疲労を進め、兆しを出し、壊す */

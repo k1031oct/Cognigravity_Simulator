@@ -7,6 +7,8 @@
 const SPECIES = { human: ['人間', '#ffffff'], highlander: ['山の民', '#c084fc'], abyssal: ['海の民', '#22d3ee'] };
 const HOME_COLOR = '#f97316';
 const FACILITY_COLOR = '#e11d48';
+/** 洞窟の口：自然洞窟・掘った洞窟 */
+const CAVE_COLOR = { natural: '#facc15', dug: '#a3e635' };
 /** 高さ（m）と色 */
 const RAMP = [
   [-700, [4, 12, 40]], [-150, [10, 42, 92]], [-25, [24, 92, 148]], [-4, [66, 146, 186]], [0, [118, 184, 200]],
@@ -104,6 +106,25 @@ function draw(s, mode, px, sideM) {
     ctx.lineWidth = 1;
     ctx.strokeRect(X(b.x) - half, Y(b.y) - half, half * 2, half * 2);
   };
+  const caves = s.caves ?? [];
+  for (const c of caves) {
+    // 三角が洞窟の口。土砂で塞がっているものは中を抜く
+    const r = town ? 7 : 4.5;
+    ctx.beginPath();
+    ctx.moveTo(X(c.x), Y(c.y) - r);
+    ctx.lineTo(X(c.x) + r, Y(c.y) + r * 0.8);
+    ctx.lineTo(X(c.x) - r, Y(c.y) + r * 0.8);
+    ctx.closePath();
+    ctx.fillStyle = CAVE_COLOR[c.natural ? 'natural' : 'dug'];
+    ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+    ctx.lineWidth = 1;
+    if (!c.blocked) ctx.fill();
+    else {
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = CAVE_COLOR[c.natural ? 'natural' : 'dug'];
+    }
+    ctx.stroke();
+  }
   ctx.globalAlpha = town ? 0.85 : 1;
   for (const b of s.homes) box(b, s.homeHalfM, 2.5, HOME_COLOR);
   for (const b of s.facilities) box(b, s.facilityHalfM, 4.5, FACILITY_COLOR);
@@ -155,6 +176,9 @@ function draw(s, mode, px, sideM) {
   item(HOME_COLOR, `住まい ${count(s.homes)}`);
   item(FACILITY_COLOR, `施設 ${count(s.facilities)}`);
   for (const [k, [name, color]] of Object.entries(SPECIES)) item(color, `${name} ${count(s.people.filter((p) => p.species === k))}`, true);
+  const shownCaves = (s.caves ?? []).filter(inside);
+  item(CAVE_COLOR.natural, `自然洞窟 ${shownCaves.filter((c) => c.natural).length}`);
+  item(CAVE_COLOR.dug, `掘った洞窟 ${shownCaves.filter((c) => !c.natural).length}`);
   // 高さの色と物差し
   const marks = [-600, -150, -25, 0, 8, 45, 110, 300, 500, 700];
   marks.forEach((m, i) => {

@@ -3,6 +3,7 @@
  */
 
 import { createSpaceState, type SpaceState } from './SpaceTypes';
+import { seedNaturalCaves } from '../engine/space/NaturalCaves';
 import { createVenueState, type VenueState } from './VenueTypes';
 import { createRelationStats, type RelationStats } from './RelationTypes';
 import { createSkillStats, type SkillStats } from './SkillTypes';
@@ -314,7 +315,7 @@ export function createInitialWorldState(worldSeed: number, scale: WorldScale = W
     objectStats: createObjectStats(),
     lostObjectNames: {},
     agents: [],
-    space: createSpaceState(worldSeed),
+    space: seedNaturalCaves(createSpaceState(worldSeed), worldSeed, scale),
     ripples: [],
     shiohakuNodes: [],
     reefNodes: [],

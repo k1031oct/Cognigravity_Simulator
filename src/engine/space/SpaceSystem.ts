@@ -19,6 +19,7 @@ import { processDrops } from './SpatialEvents';
 import { processSocialPackets } from './SocialPackets';
 import { processFatigue } from './Fatigue';
 import { collapseBuilding } from '../Construction';
+import { enterCave } from './NaturalCaves';
 
 const REFRESH_INTERVAL = 20;
 /** 道しるべが傷んで消えるまで（風が強いほど早い） */
@@ -50,6 +51,7 @@ export function beginSpace(state: SimulationWorldState, env: EnvClocks): void {
     s.windX = f.windX[cell];
     s.windY = f.windY[cell];
     const p = placeAt(index, a.x, a.y);
+    if (p && p.kind === 'cave' && s.placeId !== p.id) enterCave(state, a, p);
     s.placeId = p ? p.id : null;
     if (p) {
       s.mist = p.mist;
@@ -100,6 +102,8 @@ function refreshLandmarks(state: SimulationWorldState): void {
   sp.landmarks = [
     ...sp.waymarks.map((w) => ({ x: w.x, y: w.y })),
     ...sp.places.filter((p) => p.kind === 'building' || p.kind === 'settlement' || p.kind === 'ruin').map((p) => ({ x: p.x, y: p.y })),
+    // 自然洞窟の口は、霧の中でも岩の裂け目として見分けられる
+    ...sp.places.filter((p) => p.origin === 'natural').map((p) => ({ x: p.x, y: p.y })),
     // 世代を越えて残る記録（潮珀結晶・塩像・石碑）は、霧の中でも立っているのが見える
     ...state.infoRecords.filter((r) => r.kind === 'SHIOHAKU_CRYSTAL_OR_SALT_STATUE').map((r) => ({ x: r.x, y: r.y })),
   ];

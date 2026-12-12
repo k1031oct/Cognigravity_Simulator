@@ -57,6 +57,7 @@ export function createInspection(dir: string) {
         facilities: st.buildings.map((b) => ({ x: b.x, y: b.y, kind: b.kind })),
         homes: homesOf(st).map((d) => ({ x: d.x, y: d.y, species: d.species })),
         people: st.agents.map((a) => ({ x: a.x, y: a.y, species: a.species })),
+        caves: st.space.places.filter((p) => p.kind === 'cave').map((p) => ({ x: p.x, y: p.y, natural: p.origin === 'natural', blocked: p.blocked > 0.2 })),
       };
       writeFileSync(`${dir}/${seed}.json`, JSON.stringify(snapshot));
     },

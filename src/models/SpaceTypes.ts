@@ -6,6 +6,7 @@
  */
 
 import type { FoodItemId } from '../data/foodItems';
+import type { BandId } from '../data/biomes';
 import { createSightState, type SeenThing, type SightState } from './SightTypes';
 import { createOcclusionState, type OcclusionState } from './OcclusionTypes';
 import { createTerrain, type TerrainState } from './TerrainTypes';
@@ -53,7 +54,10 @@ export interface CoarseField {
 }
 
 export type PlaceKind = 'building' | 'settlement' | 'pit' | 'cave' | 'ruin';
-export type PlaceEventKind = 'dug' | 'cleared' | 'escaped' | 'built' | 'founded' | 'inscribed' | 'dropped' | 'collapsed' | 'abandoned' | 'omen' | 'shored' | 'worn' | 'mended';
+export type PlaceEventKind = 'dug' | 'cleared' | 'escaped' | 'built' | 'founded' | 'inscribed' | 'dropped' | 'collapsed' | 'abandoned' | 'omen' | 'shored' | 'worn' | 'mended' | 'formed' | 'found';
+/** 洞窟の生まれ：掘ってできた（dug）・世界生成の時からある（natural。NaturalCaves） */
+export type CaveOrigin = 'dug' | 'natural';
+export const CAVE_ORIGINS: readonly CaveOrigin[] = ['dug', 'natural'];
 /** 崩落の予兆：ひび → 落石 → 地鳴りの音（CaveOmens） */
 export type OmenKind = 'crack' | 'rockfall' | 'rumble';
 export const OMEN_KINDS: readonly OmenKind[] = ['crack', 'rockfall', 'rumble'];
@@ -102,7 +106,36 @@ export interface PlacePacket {
   blocked: number;
   /** 住み着いたもの（後の段階：洞窟・遺構の巣） */
   nest: null;
+  /** 生まれ（掘った穴・洞窟は dug、世界生成の自然洞窟は natural。建物・集落・遺構は dug のまま） */
+  origin: CaveOrigin;
+  /** 自然洞窟の帯域（data/biomes。掘った場所は null） */
+  band: BandId | null;
+  /** 入った件数（社会的な個体が外から入った回数） */
+  visits: number;
+  /** 入った人（新しい順に上限まで） */
+  visitors: number[];
 }
+
+/** 自然洞窟と、洞窟に入った・崩れた件数（外から数えるだけ） */
+export interface CaveStats {
+  /** 世界生成で置いた自然洞窟（帯域ごと） */
+  naturalByBand: Record<BandId, number>;
+  /** 洞窟に入った件数（生まれごと）・初めて人の入った自然洞窟 */
+  entries: Record<CaveOrigin, number>;
+  entriesByBand: Record<BandId, number>;
+  found: number;
+  /** 崩れた件数（生まれごと。自然洞窟は帯域ごとにも） */
+  collapses: Record<CaveOrigin, number>;
+  collapsesByBand: Record<BandId, number>;
+  /** 自然洞窟を掘り広げた仕事 */
+  dugIntoNatural: number;
+}
+
+const byBand = (): Record<BandId, number> => ({ 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 });
+export const createCaveStats = (): CaveStats => ({
+  naturalByBand: byBand(), entries: { dug: 0, natural: 0 }, entriesByBand: byBand(), found: 0,
+  collapses: { dug: 0, natural: 0 }, collapsesByBand: byBand(), dugIntoNatural: 0,
+});
 
 /** 道しるべ（迷った人が立てる。傷んで消える） */
 export interface Waymark {
@@ -207,6 +240,7 @@ export const createCaveInStats = (): CaveInStats => ({
 /** 外から数える累計（検証・観察用） */
 export interface SpaceStats {
   caveIns: CaveInStats;
+  caves: CaveStats;
   events: Record<SpatialEventKind, number>;
   /** 危ない機会（霧の中の遠出・霧や風の中の声・荷を持った道中）と、しくじらずに済んだ数 */
   chances: Record<SpatialEventKind, number>;
@@ -329,6 +363,7 @@ export function createSpaceState(seed: number): SpaceState {
     occlusion: createOcclusionState(),
     stats: {
       caveIns: createCaveInStats(),
+      caves: createCaveStats(),
       events: byEvent(), chances: byEvent(), toLearning: byEvent(),
       astrayTicks: 0, detours: 0, waits: 0, heldTongue: 0, waymarksSet: 0, waymarksLost: 0, waysTaught: 0, loadsBound: 0, notesLeft: 0,
       foodSpilled: 0, foodFound: 0, foodRotted: 0, dugWork: 0, cavesFormed: 0, collapses: 0, buried: 0,

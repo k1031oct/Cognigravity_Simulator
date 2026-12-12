@@ -56,15 +56,19 @@ function newPlace(state: SimulationWorldState, kind: PlaceKind, x: number, y: nu
     id: state.space.nextPlaceId++, kind, x, y, radius, depth: 0, wall, integrity: 1,
     mist: f.mist[i], wind: windSpeedAt(f, i), heat: f.heat[i], updatedTick: state.tick,
     refId, history: [], workers: {}, rests: [], omen: 0, omenRound: 0, noticed: 0, shoredUntil: -1, blocked: 0, nest: null,
+    origin: 'dug', band: null, visits: 0, visitors: [],
   };
   state.space.places.push(p);
-  if (state.space.places.length > PLACES_MAX) dropFaintest(state);
+  // 自然洞窟は上限に数えない（世界の側の地形なので埋もれない）
+  if (state.space.places.length > PLACES_MAX + naturalCount(state)) dropFaintest(state);
   return p;
 }
 
+const naturalCount = (state: SimulationWorldState): number => state.space.places.reduce((n, p) => n + (p.origin === 'natural' ? 1 : 0), 0);
+
 function dropFaintest(state: SimulationWorldState): void {
   const ps = state.space.places;
-  const rank = (p: PlacePacket): number => (p.kind === 'building' || p.kind === 'settlement' || state.space.trapped.some((t) => t.placeId === p.id) ? 1000 : 0) + p.depth * 4 + p.history.length + p.rests.length * 2;
+  const rank = (p: PlacePacket): number => (p.origin === 'natural' ? 1e6 : 0) + (p.kind === 'building' || p.kind === 'settlement' || state.space.trapped.some((t) => t.placeId === p.id) ? 1000 : 0) + p.depth * 4 + p.history.length + p.rests.length * 2;
   let worst = 0;
   for (let i = 1; i < ps.length; i++) if (rank(ps[i]) < rank(ps[worst])) worst = i;
   ps.splice(worst, 1);
@@ -101,6 +105,7 @@ export function digAt(state: SimulationWorldState, x: number, y: number, work: n
   }
   p.depth += dug;
   st.dugWork += dug;
+  if (p.origin === 'natural') st.caves.dugIntoNatural += dug;
   if (who) p.workers[who.id] = (p.workers[who.id] ?? 0) + dug;
   p.radius = metersToNorm(state.scale, Math.min(60, 12 + 5 * p.depth));
   if (p.kind !== 'ruin') p.wall = Math.min(0.9, 0.3 + 0.12 * p.depth);
@@ -228,6 +233,8 @@ function wearPits(state: SimulationWorldState, tide: number, inside: Map<number,
     p.integrity -= caveFatigue(state, p, tide, inside.get(p.id) ?? [], p.depth / CAVE_DEPTH);
     if (p.integrity <= 0) {
       sp.stats.collapses++;
+      sp.stats.caves.collapses[p.origin]++;
+      if (p.band !== null) sp.stats.caves.collapsesByBand[p.band]++;
       sp.fatigue.broken.cave++;
       if (p.noticed > 0) {
         sp.stats.collapsesNoticed++;
@@ -235,9 +242,11 @@ function wearPits(state: SimulationWorldState, tide: number, inside: Map<number,
       }
       const caught = caveIn(state, p, inside.get(p.id) ?? []);
       p.integrity = 1;
-      p.kind = p.depth >= CAVE_DEPTH ? 'cave' : 'pit';
+      // 自然洞窟は崩れても洞窟のまま（土砂で浅くなるだけで、穴として埋まり消えはしない）
+      p.kind = p.origin === 'natural' || p.depth >= CAVE_DEPTH ? 'cave' : 'pit';
       p.wall = Math.min(0.9, 0.3 + 0.12 * p.depth);
-      notePlace(p, state.tick, 'collapsed', null, p.blocked < 0.9 ? '潮に洗われて、一部が崩れた' : '潮に洗われて崩れた');
+      const why = waterDepth(state, p.x, p.y, tide) > 0 ? '潮に洗われて' : '岩が疲れて';
+      notePlace(p, state.tick, 'collapsed', null, p.blocked < 0.9 ? `${why}、一部が崩れた` : `${why}崩れた`);
       for (const a of caught) {
         a.energy -= BURIED_ENERGY;
         a.lastWoundTick = state.tick;
@@ -248,7 +257,7 @@ function wearPits(state: SimulationWorldState, tide: number, inside: Map<number,
     }
     if (p.depth <= 0) gone = true;
   }
-  if (gone) sp.places = sp.places.filter((p) => (p.kind !== 'pit' && p.kind !== 'cave') || p.depth > 0);
+  if (gone) sp.places = sp.places.filter((p) => (p.kind !== 'pit' && p.kind !== 'cave') || p.origin === 'natural' || p.depth > 0);
 }
 
 /** 毎ティック：場所を更新し、升からの引き表を返す */
