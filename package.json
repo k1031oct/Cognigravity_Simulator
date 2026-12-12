@@ -15,6 +15,7 @@
     "debug:sim": "tsx scripts/debugRunCli.mjs",
     "dist:win": "pnpm run build && electron-builder --win dir && pnpm run build:debug",
     "compare:pc": "tsx scripts/playerComparison.ts",
+    "report:final": "tsx scripts/finalReport.ts",
     "verify:sim": "tsx scripts/verifySimulation.ts"
   },
   "build": {

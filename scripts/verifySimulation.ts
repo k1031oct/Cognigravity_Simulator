@@ -116,7 +116,7 @@ function runLoreIntegrityTest(): void {
   const articles = loreRepo.getAllArticles();
   const categories = loreRepo.getCategories();
   assert(categories.length === 8, `カテゴリ数が8ではありません: ${categories.length}`);
-  assert(articles.length === 42, `記事数が42ではありません: ${articles.length}`);
+  assert(articles.length === 46, `記事数が46ではありません: ${articles.length}`);
 
   const unresolvedLinks: Array<{ fromId: string; target: string }> = [];
   let totalLinks = 0;
@@ -145,7 +145,7 @@ function runLoreIntegrityTest(): void {
     `未解決のWikiリンクが残っています: ${JSON.stringify(unresolvedLinks)}`
   );
   console.log(
-    `[OK] ロアWikiデータ検証完了: 8カテゴリ・42記事、全${totalLinks}件の[[Wikiリンク]]解決確認（うち親記事エイリアス解決=${aliasResolvedCount}件、未解決=0件）`
+    `[OK] ロアWikiデータ検証完了: 8カテゴリ・46記事、全${totalLinks}件の[[Wikiリンク]]解決確認（うち親記事エイリアス解決=${aliasResolvedCount}件、未解決=0件）`
   );
 }
 

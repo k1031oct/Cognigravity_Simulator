@@ -50,9 +50,11 @@ interface SeedResult {
   firstHumanTick: number;
   maxHumans: number;
   endings: number;
+  minHumans: number;
+  endHumans: number;
 }
 
-export function runMultiSeedVerification(): void {
+export function runMultiSeedVerification(seeds: readonly number[] = SEEDS, ticks = TICKS_PER_SEED, strict = true): void {
   const config = new WorldConfigRepository();
   const results: SeedResult[] = [];
   const cyclePeaks: number[] = [];
@@ -94,14 +96,15 @@ export function runMultiSeedVerification(): void {
   const lg = createLedgerAgg();
   const med = { treated: 0, cured: 0, failed: 0, noSupply: 0, untreated: 0, bySeverity: [0, 0, 0, 0], causes: {} as Record<string, number>, bw: [0, 0, 0, 0], bwo: [0, 0, 0, 0], nw: [0, 0], nwo: [0, 0] };
 
-  for (const seed of SEEDS) {
+  for (const seed of seeds) {
     const engine = new SimulationEngine(config, new SimulationHistoryRepository(), seed);
     let firstHumanTick = -1;
     let maxHumans = 0;
     let cyclePeak = 0;
     let wasDormant = engine.getState().isDormantEra;
     let endings = 0;
-    for (let t = 0; t < TICKS_PER_SEED; t++) {
+    let minHumansAfter = Infinity;
+    for (let t = 0; t < ticks; t++) {
       engine.step();
       const st = engine.getState();
       if (st.isDormantEra && !wasDormant) {
@@ -125,6 +128,7 @@ export function runMultiSeedVerification(): void {
       if (humans > 0 && firstHumanTick < 0) firstHumanTick = st.tick;
       cyclePeak = Math.max(cyclePeak, humans);
       maxHumans = Math.max(maxHumans, humans);
+      if (firstHumanTick >= 0 && st.tick >= firstHumanTick + 400) minHumansAfter = Math.min(minHumansAfter, humans);
       minNatives = Math.min(minNatives, natives.highlander, natives.abyssal);
       if (t % 500 === 0) {
         sampleDesireIntellect(di, st);
@@ -163,7 +167,7 @@ export function runMultiSeedVerification(): void {
     }
     const st = engine.getState();
     if (cyclePeak > 0) cyclePeaks.push(cyclePeak);
-    results.push({ seed, cycles: st.cycleCount, firstHumanTick, maxHumans, endings });
+    results.push({ seed, cycles: st.cycleCount, firstHumanTick, maxHumans, endings, minHumans: Number.isFinite(minHumansAfter) ? minHumansAfter : 0, endHumans: st.agents.filter((a) => a.species === 'human').length });
     for (const [k, v] of Object.entries(st.conflictCounts)) conflictTotals[k] = (conflictTotals[k] ?? 0) + v;
     for (const e of [...st.archivedChronicles, ...st.chronicleEntries]) {
       chronicle[e.status]++;
@@ -256,22 +260,27 @@ export function runMultiSeedVerification(): void {
     for (const x of st.wild.apexAppearances) apexSeen.push({ seed, cycle: x.cycle, humans: x.humans, label: THREAT_DEFINITIONS[x.kind].label });
   }
 
-  for (const r of results) {
-    assert(r.firstHumanTick >= 0, `Seed=${r.seed} で人間が一度も生まれませんでした（山の民の誕生と混血が働いていません）`);
-    assert(r.maxHumans <= MAX_HUMANS, `Seed=${r.seed} で人間が際限なく膨張しました: ${r.maxHumans}`);
+  if (strict) {
+    for (const r of results) {
+      assert(r.firstHumanTick >= 0, `Seed=${r.seed} で人間が一度も生まれませんでした（山の民の誕生と混血が働いていません）`);
+      assert(r.maxHumans <= MAX_HUMANS, `Seed=${r.seed} で人間が際限なく膨張しました: ${r.maxHumans}`);
+    }
+    assert(minNatives >= MIN_NATIVES, `海・山の民が枯渇しました: 最小 ${minNatives}`);
+    assert(travelerCounts.every((n) => n >= 1), '名もなき旅人のいない世界の終わりがありました');
+    assert(chronicle.told > 0, '年代記に語られ続ける項目が一度も記されません');
+    // 3種族の社会形成：海・山の民にも失敗と改善のサイクルが回っている（結晶化するかどうかは結果として報告するだけ）
+    assert(sa.totals.learnGenerated.abyssal > 0 && sa.totals.learnGenerated.highlander > 0, '海・山の民が仮説を一度も立てていません');
+    // 特異点獣は繁栄した文明紀にだけ現れる（人間が APEX_MIN_HUMANS 人に満たない低迷期の紀には来ない）
+    assert(apexSeen.every((x) => x.humans >= APEX_MIN_HUMANS), `低迷期の紀に特異点獣が現れました: ${JSON.stringify(apexSeen)}`);
   }
-  assert(minNatives >= MIN_NATIVES, `海・山の民が枯渇しました: 最小 ${minNatives}`);
-  assert(travelerCounts.every((n) => n >= 1), '名もなき旅人のいない世界の終わりがありました');
-  assert(chronicle.told > 0, '年代記に語られ続ける項目が一度も記されません');
-  // 3種族の社会形成：海・山の民にも失敗と改善のサイクルが回っている（結晶化するかどうかは結果として報告するだけ）
-  assert(sa.totals.learnGenerated.abyssal > 0 && sa.totals.learnGenerated.highlander > 0, '海・山の民が仮説を一度も立てていません');
-  // 特異点獣は繁栄した文明紀にだけ現れる（人間が APEX_MIN_HUMANS 人に満たない低迷期の紀には来ない）
-  assert(apexSeen.every((x) => x.humans >= APEX_MIN_HUMANS), `低迷期の紀に特異点獣が現れました: ${JSON.stringify(apexSeen)}`);
 
   const sortedPeaks = [...cyclePeaks].sort((x, y) => x - y);
   const avg = (xs: number[]): string => (xs.reduce((x, y) => x + y, 0) / Math.max(1, xs.length)).toFixed(1);
   console.log(
-    `[OK] 複数シード長時間実測 (${SEEDS.length}シード×${TICKS_PER_SEED}Tick) 到達文明紀 ${results.map((r) => `${r.seed}:${r.cycles}`).join(', ')}`
+    `[OK] 複数シード長時間実測 (${seeds.length}シード×${ticks}Tick) 到達文明紀 ${results.map((r) => `${r.seed}:${r.cycles}`).join(', ')}`
+  );
+  console.log(
+    `     人間の数（立ち上がり400Tick後の最小/最大/終了時）: ${results.map((r) => `${r.seed}: ${r.minHumans}/${r.maxHumans}/${r.endHumans}`).join('、')}`
   );
   console.log(
     `     最初の人間の誕生 Tick ${results.map((r) => r.firstHumanTick).join(' / ')}、世界の終わり 計${results.reduce((x, r) => x + r.endings, 0)}回、人間の最大 ${Math.max(...results.map((r) => r.maxHumans))}人`
@@ -297,7 +306,7 @@ export function runMultiSeedVerification(): void {
   console.log(
     `     人間間抗争: ${Object.entries(conflictTotals).map(([k, v]) => `${k} ${v}`).join(' / ')}`
   );
-  const runs = SEEDS.length;
+  const runs = seeds.length;
   console.log(
     `     自然の脅威（A帯）: 出現 1ラン平均${(threats.appeared / runs).toFixed(1)}体、仕留めた ${threats.slain}体、脅威による人間の死 ${threats.deaths}人（1ラン平均${(threats.deaths / runs).toFixed(2)}人）、カニの盗難 1ラン平均${(threats.stolen / runs).toFixed(1)}`
   );
@@ -351,7 +360,7 @@ export function runMultiSeedVerification(): void {
   printCommerce(ca);
   printRelations(ra);
   printLanguages(la);
-  printLedger(lg, SEEDS.length);
+  printLedger(lg, seeds.length);
   console.log(
     `     共同体の目的 ${purposesSeen.size}種（${[...purposesSeen].join(', ')}）、事後ラベル ${labelsSeen.size}種`
   );
