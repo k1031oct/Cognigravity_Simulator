@@ -101,7 +101,12 @@ function fidelity(seed: number): string {
   const h2 = being(state, rng, 'human', 0.5, 0.45);
   const sea = being(state, rng, 'abyssal', 0.5, 0.6);
   const ridge = being(state, rng, 'highlander', 0.5, 0.4);
-  assert(crossSpeciesFidelity(h1, h2) === 1, '人間どうしの聞き取りが変わっています');
+  h1.tongue = 2;
+  h2.tongue = 2;
+  assert(crossSpeciesFidelity(h1, h2) === 1, '同じ母語の人間どうしの聞き取りが変わっています');
+  h2.tongue = 1;
+  assert(crossSpeciesFidelity(h1, h2) < 1, '母語の違う人間どうしが完全に伝わっています（三言語）');
+  h2.tongue = 2;
   const seaToRidge = crossSpeciesFidelity(sea, ridge);
   const humanToSea = crossSpeciesFidelity(h1, sea);
   assert(seaToRidge < 0.3, `海の民の共鳴が山の民に届きすぎます: ${seaToRidge}`);

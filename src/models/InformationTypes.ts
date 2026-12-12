@@ -8,6 +8,8 @@
  * 既存の霧律（mistLevel）・潮律（tideLevel）・浅瀬の位置（塩害）で近似する。
  */
 
+import type { LangId } from './LanguageTypes';
+
 import type { SandArtNode } from './types';
 
 /** 情報の話題（knownMemories は話題ごとに最新の1件だけを持つ） */
@@ -148,6 +150,9 @@ export interface RecordedMedium {
   legibility: number;
   /** 刻んだ者の伝達様式（読む者の種族で翻訳率が決まる） */
   script: CommChannel;
+  /** 書かれた言語（三言語。読む者の言葉の理解で減る）と、訳した記録なら元の言語 */
+  lang: LangId;
+  translatedFrom?: LangId;
   authorId: number;
   createdTick: number;
   /** 刻まれた文明紀（前の文明紀の記録を読むと記憶残響になる） */

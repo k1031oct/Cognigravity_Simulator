@@ -28,6 +28,7 @@ import { runNecessitiesVerification } from './necessitiesVerification';
 import { runCarryingVerification } from './carryingVerification';
 import { runVenueVerification } from './venueVerification';
 import { runRelationVerification } from './relationVerification';
+import { runLanguageVerification } from './languageVerification';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) {
@@ -166,4 +167,5 @@ runNecessitiesVerification();
 runCarryingVerification();
 runVenueVerification();
 runRelationVerification();
+runLanguageVerification();
 runLoreIntegrityTest();

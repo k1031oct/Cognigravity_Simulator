@@ -24,7 +24,9 @@ import { noteContact } from './Relations';
 import { economyOf } from './LocalEconomy';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog } from '../models/WorldState';
-import type { WorldAgent } from '../models/WorldAgent';
+import { langOf, type WorldAgent } from '../models/WorldAgent';
+import { LANG_SHORT, understanding, type LangId } from '../models/LanguageTypes';
+import { hearLanguage, isPractical } from './Languages';
 import type { EnvClocks, SandArtNode } from '../models/types';
 import type { EventMemory, InformationPacket, KnownMemory, MediumKind, RecordedMedium } from '../models/InformationTypes';
 import {
@@ -86,7 +88,8 @@ export function inscribe(
   y: number,
   packet: InformationPacket,
   fidelity: number,
-  anchor?: SandArtNode
+  anchor?: SandArtNode,
+  translatedFrom?: LangId
 ): RecordedMedium {
   const record: RecordedMedium = {
     id: state.infoStats.nextRecordId++,
@@ -98,6 +101,8 @@ export function inscribe(
     fidelity,
     legibility: 1,
     script: author.species === 'human' && author.isMute ? 'bone_flute' : NATIVE_CHANNEL[author.species],
+    lang: langOf(author),
+    translatedFrom,
     authorId: author.id,
     createdTick: state.tick,
     cycle: state.cycleCount,
@@ -262,6 +267,22 @@ function decayRecords(state: SimulationWorldState, env: EnvClocks): void {
   }
 }
 
+/**
+ * 訳して書き残す（三言語）：母語と違う言葉の記録を実用水準でわかる、書く人（w2 の高い大人の人間）は、
+ * 近くに同じ出来事の自分の言葉の記録がなければ、自分の母語へ訳して木札・アシ紙に書き残す
+ */
+function considerTranslating(state: SimulationWorldState, a: WorldAgent, r: RecordedMedium, got: number): void {
+  if (!canWrite(a) || !isPractical(a, r.lang) || r.lang === a.tongue) return;
+  const near = infoDistance(state.scale, 'duplicateRecord');
+  for (const o of state.infoRecords) {
+    if (o.packet.rootId === r.packet.rootId && o.lang === a.tongue && Math.hypot(o.x - a.x, o.y - a.y) < near) return;
+  }
+  const material = a.y > 0.5 ? '塩華アシ紙' : '木札';
+  inscribe(state, a, 'REED_PAPER_OR_WOOD', material, a.x, a.y, r.packet, got, undefined, r.lang);
+  state.languages.translatedRecords++;
+  logOnce(state, 'translate', `📜【翻訳】#${a.id}が${LANG_SHORT[r.lang]}の言葉の「${TOPIC_DEFINITIONS[r.packet.topic].label}」を${LANG_SHORT[a.tongue]}の言葉へ訳して${material}に書き留めました。`, 'text-sky-300');
+}
+
 /** 記録のそばにいる者が読む */
 function readRecords(state: SimulationWorldState): void {
   const readR = infoDistance(state.scale, 'read');
@@ -276,9 +297,24 @@ function readRecords(state: SimulationWorldState): void {
       // もう古びた出来事（消えた脅威・掘られた鉱脈）は、読めても今の行動には使えない
       if (!isPacketCurrent(state, r.packet)) continue;
       const echo = r.kind === 'SHIOHAKU_CRYSTAL_OR_SALT_STATUE' ? ECHO_BONUS : 0;
-      const tr = Math.min(1, translationRate(r.script, a.species, a.heritage) + echo);
+      // 様式の読み取りやすさ × 書かれた言語の理解（三言語。訳された記録は読み手の言葉で書かれていれば素直に読める）
+      const lang = r.lang ?? 2;
+      const clarity = r.script === 'bone_flute' ? 1 : understanding(a, lang);
+      const tr = Math.min(1, translationRate(r.script, a.species) * clarity + echo);
       const got = r.fidelity * r.legibility * tr;
-      if (got < UNDERSTAND_FIDELITY) continue;
+      const foreign = r.script !== 'bone_flute' && lang !== langOf(a);
+      if (got < UNDERSTAND_FIDELITY) {
+        if (foreign && r.fidelity * r.legibility * Math.min(1, translationRate(r.script, a.species) + echo) >= UNDERSTAND_FIDELITY) {
+          state.languages.recordForeignLost++;
+          hearLanguage(state, a, lang);
+        }
+        continue;
+      }
+      if (foreign) {
+        state.languages.recordForeignRead++;
+        hearLanguage(state, a, lang);
+        considerTranslating(state, a, r, got);
+      }
       // 滲みかけた記録は欠けたまま読まれる（誤伝）
       if (!wouldRemember(state, a, r.packet, got)) continue;
       remember(state, a, corruptOnReceipt(state, r.packet, got, a.id), got, r.kind);
@@ -287,7 +323,7 @@ function readRecords(state: SimulationWorldState): void {
       byId ??= new Map(state.agents.map((x) => [x.id, x]));
       const author = byId.get(r.authorId);
       const tone = author?.w ?? r.packet.tone;
-      if (tone) noteContact(state, a, r.authorId, tone, 'record', author !== undefined);
+      if (tone) noteContact(state, a, r.authorId, tone, 'record', author !== undefined, clarity);
       if (r.cycle < state.cycleCount) {
         state.infoStats.ancientReads++;
         logOnce(

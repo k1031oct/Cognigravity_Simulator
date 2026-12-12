@@ -10,6 +10,7 @@
  * 世界の内側に市場価格は持たない。数えるのは外からの累計（state.commerce）だけ。乱数は使わない。
  */
 
+import { tradeUnderstood } from './Languages';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { WarehouseInventory } from '../models/EcosystemGrid';
@@ -147,6 +148,8 @@ export function buyToLarder(state: SimulationWorldState, b: WorldAgent, want: nu
       break;
     }
     const { s, ask, stock } = found;
+    // 言葉が通じなければ交渉が成らない（三言語。身ぶりで半ばは通じ、仲介者が取り持つこともある）
+    if (!tradeUnderstood(state, b, s)) break;
     const qty = Math.min(want - got, stock, b.wealth / Math.max(1e-6, ask));
     if (qty <= 0.01) {
       state.commerce.noMoney.food++;
@@ -174,6 +177,7 @@ export function buyFood(state: SimulationWorldState, b: WorldAgent, want: number
     return 0;
   }
   const { s, ask, stock } = found;
+  if (!tradeUnderstood(state, b, s)) return 0;
   const bid = bidPrice(b, 'food', urgency);
   if (bid < ask) {
     cs.priceGap.food++;
@@ -226,6 +230,7 @@ export function buyGood(state: SimulationWorldState, b: WorldAgent, kind: GoodKi
     return -1;
   }
   const { s, ask } = found;
+  if (!tradeUnderstood(state, b, s)) return -1;
   const bid = bidPrice(b, kind, urgency);
   if (bid < ask) {
     cs.priceGap[kind]++;

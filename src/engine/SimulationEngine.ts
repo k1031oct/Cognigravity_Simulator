@@ -33,6 +33,7 @@ import { processSociety } from './SocietySystem';
 import { processCarrying } from './Carrying';
 import { processVenues } from './Venues';
 import { pruneContacts } from './Relations';
+import { processLanguages } from './Languages';
 import { processCivilization } from './CivilizationSystem';
 import { processBelief } from './BeliefSystem';
 import { forEachEconomy, withAgentEconomy } from './LocalEconomy';
@@ -198,6 +199,7 @@ export class SimulationEngine {
     processCarrying(state);
     processVenues(state);
     pruneContacts(state);
+    processLanguages(state);
     processConstruction(state);
     processCivilization(state);
     processBelief(state);

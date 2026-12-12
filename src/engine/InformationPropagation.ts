@@ -18,6 +18,9 @@
  *   - 助けを求める声は骨笛で発し、聞き取れた者だけが応えられる（MissionSystem の callForHelp）
  */
 
+import { understanding } from '../models/LanguageTypes';
+import { langOf } from '../models/WorldAgent';
+import { hearLanguage, mediateTalk } from './Languages';
 import { noteContact } from './Relations';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog } from '../models/WorldState';
@@ -32,6 +35,7 @@ import {
   channelBaseRange,
   infoDistance,
   translationRate,
+  isLanguageChannel,
 } from '../data/informationChannels';
 import { clamp } from '../utils/math';
 import { onMemoryDisplaced } from './RecordedMedia';
@@ -194,23 +198,47 @@ export function utter(
   const code = channel === 'bone_flute' ? FLUTE_CODE[packet.topic] : undefined;
   const sent: InformationPacket = code ? { ...packet, x: speaker.x, y: speaker.y, detail: code } : packet;
   const mistLoss = 1 - def.mistNoise * env.mistLevel;
+  const spoken = isLanguageChannel(channel);
+  const lang = langOf(speaker);
   for (const l of nearbyAgents(state, speaker.x, speaker.y, range)) {
     if (l === speaker || !isInformationAgent(l)) continue;
     if (Math.abs(l.x - speaker.x) > range || Math.abs(l.y - speaker.y) > range) continue;
     if (Math.hypot(l.x - speaker.x, l.y - speaker.y) > range) continue;
-    const tr = translationRate(channel, l.species, l.heritage, isInWater(l.y, env.tideLevel));
-    const got = Math.min(def.maxFidelity, fidelity * RELAY_DECAY * tr * (1 - Math.min(100, l.noise) / 250) * mistLoss);
+    // 様式の受け取りやすさ × 聞き手の言葉の理解（三言語。骨笛のコードは言葉ではない）
+    const modality = translationRate(channel, l.species, isInWater(l.y, env.tideLevel));
+    const plain = fidelity * RELAY_DECAY * modality * (1 - Math.min(100, l.noise) / 250) * mistLoss;
+    let clarity = 1;
+    if (spoken) {
+      clarity = understanding(l, lang);
+      if (clarity < 1) hearLanguage(state, l, lang);
+    }
+    let got = Math.min(def.maxFidelity, plain * clarity);
     if (got < UNDERSTAND_FIDELITY) {
-      stats.garbled++;
-      continue;
+      // 言葉の隔たりで取れなかった時は、両方の言葉がわかる人が近くにいれば取り持つ（一段の伝え直しで正確さが落ちる）
+      const lost = spoken && Math.min(def.maxFidelity, plain) >= UNDERSTAND_FIDELITY;
+      if (lost) state.languages.talkLost++;
+      const viaMediator = lost ? mediateTalk(state, speaker, l) : null;
+      if (!viaMediator) {
+        stats.garbled++;
+        continue;
+      }
+      got = Math.min(def.maxFidelity, plain * RELAY_DECAY * understanding(viaMediator, lang));
+      // 人づての言葉なので、話し手との関係の記憶は半分の重みで残る
+      clarity = 0.5 * understanding(viaMediator, lang);
+      if (got < UNDERSTAND_FIDELITY) {
+        stats.garbled++;
+        continue;
+      }
+    } else if (spoken && clarity < 1) {
+      state.languages.talkForeign++;
     }
     understood.push(l);
     // 欠けた情報（誤伝）は、記憶に入るときだけ作る
     if (!wouldRemember(state, l, sent, got)) continue;
     remember(state, l, corruptOnReceipt(state, sent, got, l.id), got, channel);
     stats.deliveries++;
-    // 聞いた側の記憶に、話し手と受けた時の近似率・非対称の重みを残す（関係値の正の入口。Relations）
-    noteContact(state, l, speaker.id, speaker.w, 'talk', true);
+    // 聞いた側の記憶に、話し手と受けた時の近似率・非対称の重みを残す（関係値の正の入口。言葉の理解で弱まる。Relations）
+    noteContact(state, l, speaker.id, speaker.w, 'talk', true, clarity);
   }
   return understood;
 }

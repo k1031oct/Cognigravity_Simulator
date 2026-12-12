@@ -91,26 +91,26 @@ export const NATIVE_CHANNEL: Record<Species, CommChannel> = {
 };
 
 /**
- * 伝達様式 × 聞き手の種族の翻訳率（0〜1）。人間は海と山の混血なので、出自 heritage
- * （山 −1 ⇄ 海 +1）に寄るほど、その側の様式を読み取れる。
+ * 伝達様式そのものの受け取りやすさ（0〜1）。言葉の隔たりは別に、聞き手の言語の理解（LanguageTypes.understanding）で掛ける
+ * （三言語 2026-12-12。それまでは出自 heritage で様式の翻訳率を決めていた）。
+ * 声は誰にでも聞こえる。指話は山の民の身ぶりで、ほかの者には形が読み取りにくい。共鳴は水を伝わる内部振動なので、
+ * 水に浸かっていない海の民以外には聞き取りにくい。骨笛は言葉ではなく圧縮コード（危険・集合）なので言語によらない
  */
-export function translationRate(channel: CommChannel, listener: Species, heritage: number, listenerInWater = false): number {
+export function translationRate(channel: CommChannel, listener: Species, listenerInWater = false): number {
   switch (channel) {
     case 'voice':
-      return listener === 'human' ? 1 : 0.35;
+      return 1;
     case 'finger_sign':
-      if (listener === 'highlander') return 1;
-      return listener === 'human' ? 0.4 + 0.4 * Math.max(0, -heritage) : 0.1;
-    case 'resonance': {
-      if (listener === 'abyssal') return 1;
-      // 共鳴は水を伝わる内部振動なので、水に浸かっている聞き手ほど鮮明に聞き取れる
-      const base = listener === 'human' ? 0.4 + 0.4 * Math.max(0, heritage) : 0.1;
-      return Math.min(1, base + (listenerInWater ? 0.3 : 0));
-    }
+      return listener === 'highlander' ? 1 : 0.8;
+    case 'resonance':
+      return listener === 'abyssal' || listenerInWater ? 1 : 0.7;
     case 'bone_flute':
       return listener === 'human' ? 0.9 : 0.5;
   }
 }
+
+/** 骨笛は言葉ではないので、聞き手の言語の理解を掛けない */
+export const isLanguageChannel = (channel: CommChannel): boolean => channel !== 'bone_flute';
 
 export interface TopicDefinition {
   label: string;

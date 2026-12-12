@@ -6,6 +6,8 @@
 import { createInitialWarehouse, type WarehouseInventory } from './EcosystemGrid';
 import { createPriceMemory, type CarryTrip, type TradeKind } from './CommerceTypes';
 import type { ContactMemory } from './RelationTypes';
+import { LANG_COUNT, langPos, motherTongue, nativeLangOf, type LangId } from './LanguageTypes';
+import { metersToNorm } from '../data/worldScale';
 import type { BeliefMission } from './BeliefTypes';
 import type { SocialTask } from './SocietyTypes';
 import type { LifestyleActivity } from './LifestyleFeedback';
@@ -79,6 +81,18 @@ export class WorldAgent {
   public carrier = false;
   /** 会話で聞いた・記録で読んだ送り手ごとの記憶（近似率と非対称の重みを残す。関係値はこの集計として読む。Relations） */
   public contacts: ContactMemory[] = [];
+  /** 母語（人間は山寄り1・独自2・海寄り3。海・山の民は種族の言語で、langOf が種族から読む。LanguageTypes） */
+  public tongue: LangId = 2;
+  /** 言語ごとの学習した習熟（0〜1。理解＝素＋(1−素)×習熟）と、最後に聞いたティック（使わなければ衰える） */
+  public langSkill: number[] = new Array(LANG_COUNT).fill(0);
+  public langHeard: number[] = new Array(LANG_COUNT).fill(-9999);
+  /** 言葉の仲介の成功（そのうち領域・種族をまたいだもの）。重なると通訳・外交官的役割になる（Languages） */
+  /** 学習して実用水準に達した言語の数の最高 */
+  public langPeak = 0;
+  public mediations = 0;
+  public mediationsAcross = 0;
+  public interpreter = false;
+  public diplomat = false;
   public clothing = 0;
   public clothingSpecies: Species | null = null;
   /** 住まい（そこにいる間は曝露を遮る。Exposure） */
@@ -351,6 +365,25 @@ export class WorldAgent {
     }
 
     if (species === 'human') recordIntellectBirth(state.learning.stats.intellectBirths, this, oppositeParent !== null);
+    // 母語：親（母を重く）・血統・生まれた場所（1km）で話されている言葉から決まる（LanguageTypes。乱数は使わない）
+    if (species === 'human') {
+      const r = metersToNorm(state.scale, 1000);
+      let sum = 0;
+      let n = 0;
+      for (const o of state.agents) {
+        if (Math.abs(o.x - this.x) > r || Math.abs(o.y - this.y) > r || Math.hypot(o.x - this.x, o.y - this.y) > r) continue;
+        sum += langPos(o.species === 'human' ? o.tongue : nativeLangOf(o.species));
+        n++;
+      }
+      const mother = parentA?.sex === 'female' ? parentA : parentB?.sex === 'female' ? parentB : null;
+      const father = mother === parentA ? parentB : parentA;
+      this.tongue = motherTongue(this.heritage, n > 0 ? sum / n : 0, mother, father);
+      const ls = state.languages;
+      ls.births[this.tongue]++;
+      if (parentA && parentB && this.tongue !== langOf(parentA) && this.tongue !== langOf(parentB)) ls.shiftedBirths++;
+    } else {
+      this.tongue = nativeLangOf(species);
+    }
 
     this.energy = rng.range(75, 98);
     this.noise = rng.range(5, 22);
@@ -560,4 +593,9 @@ export class WorldAgent {
     const target = decideAgentTarget(this, env, state, rng);
     applyAgentInteractionsAndMovement(this, target, env, state, rng);
   }
+}
+
+/** 話す言葉（人間は母語、海・山の民は種族の言語） */
+export function langOf(a: { species: Species; tongue: LangId }): LangId {
+  return a.species === 'human' ? a.tongue : nativeLangOf(a.species);
 }

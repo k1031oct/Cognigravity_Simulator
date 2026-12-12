@@ -25,6 +25,7 @@ import { collectTraits, createTraitsAgg, printTraits, sampleTraits } from './spe
 import { collectNecessity, createNecessityAgg, printNecessity } from './necessitiesReport';
 import { collectCommerce, createCommerceAgg, printCommerce } from './commerceReport';
 import { collectRelations, createRelationAgg, printRelations } from './relationReport';
+import { collectLanguages, createLanguageAgg, printLanguages, sampleLanguages } from './languageReport';
 import { collectDesireIntellect, createDesireIntellectAgg, printDesireIntellect, sampleDesireIntellect } from './desireIntellectReport';
 
 /** 4446 は介入検証で第2文明紀の点火を見るシード（バイオーム仕様 9節） */
@@ -88,6 +89,7 @@ export function runMultiSeedVerification(): void {
   const na = createNecessityAgg();
   const ca = createCommerceAgg();
   const ra = createRelationAgg();
+  const la = createLanguageAgg();
   const med = { treated: 0, cured: 0, failed: 0, noSupply: 0, untreated: 0, bySeverity: [0, 0, 0, 0], causes: {} as Record<string, number>, bw: [0, 0, 0, 0], bwo: [0, 0, 0, 0], nw: [0, 0], nwo: [0, 0] };
 
   for (const seed of SEEDS) {
@@ -124,6 +126,7 @@ export function runMultiSeedVerification(): void {
       minNatives = Math.min(minNatives, natives.highlander, natives.abyssal);
       if (t % 500 === 0) {
         sampleDesireIntellect(di, st);
+        sampleLanguages(la, st, seed);
         sampleSpecies(sa, st);
         sampleTraits(ta, st);
         const holders = new Map<number, number>();
@@ -245,6 +248,7 @@ export function runMultiSeedVerification(): void {
     collectNecessity(na, st);
     collectCommerce(ca, st);
     collectRelations(ra, st);
+    collectLanguages(la, st);
     for (const x of st.wild.apexAppearances) apexSeen.push({ seed, cycle: x.cycle, humans: x.humans, label: THREAT_DEFINITIONS[x.kind].label });
   }
 
@@ -342,6 +346,7 @@ export function runMultiSeedVerification(): void {
   printNecessity(na);
   printCommerce(ca);
   printRelations(ra);
+  printLanguages(la);
   console.log(
     `     共同体の目的 ${purposesSeen.size}種（${[...purposesSeen].join(', ')}）、事後ラベル ${labelsSeen.size}種`
   );

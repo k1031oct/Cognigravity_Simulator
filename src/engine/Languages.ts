@@ -1,0 +1,188 @@
+/**
+ * 三言語の働き（docs/necessities-commerce-spec-2026-12-11.md 5章）。型と母語の決まり方は models/LanguageTypes.ts
+ *
+ * - 理解：聞き手の母語と話し手の言語の隔たりで素の理解が決まり、学習した習熟がそれを上回って引き上げる。
+ *   会話（InformationPropagation.utter）・学びと概念の語り（SpeciesSociety.crossSpeciesFidelity）・記録の読み取り（RecordedMedia）・
+ *   関係記憶への寄与（Relations.noteContact の clarity）・売り買いの交渉（Trade）が理解で減る
+ * - 習熟：聞くたび（接触）と、伴侶・親と暮らす間（同居、1生活日ごと）に上がり、知性と w2（言語・枠組み）で速まる。
+ *   1生活日聞かなければ衰える。学習して実用水準（理解0.8）に達した母語以外の言語の数でバイリンガル・トリリンガルを数える
+ * - 仲介：言葉が通じずに会話・売り買いが成らない時、近く（20m）に両方の言葉が実用水準でわかる人がいれば取り持つ。
+ *   仲介の成功が5回で通訳になり、別々の領域に住む人どうしの仲介が5回重なると外交官的役割になる（あらかじめ置く職業ではない）
+ * - 記録：記録は書き手の言語を持つ。読み手の言葉と違えば理解で減り、実用水準でわかる言葉を重んじる人（w2）は自分の母語へ訳して書き残す
+ *
+ * 乱数は使わない（交渉の通じ方は id とティックの決定的なハッシュ）。CSV の35列は不変
+ */
+
+import type { SimulationWorldState } from '../models/WorldState';
+import { appendWorldLog } from '../models/WorldState';
+import { langOf, type WorldAgent } from '../models/WorldAgent';
+import { LANG_COUNT, LANG_SHORT, PRACTICAL_UNDERSTANDING, understanding, type LangId } from '../models/LanguageTypes';
+import { metersToNorm } from '../data/worldScale';
+import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
+import { nearbyAgents } from './InformationPropagation';
+
+/** 1回聞くごとの習熟の伸び（残りの伸びしろ × 知性と w2 の係数に掛かる） */
+const LEARN_PER_HEAR = 0.01;
+/** 伴侶・親と同居する1生活日ごとの伸び */
+const LEARN_COHABIT = 0.05;
+/** 同居とみなす住まいの近さ */
+const COHABIT_M = 300;
+/** 1生活日聞かなかった言葉の習熟の衰え */
+const DECAY_PER_DAY = 0.97;
+/** 仲介者を探す距離（作り方を尋ねる距離と同じ） */
+const MEDIATE_M = 20;
+/** 売り買いの仲介者を探す距離（施設の通いの近さ、同じ場に居合わせた人） */
+const TRADE_MEDIATE_M = 300;
+/** 通訳・外交官的役割になる仲介の回数 */
+const INTERPRETER_AT = 5;
+const DIPLOMAT_AT = 5;
+/** 交渉は身ぶりと物を指して半ばは通じる：通じる割合＝0.3＋0.7×互いの理解 */
+const TRADE_GESTURE = 0.3;
+
+function hash01(a: number, b: number, c: number): number {
+  let h = Math.imul(a ^ 0x5bd1e995, 0x9e3779b1) ^ Math.imul(b + 0x7f4a7c15, 0x85ebca6b) ^ Math.imul(c + 0x2545f491, 0xc2b2ae35);
+  h ^= h >>> 15;
+  h = Math.imul(h, 0xc2b2ae35);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0x27d4eb2f);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
+export const understands = (a: WorldAgent, lang: LangId): number => understanding(a, lang);
+export const isPractical = (a: WorldAgent, lang: LangId): boolean => understanding(a, lang) >= PRACTICAL_UNDERSTANDING;
+
+/** 学習して実用水準に達した、母語以外の言語の数（素の理解だけで実用水準に届く言語は数えない） */
+export function learnedLanguages(a: WorldAgent): number {
+  const own = langOf(a);
+  let n = 0;
+  for (let l = 0 as LangId; l < LANG_COUNT; l = (l + 1) as LangId) {
+    if (l !== own && a.langSkill[l] > 0 && isPractical(a, l)) n++;
+  }
+  return n;
+}
+
+function learnRate(a: WorldAgent): number {
+  return (0.5 + Math.min(1, a.effectiveIntellect)) * (1 + Math.max(-0.5, Math.min(0.5, a.w[1])));
+}
+
+function gain(state: SimulationWorldState, a: WorldAgent, lang: LangId, amount: number): void {
+  const before = isPractical(a, lang);
+  a.langSkill[lang] = Math.min(1, a.langSkill[lang] + amount * (1 - a.langSkill[lang]));
+  if (before || !isPractical(a, lang)) return;
+  const ls = state.languages;
+  ls.practicalReached++;
+  // 学習して実用水準に達した言語の数の、その人の最高（バイリンガル・トリリンガルを人で数える）
+  const n = learnedLanguages(a);
+  if (n > a.langPeak) {
+    if (a.langPeak < 1 && n >= 1) ls.bilingualPeople++;
+    if (a.langPeak < 2 && n >= 2) ls.trilingualPeople++;
+    a.langPeak = n;
+  }
+}
+
+/** 言葉を聞いた（意味が取れなくても、聞くことが学びになる） */
+export function hearLanguage(state: SimulationWorldState, a: WorldAgent, lang: LangId): void {
+  if (lang === langOf(a)) return;
+  a.langHeard[lang] = state.tick;
+  gain(state, a, lang, LEARN_PER_HEAR * learnRate(a));
+}
+
+/** 仲介した人の記録。重なると通訳・外交官的役割になる */
+function noteMediation(state: SimulationWorldState, m: WorldAgent, a: WorldAgent, b: WorldAgent): void {
+  m.mediations++;
+  // 外交の口：別々の領域に住む人どうしを取り持つ（同じ領域の中や、領域に住まない人との仲介は数えない）
+  const across = a.territoryId !== null && b.territoryId !== null && a.territoryId !== b.territoryId;
+  if (across) m.mediationsAcross++;
+  const ls = state.languages;
+  if (!m.interpreter && m.mediations >= INTERPRETER_AT) {
+    m.interpreter = true;
+    ls.interpreters++;
+    if (ls.interpreters <= 3) {
+      appendWorldLog(state, `🗣️【通訳】#${m.id}（${LANG_SHORT[langOf(m)]}母語）が言葉の違う人どうしを${m.mediations}度取り持ち、通訳として頼られるようになりました。`, 'text-teal-300');
+    }
+  }
+  if (m.interpreter && !m.diplomat && m.mediationsAcross >= DIPLOMAT_AT) {
+    m.diplomat = true;
+    ls.diplomats++;
+    if (ls.diplomats <= 3) {
+      appendWorldLog(state, `🤝【外交の口】#${m.id}が領域をまたいで言葉を取り持ち、外の人と話す役目を担うようになりました。`, 'text-teal-300');
+    }
+  }
+}
+
+/** a と b の両方の言葉が実用水準でわかる、近くの人（いなければ null） */
+export function findMediator(state: SimulationWorldState, a: WorldAgent, b: WorldAgent, meters = MEDIATE_M): WorldAgent | null {
+  const r = metersToNorm(state.scale, meters);
+  const la = langOf(a);
+  const lb = langOf(b);
+  let best: WorldAgent | null = null;
+  for (const m of nearbyAgents(state, a.x, a.y, r)) {
+    if (m === a || m === b || m.age < 1) continue;
+    if (Math.abs(m.x - a.x) > r || Math.abs(m.y - a.y) > r || Math.hypot(m.x - a.x, m.y - a.y) > r) continue;
+    if (!isPractical(m, la) || !isPractical(m, lb)) continue;
+    if (!best || m.id < best.id) best = m;
+  }
+  return best;
+}
+
+/** 会話の仲介：話し手の言葉がわからなかった聞き手に、近くの人が取り持って伝える。取り持った人を返す */
+export function mediateTalk(state: SimulationWorldState, speaker: WorldAgent, listener: WorldAgent): WorldAgent | null {
+  const m = findMediator(state, speaker, listener);
+  if (!m) return null;
+  state.languages.mediatedTalk++;
+  noteMediation(state, m, speaker, listener);
+  return m;
+}
+
+/**
+ * 売り買いの交渉が言葉で通じるか。同じ言葉なら通じ、違えば身ぶりと物を指して 0.3＋0.7×互いの理解 の割合で通じ、
+ * 通じなければ近くの仲介者が取り持つ。交渉そのものが互いの言葉を学ぶ機会になる
+ */
+export function tradeUnderstood(state: SimulationWorldState, b: WorldAgent, s: WorldAgent): boolean {
+  const lb = langOf(b);
+  const lsr = langOf(s);
+  if (lb === lsr) return true;
+  hearLanguage(state, b, lsr);
+  hearLanguage(state, s, lb);
+  const ls = state.languages;
+  const mutual = Math.min(understanding(b, lsr), understanding(s, lb));
+  if (mutual >= PRACTICAL_UNDERSTANDING || hash01(b.id, s.id, state.tick) < TRADE_GESTURE + (1 - TRADE_GESTURE) * mutual) {
+    ls.tradeForeignOk++;
+    return true;
+  }
+  // 売り買いの場（300m）に居合わせた、両方の言葉がわかる人が取り持つ
+  const m = findMediator(state, b, s, TRADE_MEDIATE_M);
+  if (m) {
+    ls.mediatedTrade++;
+    noteMediation(state, m, b, s);
+    return true;
+  }
+  ls.tradeCommFail++;
+  return false;
+}
+
+/** 1生活日ごと：伴侶・親との同居で学び、聞かなかった言葉は衰える */
+export function processLanguages(state: SimulationWorldState): void {
+  if (state.tick % FOOD_DAY_TICKS !== 11) return;
+  const byId = new Map<number, WorldAgent>();
+  for (const a of state.agents) byId.set(a.id, a);
+  const near = metersToNorm(state.scale, COHABIT_M);
+  for (const a of state.agents) {
+    const own = langOf(a);
+    for (const kinId of [a.partnerId, a.motherId, a.fatherId]) {
+      if (kinId === null || kinId < 0) continue;
+      const k = byId.get(kinId);
+      if (!k) continue;
+      const kl = langOf(k);
+      if (kl === own || Math.hypot(k.homeX - a.homeX, k.homeY - a.homeY) > near) continue;
+      a.langHeard[kl] = state.tick;
+      gain(state, a, kl, LEARN_COHABIT * learnRate(a));
+    }
+    for (let l = 0; l < LANG_COUNT; l++) {
+      if (a.langSkill[l] <= 0 || state.tick - a.langHeard[l] < FOOD_DAY_TICKS) continue;
+      a.langSkill[l] *= DECAY_PER_DAY;
+      if (a.langSkill[l] < 0.005) a.langSkill[l] = 0;
+    }
+  }
+}

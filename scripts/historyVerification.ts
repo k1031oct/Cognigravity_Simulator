@@ -76,6 +76,7 @@ function stele(state: SimulationWorldState, x: number, y: number, cycle: number)
     fidelity: 1,
     legibility: 1,
     script: 'voice' as never,
+    lang: 2,
     authorId: 0,
     createdTick: 0,
     cycle,

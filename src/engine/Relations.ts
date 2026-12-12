@@ -53,7 +53,8 @@ function liveStrength(state: SimulationWorldState, c: ContactMemory): number {
  * 会話・記録で sender から受け取った。senderW は送り手の W（亡くなった書き手は記録に残る語り口）。
  * 記憶に S と重みを残し、同じ重みで W を寄せる（負なら離す）
  */
-export function noteContact(state: SimulationWorldState, listener: WorldAgent, senderId: number, senderW: CognitionVector, via: 'talk' | 'record', alive: boolean): void {
+export function noteContact(state: SimulationWorldState, listener: WorldAgent, senderId: number, senderW: CognitionVector, via: 'talk' | 'record', alive: boolean, clarity = 1): void {
+  // clarity：言葉の理解度（三言語。通じにくい相手から受けた記憶ほど弱く残り、W も動きにくい）
   if (senderId === listener.id || senderId < 0) return;
   const rs = state.relationStats;
   const s = calcAffinity(listener.w, senderW);
@@ -61,13 +62,13 @@ export function noteContact(state: SimulationWorldState, listener: WorldAgent, s
   const list = contactsOf(listener);
   let c = list.find((x) => x.fromId === senderId);
   if (c) {
-    c.strength = Math.min(STRENGTH_CAP, liveStrength(state, c) + 1);
+    c.strength = Math.min(STRENGTH_CAP, liveStrength(state, c) + clarity);
     c.s = s;
     c.influence = influence;
     c.refreshed = state.tick;
     c.via = via;
   } else {
-    c = { fromId: senderId, s, influence, strength: 1, refreshed: state.tick, via };
+    c = { fromId: senderId, s, influence, strength: clarity, refreshed: state.tick, via };
     list.push(c);
     if (list.length > CAPACITY) {
       // 器から押し出されるのは、いちばん薄れた記憶
@@ -77,7 +78,7 @@ export function noteContact(state: SimulationWorldState, listener: WorldAgent, s
       rs.evicted++;
     }
   }
-  const contrib = s * influence;
+  const contrib = s * influence * clarity;
   if (via === 'talk') {
     rs.talk++;
     if (contrib >= 0) rs.talkGain += contrib;
@@ -91,7 +92,7 @@ export function noteContact(state: SimulationWorldState, listener: WorldAgent, s
   else rs.negative++;
   if (!alive) rs.fromDead++;
   // W の寄り：正なら送り手へ寄り、負なら離れる
-  const k = CONTACT_W_RATE * influence;
+  const k = CONTACT_W_RATE * influence * clarity;
   let moved = 0;
   for (let i = 0; i < 4; i++) {
     const before = listener.w[i];

@@ -13,6 +13,7 @@
 import type { Species } from './types';
 import type { WorldAgent } from './WorldAgent';
 import { NATIVE_CHANNEL, translationRate } from '../data/informationChannels';
+import { speakerLang, understanding } from './LanguageTypes';
 
 export const SPECIES_LIST: readonly Species[] = ['human', 'abyssal', 'highlander'];
 
@@ -26,13 +27,14 @@ export function isNative(a: WorldAgent): boolean {
 }
 
 /**
- * 語り手の様式（人間は声、口のきけない人間は指話、海の民は共鳴、山の民は指話）を聞き手が受け取れる割合。
- * 同じ種族どうしは 1（人間どうしの伝わり方は変えない）。異種族の様式は翻訳しきれない（informationChannels）
+ * 語り手の様式（人間は声、口のきけない人間は指話、海の民は共鳴、山の民は指話）の受け取りやすさ × 聞き手の言葉の理解（三言語）。
+ * 同じ母語の人間どうし・同じ種族の海山の民どうしは 1。母語の違う人間どうしは隔たりで減り、学習した習熟で上がる（LanguageTypes）
  */
 export function crossSpeciesFidelity(speaker: WorldAgent, listener: WorldAgent, inWater = false): number {
-  if (speaker.species === listener.species) return 1;
   const channel = speaker.species === 'human' && speaker.isMute ? 'finger_sign' : NATIVE_CHANNEL[speaker.species];
-  return translationRate(channel, listener.species, listener.heritage, inWater);
+  const lang = speakerLang(speaker);
+  if (lang === speakerLang(listener) && (speaker.species === listener.species || channel === 'voice')) return 1;
+  return translationRate(channel, listener.species, inWater) * understanding(listener, lang);
 }
 
 type Counts = Record<Species, number>;
