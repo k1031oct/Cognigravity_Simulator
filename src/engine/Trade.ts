@@ -12,6 +12,7 @@
 
 import { tradeUnderstood } from './Languages';
 import { crossDealBlocked, recordTrade } from './TradeLedger';
+import { notePlayerSale } from './PlayerCharacters';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { WarehouseInventory } from '../models/EcosystemGrid';
@@ -138,6 +139,7 @@ function noteDeal(state: SimulationWorldState, b: WorldAgent, s: WorldAgent, kin
   // 取引記録：買い手と売り手がそれぞれ、相手との成った売り買いを覚える（TradeLedger）
   recordTrade(state, b, s, 'ok', kind, coin);
   recordTrade(state, s, b, 'ok', kind, coin, '', false);
+  if (kind === 'food') notePlayerSale(state, s, qty);
   // 商いの営みは売り手のいる場所で起きる（繰り返されれば市に、作り手の品の売り買いは工房にも数える。Venues）
   noteActivity(state, 'market', s, s.x, s.y);
   if (kind !== 'food' && kind !== 'mistWater') noteActivity(state, 'workshop', s, s.x, s.y);

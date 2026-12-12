@@ -1,0 +1,144 @@
+/**
+ * プレイヤーキャラクターの投入の場面検証（docs/necessities-commerce-spec-2026-12-11.md 8章）
+ *
+ * - 投入した人は方針の W・職を持ち、年を取らず倒れず、毎日方針に沿った行き先へ向かい続ける（単発の目的ではない）
+ * - S が信頼度として働く：伝道者は S の高い人の W だけを寄せ、守護者は信頼する人だけを締め出しから守る
+ * - 調停者は三言語を話し、開拓者は人の住む所から離れて住まいを構える
+ * - 方針ごとに NPC との S の平均が違う（W の偏りで組める相手が変わる）
+ * - 同じシード・同じ投入は同じ結果になり（決定性）、介入なしのベースラインと同じ指標で比べられる
+ */
+
+import { createInitialWorldState, type SimulationWorldState } from '../src/models/WorldState';
+import { WorldAgent } from '../src/models/WorldAgent';
+import { SeededRandom } from '../src/utils/prng';
+import { calcAffinity } from '../src/utils/math';
+import type { CognitionVector } from '../src/models/types';
+import type { Territory } from '../src/models/TerritoryTypes';
+import { POLICIES, POLICY_ORDER } from '../src/models/PlayerTypes';
+import { insertPlayer, interventionMetrics, processPlayers } from '../src/engine/PlayerCharacters';
+import { crossDealBlocked } from '../src/engine/TradeLedger';
+import { isPractical } from '../src/engine/Languages';
+import { WorldConfigRepository } from '../src/repositories/WorldConfigRepository';
+import { SimulationHistoryRepository } from '../src/repositories/SimulationHistoryRepository';
+import { SimulationEngine } from '../src/engine/SimulationEngine';
+import { FOOD_DAY_TICKS } from '../src/data/ecologyAndIndustries';
+import { metersToNorm } from '../src/data/worldScale';
+
+function assert(condition: boolean, message: string): void {
+  if (!condition) throw new Error(`検証失敗: ${message}`);
+}
+
+function npc(state: SimulationWorldState, rng: SeededRandom, x: number, y: number, w: CognitionVector, territoryId: number | null = null): WorldAgent {
+  const a = new WorldAgent(state.nextId++, 'human', x, y, state, rng);
+  a.x = x;
+  a.y = y;
+  a.homeX = x;
+  a.homeY = y;
+  a.w = [...w] as CognitionVector;
+  a.territoryId = territoryId;
+  a.age = a.maxAge * 0.5;
+  state.agents.push(a);
+  return a;
+}
+
+function toDay(state: SimulationWorldState): void {
+  state.tick += FOOD_DAY_TICKS - (state.tick % FOOD_DAY_TICKS) + 23;
+  processPlayers(state);
+}
+
+function scenes(): string {
+  // 伝道者：S の高い人だけが寄る
+  const state = createInitialWorldState(11);
+  state.agents = [];
+  const rng = new SeededRandom(11);
+  const believer = npc(state, rng, 0.5, 0.45, [0.2, 0.6, 0.1, 0.4]);
+  const doubter = npc(state, rng, 0.5005, 0.45, [0.1, -0.6, 0.6, -0.4]);
+  const ev = insertPlayer(state, 'evangelist', { x: 0.5, y: 0.45 });
+  ev.x = 0.5;
+  ev.y = 0.45;
+  const b0 = calcAffinity(ev.w, believer.w);
+  const d0 = [...doubter.w];
+  toDay(state);
+  assert(calcAffinity(ev.w, believer.w) > b0, '伝道者が信頼する人（S が高い人）の W を寄せません');
+  assert(doubter.w.every((v, i) => v === d0[i]), '伝道者が信頼しない人（S が低い人）まで寄せています');
+  assert(ev.task?.kind === 'player' && ev.job === POLICIES.evangelist.job, '伝道者が方針の行き先と職を持ちません');
+
+  // 守護者：信頼する人を締め出しから守る（敵意のある地元の締め出しを、守護者がそばにいると受けない）
+  const s2 = createInitialWorldState(12);
+  s2.agents = [];
+  s2.territories = [];
+  const rng2 = new SeededRandom(12);
+  const mk = (id: number, x: number): Territory => {
+    const t = { id, baseName: `検${id}`, tier: 'settlement', x, y: 0.45, radius: 0.1, memberIds: [], foundedTick: 0, peakPop: 0, nationId: null, ruinTick: null, emptyReviews: 0, economy: null, government: null } as unknown as Territory;
+    s2.territories.push(t);
+    return t;
+  };
+  const A = mk(1, 0.3);
+  const B = mk(2, 0.6);
+  const outsider = npc(s2, rng2, 0.6, 0.45, [0, 0, 0.8, 0], A.id);
+  outsider.homeX = 0.3;
+  const host = npc(s2, rng2, 0.6, 0.45, [0.8, 0, 0, 0], B.id);
+  A.memberIds.push(outsider.id);
+  B.memberIds.push(host.id);
+  let blockedAlone = 0;
+  for (let k = 0; k < 40; k++) {
+    s2.tick++;
+    if (crossDealBlocked(s2, outsider, host, 'food')) blockedAlone++;
+  }
+  const guard = insertPlayer(s2, 'guardian', { x: 0.6, y: 0.45 });
+  guard.x = 0.6;
+  guard.y = 0.45;
+  guard.w = [0.1, 0.1, 0.8, 0.1];
+  let blockedGuarded = 0;
+  for (let k = 0; k < 40; k++) {
+    s2.tick++;
+    if (crossDealBlocked(s2, outsider, host, 'food')) blockedGuarded++;
+  }
+  assert(blockedAlone > 0 && blockedGuarded === 0, `守護者が信頼する人を締め出しから守りません（${blockedAlone}→${blockedGuarded}）`);
+
+  // 調停者は三言語を話す。開拓者は人の住む所から離れて住まいを構える
+  const med = insertPlayer(s2, 'mediator', { x: 0.5, y: 0.45 });
+  assert([1, 2, 3].every((l) => isPractical(med, l as 1 | 2 | 3)), '調停者が三言語を話しません');
+  const pio = insertPlayer(s2, 'pioneer', { x: 0.3, y: 0.45 });
+  toDay(s2);
+  const dMin = Math.min(...s2.territories.map((t) => Math.hypot(t.x - pio.homeX, t.y - pio.homeY)));
+  const far = metersToNorm(s2.scale, 1500);
+  assert(dMin >= far, `開拓者が人の住む所から離れて住まいを構えません（${((dMin / far) * 1500).toFixed(0)}m）`);
+  return `伝道者が寄せた人 S ${b0.toFixed(3)}→${calcAffinity(ev.w, believer.w).toFixed(3)}（S の低い人は動かず）、守護者のそばの締め出し ${blockedAlone}/40→${blockedGuarded}/40、調停者は三言語、開拓者は領域から ${((dMin / far) * 1500).toFixed(0)}m に住まい`;
+}
+
+function natural(seed: number): { text: string; key: string } {
+  const e = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), seed);
+  for (let t = 0; t < 600; t++) e.step();
+  const st = e.getState();
+  const ids = POLICY_ORDER.map((p, i) => insertPlayer(st, p, { x: 0.15 + i * 0.1, y: 0.45 }).id);
+  for (let t = 0; t < 800; t++) e.step();
+  const s = e.getState();
+  const trust: string[] = [];
+  for (const rec of s.players.list) {
+    const a = s.agents.find((x) => x.id === rec.agentId);
+    assert(!!a && rec.endedTick === null, `${POLICIES[rec.policy].label}が去ってしまいました（倒れず方針に沿って行動し続けるはず）`);
+    assert(a!.job === POLICIES[rec.policy].job && a!.w.every((v, i) => Math.abs(v - POLICIES[rec.policy].w[i]) < 0.2), `${POLICIES[rec.policy].label}が方針の職や W を保ちません`);
+    assert(rec.trustDays > 0, `${POLICIES[rec.policy].label}の信頼の標本がありません`);
+    trust.push(`${POLICIES[rec.policy].label} ${(rec.trustSum / rec.trustDays).toFixed(2)}`);
+  }
+  const sOf = (p: string): number => {
+    const r = s.players.list.find((x) => x.policy === p)!;
+    return r.trustSum / r.trustDays;
+  };
+  const spread = Math.max(...POLICY_ORDER.map(sOf)) - Math.min(...POLICY_ORDER.map(sOf));
+  assert(spread > 0.05, `方針ごとの NPC との S の平均に差がありません（${spread.toFixed(3)}）`);
+  const m = interventionMetrics(s);
+  return {
+    text: `自然の実行（seed ${seed}、Tick 600 に8方針を投入し800tick）：全員が方針の職と W のまま行動し続け、NPC との S の平均 ${trust.join('・')}、人間 ${m.humans}`,
+    key: `${ids.join(',')}|${s.players.list.map((r) => `${r.acts.toFixed(4)}:${r.trustSum.toFixed(6)}`).join('|')}|${m.humans}|${m.trades}`,
+  };
+}
+
+export function runPlayerVerification(): void {
+  const scene = scenes();
+  const a = natural(4242);
+  const b = natural(4242);
+  assert(a.key === b.key, '同じ投入で結果が食い違います（決定性）');
+  console.log(`[OK] プレイヤーキャラクターの投入：${scene}。${a.text}。決定性 OK`);
+}

@@ -6,6 +6,11 @@ import type { SimulationWorldState } from '../models/WorldState';
 import type { SimulationEngine } from '../engine/SimulationEngine';
 import type { WorldConfigRepository } from '../repositories/WorldConfigRepository';
 import type { SimulationHistoryRepository } from '../repositories/SimulationHistoryRepository';
+import { SimulationEngine as EngineClass } from '../engine/SimulationEngine';
+import { WorldConfigRepository as ConfigRepoClass } from '../repositories/WorldConfigRepository';
+import { SimulationHistoryRepository as HistoryRepoClass } from '../repositories/SimulationHistoryRepository';
+import { insertPlayer, interventionMetrics, type InterventionMetrics } from '../engine/PlayerCharacters';
+import { POLICIES, type PlayerPolicy } from '../models/PlayerTypes';
 import {
   type AppTabMode,
   buildSimulatorUiState,
@@ -93,6 +98,7 @@ export class SimulatorViewModel {
   /** 新しい世界（シード指定があればそのシード、なければランダムシード）を創世する */
   public resetWorld(customSeed?: number): void {
     this.running = false;
+    this.comparison = null;
     this.engine.initSimulation(customSeed);
     const state = this.engine.getState();
     const seed = state.worldSeed;
@@ -101,6 +107,62 @@ export class SimulatorViewModel {
         ? `シード #${seed} の世界線を完全再現モードで創世しました`
         : `新たな世界線 #${seed} を創世しました`)
     );
+  }
+
+  /** 介入なしのベースラインとの比較（比べた時点の今の世界と、同じシードで介入しなかった世界） */
+  private comparison: { current: InterventionMetrics; baseline: InterventionMetrics } | null = null;
+  private comparing = false;
+
+  public getComparison(): { current: InterventionMetrics; baseline: InterventionMetrics } | null {
+    return this.comparison;
+  }
+
+  public isComparing(): boolean {
+    return this.comparing;
+  }
+
+  /** 方針を持つプレイヤーキャラクターを投入する（個体を選んでいればそのそば、なければ人のいちばん多い所） */
+  public insertPlayer(policy: PlayerPolicy): void {
+    const world = this.engine.getState();
+    const sel = world.selectedId !== null ? world.agents.find((a) => a.id === world.selectedId) : undefined;
+    const a = insertPlayer(world, policy, sel ? { x: sel.x, y: sel.y } : undefined);
+    world.selectedId = a.id;
+    this.notifyToast(`${POLICIES[policy].label}の方針を持つ #${a.id} を投入しました（Tick ${world.tick}）`);
+  }
+
+  /**
+   * 介入なしのベースラインと比べる：同じシードの世界を、介入しなかったまま今の Tick まで進める（画面を止めないよう少しずつ）。
+   * 介入した人の行いだけでなく、その後の偶然の揺らぎも差に混ざる（複数シードでの比較は scripts/playerComparison.ts）
+   */
+  public compareBaseline(): void {
+    if (this.comparing) return;
+    const world = this.engine.getState();
+    if (world.players.list.length === 0) {
+      this.notifyToast('まだプレイヤーキャラクターを投入していません');
+      return;
+    }
+    this.comparing = true;
+    this.comparison = null;
+    const target = world.tick;
+    const current = interventionMetrics(world);
+    const base = new EngineClass(new ConfigRepoClass(), new HistoryRepoClass(), world.worldSeed);
+    this.notifyToast(`介入しなかった世界 #${world.worldSeed} を Tick ${target} まで進めています…`);
+    const chunk = (): void => {
+      if (this.engine.getState() !== world) {
+        // 途中で新しい世界を作ったら比べるのをやめる
+        this.comparing = false;
+        return;
+      }
+      for (let k = 0; k < 200 && base.getState().tick < target; k++) base.step();
+      if (base.getState().tick < target) {
+        setTimeout(chunk, 0);
+        return;
+      }
+      this.comparison = { current, baseline: interventionMetrics(base.getState()) };
+      this.comparing = false;
+      this.notifyToast('介入しなかった世界との比較ができました');
+    };
+    setTimeout(chunk, 0);
   }
 
   /** 境界衝動＆文化反抗を刺激する */

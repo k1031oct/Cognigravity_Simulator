@@ -41,6 +41,7 @@ import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import { asymmetricInfluence, relationTo } from './Relations';
 import { findMediator, noteMediation } from './Languages';
 import { addOrgRecord, engraveStele } from './OrganizationSystem';
+import { guardedBy } from './PlayerCharacters';
 
 const LEDGER_CAP = 8;
 const LOG_CAP = 400;
@@ -250,6 +251,8 @@ export function crossDealBlocked(state: SimulationWorldState, b: WorldAgent, s: 
   const dS = Math.hypot(s.x - s.homeX, s.y - s.homeY);
   const [host, outsider] = dS <= dB ? [s, b] : [b, s];
   if (!obstructs(state, host, outsider, 1)) return false;
+  // 守護者（プレイヤーキャラクター）のそばの、守護者を信頼する人は締め出されない
+  if (guardedBy(state, outsider)) return false;
   recordObstruction(state, outsider, host, host === s ? 'refuse' : 'exclude', goods, 0.5);
   return true;
 }

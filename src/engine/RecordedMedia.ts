@@ -342,3 +342,9 @@ export function processRecordedMedia(state: SimulationWorldState, env: EnvClocks
   decayRecords(state, env);
   readRecords(state);
 }
+
+/** 書き残すことを務めにする人（プレイヤーキャラクターの記録者）が、覚えている大事なことを今書く。書いたら true */
+export function writeWhatIKnow(state: SimulationWorldState, a: WorldAgent): boolean {
+  const m = memoryWorthRecording(state, a);
+  return m ? writeRecord(state, a, m) : false;
+}

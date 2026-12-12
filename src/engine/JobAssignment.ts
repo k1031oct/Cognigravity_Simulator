@@ -228,6 +228,8 @@ export function reviewJobs(state: SimulationWorldState): void {
   // 海・山の民は自分の見直しの日に、潮間帯に居合わせた時だけ職を考える
   const considering = state.agents.filter((a) => (state.tick + a.id) % JOB_REVIEW_INTERVAL === 0 && nativeConsidering(a));
   for (const a of workers.concat(considering)) {
+    // 投入されたプレイヤーキャラクターは方針の職を変えない（PlayerCharacters）
+    if (a.player) continue;
     const myDay = (state.tick + a.id) % JOB_REVIEW_INTERVAL === 0;
     if (!myDay && a.job !== null) continue;
     const shareOf = (id: JobId): number =>

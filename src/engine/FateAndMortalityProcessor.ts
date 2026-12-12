@@ -154,6 +154,15 @@ export function processLifeCycleAndFates(state: SimulationWorldState, rng: Seede
 
     if (a.species !== 'human') continue;
 
+    // 投入されたプレイヤーキャラクターは倒れても立ち上がり、毒と富の極みにも留まる（方針に沿って行動し続ける。PlayerCharacters）
+    if (a.player) {
+      a.energy = Math.max(a.energy, 5);
+      a.saltLevel = Math.min(a.saltLevel, 90);
+      a.etherealness = Math.min(a.etherealness, 90);
+      a.wealth = Math.min(a.wealth, 130);
+      continue;
+    }
+
     // 濁りの毒（塩化）・濃霧の毒が体を満たした：血筋が偏っていれば海・山の民へ移り、そうでなければ死ぬ（性質定義 9-3）
     if (a.saltLevel >= 100 && a.heritage >= REDIFF_HERITAGE && a.energy > 0) {
       redifferentiate(state, a, 'abyssal');

@@ -46,34 +46,29 @@
           <div title="ゲーム時間（1 tick = 2時間、現実1時間 = 1日）"><span class="text-slate-400">Day:</span> <span id="game-time" class="text-emerald-300 font-bold">1日目 00:00</span></div>
         </div>
 
-        <button id="btn-toggle" type="button" class="px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs sm:text-sm font-medium transition shadow-sm">
-          <span id="icon-play">▶ 開始</span>
-        </button>
-        <button id="btn-speed" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-mono transition">
-          1x
-        </button>
-        <button id="btn-fast-sim" type="button" class="px-2.5 py-1.5 rounded-lg bg-indigo-600/30 hover:bg-indigo-600/40 border border-indigo-500/40 text-indigo-300 text-xs font-medium transition" title="一気に歴史を進めて物語を生成">
-          ⏩ 歴史早送り(+300T)
-        </button>
-        <button id="btn-chronicle" type="button" class="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/50 text-amber-300 text-xs font-bold transition flex items-center gap-1">
-          <span>📖 長編ストーリーを読む</span>
-          <span id="chronicle-count-badge" class="px-1.5 py-0.2 bg-amber-500/30 rounded-full text-[10px]">0</span>
-        </button>
-
-        <button id="btn-records" type="button" class="px-3 py-1.5 rounded-lg bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/40 text-teal-300 text-xs font-bold transition" title="組織・統治・外交・年表・世界に刻まれた記録を一覧する">
-          🗂 記録庫
-        </button>
-
-        <div class="flex items-center bg-slate-950 border border-slate-700 rounded-lg overflow-hidden">
-          <input id="seed-input" type="number" min="1" placeholder="Seed指定(任意)" class="w-28 bg-transparent px-2 py-1.5 text-xs font-mono text-slate-200 placeholder-slate-500 focus:outline-none" />
-          <button id="btn-reset" type="button" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 border-l border-slate-700 text-slate-200 text-xs transition">
-            新世界生成
+        <!-- 操作は分類ごとにまとめる（同じ分類のボタンは隣り合い、分類は枠と見出しで区切る。ボタンの大きさはそろえる） -->
+        <div class="flex items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-900/60 p-1" role="group" aria-label="進行">
+          <span class="px-1 text-[10px] font-semibold tracking-wider text-slate-500">進行</span>
+          <button id="btn-toggle" type="button" class="h-8 w-28 inline-flex items-center justify-center gap-1 rounded-md text-xs font-medium border transition bg-sky-600 hover:bg-sky-500 border-sky-500 text-white">
+            <span id="icon-play">▶ 開始</span>
           </button>
+          <button id="btn-speed" type="button" class="h-8 w-28 inline-flex items-center justify-center gap-1 rounded-md text-xs font-medium border transition bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200 font-mono">1x</button>
+          <button id="btn-fast-sim" type="button" class="h-8 w-28 inline-flex items-center justify-center gap-1 rounded-md text-xs font-medium border transition bg-indigo-600/30 hover:bg-indigo-600/40 border-indigo-500/40 text-indigo-300" title="一気に歴史を進めて物語を生成">⏩ +300T</button>
         </div>
-
-        <button id="btn-export" type="button" class="px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs font-medium transition">
-          CSV
-        </button>
+        <div class="flex items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-900/60 p-1" role="group" aria-label="記録">
+          <span class="px-1 text-[10px] font-semibold tracking-wider text-slate-500">記録</span>
+          <button id="btn-chronicle" type="button" class="h-8 w-28 inline-flex items-center justify-center gap-1 rounded-md text-xs font-medium border transition bg-amber-500/20 hover:bg-amber-500/30 border-amber-500/50 text-amber-300" title="長編ストーリーを読む">
+            <span>📖 長編</span>
+            <span id="chronicle-count-badge" class="px-1.5 bg-amber-500/30 rounded-full text-[10px]">0</span>
+          </button>
+          <button id="btn-records" type="button" class="h-8 w-28 inline-flex items-center justify-center gap-1 rounded-md text-xs font-medium border transition bg-teal-500/15 hover:bg-teal-500/25 border-teal-500/40 text-teal-300" title="組織・統治・外交・年表・世界に刻まれた記録を一覧する">🗂 記録庫</button>
+          <button id="btn-export" type="button" class="h-8 w-28 inline-flex items-center justify-center gap-1 rounded-md text-xs font-medium border transition bg-emerald-600/20 hover:bg-emerald-600/30 border-emerald-500/40 text-emerald-300" title="35列の時系列CSVを保存する">⤓ CSV</button>
+        </div>
+        <div class="flex items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-900/60 p-1" role="group" aria-label="世界">
+          <span class="px-1 text-[10px] font-semibold tracking-wider text-slate-500">世界</span>
+          <input id="seed-input" type="number" min="1" placeholder="Seed指定(任意)" class="h-8 w-28 rounded-md border border-slate-700 bg-slate-950 px-2 text-xs font-mono text-slate-200 placeholder-slate-500 focus:outline-none" />
+          <button id="btn-reset" type="button" class="h-8 w-28 inline-flex items-center justify-center gap-1 rounded-md text-xs font-medium border transition bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200">🌱 新世界生成</button>
+        </div>
       </div>
     </div>
   </header>
@@ -169,6 +164,30 @@
             </div>
           </div>
         </div>
+      </div>
+
+      <!-- プレイヤーキャラクターの投入（介入） -->
+      <div class="bg-slate-900 border border-fuchsia-900/60 rounded-xl p-3.5 shadow-xl">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <div>
+            <h2 class="text-xs font-bold uppercase tracking-wider text-fuchsia-300">🧭 プレイヤーキャラクターの投入（介入）</h2>
+            <p class="text-[11px] text-slate-400">方針を選んで、その方針の W を持つ人を世界へ投入します。投入した人は方針に沿って行動し続け、NPC との近似率 S が信頼度として働きます。地図で個体を選んでいればそのそばに、選んでいなければ人のいちばん多い所に降り立ちます。</p>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="flex items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-950/60 p-1" role="group" aria-label="方針">
+            <span class="px-1 text-[10px] font-semibold tracking-wider text-slate-500">方針</span>
+            <select id="pc-policy" class="h-8 w-44 rounded-md border border-slate-700 bg-slate-950 px-2 text-xs text-slate-200 focus:outline-none"></select>
+          </div>
+          <div class="flex items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-950/60 p-1" role="group" aria-label="介入">
+            <span class="px-1 text-[10px] font-semibold tracking-wider text-slate-500">介入</span>
+            <button id="btn-pc-insert" type="button" class="h-8 w-28 inline-flex items-center justify-center gap-1 rounded-md text-xs font-medium border transition bg-fuchsia-600/30 hover:bg-fuchsia-600/40 border-fuchsia-500/50 text-fuchsia-200">＋ 投入する</button>
+            <button id="btn-pc-compare" type="button" class="h-8 w-28 inline-flex items-center justify-center gap-1 rounded-md text-[11px] font-medium border transition bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200 whitespace-nowrap" title="同じシードで介入しなかった世界を同じ Tick まで進めて比べる">⚖ 介入なしと比較</button>
+          </div>
+        </div>
+        <p id="pc-policy-desc" class="mt-2 text-[11px] text-slate-300"></p>
+        <div id="pc-list" class="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+        <div id="pc-compare" class="mt-2 hidden"></div>
       </div>
 
       <!-- 偉人カードスロット -->

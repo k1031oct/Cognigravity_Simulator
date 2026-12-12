@@ -30,6 +30,7 @@ import { runVenueVerification } from './venueVerification';
 import { runRelationVerification } from './relationVerification';
 import { runLanguageVerification } from './languageVerification';
 import { runLedgerVerification } from './ledgerVerification';
+import { runPlayerVerification } from './playerVerification';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) {
@@ -170,4 +171,5 @@ runVenueVerification();
 runRelationVerification();
 runLanguageVerification();
 runLedgerVerification();
+runPlayerVerification();
 runLoreIntegrityTest();

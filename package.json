@@ -14,6 +14,7 @@
     "build:debug": "vite build --config vite.debug.config.ts && node scripts/buildDebugExe.mjs",
     "debug:sim": "tsx scripts/debugRunCli.mjs",
     "dist:win": "pnpm run build && electron-builder --win dir && pnpm run build:debug",
+    "compare:pc": "tsx scripts/playerComparison.ts",
     "verify:sim": "tsx scripts/verifySimulation.ts"
   },
   "build": {

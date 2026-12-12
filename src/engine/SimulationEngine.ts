@@ -35,6 +35,7 @@ import { processVenues } from './Venues';
 import { pruneContacts } from './Relations';
 import { processLanguages } from './Languages';
 import { processLedgers } from './TradeLedger';
+import { processPlayers } from './PlayerCharacters';
 import { processCivilization } from './CivilizationSystem';
 import { processBelief } from './BeliefSystem';
 import { forEachEconomy, withAgentEconomy } from './LocalEconomy';
@@ -202,6 +203,7 @@ export class SimulationEngine {
     pruneContacts(state);
     processLanguages(state);
     processLedgers(state);
+    processPlayers(state);
     processConstruction(state);
     processCivilization(state);
     processBelief(state);

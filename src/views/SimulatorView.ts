@@ -10,6 +10,8 @@ import type { ChronicleViewModel } from '../viewmodels/ChronicleViewModel';
 import type { SimulatorUiState } from '../state/SimulatorUiState';
 import { WorldCanvasRenderer } from './WorldCanvasRenderer';
 import { ChartCanvasRenderer } from './ChartCanvasRenderer';
+import { POLICIES, POLICY_ACT_LABELS, POLICY_CATEGORIES, POLICY_ORDER, type PlayerPolicy } from '../models/PlayerTypes';
+import type { InterventionMetrics } from '../engine/PlayerCharacters';
 
 function escapeHtml(raw: string): string {
   return raw
@@ -105,6 +107,31 @@ export class SimulatorView {
       URL.revokeObjectURL(url);
       this.viewModel.notifyToast(`CSVをダウンロードしました: ${csv.filename}`);
     });
+    // プレイヤーキャラクターの投入：方針は分類ごとのまとまり（optgroup）で、同じ分類が隣り合う
+    const policySelect = document.getElementById('pc-policy') as HTMLSelectElement | null;
+    if (policySelect) {
+      policySelect.innerHTML = POLICY_CATEGORIES.map(
+        (c) =>
+          `<optgroup label="${escapeHtml(c.label)}">${POLICY_ORDER.filter((p) => POLICIES[p].category === c.id)
+            .map((p) => `<option value="${p}">${escapeHtml(POLICIES[p].label)}</option>`)
+            .join('')}</optgroup>`
+      ).join('');
+      const describe = (): void => {
+        const d = POLICIES[policySelect.value as PlayerPolicy];
+        const desc = document.getElementById('pc-policy-desc');
+        if (d && desc) desc.textContent = `${d.label}：${d.summary}（W = ${d.w.map((v) => v.toFixed(1)).join(' / ')}）`;
+      };
+      policySelect.addEventListener('change', describe);
+      describe();
+    }
+    document.getElementById('btn-pc-insert')?.addEventListener('click', () => {
+      const v = (policySelect?.value ?? 'evangelist') as PlayerPolicy;
+      this.viewModel.insertPlayer(v);
+    });
+    document.getElementById('btn-pc-compare')?.addEventListener('click', () => {
+      this.viewModel.compareBaseline();
+    });
+
     document.getElementById('btn-stimulate')?.addEventListener('click', () => {
       this.viewModel.stimulateTransgression();
     });
@@ -182,6 +209,53 @@ export class SimulatorView {
     });
   }
 
+  /** 投入したプレイヤーキャラクターの様子と、介入なしのベースラインとの比較 */
+  private renderPlayers(world: SimulationWorldState): void {
+    const list = document.getElementById('pc-list');
+    if (list) {
+      const byId = new Map(world.agents.filter((a) => a.player).map((a) => [a.id, a]));
+      list.innerHTML = world.players.list
+        .map((r) => {
+          const d = POLICIES[r.policy];
+          const a = byId.get(r.agentId);
+          const trust = r.trustDays > 0 ? (r.trustSum / r.trustDays).toFixed(2) : '—';
+          const acts = r.policy === 'merchant' ? r.acts.toFixed(1) : String(Math.round(r.acts));
+          const state = r.endedTick !== null ? `Tick ${r.endedTick} に去った` : a ? escapeHtml(a.intent) : '';
+          return `<div class="rounded-lg border border-fuchsia-900/50 bg-slate-950/70 p-2 text-[11px] leading-relaxed">
+            <div class="flex justify-between"><span class="font-bold text-fuchsia-300">${escapeHtml(d.label)} #${r.agentId}</span><span class="font-mono text-slate-500">Tick ${r.insertedTick}〜</span></div>
+            <div class="text-slate-300">${escapeHtml(POLICY_ACT_LABELS[r.policy])} <b class="font-mono text-slate-100">${acts}</b>・信頼（1km 以内の S 平均）<b class="font-mono text-slate-100">${trust}</b>・S≥0.9 の人 <b class="font-mono text-slate-100">${r.closeAllies}</b></div>
+            <div class="text-slate-400">組織 ${r.orgType ? escapeHtml(r.orgType) : 'なし'}・${r.territoryId !== null ? `領域 ${r.territoryId} に住む` : '領域に住まない'}${a?.interpreter ? '・通訳' : ''}${a?.diplomat ? '・外交の口' : ''}</div>
+            <div class="text-slate-500 truncate">${state}</div>
+          </div>`;
+        })
+        .join('');
+    }
+    const box = document.getElementById('pc-compare');
+    if (!box) return;
+    const cmp = this.viewModel.getComparison();
+    if (!cmp) {
+      box.classList.toggle('hidden', !this.viewModel.isComparing());
+      if (this.viewModel.isComparing()) box.innerHTML = '<p class="text-[11px] text-slate-400">介入しなかった世界を進めています…</p>';
+      return;
+    }
+    box.classList.remove('hidden');
+    const rows: [string, (m: InterventionMetrics) => string][] = [
+      ['人間（介入者を除く）', (m) => String(m.humans)],
+      ['飢えの割合', (m) => `${(100 * m.hungerShare).toFixed(0)}%`],
+      ['生きた領域・統治', (m) => `${m.territories}・${m.governed}`],
+      ['組織', (m) => String(m.organizations)],
+      ['W の標準偏差', (m) => m.wSd.map((v) => v.toFixed(2)).join(' / ')],
+      ['成った売り買い', (m) => String(m.trades)],
+      ['妨害・協定', (m) => `${m.obstructions}・${m.pacts}`],
+      ['書かれた記録', (m) => String(m.records)],
+      ['通訳・運ぶ担い手', (m) => `${m.interpreters}・${m.carriers}`],
+      ['介入者と NPC の S 平均', (m) => (m.meanSToPlayers === null ? '—' : m.meanSToPlayers.toFixed(3))],
+    ];
+    box.innerHTML = `<table class="w-full text-[11px]"><thead><tr class="text-slate-500"><th class="text-left font-medium">Tick ${cmp.current.tick} の比較</th><th class="text-right font-medium">介入した世界</th><th class="text-right font-medium">介入しなかった世界</th></tr></thead><tbody>${rows
+      .map(([label, f]) => `<tr class="border-t border-slate-800"><td class="text-slate-400">${label}</td><td class="text-right font-mono text-fuchsia-200">${f(cmp.current)}</td><td class="text-right font-mono text-slate-300">${f(cmp.baseline)}</td></tr>`)
+      .join('')}</tbody></table><p class="mt-1 text-[10px] text-slate-500">差には介入者の行いと、その後の偶然の揺らぎの両方が含まれます。</p>`;
+  }
+
   private render(ui: SimulatorUiState, world: SimulationWorldState): void {
     // タブ表示切替
     const simPane = document.getElementById('pane-simulator')!;
@@ -223,13 +297,13 @@ export class SimulatorView {
     const playIcon = document.getElementById('icon-play')!;
     if (ui.running) {
       playIcon.textContent = '⏸ 一時停止';
-      toggleBtn.className =
-        'px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs sm:text-sm font-medium transition shadow-sm';
+      toggleBtn.className = 'h-8 w-28 inline-flex items-center justify-center gap-1 rounded-md text-xs font-medium border transition bg-amber-600 hover:bg-amber-500 border-amber-500 text-white';
     } else {
       playIcon.textContent = '▶ 開始';
-      toggleBtn.className =
-        'px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs sm:text-sm font-medium transition shadow-sm';
+      toggleBtn.className = 'h-8 w-28 inline-flex items-center justify-center gap-1 rounded-md text-xs font-medium border transition bg-sky-600 hover:bg-sky-500 border-sky-500 text-white';
     }
+
+    this.renderPlayers(world);
 
     // 環境クロック（日付はゲーム時間、潮位・白霧は行動を刻む社会のリズム）
     const { tideLevel, mistLevel, day, gameHour } = ui.envClocks;

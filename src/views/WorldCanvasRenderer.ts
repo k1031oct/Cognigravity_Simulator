@@ -2,6 +2,7 @@
  * 連続空間フィールド（山 / タイダルゾーン / 海）Canvas 2D レンダラー
  */
 
+import { POLICIES } from '../models/PlayerTypes';
 import { FOOT_ROAD_TRIPS } from '../models/CommerceTypes';
 import { CREED_LABELS } from '../models/BeliefTypes';
 import type { ChronicleEntry, EnvClocks, FacilityDefinition } from '../models/types';
@@ -403,6 +404,16 @@ export class WorldCanvasRenderer {
         ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = 1.5;
         ctx.stroke();
+      }
+
+      // 投入されたプレイヤーキャラクター：紫の四角の枠と方針の頭文字
+      if (a.player) {
+        ctx.strokeStyle = '#e879f9';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(ax - r - 4, ay - r - 4, (r + 4) * 2, (r + 4) * 2);
+        ctx.fillStyle = '#f5d0fe';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.fillText(POLICIES[a.player].label.slice(0, 1), ax + r + 5, ay - r - 2);
       }
 
       // 影響の届く範囲（点線の円）。人が多く円で地図が埋まるので、偉人と選んだ個体だけ描く
