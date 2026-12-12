@@ -14,6 +14,7 @@
  * を職業別の就業人数（JobAssignment.ts）から進める。量はすべて「1人1生活日あたり」で定義する。
  */
 
+import { digAt } from './space/PlacePackets';
 import { noteHarvest } from './Trade';
 import { forEachEconomy } from './LocalEconomy';
 import type { SimulationWorldState } from '../models/WorldState';
@@ -322,6 +323,8 @@ function mineShiohaku(state: SimulationWorldState, amount: number): void {
     node.value -= take * 10;
     state.warehouse.rawShiohaku += take;
     remaining -= take;
+    digAt(state, node.x, node.y, take, null, '潮珀採掘師が鉱脈を掘った');
+    state.space.stats.amberMined += take * 10;
     if (node.value <= 0.5) state.shiohakuNodes.shift();
   }
 }

@@ -3,6 +3,8 @@
  */
 
 import { asymmetricInfluence } from '../engine/Relations';
+import { spatialStep } from '../engine/space/SpatialMovement';
+import { mistOf } from '../engine/space/Climate';
 import { markGuard } from '../engine/ConceptEmergence';
 import type { EnvClocks, Point2D } from './types';
 import { HUMAN_BOND_THRESHOLD } from '../data/worldConstants';
@@ -46,9 +48,11 @@ export function applyAgentInteractionsAndMovement(
     (agent.saltLevel > 30 ? 0.0024 : 0.0045) *
     (agent.speedFactor || 1);
 
+  // 流体の重さ・風・霧で歩みが変わり、霧の中では迷い、危ない所は避ける（engine/space/SpatialMovement）
+  const step = spatialStep(state, agent, dx, dy, dist);
   if (dist > 0.015) {
-    agent.vx += (dx / dist) * speed;
-    agent.vy += (dy / dist) * speed;
+    agent.vx += step.ux * speed * step.mul;
+    agent.vy += step.uy * speed * step.mul;
   }
 
   const myRepel = agent.getRepulsion();
@@ -212,9 +216,11 @@ export function applyAgentInteractionsAndMovement(
     // 分解の滞りによる場所の濁りも、思考の濁りと塩化を押し上げる（分解者層）
     applyTurbidityPressure(state, agent, guard * agent.body.saltIntake);
     if (agent.noise > TURBID_POISON_NOISE) agent.saltLevel += TURBID_POISON_RATE * ((agent.noise - TURBID_POISON_NOISE) / (100 - TURBID_POISON_NOISE)) * guard * agent.body.saltIntake;
-    if (agent.y < 0.26 && env.mistLevel > 0.45) agent.etherealness = Math.min(100, agent.etherealness + MIST_POISON_RATE * env.mistLevel * guard * agent.body.mistIntake);
+    // 霧の濃さは世界一律ではなく、足元の値（谷に溜まり、建物や集落では薄い）
+    const mistHere = mistOf(agent, env);
+    if (agent.y < 0.26 && mistHere > 0.45) agent.etherealness = Math.min(100, agent.etherealness + MIST_POISON_RATE * mistHere * guard * agent.body.mistIntake);
     else if (agent.etherealness > 0) agent.etherealness = Math.max(0, agent.etherealness - MIST_POISON_RECOVERY);
-    if (agent.y < 0.26 && env.mistLevel > 0.45 && !agent.isMute) {
+    if (agent.y < 0.26 && mistHere > 0.45 && !agent.isMute) {
       agent.isMute = true;
       state.muteEvents++;
       agent.w[1] = -0.85;

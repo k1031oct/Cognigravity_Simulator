@@ -2,6 +2,7 @@
  * シミュレーション進行中核エンジン SimulationEngine（DATA_FLOW.md v3.5 第4節パイプライン準拠）
  */
 
+import { beginSpace, endSpace } from './space/SpaceSystem';
 import { processConstruction } from './Construction';
 import { processGrievance } from './Grievance';
 import type { ChronicleEntry } from '../models/types';
@@ -161,6 +162,9 @@ export class SimulationEngine {
       state.agentGrid = null;
     }
 
+    // 空間：粗い層と中区画を進め、個体の足元の霧・風・熱を入れる（engine/space）
+    beginSpace(state, env);
+
     // 自分の倉庫と市場を持つ集落・街の人は、その倉庫と市場で暮らす（LocalEconomy）
     for (let i = 0; i < state.agents.length; i++) {
       const a = state.agents[i];
@@ -217,6 +221,7 @@ export class SimulationEngine {
 
     processLifeCycleAndFates(state, rng);
     processEnvironmentMaintenance(state, rng, env.tideLevel, env.mistLevel, env.windLevel);
+    endSpace(state);
     observeEra(state);
 
     this.historyRepo.recordSnapshot(state);

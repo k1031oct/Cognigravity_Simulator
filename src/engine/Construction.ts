@@ -14,6 +14,7 @@
  * 建ち上がると、建てた人・大工が出来事として語られる。使う人がいない間は傷み、崩れれば建物はなくなる（施設そのものは営みが続く限り残る）。
  */
 
+import { raiseBuilding } from './space/PlacePackets';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog } from '../models/WorldState';
@@ -159,6 +160,8 @@ function complete(state: SimulationWorldState, p: BuildProject): void {
   state.buildings.push({ id: p.id, kind: p.kind, ownerId: p.ownerId, builderIds: [...p.builderIds], x: p.x, y: p.y, builtTick: state.tick, wear: 0, purpose: p.purpose });
   state.socialStats.buildingsBuilt++;
   const label = venue?.name ?? venueLabel(state, p);
+  // 建った建物は、霧と風を遮る区画になる（engine/space/PlacePackets）
+  raiseBuilding(state, state.buildings[state.buildings.length - 1], label);
   const owner = state.agents.find((a) => a.id === p.ownerId);
   if (owner) {
     satisfyDesire(state, owner, 'complete');

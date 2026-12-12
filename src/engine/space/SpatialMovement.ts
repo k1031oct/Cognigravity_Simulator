@@ -1,0 +1,143 @@
+/**
+ * 歩くことと空間（DATA_FLOW.md 7章）
+ *
+ * - 動く重さ：帯域の流体・霧・向かい風で進みにくく、踏み固められた升では進みやすい。重い所を歩けば疲れる
+ * - 道に迷う：濃い霧の中を遠くまで歩くと方角を見失っていく。よく歩いた升・踏み跡・目印・霧に慣れた山の民では見失わない。
+ *   見失いきると、しばらくずれた向きへ歩き、目印に出会うか時が経つまで戻れない
+ * - 道を選ぶ：迷った覚えのある升・近隣で危ないと知られた升が霧に包まれていれば、霧の薄いほうへ回り道する
+ */
+
+import type { SimulationWorldState } from '../../models/WorldState';
+import type { WorldAgent } from '../../models/WorldAgent';
+import { COARSE_COLS, COARSE_ROWS, coarseIndex, spaceHash } from '../../models/SpaceTypes';
+import { bandAt } from '../../data/biomes';
+import { SPACE_MEDIA, THICK_MIST } from '../../data/spaceMedia';
+import { metersToNorm } from '../../data/worldScale';
+import { noteChance, spatialFailure } from './SpatialEvents';
+import { hazardsFor } from './SocialPackets';
+
+/** 遠出とみなす、行き先までの距離（m） */
+const FAR_M = 300;
+/** いちばん濃い霧の中で、知らない升を歩く1ティックに見失う方角（1で迷う） */
+const STRAY_RATE = 0.35;
+const STRAY_RECOVERY = 0.15;
+/** 迷っている長さ（ティック）と、その揺れ幅 */
+const ASTRAY_TICKS = 8;
+const ASTRAY_SPREAD = 8;
+/** 霧の中で目印が見分けられる距離（m） */
+const LANDMARK_M = 220;
+const FATIGUE = 0.12;
+const KNOWN_MAX = 60;
+
+export interface SpatialStep {
+  ux: number;
+  uy: number;
+  /** 進む力の倍率（0 なら留まる） */
+  mul: number;
+}
+
+/** いまの足元の重さ（1 がふつう） */
+export function dragOf(state: SimulationWorldState, a: WorldAgent): number {
+  const road = state.space.field.trodden[a.spatial.cell];
+  return 1 + (SPACE_MEDIA[bandAt(a.y)].drag[a.species] - 1) * (1 - 0.6 * road);
+}
+
+function nearLandmark(state: SimulationWorldState, a: WorldAgent): boolean {
+  const r = metersToNorm(state.scale, LANDMARK_M);
+  for (const l of state.space.landmarks) if (Math.abs(l.x - a.x) <= r && Math.abs(l.y - a.y) <= r && Math.hypot(l.x - a.x, l.y - a.y) <= r) return true;
+  return false;
+}
+
+/** 通った升を覚える（升に入った時に1回） */
+export function learnGround(a: WorldAgent, cell: number): void {
+  const k = a.spatial.known;
+  const n = k.get(cell) ?? 0;
+  k.delete(cell);
+  k.set(cell, Math.min(20, n + 1));
+  if (k.size > KNOWN_MAX) k.delete(k.keys().next().value as number);
+}
+
+function dangerous(state: SimulationWorldState, a: WorldAgent, cell: number): boolean {
+  for (const m of a.spatial.memories) if (m.kind === 'astray' && m.cell === cell) return true;
+  return hazardsFor(state, a).includes(cell);
+}
+
+export function spatialStep(state: SimulationWorldState, a: WorldAgent, dx: number, dy: number, dist: number): SpatialStep {
+  const s = a.spatial;
+  const st = state.space.stats;
+  let ux = dx / dist;
+  let uy = dy / dist;
+  const drag = dragOf(state, a);
+  const head = Math.max(0, -(ux * s.windX + uy * s.windY));
+  let mul = (1 / drag) * (1 - 0.2 * Math.max(0, s.mist - THICK_MIST)) * (1 - 0.15 * Math.min(1, head));
+  const far = dist > metersToNorm(state.scale, FAR_M);
+  if (dist > 0.015) a.energy -= FATIGUE * Math.max(0, 1 / mul - 1);
+
+  // 迷っている間は、ずれた向きへ歩く
+  if (s.astrayUntil > state.tick) {
+    if (nearLandmark(state, a)) s.astrayUntil = state.tick;
+    else {
+      st.astrayTicks++;
+      const c = Math.cos(s.astrayTurn);
+      const n = Math.sin(s.astrayTurn);
+      return { ux: ux * c - uy * n, uy: ux * n + uy * c, mul: mul * 0.7 };
+    }
+  }
+
+  // 霧は山の民の住みか、水の中の海の民は潮の響きで方角を知る
+  const thick = s.mist > THICK_MIST && a.species !== 'highlander' && !(a.species === 'abyssal' && a.y > 0.68);
+  if (!far || !thick) {
+    s.stray = Math.max(0, s.stray - STRAY_RECOVERY);
+    if (s.inMistTrip) {
+      // 霧の中の遠出を、迷わずに終えた
+      s.inMistTrip = false;
+      noteChance(state, a, 'astray', false);
+    }
+    return { ux, uy, mul };
+  }
+
+  if (s.waitClearUntil > state.tick) {
+    // 霧が晴れるまで待つと決めた人は、遠出をしない（待ったことも、迷わずに済んだ機会に数える）
+    st.waits++;
+    if (!s.inMistTrip) s.inMistTrip = true;
+    return { ux, uy, mul: 0 };
+  }
+
+  s.inMistTrip = true;
+  // 道を選ぶ：行く先の升が危ないと知っていれば、左右の霧の薄いほうへ逸れる
+  const ahead = coarseIndex(a.x + ux / COARSE_COLS, a.y + uy / COARSE_ROWS);
+  const wary = dangerous(state, a, ahead) || dangerous(state, a, s.cell);
+  if (wary && ahead !== s.cell) {
+    const f = state.space.field;
+    const side = (k: number): number => f.mist[coarseIndex(a.x + (ux * 0.5 - uy * k) / COARSE_COLS, a.y + (uy * 0.5 + ux * k) / COARSE_ROWS)];
+    const l = side(1);
+    const r = side(-1);
+    if (Math.min(l, r) < f.mist[ahead] - 0.03) {
+      const k = l < r ? 0.8 : -0.8;
+      const vx = ux - uy * k;
+      const vy = uy + ux * k;
+      const n = Math.hypot(vx, vy);
+      ux = vx / n;
+      uy = vy / n;
+      st.detours++;
+    }
+  }
+  if (nearLandmark(state, a)) {
+    s.stray = Math.max(0, s.stray - STRAY_RECOVERY);
+    return { ux, uy, mul };
+  }
+  const depth = (s.mist - THICK_MIST) / (1 - THICK_MIST);
+  const familiar = 1 / (1 + (s.known.get(s.cell) ?? 0) / 3);
+  s.stray += STRAY_RATE * depth * familiar * (1 - 0.7 * state.space.field.trodden[s.cell]) * (wary ? 0.6 : 1);
+  if (s.stray >= 1) {
+    s.stray = 0;
+    s.inMistTrip = false;
+    const h = spaceHash(a.id, state.tick);
+    s.astrayUntil = state.tick + ASTRAY_TICKS + Math.floor(h * ASTRAY_SPREAD);
+    // 左右どちらかへ 60〜150 度ずれる
+    s.astrayTurn = (spaceHash(state.tick, a.id) < 0.5 ? -1 : 1) * (Math.PI / 3 + h * (Math.PI / 2));
+    noteChance(state, a, 'astray', true);
+    spatialFailure(state, a, 'astray');
+  }
+  return { ux, uy, mul };
+}

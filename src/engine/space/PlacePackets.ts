@@ -1,0 +1,256 @@
+/**
+ * 中区画：建物・集落・穴/洞窟・遺構（DATA_FLOW.md 7章）
+ *
+ * 場所は「状態」（広さ・深さ・壁・崩れ具合・中の気候）と「履歴」（誰が掘った・建てた・刻んだ、何が眠っているか）を持つ。
+ * 中の気候は粗い層の値を境界条件として、壁が薄いほど速く外へ寄る。寄り方は指数で解くので、人のいない場所は
+ * まとめて更新しても、外の値が同じなら結果は変わらない（細かさは人がいるかどうかで決まる）。
+ * 掘る・建てる・刻むの入口もここに置く（社会の行動がその場で空間を書き換える）。乱数は使わない。
+ */
+
+import type { SimulationWorldState } from '../../models/WorldState';
+import type { WorldAgent } from '../../models/WorldAgent';
+import type { Building } from '../../models/SocialTypes';
+import { coarseIndex, COARSE_COLS, COARSE_ROWS, type PlaceEventKind, type PlaceKind, type PlacePacket } from '../../models/SpaceTypes';
+import { metersToNorm } from '../../data/worldScale';
+import { clamp } from '../../utils/math';
+import { deepenCell, windSpeedAt } from './CoarseField';
+
+/** 人のいない場所をまとめて更新する間隔 */
+const IDLE_INTERVAL = 12;
+/** 建物・領域と場所の付き合わせの間隔 */
+const SYNC_INTERVAL = 20;
+const HISTORY_MAX = 16;
+const RESTS_MAX = 6;
+/** 場所の数の上限（あふれたら、浅く履歴の少ない穴から埋もれる） */
+const PLACES_MAX = 260;
+/** 同じ穴とみなす距離（m）と、洞窟と呼べる深さ */
+const PIT_MERGE_M = 120;
+export const CAVE_DEPTH = 4;
+/** 穴が砂と潮で埋まる速さ（1ティック。洞窟は埋まりにくい） */
+const PIT_FILL = 0.0012;
+/** 満ち潮に浸かった穴が崩れに近づく速さ（深いほど速い） */
+const FLOOD_WEAR = 0.0012;
+const FLOOD_TIDE = 0.6;
+const SHORE_Y = 0.62;
+/** 崩れた時に中にいた人が失う体力 */
+const BURIED_ENERGY = 12;
+const BUILDING_M = 28;
+
+export function notePlace(p: PlacePacket, tick: number, kind: PlaceEventKind, who: number | null, what: string): void {
+  p.history.unshift({ tick, kind, who, what });
+  if (p.history.length > HISTORY_MAX) p.history.length = HISTORY_MAX;
+}
+
+function addRest(p: PlacePacket, what: string): void {
+  if (p.rests.includes(what)) return;
+  p.rests.push(what);
+  if (p.rests.length > RESTS_MAX) p.rests.shift();
+}
+
+function newPlace(state: SimulationWorldState, kind: PlaceKind, x: number, y: number, radius: number, wall: number, refId: number): PlacePacket {
+  const f = state.space.field;
+  const i = coarseIndex(x, y);
+  const p: PlacePacket = {
+    id: state.space.nextPlaceId++, kind, x, y, radius, depth: 0, wall, integrity: 1,
+    mist: f.mist[i], wind: windSpeedAt(f, i), heat: f.heat[i], updatedTick: state.tick,
+    refId, history: [], workers: {}, rests: [], nest: null,
+  };
+  state.space.places.push(p);
+  if (state.space.places.length > PLACES_MAX) dropFaintest(state);
+  return p;
+}
+
+function dropFaintest(state: SimulationWorldState): void {
+  const ps = state.space.places;
+  const rank = (p: PlacePacket): number => (p.kind === 'building' || p.kind === 'settlement' ? 1000 : 0) + p.depth * 4 + p.history.length + p.rests.length * 2;
+  let worst = 0;
+  for (let i = 1; i < ps.length; i++) if (rank(ps[i]) < rank(ps[worst])) worst = i;
+  ps.splice(worst, 1);
+}
+
+function nearestPlace(state: SimulationWorldState, x: number, y: number, r: number, kinds: readonly PlaceKind[]): PlacePacket | null {
+  let best: PlacePacket | null = null;
+  let bd = r;
+  for (const p of state.space.places) {
+    if (!kinds.includes(p.kind)) continue;
+    const d = Math.hypot(p.x - x, p.y - y);
+    if (d < bd || (d === bd && best === null)) {
+      best = p;
+      bd = d;
+    }
+  }
+  return best;
+}
+
+/* ─────────────── 社会 → 空間 ─────────────── */
+
+/** 掘る：近くに穴があれば深まり、なければ新しい穴になる。深まれば洞窟になる */
+export function digAt(state: SimulationWorldState, x: number, y: number, work: number, who: WorldAgent | null, what: string): PlacePacket {
+  const st = state.space.stats;
+  const p =
+    nearestPlace(state, x, y, metersToNorm(state.scale, PIT_MERGE_M), ['pit', 'cave', 'ruin']) ??
+    newPlace(state, 'pit', x, y, metersToNorm(state.scale, 12), 0.3, -1);
+  p.depth += work;
+  st.dugWork += work;
+  if (who) p.workers[who.id] = (p.workers[who.id] ?? 0) + work;
+  p.radius = metersToNorm(state.scale, Math.min(60, 12 + 5 * p.depth));
+  if (p.kind !== 'ruin') p.wall = Math.min(0.9, 0.3 + 0.12 * p.depth);
+  deepenCell(state.space.field, coarseIndex(x, y), work);
+  // 毎ティックの採掘で履歴が埋まらないよう、同じ人の続きの掘りは1つにまとめる
+  const last = p.history[0];
+  if (!last || last.kind !== 'dug' || last.who !== (who?.id ?? null)) notePlace(p, state.tick, 'dug', who?.id ?? null, what);
+  else last.tick = state.tick;
+  if (p.kind === 'pit' && p.depth >= CAVE_DEPTH) {
+    p.kind = 'cave';
+    st.cavesFormed++;
+  }
+  return p;
+}
+
+/** 建てる：建物が建つと、その場に区画ができる */
+export function raiseBuilding(state: SimulationWorldState, b: Building, label: string): void {
+  const p = newPlace(state, 'building', b.x, b.y, metersToNorm(state.scale, BUILDING_M), 0.75, b.id);
+  notePlace(p, state.tick, 'built', b.builderIds[0] ?? b.ownerId, label);
+  state.space.stats.placesBuilt++;
+}
+
+/** 刻む・荷が落ちる：近くの場所の履歴と、そこに眠るものになる */
+export function noteAtPlace(state: SimulationWorldState, x: number, y: number, kind: 'inscribed' | 'dropped', who: number | null, what: string): void {
+  if (kind === 'inscribed') state.space.stats.inscriptions++;
+  const p = nearestPlace(state, x, y, metersToNorm(state.scale, 80), ['pit', 'cave', 'ruin', 'building']) ?? nearestSettlement(state, x, y);
+  if (!p) return;
+  notePlace(p, state.tick, kind, who, what);
+  if (p.kind !== 'settlement') addRest(p, what);
+}
+
+function nearestSettlement(state: SimulationWorldState, x: number, y: number): PlacePacket | null {
+  const p = nearestPlace(state, x, y, 1, ['settlement']);
+  return p && Math.hypot(p.x - x, p.y - y) <= p.radius ? p : null;
+}
+
+/* ─────────────── 毎ティック ─────────────── */
+
+/** 建物・領域・遺構の移り変わりを場所に写す */
+function syncPlaces(state: SimulationWorldState): void {
+  const sp = state.space;
+  const buildings = new Map(state.buildings.map((b) => [b.id, b]));
+  const settled = new Set<number>();
+  const territories = new Map(state.territories.map((t) => [t.id, t]));
+  for (const p of sp.places) {
+    if (p.kind === 'building') {
+      const b = buildings.get(p.refId);
+      if (b) p.integrity = clamp(1 - b.wear, 0, 1);
+      else fallToRuin(state, p, 'collapsed', '使う人が絶えて崩れた建物');
+    } else if (p.kind === 'settlement') {
+      const t = territories.get(p.refId);
+      settled.add(p.refId);
+      if (!t || t.ruinTick !== null) {
+        fallToRuin(state, p, 'abandoned', `人の絶えた${t ? `『${t.baseName}』` : '集落'}`);
+        continue;
+      }
+      p.x = t.x;
+      p.y = t.y;
+      p.radius = t.radius;
+      // 家が建て込むほど、集落は風と霧を和らげる
+      p.wall = Math.min(0.45, 0.05 + t.memberIds.length / 250);
+    }
+  }
+  for (const t of state.territories) {
+    if (t.ruinTick !== null || settled.has(t.id)) continue;
+    const p = newPlace(state, 'settlement', t.x, t.y, t.radius, 0.05, t.id);
+    notePlace(p, state.tick, 'founded', null, `『${t.baseName}』に人が住み着いた`);
+  }
+}
+
+function fallToRuin(state: SimulationWorldState, p: PlacePacket, kind: 'collapsed' | 'abandoned', what: string): void {
+  p.kind = 'ruin';
+  p.integrity = 0.4;
+  p.wall = 0.35;
+  p.radius = Math.min(p.radius, metersToNorm(state.scale, 60));
+  notePlace(p, state.tick, kind, null, what);
+}
+
+export type PlaceIndex = Map<number, PlacePacket[]>;
+
+/** 升 → そこに掛かる場所（狭い場所が先） */
+function indexPlaces(places: readonly PlacePacket[]): PlaceIndex {
+  const out: PlaceIndex = new Map();
+  for (const p of places) {
+    const c0 = Math.max(0, Math.floor((p.x - p.radius) * COARSE_COLS));
+    const c1 = Math.min(COARSE_COLS - 1, Math.floor((p.x + p.radius) * COARSE_COLS));
+    const r0 = Math.max(0, Math.floor((p.y - p.radius) * COARSE_ROWS));
+    const r1 = Math.min(COARSE_ROWS - 1, Math.floor((p.y + p.radius) * COARSE_ROWS));
+    for (let r = r0; r <= r1; r++)
+      for (let c = c0; c <= c1; c++) {
+        const list = out.get(r * COARSE_COLS + c);
+        if (list) list.push(p);
+        else out.set(r * COARSE_COLS + c, [p]);
+      }
+  }
+  for (const list of out.values()) list.sort((a, b) => a.radius - b.radius || a.id - b.id);
+  return out;
+}
+
+/** 場所の中の気候を外の値へ寄せる（経過した分をまとめて解く） */
+function relax(state: SimulationWorldState, p: PlacePacket): void {
+  const f = state.space.field;
+  const i = coarseIndex(p.x, p.y);
+  const dt = state.tick - p.updatedTick;
+  if (dt <= 0) return;
+  const shut = p.wall * p.integrity;
+  // 遮られた場所は、霧が入りにくく風が弱く、熱は外の揺れが届かない
+  const k = 1 - Math.exp(-dt * (1.05 - shut));
+  const under = p.kind === 'cave' || p.kind === 'pit' ? 1 - 0.5 * shut : 1 - shut;
+  p.mist += (f.mist[i] * under - p.mist) * k;
+  p.wind += (windSpeedAt(f, i) * (1 - shut) - p.wind) * k;
+  p.heat += (f.heat[i] * (1 - shut) - p.heat) * k;
+  p.updatedTick = state.tick;
+}
+
+/** 穴は埋まり、潮に浸かって崩れる。崩れれば中の人が埋まる */
+function wearPits(state: SimulationWorldState, tide: number, inside: Map<number, WorldAgent[]>): void {
+  const sp = state.space;
+  let gone = false;
+  for (const p of sp.places) {
+    if (p.kind !== 'pit' && p.kind !== 'cave') continue;
+    if (p.kind === 'pit') p.depth -= PIT_FILL;
+    if (tide > FLOOD_TIDE && p.y > SHORE_Y) p.integrity -= FLOOD_WEAR * (p.depth / CAVE_DEPTH);
+    if (p.integrity <= 0) {
+      sp.stats.collapses++;
+      p.depth *= 0.3;
+      p.integrity = 1;
+      p.kind = 'pit';
+      p.wall = Math.min(0.9, 0.3 + 0.12 * p.depth);
+      notePlace(p, state.tick, 'collapsed', null, '潮に洗われて崩れた');
+      for (const a of inside.get(p.id) ?? []) {
+        a.energy -= BURIED_ENERGY;
+        a.lastWoundTick = state.tick;
+        sp.stats.buried++;
+      }
+    }
+    if (p.depth <= 0) gone = true;
+  }
+  if (gone) sp.places = sp.places.filter((p) => (p.kind !== 'pit' && p.kind !== 'cave') || p.depth > 0);
+}
+
+/** 毎ティック：場所を更新し、升からの引き表を返す */
+export function updatePlaces(state: SimulationWorldState, tide: number): PlaceIndex {
+  const sp = state.space;
+  if (state.tick % SYNC_INTERVAL === 0) syncPlaces(state);
+  const inside = new Map<number, WorldAgent[]>();
+  for (const a of state.agents) {
+    if (a.spatial.placeId === null) continue;
+    const list = inside.get(a.spatial.placeId);
+    if (list) list.push(a);
+    else inside.set(a.spatial.placeId, [a]);
+  }
+  wearPits(state, tide, inside);
+  for (const p of sp.places) if (inside.has(p.id) || (state.tick + p.id) % IDLE_INTERVAL === 0) relax(state, p);
+  return indexPlaces(sp.places);
+}
+
+/** (x, y) を含む、いちばん狭い場所 */
+export function placeAt(index: PlaceIndex, x: number, y: number): PlacePacket | null {
+  for (const p of index.get(coarseIndex(x, y)) ?? []) if (Math.hypot(p.x - x, p.y - y) <= p.radius) return p;
+  return null;
+}

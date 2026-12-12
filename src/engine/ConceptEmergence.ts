@@ -18,7 +18,7 @@
  */
 
 import { isSocialBeing } from '../models/SpeciesSociety';
-import { isNativeUnit } from '../models/LearningTypes';
+import { isNativeUnit, isSpatialUnit } from '../models/LearningTypes';
 import { runNativeStore, runStrandedGathering } from './NativeConcepts';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -151,7 +151,7 @@ export function drawConceptHerbs(state: SimulationWorldState, healer: WorldAgent
   if (!state.learning.enabled) return false;
   const inst = instanceNear(state, healer.x, healer.y, ['store_at_place', 'carry_object']);
   const motive = conceptOf(state, inst?.conceptId ?? -1)?.motiveUnit;
-  if (!inst || inst.stock < amount || motive === 'hunger' || motive === 'exposure' || (motive !== undefined && isNativeUnit(motive))) return false;
+  if (!inst || inst.stock < amount || motive === 'hunger' || motive === 'exposure' || (motive !== undefined && (isNativeUnit(motive) || isSpatialUnit(motive)))) return false;
   inst.stock -= amount;
   useInstance(state, inst);
   experienceConcept(state, healer, inst.conceptId, 1);

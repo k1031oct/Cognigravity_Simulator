@@ -5,6 +5,7 @@
 
 import { createInitialWarehouse, type WarehouseInventory } from './EcosystemGrid';
 import { createPriceMemory, type CarryTrip, type TradeKind } from './CommerceTypes';
+import { createAgentSpatial, type AgentSpatial } from './SpaceTypes';
 import type { ContactMemory } from './RelationTypes';
 import type { LedgerEntry } from './LedgerTypes';
 import type { PlayerPolicy } from './PlayerTypes';
@@ -115,6 +116,8 @@ export class WorldAgent {
   /** いまの曝露（寒さ・濃霧・濁り、0〜）と、削れの溜まり（溜まると曝露の失敗になる） */
   public exposureLevel = 0;
   public exposureStrain = 0;
+  /** 足元の気候と、空間の出来事の記憶・対策（engine/space） */
+  public spatial: AgentSpatial = createAgentSpatial();
   public x: number;
   public y: number;
   public vx = 0;

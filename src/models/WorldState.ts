@@ -2,6 +2,7 @@
  * シミュレーション世界全体の状態モデル（DATA_FLOW.md 準拠）
  */
 
+import { createSpaceState, type SpaceState } from './SpaceTypes';
 import { createVenueState, type VenueState } from './VenueTypes';
 import { createRelationStats, type RelationStats } from './RelationTypes';
 import { createLanguageStats, type LanguageStats } from './LanguageTypes';
@@ -98,6 +99,8 @@ export interface SimulationWorldState {
   /** 失われた物の名（物語として語られ続けるため） */
   lostObjectNames: Record<number, string>;
   agents: WorldAgent[];
+  /** 空間の状態：霧・風・熱の粗い層、場所、道しるべ、社会の区画（engine/space。DATA_FLOW.md 7章） */
+  space: SpaceState;
   ripples: RippleEffect[];
   shiohakuNodes: ShiohakuNode[];
   reefNodes: ReefNode[];
@@ -308,6 +311,7 @@ export function createInitialWorldState(worldSeed: number, scale: WorldScale = W
     objectStats: createObjectStats(),
     lostObjectNames: {},
     agents: [],
+    space: createSpaceState(worldSeed),
     ripples: [],
     shiohakuNodes: [],
     reefNodes: [],

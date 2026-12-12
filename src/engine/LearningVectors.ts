@@ -115,6 +115,9 @@ export function problemVectorOf(
   v[UNIT_INDEX.mist] = mist;
   v[UNIT_INDEX.hunger] = hunger;
   v[UNIT_INDEX.exposure] = exposureValue(subject);
+  v[UNIT_INDEX.astray] = subject.spatial.strayLevel;
+  v[UNIT_INDEX.unheard] = subject.spatial.unheardLevel;
+  v[UNIT_INDEX.spill] = subject.spatial.spillLevel;
   // 問題の単位そのものは、いま値が戻っていても「この問題」として必ず立てておく
   v[UNIT_INDEX[unit]] = Math.max(v[UNIT_INDEX[unit]], 0.25);
   const zone = subject.getZone();

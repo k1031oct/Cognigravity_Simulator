@@ -24,6 +24,7 @@ import { turbidityAt } from '../models/DecomposerLayer';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import { clamp } from '../utils/math';
 import { encounterProblem } from './LearningCycle';
+import { chillOf, mistOf } from './space/Climate';
 
 const EXPOSURE_INTERVAL = 4;
 /** 身体がそのまま耐えられる曝露（これを越えた分が削る） */
@@ -62,8 +63,10 @@ export function rawExposure(state: SimulationWorldState, a: WorldAgent, env: Pic
   const t = TOLERANCE[a.species];
   const altitude = a.y < 0.28 ? (0.28 - a.y) / 0.28 : 0;
   const deep = a.y > 0.84 ? (a.y - 0.84) / 0.16 : 0;
-  const night = env.rhythmProgress < 0.22 || env.rhythmProgress > 0.62 ? 1 : 0;
-  const mist = env.mistLevel > 0.45 && a.y < 0.5 ? (env.mistLevel - 0.45) / 0.55 : 0;
+  // 夜の寒さと濃霧は足元の値（谷は霧が残り、水辺は冷えにくく、尾根は風で冷える。engine/space）
+  const night = chillOf(a, env);
+  const here = mistOf(a, env);
+  const mist = here > 0.45 && a.y < 0.5 ? (here - 0.45) / 0.55 : 0;
   const murk = Math.min(1, 2 * turbidityAt(state.ecosystem.decomposer, a.x, a.y));
   return 0.8 * altitude * t[0] + 0.8 * deep * t[1] + 0.3 * night * t[2] + mist * t[3] + murk * t[4];
 }

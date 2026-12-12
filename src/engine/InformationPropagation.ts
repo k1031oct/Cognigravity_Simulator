@@ -41,7 +41,13 @@ import { clamp } from '../utils/math';
 import { onMemoryDisplaced } from './RecordedMedia';
 import { garbleText } from './InformationTranslation';
 import { rememberEvent } from './Renown';
+import { mistOf, windOf } from './space/Climate';
+import { holdsTongue, noteVoice, someoneBeyond } from './space/SpatialEvents';
 
+/** 届く距離がこの割合より縮む空気を、声の弱まる空気とみなす */
+const WEAKENED_AIR = 0.9;
+/** 霧や風の中で、相手のそばまで歩いて話すのに使う体力 */
+const APPROACH_ENERGY = 0.1;
 /** 話す・読む間隔（ティック） */
 export const SPEAK_INTERVAL = 4;
 /** 意味が取れる正確さの下限 */
@@ -168,10 +174,16 @@ export function corruptOnReceipt(
   };
 }
 
+/** 足元の霧と風で、声（指話・共鳴・骨笛）の届く距離が縮む割合 */
+function airDamping(channel: CommChannel, speaker: WorldAgent, env: EnvClocks): number {
+  const def = CHANNEL_DEFINITIONS[channel];
+  return (1 - def.mistDamping * mistOf(speaker, env)) * (1 - def.windDamping * windOf(speaker, env));
+}
+
 /** この様式でいま届く距離 */
 function transmissionRange(state: SimulationWorldState, channel: CommChannel, speaker: WorldAgent, env: EnvClocks): number {
   const def = CHANNEL_DEFINITIONS[channel];
-  let range = channelBaseRange(state.scale, channel) * (1 - def.mistDamping * env.mistLevel) * (1 - def.windDamping * env.windLevel);
+  let range = channelBaseRange(state.scale, channel) * airDamping(channel, speaker, env);
   if (isInWater(speaker.y, env.tideLevel)) range *= def.waterFactor;
   if (channel !== 'bone_flute') range *= 0.7 + 0.3 * Math.max(0, speaker.w[1]);
   return Math.max(0, range);
@@ -190,14 +202,24 @@ export function utter(
   channel: CommChannel
 ): WorldAgent[] {
   const def = CHANNEL_DEFINITIONS[channel];
-  const range = transmissionRange(state, channel, speaker, env);
+  let range = transmissionRange(state, channel, speaker, env);
   const stats = state.infoStats;
+  // 霧や風で弱まる声：収まるのを待つ人は話さず（急ぎの声は別）、近寄って話す人は晴れた日に届く相手のそばまで歩いて話す
+  const air = airDamping(channel, speaker, env);
+  const weakened = speaker.spatial.sensed && air < WEAKENED_AIR;
+  const urgent = packet.topic === 'sos' || packet.topic === 'threat';
+  const close = weakened && speaker.spatial.speakCloseUntil > state.tick;
+  if (!urgent && weakened && holdsTongue(state, speaker)) return [];
+  if (close && someoneBeyond(state, speaker, range, range / air)) {
+    range /= air;
+    speaker.energy -= APPROACH_ENERGY;
+  }
   stats.utterances++;
   const understood: WorldAgent[] = [];
   if (range <= 0 || !def.topics.includes(packet.topic)) return understood;
   const code = channel === 'bone_flute' ? FLUTE_CODE[packet.topic] : undefined;
   const sent: InformationPacket = code ? { ...packet, x: speaker.x, y: speaker.y, detail: code } : packet;
-  const mistLoss = 1 - def.mistNoise * env.mistLevel;
+  const mistLoss = 1 - def.mistNoise * mistOf(speaker, env) * (close ? 0.5 : 1);
   const spoken = isLanguageChannel(channel);
   const lang = langOf(speaker);
   for (const l of nearbyAgents(state, speaker.x, speaker.y, range)) {
@@ -239,6 +261,10 @@ export function utter(
     stats.deliveries++;
     // 聞いた側の記憶に、話し手と受けた時の近似率・非対称の重みを残す（関係値の正の入口。言葉の理解で弱まる。Relations）
     noteContact(state, l, speaker.id, speaker.w, 'talk', true, clarity);
+  }
+  if (weakened) {
+    const heard = understood.length > 0;
+    noteVoice(state, speaker, heard, !heard && someoneBeyond(state, speaker, range, range / air));
   }
   return understood;
 }

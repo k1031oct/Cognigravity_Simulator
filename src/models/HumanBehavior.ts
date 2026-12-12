@@ -2,6 +2,7 @@
  * 人間（Human）の昼夜生活周期・施設利用・職能別行動ロジック（DATA_FLOW.md Step 2d 準拠）
  */
 
+import { digAt } from '../engine/space/PlacePackets';
 import type { Point2D } from './types';
 import { preservedFoodTotal, rawFoodTotal, takeFood } from './EcosystemGrid';
 import type { SimulationWorldState } from './WorldState';
@@ -206,6 +207,10 @@ export function behaveHuman(
       if (Math.hypot(agent.x - node.x, agent.y - node.y) < 0.04) {
         applyLifestyleDay(agent, 'commerce', state.tick);
         agent.wealth += node.value;
+        // 掘った跡は穴になって残り、潮珀は掘った人とともに住まいへ動く（engine/space）
+        digAt(state, node.x, node.y, node.value / 20, agent, '干潟の潮珀を掘った');
+        agent.spatial.amber += node.value;
+        state.space.stats.amberMined += node.value;
         agent.noise += 10;
         agent.w[2] = clamp(agent.w[2] + 0.025, -1, 1);
         agent.gainTransgression(rng.range(3.5, 8.5), state);

@@ -19,20 +19,27 @@ export type NativeProblemUnit = 'murk' | 'shed' | 'tide' | 'weather' | 'overmist
  * 曝露 exposure：寒さ・濃霧・濁りに身をさらして体が削れる（衣と住まいで防ぐ）
  */
 export type CommonProblemUnit = 'exposure';
-export type ProblemUnit = HumanProblemUnit | NativeProblemUnit | CommonProblemUnit;
+/**
+ * 空間の出来事のドメイン（docs/spatial-social-coupling-spec-2026-12-12.md。3種族共通）。
+ * 道に迷った astray・声が届かなかった unheard・荷を落とした spill。値は危ない機会のうちしくじった割合
+ */
+export type SpatialProblemUnit = 'astray' | 'unheard' | 'spill';
+export type ProblemUnit = HumanProblemUnit | NativeProblemUnit | CommonProblemUnit | SpatialProblemUnit;
+export const isSpatialUnit = (u: ProblemUnit): u is SpatialProblemUnit => u === 'astray' || u === 'unheard' || u === 'spill';
 export const NATIVE_UNITS: readonly NativeProblemUnit[] = ['murk', 'shed', 'tide', 'weather', 'overmist', 'vow'];
 export const isNativeUnit = (u: ProblemUnit): u is NativeProblemUnit => (NATIVE_UNITS as readonly string[]).includes(u);
 
 /**
- * 問題ベクトル（19成分）。
+ * 問題ベクトル（23成分）。
  * 表層 0〜8：傷・塩化・霧の毒・飢え・お産（予約）・山・潮間帯・海・提供側（治療者として見た問題か）
  * 構造 9〜12：枯渇型・閾値超過型・競合型・連鎖型
  * 表層 13〜18：海・山の民の生理（濁り・排出の滞り・潮のずれ・風化の停滞・霧化の進み過ぎ・戒律との摩擦）。人間では常に0
  * 表層 19：曝露（寒さ・濃霧・濁りで体が削れる。3種族共通。衣と住まいで減る）
+ * 表層 20〜22：空間の出来事（道に迷う・声が届かない・荷を落とす。3種族共通）
  */
 export type ProblemVector = number[];
 export const SURFACE_DIMS = 9;
-export const VECTOR_DIMS = 20;
+export const VECTOR_DIMS = 23;
 /** 海・山の民の生理の表層成分の始まり（ここから先は表層として重み付ける） */
 export const NATIVE_SURFACE_START = 13;
 export const isSurfaceDim = (i: number): boolean => i < SURFACE_DIMS || i >= NATIVE_SURFACE_START;
@@ -41,7 +48,7 @@ export const STRUCT_THRESHOLD = 10;
 export const STRUCT_CONTENTION = 11;
 export const STRUCT_CHAIN = 12;
 /** 問題の単位 → 表層の成分の位置 */
-export const UNIT_INDEX: Record<ProblemUnit, number> = { wound: 0, salt: 1, mist: 2, hunger: 3, murk: 13, shed: 14, tide: 15, weather: 16, overmist: 17, vow: 18, exposure: 19 };
+export const UNIT_INDEX: Record<ProblemUnit, number> = { wound: 0, salt: 1, mist: 2, hunger: 3, murk: 13, shed: 14, tide: 15, weather: 16, overmist: 17, vow: 18, exposure: 19, astray: 20, unheard: 21, spill: 22 };
 
 /** 要因（何のせいだと考えたか） */
 export type FactorId =
@@ -60,7 +67,14 @@ export type FactorId =
   | 'far_from_home'
   | 'possession'
   /* 必需品（衣・住）の要因 */
-  | 'no_cover';
+  | 'no_cover'
+  /* 空間の出来事の要因 */
+  | 'no_landmark'
+  | 'unknown_ground'
+  | 'thick_air'
+  | 'voice_fades'
+  | 'loose_load'
+  | 'heavy_load';
 /** 対策（何をしてみるか） */
 export type CountermeasureId =
   | 'learn_from_master'
@@ -82,7 +96,15 @@ export type CountermeasureId =
   | 'give_away'
   /* 必需品（衣・住）の対策 */
   | 'make_clothing'
-  | 'build_dwelling';
+  | 'build_dwelling'
+  /* 空間の出来事の対策 */
+  | 'set_waymark'
+  | 'learn_way'
+  | 'wait_clear'
+  | 'speak_close'
+  | 'leave_note'
+  | 'bind_load'
+  | 'lighten_load';
 
 /** 仮説：問題ベクトル → 要因 → 対策の組（試行回数と成否の内訳を持つ。信頼度は成功率そのもの） */
 export interface Hypothesis {

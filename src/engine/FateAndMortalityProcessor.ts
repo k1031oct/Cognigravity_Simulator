@@ -6,6 +6,7 @@
  * 人間が一人もいなくなった時、その文明紀は終わり、静寂期に入る。
  */
 
+import { placeClimate } from './space/Climate';
 import { inheritOnDeath } from './Inheritance';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog } from '../models/WorldState';
@@ -264,8 +265,9 @@ export function processEnvironmentMaintenance(
 
   for (let i = state.sandArts.length - 1; i >= 0; i--) {
     // 砂絵は晴れていても1日ほど（約12tick）で崩れ、濃霧に呑まれるか強風に吹かれると数時間（約3tick）で消える（記録媒体としての寿命。RecordedMedia）
+    const air = placeClimate(state, state.sandArts[i].x, state.sandArts[i].y, { mistLevel, windLevel });
     state.sandArts[i].life -=
-      SAND_BASE_EROSION + mistLevel * 0.8 + (mistLevel > DENSE_MIST || windLevel > STRONG_WIND ? SAND_DENSE_MIST_EROSION : 0);
+      SAND_BASE_EROSION + air.mist * 0.8 + (air.mist > DENSE_MIST || air.wind > STRONG_WIND ? SAND_DENSE_MIST_EROSION : 0);
     if (state.sandArts[i].life <= 0) state.sandArts.splice(i, 1);
   }
 

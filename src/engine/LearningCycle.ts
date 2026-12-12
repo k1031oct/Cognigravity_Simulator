@@ -45,7 +45,7 @@ import { addGrievance } from './Grievance';
 import { noteFailureNearConcepts } from './ConceptEmergence';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import { nativeUnitValue, processNativeProblems } from './NativeProblems';
-import { isNativeUnit } from '../models/LearningTypes';
+import { isNativeUnit, isSpatialUnit } from '../models/LearningTypes';
 
 /** 問題の単位ごとの評価の窓の初期値（ティック。1tick=2時間：傷は3日、毒は5日、飢えは4日） */
 const BASE_WINDOW: Record<ProblemUnit, number> = {
@@ -55,6 +55,10 @@ const BASE_WINDOW: Record<ProblemUnit, number> = {
   hunger: 48,
   // 曝露：衣が擦り切れ、住まいが傷むまでを見る（霧の一巡り）
   exposure: 120,
+  // 空間の出来事：同じ霧の続くうちに、危ない機会がまた来る（人の一生は霧の一巡りより少し長いだけ）
+  astray: 100,
+  unheard: 60,
+  spill: 100,
   // 海・山の民の生理：潮の一巡り（120tick＝10日）・霧の一巡り（240tick）を単位にする
   murk: 120,
   shed: 60,
@@ -194,7 +198,7 @@ export function encounterProblem(
   if (!h) {
     // 外れた仮説の要因は除き、思いつける数の候補から次の要因を当てる
     const failed = new Set(matches.filter((m) => confidenceOf(m.h) < REVISE_CONFIDENCE).map((m) => m.h.counter));
-    const ranked = rankCandidates(owner, unit, provider, vec, { noSupply: Boolean(seen.noSupply), untreated: Boolean(seen.untreated) }, intellect).slice(0, candidateCount(intellect));
+    const ranked = rankCandidates(state, owner, unit, provider, vec, { noSupply: Boolean(seen.noSupply), untreated: Boolean(seen.untreated) }, intellect).slice(0, candidateCount(intellect));
     const next = ranked.find((c) => !failed.has(c.counter));
     if (!next) {
       // 思いつく要因が尽きた：解消されない失敗として不満に溜まる（概念の需要の源）
@@ -287,6 +291,9 @@ function rawUnitValue(state: SimulationWorldState, a: WorldAgent, unit: ProblemU
   if (unit === 'salt') return band(a.saltLevel);
   if (unit === 'mist') return band(a.etherealness);
   if (unit === 'exposure') return exposureValue(a);
+  if (unit === 'astray') return a.spatial.strayLevel;
+  if (unit === 'unheard') return a.spatial.unheardLevel;
+  if (unit === 'spill') return a.spatial.spillLevel;
   const hurt = state.tick - Math.max(a.lastWoundTick, a.lastThreatHitTick) <= 60;
   return hurt ? band(100 - a.energy) : 0;
 }
@@ -374,6 +381,14 @@ const DIRECT_COUNTERS = new Set([
   'climb_home',
   'leave_the_mist',
   'give_away',
+  // 空間の対策は、当人の歩き方・話し方・荷の持ち方を直接変える
+  'set_waymark',
+  'learn_way',
+  'wait_clear',
+  'speak_close',
+  'leave_note',
+  'bind_load',
+  'lighten_load',
 ]);
 
 function creditFor(state: SimulationWorldState, ev: OpenEvaluation, h: Hypothesis, subject: WorldAgent | undefined): number {
@@ -407,7 +422,7 @@ function reviewEvaluations(state: SimulationWorldState, byId: Map<number, WorldA
     const subject = byId.get(ev.subjectId);
     const age = state.tick - ev.startTick;
     // 当人を見失った（亡くなった・別の種族の身体になった）
-    const lost = !subject || !isSocialBeing(subject) || (!isNativeUnit(ev.unit) && subject.species !== 'human');
+    const lost = !subject || !isSocialBeing(subject) || (!isNativeUnit(ev.unit) && !isSpatialUnit(ev.unit) && subject.species !== 'human');
     if (!ev.shortChecked && age >= ev.window / 4) {
       ev.shortChecked = true;
       if (lost) ev.shortOk = h.provider;

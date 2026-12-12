@@ -15,6 +15,7 @@
  * 乱数は使わない。
  */
 
+import { digAt } from './space/PlacePackets';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -207,6 +208,7 @@ function digRuins(state: SimulationWorldState): void {
     );
     if (!digger) continue;
     site.digProgress = (site.digProgress ?? 0) + 1;
+    digAt(state, site.x, site.y, 0.5, digger, `『${site.name}』の遺構を掘った`);
     if (site.digProgress < DIG_REVIEWS) continue;
     site.excavated = true;
     const org = site.orgs[0];

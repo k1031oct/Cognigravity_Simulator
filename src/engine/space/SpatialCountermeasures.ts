@@ -1,0 +1,124 @@
+/**
+ * 空間の出来事への対策（DATA_FLOW.md 7章）
+ *
+ * 道しるべを立てる・道を知る人に教わる・霧が晴れるのを待つ／近寄って話す・書き残す／荷を縛る・荷を減らす。
+ * どれも次の危ない機会での振る舞いを実際に変え、成否は評価の窓での「しくじる割合」の前後比較で決まる。
+ */
+
+import type { SimulationWorldState } from '../../models/WorldState';
+import type { WorldAgent } from '../../models/WorldAgent';
+import type { CountermeasureId, FactorId, ProblemUnit } from '../../models/LearningTypes';
+import { harvestProduct } from '../../models/EcosystemGrid';
+import { metersToNorm } from '../../data/worldScale';
+import { GROW_TEACH, growIntellect } from '../LearningVectors';
+import { nearbyAgents } from '../InformationPropagation';
+import { understanding } from '../../models/LanguageTypes';
+import { langOf } from '../../models/WorldAgent';
+
+interface SpatialCandidate {
+  factor: FactorId;
+  counter: CountermeasureId;
+  score: number;
+}
+
+/** 決めた振る舞いを続ける長さ（評価の窓の何倍か） */
+const KEEP_WINDOWS = 3;
+/** 道しるべの材の手間・要る体力、同じ所とみなす距離（m） */
+const MARK_EFFORT = 0.4;
+const MARK_ENERGY = 5;
+const MARK_APART_M = 150;
+/** 道を教えてくれる人の、届く距離（m）と、自分より多く知っている升の数 */
+const TEACH_M = 300;
+const TEACH_MORE = 2;
+const BIND_EFFORT = 0.3;
+
+export function spatialCandidates(state: { tick: number }, a: WorldAgent, unit: ProblemUnit, list: SpatialCandidate[]): void {
+  const s = a.spatial;
+  switch (unit) {
+    case 'astray':
+      list.push({ factor: 'no_landmark', counter: 'set_waymark', score: 0.6 });
+      // 歩き慣れていない人ほど、道を知らないせいだと考える
+      list.push({ factor: 'unknown_ground', counter: 'learn_way', score: 0.35 + 0.4 / (1 + s.known.size / 8) });
+      list.push({ factor: 'thick_air', counter: 'wait_clear', score: s.waitClearUntil > state.tick ? 0.1 : 0.35 + 0.3 * s.mist });
+      return;
+    case 'unheard':
+      list.push({ factor: 'thick_air', counter: 'speak_close', score: s.speakCloseUntil > state.tick ? 0.1 : 0.6 });
+      // 言葉を重んじる人ほど、書き残すことを思いつく
+      list.push({ factor: 'voice_fades', counter: 'leave_note', score: 0.4 + 0.3 * Math.max(0, a.w[1]) });
+      list.push({ factor: 'thick_air', counter: 'wait_clear', score: 0.4 });
+      return;
+    case 'spill':
+      list.push({ factor: 'loose_load', counter: 'bind_load', score: s.bindUntil > state.tick ? 0.1 : 0.7 });
+      list.push({ factor: 'heavy_load', counter: 'lighten_load', score: s.lightUntil > state.tick ? 0.1 : 0.45 });
+      return;
+  }
+}
+
+function setWaymark(state: SimulationWorldState, a: WorldAgent): boolean {
+  // 最後に迷った所に立てる
+  const sp = state.space;
+  let at: { x: number; y: number } = a;
+  for (const m of a.spatial.memories) if (m.kind === 'astray') at = m;
+  const apart = metersToNorm(state.scale, MARK_APART_M);
+  const old = sp.waymarks.find((w) => Math.hypot(w.x - at.x, w.y - at.y) < apart);
+  if (a.energy < 25 || harvestProduct(state.ecosystem, 'materials', MARK_EFFORT) <= 0) return false;
+  a.energy -= MARK_ENERGY;
+  if (old) old.wear = 0;
+  else {
+    sp.waymarks.push({ x: at.x, y: at.y, authorId: a.id, tick: state.tick, wear: 0 });
+    sp.landmarks.push({ x: at.x, y: at.y });
+    sp.stats.waymarksSet++;
+  }
+  return true;
+}
+
+/** 近くの、自分より多くの升を歩いて知っている人に道を教わる（言葉が通じるほど多く伝わる） */
+function learnWay(state: SimulationWorldState, a: WorldAgent): boolean {
+  const r = metersToNorm(state.scale, TEACH_M);
+  let guide: WorldAgent | null = null;
+  for (const o of nearbyAgents(state, a.x, a.y, r)) {
+    if (o === a || Math.hypot(o.x - a.x, o.y - a.y) > r || o.spatial.known.size < a.spatial.known.size + TEACH_MORE) continue;
+    if (!guide || o.spatial.known.size > guide.spatial.known.size || (o.spatial.known.size === guide.spatial.known.size && o.id < guide.id)) guide = o;
+  }
+  if (!guide) return false;
+  const clear = understanding(a, langOf(guide));
+  for (const [cell, n] of guide.spatial.known) {
+    const got = Math.floor(n * clear);
+    if (got > (a.spatial.known.get(cell) ?? 0)) a.spatial.known.set(cell, got);
+  }
+  growIntellect(guide, GROW_TEACH);
+  state.space.stats.waysTaught++;
+  return true;
+}
+
+/** 空間の対策を実行する。空間の対策でなければ null、実行できなければ false */
+export function executeSpatialCountermeasure(state: SimulationWorldState, counter: CountermeasureId, a: WorldAgent, window: number): boolean | null {
+  const s = a.spatial;
+  const until = state.tick + window * KEEP_WINDOWS;
+  switch (counter) {
+    case 'set_waymark':
+      return setWaymark(state, a);
+    case 'learn_way':
+      return learnWay(state, a);
+    case 'wait_clear':
+      s.waitClearUntil = until;
+      return true;
+    case 'speak_close':
+      s.speakCloseUntil = until;
+      return true;
+    case 'leave_note':
+      s.noteUntil = until;
+      return true;
+    case 'bind_load':
+      if (harvestProduct(state.ecosystem, 'reeds', BIND_EFFORT) <= 0) return false;
+      a.energy -= 1;
+      s.bindUntil = until;
+      state.space.stats.loadsBound++;
+      return true;
+    case 'lighten_load':
+      s.lightUntil = until;
+      return true;
+    default:
+      return null;
+  }
+}

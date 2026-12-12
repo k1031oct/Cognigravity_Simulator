@@ -22,6 +22,7 @@ import { CURE_EPOCH_TICKS } from '../src/engine/LearningCycle';
 import type { CountermeasureId } from '../src/models/LearningTypes';
 import { collectSpecies, createSpeciesAgg, printSpecies, sampleSpecies } from './speciesSocietyReport';
 import { collectTraits, createTraitsAgg, printTraits, sampleTraits } from './speciesTraitsReport';
+import { collectSpace, createSpaceAgg, printSpace } from './spaceReport';
 import { collectNecessity, createNecessityAgg, printNecessity } from './necessitiesReport';
 import { collectCommerce, createCommerceAgg, printCommerce } from './commerceReport';
 import { collectRelations, createRelationAgg, printRelations } from './relationReport';
@@ -90,6 +91,7 @@ export function runMultiSeedVerification(seeds: readonly number[] = SEEDS, ticks
   const sa = createSpeciesAgg();
   const ta = createTraitsAgg();
   const na = createNecessityAgg();
+  const sp = createSpaceAgg();
   const ca = createCommerceAgg();
   const ra = createRelationAgg();
   const la = createLanguageAgg();
@@ -253,6 +255,7 @@ export function runMultiSeedVerification(seeds: readonly number[] = SEEDS, ticks
     collectSpecies(sa, st);
     collectTraits(ta, st);
     collectNecessity(na, st);
+    collectSpace(sp, st);
     collectCommerce(ca, st);
     collectRelations(ra, st);
     collectLanguages(la, st);
@@ -357,6 +360,7 @@ export function runMultiSeedVerification(seeds: readonly number[] = SEEDS, ticks
   printSpecies(sa);
   printTraits(ta);
   printNecessity(na);
+  printSpace(sp);
   printCommerce(ca);
   printRelations(ra);
   printLanguages(la);

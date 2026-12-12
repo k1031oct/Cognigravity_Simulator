@@ -24,7 +24,8 @@ import { MASTERY_KEPT_ON_SWITCH, MEDICAL_JOBS, careJobsFor } from './Medicine';
 import { getJobDefinition } from '../data/ecologyAndIndustries';
 import { knowsStoryOf } from './Renown';
 import { GROW_TEACH, growIntellect, learningOf } from './LearningVectors';
-import { isNativeUnit } from '../models/LearningTypes';
+import { isNativeUnit, isSpatialUnit } from '../models/LearningTypes';
+import { executeSpatialCountermeasure, spatialCandidates } from './space/SpatialCountermeasures';
 import { isSocialBeing, noteTrade } from '../models/SpeciesSociety';
 import { infoDistance } from '../data/informationChannels';
 import { nearbyAgents } from './InformationPropagation';
@@ -52,6 +53,12 @@ const FACTOR_LABEL: Record<FactorId, string> = {
   far_from_home: '故郷から離れ過ぎた',
   possession: '持ち物を持った',
   no_cover: '身を覆う衣や住まいがない',
+  no_landmark: '目印がない',
+  unknown_ground: '道を知らない',
+  thick_air: '霧や風が強い',
+  voice_fades: '声は残らない',
+  loose_load: '荷の縛りが甘い',
+  heavy_load: '荷が重すぎる',
 };
 export const COUNTER_LABEL: Record<CountermeasureId, string> = {
   learn_from_master: '腕の立つ治療者に教わる',
@@ -72,6 +79,13 @@ export const COUNTER_LABEL: Record<CountermeasureId, string> = {
   give_away: '持ち物を手放す',
   make_clothing: '衣を作る',
   build_dwelling: '住まいを建てる',
+  set_waymark: '道しるべを立てる',
+  learn_way: '道を知る人に教わる',
+  wait_clear: '霧や風が収まるのを待つ',
+  speak_close: '近寄って話す',
+  leave_note: '書き残す',
+  bind_load: '荷を縛る',
+  lighten_load: '荷を減らす',
 };
 export const factorLabel = (f: FactorId): string => FACTOR_LABEL[f];
 
@@ -83,6 +97,7 @@ export const candidateCount = (intellect: number): number => 1 + Math.floor(4 * 
  * noSupply：物資がなかったのが見えている。provider：治療者として失敗した
  */
 export function rankCandidates(
+  state: SimulationWorldState,
   owner: WorldAgent,
   unit: ProblemUnit,
   provider: boolean,
@@ -95,6 +110,8 @@ export function rankCandidates(
   const hunger = vec[UNIT_INDEX.hunger];
   if (isNativeUnit(unit)) {
     nativeCandidates(owner, unit, list);
+  } else if (isSpatialUnit(unit)) {
+    spatialCandidates(state, owner, unit, list);
   } else if (unit === 'exposure') {
     // 身をさらして削れた：衣・住まい（種族の形）を作るか、場所を変えるか、防護具か
     list.push({ factor: 'no_cover', counter: 'make_clothing', score: owner.clothing < 0.3 || owner.clothingSpecies !== owner.species ? 0.7 : 0.2 });
@@ -263,6 +280,8 @@ export function executeCountermeasure(
   const ls = state.learning.stats;
   const native = executeNativeCountermeasure(state, counter, owner, window);
   if (native !== null) return native;
+  const spatial = executeSpatialCountermeasure(state, counter, owner, window);
+  if (spatial !== null) return spatial;
   switch (counter) {
     case 'learn_from_master': {
       const m = bestMaster(state, owner);
@@ -280,7 +299,7 @@ export function executeCountermeasure(
       return true;
     }
     case 'take_up_healing': {
-      if (unit === 'hunger' || unit === 'exposure' || isNativeUnit(unit) || owner.workCapacity <= 0 || (owner.job !== null && MEDICAL_JOBS.has(owner.job))) return false;
+      if (unit === 'hunger' || unit === 'exposure' || isNativeUnit(unit) || isSpatialUnit(unit) || owner.workCapacity <= 0 || (owner.job !== null && MEDICAL_JOBS.has(owner.job))) return false;
       const job = careJobsFor(unit)[0];
       // 転職と同じく、前の道の習熟は薄れる。決めた期限まではこの道に留まる
       if (owner.job !== null) owner.mastery *= MASTERY_KEPT_ON_SWITCH;
@@ -312,7 +331,7 @@ export function executeCountermeasure(
       let best: WorldAgent | null = null;
       let bestKnown = false;
       for (const h of state.agents) {
-        if (h === owner || !isSocialBeing(h) || h.job === null || unit === 'hunger' || unit === 'exposure' || isNativeUnit(unit) || !careJobsFor(unit).includes(h.job)) continue;
+        if (h === owner || !isSocialBeing(h) || h.job === null || unit === 'hunger' || unit === 'exposure' || isNativeUnit(unit) || isSpatialUnit(unit) || !careJobsFor(unit).includes(h.job)) continue;
         if (economyOf(state, h) !== eco) continue;
         const known = knowsStoryOf(owner, 'person', h.id) !== null;
         if (!best || (known && !bestKnown) || (known === bestKnown && (h.mastery > best.mastery || (h.mastery === best.mastery && h.id < best.id)))) {

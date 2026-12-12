@@ -30,11 +30,15 @@ import { addOrgRecord } from './OrganizationSystem';
 import { carryExcluded, recordTrade } from './TradeLedger';
 import { nearbyAgents } from './InformationPropagation';
 import { gatherPlace, isAt } from './Venues';
+import { jostleLoad, noteHaulDone } from './space/SpatialEvents';
+import { dragOf } from './space/SpatialMovement';
 
 /** 手の空いた人が運ぶかどうかを考える間隔（id で位相をずらす） */
 const REVIEW_TICKS = 5;
 /** 買い出しで持ち帰る量（自分の1日分の何倍か） */
 const FETCH_DAYS = 2;
+/** 荷を減らすと決めた人が持つ割合 */
+const LIGHT_SHARE = 0.6;
 /** 覚えた場所を当てにする長さ（自分で買えた場所）・人から聞いて当てにする新しさ */
 const MEMORY_TICKS = FOOD_DAY_TICKS * 3;
 const HEARSAY_TICKS = FOOD_DAY_TICKS;
@@ -215,7 +219,8 @@ function tryCarry(state: SimulationWorldState, a: WorldAgent): boolean {
       cs.caravanNoCargo++;
     }
   }
-  const stock = sellableFar(a);
+  // 荷を減らすと決めた人は、持つ量を控える
+  const stock = sellableFar(a) * (a.spatial.lightUntil > state.tick ? LIGHT_SHARE : 1);
   if (stock < CARRY_MIN_DAYS * personalDailyFoodNeed(a)) return false;
   const cost = tripCost(state, a, d.x, d.y);
   if (a.energy < MIN_ENERGY + cost) return false;
@@ -276,6 +281,7 @@ function finish(state: SimulationWorldState, a: WorldAgent, t: CarryTrip, done: 
     return;
   }
   noteFootTrip(state, t);
+  noteHaulDone(state, a, t.carried);
 }
 
 function stepTrip(state: SimulationWorldState, a: WorldAgent, t: CarryTrip): void {
@@ -290,6 +296,8 @@ function stepTrip(state: SimulationWorldState, a: WorldAgent, t: CarryTrip): voi
     return;
   }
   const arrive = m(state, ARRIVE_M);
+  // 道中で風に煽られ、迷い、足元が重いと荷を落とす（engine/space/SpatialEvents）
+  if (t.phase !== 'stay' && t.carried > 0) t.carried = Math.max(0, t.carried - jostleLoad(state, a, t.carried, dragOf(state, a)));
   if (t.phase === 'go') {
     if (Math.hypot(a.x - t.toX, a.y - t.toY) > arrive) return;
     if (t.kind === 'market') {
@@ -321,7 +329,7 @@ function stepTrip(state: SimulationWorldState, a: WorldAgent, t: CarryTrip): voi
   }
   if (t.phase === 'stay' && t.kind === 'fetch') {
     if (state.tick < t.stayUntil && (state.tick + a.id) % 3 !== 0) return;
-    const got = buyToLarder(state, a, FETCH_DAYS * personalDailyFoodNeed(a), true);
+    const got = buyToLarder(state, a, FETCH_DAYS * (a.spatial.lightUntil > state.tick ? LIGHT_SHARE : 1) * personalDailyFoodNeed(a), true);
     if (got <= 0 && state.tick < t.stayUntil) return;
     if (got > 0) {
       cs.fetchOk++;

@@ -20,6 +20,8 @@
  *   潮珀結晶・塩像・石碑は触れると記憶残響（シルエット＋翻訳字幕）を再生するので翻訳率に +0.3。
  */
 
+import { placeClimate } from './space/Climate';
+import { noteAtPlace } from './space/PlacePackets';
 import { noteContact } from './Relations';
 import { economyOf } from './LocalEconomy';
 import type { SimulationWorldState } from '../models/WorldState';
@@ -109,6 +111,8 @@ export function inscribe(
     anchor,
   };
   state.infoRecords.push(record);
+  // 刻んだ跡は、その場所の履歴とそこに眠るものになる（engine/space）
+  noteAtPlace(state, x, y, 'inscribed', author.id, `${material}の記録`);
   state.infoStats.recordsWritten[kind]++;
   if (state.infoRecords.length > scaleCount(state.scale, MAX_RECORDS)) {
     // あふれたら、もう古びた出来事の記録、読みにくい記録、古い記録の順に埋もれる（今も役立つ作り方の石碑は残る）
@@ -236,19 +240,20 @@ function decayRecords(state: SimulationWorldState, env: EnvClocks): void {
   for (let i = records.length - 1; i >= 0; i--) {
     const r = records[i];
     const def = MEDIUM_DEFINITIONS[r.kind];
+    const air = placeClimate(state, r.x, r.y, env);
     let cause = '';
     if (r.kind === 'SAND_MANDALA') {
       r.legibility = r.anchor ? Math.max(0, r.anchor.life / 100) : 0;
       if (r.legibility < LEGIBLE_THRESHOLD) {
-        cause = env.windLevel > STRONG_WIND ? '強風' : env.mistLevel > DENSE_MIST ? '濃霧' : '風化';
+        cause = air.wind > STRONG_WIND ? '強風' : air.mist > DENSE_MIST ? '濃霧' : '風化';
       }
     } else {
       const flooded = isInWater(r.y, env.tideLevel);
       r.legibility -=
         def.baseDecay +
-        def.mistDecay * env.mistLevel +
-        (env.mistLevel > DENSE_MIST ? def.denseMistDecay : 0) +
-        def.windDecay * env.windLevel +
+        def.mistDecay * air.mist +
+        (air.mist > DENSE_MIST ? def.denseMistDecay : 0) +
+        def.windDecay * air.wind +
         (r.y > WATER_LINE_Y ? def.saltDecay : 0) +
         (flooded ? def.floodDecay : 0);
       if (r.legibility < LEGIBLE_THRESHOLD) cause = flooded ? '満潮の水没' : '湿気と塩害';
