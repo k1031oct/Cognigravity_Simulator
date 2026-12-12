@@ -11,6 +11,7 @@ import { wearGround } from './Ground';
 import { stepTerrain } from './Terrain';
 import { processOmens } from './CaveOmens';
 import { processCaveIns } from './CaveIns';
+import { refreshBlockers } from './Occlusion';
 import { processSight, refreshScene } from './Sight';
 import { learnGround } from './SpatialMovement';
 import { processDrops } from './SpatialEvents';
@@ -28,6 +29,7 @@ export function beginSpace(state: SimulationWorldState, env: EnvClocks): void {
   if (state.tick % REFRESH_INTERVAL === 1) {
     refreshLandmarks(state);
     refreshScene(state);
+    refreshBlockers(state);
   }
   sp.running = true;
   stepCoarseField(sp, env, state.worldSeed, state.tick);

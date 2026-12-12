@@ -7,6 +7,7 @@
 
 import type { FoodItemId } from '../data/foodItems';
 import { createSightState, type SeenThing, type SightState } from './SightTypes';
+import { createOcclusionState, type OcclusionState } from './OcclusionTypes';
 import { createTerrain, type TerrainState } from './TerrainTypes';
 
 /** 粗い層の升（横16×縦24。約380×250m） */
@@ -270,6 +271,8 @@ export interface SpaceState {
   nextPlaceId: number;
   /** 見る対象の一覧と、見えた・見えなかったの累計（Sight） */
   sight: SightState;
+  /** 視線を遮る建物と、遮られた数の累計（Occlusion） */
+  occlusion: OcclusionState;
   stats: SpaceStats;
 }
 
@@ -316,6 +319,7 @@ export function createSpaceState(seed: number): SpaceState {
     hazardsByHome: {},
     nextPlaceId: 1,
     sight: createSightState(),
+    occlusion: createOcclusionState(),
     stats: {
       caveIns: createCaveInStats(),
       events: byEvent(), chances: byEvent(), toLearning: byEvent(),

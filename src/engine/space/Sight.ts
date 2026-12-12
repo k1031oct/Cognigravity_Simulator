@@ -2,7 +2,7 @@
  * 見ること（docs/vision-coupling-spec-2026-12-12.md。DATA_FLOW.md 7章）
  *
  * 個体は数ティックに一度まわりを見回し、距離と霧の許す範囲のものに気づいて覚える（海の民は音と振動で）。
- * 尾根に立てば遠くまで、窪地では近くまでしか見えず、間の地面に遮られたものは見えない（Terrain。音は遮られない）。
+ * 尾根に立てば遠くまで、窪地では近くまでしか見えず、間の地面や建物に遮られたものは見えない（Terrain・Occlusion。音は遮られない）。
  * 霧の向こうにぼんやり見えたものは、見誤ることがある。数字は渡さず「何が・どこに見えたか」だけが記憶に残る。
  * 行き先や探しているものが霧で見えなかった・見誤ったことは、学習のサイクルの問題（unseen・misseen）になる。
  * 乱数は使わない（見誤りは id・対象・tick の決定論的ハッシュ）。
@@ -21,7 +21,8 @@ import { growIntellect } from '../LearningVectors';
 import { HIGH_VANTAGE, LOW_VANTAGE } from '../../data/terrain';
 import { tally } from '../../models/TerrainTypes';
 import { noteChance, spatialFailure } from './SpatialEvents';
-import { groundBlocks, vantageAt } from './Terrain';
+import { shadeOf } from './Occlusion';
+import { vantageAt } from './Terrain';
 
 /** 見回す間隔（id で位相をずらす）・覚えている長さ（場所・人） */
 const LOOK_INTERVAL = 6;
@@ -85,10 +86,10 @@ function mistBetween(state: SimulationWorldState, a: WorldAgent, x: number, y: n
   return state.space.running ? (here + state.space.field.mist[coarseIndex(x, y)]) / 2 : here;
 }
 
-/** (x, y) の kind のものに、いま気づける距離（目と耳の遠いほう。霧で縮み、間の地面に遮られれば耳だけ） */
+/** (x, y) の kind のものに、いま気づける距離（目と耳の遠いほう。霧で縮み、間の地面や建物に遮られれば耳だけ） */
 export function sightReach(state: SimulationWorldState, a: WorldAgent, kind: SeenKind, x: number, y: number): number {
   const r = reachOf(state, sensesOf(a), kind, mistBetween(state, a, x, y), vantageAt(state, a.x, a.y));
-  return groundBlocks(state, a, x, y, SEEN_SIZE[kind].tall) ? r.ear : Math.max(r.eye, r.ear);
+  return shadeOf(state, a, x, y, SEEN_SIZE[kind].tall) ? r.ear : Math.max(r.eye, r.ear);
 }
 
 /** まだ覚えているか */
@@ -202,6 +203,7 @@ function look(state: SimulationWorldState, a: WorldAgent): void {
   const st = state.space.sight.stats;
   const senses = sensesOf(a);
   const ts = state.space.terrain.stats;
+  const oc = state.space.occlusion.stats;
   const vantage = vantageAt(state, a.x, a.y);
   const spot = `${a.species}:${vantage > HIGH_VANTAGE ? 'high' : vantage < LOW_VANTAGE ? 'low' : 'mid'}`;
   const found: Glimpse[] = [];
@@ -224,10 +226,18 @@ function look(state: SimulationWorldState, a: WorldAgent): void {
       sellerHidden ||= seller;
       return;
     }
-    const hiddenByGround = d <= r.eye && groundBlocks(state, a, it.x, it.y, size.tall);
-    if (hiddenByGround) tally(ts.blocked, spot);
-    const byEye = d <= r.eye && !hiddenByGround;
-    if (!byEye && d > r.ear) return;
+    const inEye = d <= r.eye;
+    const shade = inEye ? shadeOf(state, a, it.x, it.y, size.tall) : null;
+    if (inEye) tally(oc.inReach, a.species);
+    if (shade) {
+      tally(oc.blocked, `${a.species}:${shade}`);
+      if (shade === 'ground') tally(ts.blocked, spot);
+      if (d > r.ear) {
+        tally(oc.lost, `${a.species}:${shade}`);
+        return;
+      }
+    }
+    const byEye = inEye && !shade;
     sellerSeen ||= seller;
     const detail = byEye && d <= r.eye * DETAIL;
     found.push({
@@ -293,14 +303,21 @@ export function processSight(state: SimulationWorldState): void {
 
 /**
  * 歩いていく先が見えているか。番の来たティックには、晴れていれば見えるはずの行き先が見えたかどうかを機会として数える。
- * よく通った升と、そばに道しるべのある行き先は、霧の中でも分かる。間の地面に隠れた行き先は、霧のせいで見えない機会には数えない
+ * よく通った升と、そばに道しるべのある行き先は、霧の中でも分かる。間の地面や建物に隠れた行き先は、霧のせいで見えない機会には数えない
  */
 export function seesAim(state: SimulationWorldState, a: WorldAgent, x: number, y: number, dist: number): boolean {
   const r = reachOf(state, sensesOf(a), 'facility', mistBetween(state, a, x, y), vantageAt(state, a.x, a.y));
   if (dist > r.clear) return false;
+  const oc = state.space.occlusion.stats;
+  const counting = (a.id + state.tick) % LOOK_INTERVAL === 0;
+  if (counting) tally(oc.aims, a.species);
   let sees = dist <= r.ear || (a.spatial.known.get(coarseIndex(x, y)) ?? 0) >= FAMILIAR;
-  if (!sees && groundBlocks(state, a, x, y, SEEN_SIZE.facility.tall)) {
-    if ((a.id + state.tick) % LOOK_INTERVAL === 0) tally(state.space.terrain.stats.aimsBlocked, a.species);
+  const shade = sees ? null : shadeOf(state, a, x, y, SEEN_SIZE.facility.tall);
+  if (shade) {
+    if (counting) {
+      tally(oc.aimsShaded, `${a.species}:${shade}`);
+      if (shade === 'ground') tally(state.space.terrain.stats.aimsBlocked, a.species);
+    }
     return false;
   }
   sees ||= dist <= r.eye;
@@ -308,7 +325,7 @@ export function seesAim(state: SimulationWorldState, a: WorldAgent, x: number, y
     const near = metersToNorm(state.scale, MARK_M);
     sees = state.space.waymarks.some((w) => Math.hypot(w.x - x, w.y - y) <= near);
   }
-  if ((a.id + state.tick) % LOOK_INTERVAL !== 0 || dist < metersToNorm(state.scale, AIM_MIN_M)) return sees;
+  if (!counting || dist < metersToNorm(state.scale, AIM_MIN_M)) return sees;
   // 霧が晴れるのを待つと決めた人は、濃い霧の中では探さない
   if (a.spatial.waitClearUntil > state.tick && a.spatial.mist > THICK_MIST) return sees;
   const st = state.space.sight.stats;

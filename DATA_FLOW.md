@@ -309,6 +309,9 @@ computeEnvClocks（霧律・潮律）
   - 見晴らし：まわり500mより高い尾根では目の届く距離が最大1.6倍、窪地では最小0.6倍。間の地面に隠れたものは目では見えない（音は遮られない）。隠れた行き先は、霧の学習 `unseen` の機会には数えない
   - 潮と深さ：海面は潮律で±4m動き、水深＝海面−地面。水の中か（深さ1m以上。声・人間の塩）・記録の水没・穴の傷みはこの深さで決まる。流体の重さは、水の外では陸の空気、浸かるほど海の水に近づく（海の民は潮が引くと重く、人間は満ちると重い）
   - 霧の量は変えない（窪みに溜まり尾根で薄い、いまの仕組みのまま）。寒さ・生き物・脅威・行動の行き先は、これまでどおり y と帯域で決まる
+- **視界の遮蔽** `engine/space/Occlusion`・`data/occlusion`（正本 `docs/vision-occlusion-spec-2026-12-12.md`）：見る人の目（2m）から対象のてっぺんまでの線を、間の地面か建物（施設 高さ6m・幅28m、住まい 高さ4m・幅12m）が越えていれば、目では見えない。音は遮らないので、海の民は受けにくく、目に頼る山の民は受けやすい。社会へは「見えた・見えなかった」だけが届く
+  - 霧とは別に数え、霧の学習 `unseen` の機会にもしない。見る人や対象に重なる建物は遮らない（中にいるかどうかは扱わない）。人の集まり・遺構・集落の範囲そのものは遮るものにしない。指折り手話の届く距離（40m）には効かせない
+  - 建物は20tickごとに地面の升へ割り当て直し、線の通る升にあるものだけを調べる
 - **視覚** `engine/space/Sight`（正本 `docs/vision-coupling-spec-2026-12-12.md`）：個体は6tickごとにまわりを見回し、市・施設・集落・洞窟・遺構・踏み固まった道・住まい・人（荷・衣）・人の集まりに気づいて覚える（場所は10日、人は2日。一度に受け取る数と覚える数に上限）。届く距離は、ものの大きさ × 感覚の距離 ×（1 − 霧で縮む割合 × 両端の平均の霧）。数字は渡さず「何が・どこに見えたか」だけが残る
   - 種族の違い `data/senses`：山の民は目が遠くまで届き一度に多く受け取るが霧に弱い、海の民は音と振動で知り霧にほとんど曇らない、人間は中ほど。山寄り・海寄りの母語の人間は少しその側へ寄る。新しいものを見て知ると知性がごくわずかに伸びる（多く見える山の民ほど伸びる）
   - 霧の向こうのぼんやりした姿は見誤ることがある（近づけば気づく）
@@ -317,4 +320,4 @@ computeEnvClocks（霧律・潮律）
 - **切り分けの測定** `scripts/causeReport.ts`（同1章・6章）：衣（仕事の内訳・曝露の失敗のあとの選び方・衣のない人の様子）と通訳（なった年齢・いた長さ・仲介の回数・使われなかった理由）。外から数えるだけ
 - **取引の切り分けの測定** `engine/TradeTrace`・`scripts/tradeCauseReport.ts`（`docs/fix-plan-2-2026-12-12.md` 1章）：成った取引を相手の選び方（見えている売り手を安い人より先に・見えている・見えていない・買い出しの先を自分の覚え／聞き伝え／見えた所で・運び売り・まとめ買い）ごとに数え、住まいの距離・領域を越えた数・相手の数、協定の交渉の引き金の条件ごとに満たした数を出す。技能の測定は `scripts/skillReport.ts`。どちらも外から数えるだけ
 - 空間の歪みは扱わない（社会への効きが未定義のため後回し）。潮珀の量は升ごとに数えるだけで、まだ何にも効かない
-- 計測は `scripts/spaceReport.ts`・`scripts/terrainReport.ts`・`scripts/sightReport.ts`、場面検証は `scripts/spaceVerification.ts`・`scripts/terrainVerification.ts`・`scripts/sightVerification.ts`・`scripts/caveInVerification.ts`（技能は `scripts/skillVerification.ts`）、エンジンとの接続の確認は `scripts/spaceFineCheck.ts`
+- 計測は `scripts/spaceReport.ts`・`scripts/terrainReport.ts`・`scripts/occlusionReport.ts`・`scripts/sightReport.ts`、場面検証は `scripts/spaceVerification.ts`・`scripts/terrainVerification.ts`・`scripts/occlusionVerification.ts`・`scripts/sightVerification.ts`・`scripts/caveInVerification.ts`（技能は `scripts/skillVerification.ts`）、エンジンとの接続の確認は `scripts/spaceFineCheck.ts`

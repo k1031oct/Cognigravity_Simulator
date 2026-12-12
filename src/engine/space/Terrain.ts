@@ -21,13 +21,13 @@ const GRADE_SPAN_M = 60;
 /** 道のり・見通しを調べる間隔（m。地面の升くらい） */
 const SAMPLE_M = 100;
 /** 見る人の目の高さ（m） */
-const EYE_M = 2;
+export const EYE_M = 2;
 
 /** 地面（海の底）の高さ（m） */
 export const heightAt = (state: SimulationWorldState, x: number, y: number): number => bilinear(state.space.terrain.height, GROUND_COLS, GROUND_ROWS, x, y);
 
 /** 歩く・見る時の面の高さ：地面か海面の高いほう */
-const surfaceAt = (state: SimulationWorldState, x: number, y: number): number => Math.max(state.space.terrain.seaLevel, heightAt(state, x, y));
+export const surfaceAt = (state: SimulationWorldState, x: number, y: number): number => Math.max(state.space.terrain.seaLevel, heightAt(state, x, y));
 
 /* ─────────────── 海の深さと潮 ─────────────── */
 

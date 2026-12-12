@@ -25,6 +25,7 @@ import { collectSpecies, createSpeciesAgg, printSpecies, sampleSpecies } from '.
 import { collectTraits, createTraitsAgg, printTraits, sampleTraits } from './speciesTraitsReport';
 import { collectSpace, createSpaceAgg, printSpace, sampleSpace } from './spaceReport';
 import { collectTerrain, createTerrainAgg, printTerrain } from './terrainReport';
+import { collectOcclusion, createOcclusionAgg, printOcclusion } from './occlusionReport';
 import { collectSight, createSightAgg, printSight } from './sightReport';
 import { collectCauses, createCauseAgg, printClothingCauses, printInterpreterCauses, trackCauses } from './causeReport';
 import { collectSkills, createSkillAgg, printSkills } from './skillReport';
@@ -106,6 +107,7 @@ export function runMultiSeedVerification(
   const cz = createCauseAgg();
   const sp = createSpaceAgg();
   const te = createTerrainAgg();
+  const oc = createOcclusionAgg();
   const si = createSightAgg();
   const sk = createSkillAgg();
   const tc = createTradeCauseAgg();
@@ -279,6 +281,7 @@ export function runMultiSeedVerification(
     collectCauses(cz, st);
     collectSpace(sp, st);
     collectTerrain(te, st);
+    collectOcclusion(oc, st, seed, maxHumans);
     collectSight(si, st);
     collectSkills(sk, st);
     collectTradeCauses(tc, st);
@@ -392,6 +395,7 @@ export function runMultiSeedVerification(
   printClothingCauses(cz);
   printSpace(sp);
   printTerrain(te);
+  printOcclusion(oc);
   printSight(si);
   printTradeCauses(tc);
   printSkills(sk);
