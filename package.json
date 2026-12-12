@@ -16,6 +16,7 @@
     "dist:win": "pnpm run build && electron-builder --win dir && pnpm run build:debug",
     "compare:pc": "tsx scripts/playerComparison.ts",
     "report:final": "tsx scripts/finalReport.ts",
+    "report:write": "node scripts/writeReport.mjs",
     "verify:sim": "tsx scripts/verifySimulation.ts"
   },
   "build": {
