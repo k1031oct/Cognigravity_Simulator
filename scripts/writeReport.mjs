@@ -25,7 +25,7 @@ const tsc = run(['tsc', '--noEmit']);
 const look = mkdtempSync(join(tmpdir(), 'cognigravity-'));
 const sim = run(['tsx', 'scripts/finalReport.ts', n, ticks, `"${look}"`]);
 const prefix = `${date}-${short}`;
-const shoot = spawnSync(createRequire(import.meta.url)('electron'), ['scripts/inspection/shoot.cjs', look, 'reports/screenshots', prefix], {
+const shoot = spawnSync(createRequire(import.meta.url)('electron'), [...(process.getuid?.() === 0 ? ['--no-sandbox'] : []), 'scripts/inspection/shoot.cjs', look, 'reports/screenshots', prefix], {
   encoding: 'utf8',
   env: { ...process.env, ELECTRON_RUN_AS_NODE: undefined },
 });
