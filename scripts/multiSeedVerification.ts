@@ -62,12 +62,13 @@ interface SeedResult {
   endHumans: number;
 }
 
-/** onSeedEnd: 各シードの終了時の状態を外から見るための口（一致の確認用。世界には触らない） */
+/** onSeedEnd・onStep: 各シードの終了時・1Tickごとの状態を外から見るための口（一致の確認と目視用の書き出し。世界には触らない） */
 export function runMultiSeedVerification(
   seeds: readonly number[] = SEEDS,
   ticks = TICKS_PER_SEED,
   strict = true,
-  onSeedEnd?: (seed: number, state: SimulationWorldState) => void
+  onSeedEnd?: (seed: number, state: SimulationWorldState) => void,
+  onStep?: (seed: number, state: SimulationWorldState) => void
 ): void {
   const config = new WorldConfigRepository();
   const results: SeedResult[] = [];
@@ -128,6 +129,7 @@ export function runMultiSeedVerification(
     for (let t = 0; t < ticks; t++) {
       engine.step();
       const st = engine.getState();
+      onStep?.(seed, st);
       trackCauses(cz, st, seed);
       if (st.isDormantEra && !wasDormant) {
         endings++;

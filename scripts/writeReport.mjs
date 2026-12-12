@@ -3,10 +3,14 @@
  *
  * 使い方: node scripts/writeReport.mjs [シード数] [Tick数] [指示書のパス]
  *   既定は 4シード×8000Tick。コミットしてから走らせる（対象コミットは HEAD）。
+ * 建物数の推移の表と、終了時の画像（reports/screenshots/）も入れる（inspection/）。
  * 結果の読み取り・前回との比較・判断はしない（分析は別に行う）。
  */
 import { execSync, spawnSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const [n = '4', ticks = '8000', spec = '（指定なし）'] = process.argv.slice(2);
 const git = (args) => execSync(`git ${args}`, { encoding: 'utf8' }).trim();
@@ -18,7 +22,28 @@ const dirty = git('status --porcelain -- src scripts') !== '';
 const now = new Date();
 const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 const tsc = run(['tsc', '--noEmit']);
-const sim = run(['tsx', 'scripts/finalReport.ts', n, ticks]);
+const look = mkdtempSync(join(tmpdir(), 'cognigravity-'));
+const sim = run(['tsx', 'scripts/finalReport.ts', n, ticks, `"${look}"`]);
+const prefix = `${date}-${short}`;
+const shoot = spawnSync(createRequire(import.meta.url)('electron'), ['scripts/inspection/shoot.cjs', look, 'reports/screenshots', prefix], {
+  encoding: 'utf8',
+  env: { ...process.env, ELECTRON_RUN_AS_NODE: undefined },
+});
+const load = (f) => JSON.parse(readFileSync(join(look, f), 'utf8'));
+const seeds = readdirSync(look).filter((f) => /^\d+\.json$/.test(f)).map(load);
+const shotsOk = shoot.status === 0 && existsSync(join(look, 'images.json'));
+const images = shotsOk ? load('images.json') : [];
+rmSync(look, { recursive: true, force: true });
+
+const seriesTable = (s) => `### シード ${s.seed}
+
+| tick | 人口 | 人間 | 山の民 | 海の民 | 住まい（軒） | 施設 |
+|---:|---:|---:|---:|---:|---:|---:|
+${s.series.map(({ tick, people: p, homes, facilities }) => `| ${tick} | ${p.human + p.highlander + p.abyssal} | ${p.human} | ${p.highlander} | ${p.abyssal} | ${homes} | ${facilities} |`).join('\n')}`;
+const imageOf = (i) => {
+  const title = `シード ${i.seed}・tick ${i.tick} ${i.mode === 'world' ? '全体図' : '集落の拡大図（施設と住まいの合計が最も多いシード）'}`;
+  return `### ${title}\n\n![${title}](screenshots/${i.file})`;
+};
 
 const text = `# 実行結果 ${date} ${short}
 
@@ -37,11 +62,21 @@ const text = `# 実行結果 ${date} ${short}
 ${(sim.stdout + (sim.status === 0 ? '' : sim.stderr)).trimEnd()}
 \`\`\`
 
+## 建物数の推移
+
+住まいは住む人のいる軒数、施設は建っている数。
+
+${seeds.map(seriesTable).join('\n\n') || '書き出しなし'}
+
+## 終了時点の画像
+
+${shotsOk ? images.map(imageOf).join('\n\n') : `撮影に失敗\n\n\`\`\`text\n${(shoot.stderr ?? String(shoot.error)).trimEnd()}\n\`\`\``}
+
 ## 前回との差
 
 自動の書き出しのため、比較はしていない。
 `;
 const file = `reports/${date}-${short}.md`;
 for (const p of [file, 'reports/latest.md']) writeFileSync(p, text);
-console.log(`${file} 型チェック ${tsc.status === 0 ? '通過' : '失敗'}・測定の終了コード ${sim.status}`);
-process.exit(tsc.status === 0 && sim.status === 0 ? 0 : 1);
+console.log(`${file} 型チェック ${tsc.status === 0 ? '通過' : '失敗'}・測定の終了コード ${sim.status}・画像 ${images.length}枚`);
+process.exit(tsc.status === 0 && sim.status === 0 && shotsOk ? 0 : 1);
