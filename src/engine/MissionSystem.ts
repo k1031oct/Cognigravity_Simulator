@@ -158,7 +158,8 @@ function perceiveMissions(state: SimulationWorldState, a: WorldAgent): { kind: M
     out.push({ kind: 'tool', urgency: 0.4 * (0.5 + w1), target: prices.tool });
   }
   // 武具：戦乱の時代や傭兵、恨みを抱えた者が、闘争心（w1）に応じて欲しがる
-  const threatened = false || a.job === 'mercenary' || a.grudgeUntil > state.tick;
+  // 狩りで食べる海の民も武具を欲しがる（docs/threat-society-spec-2026-12-13.md）
+  const threatened = a.job === 'mercenary' || a.grudgeUntil > state.tick || a.species === 'abyssal';
   if (!a.hasWeapon && threatened) {
     out.push({ kind: 'weapon', urgency: 0.45 * (0.5 + w1) * (false ? 1.5 : 1), target: prices.weapon });
   }

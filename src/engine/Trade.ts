@@ -106,7 +106,7 @@ export function demandFresh(state: SimulationWorldState, a: WorldAgent): boolean
 }
 
 export function noteHarvest(state: SimulationWorldState, a: WorldAgent, delivered: number): void {
-  if (a.species !== 'human' || delivered <= 0) return;
+  if (!isSocialBeing(a) || delivered <= 0) return;
   if (!demandFresh(state, a)) {
     a.setAside = 0;
     return;

@@ -77,9 +77,11 @@ export interface EnvClocks {
   physicalMist: number;
   /** 社会のリズム1巡（SOCIAL_RHYTHM_TICKS）の進み [0, 1)。日中の行き先などを決める */
   rhythmProgress: number;
-  /** 社会のリズムの潮律（SOCIAL_TIDE_TICKS 周期）。越境の衝動・帰還判定に使う */
+  /** 社会のリズムの潮律（SOCIAL_TIDE_TICKS 周期）。越境の衝動・帰還判定に使う。振幅は月齢で変わる（新月・満月で大潮） */
   tideLevel: number;
-  /** 社会のリズムの霧律（SOCIAL_RHYTHM_TICKS 周期＋mistBoost） */
+  /** 月齢 [0, 1)（MOON_CYCLE_TICKS 周期）。0 = 新月、0.5 = 満月 */
+  moonPhase: number;
+  /** 社会のリズムの霧律（SOCIAL_RHYTHM_TICKS 周期＋mistBoost）。濃霧は新月の頃に訪れ、満月の頃に晴れる */
   mistLevel: number;
   /**
    * 風の強さ [0, 1]。風の仕組みはまだ無く常に 0（後で風の時計を入れるとここに値が入る）。

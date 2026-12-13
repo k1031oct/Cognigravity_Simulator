@@ -69,6 +69,8 @@ const BASE_WINDOW: Record<ProblemUnit, number> = {
   decay: 120,
   // 脅威の巣：獣が巣と里を行き来する一巡り（数日）
   den: 120,
+  // 脅威との意思疎通：獣が里へ来る一巡り
+  beast_talk: 120,
   // 海・山の民の生理：潮の一巡り（120tick＝10日）・霧の一巡り（240tick）を単位にする
   murk: 120,
   shed: 60,
@@ -313,6 +315,7 @@ function rawUnitValue(state: SimulationWorldState, a: WorldAgent, unit: ProblemU
   if (unit === 'cavein') return a.spatial.caveinLevel;
   if (unit === 'decay') return a.spatial.decayLevel;
   if (unit === 'den') return a.spatial.denLevel;
+  if (unit === 'beast_talk') return a.spatial.talkLevel;
   const hurt = state.tick - Math.max(a.lastWoundTick, a.lastThreatHitTick) <= 60;
   return hurt ? band(100 - a.energy) : 0;
 }
@@ -417,6 +420,9 @@ const DIRECT_COUNTERS = new Set([
   'avoid_den',
   'clear_den',
   'leave_offering',
+  'learn_beast_tongue',
+  'ask_interpreter',
+  'avoid_beasts',
 ]);
 
 function creditFor(state: SimulationWorldState, ev: OpenEvaluation, h: Hypothesis, subject: WorldAgent | undefined): number {

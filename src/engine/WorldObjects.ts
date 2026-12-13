@@ -15,6 +15,7 @@
  * 乱数は使わない。
  */
 
+import { isSocialBeing } from '../models/SpeciesSociety';
 import { digAt } from './space/PlacePackets';
 import { restsFromDigging } from './space/CaveOmens';
 import type { SimulationWorldState } from '../models/WorldState';
@@ -205,7 +206,7 @@ function digRuins(state: SimulationWorldState): void {
   for (const site of state.legacies) {
     if (site.cycle >= state.cycleCount || site.excavated) continue;
     const digger = state.agents.find(
-      (a) => a.species === 'human' && a.heldObjectId === null && a.job !== null && !restsFromDigging(state, a) && Math.hypot(a.x - site.x, a.y - site.y) <= r
+      (a) => isSocialBeing(a) && a.heldObjectId === null && a.job !== null && !restsFromDigging(state, a) && Math.hypot(a.x - site.x, a.y - site.y) <= r
     );
     if (!digger) continue;
     site.digProgress = (site.digProgress ?? 0) + 1;
@@ -256,7 +257,7 @@ function pickUpObjects(state: SimulationWorldState): void {
     if (o.holderId !== null) continue;
     let finder: WorldAgent | null = null;
     for (const a of nearbyAgents(state, o.x, o.y, r)) {
-      if (a.species !== 'human' || a.heldObjectId !== null) continue;
+      if (!isSocialBeing(a) || a.heldObjectId !== null) continue;
       if (Math.hypot(a.x - o.x, a.y - o.y) > r) continue;
       if (!finder || (knowsStoryOf(a, 'object', o.id) && !knowsStoryOf(finder, 'object', o.id))) finder = a;
     }

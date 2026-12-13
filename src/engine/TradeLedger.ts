@@ -24,6 +24,7 @@
  * 乱数は使わない。値段（社会の集計値）は持たない。CSV の35列は不変
  */
 
+import { isSocialBeing } from '../models/SpeciesSociety';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog } from '../models/WorldState';
 import { langOf, type WorldAgent } from '../models/WorldAgent';
@@ -308,7 +309,7 @@ export function processLedgers(state: SimulationWorldState): void {
       e.recentObs *= 0.9;
       e.stress *= 0.95;
     }
-    if (a.species !== 'human') continue;
+    if (!isSocialBeing(a)) continue;
     if (a.territoryId === null || a.wealth < NEGOTIATION_COST) {
       T[a.territoryId === null ? 'homeless' : 'broke']++;
       continue;
@@ -347,7 +348,7 @@ export function processLedgers(state: SimulationWorldState): void {
     const agg = new Map<number, { ok: number; obs: number; recent: number; loss: number; top: WorldAgent | null; topStress: number }>();
     for (const id of t.memberIds) {
       const m = byId.get(id);
-      if (!m || m.species !== 'human') continue;
+      if (!m || !isSocialBeing(m)) continue;
       for (const e of m.ledger) {
         if (e.key < 0 || e.key === t.id) continue;
         const g = agg.get(e.key) ?? { ok: 0, obs: 0, recent: 0, loss: 0, top: null, topStress: -1 };
@@ -414,7 +415,7 @@ function counterpartIn(state: SimulationWorldState, from: number, territoryId: n
   let bestOk = -1;
   for (const id of t.memberIds) {
     const m = byId.get(id);
-    if (!m || m.species !== 'human') continue;
+    if (!m || !isSocialBeing(m)) continue;
     const ok = m.ledger.find((e) => e.key === from)?.ok ?? 0;
     if (ok > bestOk || (ok === bestOk && best && m.id < best.id)) {
       best = m;

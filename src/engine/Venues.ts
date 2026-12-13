@@ -10,6 +10,7 @@
  *  - 名前は「素材・由来＋機能＋形」（ItemNaming）。領域の中なら、領域の名を冠した固有名に育つ
  */
 
+import { isSocialBeing } from '../models/SpeciesSociety';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -81,7 +82,7 @@ export function gatherPlace(state: SimulationWorldState, a: WorldAgent): { x: nu
     let sy = 0;
     let n = 0;
     for (const o of state.agents) {
-      if (o.species !== 'human' || Math.abs(o.homeX - a.homeX) > near || Math.abs(o.homeY - a.homeY) > near) continue;
+      if (!isSocialBeing(o) || Math.abs(o.homeX - a.homeX) > near || Math.abs(o.homeY - a.homeY) > near) continue;
       if (Math.hypot(o.homeX - a.homeX, o.homeY - a.homeY) > near) continue;
       sx += o.homeX;
       sy += o.homeY;
@@ -164,7 +165,7 @@ const vsPrayers = (state: SimulationWorldState): void => {
  * 住まいの集まり場の近く（300m）なら集まり場の見張りとして数える（同じ場所で重なれば、そこが詰所になる）
  */
 export function noteWatch(state: SimulationWorldState, a: WorldAgent): void {
-  if (a.species !== 'human') return;
+  if (!isSocialBeing(a)) return;
   const p = gatherPlace(state, a);
   const near = Math.hypot(p.x - a.x, p.y - a.y) <= m(state, VENUE_REACH_M);
   state.venues.stats.watches = (state.venues.stats.watches ?? 0) + 1;

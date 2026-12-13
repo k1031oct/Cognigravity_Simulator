@@ -83,7 +83,7 @@ const LOG_INTERVAL = 300;
 export function purposeOf(state: SimulationWorldState, a: WorldAgent): PurposeKind | null {
   if (a.grievance >= GRIEVANCE_PURPOSE || a.satiety < 30) {
     // 飢えを和らげる集まりは人間の倉庫の食料をめぐるもの（海・山の民の飢えは自分の食料源で解く）
-    if (a.satiety < 35 && a.species === 'human') return 'relieve_hunger';
+    if (a.satiety < 35 && isSocialBeing(a)) return 'relieve_hunger';
     if (a.saltLevel >= 25 || a.etherealness >= 40) return 'relieve_poison';
     // 海の民の濁りの溜まりは、海の民にとっての毒の苦しみ（NativeProblems）
     if (a.species === 'abyssal' && a.noise >= MURK_FAILURE_NOISE) return 'relieve_poison';

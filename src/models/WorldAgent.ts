@@ -21,7 +21,7 @@ import type { EventMemory, InfoTopic, KnownMemory } from './InformationTypes';
 import type { AgentLearning } from './LearningTypes';
 import type { AgentDesire } from './DesireTypes';
 import { innateIntellect, oppositeSexParent, recordIntellectBirth } from './IntellectEndowment';
-import { drawBody, noteEndowment, wDeviation } from './SpeciesEndowment';
+import { drawBody, noteEndowment, SPECIES_MIGHT, wDeviation } from './SpeciesEndowment';
 import type { SexTraits } from '../data/sexTraits';
 import type { Dwelling } from './NecessityTypes';
 import { GRUDGE_BASE_TICKS } from '../data/conflictsAndCommunities';
@@ -115,6 +115,8 @@ export class WorldAgent {
   public clothingSpecies: Species | null = null;
   /** 住まい（そこにいる間は曝露を遮る。Exposure） */
   public dwelling: Dwelling | null = null;
+  /** 独り立ちしたか（親の拠点で生まれた子は false から始まる。Family） */
+  public independent = true;
   /** いまの曝露（寒さ・濃霧・濁り、0〜）と、削れの溜まり（溜まると曝露の失敗になる） */
   public exposureLevel = 0;
   public exposureStrain = 0;
@@ -542,7 +544,7 @@ export class WorldAgent {
    * 前線・決闘・暴動など紛争の消耗はこの値で割って受ける（飢えには効かない）。
    */
   public get combatPower(): number {
-    return this.survivalPower * (1 + VIGOR_COMBAT_BONUS * this.vigor) * (this.hasWeapon ? WEAPON_COMBAT_BONUS : 1);
+    return this.survivalPower * SPECIES_MIGHT[this.species] * (1 + VIGOR_COMBAT_BONUS * this.vigor) * (this.hasWeapon ? WEAPON_COMBAT_BONUS : 1);
   }
 
   /** 闘う力で割り引いた紛争の消耗を体力から差し引く */

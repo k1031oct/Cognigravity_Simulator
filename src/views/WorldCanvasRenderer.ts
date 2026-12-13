@@ -9,6 +9,7 @@ import type { ChronicleEntry, EnvClocks, FacilityDefinition } from '../models/ty
 import type { SimulationWorldState } from '../models/WorldState';
 import { clamp } from '../utils/math';
 import { territoryLabel } from '../models/TerritoryTypes';
+import { paintMoon } from './MoonGlyph';
 import { drawStructures, drawThreats } from './WorldStructureLayer';
 
 /** 拡大の上限（画面の横幅が約300m になる） */
@@ -144,6 +145,9 @@ export class WorldCanvasRenderer {
     gradMist.addColorStop(1, 'rgba(241, 245, 249, 0)');
     ctx.fillStyle = gradMist;
     ctx.fillRect(0, Y(0), w, mistBottom - Y(0));
+
+    // 3b. 夜空の月（月齢：新月・満月で大潮、新月の頃に濃霧）
+    paintMoon(ctx, w - 22, 22, 12, env.moonPhase);
 
     // 4. 領域ラベル
     ctx.font = '10px Inter, sans-serif';

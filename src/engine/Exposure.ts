@@ -14,6 +14,7 @@
  * 乱数は使わない。
  */
 
+import type { Dwelling } from '../models/NecessityTypes';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { EnvClocks, Species } from '../models/types';
@@ -145,7 +146,7 @@ export function processClothingCare(state: SimulationWorldState): void {
   let children: Map<number, WorldAgent[]> | null = null;
   let byId: Map<number, WorldAgent> | null = null;
   for (const a of state.agents) {
-    if (a.id % CARE_INTERVAL !== phase || a.species !== 'human' || a.energy < 30) continue;
+    if (a.id % CARE_INTERVAL !== phase || !isSocialBeing(a) || a.energy < 30) continue;
     // 住まい：伴侶の住まいがあれば共に住み、親の住まいで育った大人は、身をさらしていれば自分の住まいを建てる
     if (!a.dwelling && a.age / Math.max(1, a.maxAge) >= 0.2) {
       byId ??= new Map(state.agents.map((x) => [x.id, x]));
@@ -174,7 +175,7 @@ export function processClothingCare(state: SimulationWorldState): void {
     if (!children) {
       children = new Map();
       for (const c of state.agents) {
-        if (c.species !== 'human' || c.age / Math.max(1, c.maxAge) >= 0.2) continue;
+        if (!isSocialBeing(c) || c.age / Math.max(1, c.maxAge) >= 0.2) continue;
         for (const pid of [c.motherId, c.fatherId]) {
           if (pid < 0) continue;
           const list = children.get(pid) ?? [];
@@ -236,15 +237,20 @@ export function makeClothing(state: SimulationWorldState, a: WorldAgent, wearer:
 /** 対策：住まいを建てる（故郷に、種族の材で） */
 export function buildDwelling(state: SimulationWorldState, a: WorldAgent): boolean {
   if (a.energy < 35 || (a.dwelling && a.dwelling.integrity > 0.6)) return false;
+  return buildDwellingAt(state, a, a.homeX, a.homeY) !== null;
+}
+
+/** 決めた場所に、種族の材で住まいを建てる（子を成す前の拠点づくりにも使う。Family）。建てられなければ null */
+export function buildDwellingAt(state: SimulationWorldState, a: WorldAgent, x: number, y: number): Dwelling | null {
   const got = harvestProduct(state.ecosystem, DWELLING_MATERIAL[a.species], DWELLING_EFFORT);
   a.energy -= 12;
   if (got < DWELLING_MIN) {
     state.necessities.materialShort++;
-    return false;
+    return null;
   }
-  a.dwelling = { x: a.homeX, y: a.homeY, integrity: 1, species: a.species, builtTick: state.tick, fatigue: 0, sign: 0, noticedSign: 0 };
+  a.dwelling = { x, y, integrity: 1, species: a.species, builtTick: state.tick, fatigue: 0, sign: 0, noticedSign: 0 };
   state.necessities.dwellingsBuilt[a.species]++;
-  return true;
+  return a.dwelling;
 }
 
 /** 住まいの中で受ける脅威の傷は和らぐ（ThreatSystem・WildPredators から使う） */

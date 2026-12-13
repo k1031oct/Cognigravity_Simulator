@@ -120,6 +120,7 @@ export function processLifeCycleAndFates(state: SimulationWorldState, rng: Seede
       noteNativeDeath(state, a);
       state.dispersedCount++;
       state.naturalDeaths++;
+      noteSpeciesDeath(state, a);
       depositRemains(state, a);
       releasePartner(state, a);
       if (accumulateRebirth(state, 'highlander')) {
@@ -135,6 +136,7 @@ export function processLifeCycleAndFates(state: SimulationWorldState, rng: Seede
       noteNativeDeath(state, a);
       state.sedimentCount++;
       state.naturalDeaths++;
+      noteSpeciesDeath(state, a);
       depositRemains(state, a);
       state.coreMemory += 25;
       releasePartner(state, a);
@@ -179,6 +181,7 @@ export function processLifeCycleAndFates(state: SimulationWorldState, rng: Seede
       engraveSaltStatue(state, a, a.x, 0.68);
       onHumanDeath(state, a, '塩の像となった');
       state.naturalDeaths++;
+      noteSpeciesDeath(state, a);
       releasePartner(state, a);
       lastHumans.push(a);
       state.agents.splice(i, 1);
@@ -187,6 +190,7 @@ export function processLifeCycleAndFates(state: SimulationWorldState, rng: Seede
 
     if (a.energy <= 0 || a.age >= a.maxAge || a.etherealness >= 100) {
       state.naturalDeaths++;
+      noteSpeciesDeath(state, a);
       // 自然の脅威の傷がもとで倒れた
       if (a.energy <= 0 && state.tick - a.lastThreatHitTick <= 20) {
         state.threatStats.humanDeaths++;
@@ -297,4 +301,11 @@ export function processEnvironmentMaintenance(
     state.kirimizuStock += MIST_CONDENSATION * mistLevel;
   }
   state.kirimizuStock -= state.kirimizuStock * KIRIMIZU_EVAPORATION * (1 - mistLevel);
+}
+
+/** 死を種族別に数える（脅威の傷がもとなら、そちらにも。外から数えるだけ。docs/threat-society-spec-2026-12-13.md） */
+function noteSpeciesDeath(state: SimulationWorldState, a: WorldAgent): void {
+  const e = state.threatEncounters;
+  e.deaths[a.species]++;
+  if (a.energy <= 0 && state.tick - a.lastThreatHitTick <= 20) e.deathsByThreat[a.species]++;
 }

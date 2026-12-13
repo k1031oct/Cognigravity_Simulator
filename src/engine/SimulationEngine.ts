@@ -50,6 +50,8 @@ import { processMissions } from './MissionSystem';
 import { processThreats } from './ThreatSystem';
 import { processWildPredators } from './WildPredators';
 import { processDens } from './space/ThreatDens';
+import { followInterpreters } from './BeastTalk';
+import { processFamilies } from './Family';
 import { processMedicine } from './Medicine';
 import { processInformation } from './InformationSituations';
 import { processLearningCycle } from './LearningCycle';
@@ -194,6 +196,8 @@ export class SimulationEngine {
     processDesires(state, byId);
     processWildPredators(state, rng);
     processDens(state, rng);
+    // 通訳を頼っている者は通訳のそばへ寄る（BeastTalk）
+    followInterpreters(state);
     processThreats(state, rng, env.tideLevel, env.mistLevel);
     processInformation(state, env);
     byId.clear();
@@ -216,6 +220,8 @@ export class SimulationEngine {
     processBelief(state);
 
     const newCivilizationStarted = processReproduction(state, rng);
+    // 親子：子は拠点で育ち、親は夜に拠点へ戻り、子はやがて独り立ちする（Family）
+    processFamilies(state, env);
     processRebellionAndAttacks(state);
     processPlaceGeneration(state, this.configRepo, rng, env.mistLevel);
     processWorldDecayAndHealing(state);

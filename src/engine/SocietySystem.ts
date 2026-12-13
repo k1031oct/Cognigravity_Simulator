@@ -14,6 +14,7 @@
  * 食料は隊商の積荷として道中にある間も数え、脅威に奪われた分だけ減る。
  */
 
+import { isSocialBeing } from '../models/SpeciesSociety';
 import { MATERIAL_UNIT_KG, carryCapKg, fitLoad, foodMixKg, foodUnitKg, loadDragAt, noteHaul } from './space/Load';
 import { askPrice, foodHeld, noteBulkTrade, sellable, sellableFar } from './Trade';
 import { runGatherings } from './Gatherings';
@@ -223,7 +224,7 @@ export function dispatchCaravan(
   // 積めるのは率いる者が背負える重さまで（重さ＝体積×密度。space/Load）
   let room = carryCapKg(leader);
   let wanted = 0;
-  const sellers = from.memberIds.map((id) => byId.get(id)).filter((a): a is WorldAgent => !!a && a !== leader && a.species === 'human');
+  const sellers = from.memberIds.map((id) => byId.get(id)).filter((a): a is WorldAgent => !!a && a !== leader && isSocialBeing(a));
   for (const s0 of sellers) {
     // 担い手が率いる時は、遠くへ運ぶために住人が取り置いた売り置きも買い集める
     const avail = leaderPick ? sellableFar(s0) : sellable(s0, 'food');
@@ -435,7 +436,7 @@ function sellCargo(state: SimulationWorldState, c: Caravan, to: Territory | null
   const leader = c.leaderId !== null ? byId.get(c.leaderId) : undefined;
   const total = FOOD_ITEMS.reduce((s0, f) => s0 + (c.cargo[f.id] ?? 0), 0);
   if (total <= 0) return;
-  const residents = to ? to.memberIds.map((id) => byId.get(id)).filter((a): a is WorldAgent => !!a && a.species === 'human' && a !== leader) : [];
+  const residents = to ? to.memberIds.map((id) => byId.get(id)).filter((a): a is WorldAgent => !!a && isSocialBeing(a) && a !== leader) : [];
   const move = (dst: WorldAgent, qty: number): void => {
     const left = FOOD_ITEMS.reduce((s0, f) => s0 + (c.cargo[f.id] ?? 0), 0);
     if (left <= 0) return;

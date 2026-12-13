@@ -23,6 +23,7 @@ import { carryRelicsIntoNewWorld } from './WorldObjects';
 import { reportDeed } from './Renown';
 import { noteCrossIncident } from './OrganizationSystem';
 import { satisfyDesire } from './Desires';
+import { ensureBase, settleNewborn } from './Family';
 
 /**
  * 原初静寂期明けに自然な混血誕生をトリガーとして次代文明紀（Cycle + 1）を起動する
@@ -76,7 +77,9 @@ export function processReproduction(state: SimulationWorldState, rng: SeededRand
       // 懐胎は女性が担う。身ごもるには伴侶がそばにいる必要があるが、一度身ごもれば離れて働いていても胎は育つ。
       // 子を持てる年齢を過ぎた女性は新たに身ごもらない
       const mother = a.sex === 'female' ? a : p;
-      const conceiving = dist < 0.085 && mother.isFertile;
+      const father = mother === a ? p : a;
+      // 子を成す前に拠点（子の領域の住処）を用意する。拠点が整うまで懐胎しない（Family）
+      const conceiving = dist < 0.085 && mother.isFertile && (mother.gestationTimer > 0 || a.sex === p.sex || !(isCross || a.species === 'human') || ensureBase(state, mother, father));
       if (a.sex !== p.sex && (mother.gestationTimer > 0 || conceiving)) {
         // 胎の子は母本人の食料値で育つ（海・山の民の母は自然から糧を得るので、食料値は満ちたまま）
         const gestation = mother.species === 'human' ? gestationRate(state, mother, mother === a ? p : a) : 1;
@@ -95,6 +98,7 @@ export function processReproduction(state: SimulationWorldState, rng: SeededRand
             }
             const hybrid = new WorldAgent(state.nextId++, 'human', childX, childY, state, rng, a, p);
             newBorns.push(hybrid);
+            settleNewborn(state, hybrid, mother, father, true);
             // 海と山の親が我が子の揺りかごに境界の自然から摘んだ生の糧だけを添える（人工保存食は0のまま）
             addFood(mother.larder, 'greens', 2.2);
             state.totalHybridsBorn++;
@@ -125,6 +129,7 @@ export function processReproduction(state: SimulationWorldState, rng: SeededRand
             if (outcome === 'hard') mother.energy -= HARD_BIRTH_ENERGY;
             if (outcome !== 'child_dies' && outcome !== 'both_die') {
               const child = new WorldAgent(state.nextId++, 'human', childX, childY, state, rng, a, p);
+              settleNewborn(state, child, mother, father, false);
               // 子の最初の糧は母の体から：母の食料値が子へ分けられる（食べられていない母の子は、生まれてすぐ腹を空かせる）。
               // 難産では母の体が子に分けられるものが半分になる
               const given = Math.min(mother.satiety, NEWBORN_SATIETY) * (outcome === 'hard' ? 0.5 : 1);

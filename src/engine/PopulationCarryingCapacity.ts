@@ -22,6 +22,7 @@ import { getJobDefinition } from '../data/ecologyAndIndustries';
 import { preservedFoodTotal, rawFoodTotal, takeFood } from '../models/EcosystemGrid';
 import { purchasedFoodShare, isSavingsDayBoundary, settleSavingsDay } from './FoodMarket';
 import { buyFood, buyToLarder, receiveCharity, CHILD_CHARITY_SHARE } from './Trade';
+import { eatFromLarder, noteFood } from './FoodSources';
 
 /** 人間1人が1日に食べる食料ユニット */
 export const DAILY_FOOD_PER_CAPITA = 1;
@@ -211,20 +212,22 @@ export function processFoodConsumptionAndRegime(state: SimulationWorldState): vo
       const want = Math.min(need * MEAL_DAY_SHARE, (need * (100 - a.satiety)) / SATIETY_PER_DAY);
       // 子を養う親は、ひどく飢えていない限り子の分（半日分）を残して食べる
       const keepForChildren = a.familyNeed > 0 && a.satiety >= PARENT_SELF_FIRST ? a.familyNeed * 0.5 : 0;
-      let got = takeFood(a.larder, Math.min(want, Math.max(0, foodHeldOf(a) - keepForChildren)));
+      let got = eatFromLarder(state, a, a.larder, Math.min(want, Math.max(0, foodHeldOf(a) - keepForChildren)), 'stores');
       cs.foodOwn += got;
       for (const id of [a.partnerId ?? -1, a.motherId, a.fatherId]) {
         if (got >= want - 1e-9) break;
         const kin = family(id);
         if (!kin || kin.species !== 'human') continue;
-        const k = takeFood(kin.larder, want - got);
+        const k = eatFromLarder(state, a, kin.larder, want - got, 'kin');
         got += k;
         cs.foodFromParent += k;
       }
       if (got < want - 1e-9) {
         const urgency = 1 - a.satiety / APPETITE_SATIETY;
         if (purchasedFoodShare(state, a) > 0) {
-          got += buyFood(state, a, want - got, urgency);
+          const b = buyFood(state, a, want - got, urgency);
+          got += b;
+          noteFood(state, a, 'bought', b);
           // 子を養う親は、買えるうちに子の分（半日分）も持ち帰る
           const short = a.familyNeed * 0.5 - foodHeldOf(a);
           if (short > 0.05 && a.wealth > 0) cs.carry.childBought += buyToLarder(state, a, short);
@@ -237,9 +240,14 @@ export function processFoodConsumptionAndRegime(state: SimulationWorldState): vo
             if (!parent || parent.species !== 'human' || parent.wealth <= 0) continue;
             const bought = buyFood(state, parent, want - got, urgency);
             got += bought;
+            noteFood(state, a, 'bought', bought);
             cs.carry.childBought += bought;
           }
-          if (got < want - 1e-9) got += receiveCharity(state, a, want - got, CHILD_CHARITY_SHARE);
+          if (got < want - 1e-9) {
+            const gift = receiveCharity(state, a, want - got, CHILD_CHARITY_SHARE);
+            got += gift;
+            noteFood(state, a, 'charity', gift);
+          }
         }
       }
       if (got <= 1e-9) cs.foodUnmet++;

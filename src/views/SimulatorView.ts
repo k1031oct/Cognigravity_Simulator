@@ -11,6 +11,7 @@ import type { SimulatorUiState } from '../state/SimulatorUiState';
 import { WorldCanvasRenderer } from './WorldCanvasRenderer';
 import { ChartCanvasRenderer } from './ChartCanvasRenderer';
 import { POLICIES, POLICY_ACT_LABELS, POLICY_CATEGORIES, POLICY_ORDER, type PlayerPolicy } from '../models/PlayerTypes';
+import { drawMoon } from './MoonGlyph';
 import type { InterventionMetrics } from '../engine/PlayerCharacters';
 
 function escapeHtml(raw: string): string {
@@ -306,7 +307,7 @@ export class SimulatorView {
     this.renderPlayers(world);
 
     // 環境クロック（日付はゲーム時間、潮位・白霧は行動を刻む社会のリズム）
-    const { tideLevel, mistLevel, day, gameHour } = ui.envClocks;
+    const { mistLevel, day, gameHour } = ui.envClocks;
     const hh = String(Math.floor(gameHour)).padStart(2, '0');
     const mm = String(Math.floor((gameHour % 1) * 60)).padStart(2, '0');
     document.getElementById('game-time')!.textContent = `${day}日目 ${hh}:${mm}`;
@@ -318,13 +319,8 @@ export class SimulatorView {
     mistEl.className =
       mistLevel > 0.45 ? 'font-mono font-bold text-sky-300' : 'font-mono font-bold text-slate-300';
 
-    const tideEl = document.getElementById('tide-status')!;
-    tideEl.textContent =
-      tideLevel > 0.62
-        ? `満潮 ${Math.round(tideLevel * 100)}%`
-        : `干潮 ${Math.round(tideLevel * 100)}%`;
-    tideEl.className =
-      tideLevel > 0.62 ? 'font-mono font-bold text-rose-400' : 'font-mono font-bold text-cyan-400';
+    // 潮は文字で示さず、月の満ち欠けを描く（月齢が潮の大小と濃霧の訪れを決める）
+    drawMoon(document.getElementById('moon-canvas') as HTMLCanvasElement | null, ui.envClocks.moonPhase);
 
     // メトリクス更新
     const latest = ui.latestMetrics;

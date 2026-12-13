@@ -16,6 +16,7 @@
  * 白霧で失語した人間（無言者）は指折り手話で話し、警告と助けを求める声は骨笛で発する。
  */
 
+import { isSocialBeing } from '../models/SpeciesSociety';
 import type { SimulationWorldState } from '../models/WorldState';
 import { computeEnvClocks } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -113,7 +114,7 @@ export function learnRecipeByPractice(state: SimulationWorldState, a: WorldAgent
 }
 
 function isCraftsman(a: WorldAgent): boolean {
-  if (a.species !== 'human' || a.job === null) return false;
+  if (!isSocialBeing(a) || a.job === null) return false;
   return CRAFT_JOBS.has(a.job) || getJobDefinition(a.job).behavior === 'workshop';
 }
 
@@ -161,7 +162,7 @@ function perceiveVeins(state: SimulationWorldState, env: EnvClocks, a: WorldAgen
 /** 集まり場（領域の中心・近所の空き地・結晶化した施設）に居合わせた人の輪（固定の酒場がなくなったので、場に居合わせた人どうしで数える） */
 const PLACE_CIRCLE_M = 30;
 export function isInGathering(state: SimulationWorldState, a: WorldAgent): boolean {
-  const atPlace = a.species === 'human' && isAt(state, a, gatherPlace(state, a));
+  const atPlace = isSocialBeing(a) && isAt(state, a, gatherPlace(state, a));
   const r = atPlace ? metersToNorm(state.scale, PLACE_CIRCLE_M) : infoDistance(state.scale, 'gathering');
   let n = 0;
   for (const o of nearbyAgents(state, a.x, a.y, r)) {
@@ -178,7 +179,7 @@ export function processInformation(state: SimulationWorldState, env: EnvClocks):
   let sumW2 = 0;
   let humans = 0;
   for (const a of state.agents) {
-    if (a.species !== 'human' || !isInformationAgent(a)) continue;
+    if (!isSocialBeing(a) || !isInformationAgent(a)) continue;
     sumW2 += a.w[1];
     humans++;
   }

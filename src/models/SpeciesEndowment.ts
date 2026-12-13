@@ -34,7 +34,8 @@ interface IntellectShape {
 /** 人間は従来の分布（中間・幅最大）。海の民は低く狭く、山の民は高く狭い */
 export const INTELLECT_SHAPE: Record<Species, IntellectShape> = {
   human: { commonMin: 0.04, commonSpan: 0.22, skew: 1.8, outlierRate: 0.04, outlierMin: 0.3, outlierSpan: 0.4 },
-  abyssal: { commonMin: 0.02, commonSpan: 0.08, skew: 1.6, outlierRate: 0.01, outlierMin: 0.14, outlierSpan: 0.1 },
+  // 海の民は狩りが自然な行動になるよう、知性をさらに低く狭く（docs/threat-society-spec-2026-12-13.md）
+  abyssal: { commonMin: 0.015, commonSpan: 0.06, skew: 1.8, outlierRate: 0.008, outlierMin: 0.12, outlierSpan: 0.08 },
   highlander: { commonMin: 0.24, commonSpan: 0.14, skew: 1.0, outlierRate: 0.03, outlierMin: 0.4, outlierSpan: 0.2 },
 };
 
@@ -51,6 +52,12 @@ export const SPECIES_BODY: Record<Species, SexTraits> = {
   abyssal: { satietyUse: 1.3, energyCap: 1.1, energyRecovery: 1.2, vigorDecay: 0.85, saltIntake: 0.85, mistIntake: 0.95 },
   highlander: { satietyUse: 0.65, energyCap: 0.86, energyRecovery: 0.85, vigorDecay: 1.15, saltIntake: 1.12, mistIntake: 1 },
 };
+
+/**
+ * 種族の体の強さ（闘う力に掛かる。docs/threat-society-spec-2026-12-13.md）。海の民は体が強く、脅威を狩って食べられる。
+ * 山の民は体が弱く、撃退より意思疎通で巣へ帰す方へ向かう
+ */
+export const SPECIES_MIGHT: Record<Species, number> = { human: 1, abyssal: 1.7, highlander: 0.75 };
 
 /** 個体のずれの幅（±）。人間がいちばん広い */
 export const BODY_SPREAD: Record<Species, number> = { human: 0.14, abyssal: 0.05, highlander: 0.05 };

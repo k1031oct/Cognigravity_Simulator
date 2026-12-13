@@ -26,7 +26,7 @@ function assert(condition: boolean, message: string): void {
   if (!condition) throw new Error(`検証失敗: ${message}`);
 }
 
-const CLEAR: EnvClocks = { day: 1, gameHour: 0, physicalTide: 0.2, physicalMist: 0, rhythmProgress: 0, tideLevel: 0.2, mistLevel: 0, windLevel: 0 };
+const CLEAR: EnvClocks = { day: 1, gameHour: 0, physicalTide: 0.2, physicalMist: 0, rhythmProgress: 0, tideLevel: 0.2, moonPhase: 0, mistLevel: 0, windLevel: 0 };
 
 function person(state: SimulationWorldState, rng: SeededRandom, tongue: LangId, x: number, y: number, species: Species = 'human'): WorldAgent {
   const a = new WorldAgent(state.nextId++, species, x, y, state, rng);

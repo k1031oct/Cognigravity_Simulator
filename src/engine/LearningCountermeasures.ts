@@ -73,6 +73,9 @@ const FACTOR_LABEL: Record<FactorId, string> = {
   den_near: '獣の巣の縄張りに入っている',
   den_alive: '獣が巣に住み着いている',
   den_hungry: '巣の獣が飢えている',
+  words_unknown: '獣の言葉を知らない',
+  no_interpreter: '通じる者がそばにいない',
+  beast_unreasonable: '獣には言葉が通じない',
   no_trade: '稼ぐ技がない',
 };
 export const COUNTER_LABEL: Record<CountermeasureId, string> = {
@@ -114,6 +117,9 @@ export const COUNTER_LABEL: Record<CountermeasureId, string> = {
   avoid_den: '巣の縄張りを避ける',
   clear_den: '巣を潰しに行く',
   leave_offering: '巣の近くに食べ物を置いて共に暮らす',
+  learn_beast_tongue: '獣の言葉を学ぶ',
+  ask_interpreter: '通訳を頼る',
+  avoid_beasts: '通じない相手を避ける',
   learn_trade: '稼げる技を教わる',
 };
 export const factorLabel = (f: FactorId): string => FACTOR_LABEL[f];
@@ -156,7 +162,7 @@ export function rankCandidates(
     // 故郷で削れたなら住まいが、出先で削れたなら衣が先に思い浮かぶ
     const atHome = Math.hypot(owner.x - owner.homeX, owner.y - owner.homeY) < 0.05;
     list.push({ factor: 'no_cover', counter: 'build_dwelling', score: owner.dwelling ? 0.15 : (atHome ? 0.8 : 0.5) + (saw.home ? SEEN_IDEA : 0) });
-    if (owner.species === 'human') {
+    if (isSocialBeing(owner)) {
       list.push({ factor: 'place', counter: 'move_home', score: 0.35 });
       if (!owner.hasGear) list.push({ factor: 'exposure', counter: 'get_gear', score: 0.3 });
     }
@@ -169,7 +175,7 @@ export function rankCandidates(
     list.push({ factor: 'hunger', counter: 'eat_from_store', score: 0.8 });
     list.push({ factor: 'place', counter: 'move_home', score: 0.3 });
     // 懐が空で買えないなら、稼ぐ技がないせいだと考える
-    if (owner.species === 'human' && owner.workCapacity > 0) list.push({ factor: 'no_trade', counter: 'learn_trade', score: owner.wealth < BROKE ? 0.6 : 0.2 });
+    if (isSocialBeing(owner) && owner.workCapacity > 0) list.push({ factor: 'no_trade', counter: 'learn_trade', score: owner.wealth < BROKE ? 0.6 : 0.2 });
   } else {
     const zone = owner.getZone();
     const exposedPlace = (unit === 'salt' && (zone === 'umi' || owner.homeY > 0.55)) || (unit === 'mist' && (zone === 'yama' || owner.homeY < 0.4));
@@ -363,7 +369,7 @@ export function executeCountermeasure(
     case 'eat_from_store': {
       // 自分の蓄えから、足りなければ近くで食料を余らせている人から買って食べさせる（倉庫はない）
       let eaten = takeFood(owner.larder, 0.6);
-      if (eaten < 0.6 && owner.species === 'human') eaten += buyFood(state, owner, 0.6 - eaten, 0.8);
+      if (eaten < 0.6 && isSocialBeing(owner)) eaten += buyFood(state, owner, 0.6 - eaten, 0.8);
       if (eaten <= 0) return false;
       subject.satiety = Math.min(100, subject.satiety + 50 * eaten);
       return true;
@@ -397,7 +403,7 @@ export function executeCountermeasure(
       return true;
     }
     case 'learn_trade':
-      return owner.species === 'human' && owner.workCapacity > 0 && learnTrade(state, owner);
+      return isSocialBeing(owner) && owner.workCapacity > 0 && learnTrade(state, owner);
     case 'make_clothing':
       return makeClothing(state, owner);
     case 'build_dwelling':

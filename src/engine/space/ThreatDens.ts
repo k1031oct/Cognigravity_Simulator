@@ -19,9 +19,9 @@ import type { PlacePacket } from '../../models/SpaceTypes';
 import type { CountermeasureId, FactorId } from '../../models/LearningTypes';
 import type { SeededRandom } from '../../utils/prng';
 import type { WildIndividual } from '../WildPredators';
-import { THREAT_DEFINITIONS, MAX_THREATS, PREDATOR_PREY, APEX_PREY, type ApexKind, type PredatorKind } from '../../data/threats';
+import { THREAT_DEFINITIONS, MAX_THREATS, PREDATOR_PREY, APEX_PREY, HABITAT_BANDS, type ApexKind, type PredatorKind } from '../../data/threats';
 import { ECOLOGY_MACRO_TICK, type EcoSpeciesId } from '../../data/ecologyAndIndustries';
-import { bandCenterY } from '../../data/biomes';
+import { bandAt, bandCenterY } from '../../data/biomes';
 import { metersToNorm, scaleCount } from '../../data/worldScale';
 import { getSpeciesDefinition, preservedFoodTotal, rawFoodTotal, takeFood } from '../../models/EcosystemGrid';
 import { isSocialBeing } from '../../models/SpeciesSociety';
@@ -73,6 +73,9 @@ export const denPlace = (state: SimulationWorldState, id: number | null | undefi
 
 export const denResidents = (state: SimulationWorldState, p: PlacePacket): WildIndividual[] => state.wild.roster.filter((w) => w.denId === p.id);
 
+/** その高さがその種類の生息域（巣を作れる帯域）の中か */
+export const inHabitat = (kind: DenKind, y: number): boolean => HABITAT_BANDS[kind].includes(bandAt(y));
+
 /** 巣の縄張りの半径（正規化座標） */
 export const territoryOf = (state: SimulationWorldState, p: PlacePacket): number => p.radius + m(state, TERRITORY_M);
 
@@ -101,6 +104,8 @@ function denScore(state: SimulationWorldState, w: WildIndividual, p: PlacePacket
   const def = THREAT_DEFINITIONS[kind];
   if (p.kind !== 'cave' && p.kind !== 'ruin') return -1;
   if (p.blocked >= 0.9 || p.shunUntil > state.tick || p.y < def.rangeY[0] || p.y > def.rangeY[1]) return -1;
+  // 巣は生息域の中の洞窟・遺跡にだけ作れる
+  if (!inHabitat(kind, p.y)) return -1;
   if (p.nest) {
     if (p.nest.kind !== kind || w.apex) return -1;
     if (denResidents(state, p).length >= MAX_RESIDENTS) return -1;

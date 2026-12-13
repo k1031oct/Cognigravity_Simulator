@@ -29,6 +29,7 @@ import { collectLoad, createLoadAgg, printLoad } from './loadReport';
 import { collectFatigue, createFatigueAgg, printFatigue, sampleFatigue } from './fatigueReport';
 import { collectCaves, createCaveAgg, printCaves, sampleCaves } from './caveReport';
 import { collectDens, createDenAgg, printDens, sampleDens } from './denReport';
+import { collectThreatSociety, createThreatSocietyAgg, printThreatSociety, sampleThreatSociety } from './threatSocietyReport';
 import { collectOcclusion, createOcclusionAgg, printOcclusion } from './occlusionReport';
 import { collectSight, createSightAgg, printSight } from './sightReport';
 import { collectCauses, createCauseAgg, printClothingCauses, printInterpreterCauses, trackCauses } from './causeReport';
@@ -116,6 +117,7 @@ export function runMultiSeedVerification(
   const fa = createFatigueAgg();
   const cv = createCaveAgg();
   const dn = createDenAgg();
+  const tsoc = createThreatSocietyAgg();
   const oc = createOcclusionAgg();
   const si = createSightAgg();
   const sk = createSkillAgg();
@@ -141,6 +143,7 @@ export function runMultiSeedVerification(
       sampleFatigue(fa, st, t);
       sampleCaves(cv, st);
       sampleDens(dn, st);
+      sampleThreatSociety(tsoc, st);
       trackCauses(cz, st, seed);
       if (st.isDormantEra && !wasDormant) {
         endings++;
@@ -298,6 +301,7 @@ export function runMultiSeedVerification(
     collectFatigue(fa, st, seed);
     collectCaves(cv, st, seed);
     collectDens(dn, st, seed);
+    collectThreatSociety(tsoc, st, seed);
     collectOcclusion(oc, st, seed, maxHumans);
     collectSight(si, st);
     collectSkills(sk, st);
@@ -416,6 +420,7 @@ export function runMultiSeedVerification(
   printFatigue(fa);
   printCaves(cv);
   printDens(dn);
+  printThreatSociety(tsoc);
   printOcclusion(oc);
   printSight(si);
   printTradeCauses(tc);

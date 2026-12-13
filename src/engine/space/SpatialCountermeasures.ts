@@ -21,6 +21,7 @@ import { dugWarned, shoreUp } from './CaveOmens';
 import { chooseEscape } from './CaveIns';
 import { decayCandidates, mendThing, spareUse } from './Fatigue';
 import { denCandidates, leaveOffering, raidDen } from './ThreatDens';
+import { askInterpreter, beastTalkCandidates, learnBeastTongue } from '../BeastTalk';
 import { clamp } from '../../utils/math';
 
 interface SpatialCandidate {
@@ -96,6 +97,9 @@ export function spatialCandidates(state: SimulationWorldState, a: WorldAgent, un
       return;
     case 'den':
       denCandidates(state, a, list);
+      return;
+    case 'beast_talk':
+      beastTalkCandidates(state, a, list);
       return;
   }
 }
@@ -193,6 +197,13 @@ export function executeSpatialCountermeasure(state: SimulationWorldState, counte
       return raidDen(state, a, until);
     case 'leave_offering':
       return leaveOffering(state, a, until);
+    case 'learn_beast_tongue':
+      return learnBeastTongue(state, a);
+    case 'ask_interpreter':
+      return askInterpreter(state, a, until);
+    case 'avoid_beasts':
+      s.avoidBeastUntil = until;
+      return true;
     case 'stop_digging':
       s.stopDigUntil = until;
       state.space.stats.digsStopped++;

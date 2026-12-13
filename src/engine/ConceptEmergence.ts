@@ -18,6 +18,7 @@
  */
 
 import { isSocialBeing } from '../models/SpeciesSociety';
+import { noteFood } from './FoodSources';
 import { isNativeUnit, isSpatialUnit } from '../models/LearningTypes';
 import { runNativeStore, runStrandedGathering } from './NativeConcepts';
 import type { SimulationWorldState } from '../models/WorldState';
@@ -192,9 +193,10 @@ function runEffects(state: SimulationWorldState, byId: Map<number, WorldAgent>):
       if (food) {
         for (const a of state.agents) {
           if (inst.stock < CACHE_MEAL) break;
-          // 溜めた食料は人間の食べ物（食料は種族ごとに閉じる。食性と食料事情）
-          if (a.species !== 'human' || a.satiety >= HUNGRY || Math.hypot(a.x - inst.x, a.y - inst.y) > r) continue;
+          // 溜めた食料は三種族の社会の者が食べる（docs/threat-society-spec-2026-12-13.md）
+          if (!isSocialBeing(a) || a.satiety >= HUNGRY || Math.hypot(a.x - inst.x, a.y - inst.y) > r) continue;
           inst.stock -= CACHE_MEAL;
+          noteFood(state, a, 'cache', CACHE_MEAL);
           a.satiety = Math.min(100, a.satiety + 50 * CACHE_MEAL);
           useInstance(state, inst);
           experienceConcept(state, a, c.id, 1);

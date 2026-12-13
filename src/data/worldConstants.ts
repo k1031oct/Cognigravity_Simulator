@@ -20,6 +20,12 @@ export const GAME_HOURS_PER_TICK = 24 / TICKS_PER_GAME_DAY;
 export const SOCIAL_RHYTHM_TICKS = 240;
 /** 社会のリズムの潮律（満ち引き1回）のティック数 */
 export const SOCIAL_TIDE_TICKS = 120;
+/** 月齢の1巡（新月 → 満月 → 新月）のティック数（docs/threat-society-spec-2026-12-13.md） */
+export const MOON_CYCLE_TICKS = 240;
+/** 新月の来る社会のリズムの位置（濃霧の頂点。これまでの霧律の頂点の近く） */
+export const NEW_MOON_RHYTHM = 0.75;
+/** 潮の振幅の最小（上弦・下弦の小潮）。新月・満月の大潮で 1 */
+export const NEAP_TIDE_AMPLITUDE = 0.4;
 
 /** ゲーム時間の潮汐周期（時間）。半日周潮 */
 export const PHYSICAL_TIDE_PERIOD_HOURS = 12.42;

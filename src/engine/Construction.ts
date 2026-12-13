@@ -127,7 +127,7 @@ function reviewConstruction(state: SimulationWorldState): void {
         territoryId: owner.territoryId,
         targetId: p.id,
         x: Math.min(0.95, Math.max(0.05, p.x + 0.08)),
-        y: 0.54,
+        y: p.y,
         slots: 2,
         expiresTick: state.tick + 80,
         text: `${PURPOSE_TEXT[p.kind]}：建築の材の採取を依頼`,

@@ -13,15 +13,16 @@ import type { WorldAgent } from '../models/WorldAgent';
 import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import { FERTILE_START_RATIO } from '../data/worldConstants';
 import { clamp } from '../utils/math';
+import { isSocialBeing } from '../models/SpeciesSociety';
 
 /** 貯蓄率1（稼ぎを全て蓄えた日）の w4 の変化 */
 export const SAVINGS_W4_PER_DAY = 0.02;
 /** 1日の稼ぎと支出の合計がこれ未満の日は、貯蓄の傾向を測らない */
 const MIN_DAILY_FLOW = 0.2;
 
-/** 食料を自分で買う人か（人間の大人。食料は種族ごとに閉じ、子どもは親の蓄えと施しで食べる） */
+/** 食料を自分で買う人か（三種族の社会の大人。子どもは親の蓄えと施しで食べる。docs/threat-society-spec-2026-12-13.md） */
 export function purchasedFoodShare(_state: SimulationWorldState, a: WorldAgent): number {
-  if (a.species !== 'human') return 0;
+  if (!isSocialBeing(a)) return 0;
   if (a.age / Math.max(1, a.maxAge) < FERTILE_START_RATIO) return 0;
   return 1;
 }

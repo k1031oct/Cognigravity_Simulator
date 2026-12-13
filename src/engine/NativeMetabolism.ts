@@ -19,6 +19,10 @@ import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import { harvestProduct } from '../models/EcosystemGrid';
 import { addMoment } from '../models/SpeciesEndowment';
 import { spendWeatherUrge } from './WeatheringDesire';
+import { eatFromLarder, eatMeatFirst, noteFood } from './FoodSources';
+import { isSocialBeing } from '../models/SpeciesSociety';
+import { purchasedFoodShare } from './FoodMarket';
+import { buyFood } from './Trade';
 import {
   APPETITE_SATIETY,
   DAILY_FOOD_PER_CAPITA,
@@ -61,11 +65,53 @@ function toSatiety(a: WorldAgent, food: number): number {
   return (food / Math.max(0.01, nativeDailyNeed(a))) * NATIVE_SATIETY_PER_DAY;
 }
 
-/** 食べた分を食料値に足す。戻り値は足した食料値 */
+/** 自然から直接得た分（バイオマス・霧・鉱物・潮珀）を食料値に足す */
 function eat(state: SimulationWorldState, a: WorldAgent, food: number): void {
   if (food <= 0) return;
   a.satiety = Math.min(100, a.satiety + toSatiety(a, food));
   state.speciesTraits.eaten[a.species] += food;
+  noteFood(state, a, 'biomass', food);
+}
+
+/** 社会の食べ物（蓄え・狩った肉・買った食料）を食料値に足す（源泉は呼び出し側が数える） */
+function eatSocial(state: SimulationWorldState, a: WorldAgent, food: number): void {
+  if (food <= 0) return;
+  a.satiety = Math.min(100, a.satiety + toSatiety(a, food));
+  state.speciesTraits.eaten[a.species] += food;
+}
+
+/** 海の民が肉の蓄えを残しておく量の目安（狩った獲物は肉から先に食べる） */
+const BUY_URGENCY = 0.6;
+
+/**
+ * 三種族の社会の食べ物（docs/threat-society-spec-2026-12-13.md）：自分の蓄え（海の民は狩った肉から）→ 家族の蓄え →
+ * 塩貨があれば近くの売り手から買う。足りない分だけ自然の食料源へ向かう。戻り値はまだ欲しい量
+ */
+function feedFromSociety(state: SimulationWorldState, a: WorldAgent, want: number, byId: Map<number, WorldAgent> | null): number {
+  if (want <= 0 || !isSocialBeing(a)) return want;
+  let got = a.species === 'abyssal' ? eatMeatFirst(state, a, a.larder, want) : 0;
+  got += eatFromLarder(state, a, a.larder, want - got, 'stores');
+  if (got < want - 1e-9 && byId) {
+    for (const id of [a.partnerId ?? -1, a.motherId, a.fatherId]) {
+      if (got >= want - 1e-9) break;
+      const kin = id >= 0 ? byId.get(id) : undefined;
+      if (!kin) continue;
+      got += eatFromLarder(state, a, kin.larder, want - got, 'kin');
+    }
+  }
+  // 塩貨での食料調達は、自然から得にくい時だけ（海の民は狩り、山の民は霧が先）
+  if (got < want - 1e-9 && a.wealth > 0 && purchasedFoodShare(state, a) > 0 && !naturalFoodAtHand(a)) {
+    const b = buyFood(state, a, want - got, BUY_URGENCY);
+    got += b;
+    noteFood(state, a, 'bought', b);
+  }
+  eatSocial(state, a, got);
+  return want - got;
+}
+
+/** 自然の食料源が手の届く所にあるか（海の民は珊瑚棚より深く、山の民は稜線） */
+function naturalFoodAtHand(a: WorldAgent): boolean {
+  return a.species === 'abyssal' ? a.y >= SEA_FEED_Y : a.y < RIDGE_Y;
 }
 
 /** 腹を満たすのに欲しい量（1回の食事は1日の半分まで） */
@@ -82,14 +128,16 @@ export function eatSeaBiomass(state: SimulationWorldState, a: WorldAgent, amount
   return got;
 }
 
-function feedAbyssal(state: SimulationWorldState, a: WorldAgent): void {
-  if (a.y < SEA_FEED_Y) return;
-  eatSeaBiomass(state, a, wantedFood(a));
+function feedAbyssal(state: SimulationWorldState, a: WorldAgent, byId: Map<number, WorldAgent> | null): void {
+  const want = feedFromSociety(state, a, wantedFood(a), byId);
+  if (a.y < SEA_FEED_Y || want <= 0) return;
+  eatSeaBiomass(state, a, want);
 }
 
-function feedHighlander(state: SimulationWorldState, a: WorldAgent, mistLevel: number): void {
+function feedHighlander(state: SimulationWorldState, a: WorldAgent, mistLevel: number, byId: Map<number, WorldAgent> | null = null): void {
   const st = state.speciesTraits;
-  let want = wantedFood(a);
+  let want = feedFromSociety(state, a, wantedFood(a), byId);
+  if (want <= 0) return;
   // 霧は稜線にかかり、濃い時は潮間帯の上の方まで下りてくる
   if (a.y < RIDGE_Y || (mistLevel > DENSE_MIST_REACH && a.y < 0.5)) {
     // 霧を吸う（霧は世界の実体。濃い時ほど満ちる）
@@ -138,6 +186,7 @@ export function processNativeMetabolism(state: SimulationWorldState, mistLevel: 
   if (state.isDormantEra && !state.agents.some((a) => a.species !== 'human')) return;
   const phase = state.tick % FEED_INTERVAL;
   const st = state.speciesTraits;
+  let byId: Map<number, WorldAgent> | null = null;
   const sample = state.tick % 20 === 0;
   for (const a of state.agents) {
     if (a.species === 'human') continue;
@@ -145,8 +194,9 @@ export function processNativeMetabolism(state: SimulationWorldState, mistLevel: 
     if (a.genesis !== 'climbed') continue;
     a.satiety = Math.max(0, a.satiety - NATIVE_SATIETY_PER_DAY / FOOD_DAY_TICKS);
     if (a.id % FEED_INTERVAL === phase && a.satiety < APPETITE_SATIETY) {
-      if (a.species === 'abyssal') feedAbyssal(state, a);
-      else feedHighlander(state, a, mistLevel);
+      byId ??= new Map(state.agents.map((x) => [x.id, x]));
+      if (a.species === 'abyssal') feedAbyssal(state, a, byId);
+      else feedHighlander(state, a, mistLevel, byId);
     }
     if (a.satiety < STARVING_SATIETY) {
       const frailty = 0.6 + 0.8 * Math.min(1, a.age / Math.max(1, a.maxAge));

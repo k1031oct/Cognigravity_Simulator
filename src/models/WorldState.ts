@@ -21,6 +21,14 @@ import type { BuildProject, Building, NoticeBoard, SocialStats } from './SocialT
 import { createSocialStats } from './SocialTypes';
 import type { Threat, ThreatKind } from '../engine/ThreatSystem';
 import { createWildState } from '../engine/WildPredators';
+import {
+  createFamilyStats,
+  createFoodSourceStats,
+  createThreatEncounterStats,
+  type FamilyStats,
+  type FoodSourceStats,
+  type ThreatEncounterStats,
+} from './ThreatSocietyTypes';
 import { createMedicalStats } from '../engine/Medicine';
 import type { MedicalStats } from '../engine/Medicine';
 import type { WildState } from '../engine/WildPredators';
@@ -49,7 +57,7 @@ import { createInitialEcosystem, createInitialWarehouse } from './EcosystemGrid'
 import type { FoodRegime } from '../engine/PopulationCarryingCapacity';
 import type { ConflictType } from '../data/conflictsAndCommunities';
 import { clamp } from '../utils/math';
-import { INITIAL_ERA_NAME, SOCIAL_RHYTHM_TICKS, SOCIAL_TIDE_TICKS } from '../data/worldConstants';
+import { INITIAL_ERA_NAME, MOON_CYCLE_TICKS, NEAP_TIDE_AMPLITUDE, NEW_MOON_RHYTHM, SOCIAL_RHYTHM_TICKS, SOCIAL_TIDE_TICKS } from '../data/worldConstants';
 import { computeGameTimeClock } from './GameTimeClock';
 import { WORLD_SCALE, scaleCount, type WorldScale } from '../data/worldScale';
 import { PATCHES_PER_ZONE } from '../data/ecologyAndIndustries';
@@ -143,14 +151,20 @@ export interface SimulationWorldState {
   threatStats: {
     appeared: number;
     slain: number;
+    /** 傷ついて退いた（撃退） */
+    repelled: number;
     humanDeaths: number;
     foodStolen: number;
     lastLogTick: Partial<Record<ThreatKind, number>>;
     /** 種類ごとの累計 */
-    byKind: Partial<Record<ThreatKind, { appeared: number; slain: number; humanDeaths: number }>>;
+    byKind: Partial<Record<ThreatKind, { appeared: number; slain: number; repelled: number; humanDeaths: number }>>;
   };
   /** 野の捕食者（③）と特異点獣（④）の名簿（WildPredators） */
   wild: WildState;
+  /** 脅威と三種族の出会い・食料の源泉・親子の累計（外から数えるだけ。docs/threat-society-spec-2026-12-13.md） */
+  threatEncounters: ThreatEncounterStats;
+  foodSources: FoodSourceStats;
+  family: FamilyStats;
   /** 医療の累計（治療・出産・新生児・死因。Medicine） */
   medicalStats: MedicalStats;
   /** 失敗と改善のサイクル：開いている評価の台帳・概念とその実体・失敗の記録・累計（LearningCycle） */
@@ -336,8 +350,11 @@ export function createInitialWorldState(worldSeed: number, scale: WorldScale = W
     menRationFactor: 1,
     threats: [],
     nextThreatId: 1,
-    threatStats: { appeared: 0, slain: 0, humanDeaths: 0, foodStolen: 0, lastLogTick: {}, byKind: {} },
+    threatStats: { appeared: 0, slain: 0, repelled: 0, humanDeaths: 0, foodStolen: 0, lastLogTick: {}, byKind: {} },
     wild: createWildState(),
+    threatEncounters: createThreatEncounterStats(),
+    foodSources: createFoodSourceStats(),
+    family: createFamilyStats(),
     medicalStats: createMedicalStats(),
     learning: createLearningWorld(),
     desires: createDesireWorld(),
@@ -432,9 +449,14 @@ export function computeEnvClocks(state: SimulationWorldState, consumeBoost = fal
   const { gameDay, gameHour, physicalTide, physicalMist } = computeGameTimeClock(state.tick);
   const tickInRhythm = state.tick % SOCIAL_RHYTHM_TICKS;
   const rhythmProgress = tickInRhythm / SOCIAL_RHYTHM_TICKS;
+  // 月齢：0 = 新月、0.5 = 満月。潮の振幅は新月・満月で大きく（大潮）、上弦・下弦で小さい（小潮）
+  const moonPhase = ((((state.tick % MOON_CYCLE_TICKS) / MOON_CYCLE_TICKS - (NEW_MOON_RHYTHM * SOCIAL_RHYTHM_TICKS) / MOON_CYCLE_TICKS) % 1) + 1) % 1;
+  const moonCos = Math.cos(moonPhase * Math.PI * 2);
+  const tideAmp = NEAP_TIDE_AMPLITUDE + (1 - NEAP_TIDE_AMPLITUDE) * Math.abs(moonCos);
   const tideLevel =
-    0.5 - 0.5 * Math.cos(((tickInRhythm % SOCIAL_TIDE_TICKS) / SOCIAL_TIDE_TICKS) * Math.PI * 2);
-  let mistLevel = Math.max(0, Math.sin((rhythmProgress - 0.55) * Math.PI * 2.2));
+    0.5 - 0.5 * tideAmp * Math.cos(((tickInRhythm % SOCIAL_TIDE_TICKS) / SOCIAL_TIDE_TICKS) * Math.PI * 2);
+  // 濃霧は新月の頃に訪れ、満月の頃に晴れる
+  let mistLevel = Math.max(0, (moonCos - 0.1) / 0.9);
 
   if (state.mistBoost > 0) {
     mistLevel = clamp(mistLevel + state.mistBoost, 0, 1);
@@ -449,6 +471,7 @@ export function computeEnvClocks(state: SimulationWorldState, consumeBoost = fal
     physicalMist,
     rhythmProgress,
     tideLevel,
+    moonPhase,
     mistLevel,
     // 風の仕組みは未実装。入れるときはここに値を渡せば、情報の伝播と記録媒体に効く
     windLevel: 0,

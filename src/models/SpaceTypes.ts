@@ -159,8 +159,8 @@ export interface DroppedGoods {
   tick: number;
 }
 
-export type SpatialEventKind = 'astray' | 'unheard' | 'spill' | 'omen' | 'unseen' | 'misseen' | 'trapped' | 'cavein' | 'decay' | 'den';
-export const SPATIAL_EVENT_KINDS: readonly SpatialEventKind[] = ['astray', 'unheard', 'spill', 'omen', 'unseen', 'misseen', 'trapped', 'cavein', 'decay', 'den'];
+export type SpatialEventKind = 'astray' | 'unheard' | 'spill' | 'omen' | 'unseen' | 'misseen' | 'trapped' | 'cavein' | 'decay' | 'den' | 'beast_talk';
+export const SPATIAL_EVENT_KINDS: readonly SpatialEventKind[] = ['astray', 'unheard', 'spill', 'omen', 'unseen', 'misseen', 'trapped', 'cavein', 'decay', 'den', 'beast_talk'];
 
 /** 社会の区画（家族 → 近隣 → 地域） */
 export interface SocialPacket {
@@ -323,7 +323,7 @@ export interface SpaceState {
 }
 
 const zeros = (): number[] => new Array<number>(COARSE_CELLS).fill(0);
-const byEvent = (): Record<SpatialEventKind, number> => ({ astray: 0, unheard: 0, spill: 0, omen: 0, unseen: 0, misseen: 0, trapped: 0, cavein: 0, decay: 0, den: 0 });
+const byEvent = (): Record<SpatialEventKind, number> => ({ astray: 0, unheard: 0, spill: 0, omen: 0, unseen: 0, misseen: 0, trapped: 0, cavein: 0, decay: 0, den: 0, beast_talk: 0 });
 const byOmen = (): Record<OmenKind, number> => ({ crack: 0, rockfall: 0, rumble: 0 });
 
 /** 地形の揺らぎ（シードから決まる。世界の乱数は使わない） */
@@ -417,6 +417,14 @@ export interface AgentSpatial {
   decayLevel: number;
   /** 知っている巣の縄張りで襲われた割合（space/ThreatDens） */
   denLevel: number;
+  /** 脅威との意思疎通をしくじった割合・覚えた獣の言葉（0〜1。BeastTalk） */
+  talkLevel: number;
+  beastTongue: number;
+  /** 対策「通じない相手を避ける」の期限・頼っている通訳とその期限・最後に意思疎通を試みたティック */
+  avoidBeastUntil: number;
+  interpreterId: number | null;
+  interpreterUntil: number;
+  talkTick: number;
   /** 対策の効いている期限 */
   waitClearUntil: number;
   /** 霧や風が収まるまで話すのも控える期限（見えなかったために待つ人は、出かけないだけで話はする） */
@@ -467,7 +475,7 @@ export function createAgentSpatial(): AgentSpatial {
   return {
     sensed: false, mist: 0, wind: 0, windX: 0, windY: 0, heat: 0, cell: 0, placeId: null,
     stray: 0, astrayUntil: -1, astrayTurn: 0, inMistTrip: false, jostle: 0, unheardRun: 0,
-    strayLevel: 0, unheardLevel: 0, spillLevel: 0, omenLevel: 0, unseenLevel: 0, misseenLevel: 0, trappedLevel: 0, caveinLevel: 0, decayLevel: 0, denLevel: 0,
+    strayLevel: 0, unheardLevel: 0, spillLevel: 0, omenLevel: 0, unseenLevel: 0, misseenLevel: 0, trappedLevel: 0, caveinLevel: 0, decayLevel: 0, denLevel: 0, talkLevel: 0, beastTongue: 0, avoidBeastUntil: -1, interpreterId: null, interpreterUntil: -1, talkTick: -9999,
     waitClearUntil: -1, hushUntil: -1, bindUntil: -1, lightUntil: -1, speakCloseUntil: -1, noteUntil: -1, avoidOmenUntil: -1, stopDigUntil: -1, avoidCaveUntil: -1, lookTwiceUntil: -1, spareUntil: -1, avoidDenUntil: -1, raidUntil: -1, dens: new Map(),
     seen: new Map(), unseenRun: 0, misseenRun: 0, joinedTick: -9999,
     trapped: null, rescue: null, caveinTick: -1,

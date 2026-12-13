@@ -103,6 +103,28 @@ export const LAIR_BAND: Record<PredatorKind | ApexKind, BandId> = {
   rock_devourer: 1,
   abyss_wyrm: 6,
 };
+/**
+ * 生息域（巣を作れる帯域。docs/threat-society-spec-2026-12-13.md）：霧狼＝霧樹林、塩食いウツボ＝坩堝・珊瑚棚、
+ * 鋏鮫＝珊瑚棚・外洋。特異点獣は棲み家の帯域（岩喰いの巨獣＝結晶峰、深淵の海竜＝外洋）
+ */
+export const HABITAT_BANDS: Record<PredatorKind | ApexKind, readonly BandId[]> = {
+  mist_wolf: [2],
+  salt_eel: [4, 5],
+  scissor_shark: [5, 6],
+  rock_devourer: [1],
+  abyss_wyrm: [6],
+};
+/** 傷ついて退く体力の割合（これを下回ると巣・棲み家へ退く。特異点獣は粘る） */
+export const RETREAT_HP: Record<ThreatKind, number> = {
+  salt_eel: 0.45,
+  memory_jelly: 0,
+  twobreath_crab: 0.5,
+  mist_wolf: 0.5,
+  scissor_shark: 0.4,
+  rock_devourer: 0.25,
+  abyss_wyrm: 0.25,
+};
+
 /** 昇格先：山の捕食者は岩喰いの巨獣、海の捕食者は深淵の海竜になる */
 export const APEX_OF: Record<PredatorKind, ApexKind> = {
   mist_wolf: 'rock_devourer',

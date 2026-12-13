@@ -48,6 +48,10 @@ export interface WildIndividual {
   humanKills: number;
   /** 住み着いた巣（場所の id。なければ null。space/ThreatDens） */
   denId: number | null;
+  /** 体の育ち（幼体 JUVENILE_SIZE → 成体 1）。獲物を食べて育つ。傷の強さ・体力・与える傷に掛かる */
+  size: number;
+  /** 親の id（親の巣で群れに育つ。初めからいる個体は −1） */
+  parentId: number;
 }
 
 export interface WildState {
@@ -56,12 +60,16 @@ export interface WildState {
   births: number;
   deaths: number;
   promotions: number;
+  /** 幼体が成体に育った数（のべ） */
+  matured: number;
+  /** 親の巣で生まれた幼体（のべ） */
+  bornInDen: number;
   /** 特異点獣が人里に現れた記録（その時の文明紀・人間の数） */
   apexAppearances: { tick: number; cycle: number; kind: ApexKind; humans: number }[];
 }
 
 export function createWildState(): WildState {
-  return { roster: [], initialized: false, births: 0, deaths: 0, promotions: 0, apexAppearances: [] };
+  return { roster: [], initialized: false, births: 0, deaths: 0, promotions: 0, matured: 0, bornInDen: 0, apexAppearances: [] };
 }
 
 /** 初めにいる捕食者の数と、獲物が満ちているときに増えられる上限（基準の値。規模の倍率 scaleCount を掛ける） */
@@ -74,6 +82,16 @@ const LIFESPAN: Record<PredatorKind, number> = { mist_wolf: 3000, salt_eel: 4000
 const APEX_LIFESPAN = 12000;
 /** 飢えの寄り方（食べられなかった割合へ） */
 const HUNGER_ADAPT = 0.1;
+/**
+ * 発生と成長（docs/threat-society-spec-2026-12-13.md）：幼体で生まれ、獲物を食べて育つ。満腹の MacroTick で GROWTH ずつ育つ
+ * （食べた割合に比例。約 400tick で成体）。成体だけが子を産み、子は親の巣で群れに育つ。幼体は里へ出ない
+ */
+export const JUVENILE_SIZE = 0.35;
+const GROWTH = 0.016;
+/** 里へ出られる育ち */
+export const VENTURE_SIZE = 0.7;
+/** 子を産める育ち */
+const ADULT_SIZE = 0.95;
 /** 満ちた個体（飢え0.3未満）が MacroTick ごとに子を産む確率と、飢え切った個体（0.9超）が死ぬ確率 */
 const BIRTH_CHANCE = 0.012;
 const STARVE_CHANCE = 0.02;
@@ -125,7 +143,14 @@ export function meanHunger(state: SimulationWorldState, kind: PredatorKind): num
 }
 
 function newIndividual(state: SimulationWorldState, kind: PredatorKind): WildIndividual {
-  return { id: state.nextThreatId++, kind, apex: null, bornTick: state.tick, hunger: 0.3, out: false, humanHarm: 0, humanKills: 0, denId: null };
+  return { id: state.nextThreatId++, kind, apex: null, bornTick: state.tick, hunger: 0.3, out: false, humanHarm: 0, humanKills: 0, denId: null, size: 1, parentId: -1 };
+}
+
+/** 食べた割合（0〜1）だけ育つ */
+function grow(state: SimulationWorldState, w: WildIndividual, fedShare: number): void {
+  if (w.size >= 1) return;
+  w.size = Math.min(1, w.size + GROWTH * Math.max(0, Math.min(1, fedShare)));
+  if (w.size >= 1) state.wild.matured++;
 }
 
 function lairY(w: WildIndividual): number {
@@ -149,6 +174,8 @@ export function processWildPredators(state: SimulationWorldState, rng: SeededRan
       for (let i = 0; i < scaleCount(state.scale, INITIAL[kind]); i++) {
         const w = newIndividual(state, kind);
         w.bornTick = state.tick - rng.int(0, LIFESPAN[kind] / 2);
+        // 初めからいる群れにも、まだ育ちきらない若い個体が混じる
+        if (i % 3 === 2) w.size = rng.range(JUVENILE_SIZE, 0.8);
         wild.roster.push(w);
       }
     }
@@ -158,8 +185,11 @@ export function processWildPredators(state: SimulationWorldState, rng: SeededRan
   for (const w of wild.roster) {
     if (!w.out) {
       const need = w.apex ? APEX_APPETITE : APPETITE[w.kind];
-      const eaten = eatFrom(state, w.apex ? APEX_PREY[w.apex] : PREDATOR_PREY[w.kind], need);
-      w.hunger += HUNGER_ADAPT * (1 - eaten / need - w.hunger);
+      // 幼体は体が小さいぶん少なく食べる
+      const want = need * (0.5 + 0.5 * w.size);
+      const eaten = eatFrom(state, w.apex ? APEX_PREY[w.apex] : PREDATOR_PREY[w.kind], want);
+      w.hunger += HUNGER_ADAPT * (1 - eaten / want - w.hunger);
+      grow(state, w, eaten / want);
     }
     const age = state.tick - w.bornTick;
     const old = age > (w.apex ? APEX_LIFESPAN : LIFESPAN[w.kind]);
@@ -170,14 +200,25 @@ export function processWildPredators(state: SimulationWorldState, rng: SeededRan
       continue;
     }
     survivors.push(w);
-    if (!w.apex && w.hunger < 0.3 && rng.next() < BIRTH_CHANCE) {
+    if (!w.apex && !w.out && w.size >= ADULT_SIZE && w.hunger < 0.3 && rng.next() < BIRTH_CHANCE) {
       const count = wild.roster.filter((x) => x.kind === w.kind && !x.apex).length + newborns.filter((x) => x.kind === w.kind).length;
-      if (count < scaleCount(state.scale, CAP[w.kind])) newborns.push(newIndividual(state, w.kind));
+      if (count < scaleCount(state.scale, CAP[w.kind])) {
+        // 子は幼体で、親の巣に生まれて群れに育つ
+        const child = newIndividual(state, w.kind);
+        child.size = JUVENILE_SIZE;
+        child.parentId = w.id;
+        child.denId = w.denId;
+        if (w.denId !== null) wild.bornInDen++;
+        newborns.push(child);
+      }
     }
     const apexRoom = (k: ApexKind): boolean => survivors.filter((x) => x.apex === k).length + wild.roster.filter((x) => x.apex === k && !survivors.includes(x)).length < scaleCount(state.scale, APEX_MAX_PER_KIND);
     if (!w.apex && !w.out && age >= APEX_MIN_AGE && (w.humanHarm >= APEX_MIN_HARM || w.humanKills >= APEX_MIN_KILLS) && apexRoom(APEX_OF[w.kind]) && toldSize(state, w.id) >= APEX_MIN_TOLD) {
       w.apex = APEX_OF[w.kind];
       w.hunger = 0.5;
+      w.size = 1;
+      // 特異点獣は自分の生息域（棲み家の帯域）の巣を探し直す
+      w.denId = null;
       wild.promotions++;
       appendWorldLog(
         state,
@@ -194,7 +235,7 @@ export function processWildPredators(state: SimulationWorldState, rng: SeededRan
 export function availableIndividuals(state: SimulationWorldState, kind: PredatorKind | ApexKind): WildIndividual[] {
   const isApex = kind === 'rock_devourer' || kind === 'abyss_wyrm';
   return state.wild.roster
-    .filter((w) => !w.out && (isApex ? w.apex === kind : w.kind === kind && !w.apex))
+    .filter((w) => !w.out && (w.apex !== null || w.size >= VENTURE_SIZE) && (isApex ? w.apex === kind : w.kind === kind && !w.apex))
     .sort((a, b) => b.hunger - a.hunger || a.id - b.id);
 }
 
@@ -203,7 +244,13 @@ export function returnToWild(state: SimulationWorldState, id: number, fed: numbe
   const w = state.wild.roster.find((x) => x.id === id);
   if (!w) return;
   w.out = false;
-  w.hunger = Math.max(0, w.hunger - 0.6 * Math.min(1, fed / Math.max(1, satiety)));
+  const share = Math.min(1, fed / Math.max(1, satiety));
+  w.hunger = Math.max(0, w.hunger - 0.6 * share);
+  grow(state, w, share);
+}
+
+export function wildIndividual(state: SimulationWorldState, id: number): WildIndividual | undefined {
+  return state.wild.roster.find((x) => x.id === id);
 }
 
 /** 人里で仕留められた */

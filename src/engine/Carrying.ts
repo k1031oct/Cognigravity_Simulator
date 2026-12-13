@@ -17,6 +17,7 @@
  * 荷には重さがある（space/Load）：持てる分だけ持って出て、持ちきれない残りは置いていき、重い荷ほど歩みが遅く疲れ、落としやすい。
  */
 
+import { isSocialBeing } from '../models/SpeciesSociety';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { Territory } from '../models/TerritoryTypes';
@@ -94,7 +95,7 @@ export function processCarrying(state: SimulationWorldState): void {
       continue;
     }
     if ((a.id + state.tick) % REVIEW_TICKS !== 0) continue;
-    if (a.task !== null || a.species !== 'human' || !isAdult(a)) continue;
+    if (a.task !== null || !isSocialBeing(a) || !isAdult(a)) continue;
     if (!tryFetch(state, a) && !tryCarry(state, a)) tryMarket(state, a);
   }
 }
@@ -351,7 +352,7 @@ function stepTrip(state: SimulationWorldState, a: WorldAgent, t: CarryTrip): voi
     }
     // 着いた先の地元の売り手が、よそ者の売り手を締め出すことがある（妨害。TradeLedger）
     const r = tradeReach(state);
-    const locals = nearbyAgents(state, a.x, a.y, r).filter((o) => o !== a && o.species === 'human' && Math.hypot(o.x - a.x, o.y - a.y) <= r && sellable(o, 'food') >= 0.25);
+    const locals = nearbyAgents(state, a.x, a.y, r).filter((o) => o !== a && isSocialBeing(o) && Math.hypot(o.x - a.x, o.y - a.y) <= r && sellable(o, 'food') >= 0.25);
     if (carryExcluded(state, a, locals, t.carried)) {
       cs.carryFail++;
       cs.carryExcluded++;
@@ -461,7 +462,7 @@ function stepTrip(state: SimulationWorldState, a: WorldAgent, t: CarryTrip): voi
 function tellProducers(state: SimulationWorldState, a: WorldAgent): void {
   const r = tradeReach(state);
   for (const o of nearbyAgents(state, a.x, a.y, r)) {
-    if (o === a || o.species !== 'human' || !o.job || !FOOD_JOBS.has(o.job) || o.job === 'food_preserver') continue;
+    if (o === a || !isSocialBeing(o) || !o.job || !FOOD_JOBS.has(o.job) || o.job === 'food_preserver') continue;
     if (Math.hypot(o.x - a.x, o.y - a.y) > r || Math.hypot(o.homeX - a.homeX, o.homeY - a.homeY) <= r * 0.6) continue;
     o.demandAt = { x: a.homeX, y: a.homeY, tick: state.tick };
     state.commerce.carry.demandTold++;

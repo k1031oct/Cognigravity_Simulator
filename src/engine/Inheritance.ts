@@ -7,6 +7,7 @@
  * 相続で富が塩像化のしきい値を超えた子には、既存の規則（次の見直しで塩の像になる）がそのまま働く。
  */
 
+import { isSocialBeing } from '../models/SpeciesSociety';
 import { inheritLedger } from './TradeLedger';
 import { passOnClothing } from './Exposure';
 import type { SimulationWorldState } from '../models/WorldState';
@@ -38,7 +39,7 @@ function splitLarder(from: WarehouseInventory, heirs: WorldAgent[]): boolean {
 /** 人間の死の直前に呼ぶ（a はまだ state.agents にいてよい） */
 export function inheritOnDeath(state: SimulationWorldState, a: WorldAgent): void {
   const cs = state.commerce;
-  const heirs = state.agents.filter((c) => c !== a && c.species === 'human' && c.energy > 0 && (c.motherId === a.id || c.fatherId === a.id));
+  const heirs = state.agents.filter((c) => c !== a && isSocialBeing(c) && c.energy > 0 && (c.motherId === a.id || c.fatherId === a.id));
   const coin = Math.max(0, a.wealth);
   a.wealth = 0;
   // 取引の覚え（台帳）は、書いた言葉の理解に応じて子へ受け継がれる（TradeLedger）

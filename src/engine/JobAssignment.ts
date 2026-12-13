@@ -76,9 +76,9 @@ function shareFor(a: WorldAgent, id: JobId, marketShare: number): number {
   return 0;
 }
 
-/** 職を考える海・山の民：人の暮らしの場（潮間帯）に居合わせて、市場の合図が見えている者 */
+/** 職を考える海・山の民：市場の合図が見えている者（潮間帯に限らず、海・山の暮らしの場でも。docs/threat-society-spec-2026-12-13.md） */
 function nativeConsidering(a: WorldAgent): boolean {
-  return a.species !== 'human' && a.job === null && isSocialBeing(a) && inEconomyScope(a) && a.getZone() === 'tidal' && a.partnerId === null;
+  return a.species !== 'human' && a.job === null && isSocialBeing(a) && inEconomyScope(a) && a.partnerId === null;
 }
 
 /** 職業ごとの就業人数 */

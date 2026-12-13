@@ -20,6 +20,7 @@
  *   潮珀結晶・塩像・石碑は触れると記憶残響（シルエット＋翻訳字幕）を再生するので翻訳率に +0.3。
  */
 
+import { isSocialBeing } from '../models/SpeciesSociety';
 import { placeClimate } from './space/Climate';
 import { noteAtPlace } from './space/PlacePackets';
 import { waterDepth } from './space/Terrain';
@@ -180,7 +181,7 @@ function writeRecord(state: SimulationWorldState, a: WorldAgent, m: KnownMemory)
 }
 
 function canWrite(a: WorldAgent): boolean {
-  return a.species === 'human' && !a.isMute && a.w[1] > WRITER_MIN_W2 && a.age / Math.max(1, a.maxAge) >= FERTILE_START_RATIO;
+  return isSocialBeing(a) && !a.isMute && a.w[1] > WRITER_MIN_W2 && a.age / Math.max(1, a.maxAge) >= FERTILE_START_RATIO;
 }
 
 /**
