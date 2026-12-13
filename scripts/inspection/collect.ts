@@ -10,6 +10,7 @@ import type { Dwelling } from '../../src/models/NecessityTypes';
 import type { Species } from '../../src/models/types';
 import { FACILITIES } from '../../src/data/worldConstants';
 import { FACILITY_HALF_M, HOME_HALF_M } from '../../src/data/occlusion';
+import { buildScene3D } from '../../src/engine/render3d/Scene3D';
 // @ts-expect-error Node の型は入れていない
 import { writeFileSync } from 'node:fs';
 
@@ -61,6 +62,12 @@ export function createInspection(dir: string) {
         dens: st.space.places.filter((p) => p.nest !== null).map((p) => ({ x: p.x, y: p.y, kind: p.nest!.kind, ruin: p.kind === 'ruin' })),
       };
       writeFileSync(`${dir}/${seed}.json`, JSON.stringify(snapshot));
+      // 3D の撮影用：終了時の場面（読むだけ。描画の組み立ては撮影の側で行う）
+      try {
+        writeFileSync(`${dir}/${seed}.scene3d.json`, JSON.stringify({ seed, tick: st.tick, worldSeed: st.worldSeed, scene: buildScene3D(st) }));
+      } catch (e) {
+        writeFileSync(`${dir}/${seed}.scene3d.json`, JSON.stringify({ seed, tick: st.tick, error: String(e) }));
+      }
     },
   };
 }

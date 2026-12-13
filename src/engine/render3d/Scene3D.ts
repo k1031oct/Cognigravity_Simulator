@@ -9,7 +9,7 @@
 
 import type { SimulationWorldState } from '../../models/WorldState';
 import { computeEnvClocks } from '../../models/WorldState';
-import type { EnvClocks } from '../../models/types';
+import type { EnvClocks, Species } from '../../models/types';
 import { COARSE_COLS, COARSE_ROWS, GROUND_COLS, GROUND_ROWS, coarseIndex, spaceHash } from '../../models/SpaceTypes';
 import { bilinear } from '../../models/TerrainTypes';
 import { BAND_DEFINITIONS, bandAt, type BandId } from '../../data/biomes';
@@ -67,6 +67,16 @@ export interface PlaceInstance {
   nested: boolean;
 }
 
+export interface PersonInstance {
+  species: Species;
+  /** 位置（正規化座標）と高さ（m）。水の中の海の民は海面の少し下を泳ぐ */
+  x: number;
+  y: number;
+  z: number;
+  /** 場所（洞窟・建物）の中にいるか */
+  indoors: boolean;
+}
+
 export interface Sky {
   gameHour: number;
   /** 日と月の高さ（度。0 で地平、負は沈んでいる）と方位（ラジアン。山の側が 0、海の側が π） */
@@ -114,6 +124,8 @@ export interface Scene3D {
   fog: Fog;
   creatures: CreatureInstance[];
   places: PlaceInstance[];
+  /** 人（3種族） */
+  people: PersonInstance[];
   /** 置けなかった（水が要るのに陸だった・陸が要るのに水だった）群れの数 */
   skipped: number;
 }
@@ -373,6 +385,16 @@ function placesOf(state: SimulationWorldState, sea: number): PlaceInstance[] {
   return out;
 }
 
+/* ─────────────────────── 人 ─────────────────────── */
+
+function peopleOf(state: SimulationWorldState, sea: number): PersonInstance[] {
+  return state.agents.map((a) => {
+    const ground = heightAt(state, a.x, a.y);
+    const z = ground < sea ? (a.species === 'abyssal' ? Math.max(ground, sea - 1.2) : sea - 0.6) : ground;
+    return { species: a.species, x: a.x, y: a.y, z, indoors: a.spatial.placeId !== null };
+  });
+}
+
 /* ─────────────────────── 組み立て ─────────────────────── */
 
 /** 空・海・霧だけ（2D の画面でも、月・潮・濃霧を HUD ではなく描画で表すのに使う） */
@@ -402,7 +424,7 @@ export function buildScene3D(state: SimulationWorldState, env: EnvClocks = compu
         return { band, material: GROUND_SURFACES[band].material };
       }),
     },
-    sea, sky, fog, creatures, places: placesOf(state, sea.level), skipped,
+    sea, sky, fog, creatures, places: placesOf(state, sea.level), people: peopleOf(state, sea.level), skipped,
   };
 }
 

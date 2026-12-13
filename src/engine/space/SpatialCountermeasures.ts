@@ -23,6 +23,7 @@ import { decayCandidates, mendThing, spareUse } from './Fatigue';
 import { denCandidates, leaveOffering, raidDen } from './ThreatDens';
 import { askInterpreter, beastTalkCandidates, learnBeastTongue } from '../BeastTalk';
 import { clamp } from '../../utils/math';
+import { feltMist } from './Perception';
 
 interface SpatialCandidate {
   factor: FactorId;
@@ -48,7 +49,7 @@ export function spatialCandidates(state: SimulationWorldState, a: WorldAgent, un
       list.push({ factor: 'no_landmark', counter: 'set_waymark', score: 0.6 });
       // 歩き慣れていない人ほど、道を知らないせいだと考える
       list.push({ factor: 'unknown_ground', counter: 'learn_way', score: 0.35 + 0.4 / (1 + s.known.size / 8) });
-      list.push({ factor: 'thick_air', counter: 'wait_clear', score: s.waitClearUntil > state.tick ? 0.1 : 0.35 + 0.3 * s.mist });
+      list.push({ factor: 'thick_air', counter: 'wait_clear', score: s.waitClearUntil > state.tick ? 0.1 : 0.35 + 0.3 * feltMist(a, { mistLevel: s.mist }) });
       return;
     case 'unheard':
       list.push({ factor: 'thick_air', counter: 'speak_close', score: s.speakCloseUntil > state.tick ? 0.1 : 0.6 });
@@ -61,13 +62,13 @@ export function spatialCandidates(state: SimulationWorldState, a: WorldAgent, un
       list.push({ factor: 'heavy_load', counter: 'lighten_load', score: s.lightUntil > state.tick ? 0.1 : 0.45 });
       return;
     case 'unseen':
-      list.push({ factor: 'thick_air', counter: 'wait_clear', score: s.waitClearUntil > state.tick ? 0.1 : 0.45 + 0.3 * s.mist });
+      list.push({ factor: 'thick_air', counter: 'wait_clear', score: s.waitClearUntil > state.tick ? 0.1 : 0.45 + 0.3 * feltMist(a, { mistLevel: s.mist }) });
       list.push({ factor: 'no_landmark', counter: 'set_waymark', score: 0.5 });
       list.push({ factor: 'unknown_ground', counter: 'learn_way', score: 0.3 + 0.4 / (1 + s.known.size / 8) });
       return;
     case 'misseen':
       list.push({ factor: 'blurred_sight', counter: 'look_twice', score: s.lookTwiceUntil > state.tick ? 0.1 : 0.65 });
-      list.push({ factor: 'thick_air', counter: 'wait_clear', score: s.waitClearUntil > state.tick ? 0.1 : 0.35 + 0.3 * s.mist });
+      list.push({ factor: 'thick_air', counter: 'wait_clear', score: s.waitClearUntil > state.tick ? 0.1 : 0.35 + 0.3 * feltMist(a, { mistLevel: s.mist }) });
       return;
     case 'omen': {
       const dug = a.species === 'human' && (a.job === 'miner' || dugWarned(state, a));

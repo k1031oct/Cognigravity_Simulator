@@ -9,6 +9,7 @@ import type { SimulatorViewModel } from '../viewmodels/SimulatorViewModel';
 import type { ChronicleViewModel } from '../viewmodels/ChronicleViewModel';
 import type { SimulatorUiState } from '../state/SimulatorUiState';
 import { WorldCanvasRenderer } from './WorldCanvasRenderer';
+import { WorldRenderer3D } from './WorldRenderer3D';
 import { ChartCanvasRenderer } from './ChartCanvasRenderer';
 import { POLICIES, POLICY_ACT_LABELS, POLICY_CATEGORIES, POLICY_ORDER, type PlayerPolicy } from '../models/PlayerTypes';
 import type { InterventionMetrics } from '../engine/PlayerCharacters';
@@ -25,6 +26,8 @@ export class SimulatorView {
   private readonly viewModel: SimulatorViewModel;
   private readonly chronicleViewModel: ChronicleViewModel;
   private readonly worldRenderer: WorldCanvasRenderer;
+  /** 3D の描画（初めて 3D に切り替えた時に作る） */
+  private world3d: WorldRenderer3D | null = null;
   private readonly chartRenderer: ChartCanvasRenderer;
   private toastTimer: number | null = null;
 
@@ -49,6 +52,7 @@ export class SimulatorView {
     this.chartRenderer = new ChartCanvasRenderer(chartCanvas, chartContainer);
 
     this.bindEvents(worldCanvas);
+    this.bindViewToggle(worldCanvas, worldContainer);
     this.viewModel.subscribe((uiState, worldState) => {
       this.render(uiState, worldState);
       this.chronicleViewModel.refreshIfOpen();
@@ -203,10 +207,53 @@ export class SimulatorView {
     window.addEventListener('resize', () => {
       const ui = this.viewModel.getUiState();
       if (ui.activeTab === 'simulator') {
-        this.worldRenderer.render(this.viewModel.getWorldState(), ui.envClocks);
+        if (this.world3d?.isVisible()) this.world3d.resize();
+        else this.worldRenderer.render(this.viewModel.getWorldState(), ui.envClocks);
         this.chartRenderer.render(ui.recentHistory);
       }
     });
+  }
+
+  /** 2D の地図と 3D の描画を切り替える */
+  private bindViewToggle(worldCanvas: HTMLCanvasElement, container: HTMLElement): void {
+    const btn = document.getElementById('btn-view-3d');
+    const hint = document.getElementById('view-3d-hint');
+    btn?.addEventListener('click', () => {
+      try {
+        if (!this.world3d) this.world3d = new WorldRenderer3D(container);
+      } catch (e) {
+        this.showToast(`3D 描画を始められませんでした：${String(e)}`);
+        return;
+      }
+      const to3d = !this.world3d.isVisible();
+      if (to3d) {
+        worldCanvas.style.display = 'none';
+        this.world3d.show();
+        const ui = this.viewModel.getUiState();
+        this.world3d.update(this.viewModel.getWorldState(), ui.envClocks);
+      } else {
+        this.world3d.hide();
+        worldCanvas.style.display = '';
+        const ui = this.viewModel.getUiState();
+        this.worldRenderer.render(this.viewModel.getWorldState(), ui.envClocks);
+      }
+      btn.textContent = to3d ? '2D の地図' : '3D で見る';
+      hint?.classList.toggle('hidden', !to3d);
+    });
+    this.world3dDblclick(container);
+  }
+
+  /** 3D ではダブルクリックで全体の眺めに戻す */
+  private world3dDblclick(container: HTMLElement): void {
+    container.addEventListener('dblclick', (e) => {
+      if (this.world3d?.isVisible() && e.target === this.world3d.canvas) this.world3d.resetView();
+    });
+  }
+
+  /** 世界の描画：3D を見ていれば 3D、そうでなければ 2D の地図 */
+  private drawWorld(world: SimulationWorldState, env: SimulatorUiState['envClocks']): void {
+    if (this.world3d?.isVisible()) this.world3d.update(world, env);
+    else this.worldRenderer.render(world, env);
   }
 
   /** 投入したプレイヤーキャラクターの様子と、介入なしのベースラインとの比較 */
@@ -392,7 +439,7 @@ export class SimulatorView {
     this.renderLegendSlots(ui);
     this.renderLogs(ui);
     if (ui.activeTab === 'simulator') {
-      this.worldRenderer.render(world, ui.envClocks);
+      this.drawWorld(world, ui.envClocks);
       this.chartRenderer.render(ui.recentHistory);
     }
   }

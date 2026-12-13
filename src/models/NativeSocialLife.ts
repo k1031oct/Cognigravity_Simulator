@@ -13,6 +13,7 @@ import type { SeededRandom } from '../utils/prng';
 import { ABYSSAL_SHED_NOISE } from '../data/worldConstants';
 import { behaveHuman } from './HumanBehavior';
 import { NATIVE_LATE_LIFE } from '../engine/NativeProblems';
+import { feltMist, feltTide } from '../engine/space/Perception';
 
 /** 故郷を離れて務めに出られる体力の下限（これを下回ると故郷へ戻って休む） */
 const AWAY_MIN_ENERGY = 40;
@@ -35,7 +36,7 @@ function physiologyPulls(agent: WorldAgent, env: EnvClocks): boolean {
   if (agent.species === 'abyssal') return agent.noise >= ABYSSAL_SHED_NOISE + 10;
   // 風化欲求が満ちた山の民は、務めや職より稜線へ帰る（WeatheringDesire）
   if (agent.weatherUrge >= WEATHER_PULL) return true;
-  return agent.etherealness > 85 || env.mistLevel > 0.65;
+  return agent.etherealness > 85 || feltMist(agent, env) > 0.65;
 }
 
 /**
@@ -55,7 +56,7 @@ export function nativePurposeTarget(
     return { x: agent.task.x, y: agent.task.y };
   }
   if (agent.job !== null && env.rhythmProgress >= DAY_START && env.rhythmProgress <= DAY_END) {
-    return behaveHuman(agent, env.rhythmProgress, env.tideLevel, env.mistLevel, state, rng);
+    return behaveHuman(agent, env.rhythmProgress, feltTide(env), feltMist(agent, env), state, rng);
   }
   return null;
 }

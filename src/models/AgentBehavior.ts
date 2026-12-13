@@ -16,6 +16,7 @@ import { behaveHuman } from './HumanBehavior';
 import { inscribeSandMandala, inscribeShiohakuCrystal } from '../engine/RecordedMedia';
 import { nativePurposeTarget } from './NativeSocialLife';
 import { markGuard } from '../engine/ConceptEmergence';
+import { feltClimate } from '../engine/space/Perception';
 
 /** 山の民：霧の濃い稜線に居続けると体が霧へ寄っていく速さ（霧の濃さ1あたり）と、霧の薄い時に戻る速さ */
 const HIGHLANDER_MIST_DRIFT = 0.1;
@@ -34,7 +35,11 @@ export function decideAgentTarget(
   rng: SeededRandom
 ): Point2D {
   // Step 2b: 基本代謝・体温溶解・反逆判定
-  const { rhythmProgress, tideLevel, mistLevel } = env;
+  // 判断には空間の生の数字ではなく、本人が感じた段を使う（space/Perception）
+  const { rhythmProgress } = env;
+  const felt = feltClimate(agent, env);
+  const tideLevel = felt.tide;
+  const mistLevel = felt.mist;
   agent.age++;
   if (agent.cooldown > 0) agent.cooldown--;
   agent.energy -= 0.10;

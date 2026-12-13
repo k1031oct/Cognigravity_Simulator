@@ -101,6 +101,9 @@
 
         <div class="relative w-full h-[440px] sm:h-[490px] bg-slate-950 rounded-lg border border-slate-800/80 overflow-hidden" id="world-canvas-container">
           <canvas id="world-canvas"></canvas>
+          <!-- 2D の地図と 3D の描画の切り替え -->
+          <button id="btn-view-3d" type="button" class="absolute top-2 right-2 z-10 px-2.5 py-1 rounded-md text-[11px] font-medium bg-slate-900/85 border border-slate-700 text-slate-200 hover:bg-slate-800">3D で見る</button>
+          <div id="view-3d-hint" class="hidden absolute top-9 right-2 z-10 px-2 py-0.5 rounded text-[10px] bg-slate-900/70 text-slate-400 pointer-events-none">ドラッグで回す・右ドラッグで動かす・ホイールで寄る・ダブルクリックで全体</div>
 
           <!-- 個体インスペクタ -->
           <div id="agent-inspector" class="hidden absolute bottom-3 left-3 right-3 sm:right-auto sm:w-80 bg-slate-900/95 backdrop-blur border border-slate-700 rounded-lg p-3 text-xs shadow-2xl">

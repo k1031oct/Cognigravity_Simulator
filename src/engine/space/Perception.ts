@@ -88,3 +88,31 @@ export function signsSince(a: WorldAgent, since: number, into: Partial<Record<Pe
 }
 
 export const emptySigns = (): Partial<Record<PerceivedSign, number>> => Object.fromEntries(PERCEIVED_SIGNS.map((k) => [k, 0]));
+
+/* ─────────────── 社会の判断が読む「感じた空間」（docs/3d-implementation-spec-2026-12-13.md） ─────────────── */
+
+/**
+ * 社会の側の判断（どこへ行くか・何を対策と考えるか）は、空間の生の数字を読まず、個体が知覚した段だけを読む。
+ * 段ごとの代表の値（その段の真ん中あたり）を返すので、これまでの閾値の判断はそのまま段の判断になる。
+ * 体への作用（霧の毒・冷え・声の減衰・歩みの重さ）は物質の側なので、これまでどおり足元の値を使う。
+ */
+const MIST_FELT = [0.1, 0.33, 0.58, 0.85];
+/** 潮の段：引き切り・引き・満ち・満ち切り（潮の時刻は暮らしの中で誰もが知っているので、水辺にいなくても段では分かる） */
+const TIDE_STEPS = [0.25, 0.5, 0.75];
+const TIDE_FELT = [0.12, 0.38, 0.62, 0.88];
+
+/** 感じている霧の濃さ（段の代表の値）。まだ足元を知覚していなければ、世界の霧律を段に丸めて使う */
+export function feltMist(a: WorldAgent, env: Pick<EnvClocks, 'mistLevel'>): number {
+  const pv = a.spatial.perceived;
+  return MIST_FELT[pv.mist >= 0 ? pv.mist : stepOf(env.mistLevel, MIST_STEPS)];
+}
+
+/** 感じている潮の段の代表の値 */
+export function feltTide(env: Pick<EnvClocks, 'tideLevel'>): number {
+  return TIDE_FELT[stepOf(env.tideLevel, TIDE_STEPS)];
+}
+
+/** 判断に使ってよい空間（感じた段だけ。生の数字は入れない） */
+export function feltClimate(a: WorldAgent, env: Pick<EnvClocks, 'mistLevel' | 'tideLevel'>): { mist: number; tide: number } {
+  return { mist: feltMist(a, env), tide: feltTide(env) };
+}
