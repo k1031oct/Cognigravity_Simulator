@@ -124,6 +124,7 @@ export function problemVectorOf(
   v[UNIT_INDEX.trapped] = subject.spatial.trappedLevel;
   v[UNIT_INDEX.cavein] = subject.spatial.caveinLevel;
   v[UNIT_INDEX.decay] = subject.spatial.decayLevel;
+  v[UNIT_INDEX.den] = subject.spatial.denLevel;
   // 問題の単位そのものは、いま値が戻っていても「この問題」として必ず立てておく
   v[UNIT_INDEX[unit]] = Math.max(v[UNIT_INDEX[unit]], 0.25);
   const zone = subject.getZone();

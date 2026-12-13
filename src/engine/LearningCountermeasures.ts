@@ -70,6 +70,9 @@ const FACTOR_LABEL: Record<FactorId, string> = {
   deep_hole: '深い穴に近づいた',
   worn_out: '傷んだまま使っている',
   rough_use: '手荒く使っている',
+  den_near: '獣の巣の縄張りに入っている',
+  den_alive: '獣が巣に住み着いている',
+  den_hungry: '巣の獣が飢えている',
   no_trade: '稼ぐ技がない',
 };
 export const COUNTER_LABEL: Record<CountermeasureId, string> = {
@@ -108,6 +111,9 @@ export const COUNTER_LABEL: Record<CountermeasureId, string> = {
   avoid_caves: '深い穴に近づかない',
   mend: '傷んだ所を直す',
   spare_use: '大事に使う',
+  avoid_den: '巣の縄張りを避ける',
+  clear_den: '巣を潰しに行く',
+  leave_offering: '巣の近くに食べ物を置いて共に暮らす',
   learn_trade: '稼げる技を教わる',
 };
 export const factorLabel = (f: FactorId): string => FACTOR_LABEL[f];

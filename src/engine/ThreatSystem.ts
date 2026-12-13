@@ -53,6 +53,9 @@ import { scaleCount } from '../data/worldScale';
 import { warnedOfThreatNear } from './InformationPropagation';
 import { reportDeed } from './Renown';
 import { depositThreatRemains } from './DecomposerEngine';
+import type { WildIndividual } from './WildPredators';
+import type { PlacePacket } from '../models/SpaceTypes';
+import { denPlace, noteDenAttack } from './space/ThreatDens';
 
 export type { ThreatKind } from '../data/threats';
 export { THREAT_DEFINITIONS } from '../data/threats';
@@ -77,6 +80,8 @@ export interface Threat {
   homeY: number;
   /** 目撃された情報（目撃者で共有する。InformationPropagation） */
   infoPacket?: InformationPacket;
+  /** 巣から出た個体なら、その巣（場所の id。space/ThreatDens） */
+  denId?: number;
 }
 
 /** 脅威が居座れる最長ティック（これを過ぎると帰る） */
@@ -214,8 +219,14 @@ function spawnPack(state: SimulationWorldState, kind: ThreatKind, rng: SeededRan
   const individuals = isPredatorKind(kind) || isApexKind(kind) ? availableIndividuals(state, kind).slice(0, size) : null;
   if (individuals) size = individuals.length;
   if (size <= 0) return;
-  const cx = rng.range(0.15, 0.85);
-  const cy = rng.range(def.spawnY[0], def.spawnY[1]);
+  let cx = rng.range(0.15, 0.85);
+  let cy = rng.range(def.spawnY[0], def.spawnY[1]);
+  // 巣に住む個体は、巣から出て人里へ向かう（ThreatDens）
+  const den = individuals ? denPlace(state, individuals[0].denId) : null;
+  if (den) {
+    cx = den.x;
+    cy = clamp(den.y, def.rangeY[0], def.rangeY[1]);
+  }
   let leaderId: number | null = null;
   for (let i = 0; i < size; i++) {
     const w = individuals ? individuals[i] : null;
@@ -232,6 +243,7 @@ function spawnPack(state: SimulationWorldState, kind: ThreatKind, rng: SeededRan
       retreating: false,
       bornTick: state.tick,
       homeY: cy,
+      denId: w && w.denId !== null && denPlace(state, w.denId) ? w.denId : undefined,
     });
     if (leaderId === null) leaderId = id;
   }
@@ -316,8 +328,12 @@ export function processThreats(state: SimulationWorldState, rng: SeededRandom, t
       if (t.kind === 'memory_jelly' && tideLevel < 0.45) t.retreating = true;
     }
     if (t.retreating) {
-      const edge = homeEdge(def);
-      moveToward(t, t.x, edge.up ? edge.y - 0.01 : edge.y + 0.01, def.speed * 1.2);
+      const den = denPlace(state, t.denId);
+      if (den) moveToward(t, den.x, den.y, def.speed * 1.2);
+      else {
+        const edge = homeEdge(def);
+        moveToward(t, t.x, edge.up ? edge.y - 0.01 : edge.y + 0.01, def.speed * 1.2);
+      }
       continue;
     }
 
@@ -350,6 +366,8 @@ export function processThreats(state: SimulationWorldState, rng: SeededRandom, t
       if (Math.hypot(a.x - t.x, a.y - t.y) > CONTACT) continue;
       // 住まいの中にいれば傷は和らぐ（Exposure）
       a.sufferCombatAttrition(def.damage * shelterDamageFactor(a));
+      // 巣から出た獣に襲われた（同じ獣の続けての傷は1件）
+      if (t.denId !== undefined && (a.lastThreatHitBy !== t.id || state.tick - a.lastThreatHitTick > 24)) noteDenAttack(state, a, t.denId);
       a.lastThreatHitTick = state.tick;
       a.lastThreatHitBy = t.id;
       if (isPredatorKind(t.kind) || isApexKind(t.kind)) noteHumanHarm(state, t.id, def.damage);
@@ -375,7 +393,7 @@ export function processThreats(state: SimulationWorldState, rng: SeededRandom, t
       }
     }
     if (!nearest) continue;
-    if (isDefender(a)) {
+    if (isDefender(a) || a.spatial.raidUntil > state.tick) {
       if (nd > CONTACT) {
         const step = Math.min(0.006, nd - CONTACT * 0.5);
         a.x += ((nearest.x - a.x) / nd) * step;
@@ -410,7 +428,8 @@ export function processThreats(state: SimulationWorldState, rng: SeededRandom, t
       continue;
     }
     const edge = homeEdge(def);
-    if (t.retreating && (edge.up ? t.y <= edge.y : t.y >= edge.y)) {
+    const den = t.retreating ? denPlace(state, t.denId) : null;
+    if (t.retreating && (den ? Math.hypot(t.x - den.x, t.y - den.y) <= Math.max(den.radius, CONTACT) : edge.up ? t.y <= edge.y : t.y >= edge.y)) {
       // 棲み家へ帰りきった：野に生きる個体は、満たされた分と人を襲った履歴を持ち帰る
       returnToWild(state, t.id, t.fed, def.satiety);
       continue;
@@ -418,4 +437,26 @@ export function processThreats(state: SimulationWorldState, rng: SeededRandom, t
     remaining.push(t);
   }
   state.threats = remaining;
+}
+
+/** 巣にいる獣が、縄張りに入った人・巣を荒らしに来た人へ巣から出る（space/ThreatDens） */
+export function launchFromDen(state: SimulationWorldState, w: WildIndividual, den: PlacePacket): void {
+  const kind = w.apex ?? w.kind;
+  const def = THREAT_DEFINITIONS[kind];
+  w.out = true;
+  state.threats.push({
+    id: w.id,
+    kind,
+    x: den.x,
+    y: clamp(den.y, def.rangeY[0], def.rangeY[1]),
+    hp: def.hp,
+    leaderId: null,
+    fed: 0,
+    retreating: false,
+    bornTick: state.tick,
+    homeY: den.y,
+    denId: den.id,
+  });
+  state.threatStats.appeared++;
+  kindStats(state, kind).appeared++;
 }

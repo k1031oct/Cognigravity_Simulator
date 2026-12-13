@@ -9,6 +9,8 @@ const HOME_COLOR = '#f97316';
 const FACILITY_COLOR = '#e11d48';
 /** 洞窟の口：自然洞窟・掘った洞窟 */
 const CAVE_COLOR = { natural: '#facc15', dug: '#a3e635' };
+/** 脅威の巣（洞窟・遺跡に住み着いた獣）の輪 */
+const DEN_COLOR = '#ef4444';
 /** 高さ（m）と色 */
 const RAMP = [
   [-700, [4, 12, 40]], [-150, [10, 42, 92]], [-25, [24, 92, 148]], [-4, [66, 146, 186]], [0, [118, 184, 200]],
@@ -125,6 +127,20 @@ function draw(s, mode, px, sideM) {
     }
     ctx.stroke();
   }
+  for (const d of s.dens ?? []) {
+    // 赤い二重の輪が巣（遺跡の巣は四角の輪）
+    const r = town ? 12 : 8;
+    ctx.strokeStyle = DEN_COLOR;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    if (d.ruin) ctx.rect(X(d.x) - r, Y(d.y) - r, r * 2, r * 2);
+    else ctx.arc(X(d.x), Y(d.y), r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(X(d.x), Y(d.y), r * 0.55, 0, Math.PI * 2);
+    ctx.stroke();
+  }
   ctx.globalAlpha = town ? 0.85 : 1;
   for (const b of s.homes) box(b, s.homeHalfM, 2.5, HOME_COLOR);
   for (const b of s.facilities) box(b, s.facilityHalfM, 4.5, FACILITY_COLOR);
@@ -179,6 +195,7 @@ function draw(s, mode, px, sideM) {
   const shownCaves = (s.caves ?? []).filter(inside);
   item(CAVE_COLOR.natural, `自然洞窟 ${shownCaves.filter((c) => c.natural).length}`);
   item(CAVE_COLOR.dug, `掘った洞窟 ${shownCaves.filter((c) => !c.natural).length}`);
+  item(DEN_COLOR, `脅威の巣 ${(s.dens ?? []).filter(inside).length}`);
   // 高さの色と物差し
   const marks = [-600, -150, -25, 0, 8, 45, 110, 300, 500, 700];
   marks.forEach((m, i) => {

@@ -62,7 +62,7 @@ export function seedNaturalCaves(sp: SpaceState, seed: number, scale: WorldScale
         id: sp.nextPlaceId++, kind: 'cave', x, y, radius: norm(Math.min(60, 12 + 5 * depth)), depth,
         wall: Math.min(0.9, 0.3 + 0.12 * depth), integrity: 1,
         mist: sp.field.mist[i], wind: windSpeedAt(sp.field, i), heat: sp.field.heat[i], updatedTick: 0,
-        refId: -1, history: [], workers: {}, rests: [], omen: 0, omenRound: 0, noticed: 0, shoredUntil: -1, blocked: 0, nest: null,
+        refId: -1, history: [], workers: {}, rests: [], omen: 0, omenRound: 0, noticed: 0, shoredUntil: -1, blocked: 0, nest: null, shunUntil: -1,
         origin: 'natural', band, visits: 0, visitors: [],
       };
       notePlace(p, 0, 'formed', null, `${def.label}（${BAND_DEFINITIONS[band].label}）`);

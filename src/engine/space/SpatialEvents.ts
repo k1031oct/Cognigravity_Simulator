@@ -20,8 +20,8 @@ import { noteAtPlace } from './PlacePackets';
 
 const MEMORIES_MAX = 12;
 /** 1つの機会が値を動かす重み（声は機会が多いので軽い） */
-const WEIGHT: Record<SpatialEventKind, number> = { astray: 0.35, unheard: 0.12, spill: 0.35, omen: 0.35, unseen: 0.12, misseen: 0.35, trapped: 1, cavein: 0.35, decay: 0.25 };
-const LEVEL: Record<SpatialEventKind, 'strayLevel' | 'unheardLevel' | 'spillLevel' | 'omenLevel' | 'unseenLevel' | 'misseenLevel' | 'trappedLevel' | 'caveinLevel' | 'decayLevel'> = { astray: 'strayLevel', unheard: 'unheardLevel', spill: 'spillLevel', omen: 'omenLevel', unseen: 'unseenLevel', misseen: 'misseenLevel', trapped: 'trappedLevel', cavein: 'caveinLevel', decay: 'decayLevel' };
+const WEIGHT: Record<SpatialEventKind, number> = { astray: 0.35, unheard: 0.12, spill: 0.35, omen: 0.35, unseen: 0.12, misseen: 0.35, trapped: 1, cavein: 0.35, decay: 0.25, den: 0.35 };
+const LEVEL: Record<SpatialEventKind, 'strayLevel' | 'unheardLevel' | 'spillLevel' | 'omenLevel' | 'unseenLevel' | 'misseenLevel' | 'trappedLevel' | 'caveinLevel' | 'decayLevel' | 'denLevel'> = { astray: 'strayLevel', unheard: 'unheardLevel', spill: 'spillLevel', omen: 'omenLevel', unseen: 'unseenLevel', misseen: 'misseenLevel', trapped: 'trappedLevel', cavein: 'caveinLevel', decay: 'decayLevel', den: 'denLevel' };
 /** 続けてこれだけ声が届かなければ、出来事として気づく */
 const UNHEARD_RUN = 3;
 /** 荷の煽られ（1ティックあたり）：荒い風・迷い・重い足元 */

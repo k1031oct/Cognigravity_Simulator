@@ -46,6 +46,8 @@ export interface WildIndividual {
   /** 人に与えた傷の累計と、もとで倒れた人の数 */
   humanHarm: number;
   humanKills: number;
+  /** 住み着いた巣（場所の id。なければ null。space/ThreatDens） */
+  denId: number | null;
 }
 
 export interface WildState {
@@ -123,7 +125,7 @@ export function meanHunger(state: SimulationWorldState, kind: PredatorKind): num
 }
 
 function newIndividual(state: SimulationWorldState, kind: PredatorKind): WildIndividual {
-  return { id: state.nextThreatId++, kind, apex: null, bornTick: state.tick, hunger: 0.3, out: false, humanHarm: 0, humanKills: 0 };
+  return { id: state.nextThreatId++, kind, apex: null, bornTick: state.tick, hunger: 0.3, out: false, humanHarm: 0, humanKills: 0, denId: null };
 }
 
 function lairY(w: WildIndividual): number {

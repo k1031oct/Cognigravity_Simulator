@@ -27,25 +27,26 @@ export type CommonProblemUnit = 'exposure';
  * 住まい・施設・道具の傷みの兆し（ひび・きしみ・予兆）に気づいた／壊れた decay（docs/material-fatigue-spec-2026-12-13.md）。
  * trapped の値はいま塞いでいる土砂、ほかの値は危ない機会のうちしくじった割合
  */
-export type SpatialProblemUnit = 'astray' | 'unheard' | 'spill' | 'omen' | 'unseen' | 'misseen' | 'trapped' | 'cavein' | 'decay';
+export type SpatialProblemUnit = 'astray' | 'unheard' | 'spill' | 'omen' | 'unseen' | 'misseen' | 'trapped' | 'cavein' | 'decay' | 'den';
 export type ProblemUnit = HumanProblemUnit | NativeProblemUnit | CommonProblemUnit | SpatialProblemUnit;
-export const SPATIAL_UNITS: readonly SpatialProblemUnit[] = ['astray', 'unheard', 'spill', 'omen', 'unseen', 'misseen', 'trapped', 'cavein', 'decay'];
+export const SPATIAL_UNITS: readonly SpatialProblemUnit[] = ['astray', 'unheard', 'spill', 'omen', 'unseen', 'misseen', 'trapped', 'cavein', 'decay', 'den'];
 export const isSpatialUnit = (u: ProblemUnit): u is SpatialProblemUnit => (SPATIAL_UNITS as readonly string[]).includes(u);
 export const NATIVE_UNITS: readonly NativeProblemUnit[] = ['murk', 'shed', 'tide', 'weather', 'overmist', 'vow'];
 export const isNativeUnit = (u: ProblemUnit): u is NativeProblemUnit => (NATIVE_UNITS as readonly string[]).includes(u);
 
 /**
- * 問題ベクトル（29成分）。
+ * 問題ベクトル（30成分）。
  * 表層 0〜8：傷・塩化・霧の毒・飢え・お産（予約）・山・潮間帯・海・提供側（治療者として見た問題か）
  * 構造 9〜12：枯渇型・閾値超過型・競合型・連鎖型
  * 表層 13〜18：海・山の民の生理（濁り・排出の滞り・潮のずれ・風化の停滞・霧化の進み過ぎ・戒律との摩擦）。人間では常に0
  * 表層 19：曝露（寒さ・濃霧・濁りで体が削れる。3種族共通。衣と住まいで減る）
  * 表層 20〜27：空間の出来事（道に迷う・声が届かない・荷を落とす・崩落の予兆に出くわす・見えない・見誤る・閉じ込められた・人が埋まった。3種族共通）
  * 表層 28：物の傷み（住まい・施設・道具の傷みの兆しと壊れ。3種族共通）
+ * 表層 29：脅威の巣（知っている巣の縄張りで襲われる。3種族共通。docs/threat-dens-spec-2026-12-13.md）
  */
 export type ProblemVector = number[];
 export const SURFACE_DIMS = 9;
-export const VECTOR_DIMS = 29;
+export const VECTOR_DIMS = 30;
 /** 海・山の民の生理の表層成分の始まり（ここから先は表層として重み付ける） */
 export const NATIVE_SURFACE_START = 13;
 export const isSurfaceDim = (i: number): boolean => i < SURFACE_DIMS || i >= NATIVE_SURFACE_START;
@@ -54,7 +55,7 @@ export const STRUCT_THRESHOLD = 10;
 export const STRUCT_CONTENTION = 11;
 export const STRUCT_CHAIN = 12;
 /** 問題の単位 → 表層の成分の位置 */
-export const UNIT_INDEX: Record<ProblemUnit, number> = { wound: 0, salt: 1, mist: 2, hunger: 3, murk: 13, shed: 14, tide: 15, weather: 16, overmist: 17, vow: 18, exposure: 19, astray: 20, unheard: 21, spill: 22, omen: 23, unseen: 24, misseen: 25, trapped: 26, cavein: 27, decay: 28 };
+export const UNIT_INDEX: Record<ProblemUnit, number> = { wound: 0, salt: 1, mist: 2, hunger: 3, murk: 13, shed: 14, tide: 15, weather: 16, overmist: 17, vow: 18, exposure: 19, astray: 20, unheard: 21, spill: 22, omen: 23, unseen: 24, misseen: 25, trapped: 26, cavein: 27, decay: 28, den: 29 };
 
 /** 要因（何のせいだと考えたか） */
 export type FactorId =
@@ -91,6 +92,10 @@ export type FactorId =
   /* 物の傷みの要因 */
   | 'worn_out'
   | 'rough_use'
+  /* 脅威の巣の要因 */
+  | 'den_near'
+  | 'den_alive'
+  | 'den_hungry'
   /* 稼ぎの道（技能）の要因 */
   | 'no_trade';
 /** 対策（何をしてみるか） */
@@ -134,6 +139,10 @@ export type CountermeasureId =
   /* 物の傷みの対策 */
   | 'mend'
   | 'spare_use'
+  /* 脅威の巣の対策 */
+  | 'avoid_den'
+  | 'clear_den'
+  | 'leave_offering'
   /* 技能を教わる対策（Skills） */
   | 'learn_trade';
 

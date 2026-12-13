@@ -16,6 +16,7 @@ import { metersToNorm } from '../../data/worldScale';
 import { noteChance, spatialFailure } from './SpatialEvents';
 import { hazardsFor } from './SocialPackets';
 import { avoidOmens } from './CaveOmens';
+import { avoidDens } from './ThreatDens';
 import { avoidCaves, rescueWay } from './CaveIns';
 import { seesAim } from './Sight';
 import { gradeAlong, gradeDrag, mediumDrag, noteStep } from './Terrain';
@@ -106,7 +107,7 @@ export function spatialStep(state: SimulationWorldState, a: WorldAgent, dx: numb
   if (aid) return aid.stop ? { ux, uy, mul: 0 } : { ux: aid.ux, uy: aid.uy, mul, leave: true };
 
   // 予兆のある穴・深い穴を避けると決めた人
-  const flee = avoidOmens(state, a, dx, dy) ?? avoidCaves(state, a, dx, dy);
+  const flee = avoidOmens(state, a, dx, dy) ?? avoidCaves(state, a, dx, dy) ?? avoidDens(state, a, dx, dy);
   if (flee) return flee.stop ? { ux, uy, mul: 0 } : { ux: flee.ux, uy: flee.uy, mul, leave: true };
 
   const aimSeen = seesAim(state, a, a.x + dx, a.y + dy, dist);

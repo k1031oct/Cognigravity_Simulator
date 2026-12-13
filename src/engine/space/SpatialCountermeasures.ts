@@ -20,6 +20,7 @@ import { langOf } from '../../models/WorldAgent';
 import { dugWarned, shoreUp } from './CaveOmens';
 import { chooseEscape } from './CaveIns';
 import { decayCandidates, mendThing, spareUse } from './Fatigue';
+import { denCandidates, leaveOffering, raidDen } from './ThreatDens';
 import { clamp } from '../../utils/math';
 
 interface SpatialCandidate {
@@ -92,6 +93,9 @@ export function spatialCandidates(state: SimulationWorldState, a: WorldAgent, un
     }
     case 'decay':
       decayCandidates(state, a, list);
+      return;
+    case 'den':
+      denCandidates(state, a, list);
       return;
   }
 }
@@ -182,6 +186,13 @@ export function executeSpatialCountermeasure(state: SimulationWorldState, counte
       return mendThing(state, a);
     case 'spare_use':
       return spareUse(state, a, until);
+    case 'avoid_den':
+      s.avoidDenUntil = until;
+      return true;
+    case 'clear_den':
+      return raidDen(state, a, until);
+    case 'leave_offering':
+      return leaveOffering(state, a, until);
     case 'stop_digging':
       s.stopDigUntil = until;
       state.space.stats.digsStopped++;

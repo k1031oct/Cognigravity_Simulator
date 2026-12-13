@@ -28,6 +28,7 @@ import { collectTerrain, createTerrainAgg, printTerrain } from './terrainReport'
 import { collectLoad, createLoadAgg, printLoad } from './loadReport';
 import { collectFatigue, createFatigueAgg, printFatigue, sampleFatigue } from './fatigueReport';
 import { collectCaves, createCaveAgg, printCaves, sampleCaves } from './caveReport';
+import { collectDens, createDenAgg, printDens, sampleDens } from './denReport';
 import { collectOcclusion, createOcclusionAgg, printOcclusion } from './occlusionReport';
 import { collectSight, createSightAgg, printSight } from './sightReport';
 import { collectCauses, createCauseAgg, printClothingCauses, printInterpreterCauses, trackCauses } from './causeReport';
@@ -114,6 +115,7 @@ export function runMultiSeedVerification(
   const lo = createLoadAgg();
   const fa = createFatigueAgg();
   const cv = createCaveAgg();
+  const dn = createDenAgg();
   const oc = createOcclusionAgg();
   const si = createSightAgg();
   const sk = createSkillAgg();
@@ -138,6 +140,7 @@ export function runMultiSeedVerification(
       onStep?.(seed, st);
       sampleFatigue(fa, st, t);
       sampleCaves(cv, st);
+      sampleDens(dn, st);
       trackCauses(cz, st, seed);
       if (st.isDormantEra && !wasDormant) {
         endings++;
@@ -294,6 +297,7 @@ export function runMultiSeedVerification(
     collectLoad(lo, st, seed);
     collectFatigue(fa, st, seed);
     collectCaves(cv, st, seed);
+    collectDens(dn, st, seed);
     collectOcclusion(oc, st, seed, maxHumans);
     collectSight(si, st);
     collectSkills(sk, st);
@@ -411,6 +415,7 @@ export function runMultiSeedVerification(
   printLoad(lo);
   printFatigue(fa);
   printCaves(cv);
+  printDens(dn);
   printOcclusion(oc);
   printSight(si);
   printTradeCauses(tc);

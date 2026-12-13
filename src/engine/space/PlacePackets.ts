@@ -55,7 +55,7 @@ function newPlace(state: SimulationWorldState, kind: PlaceKind, x: number, y: nu
   const p: PlacePacket = {
     id: state.space.nextPlaceId++, kind, x, y, radius, depth: 0, wall, integrity: 1,
     mist: f.mist[i], wind: windSpeedAt(f, i), heat: f.heat[i], updatedTick: state.tick,
-    refId, history: [], workers: {}, rests: [], omen: 0, omenRound: 0, noticed: 0, shoredUntil: -1, blocked: 0, nest: null,
+    refId, history: [], workers: {}, rests: [], omen: 0, omenRound: 0, noticed: 0, shoredUntil: -1, blocked: 0, nest: null, shunUntil: -1,
     origin: 'dug', band: null, visits: 0, visitors: [],
   };
   state.space.places.push(p);

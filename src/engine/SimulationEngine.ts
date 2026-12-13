@@ -49,6 +49,7 @@ import { processGreatCrystal } from './GreatCrystal';
 import { processMissions } from './MissionSystem';
 import { processThreats } from './ThreatSystem';
 import { processWildPredators } from './WildPredators';
+import { processDens } from './space/ThreatDens';
 import { processMedicine } from './Medicine';
 import { processInformation } from './InformationSituations';
 import { processLearningCycle } from './LearningCycle';
@@ -192,6 +193,7 @@ export class SimulationEngine {
     // 欲求（得たい）は不満（避けたい）とは別の経路で目的を生む
     processDesires(state, byId);
     processWildPredators(state, rng);
+    processDens(state, rng);
     processThreats(state, rng, env.tideLevel, env.mistLevel);
     processInformation(state, env);
     byId.clear();
