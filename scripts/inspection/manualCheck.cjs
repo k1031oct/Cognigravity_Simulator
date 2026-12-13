@@ -128,6 +128,103 @@ async function hash1598(browser) {
 
 async function manualFlow(browser) {
   const { page: p, errors } = await openPage(browser, WIDE);
+  const r = { errors };
+  await reset(p, 1598);
+  await step(p, 1500);
+  await p.click('#btn-pc-insert');
+  await p.click('#btn-pc-insert');
+  const ids = await p.evaluate(() => window.__cgInspect.state().players.list.map((x) => x.agentId));
+  r.ids = ids;
+  await p.click('#btn-view-3d');
+  await wait(5000);
+  r.beforeManualBtn = await p.evaluate(() => ({ barHidden: document.getElementById('manual-bar').classList.contains('hidden') }));
+  await enterPov(p, 0);
+  await wait(2000);
+  const id = (await pov(p)).id;
+  r.target = id;
+  r.before = await agentOf(p, id);
+  await p.click('#btn-manual');
+  await wait(300);
+  r.start = { manual: await manual(p), agent: await agentOf(p, id), btn: await p.evaluate(() => ({ text: document.getElementById('btn-manual').textContent, pressed: document.getElementById('btn-manual').getAttribute('aria-pressed') })) };
+
+  // 入力なしで Tick を進める（停止中に step で 30 Tick。方針の行いの時刻 DAY_PHASE を含む）
+  const a0 = await agentOf(p, id);
+  const t0 = await tickOf(p);
+  await step(p, 30);
+  await wait(800);
+  const a1 = await agentOf(p, id);
+  r.idle = { ticks: `${t0}→${await tickOf(p)}`, dxM: (a1.x - a0.x) * (await sizeM(p)), dyM: (a1.y - a0.y) * (await sizeM(p)), task: a1.task, trip: a1.trip };
+
+  // 停止中の移動：通常・高速（Shift）・斜め・向きを変えて
+  await p.click('#btn-pov-front');
+  await wait(300);
+  const yaw0 = (await pov(p)).baseYaw;
+  r.yaw0 = yaw0;
+  r.walk = await hold(p, ['KeyW'], 2000, id);
+  r.fast = await hold(p, ['Shift', 'KeyW'], 1000, id);
+  r.diag = await hold(p, ['KeyW', 'KeyD'], 2000, id);
+  r.back = await hold(p, ['ArrowDown'], 1000, id);
+  // 「高速」ボタン
+  await p.click('#btn-manual-fast');
+  r.fastBtn = { pressed: await p.getAttribute('#btn-manual-fast', 'aria-pressed') };
+  r.fastBtnMove = await hold(p, ['KeyW'], 1000, id);
+  await p.click('#btn-manual-fast');
+  // 右へ 90 度見回してから前へ
+  await p.evaluate(() => window.__cgView.look(Math.PI / 2 / 0.005, 0));
+  await wait(300);
+  const yaw90 = (await pov(p)).baseYaw + (await pov(p)).lookYaw;
+  r.turned = { yaw: yaw90, ...(await hold(p, ['KeyW'], 1500, id)) };
+  await p.click('#btn-pov-front');
+
+  // 文字入力中はキーを受けない
+  const a2 = await agentOf(p, id);
+  await p.focus('#seed-input');
+  await p.keyboard.down('KeyW');
+  await wait(800);
+  await p.keyboard.up('KeyW');
+  await p.fill('#seed-input', '');
+  await p.evaluate(() => document.activeElement && document.activeElement.blur());
+  const a3 = await agentOf(p, id);
+  r.typing = { distM: Math.hypot(a3.x - a2.x, a3.y - a2.y) * (await sizeM(p)) };
+  // 画面から離れる（blur）と押したままの入力を解く
+  await p.keyboard.down('KeyW');
+  await wait(300);
+  await p.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await wait(200);
+  const i0 = (await manual(p)).intent;
+  const a4 = await agentOf(p, id);
+  await wait(600);
+  const a5 = await agentOf(p, id);
+  await p.keyboard.up('KeyW');
+  r.blur = { intent: i0, distAfterM: Math.hypot(a5.x - a4.x, a5.y - a4.y) * (await sizeM(p)) };
+
+  // 仮想スティック：上へ半分・右へ端まで・右上へ端の外
+  const box = await p.locator('#manual-stick').boundingBox();
+  r.stickBox = box;
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  r.stick = [];
+  for (const [ox, oy, label] of [
+    [0, -20, '上へ半分（前・強さ 0.5）'],
+    [40, 0, '右へ端まで（右・強さ 1）'],
+    [60, -60, '右上へ端の外（斜め・強さ 1 に収める）'],
+  ]) {
+    const b0 = await agentOf(p, id);
+    const l0 = (await manual(p)).log;
+    await p.mouse.move(cx, cy);
+    await p.mouse.down();
+    await p.mouse.move(cx + ox, cy + oy, { steps: 4 });
+    await wait(150);
+    const it = (await manual(p)).intent;
+    await wait(1000);
+    await p.mouse.up();
+    await wait(250);
+    const b1 = await agentOf(p, id);
+    const l1 = (await manual(p)).log;
+    const after = (await manual(p)).intent;
+    const S = await sizeM(p);
+    r.stick.push({ label, intent: it, strength: Math.hypot(it.f, it.r), inputS: l1.seconds - l0.seconds, distM: Math.hypot(b1.x - b0.x, b1.y - b0.y) * S, dirRad: Math.atan2(b1.y - b0.y, b1.x - b0.x), afterRelease: after, lookYaw: (await pov(p)).lookYaw });
+  }
 
   // 観察再生中：世界は進み、手動対象は入力なしで動かず、入力でカメラがすぐ動く
   await toObserve(p);
@@ -373,6 +470,8 @@ async function electronShot() {
     res.e = { failed: String(e && e.stack ? e.stack : e) };
   }
 
+  // 変更後の parity を並行して回している時は、できるまで待つ（最大 20 分）
+  for (let i = 0; afterFile && !existsSync(afterFile) && i < 240; i++) await wait(5000);
   const f1 = (v, d = 1) => (typeof v === 'number' && Number.isFinite(v) ? v.toFixed(d) : String(v));
   const L = [];
   const unmet = [];
