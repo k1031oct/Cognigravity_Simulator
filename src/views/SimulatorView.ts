@@ -11,7 +11,6 @@ import type { SimulatorUiState } from '../state/SimulatorUiState';
 import { WorldCanvasRenderer } from './WorldCanvasRenderer';
 import { ChartCanvasRenderer } from './ChartCanvasRenderer';
 import { POLICIES, POLICY_ACT_LABELS, POLICY_CATEGORIES, POLICY_ORDER, type PlayerPolicy } from '../models/PlayerTypes';
-import { drawMoon } from './MoonGlyph';
 import type { InterventionMetrics } from '../engine/PlayerCharacters';
 
 function escapeHtml(raw: string): string {
@@ -307,20 +306,11 @@ export class SimulatorView {
     this.renderPlayers(world);
 
     // 環境クロック（日付はゲーム時間、潮位・白霧は行動を刻む社会のリズム）
-    const { mistLevel, day, gameHour } = ui.envClocks;
+    const { day, gameHour } = ui.envClocks;
     const hh = String(Math.floor(gameHour)).padStart(2, '0');
     const mm = String(Math.floor((gameHour % 1) * 60)).padStart(2, '0');
     document.getElementById('game-time')!.textContent = `${day}日目 ${hh}:${mm}`;
-    const mistEl = document.getElementById('mist-status')!;
-    mistEl.textContent =
-      mistLevel > 0.45
-        ? `濃霧 ${Math.round(mistLevel * 100)}%`
-        : `晴天 ${Math.round(mistLevel * 100)}%`;
-    mistEl.className =
-      mistLevel > 0.45 ? 'font-mono font-bold text-sky-300' : 'font-mono font-bold text-slate-300';
-
-    // 潮は文字で示さず、月の満ち欠けを描く（月齢が潮の大小と濃霧の訪れを決める）
-    drawMoon(document.getElementById('moon-canvas') as HTMLCanvasElement | null, ui.envClocks.moonPhase);
+    // 月・潮・濃霧は HUD に出さず、世界の描画（WorldCanvasRenderer）で表す
 
     // メトリクス更新
     const latest = ui.latestMetrics;

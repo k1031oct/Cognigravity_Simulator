@@ -20,6 +20,7 @@ import { processSocialPackets } from './SocialPackets';
 import { processFatigue } from './Fatigue';
 import { collapseBuilding } from '../Construction';
 import { enterCave } from './NaturalCaves';
+import { perceive } from './Perception';
 
 const REFRESH_INTERVAL = 20;
 /** 道しるべが傷んで消えるまで（風が強いほど早い） */
@@ -62,6 +63,7 @@ export function beginSpace(state: SimulationWorldState, env: EnvClocks): void {
       s.wind = windSpeedAt(f, cell);
       s.heat = f.heat[cell];
     }
+    perceive(state, a, env, p !== null);
     if (s.amber > 0 && Math.hypot(a.x - a.homeX, a.y - a.homeY) <= HOME_REACH) {
       // 掘った潮珀を住まいまで運び終えた：重い荷の道のりは覚えになり、重なれば住まいを掘る所の近くへ移す（Load）
       const ratio = noteHaul(state, a, 'amber', s.amber * AMBER_KG);

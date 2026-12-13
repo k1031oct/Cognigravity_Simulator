@@ -162,6 +162,26 @@ export interface DroppedGoods {
 export type SpatialEventKind = 'astray' | 'unheard' | 'spill' | 'omen' | 'unseen' | 'misseen' | 'trapped' | 'cavein' | 'decay' | 'den' | 'beast_talk';
 export const SPATIAL_EVENT_KINDS: readonly SpatialEventKind[] = ['astray', 'unheard', 'spill', 'omen', 'unseen', 'misseen', 'trapped', 'cavein', 'decay', 'den', 'beast_talk'];
 
+/**
+ * 知覚できる変化（space/Perception）：空間の状態は数字ではなく、段の変わり目として社会へ渡る
+ */
+export const PERCEIVED_SIGNS = ['mist_thickens', 'mist_clears', 'wind_rises', 'wind_falls', 'cold_comes', 'warmth_returns', 'tide_rising', 'tide_falling', 'moon_bright', 'moon_dark'] as const;
+export type PerceivedSign = (typeof PERCEIVED_SIGNS)[number];
+export const PERCEIVED_SIGN_LABEL: Record<PerceivedSign, string> = {
+  mist_thickens: '霧が濃くなった', mist_clears: '霧が晴れてきた', wind_rises: '風が強まった', wind_falls: '風が凪いだ',
+  cold_comes: '冷えてきた', warmth_returns: '温んできた', tide_rising: '潮が満ちてきた', tide_falling: '潮が引いてきた',
+  moon_bright: '月の明るい夜', moon_dark: '月のない闇夜',
+};
+/** 気づいた変化の累計（外から数えるだけ） */
+export interface PerceptionStats {
+  noticed: Record<PerceivedSign, number>;
+  bySpecies: Record<'human' | 'abyssal' | 'highlander', number>;
+}
+export const createPerceptionStats = (): PerceptionStats => ({
+  noticed: Object.fromEntries(PERCEIVED_SIGNS.map((k) => [k, 0])) as Record<PerceivedSign, number>,
+  bySpecies: { human: 0, abyssal: 0, highlander: 0 },
+});
+
 /** 社会の区画（家族 → 近隣 → 地域） */
 export interface SocialPacket {
   key: string;
@@ -182,6 +202,8 @@ export interface SocialPacket {
   facilities: number;
   waymarks: number;
   pacts: number;
+  /** 下から集まった、区画の人が前の集計から気づいた変化の件数（数字の値は渡さない。space/Perception） */
+  signs: Partial<Record<PerceivedSign, number>>;
 }
 
 /** 崩れた穴の中に閉じ込められている状態（CaveIns） */
@@ -320,6 +342,8 @@ export interface SpaceState {
   fatigue: FatigueStats;
   /** 脅威の巣の累計（space/ThreatDens。外から数えるだけ） */
   dens: DenStats;
+  /** 知覚できる変化の累計（space/Perception。外から数えるだけ） */
+  perception: PerceptionStats;
 }
 
 const zeros = (): number[] => new Array<number>(COARSE_CELLS).fill(0);
@@ -379,6 +403,7 @@ export function createSpaceState(seed: number): SpaceState {
     load: createLoadStats(),
     fatigue: createFatigueStats(),
     dens: createDenStats(),
+    perception: createPerceptionStats(),
   };
 }
 
@@ -469,6 +494,10 @@ export interface AgentSpatial {
   amberY: number;
   /** 重い荷を運んだ先の覚え（同じ先への重い道のりの数。space/Load） */
   heavy: { x: number; y: number; n: number } | null;
+  /** 知覚している段（霧・風・熱、−1 はまだ）・潮の向き（1 満ち／−1 引き／0 水辺にいない）・最後に見た海面・月（1 明るい／−1 闇／0） */
+  perceived: { mist: number; wind: number; heat: number; tide: number; seaSeen: number; moon: number };
+  /** 気づいた変化（新しい順に上限まで。space/Perception） */
+  signs: { kind: PerceivedSign; tick: number }[];
 }
 
 export function createAgentSpatial(): AgentSpatial {
@@ -481,5 +510,6 @@ export function createAgentSpatial(): AgentSpatial {
     trapped: null, rescue: null, caveinTick: -1,
     omens: new Map(), lastX: 0, lastY: 0,
     known: new Map(), memories: [], amber: 0, amberX: 0, amberY: 0, heavy: null,
+    perceived: { mist: -1, wind: -1, heat: -1, tide: 0, seaSeen: 0, moon: 0 }, signs: [],
   };
 }

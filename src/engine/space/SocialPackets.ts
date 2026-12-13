@@ -11,6 +11,7 @@ import type { SimulationWorldState } from '../../models/WorldState';
 import type { WorldAgent } from '../../models/WorldAgent';
 import { coarseIndex, type SocialPacket } from '../../models/SpaceTypes';
 import { metersToNorm } from '../../data/worldScale';
+import { signsSince } from './Perception';
 
 const INTERVAL = 120;
 const NEIGHBORHOOD_M = 300;
@@ -41,7 +42,7 @@ function groupOf(map: Map<string, Group>, key: string, level: SocialPacket['leve
   let g = map.get(key);
   if (!g) {
     g = {
-      packet: { key, level, parentKey, x: 0, y: 0, cells: [], members: 0, memories: 0, relations: 0, records: 0, trades: 0, hazards: [], facilities: 0, waymarks: 0, pacts: 0 },
+      packet: { key, level, parentKey, x: 0, y: 0, cells: [], members: 0, memories: 0, relations: 0, records: 0, trades: 0, hazards: [], facilities: 0, waymarks: 0, pacts: 0, signs: {} },
       cells: new Set(),
       strayed: new Map(),
     };
@@ -76,6 +77,8 @@ export function processSocialPackets(state: SimulationWorldState): void {
     p.relations += a.contacts.length;
     p.records += recordsBy.get(a.id) ?? 0;
     for (const e of a.ledger) p.trades += e.ok;
+    // 空間からは、前の集計から気づいた変化の件数だけが上がる（霧・潮・月の数字は渡さない）
+    signsSince(a, state.tick - INTERVAL, p.signs);
     g.cells.add(coarseIndex(a.homeX, a.homeY));
     const own = new Set<number>();
     for (const m of a.spatial.memories) if (m.kind === 'astray' && state.tick - m.tick <= HAZARD_MEMORY) own.add(m.cell);
@@ -91,6 +94,7 @@ export function processSocialPackets(state: SimulationWorldState): void {
       const q = up.packet;
       const p = g.packet;
       for (const k of ['members', 'x', 'y', 'memories', 'relations', 'records', 'trades'] as const) q[k] += p[k];
+      for (const [k, v] of Object.entries(p.signs)) q.signs[k as keyof typeof q.signs] = (q.signs[k as keyof typeof q.signs] ?? 0) + (v ?? 0);
       for (const c of g.cells) up.cells.add(c);
       for (const c of g.strayed.keys()) up.strayed.set(c, (up.strayed.get(c) ?? 0) + witnesses(g, c));
     }
