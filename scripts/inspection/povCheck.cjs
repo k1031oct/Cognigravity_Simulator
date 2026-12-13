@@ -166,6 +166,33 @@ async function viewpoint(browser) {
   const { page: p, errors } = await openPage(browser, WIDE);
   const r = { errors };
   await step(p, TI);
+  // 撮影は建物の中で：施設が最も密集した所（周り 120m の施設・住まいが最多）に最も近い人を選び、そのそばへ投入する（選択は UI だけで世界は変えない）
+  r.nearBuilt = await p.evaluate(() => {
+    const st = window.__cgInspect.state();
+    const S = st.scale.sizeM;
+    const built = [...st.buildings.map((b) => ({ x: b.x, y: b.y })), ...st.agents.flatMap((a) => (a.dwelling ? [{ x: a.dwelling.x, y: a.dwelling.y }] : []))];
+    let best = null;
+    let bestN = -1;
+    for (const b of st.buildings) {
+      const n = built.filter((q) => Math.hypot(q.x - b.x, q.y - b.y) * S <= 120).length;
+      if (n > bestN) {
+        bestN = n;
+        best = b;
+      }
+    }
+    if (!best) return null;
+    let sel = null;
+    let d = Infinity;
+    for (const a of st.agents) {
+      const k = Math.hypot(a.x - best.x, a.y - best.y);
+      if (k < d) {
+        d = k;
+        sel = a;
+      }
+    }
+    st.selectedId = sel ? sel.id : null;
+    return { built: bestN, agent: sel?.id ?? null, distM: Math.round(d * S) };
+  });
   await p.click('#btn-pc-insert');
   await p.click('#btn-pc-insert');
   const ids = await p.evaluate(() => window.__cgInspect.state().players.list.map((x) => x.agentId));
@@ -356,6 +383,7 @@ async function narrow(browser) {
   else {
     const pv = vp.front.pov;
     L.push(`- 対象: プレイヤー #${vp.ids.join('・#')}（投入 Tick ${TI}）。撮影は #${pv.id}`);
+    L.push(`- 投入の場所（撮影用のページだけ）: ${vp.nearBuilt ? `施設が最も密集した所（周り 120m の施設・住まい ${vp.nearBuilt.built}）から ${vp.nearBuilt.distM} m の #${vp.nearBuilt.agent} を選んでそのそばへ` : '施設がないので既定（人の最も多い所）'}`);
     L.push(`- 目の高さ（カメラの高さ − 対象の足元）: ${f1(pv.eyeHeightM, 3)} m・画角 ${pv.fov} 度・遠景の拡大 ×${pv.boost}（実寸は ×1）`);
     L.push(`- 対象自身の身体: 形 ${pv.ownBodyPrims} 個のうち描いている ${pv.ownBodyDrawn} 個`);
     if (vp.mid.length === 0) L.push('- 補間の真ん中: 確認できなかった（観察再生中に前 Tick のある対象が取れなかった）');
