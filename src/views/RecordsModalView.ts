@@ -1,10 +1,11 @@
 /**
- * 記録庫モーダル View: RecordsModalView（DATA_FLOW.md 準拠）
+ * 記録庫 View: RecordsModalView（DATA_FLOW.md 準拠）
+ * ステータスウィンドウの「記録庫」の節に描く。7項目の切り替えはステータスのサイドメニュー（件数付きの入れ子）が受け持つ
  */
 
 import type { RecordsViewModel } from '../viewmodels/RecordsViewModel';
 import type { SimulatorViewModel } from '../viewmodels/SimulatorViewModel';
-import { RECORDS_TAB_LABELS, type RecordsTab, type RecordsUiState } from '../state/RecordsUiState';
+import type { RecordsUiState } from '../state/RecordsUiState';
 import { ORG_RECORD_LABELS, type OrgRecordCategory } from '../data/organizations';
 
 function escapeHtml(raw: string): string {
@@ -15,9 +16,7 @@ function escapeHtml(raw: string): string {
 const MAX_LINES = 400;
 
 export class RecordsModalView {
-  private readonly modalEl: HTMLElement;
   private readonly titleEl: HTMLElement;
-  private readonly tabsEl: HTMLElement;
   private readonly filterEl: HTMLElement;
   private readonly bodyEl: HTMLElement;
 
@@ -25,25 +24,14 @@ export class RecordsModalView {
     private readonly viewModel: RecordsViewModel,
     simViewModel: SimulatorViewModel
   ) {
-    this.modalEl = document.getElementById('records-modal')!;
     this.titleEl = document.getElementById('records-title')!;
-    this.tabsEl = document.getElementById('records-tabs')!;
     this.filterEl = document.getElementById('records-filter')!;
     this.bodyEl = document.getElementById('records-body')!;
 
-    document.getElementById('btn-records')?.addEventListener('click', () => this.viewModel.openModal());
-    document.getElementById('btn-close-records')?.addEventListener('click', () => this.viewModel.closeModal());
     document.getElementById('btn-copy-records')?.addEventListener('click', () => {
       navigator.clipboard.writeText(this.viewModel.getCopyableMarkdown()).then(() => {
         simViewModel.notifyToast('記録庫の内容をクリップボードにコピーしました！');
       });
-    });
-    this.modalEl.addEventListener('click', (e) => {
-      if (e.target === this.modalEl) this.viewModel.closeModal();
-    });
-    this.tabsEl.addEventListener('click', (e) => {
-      const tab = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]')?.dataset.tab;
-      if (tab) this.viewModel.selectTab(tab as RecordsTab);
     });
     this.filterEl.addEventListener('click', (e) => {
       const el = (e.target as HTMLElement).closest<HTMLElement>('[data-category]');
@@ -54,21 +42,8 @@ export class RecordsModalView {
   }
 
   private render(state: RecordsUiState): void {
-    if (!state.isOpen) {
-      this.modalEl.classList.add('hidden');
-      return;
-    }
-    this.modalEl.classList.remove('hidden');
+    if (!state.isOpen) return;
     this.titleEl.textContent = state.title;
-
-    this.tabsEl.innerHTML = (Object.keys(RECORDS_TAB_LABELS) as RecordsTab[])
-      .map((tab) => {
-        const active = tab === state.tab;
-        return `<button type="button" data-tab="${tab}" class="px-3 py-1.5 rounded-lg text-xs font-medium border transition ${
-          active ? 'bg-teal-500/25 border-teal-400/60 text-teal-200' : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
-        }">${RECORDS_TAB_LABELS[tab]} <span class="text-[10px] opacity-70">${state.counts[tab]}</span></button>`;
-      })
-      .join('');
 
     if (state.tab === 'chronicle') {
       const cats: (OrgRecordCategory | 'all')[] = ['all', ...(Object.keys(ORG_RECORD_LABELS) as OrgRecordCategory[])];

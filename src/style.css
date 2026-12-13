@@ -47,3 +47,286 @@ canvas {
   color: #fb7185;
   border-bottom: 1px dotted rgba(251, 113, 133, 0.5);
 }
+
+@layer components {
+/* ───────── 本実装UI（docs/ui-space-parity-and-3d-view-spec-2026-12-13.md） ───────── */
+
+/* 栞タブ：隣同士を少し重ね、非選択は低く奥に、選択中は一段高く最前面でページ面と同色につなげ、上辺にページの色の線 */
+.shiori-bar {
+  display: flex;
+  align-items: flex-end;
+  height: 48px;
+  padding: 6px 8px 0;
+  background: #05080f;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 5;
+}
+.shiori {
+  position: relative;
+  height: 38px;
+  padding: 0 18px;
+  margin-right: -10px;
+  border-radius: 12px 12px 0 0;
+  border: 1px solid #1e293b;
+  border-bottom: none;
+  background: #0b111d;
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  z-index: 1;
+  transition: height 0.15s, color 0.15s;
+}
+.shiori:hover { color: #cbd5e1; }
+.shiori::before {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: -1px;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: var(--tab-color);
+  opacity: 0.35;
+}
+.shiori-sim { --tab-color: #2dd4bf; --page-color: #0c1a1c; }
+.shiori-lore { --tab-color: #7c93b8; --page-color: #0e1522; }
+.shiori.is-active {
+  height: 44px;
+  z-index: 3;
+  color: #f1f5f9;
+  background: var(--page-color);
+  border-color: color-mix(in srgb, var(--tab-color) 45%, transparent);
+  margin-bottom: -1px;
+}
+.shiori.is-active::before { opacity: 1; }
+.page-surface { border-top: 1px solid; }
+.page-sim { background: #0c1a1c; border-top-color: color-mix(in srgb, #2dd4bf 45%, transparent); }
+.page-lore { background: #0e1522; border-top-color: color-mix(in srgb, #7c93b8 45%, transparent); }
+
+/* ボタンは高さ 44px・角丸 12px。色は主・通常の枠付き・金色枠・アクセント枠・選択中の5系統 */
+.btn {
+  height: 44px;
+  min-width: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+.btn:focus-visible, .field:focus-visible, .overlay-btn:focus-visible { outline: 2px solid #5eead4; outline-offset: 1px; }
+.btn-primary { background: #0d9488; border-color: #14b8a6; color: #fff; }
+.btn-primary:hover { background: #0f766e; }
+.btn-outline { background: rgba(15, 23, 42, 0.7); border-color: #334155; color: #cbd5e1; }
+.btn-outline:hover { background: #1e293b; }
+.btn-gold { background: rgba(120, 53, 15, 0.25); border-color: #d97706; color: #fcd34d; }
+.btn-gold:hover { background: rgba(146, 64, 14, 0.4); }
+.btn-accent { background: rgba(76, 29, 149, 0.25); border-color: #a78bfa; color: #ddd6fe; }
+.btn-accent:hover { background: rgba(91, 33, 182, 0.4); }
+.btn-selected, .btn.is-on { background: #134e4a; border-color: #5eead4; color: #ccfbf1; }
+.btn-warn { background: #9f1239; border-color: #fb7185; color: #fff; }
+.btn-sm { height: 32px; min-width: 32px; padding: 0 10px; border-radius: 10px; font-size: 12px; }
+
+/* 入力欄・プルダウン・チェックボックス行・サイドメニュー項目も 44px 基準 */
+.field {
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid #334155;
+  background: #090d16;
+  color: #e2e8f0;
+  font-size: 13px;
+  min-width: 0;
+}
+.field::placeholder { color: #64748b; }
+
+/* カテゴリ枠：左上に小さなカテゴリ名 */
+.catbox {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 6px 6px;
+  border: 1px solid #1f3b3d;
+  border-radius: 14px;
+  background: rgba(9, 13, 22, 0.55);
+  min-width: 0;
+}
+.catlabel {
+  position: absolute;
+  top: -8px;
+  left: 10px;
+  padding: 0 4px;
+  font-size: 10px;
+  line-height: 14px;
+  color: #5eead4;
+  background: #0c1a1c;
+  letter-spacing: 0.05em;
+}
+.control-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+  padding-top: 6px;
+  min-width: 0;
+}
+.catbox-row { flex-shrink: 0; margin-top: 6px; }
+.catbox-row .policy-dd { flex: 1 1 auto; min-width: 0; }
+
+/* 時代見出しの1行 */
+.info-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  flex-shrink: 0;
+  min-width: 0;
+}
+.info-row .sep { width: 1px; height: 12px; background: #334155; flex-shrink: 0; }
+.info-row > span { flex-shrink: 0; }
+.info-row > #era-badge { flex-shrink: 1; min-width: 7em; overflow: hidden; text-overflow: ellipsis; }
+
+/* 一行表示窓：収まれば静止、溢れる時だけ横に流れる。動きを減らす設定では止める */
+.ticker {
+  height: 32px;
+  flex-shrink: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid #1e293b;
+  background: #070b12;
+  font-size: 12px;
+  color: #cbd5e1;
+}
+.ticker-text { display: inline-block; }
+.ticker-text.is-error { color: #fda4af; }
+.ticker-text.is-scrolling { animation: ticker-scroll var(--ticker-dur, 12s) linear infinite; padding-left: 100%; }
+@keyframes ticker-scroll { from { transform: translateX(0); } to { transform: translateX(-100%); } }
+@media (prefers-reduced-motion: reduce) {
+  .ticker-text.is-scrolling { animation: none; padding-left: 0; }
+  .ticker { overflow-x: auto; }
+}
+
+/* キャンバス右上のアイコン：押されていない間は 30% で透過、ホバー・フォーカス・押下中は 100%、開いている間・3D 中はアクセント色 */
+.overlay-btn {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #0f172a;
+  border: 1px solid #475569;
+  color: #e2e8f0;
+  opacity: 0.3;
+  transition: opacity 0.15s, background-color 0.15s;
+  font-size: 13px;
+  font-weight: 600;
+}
+.overlay-btn-wide { width: auto; padding: 0 14px; }
+.overlay-btn:hover, .overlay-btn:focus-visible, .overlay-btn:active { opacity: 1; }
+.overlay-btn.is-on { opacity: 1; background: #0f766e; border-color: #5eead4; color: #f0fdfa; }
+.overlay-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  border-radius: 8px;
+  background: #e879f9;
+  color: #1e1b4b;
+  font-size: 10px;
+  line-height: 16px;
+  font-weight: 700;
+}
+
+/* 最大化：ページ内の固定表示（ブラウザの全画面 API は使わない）。一行表示窓とプレイヤー投入欄を隠す */
+.sim-shell.is-max { position: fixed; inset: 0; z-index: 40; background: #0c1a1c; }
+.sim-shell.is-max #ticker, .sim-shell.is-max #pc-panel, .sim-shell.is-max #player-row { display: none !important; }
+
+/* フィルターの行 */
+.filter-row { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 6px; border-radius: 10px; cursor: pointer; font-size: 12px; color: #cbd5e1; }
+.filter-row:hover { background: #1e293b; }
+.filter-row input { width: 18px; height: 18px; accent-color: #14b8a6; flex-shrink: 0; }
+.filter-row canvas { width: 32px; height: 22px; flex-shrink: 0; }
+.filter-cat { font-size: 11px; color: #5eead4; padding: 10px 6px 2px; font-weight: 700; }
+
+/* ステータスのサイドメニュー（広い画面は左に常時、狭い画面は左から出るドロワー） */
+.status-menu {
+  width: 220px;
+  flex-shrink: 0;
+  overflow-y: auto;
+  border-right: 1px solid #1e293b;
+  background: #0b111d;
+  padding: 6px;
+}
+@media (max-width: 767px) {
+  .status-menu { position: absolute; inset: 0 auto 0 0; z-index: 20; transform: translateX(-100%); transition: transform 0.2s; box-shadow: 0 0 30px rgba(0,0,0,.6); }
+  .status-menu.is-open { transform: translateX(0); }
+}
+.status-cat { display: flex; align-items: center; justify-content: space-between; width: 100%; height: 44px; padding: 0 10px; border-radius: 10px; font-size: 12px; font-weight: 700; color: #94a3b8; }
+.status-cat:hover { background: #1e293b; }
+.status-item { display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; height: 44px; padding: 0 10px 0 18px; border-radius: 10px; font-size: 13px; color: #cbd5e1; text-align: left; }
+.status-item.sub { padding-left: 32px; font-size: 12px; }
+.status-item:hover { background: #1e293b; }
+.status-item.is-on { background: #134e4a; color: #ccfbf1; }
+.status-count { font-family: var(--font-mono); font-size: 11px; color: #64748b; }
+.status-h { font-family: var(--font-serif); font-size: 15px; font-weight: 700; color: #e2e8f0; margin-bottom: 10px; }
+
+/* 方針のプルダウン（上方向へ開く） */
+.policy-dd { position: relative; }
+.policy-dd-btn { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 6px; text-align: left; }
+.policy-dd-list {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  width: min(440px, 92vw);
+  max-height: min(60vh, 460px);
+  overflow-y: auto;
+  z-index: 35;
+  border-radius: 12px;
+  border: 1px solid #334155;
+  background: #0b111d;
+  box-shadow: 0 10px 40px rgba(0,0,0,.6);
+  padding: 6px;
+}
+.policy-dd-cat { font-size: 11px; font-weight: 700; color: #5eead4; padding: 8px 8px 4px; }
+.policy-dd-opt { display: block; width: 100%; min-height: 44px; padding: 6px 8px; border-radius: 10px; text-align: left; }
+.policy-dd-opt:hover, .policy-dd-opt.is-active { background: #1e293b; }
+.policy-dd-opt[aria-selected='true'] { background: #134e4a; }
+.wchip { display: inline-block; font-family: var(--font-mono); font-size: 10px; padding: 0 5px; border-radius: 6px; margin-right: 3px; }
+.wchip.pos { background: rgba(20, 184, 166, 0.18); color: #5eead4; }
+.wchip.neg { background: rgba(244, 63, 94, 0.18); color: #fda4af; }
+.wchip.zero { background: rgba(100, 116, 139, 0.2); color: #94a3b8; }
+
+/* 狭い幅：文字と左右余白を詰めて高さを保つ（折り返さない） */
+@media (max-width: 640px) {
+  .btn { padding: 0 8px; font-size: 12px; }
+  .field { padding: 0 8px; font-size: 12px; }
+  .catbox { gap: 4px; padding: 10px 4px 4px; }
+  .shiori { padding: 0 12px; font-size: 12px; }
+}
+@media (max-width: 420px) {
+  .btn { padding: 0 6px; font-size: 11px; }
+}
+
+}

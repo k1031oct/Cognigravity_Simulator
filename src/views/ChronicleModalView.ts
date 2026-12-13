@@ -1,5 +1,6 @@
 /**
- * 長編編纂年代記モーダル View: ChronicleModalView（DATA_FLOW.md 準拠）
+ * 年代記（長編）View: ChronicleModalView（DATA_FLOW.md 準拠）
+ * ステータスウィンドウの「年代記（長編）」の節に描く（別のモーダルは持たない。開くかどうかはステータスが決める）
  */
 
 import type { ChronicleViewModel } from '../viewmodels/ChronicleViewModel';
@@ -15,7 +16,6 @@ function escapeHtml(raw: string): string {
 }
 
 export class ChronicleModalView {
-  private readonly modalEl: HTMLElement;
   private readonly titleEl: HTMLElement;
   private readonly bodyEl: HTMLElement;
   private readonly viewModel: ChronicleViewModel;
@@ -25,13 +25,9 @@ export class ChronicleModalView {
     this.viewModel = viewModel;
     this.simViewModel = simViewModel;
 
-    this.modalEl = document.getElementById('chronicle-modal')!;
     this.titleEl = document.getElementById('modal-world-title')!;
     this.bodyEl = document.getElementById('chronicle-body')!;
 
-    document.getElementById('btn-close-chronicle')?.addEventListener('click', () => {
-      this.viewModel.closeModal();
-    });
     document.getElementById('btn-copy-chronicle')?.addEventListener('click', () => {
       const md = this.viewModel.getCopyableMarkdown();
       if (!md) return;
@@ -42,29 +38,18 @@ export class ChronicleModalView {
       });
     });
 
-    this.modalEl.addEventListener('click', (e) => {
-      if (e.target === this.modalEl) {
-        this.viewModel.closeModal();
-      }
-    });
-
     this.viewModel.subscribe((state) => this.render(state));
   }
 
   private render(state: ChronicleUiState): void {
-    if (!state.isOpen) {
-      this.modalEl.classList.add('hidden');
-      return;
-    }
-
-    this.modalEl.classList.remove('hidden');
+    if (!state.isOpen) return;
     this.titleEl.textContent = `世界線 #${state.worldSeed}（サイクル ${state.cycleCount}）長編編纂年代記（現在：${state.eraName}）`;
 
     if (state.entries.length === 0) {
       this.bodyEl.innerHTML = `
         <div class="text-center py-10 text-slate-400">
           <p class="text-base font-serif mb-2">まだこの世界線では特異点（偉人）が鋳造されていません。</p>
-          <p class="text-xs">「▶ 開始」または「⏩ 歴史早送り(+300T)」を押して、モブたちの越境と反抗から長編の歴史を創発させてください。</p>
+          <p class="text-xs">「▶ 開始」または「⏩ 20,000T」を押して、モブたちの越境と反抗から長編の歴史を創発させてください。</p>
         </div>
       `;
       return;

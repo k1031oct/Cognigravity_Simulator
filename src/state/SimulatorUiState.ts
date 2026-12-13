@@ -11,6 +11,7 @@ import { clamp } from '../utils/math';
 import { FOOD_REGIME_LABELS } from '../engine/PopulationCarryingCapacity';
 import { personName } from '../data/organizations';
 import { personRenown } from '../engine/Renown';
+import { POLICIES } from '../models/PlayerTypes';
 
 export type AppTabMode = 'simulator' | 'lore';
 
@@ -55,6 +56,8 @@ export interface SimulatorUiState {
   cycleCount: number;
   running: boolean;
   speed: number;
+  /** 一括実行の進み（0〜1。実行中でなければ null） */
+  bulkProgress: number | null;
   eraName: string;
   chronicleCount: number;
   maxPopulation: number;
@@ -69,6 +72,10 @@ export interface SimulatorUiState {
   legendSlots: readonly LegendCardSlotUiData[];
   logs: readonly SimulationLogEntry[];
   toastMessage: string | null;
+  /** 投入中のプレイヤー（選んでいればその人、なければ最後に投入して世界にいる人）の 方針・資産・食料・体力 */
+  playerSummary: { policy: string; agentId: number; wealth: number; satiety: number; energy: number } | null;
+  /** 世界の総人口（最新の記録） */
+  totalPop: number;
 }
 
 /**
@@ -78,12 +85,13 @@ export function buildSimulatorUiState(params: {
   activeTab: AppTabMode;
   running: boolean;
   speed: number;
+  bulkProgress: number | null;
   toastMessage: string | null;
   worldState: SimulationWorldState;
   configRepo: WorldConfigRepository;
   historyRepo: SimulationHistoryRepository;
 }): SimulatorUiState {
-  const { activeTab, running, speed, toastMessage, worldState, configRepo, historyRepo } = params;
+  const { activeTab, running, speed, bulkProgress, toastMessage, worldState, configRepo, historyRepo } = params;
   const envClocks = computeEnvClocks(worldState, false);
   const { maxPopulation } = configRepo.getConstants();
   const SLOT_COUNT = 6;
@@ -144,8 +152,21 @@ export function buildSimulatorUiState(params: {
     };
   });
 
+  // 投入中のプレイヤー：選んだ個体がプレイヤーならその人、なければ最後に投入されていまも世界にいる人
+  const live = worldState.agents.filter((a) => a.player);
+  const sel = live.find((a) => a.id === worldState.selectedId);
+  const lastRec = [...worldState.players.list].reverse().find((r) => r.endedTick === null && live.some((a) => a.id === r.agentId));
+  const pa = sel ?? (lastRec ? live.find((a) => a.id === lastRec.agentId) : undefined);
+  const playerSummary = pa?.player
+    ? { policy: POLICIES[pa.player].label, agentId: pa.id, wealth: pa.wealth, satiety: pa.satiety, energy: pa.energy }
+    : null;
+  const latest = historyRepo.getLatestRecord();
+
   return {
     activeTab,
+    bulkProgress,
+    playerSummary,
+    totalPop: latest?.totalPop ?? worldState.agents.length,
     worldSeed: worldState.worldSeed,
     tick: worldState.tick,
     cycleCount: worldState.cycleCount,

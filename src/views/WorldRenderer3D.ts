@@ -18,6 +18,18 @@ import { buildScene3D, type Scene3D } from '../engine/render3d/Scene3D';
 import { buildRenderPlan, type Prim, type RenderPlan, type PrimBatch } from '../engine/render3d/RenderPlan';
 import { RENDER_MATERIALS, type RenderMaterial } from '../data/partMaterials';
 import { paintMoon } from './MoonGlyph';
+import { ALL_FILTER_KEYS, type DisplayFilter } from '../state/DisplayFilter';
+import { densestBuilt, FACILITY_MODELS, frameDistance, groundAt, isBuiltModel, isHomeModel } from './Viewpoints3D';
+
+/** 表示フィルターで場面を絞る（描くものを選ぶだけ。世界の状態と元の場面は変えない） */
+function filterScene(scene: Scene3D, f: DisplayFilter): Scene3D {
+  return {
+    ...scene,
+    creatures: f.has('threat') ? scene.creatures : scene.creatures.filter((c) => c.source === 'ledger'),
+    places: f.has('structure') ? scene.places : scene.places.filter((p) => !isBuiltModel(p.model)),
+    people: scene.people.filter((p) => f.has(p.species)),
+  };
+}
 
 /** 場面を組み直す最短の間隔（ms）。シミュレーションが速く進んでも描画の重さを抑える */
 const REBUILD_MS = 250;
@@ -86,6 +98,12 @@ export class WorldRenderer3D {
   private pendingTimer: number | null = null;
   private boost = 1;
   private waveM = 0.3;
+  private filter: DisplayFilter = new Set(ALL_FILTER_KEYS);
+  private worldSeed = 0;
+  /** 絞る前の場面（フィルターを変えた時に組み直す・視点の計算に使う） */
+  private rawScene: Scene3D | null = null;
+  /** ステータスなどで覆われている間は描かない */
+  private suspended = false;
 
   constructor(container: HTMLElement, opts: { preserveDrawingBuffer?: boolean } = {}) {
     this.container = container;
@@ -178,8 +196,51 @@ export class WorldRenderer3D {
       return;
     }
     this.lastBuild = now;
-    const scene = buildScene3D(world, env);
-    this.apply(scene, buildRenderPlan(scene, world.worldSeed));
+    this.worldSeed = world.worldSeed;
+    this.rawScene = buildScene3D(world, env);
+    this.applyFiltered();
+  }
+
+  /** 表示フィルターを変える（すぐに描き直す） */
+  setFilter(filter: DisplayFilter): void {
+    this.filter = new Set(filter);
+    if (this.rawScene) this.applyFiltered();
+  }
+
+  private applyFiltered(): void {
+    if (!this.rawScene) return;
+    const scene = filterScene(this.rawScene, this.filter);
+    this.apply(scene, buildRenderPlan(scene, this.worldSeed));
+  }
+
+  /** 覆われている間は描画の輪を止める（世界は進み続ける） */
+  setSuspended(on: boolean): void {
+    if (this.suspended === on) return;
+    this.suspended = on;
+    if (!on) this.loop();
+  }
+
+  /** 視点のプリセット：集落（建物が最も密集した所）。範囲内の施設・住まい・人の数を返す。建物がなければ null */
+  viewSettlement(): { facilities: number; homes: number; people: number; rangeM: number } | null {
+    const scene = this.rawScene;
+    if (!scene) return null;
+    const s = this.sizeM;
+    const c = densestBuilt(scene, s);
+    if (!c) return null;
+    this.lookAt(c.cx * s, c.cy * s, c.cz, frameDistance(c.extentM), 0.55);
+    const inRange = (x: number, y: number): boolean => Math.hypot(x - c.cx, y - c.cy) * s <= c.extentM;
+    return {
+      facilities: scene.places.filter((p) => FACILITY_MODELS.has(p.model) && inRange(p.x, p.y)).length,
+      homes: scene.places.filter((p) => isHomeModel(p.model) && inRange(p.x, p.y)).length,
+      people: scene.people.filter((p) => inRange(p.x, p.y)).length,
+      rangeM: Math.round(c.extentM),
+    };
+  }
+
+  /** 視点のプリセット：正規化座標の位置へ寄る（選んだ個体・プレイヤー） */
+  viewFocus(nx: number, ny: number): void {
+    const z = this.rawScene ? groundAt(this.rawScene, nx, ny) : 0;
+    this.lookAt(nx * this.sizeM, ny * this.sizeM, z, 90, 0.6);
   }
 
   /** 組み立て済みの場面を描く（測定の撮影でも使う） */
@@ -293,10 +354,14 @@ export class WorldRenderer3D {
   /* ─────────── 海・空・月 ─────────── */
 
   private applySeaSky(scene: Scene3D): void {
-    const { sky, sea } = scene;
+    const { sea } = scene;
+    // 「月と夜の暗さ」を隠すと、昼の明るさで描く（月は出さない）
+    const nightOn = this.filter.has('night');
+    const sky = nightOn ? scene.sky : { ...scene.sky, daylight: 1, moonlight: 0, sunAltitude: Math.max(30, scene.sky.sunAltitude) };
     const s = this.sizeM;
     this.sea.scale.set(s * 3, 1, s * 3);
     this.sea.position.set(s / 2, sea.level, s / 2);
+    this.sea.visible = this.filter.has('tide');
     this.waveM = sea.waveM;
     const seaMat = this.sea.material as THREE.MeshStandardMaterial;
     seaMat.color = mixColor('#08151f', RENDER_MATERIALS.water.color, 0.25 + 0.75 * sky.daylight);
@@ -312,7 +377,7 @@ export class WorldRenderer3D {
       return new THREE.Vector3(s / 2 + Math.sin(az) * Math.cos(a) * d, Math.sin(a) * d, s / 2 - Math.cos(az) * Math.cos(a) * d);
     };
     // 日：山（東）から昇り海（西）へ沈む
-    const sunAz = (((sky.gameHour - 12) / 24 + 0.25) % 1) * Math.PI * 2;
+    const sunAz = nightOn ? (((sky.gameHour - 12) / 24 + 0.25) % 1) * Math.PI * 2 : Math.PI / 2;
     this.sun.position.copy(dir(Math.max(2, sky.sunAltitude), sunAz, s));
     this.sun.target.position.set(s / 2, 0, s / 2);
     this.sun.intensity = 2.2 * sky.daylight;
@@ -328,7 +393,7 @@ export class WorldRenderer3D {
       paintMoon(ctx, 64, 64, 58, sky.moonPhase);
       this.moonTexture.needsUpdate = true;
     }
-    this.moon.visible = sky.moonAltitude > -2;
+    this.moon.visible = nightOn && sky.moonAltitude > -2;
     this.moon.position.copy(dir(sky.moonAltitude, sky.moonAzimuth, MOON_DIST));
     const meanMist = scene.fog.density.reduce((a, v) => a + v, 0) / Math.max(1, scene.fog.density.length);
     (this.moon.material as THREE.SpriteMaterial).opacity = Math.max(0.15, (1 - 0.8 * meanMist) * (1 - 0.7 * sky.daylight));
@@ -372,7 +437,9 @@ export class WorldRenderer3D {
         this.fogBoxes[k].setMatrixAt(counts[k]++, mtx);
       }
     }
+    const mistOn = this.filter.has('mist');
     this.fogBoxes.forEach((m, k) => {
+      m.visible = mistOn;
       m.count = counts[k];
       m.instanceMatrix.needsUpdate = true;
       (m.material as THREE.MeshBasicMaterial).color = fogColor;
@@ -392,6 +459,10 @@ export class WorldRenderer3D {
     const vis = 2000 * (1 - m) ** 2 + 15;
     // 遠くから見下ろしている時は霧で全部が隠れないように、カメラの距離で頭打ちにする
     const dist = this.camera.position.distanceTo(this.controls.target);
+    if (!this.filter.has('mist')) {
+      (this.scene.fog as THREE.FogExp2).density = 0;
+      return;
+    }
     (this.scene.fog as THREE.FogExp2).density = Math.min(1.6 / vis, 0.9 / Math.max(50, dist)) * (m > 0.05 ? 1 : 0.2);
   }
 
@@ -473,11 +544,11 @@ export class WorldRenderer3D {
   }
 
   private loop = (): void => {
-    if (!this.visible || this.framing) return;
+    if (!this.visible || this.framing || this.suspended) return;
     this.framing = true;
     requestAnimationFrame((t) => {
       this.framing = false;
-      if (!this.visible) return;
+      if (!this.visible || this.suspended) return;
       this.controls.update();
       this.animate(t);
       this.renderer.render(this.scene, this.camera);

@@ -32,10 +32,19 @@ function bootstrap(): void {
   const loreWikiVM = new LoreWikiViewModel(loreRepo);
 
   // 4. View 層の生成・購読バインド
-  new SimulatorView(simulatorVM, chronicleVM, configRepo);
+  new SimulatorView(simulatorVM, chronicleVM, recordsVM, configRepo);
   new ChronicleModalView(chronicleVM, simulatorVM);
   new RecordsModalView(recordsVM, simulatorVM);
   new LoreWikiView(loreWikiVM);
+
+  // 検査用（scripts/inspection/uiCheck.mjs）：世界の状態を読み、通常の進行と同じ engine.step() で進める。UI からは使わない
+  (window as unknown as { __cgInspect: unknown }).__cgInspect = {
+    state: () => engine.getState(),
+    step: (n: number) => {
+      for (let k = 0; k < n; k++) engine.step();
+      simulatorVM.refresh();
+    },
+  };
 
   // 5. アニメーションフレーム駆動ループの開始
   const loop = (timestamp: number): void => {

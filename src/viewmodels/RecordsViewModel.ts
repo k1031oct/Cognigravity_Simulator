@@ -60,6 +60,11 @@ export class RecordsViewModel {
     this.emit(now);
   }
 
+  /** 7項目それぞれの件数（ステータスのサイドメニューに出す） */
+  public getCounts(): Record<RecordsTab, number> {
+    return this.compute().counts;
+  }
+
   public getCopyableMarkdown(): string {
     return formatRecordsMarkdown(this.engine.getState());
   }

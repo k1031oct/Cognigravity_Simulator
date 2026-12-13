@@ -12,6 +12,9 @@ import { territoryLabel } from '../models/TerritoryTypes';
 import { paintMoon } from './MoonGlyph';
 import { atmosphereOf } from '../engine/render3d/Scene3D';
 import { drawStructures, drawThreats } from './WorldStructureLayer';
+import { ALL_FILTER_KEYS, type DisplayFilter, type FilterKey } from '../state/DisplayFilter';
+
+const SHOW_ALL: DisplayFilter = new Set(ALL_FILTER_KEYS);
 
 /** 拡大の上限（画面の横幅が約300m になる） */
 const MAX_ZOOM = 20;
@@ -81,7 +84,8 @@ export class WorldCanvasRenderer {
   }
 
   /** 現在の世界状態を Canvas へ描画する */
-  public render(state: SimulationWorldState, env: EnvClocks): void {
+  public render(state: SimulationWorldState, env: EnvClocks, filter: DisplayFilter = SHOW_ALL): void {
+    const show = (k: FilterKey): boolean => filter.has(k);
     const dpr = window.devicePixelRatio || 1;
     const w = Math.max(300, this.container.clientWidth || 600);
     const h = Math.max(300, this.container.clientHeight || 460);
@@ -130,6 +134,7 @@ export class WorldCanvasRenderer {
 
     // 2. 潮：地面の升の列ごとの岸の線まで海を満たす（満ち潮で岸が山側へ上がる）。大潮ほど波打ち際の泡が広い
     const cols = sea.shoreline.length;
+    if (show('tide')) {
     const wave = (c: number): number => Math.sin(c * 0.9 + state.tick * 0.35) * (1 + sea.waveM);
     ctx.beginPath();
     ctx.moveTo(X(0), bottom);
@@ -148,12 +153,13 @@ export class WorldCanvasRenderer {
     ctx.strokeStyle = sea.trend === 'rising' ? 'rgba(207, 250, 254, 0.85)' : 'rgba(34, 211, 238, 0.6)';
     ctx.lineWidth = 1 + 2.5 * sea.range;
     ctx.stroke();
+    }
 
     // 3. 霧：粗い層の升ごとの濃さを、その時の霧の色（昼は白、月夜は青白、闇夜は暗い灰）で重ねる
     const fr = parseInt(fog.color.slice(1, 3), 16);
     const fg = parseInt(fog.color.slice(3, 5), 16);
     const fb = parseInt(fog.color.slice(5, 7), 16);
-    for (let r = 0; r < fog.rows; r++) {
+    for (let r = 0; show('mist') && r < fog.rows; r++) {
       for (let c = 0; c < fog.cols; c++) {
         const d = fog.density[r * fog.cols + c];
         if (d < 0.05) continue;
@@ -166,11 +172,11 @@ export class WorldCanvasRenderer {
 
     // 3b. 夜の暗さ（月の光で和らぐ）と、空を渡る月（昇って沈む位置・満ち欠け。霧が濃いほど霞む）
     const dark = (1 - sky.daylight) * (0.5 - 0.3 * sky.moonlight);
-    if (dark > 0.01) {
+    if (show('night') && dark > 0.01) {
       ctx.fillStyle = `rgba(2, 6, 23, ${dark.toFixed(3)})`;
       ctx.fillRect(0, 0, w, h);
     }
-    if (sky.moonAltitude > 0 && sky.moonAzimuth <= Math.PI) {
+    if (show('night') && sky.moonAltitude > 0 && sky.moonAzimuth <= Math.PI) {
       const mx = w * (0.06 + 0.88 * (sky.moonAzimuth / Math.PI));
       const my = 16 + (1 - Math.min(1, sky.moonAltitude / 60)) * 44;
       const meanMist = fog.density.reduce((x, v) => x + v, 0) / fog.density.length;
@@ -196,7 +202,7 @@ export class WorldCanvasRenderer {
     ctx.fillText('▼ 海の領域（水没市場・深海記憶結晶都市・熱水炉心）', 10, seaStart + 14);
 
     // 4b. 創発した領域（集落・街は境界の点線と集まり場の名前、廃墟は薄い灰色、国は都に王冠）
-    for (const t of state.territories) {
+    for (const t of show('territory') ? state.territories : []) {
       const ruin = t.ruinTick !== null;
       ctx.strokeStyle = ruin
         ? 'rgba(148, 163, 184, 0.25)'
@@ -221,7 +227,7 @@ export class WorldCanvasRenderer {
     ctx.textAlign = 'left';
 
     // 4c. 街道（隊商が通った道。2回で街道として太く）と、開かれている市・祭り
-    for (const r of state.roads) {
+    for (const r of show('road') ? state.roads : []) {
       // 足の街道（運ぶ人に繰り返し歩かれた区画どうしの道。Carrying）は踏み固められてから描く
       if (r.aId < 0) {
         if (r.trips < FOOT_ROAD_TRIPS) continue;
@@ -247,7 +253,7 @@ export class WorldCanvasRenderer {
       ctx.stroke();
     }
     ctx.setLineDash([]);
-    for (const g of state.gatherings) {
+    for (const g of show('gathering') ? state.gatherings : []) {
       const t = state.territories.find((x) => x.id === g.territoryId);
       if (!t) continue;
       ctx.strokeStyle = g.kind === 'bazaar' ? 'rgba(251, 191, 36, 0.8)' : 'rgba(244, 114, 182, 0.85)';
@@ -262,7 +268,7 @@ export class WorldCanvasRenderer {
     ctx.textAlign = 'left';
 
     // 4d. 信念の特異点に染まった領域（類型の色の二重の輪）と、本拠に特異点の名
-    for (const creed of state.singularities) {
+    for (const creed of show('creed') ? state.singularities : []) {
       if (creed.endedTick !== null || creed.seatId === null) continue;
       const color = CREED_LABELS[creed.archetype].color;
       for (const id of [creed.seatId]) {
@@ -288,7 +294,7 @@ export class WorldCanvasRenderer {
     }
 
     // 5. 霧消しの砂絵・珊瑚礁・深海大結晶・潮珀鉱脈
-    for (const art of state.sandArts) {
+    for (const art of show('inscription') ? state.sandArts : []) {
       const alpha = clamp(art.life / 100, 0, 1) * 0.6;
       ctx.strokeStyle = `rgba(253, 224, 71, ${alpha})`;
       ctx.lineWidth = 1.2;
@@ -297,7 +303,7 @@ export class WorldCanvasRenderer {
       ctx.stroke();
     }
     // 空間に刻まれた記録（アシ紙・木札は判読度で薄れ、潮珀結晶・塩像・石碑は残り続ける。砂絵は上の円）
-    for (const rec of state.infoRecords) {
+    for (const rec of show('inscription') ? state.infoRecords : []) {
       if (rec.kind === 'SAND_MANDALA') continue;
       const lasting = rec.kind === 'SHIOHAKU_CRYSTAL_OR_SALT_STATUE';
       ctx.fillStyle = lasting
@@ -308,10 +314,11 @@ export class WorldCanvasRenderer {
 
     const coreX = X(0.5);
     const coreY = Y(0.9);
-    for (const n of state.reefNodes) {
+    for (const n of show('seabed') ? state.reefNodes : []) {
       ctx.fillStyle = 'rgba(59, 130, 246, 0.35)';
       ctx.fillRect(X(n.x) - 4, Y(n.y) - 4, 8, 8);
     }
+    if (show('seabed')) {
     ctx.beginPath();
     ctx.moveTo(coreX, coreY - 14);
     ctx.lineTo(coreX + 11, coreY);
@@ -324,7 +331,8 @@ export class WorldCanvasRenderer {
     ctx.lineWidth = 1.2;
     ctx.stroke();
 
-    for (const node of state.shiohakuNodes) {
+    }
+    for (const node of show('seabed') ? state.shiohakuNodes : []) {
       const nx = X(node.x);
       const ny = Y(node.y);
       ctx.beginPath();
@@ -338,7 +346,7 @@ export class WorldCanvasRenderer {
     }
 
     // 6. 結晶化した施設（固定の候補地はない。営みの繰り返しから生まれた場所だけを描く。Venues）
-    for (const v of state.venues.venues) {
+    for (const v of show('venue') ? state.venues.venues : []) {
       const fac = this.facilities.find((f) => f.id === v.kind);
       if (!fac) continue;
       {
@@ -362,10 +370,10 @@ export class WorldCanvasRenderer {
     }
 
     // 6b. 建築物（住まい・倉庫・掲示板・建てられた施設・建築中の現場・概念の実体：WorldStructureLayer）
-    drawStructures(ctx, state, X, Y, zoom);
+    if (show('structure')) drawStructures(ctx, state, X, Y, zoom);
 
     // 7. 塩化礎石・波紋
-    for (const st of state.statues) {
+    for (const st of show('object') ? state.statues : []) {
       ctx.fillStyle = '#e2e8f0';
       ctx.fillRect(X(st.x) - 3.5, Y(st.y) - 7, 7, 12);
       ctx.strokeStyle = '#38bdf8';
@@ -374,7 +382,7 @@ export class WorldCanvasRenderer {
     }
 
     // 7b. 世界に在る物（置かれた物だけ。誰かが持つ物は持ち主と一緒に動く）。語られる物は金、ただの物は灰
-    for (const r of state.worldObjects) {
+    for (const r of show('object') ? state.worldObjects : []) {
       if (r.holderId !== null) continue;
       const rx = X(r.x);
       const ry = Y(r.y);
@@ -406,7 +414,7 @@ export class WorldCanvasRenderer {
     // 8. 伴侶ペア結線と全エージェント描画
     const agentMap = new Map(state.agents.map((a) => [a.id, a]));
     for (const a of state.agents) {
-      if (a.partnerId !== null && a.id < a.partnerId) {
+      if (show('partner') && a.partnerId !== null && a.id < a.partnerId) {
         const p = agentMap.get(a.partnerId);
         if (p) {
           const isCross = a.species !== p.species;
@@ -426,9 +434,10 @@ export class WorldCanvasRenderer {
       if (e.subjectKind === 'person' && e.status === 'told') toldPeople.set(e.subjectId, e);
     }
     for (const a of state.agents) {
+      if (!show(a.species)) continue;
       const ax = X(a.x);
       const ay = Y(a.y);
-      const told = toldPeople.get(a.id);
+      const told = show('legend') ? toldPeople.get(a.id) : undefined;
       const isLegend = told !== undefined;
       const legendColor = told?.color ?? '#facc15';
       const baseR = isLegend
@@ -449,7 +458,7 @@ export class WorldCanvasRenderer {
       }
 
       // 投入されたプレイヤーキャラクター：紫の四角の枠と方針の頭文字
-      if (a.player) {
+      if (a.player && show('player')) {
         ctx.strokeStyle = '#e879f9';
         ctx.lineWidth = 2;
         ctx.strokeRect(ax - r - 4, ay - r - 4, (r + 4) * 2, (r + 4) * 2);
@@ -526,7 +535,7 @@ export class WorldCanvasRenderer {
     }
 
     // 8b. 道中の隊商（茶色の荷車）と、依頼の場所（!）
-    for (const c of state.caravans) {
+    for (const c of show('caravan') ? state.caravans : []) {
       const cx = X(c.x);
       const cy = Y(c.y);
       ctx.fillStyle = c.attacks > 0 ? '#f97316' : '#d9b378';
@@ -537,7 +546,7 @@ export class WorldCanvasRenderer {
     }
     ctx.font = 'bold 11px Inter, sans-serif';
     ctx.textAlign = 'center';
-    for (const q of state.quests) {
+    for (const q of show('quest') ? state.quests : []) {
       if (q.kind === 'escort') continue;
       ctx.fillStyle = q.status === 'open' ? 'rgba(250, 204, 21, 0.95)' : 'rgba(134, 239, 172, 0.95)';
       ctx.fillText('!', X(q.x), Y(q.y) - 6);
@@ -546,7 +555,7 @@ export class WorldCanvasRenderer {
     ctx.font = '10px Inter, sans-serif';
 
     // 9. 自然の脅威（種類ごとの形・色・大きさ。特異点獣は後光と名前で格の違いを見せる：WorldStructureLayer）
-    drawThreats(ctx, state, X, Y, zoom);
+    if (show('threat')) drawThreats(ctx, state, X, Y, zoom);
 
     // 10. 縮尺（右下。横方向の実寸）と、拡大中の倍率
     const metersPerPx = state.scale.sizeM / (w * zoom);

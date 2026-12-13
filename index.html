@@ -6,107 +6,216 @@
   <title>二元坩堝・プロシージャル歴史生成シミュレーター & ロアWiki v3.6</title>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Serif+JP:wght@500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
 </head>
-<body class="bg-slate-950 text-slate-200 font-sans antialiased min-h-screen flex flex-col selection:bg-amber-500/30">
+<body class="bg-slate-950 text-slate-200 font-sans antialiased h-dvh overflow-hidden flex flex-col selection:bg-amber-500/30">
 
-  <!-- 統合トップヘッダー -->
-  <header class="border-b border-slate-800 bg-slate-900/90 backdrop-blur-md sticky top-0 z-30 px-4 py-2.5">
-    <div class="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-3">
-      <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-500 via-rose-500 to-cyan-600 flex items-center justify-center shadow-lg shadow-amber-500/20 text-base font-bold text-white">
-          📜
+  <!-- 上部ナビゲーション：リフィルの栞タブ（シミュレータ＝青緑、ロアWiki＝くすんだ青） -->
+  <nav id="shiori-bar" class="shiori-bar" role="tablist" aria-label="画面">
+    <button id="tab-simulator" type="button" role="tab" class="shiori shiori-sim is-active" aria-selected="true">🌐 シミュレータ</button>
+    <button id="tab-lore" type="button" role="tab" class="shiori shiori-lore" aria-selected="false">📚 ロアWiki</button>
+    <span class="ml-auto self-center pr-2 text-[11px] text-slate-500 truncate hidden sm:inline">二元坩堝・プロシージャル歴史生成エンジン v3.6</span>
+  </nav>
+
+  <!-- ========================================== -->
+  <!-- シミュレータ：縦スクロールなしの1画面（高さが足りない時はキャンバスだけが縮む） -->
+  <!-- ========================================== -->
+  <main id="pane-simulator" class="page-surface page-sim flex-1 min-h-0 flex flex-col">
+    <div id="sim-shell" class="sim-shell relative flex-1 min-h-0 flex flex-col gap-2 p-2 sm:p-3">
+      <!-- 時代名・Seed・Tick・日目と時刻・周目・人口 -->
+      <div id="info-row" class="info-row">
+        <span id="era-badge" class="font-serif font-bold text-amber-300 truncate">第I期</span>
+        <span class="sep"></span><span class="text-slate-400">Seed</span><span id="world-seed-lbl" class="font-mono text-amber-200">#1</span>
+        <span class="sep"></span><span class="text-slate-400">Tick</span><span id="tick-counter" class="font-mono text-sky-300">0</span>
+        <span class="sep"></span><span id="game-time" class="font-mono text-emerald-300" title="ゲーム時間（1 tick = 2時間）">1日目 00:00</span>
+        <span class="sep"></span><span id="cycle-lbl" class="font-mono text-slate-300">1周目</span>
+        <span class="sep"></span><span class="text-slate-400">人口</span><span id="pop-lbl" class="font-mono text-white">0</span>
+      </div>
+
+      <!-- 一行表示窓（通知とエラーもここ。溢れる時だけ横に流れる） -->
+      <div id="ticker" class="ticker" role="status" aria-live="polite"><span id="ticker-text" class="ticker-text"></span></div>
+
+      <!-- 世界キャンバス -->
+      <div id="world-canvas-container" class="relative flex-1 min-h-0 bg-slate-950 rounded-xl border border-slate-800/80 overflow-hidden">
+        <canvas id="world-canvas"></canvas>
+
+        <!-- 右上のアイコン（ステータス・表示フィルター・2D/3D・最大化） -->
+        <div id="overlay-buttons" class="absolute top-2 right-2 z-20 flex flex-col gap-2">
+          <button id="btn-status" type="button" class="overlay-btn" title="ステータス" aria-label="ステータスを開く" aria-pressed="false">
+            <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+            <span id="status-badge" class="overlay-badge hidden">●</span>
+          </button>
+          <button id="btn-filter" type="button" class="overlay-btn" title="表示フィルター" aria-label="表示フィルターを開く" aria-pressed="false">
+            <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>
+            <span id="filter-badge" class="overlay-badge hidden">0</span>
+          </button>
+          <button id="btn-view-3d" type="button" class="overlay-btn" title="3D で見る" aria-label="3D で見る" aria-pressed="false">
+            <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 22V12M21 7l-9 5-9-5"/></svg>
+          </button>
+          <button id="btn-maximize" type="button" class="overlay-btn" title="最大化" aria-label="最大化" aria-pressed="false">
+            <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+          </button>
         </div>
-        <div>
-          <div class="flex flex-wrap items-center gap-2">
-            <h1 class="font-serif text-base sm:text-lg font-bold tracking-tight text-white">二元坩堝・プロシージャル歴史生成エンジン v3.6</h1>
-            <span id="era-badge" class="px-2 py-0.5 text-[11px] font-serif font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 rounded">
-              第II期：大干潮と最初の越境
-            </span>
+
+        <!-- 3D の視点プリセット（3D 表示中だけ） -->
+        <div id="view-presets" class="hidden absolute left-2 bottom-2 z-20 flex gap-2">
+          <button type="button" data-preset="world" class="overlay-btn overlay-btn-wide" title="全体を見る">全体</button>
+          <button type="button" data-preset="town" class="overlay-btn overlay-btn-wide" title="建物が最も密集した集落を見る">集落</button>
+          <button type="button" data-preset="focus" class="overlay-btn overlay-btn-wide hidden" title="選んでいる個体へ寄る">選んだ人へ</button>
+        </div>
+
+        <!-- 表示フィルター（描画だけの切り替え。シミュレーションは止めない） -->
+        <div id="filter-panel" class="hidden absolute top-2 right-16 bottom-2 z-20 w-[min(320px,calc(100%-5rem))] flex flex-col rounded-xl border border-slate-700 bg-slate-900/95 backdrop-blur shadow-2xl">
+          <div class="flex items-center justify-between px-3 pt-2">
+            <span class="text-xs font-bold text-slate-300">表示フィルター</span>
+            <span id="filter-count" class="text-[11px] font-mono text-slate-500"></span>
           </div>
-          <p class="text-[11px] text-slate-400">認知重力 CogniGravity × 二元坩堝（MVVM TypeScript Edition）</p>
-        </div>
-
-        <!-- モード切替タブ -->
-        <div class="ml-2 flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-1">
-          <button id="tab-simulator" type="button" class="px-3 py-1 rounded-md text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/40 transition">
-            🌐 シミュレーター
-          </button>
-          <button id="tab-lore" type="button" class="px-3 py-1 rounded-md text-xs font-medium text-slate-400 hover:text-slate-200 transition">
-            📚 ロアWiki (33)
-          </button>
+          <div class="grid grid-cols-2 gap-2 p-2">
+            <button id="filter-all-on" type="button" class="btn btn-outline">すべて表示</button>
+            <button id="filter-all-off" type="button" class="btn btn-outline">すべて隠す</button>
+          </div>
+          <div id="filter-list" class="flex-1 min-h-0 overflow-y-auto px-2 pb-2"></div>
         </div>
       </div>
 
-      <!-- シミュレーター制御コントロール -->
-      <div id="sim-header-controls" class="flex flex-wrap items-center gap-2">
-        <div class="bg-slate-850 border border-slate-700/80 rounded-lg px-2.5 py-1.5 flex items-center gap-2.5 text-xs font-mono">
-          <div><span class="text-slate-400">World:</span> <span id="world-seed-lbl" class="text-amber-300 font-bold">#1001</span></div>
-          <div class="w-px h-3.5 bg-slate-700"></div>
-          <div><span class="text-slate-400">Tick:</span> <span id="tick-counter" class="text-sky-400 font-bold">0</span></div>
-          <div class="w-px h-3.5 bg-slate-700"></div>
-          <div title="ゲーム時間（1 tick = 2時間、現実1時間 = 1日）"><span class="text-slate-400">Day:</span> <span id="game-time" class="text-emerald-300 font-bold">1日目 00:00</span></div>
-        </div>
+      <!-- プレイヤー投入中のみ：方針・資産・食料値・体力 -->
+      <div id="player-row" class="info-row hidden"></div>
 
-        <!-- 操作は分類ごとにまとめる（同じ分類のボタンは隣り合い、分類は枠と見出しで区切る。ボタンの大きさはそろえる） -->
-        <div class="flex items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-900/60 p-1" role="group" aria-label="進行">
-          <span class="px-1 text-[10px] font-semibold tracking-wider text-slate-500">進行</span>
-          <button id="btn-toggle" type="button" class="h-8 w-28 inline-flex items-center justify-center gap-1 rounded-md text-xs font-medium border transition bg-sky-600 hover:bg-sky-500 border-sky-500 text-white">
-            <span id="icon-play">▶ 開始</span>
-          </button>
-          <button id="btn-speed" type="button" class="h-8 w-28 inline-flex items-center justify-center gap-1 rounded-md text-xs font-medium border transition bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200 font-mono">1x</button>
-          <button id="btn-fast-sim" type="button" class="h-8 w-28 inline-flex items-center justify-center gap-1 rounded-md text-xs font-medium border transition bg-indigo-600/30 hover:bg-indigo-600/40 border-indigo-500/40 text-indigo-300" title="一気に歴史を進めて物語を生成">⏩ +300T</button>
+      <!-- 操作行：左に実行、右に創世（1行で、狭い幅でも折り返さない） -->
+      <div id="control-row" class="control-row">
+        <div class="catbox" role="group" aria-label="実行">
+          <span class="catlabel">実行</span>
+          <button id="btn-toggle" type="button" class="btn btn-primary"><span id="icon-play">▶ 開始</span></button>
+          <button id="btn-speed" type="button" class="btn btn-outline font-mono" title="押すごとに ×1→×2→×4→×8">×1</button>
+          <button id="btn-fast-sim" type="button" class="btn btn-gold" title="20,000 Tick を一気に進める（実行中にもう一度押すと中止）">⏩ 20,000T</button>
         </div>
-        <div class="flex items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-900/60 p-1" role="group" aria-label="記録">
-          <span class="px-1 text-[10px] font-semibold tracking-wider text-slate-500">記録</span>
-          <button id="btn-chronicle" type="button" class="h-8 w-28 inline-flex items-center justify-center gap-1 rounded-md text-xs font-medium border transition bg-amber-500/20 hover:bg-amber-500/30 border-amber-500/50 text-amber-300" title="長編ストーリーを読む">
-            <span>📖 長編</span>
-            <span id="chronicle-count-badge" class="px-1.5 bg-amber-500/30 rounded-full text-[10px]">0</span>
-          </button>
-          <button id="btn-records" type="button" class="h-8 w-28 inline-flex items-center justify-center gap-1 rounded-md text-xs font-medium border transition bg-teal-500/15 hover:bg-teal-500/25 border-teal-500/40 text-teal-300" title="組織・統治・外交・年表・世界に刻まれた記録を一覧する">🗂 記録庫</button>
-          <button id="btn-export" type="button" class="h-8 w-28 inline-flex items-center justify-center gap-1 rounded-md text-xs font-medium border transition bg-emerald-600/20 hover:bg-emerald-600/30 border-emerald-500/40 text-emerald-300" title="35列の時系列CSVを保存する">⤓ CSV</button>
-        </div>
-        <div class="flex items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-900/60 p-1" role="group" aria-label="世界">
-          <span class="px-1 text-[10px] font-semibold tracking-wider text-slate-500">世界</span>
-          <input id="seed-input" type="number" min="1" placeholder="Seed指定(任意)" class="h-8 w-28 rounded-md border border-slate-700 bg-slate-950 px-2 text-xs font-mono text-slate-200 placeholder-slate-500 focus:outline-none" />
-          <button id="btn-reset" type="button" class="h-8 w-28 inline-flex items-center justify-center gap-1 rounded-md text-xs font-medium border transition bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200">🌱 新世界生成</button>
+        <div class="catbox" role="group" aria-label="創世">
+          <span class="catlabel">創世</span>
+          <input id="seed-input" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" class="field w-24 sm:w-32 font-mono" placeholder="#1" aria-label="シード（数字のみ）" />
+          <button id="btn-reset" type="button" class="btn btn-accent">🌱 創世</button>
         </div>
       </div>
-    </div>
-  </header>
 
-  <!-- ========================================== -->
-  <!-- ペイン1：シミュレーター画面 -->
-  <!-- ========================================== -->
-  <main id="pane-simulator" class="flex-1 max-w-[1440px] w-full mx-auto p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
-    <!-- 左カラム：空間キャンバス & 偉人履歴 (7 cols) -->
-    <div class="lg:col-span-7 flex flex-col gap-3.5">
-      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 flex flex-col shadow-xl">
-        <div class="flex flex-wrap items-center justify-between gap-2 mb-2 px-1">
-          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">連続フィールド（山 / タイダルゾーン / 海）＆ プロシージャル特異点</span>
-          <div class="flex flex-wrap items-center gap-2 text-[11px]">
-            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-300 inline-block"></span>山の民</span>
-            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span>人間</span>
-            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-cyan-400 inline-block"></span>海の民</span>
-            <span class="flex items-center gap-1 text-purple-300">◌ 文化反抗</span>
-            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rotate-45 bg-yellow-300 border border-white inline-block"></span>鋳造された偉人/遺物</span>
+      <!-- プレイヤーキャラクターの投入（介入） -->
+      <div id="pc-panel" class="catbox catbox-row" role="group" aria-label="プレイヤー投入">
+        <span class="catlabel">プレイヤー投入</span>
+        <div id="pc-policy" class="policy-dd" data-value="evangelist">
+          <button id="pc-policy-btn" type="button" class="field policy-dd-btn" aria-haspopup="listbox" aria-expanded="false"><span id="pc-policy-label" class="truncate">方針</span><span class="text-slate-500">▴</span></button>
+          <div id="pc-policy-list" class="policy-dd-list hidden" role="listbox" tabindex="-1"></div>
+        </div>
+        <button id="btn-pc-insert" type="button" class="btn btn-primary">＋ 投入</button>
+        <button id="btn-pc-compare" type="button" class="btn btn-outline" title="同じシードで介入しなかった世界を同じ Tick まで進めて比べる">⚖ 比較</button>
+      </div>
+
+      <!-- ステータス（右側へ重なる1つのウィンドウ。内部は wiki 型のサイドメニュー） -->
+      <div id="status-window" class="hidden absolute top-0 right-0 bottom-0 z-30 w-full md:w-[min(760px,92%)] flex flex-col bg-slate-900 border-l border-slate-700 shadow-2xl">
+        <div class="flex items-center gap-2 px-2 h-14 border-b border-slate-800 shrink-0">
+          <button id="status-menu-btn" type="button" class="btn btn-outline md:hidden" aria-label="目次">☰ 目次</button>
+          <h2 class="text-sm font-bold text-slate-100">ステータス</h2>
+          <span class="text-[11px] text-slate-400">Tick <span id="status-tick" class="font-mono text-sky-300">0</span></span>
+          <button id="status-close" type="button" class="btn btn-outline ml-auto" aria-label="閉じる">✕ 閉じる</button>
+        </div>
+        <div class="relative flex-1 min-h-0 flex">
+          <nav id="status-menu" class="status-menu" aria-label="ステータスの目次"></nav>
+          <div id="status-menu-backdrop" class="hidden md:hidden absolute inset-0 z-10 bg-black/50"></div>
+          <div id="status-content" class="flex-1 min-w-0 overflow-y-auto p-3 sm:p-4 space-y-4">
+        <section data-section="population" class="status-sec hidden">
+          <h3 class="status-h">人口と種族</h3>
+          <div class="flex justify-between text-xs mb-2"><span id="total-pop" class="font-mono text-white font-bold">総人口: 0</span><span class="text-slate-400">🔥 反抗者 / 混血 <span id="hybrid-counter" class="font-mono font-bold text-purple-300">0人 / 0人</span></span></div>
+          <div class="mb-3 bg-slate-950 border border-slate-800 rounded-lg p-2">
+          <div class="flex justify-between text-[11px] font-mono mb-1">
+            <span class="text-emerald-300" id="pop-yama">⛰️ 山の民: 20</span>
+            <span class="text-amber-300" id="pop-human">⚖️ 人間(混血系): 0</span>
+            <span class="text-cyan-300" id="pop-umi">🌊 海の民: 20</span>
+          </div>
+          <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden flex">
+            <div id="bar-yama" class="bg-emerald-400 transition-all" style="width: 50%"></div>
+            <div id="bar-human" class="bg-amber-400 transition-all" style="width: 0%"></div>
+            <div id="bar-umi" class="bg-cyan-400 transition-all" style="width: 50%"></div>
+          </div>
+        </div>
+        </section>
+        <section data-section="ecology" class="status-sec hidden">
+          <h3 class="status-h">生態系・経済</h3>
+<div class="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-3">
+          <div class="bg-slate-950 border border-slate-800 rounded-lg p-2">
+            <div class="text-[10px] text-amber-400 font-semibold">流通塩貨総量</div>
+            <div id="stat-wealth" class="font-mono text-sm font-bold text-white mt-0.5">0</div>
+            <div class="text-[9px] text-slate-500">過剰蓄積で塩像化</div>
+          </div>
+          <div class="bg-slate-950 border border-slate-800 rounded-lg p-2">
+            <div class="text-[10px] text-cyan-400 font-semibold">深海・大結晶記憶</div>
+            <div id="stat-core-mem" class="font-mono text-sm font-bold text-white mt-0.5">400</div>
+            <div class="text-[9px] text-slate-500">沈殿葬と採取で増減</div>
+          </div>
+          <div class="bg-slate-950 border border-slate-800 rounded-lg p-2">
+            <div class="text-[10px] text-emerald-400 font-semibold">霧水 / 砂絵 / 霧散</div>
+            <div id="stat-yama-metrics" class="font-mono text-sm font-bold text-white mt-0.5">50 / 2 / 0</div>
+            <div class="text-[9px] text-slate-500">在庫 / 芸術 / 完結</div>
+          </div>
+          <div class="bg-slate-950 border border-slate-800 rounded-lg p-2">
+            <div class="text-[10px] text-purple-400 font-semibold">平均思考の濁り</div>
+            <div id="stat-noise" class="font-mono text-sm font-bold text-white mt-0.5">14%</div>
+            <div class="text-[9px] text-slate-500">高止まりで文化反抗</div>
+          </div>
+          <div class="bg-slate-950 border border-slate-800 rounded-lg p-2">
+            <div class="text-[10px] text-pink-400 font-semibold">伴侶ペア / 対人斥力</div>
+            <div id="stat-repel" class="font-mono text-sm font-bold text-white mt-0.5">0組 / 0.90x</div>
+            <div class="text-[9px] text-slate-500">w4低下で斥力増大</div>
+          </div>
+          <div class="bg-slate-950 border border-slate-800 rounded-lg p-2">
+            <div class="text-[10px] text-rose-400 font-semibold">塩化礎石 / 累計死</div>
+            <div id="stat-incidents" class="font-mono text-sm font-bold text-white mt-0.5">0体 / 0</div>
+            <div class="text-[9px] text-slate-500">防波堤彫像 / 死去</div>
           </div>
         </div>
 
-        <!-- 環境クロックバー -->
-        <div class="grid grid-cols-1 gap-2 mb-2 px-1 text-[11px]">
-          <div class="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1 flex items-center justify-between">
-            <span class="text-slate-400">🔥 反抗者 / 混血:</span>
-            <span id="hybrid-counter" class="font-mono font-bold text-purple-300">0人 / 0人</span>
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-3">
+          <div class="bg-slate-950 border border-slate-800 rounded-lg p-2">
+            <div class="text-[10px] text-lime-400 font-semibold">野生バイオマス</div>
+            <div id="stat-biomass" class="font-mono text-sm font-bold text-white mt-0.5">80%</div>
+            <div class="text-[9px] text-slate-500">海・山・汽水の残存率</div>
+          </div>
+          <div class="bg-slate-950 border border-slate-800 rounded-lg p-2">
+            <div class="text-[10px] text-yellow-300 font-semibold">食料充足率</div>
+            <div id="stat-food" class="font-mono text-sm font-bold text-white mt-0.5">-</div>
+            <div id="stat-food-stock" class="text-[9px] text-slate-500">生 0 / 保存 0</div>
+          </div>
+          <div class="bg-slate-950 border border-slate-800 rounded-lg p-2">
+            <div class="text-[10px] text-sky-300 font-semibold">一次 / 二次 / 三次</div>
+            <div id="stat-sectors" class="font-mono text-sm font-bold text-white mt-0.5">0 / 0 / 0</div>
+            <div class="text-[9px] text-slate-500">産業別の就業人数</div>
+          </div>
+          <div class="bg-slate-950 border border-slate-800 rounded-lg p-2">
+            <div class="text-[10px] text-orange-400 font-semibold">人間間抗争</div>
+            <div id="stat-conflicts" class="font-mono text-sm font-bold text-white mt-0.5">0</div>
+            <div class="text-[9px] text-slate-500">小競り合い・内紛・一揆・決闘の累計</div>
+          </div>
+          <div class="bg-slate-950 border border-slate-800 rounded-lg p-2 col-span-2">
+            <div class="text-[10px] text-teal-300 font-semibold">創発中の共同体</div>
+            <div id="stat-communities" class="text-[11px] font-bold text-white mt-0.5 leading-snug">なし</div>
           </div>
         </div>
-
-        <div class="relative w-full h-[440px] sm:h-[490px] bg-slate-950 rounded-lg border border-slate-800/80 overflow-hidden" id="world-canvas-container">
-          <canvas id="world-canvas"></canvas>
-          <!-- 2D の地図と 3D の描画の切り替え -->
-          <button id="btn-view-3d" type="button" class="absolute top-2 right-2 z-10 px-2.5 py-1 rounded-md text-[11px] font-medium bg-slate-900/85 border border-slate-700 text-slate-200 hover:bg-slate-800">3D で見る</button>
-          <div id="view-3d-hint" class="hidden absolute top-9 right-2 z-10 px-2 py-0.5 rounded text-[10px] bg-slate-900/70 text-slate-400 pointer-events-none">ドラッグで回す・右ドラッグで動かす・ホイールで寄る・ダブルクリックで全体</div>
-
-          <!-- 個体インスペクタ -->
-          <div id="agent-inspector" class="hidden absolute bottom-3 left-3 right-3 sm:right-auto sm:w-80 bg-slate-900/95 backdrop-blur border border-slate-700 rounded-lg p-3 text-xs shadow-2xl">
+        </section>
+        <section data-section="wchart" class="status-sec hidden">
+          <h3 class="status-h">思考偏差 W(t) の推移</h3>
+<div class="bg-slate-950 border border-slate-800 rounded-lg p-2">
+          <div class="flex flex-wrap justify-between items-center text-[10px] mb-1 px-1">
+            <span class="text-slate-400 font-semibold">世界平均の思考偏差 W(t) 推移</span>
+            <div class="flex gap-2 font-mono">
+              <span class="text-amber-400" id="lbl-w1">w1:+0.00</span>
+              <span class="text-sky-400" id="lbl-w2">w2:+0.00</span>
+              <span class="text-emerald-400" id="lbl-w3">w3:+0.00</span>
+              <span class="text-rose-400" id="lbl-w4">w4:+0.00</span>
+            </div>
+          </div>
+          <div class="w-full h-56" id="chart-container">
+            <canvas id="chart-canvas"></canvas>
+          </div>
+</div>
+        </section>
+        <section data-section="agent" class="status-sec hidden">
+          <h3 class="status-h">個体</h3>
+          <div id="agent-empty" class="text-xs text-slate-500">地図で個体をタップすると、ここに出ます。</div>
+          <div id="agent-inspector" class="hidden bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs">
             <div class="flex justify-between items-center border-b border-slate-800 pb-1.5 mb-2">
               <div>
                 <span class="font-bold text-white" id="insp-name">個体 #1</span>
@@ -158,201 +267,95 @@
               <span id="insp-intent" class="text-amber-300 font-medium truncate ml-2">-</span>
             </div>
           </div>
-        </div>
-      </div>
-
-      <!-- プレイヤーキャラクターの投入（介入） -->
-      <div class="bg-slate-900 border border-fuchsia-900/60 rounded-xl p-3.5 shadow-xl">
-        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-          <div>
-            <h2 class="text-xs font-bold uppercase tracking-wider text-fuchsia-300">🧭 プレイヤーキャラクターの投入（介入）</h2>
-            <p class="text-[11px] text-slate-400">方針を選んで、その方針の W を持つ人を世界へ投入します。投入した人は方針に沿って行動し続け、NPC との近似率 S が信頼度として働きます。地図で個体を選んでいればそのそばに、選んでいなければ人のいちばん多い所に降り立ちます。</p>
+        </section>
+        <section data-section="legends" class="status-sec hidden">
+          <h3 class="status-h">偉人（年代記に記された人）</h3>
+          <p class="text-[11px] text-slate-400 mb-2">語られるから語られる輪に入った人・物が年代記に記されます。カードを押すと年代記（長編）を開きます。</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2" id="legend-cards-container"></div>
+        </section>
+        <section data-section="players" class="status-sec hidden">
+          <h3 class="status-h">プレイヤー</h3>
+          <p id="pc-policy-desc" class="text-[11px] text-slate-400 mb-2"></p>
+          <div id="pc-list" class="space-y-2"></div>
+          <div id="pc-compare" class="hidden mt-3"></div>
+        </section>
+        <section data-section="chronicle" class="status-sec hidden">
+          <h3 class="status-h">年代記（長編）</h3>
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h4 class="font-serif text-sm font-bold text-amber-300" id="modal-world-title">長編編纂年代記</h4>
+            <button id="btn-copy-chronicle" type="button" class="btn btn-outline">📋 コピー</button>
+          </div>
+          <div id="chronicle-body" class="space-y-6 text-sm leading-relaxed"></div>
+        </section>
+        <section data-section="records" class="status-sec hidden">
+          <h3 class="status-h">記録庫</h3>
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <h4 class="font-serif text-sm font-bold text-teal-300" id="records-title">記録庫</h4>
+            <button id="btn-copy-records" type="button" class="btn btn-outline">📋 コピー</button>
+          </div>
+          <div class="flex flex-wrap gap-1.5 hidden mb-2" id="records-filter"></div>
+          <div id="records-body" class="space-y-5"></div>
+        </section>
+        <section data-section="logs" class="status-sec hidden">
+          <h3 class="status-h">ログ</h3>
+          <div class="flex justify-end mb-2"><button id="btn-clear-logs" type="button" class="btn btn-outline">クリア</button></div>
+          <div id="event-log" class="bg-slate-950 rounded-xl border border-slate-800/80 p-2.5 font-mono text-[11px] space-y-1.5"></div>
+        </section>
+        <section data-section="csv" class="status-sec hidden">
+          <h3 class="status-h">CSV 保存</h3>
+          <p class="text-xs text-slate-400 mb-3">35 列の時系列 CSV を保存します（1 Tick 以上進めてから）。</p>
+          <button id="btn-export" type="button" class="btn btn-primary">⤓ CSV を保存</button>
+        </section>
           </div>
         </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <div class="flex items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-950/60 p-1" role="group" aria-label="方針">
-            <span class="px-1 text-[10px] font-semibold tracking-wider text-slate-500">方針</span>
-            <select id="pc-policy" class="h-8 w-44 rounded-md border border-slate-700 bg-slate-950 px-2 text-xs text-slate-200 focus:outline-none"></select>
-          </div>
-          <div class="flex items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-950/60 p-1" role="group" aria-label="介入">
-            <span class="px-1 text-[10px] font-semibold tracking-wider text-slate-500">介入</span>
-            <button id="btn-pc-insert" type="button" class="h-8 w-28 inline-flex items-center justify-center gap-1 rounded-md text-xs font-medium border transition bg-fuchsia-600/30 hover:bg-fuchsia-600/40 border-fuchsia-500/50 text-fuchsia-200">＋ 投入する</button>
-            <button id="btn-pc-compare" type="button" class="h-8 w-28 inline-flex items-center justify-center gap-1 rounded-md text-[11px] font-medium border transition bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200 whitespace-nowrap" title="同じシードで介入しなかった世界を同じ Tick まで進めて比べる">⚖ 介入なしと比較</button>
-          </div>
-        </div>
-        <p id="pc-policy-desc" class="mt-2 text-[11px] text-slate-300"></p>
-        <div id="pc-list" class="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
-        <div id="pc-compare" class="mt-2 hidden"></div>
-      </div>
-
-      <!-- 偉人カードスロット -->
-      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5 shadow-xl">
-        <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-          <div>
-            <h2 class="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-              <span>🎭 この世界線で鋳造された偉人たち（毎回名前・能力・時代分岐・遺物が変化）</span>
-            </h2>
-            <p class="text-[11px] text-slate-400">その時最も極端に振り切れたモブが固有の二つ名・遺物・結末を持って昇格し、時代ルートを分岐させます。</p>
-          </div>
-          <button id="btn-stimulate" type="button" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-[11px] font-semibold transition">
-            ⚡ 境界衝動＆反抗刺激
-          </button>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2" id="legend-cards-container"></div>
-      </div>
-    </div>
-
-    <!-- 右カラム：三種族メトリクス & 思考偏差推移 & 歴史ログ (5 cols) -->
-    <div class="lg:col-span-5 flex flex-col gap-3.5">
-      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5 shadow-xl">
-        <div class="flex items-center justify-between mb-2.5">
-          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">世界全体の生態系・経済・認知重力メトリクス</h2>
-          <span class="text-[11px] font-mono text-white font-bold" id="total-pop">総人口: 40（食料自律収束）</span>
-        </div>
-
-        <div class="mb-3 bg-slate-950 border border-slate-800 rounded-lg p-2">
-          <div class="flex justify-between text-[11px] font-mono mb-1">
-            <span class="text-emerald-300" id="pop-yama">⛰️ 山の民: 20</span>
-            <span class="text-amber-300" id="pop-human">⚖️ 人間(混血系): 0</span>
-            <span class="text-cyan-300" id="pop-umi">🌊 海の民: 20</span>
-          </div>
-          <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden flex">
-            <div id="bar-yama" class="bg-emerald-400 transition-all" style="width: 50%"></div>
-            <div id="bar-human" class="bg-amber-400 transition-all" style="width: 0%"></div>
-            <div id="bar-umi" class="bg-cyan-400 transition-all" style="width: 50%"></div>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-3 gap-2 mb-3">
-          <div class="bg-slate-950 border border-slate-800 rounded-lg p-2">
-            <div class="text-[10px] text-amber-400 font-semibold">流通塩貨総量</div>
-            <div id="stat-wealth" class="font-mono text-sm font-bold text-white mt-0.5">0</div>
-            <div class="text-[9px] text-slate-500">過剰蓄積で塩像化</div>
-          </div>
-          <div class="bg-slate-950 border border-slate-800 rounded-lg p-2">
-            <div class="text-[10px] text-cyan-400 font-semibold">深海・大結晶記憶</div>
-            <div id="stat-core-mem" class="font-mono text-sm font-bold text-white mt-0.5">400</div>
-            <div class="text-[9px] text-slate-500">沈殿葬と採取で増減</div>
-          </div>
-          <div class="bg-slate-950 border border-slate-800 rounded-lg p-2">
-            <div class="text-[10px] text-emerald-400 font-semibold">霧水 / 砂絵 / 霧散</div>
-            <div id="stat-yama-metrics" class="font-mono text-sm font-bold text-white mt-0.5">50 / 2 / 0</div>
-            <div class="text-[9px] text-slate-500">在庫 / 芸術 / 完結</div>
-          </div>
-          <div class="bg-slate-950 border border-slate-800 rounded-lg p-2">
-            <div class="text-[10px] text-purple-400 font-semibold">平均思考の濁り</div>
-            <div id="stat-noise" class="font-mono text-sm font-bold text-white mt-0.5">14%</div>
-            <div class="text-[9px] text-slate-500">高止まりで文化反抗</div>
-          </div>
-          <div class="bg-slate-950 border border-slate-800 rounded-lg p-2">
-            <div class="text-[10px] text-pink-400 font-semibold">伴侶ペア / 対人斥力</div>
-            <div id="stat-repel" class="font-mono text-sm font-bold text-white mt-0.5">0組 / 0.90x</div>
-            <div class="text-[9px] text-slate-500">w4低下で斥力増大</div>
-          </div>
-          <div class="bg-slate-950 border border-slate-800 rounded-lg p-2">
-            <div class="text-[10px] text-rose-400 font-semibold">塩化礎石 / 累計死</div>
-            <div id="stat-incidents" class="font-mono text-sm font-bold text-white mt-0.5">0体 / 0</div>
-            <div class="text-[9px] text-slate-500">防波堤彫像 / 死去</div>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-3 gap-2 mb-3">
-          <div class="bg-slate-950 border border-slate-800 rounded-lg p-2">
-            <div class="text-[10px] text-lime-400 font-semibold">野生バイオマス</div>
-            <div id="stat-biomass" class="font-mono text-sm font-bold text-white mt-0.5">80%</div>
-            <div class="text-[9px] text-slate-500">海・山・汽水の残存率</div>
-          </div>
-          <div class="bg-slate-950 border border-slate-800 rounded-lg p-2">
-            <div class="text-[10px] text-yellow-300 font-semibold">食料充足率</div>
-            <div id="stat-food" class="font-mono text-sm font-bold text-white mt-0.5">-</div>
-            <div id="stat-food-stock" class="text-[9px] text-slate-500">生 0 / 保存 0</div>
-          </div>
-          <div class="bg-slate-950 border border-slate-800 rounded-lg p-2">
-            <div class="text-[10px] text-sky-300 font-semibold">一次 / 二次 / 三次</div>
-            <div id="stat-sectors" class="font-mono text-sm font-bold text-white mt-0.5">0 / 0 / 0</div>
-            <div class="text-[9px] text-slate-500">産業別の就業人数</div>
-          </div>
-          <div class="bg-slate-950 border border-slate-800 rounded-lg p-2">
-            <div class="text-[10px] text-orange-400 font-semibold">人間間抗争</div>
-            <div id="stat-conflicts" class="font-mono text-sm font-bold text-white mt-0.5">0</div>
-            <div class="text-[9px] text-slate-500">小競り合い・内紛・一揆・決闘の累計</div>
-          </div>
-          <div class="bg-slate-950 border border-slate-800 rounded-lg p-2 col-span-2">
-            <div class="text-[10px] text-teal-300 font-semibold">創発中の共同体</div>
-            <div id="stat-communities" class="text-[11px] font-bold text-white mt-0.5 leading-snug">なし</div>
-          </div>
-        </div>
-
-        <div class="bg-slate-950 border border-slate-800 rounded-lg p-2">
-          <div class="flex flex-wrap justify-between items-center text-[10px] mb-1 px-1">
-            <span class="text-slate-400 font-semibold">世界平均の思考偏差 W(t) 推移</span>
-            <div class="flex gap-2 font-mono">
-              <span class="text-amber-400" id="lbl-w1">w1:+0.00</span>
-              <span class="text-sky-400" id="lbl-w2">w2:+0.00</span>
-              <span class="text-emerald-400" id="lbl-w3">w3:+0.00</span>
-              <span class="text-rose-400" id="lbl-w4">w4:+0.00</span>
-            </div>
-          </div>
-          <div class="w-full h-24" id="chart-container">
-            <canvas id="chart-canvas"></canvas>
-          </div>
-        </div>
-      </div>
-
-      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5 shadow-xl flex-1 flex flex-col min-h-[220px]">
-        <div class="flex items-center justify-between mb-2">
-          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">年代記・世界線分岐・遺物伝承ログ</h2>
-          <button id="btn-clear-logs" type="button" class="text-[11px] text-slate-500 hover:text-slate-300">クリア</button>
-        </div>
-        <div id="event-log" class="flex-1 bg-slate-950 rounded-lg border border-slate-800/80 p-2.5 font-mono text-[11px] space-y-1.5 overflow-y-auto max-h-64"></div>
       </div>
     </div>
   </main>
 
   <!-- ========================================== -->
-  <!-- ペイン2：インタラクティブ・ロアWiki画面 -->
+  <!-- ロアWiki（中身・検索・目次・逆リンクは変更しない） -->
   <!-- ========================================== -->
-  <section id="pane-lore" class="hidden flex-1 flex flex-col overflow-hidden">
+  <section id="pane-lore" class="page-surface page-lore hidden flex-1 min-h-0 flex flex-col overflow-hidden">
     <!-- Wikiサブツールバー -->
     <div class="border-b border-slate-800 bg-slate-900/60 px-4 py-2 flex items-center justify-between gap-3">
       <div class="flex items-center gap-2">
-        <button id="wiki-btn-mobile-menu" type="button" class="lg:hidden px-2.5 py-1 rounded bg-slate-800 text-xs text-slate-300">
+        <button id="wiki-btn-mobile-menu" type="button" class="lg:hidden btn btn-outline">
           ☰ 目次
         </button>
-        <div class="flex items-center bg-slate-850 border border-slate-700/80 rounded-lg overflow-hidden">
-          <button id="wiki-btn-back" type="button" disabled class="px-2.5 py-1 text-xs text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition" title="前の記事">◀</button>
+        <div class="flex items-center bg-slate-850 border border-slate-700/80 rounded-xl overflow-hidden">
+          <button id="wiki-btn-back" type="button" disabled class="h-11 w-11 text-sm text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition" title="前の記事">◀</button>
           <div class="w-px h-4 bg-slate-700"></div>
-          <button id="wiki-btn-forward" type="button" disabled class="px-2.5 py-1 text-xs text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition" title="次の記事">▶</button>
+          <button id="wiki-btn-forward" type="button" disabled class="h-11 w-11 text-sm text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition" title="次の記事">▶</button>
         </div>
         <span class="text-xs text-slate-400 hidden sm:inline">二元坩堝と認知重力の世界 ── LORE WIKI</span>
       </div>
 
       <div class="relative w-52 sm:w-72">
-        <input id="wiki-search-input" type="text" placeholder="設定・人物・アイテム検索..." class="w-full bg-slate-950 border border-slate-700 focus:border-sky-500 rounded-lg pl-3 pr-7 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none transition" />
-        <button id="wiki-btn-clear-search" type="button" class="hidden absolute right-2 top-1.5 text-slate-500 hover:text-slate-300 text-xs">✕</button>
+        <input id="wiki-search-input" type="text" placeholder="設定・人物・アイテム検索..." class="w-full h-11 bg-slate-950 border border-slate-700 focus:border-sky-500 rounded-xl pl-3 pr-9 text-sm text-slate-200 placeholder-slate-500 focus:outline-none transition" />
+        <button id="wiki-btn-clear-search" type="button" class="hidden absolute right-1 top-0 h-11 w-8 text-slate-500 hover:text-slate-300 text-xs">✕</button>
       </div>
     </div>
 
-    <div class="flex-1 flex overflow-hidden relative min-h-[calc(100vh-110px)]">
-      <aside id="wiki-sidebar" class="fixed inset-y-24 left-0 w-72 bg-slate-900 border-r border-slate-800 flex flex-col z-20 transform -translate-x-full lg:translate-x-0 lg:static transition-transform duration-200">
+    <div class="flex-1 min-h-0 flex overflow-hidden relative">
+      <aside id="wiki-sidebar" class="absolute inset-y-0 left-0 w-72 bg-slate-900 border-r border-slate-800 flex flex-col z-20 transform -translate-x-full lg:translate-x-0 lg:static transition-transform duration-200">
         <div class="p-3 border-b border-slate-800/80 flex items-center justify-between">
           <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">階層インデックス</span>
           <div class="flex gap-1.5 text-[11px]">
-            <button id="wiki-btn-expand-all" type="button" class="text-sky-400 hover:underline">全展開</button>
+            <button id="wiki-btn-expand-all" type="button" class="btn btn-outline btn-sm">全展開</button>
             <span class="text-slate-600">/</span>
-            <button id="wiki-btn-collapse-all" type="button" class="text-slate-400 hover:underline">折りたたみ</button>
+            <button id="wiki-btn-collapse-all" type="button" class="btn btn-outline btn-sm">折りたたみ</button>
           </div>
         </div>
-        <nav id="wiki-tree-nav" class="flex-1 overflow-y-auto p-2 space-y-1 text-xs max-h-[calc(100vh-200px)]"></nav>
+        <nav id="wiki-tree-nav" class="flex-1 min-h-0 overflow-y-auto p-2 space-y-1 text-xs"></nav>
         <div class="p-3 border-t border-slate-800/80 text-[11px] text-slate-500 flex justify-between items-center">
           <span id="wiki-article-count">全 33 項目収録</span>
-          <button id="wiki-btn-home" type="button" class="text-sky-400 hover:underline">トップへ戻る</button>
+          <button id="wiki-btn-home" type="button" class="btn btn-outline btn-sm">トップへ戻る</button>
         </div>
       </aside>
 
-      <div id="wiki-sidebar-backdrop" class="fixed inset-0 bg-black/60 z-10 hidden lg:hidden"></div>
+      <div id="wiki-sidebar-backdrop" class="absolute inset-0 bg-black/60 z-10 hidden lg:hidden"></div>
 
-      <div id="wiki-main-scroll" class="flex-1 overflow-y-auto bg-slate-950 p-4 sm:p-8 lg:px-12 max-h-[calc(100vh-110px)]">
+      <div id="wiki-main-scroll" class="flex-1 min-h-0 overflow-y-auto bg-slate-950 p-4 sm:p-8 lg:px-12">
         <div class="max-w-4xl mx-auto pb-16">
           <div id="wiki-breadcrumbs" class="flex flex-wrap items-center gap-1.5 text-xs text-slate-400 mb-4"></div>
           <article id="wiki-article-container" class="bg-slate-900/70 border border-slate-800 rounded-2xl p-5 sm:p-8 shadow-2xl"></article>
@@ -364,55 +367,6 @@
       </div>
     </div>
   </section>
-
-  <!-- 長編編纂年代記モーダル -->
-  <div id="chronicle-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-40 flex items-center justify-center p-3 sm:p-5">
-    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-4xl w-full max-h-[88vh] flex flex-col shadow-2xl">
-      <div class="p-4 sm:p-5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 class="font-serif text-lg sm:text-xl font-bold text-amber-300" id="modal-world-title">世界線 #1001 長編編纂年代記</h2>
-          <p class="text-xs text-slate-400 mt-0.5">この周回の生態系・越境・反抗・偏差から自動生成された「生い立ち〜転機〜葛藤〜結末〜遺物伝承」の長編記録</p>
-        </div>
-        <div class="flex items-center gap-2">
-          <button id="btn-copy-chronicle" type="button" class="px-3 py-1.5 rounded-lg bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/40 text-sky-300 text-xs font-medium transition">
-            📋 長編テキストをコピー
-          </button>
-          <button id="btn-close-chronicle" type="button" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm">
-            ✕
-          </button>
-        </div>
-      </div>
-      <div id="chronicle-body" class="p-4 sm:p-6 overflow-y-auto space-y-6 text-sm leading-relaxed"></div>
-    </div>
-  </div>
-
-  <!-- 記録庫モーダル（組織・統治・外交・年表・刻まれた記録） -->
-  <div id="records-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-40 flex items-center justify-center p-3 sm:p-5">
-    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-5xl w-full max-h-[88vh] flex flex-col shadow-2xl">
-      <div class="p-4 sm:p-5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 class="font-serif text-lg sm:text-xl font-bold text-teal-300" id="records-title">記録庫</h2>
-          <p class="text-xs text-slate-400 mt-0.5">組織・長・統治・外交の移り変わりと、石碑や木札に刻まれて世界に残っている記録</p>
-        </div>
-        <div class="flex items-center gap-2">
-          <button id="btn-copy-records" type="button" class="px-3 py-1.5 rounded-lg bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/40 text-sky-300 text-xs font-medium transition">
-            📋 コピー
-          </button>
-          <button id="btn-close-records" type="button" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm">
-            ✕
-          </button>
-        </div>
-      </div>
-      <div class="px-4 sm:px-5 pt-3 flex flex-wrap gap-2" id="records-tabs"></div>
-      <div class="px-4 sm:px-5 pt-2 flex flex-wrap gap-1.5 hidden" id="records-filter"></div>
-      <div id="records-body" class="p-4 sm:p-5 overflow-y-auto space-y-5"></div>
-    </div>
-  </div>
-
-  <!-- 通知トースト -->
-  <div id="toast" class="fixed bottom-4 right-4 bg-slate-800 border border-slate-700 text-white px-4 py-2.5 rounded-lg shadow-2xl text-xs font-medium transform translate-y-20 opacity-0 transition-all duration-300 z-50">
-    通知
-  </div>
 
   <script type="module" src="/src/main.ts"></script>
 </body>

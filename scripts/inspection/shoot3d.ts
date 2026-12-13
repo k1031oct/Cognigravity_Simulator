@@ -8,6 +8,7 @@
 import { WorldRenderer3D } from '../../src/views/WorldRenderer3D';
 import { buildRenderPlan } from '../../src/engine/render3d/RenderPlan';
 import type { Scene3D } from '../../src/engine/render3d/Scene3D';
+import { densestBuilt, FACILITY_MODELS, frameDistance, isHomeModel as isHome } from '../../src/views/Viewpoints3D';
 
 interface Shot {
   worldSeed: number;
@@ -17,15 +18,6 @@ interface Shot {
 /** 時間を測るフレーム：ウォームアップの後に測る枚数 */
 const WARMUP_FRAMES = 2;
 const MEASURE_FRAMES = 8;
-/** 集落：密集の中心を探す半径（m）と、画面に入れる範囲の下限（m） */
-const CLUSTER_M = 120;
-const MIN_FRAME_M = 60;
-/** カメラの縦の画角（度。WorldRenderer3D と同じ） */
-const FOV = 50;
-
-const FACILITY_MODELS = new Set(['shrine', 'tavern', 'clinic', 'workshop', 'bellpost', 'market']);
-const isHome = (m: string): boolean => m.startsWith('dwelling_');
-
 const median = (xs: number[]): number => {
   const s = [...xs].sort((a, b) => a - b);
   return s.length ? s[Math.floor((s.length - 1) / 2)] : 0;
@@ -34,30 +26,6 @@ const p95 = (xs: number[]): number => {
   const s = [...xs].sort((a, b) => a - b);
   return s.length ? s[Math.min(s.length - 1, Math.ceil(s.length * 0.95) - 1)] : 0;
 };
-
-/** 終了時点で建物（施設と住まい）が最も密集している所：各建物の周り CLUSTER_M に入る建物の数が最も多い所の、その建物たちの重心 */
-function densestBuilt(scene: Scene3D, sizeM: number) {
-  const built = scene.places.filter((p) => FACILITY_MODELS.has(p.model) || isHome(p.model));
-  if (built.length === 0) return null;
-  const r = CLUSTER_M / sizeM;
-  let best = built[0];
-  let bestN = -1;
-  for (const p of built) {
-    let n = 0;
-    for (const q of built) if (Math.hypot(p.x - q.x, p.y - q.y) <= r) n++;
-    if (n > bestN) {
-      bestN = n;
-      best = p;
-    }
-  }
-  const near = built.filter((q) => Math.hypot(best.x - q.x, best.y - q.y) <= r);
-  const cx = near.reduce((a, p) => a + p.x, 0) / near.length;
-  const cy = near.reduce((a, p) => a + p.y, 0) / near.length;
-  const cz = near.reduce((a, p) => a + p.z, 0) / near.length;
-  // 建物が画面に入る範囲：重心から最も遠い建物までの距離（建物の大きさを足す）
-  const extentM = Math.max(MIN_FRAME_M, ...near.map((p) => Math.hypot(p.x - cx, p.y - cy) * sizeM + Math.max(p.widthM, p.depthM)));
-  return { cx, cy, cz, extentM };
-}
 
 function draw3d(data: Shot, px: number, view: 'world' | 'town' | 'moonlit' | 'fog') {
   const h = Math.round(px * 0.62);
@@ -77,7 +45,7 @@ function draw3d(data: Shot, px: number, view: 'world' | 'town' | 'moonlit' | 'fo
     const c = densestBuilt(data.scene, s);
     if (c) {
       // 画面の縦の画角に範囲（直径）が収まる距離（少し余白）。斜め上 0.55 rad から見る
-      const dist = (c.extentM * 1.25) / Math.tan(((FOV / 2) * Math.PI) / 180);
+      const dist = frameDistance(c.extentM);
       r.lookAt(c.cx * s, c.cy * s, c.cz, dist, 0.55);
       const inRange = (x: number, y: number): boolean => Math.hypot(x - c.cx, y - c.cy) * s <= c.extentM;
       town = {

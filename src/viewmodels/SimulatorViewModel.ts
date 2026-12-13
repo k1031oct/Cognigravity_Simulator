@@ -19,7 +19,10 @@ import {
 
 export type SimulatorStateListener = (uiState: SimulatorUiState, worldState: SimulationWorldState) => void;
 
-const SPEED_OPTIONS = [1, 2, 4] as const;
+const SPEED_OPTIONS = [1, 2, 4, 8] as const;
+/** 一括実行の Tick 数と、1回のひと区切りで使ってよい時間（ms。画面を止めないため） */
+export const BULK_TICKS = 20000;
+const BULK_SLICE_MS = 30;
 
 export class SimulatorViewModel {
   private readonly engine: SimulationEngine;
@@ -79,25 +82,77 @@ export class SimulatorViewModel {
     this.emitChange();
   }
 
-  /** 再生速度（1x → 2x → 4x）を切り替える */
+  /** 再生速度（×1 → ×2 → ×4 → ×8 → ×1）を切り替える */
   public cycleSpeed(): void {
-    const idx = SPEED_OPTIONS.indexOf(this.speed as 1 | 2 | 4);
+    const idx = SPEED_OPTIONS.indexOf(this.speed as 1 | 2 | 4 | 8);
     this.speed = SPEED_OPTIONS[(idx + 1) % SPEED_OPTIONS.length];
     this.emitChange();
   }
 
-  /** 指定ティック数（デフォルト300T）を一括早送りする */
-  public fastForward(ticks = 300): void {
-    for (let k = 0; k < ticks; k++) {
-      this.engine.step();
+  /** 一括実行の進み（実行中でなければ null） */
+  private bulk: { done: number; total: number; world: SimulationWorldState } | null = null;
+
+  /**
+   * 一括実行（既定 20,000 Tick）。実行中にもう一度呼ぶと中止する。
+   * 通常の進行と同じ engine.step() を同じ順に呼ぶだけなので、計算結果は通常の進行と同じ。画面を止めないよう少しずつ進める。
+   */
+  public toggleBulkRun(ticks = BULK_TICKS): void {
+    if (this.bulk) {
+      const done = this.bulk.done;
+      this.bulk = null;
+      this.notifyToast(`一括実行を中止しました（${done.toLocaleString()} Tick 進めた所。Tick ${this.engine.getState().tick}）`);
+      return;
     }
-    const count = this.engine.getState().chronicleEntries.length;
-    this.notifyToast(`${ticks}ティック分の歴史を進めました（この文明紀の年代記: ${count}件）`);
+    this.running = false;
+    const world = this.engine.getState();
+    this.bulk = { done: 0, total: ticks, world };
+    const job = this.bulk;
+    const chunk = (): void => {
+      if (this.bulk !== job || this.engine.getState() !== job.world) return;
+      const until = performance.now() + BULK_SLICE_MS;
+      while (job.done < job.total && performance.now() < until) {
+        this.engine.step();
+        job.done++;
+      }
+      if (job.done >= job.total) {
+        this.bulk = null;
+        const count = this.engine.getState().chronicleEntries.length;
+        this.notifyToast(`${job.total.toLocaleString()} Tick 分の歴史を進めました（この文明紀の年代記: ${count}件）`);
+        return;
+      }
+      this.emitChange();
+      setTimeout(chunk, 0);
+    };
+    this.emitChange();
+    setTimeout(chunk, 0);
+  }
+
+  /** 一括実行の進み（0〜1。実行中でなければ null） */
+  public getBulkProgress(): number | null {
+    return this.bulk ? this.bulk.done / this.bulk.total : null;
+  }
+
+  /** タブや窓が見えていない間は再生を止め、見えたら戻す */
+  private pausedByHidden = false;
+  public setVisible(visible: boolean, nowMs: number): void {
+    if (!visible && this.running) {
+      this.running = false;
+      this.pausedByHidden = true;
+      this.emitChange();
+    } else if (visible && this.pausedByHidden) {
+      this.pausedByHidden = false;
+      if (this.activeTab === 'simulator' && !document.hidden) {
+        this.running = true;
+        this.lastStepTimestamp = nowMs;
+        this.emitChange();
+      }
+    }
   }
 
   /** 新しい世界（シード指定があればそのシード、なければランダムシード）を創世する */
   public resetWorld(customSeed?: number): void {
     this.running = false;
+    this.bulk = null;
     this.comparison = null;
     this.engine.initSimulation(customSeed);
     const state = this.engine.getState();
@@ -165,18 +220,13 @@ export class SimulatorViewModel {
     setTimeout(chunk, 0);
   }
 
-  /** 境界衝動＆文化反抗を刺激する */
-  public stimulateTransgression(): void {
-    const res = this.engine.stimulateTransgression();
-    this.notifyToast(res.message);
-  }
-
   /** 正規化クリック座標 (cx, cy) から最も近い個体を選択する */
-  public selectAgentAt(cx: number, cy: number, pickRadius = 0.045): void {
+  public selectAgentAt(cx: number, cy: number, pickRadius = 0.045, selectable: (a: SimulationWorldState['agents'][number]) => boolean = () => true): void {
     const world = this.engine.getState();
     let closestId: number | null = null;
     let minDist = pickRadius;
     for (const a of world.agents) {
+      if (!selectable(a)) continue;
       const d = Math.hypot(a.x - cx, a.y - cy);
       if (d < minDist) {
         minDist = d;
@@ -204,7 +254,7 @@ export class SimulatorViewModel {
 
   /** requestAnimationFrame ループから毎フレーム呼ばれる進行ティック処理 */
   public onAnimationFrame(timestampMs: number): void {
-    if (!this.running) return;
+    if (!this.running || this.bulk) return;
     const interval = this.stepIntervalMs / this.speed;
     if (timestampMs - this.lastStepTimestamp >= interval) {
       const stepRes = this.engine.step();
@@ -216,6 +266,11 @@ export class SimulatorViewModel {
       }
       this.emitChange();
     }
+  }
+
+  /** 画面を今の世界の状態で描き直す（世界は変えない。検査用の進行の後など） */
+  public refresh(): void {
+    this.emitChange();
   }
 
   /** トースト通知メッセージをセットして状態を発行する */
@@ -230,6 +285,7 @@ export class SimulatorViewModel {
       activeTab: this.activeTab,
       running: this.running,
       speed: this.speed,
+      bulkProgress: this.getBulkProgress(),
       toastMessage: this.toastMessage,
       worldState: this.engine.getState(),
       configRepo: this.configRepo,
