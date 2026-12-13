@@ -69,6 +69,17 @@ const detail = detailFile ? JSON.parse(readFileSync(detailFile, 'utf8').trim().s
       const a = st.agents.find((x) => x.id === rec.agentId);
       return { id: a.id, policy: rec.policy, role: a.role, x: a.x, y: a.y, outdoor: a.spatial.placeId === null, count: st.players.list.length };
     });
+    // 投入位置から最寄りの人（プレイヤーを除く。選択した個体と、それ以外で最も近い人）
+    r.nearestPeople = await page.evaluate(([pid, sid]) => {
+      const st = window.__cgInspect.state();
+      const me = st.agents.find((x) => x.id === pid);
+      const S = st.scale.sizeM;
+      const list = st.agents
+        .filter((x) => x.id !== pid)
+        .map((x) => ({ id: x.id, species: x.species, distM: Math.round(Math.hypot(x.x - me.x, x.y - me.y) * S * 10) / 10 }))
+        .sort((a, b) => a.distM - b.distM);
+      return { selected: list.find((x) => x.id === sid) ?? null, other: list.find((x) => x.id !== sid) ?? null };
+    }, [r.player.id, AGENT]);
     r.time = await page.textContent('#game-time');
     r.tickInserted = await tickOf();
     await page.click('#btn-view-3d');
@@ -188,7 +199,8 @@ const detail = detailFile ? JSON.parse(readFileSync(detailFile, 'utf8').trim().s
     if (detail) {
       L.push(`- 最寄りの施設: ${detail.nearestFacility ? `${detail.nearestFacility.model}・${detail.nearestFacility.distM} m` : 'なし'}`);
       L.push(`- 最寄りの住まい: ${detail.nearestHome ? `${detail.nearestHome.model}・${detail.nearestHome.distM} m` : 'なし'}`);
-      L.push(`- 最寄りの人（投入前の場面、選択した個体を含む）: ${detail.nearestPerson ? `#${detail.nearestPerson.id}（${detail.nearestPerson.species}）・${detail.nearestPerson.distM} m` : 'なし'}`);
+      const np = r.nearestPeople;
+      L.push(`- 最寄りの人（プレイヤーを除く）: 選択した個体 #${np.selected?.id}（${np.selected?.species}）${np.selected?.distM} m、それ以外で最も近い #${np.other?.id}（${np.other?.species}）${np.other?.distM} m`);
       L.push(`- 120m 以内の施設と住まい ${detail.builtWithin120} 件の重心: ${detail.centroid ? `投入位置から ${detail.centroid.distM} m` : 'なし'}（Node の場面で計算。scripts/inspection/matureScan.ts の detail）`);
     }
     const n = r.near[120];
