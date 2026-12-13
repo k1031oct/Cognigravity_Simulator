@@ -30,7 +30,17 @@ export type MaterialId =
   | 'coral'
   | 'moss'
   | 'shell'
-  | 'stone';
+  | 'stone'
+  // 素材採取定義（docs/harvest-definition-spec-2026-12-13.md）で、生き物のパーツとして加えたマテリアル
+  | 'hide'
+  | 'fur'
+  | 'horn'
+  | 'hoof'
+  | 'feather'
+  | 'fern'
+  | 'scale'
+  | 'chitin'
+  | 'fang';
 
 export interface MaterialDef {
   id: MaterialId;
@@ -71,6 +81,16 @@ export const MATERIALS: Record<MaterialId, MaterialDef> = {
   moss: { id: 'moss', label: '霧吸い苔', density: 0.2, limit: 10, fatigue: rates(0.003, 0, 0.01, 0.004, 0.0005, 0.002) },
   shell: { id: 'shell', label: '貝殻', density: 1.4, limit: 30, fatigue: rates(0.0006, 0.001, 0.002, 0.004, 0.0005, 0.004) },
   stone: { id: 'stone', label: '石', density: 2.6, limit: 100, fatigue: rates(0.0005, 0.001, 0.12, 0.0033, 0.005, 0.002) },
+  // 生き物のパーツ（数値は仮。素材採取定義）
+  hide: { id: 'hide', label: '革（なめした皮）', density: 0.95, limit: 35, fatigue: rates(0.0015, 0.004, 0.012, 0.004, 0.001, 0.004) },
+  fur: { id: 'fur', label: '毛皮', density: 0.4, limit: 25, fatigue: rates(0.0015, 0.005, 0.015, 0.004, 0.001, 0.004) },
+  horn: { id: 'horn', label: '角（カルシウム）', density: 1.6, limit: 45, fatigue: rates(0.0008, 0.002, 0.006, 0.004, 0.001, 0.004) },
+  hoof: { id: 'hoof', label: '蹄（エナメル質）', density: 2.0, limit: 50, fatigue: rates(0.0006, 0.001, 0.004, 0.004, 0.001, 0.004) },
+  feather: { id: 'feather', label: '羽根', density: 0.05, limit: 10, fatigue: rates(0.002, 0.006, 0.02, 0.004, 0.0005, 0.005) },
+  fern: { id: 'fern', label: '無影シダの葉と茎', density: 0.3, limit: 5, fatigue: SOFT },
+  scale: { id: 'scale', label: '鱗', density: 1.3, limit: 30, fatigue: rates(0.0008, 0.001, 0.003, 0.004, 0.0005, 0.004) },
+  chitin: { id: 'chitin', label: '甲殻', density: 1.2, limit: 25, fatigue: rates(0.001, 0.002, 0.004, 0.004, 0.001, 0.005) },
+  fang: { id: 'fang', label: '牙・顎刃', density: 2.1, limit: 70, fatigue: rates(0.0005, 0.001, 0.004, 0.003, 0.0005, 0.003) },
 };
 
 /** 素材の一片：どのマテリアルを何リットル（負の体積は、作る時に抜けた分。干して抜けた水など） */

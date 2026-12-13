@@ -6,6 +6,7 @@
  * 対策は既存の仕組みに実際に効く行動で、成否は確率で振らず、窓の終わりの問題ベクトルの前後比較で決まる。
  */
 
+import { partsTaker } from './Harvesting';
 import { notePrayer } from './Venues';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -359,7 +360,7 @@ export function executeCountermeasure(
       return true;
     }
     case 'stock_herbs': {
-      const got = harvestProduct(state.ecosystem, 'herbs', FORAGE_EFFORT);
+      const got = harvestProduct(state.ecosystem, 'herbs', FORAGE_EFFORT, partsTaker(state, owner, 'forage'));
       if (got <= 0) return false;
       learningOf(owner).herbReserve += got;
       owner.energy -= FORAGE_ENERGY;

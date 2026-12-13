@@ -2,6 +2,7 @@
  * シミュレーション世界全体の状態モデル（DATA_FLOW.md 準拠）
  */
 
+import { createHarvestWorld, type HarvestWorld } from './HarvestTypes';
 import { createSpaceState, type SpaceState } from './SpaceTypes';
 import { seedNaturalCaves } from '../engine/space/NaturalCaves';
 import { createVenueState, type VenueState } from './VenueTypes';
@@ -164,6 +165,8 @@ export interface SimulationWorldState {
   /** 脅威と三種族の出会い・食料の源泉・親子の累計（外から数えるだけ。docs/threat-society-spec-2026-12-13.md） */
   threatEncounters: ThreatEncounterStats;
   foodSources: FoodSourceStats;
+  /** 素材採取（個人の採取・狩り、素材と品の時価、開発。docs/harvest-definition-spec-2026-12-13.md） */
+  harvest: HarvestWorld;
   family: FamilyStats;
   /** 医療の累計（治療・出産・新生児・死因。Medicine） */
   medicalStats: MedicalStats;
@@ -354,6 +357,7 @@ export function createInitialWorldState(worldSeed: number, scale: WorldScale = W
     wild: createWildState(),
     threatEncounters: createThreatEncounterStats(),
     foodSources: createFoodSourceStats(),
+    harvest: createHarvestWorld(),
     family: createFamilyStats(),
     medicalStats: createMedicalStats(),
     learning: createLearningWorld(),

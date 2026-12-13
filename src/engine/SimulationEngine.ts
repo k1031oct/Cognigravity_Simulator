@@ -2,6 +2,7 @@
  * シミュレーション進行中核エンジン SimulationEngine（DATA_FLOW.md v3.5 第4節パイプライン準拠）
  */
 
+import { processHarvesting } from './Harvesting';
 import { beginSpace, endSpace } from './space/SpaceSystem';
 import { processConstruction } from './Construction';
 import { processGrievance } from './Grievance';
@@ -189,6 +190,7 @@ export class SimulationEngine {
     const byId = new Map<number, WorldAgent>();
     for (const a of state.agents) byId.set(a.id, a);
     processMedicine(state);
+    processHarvesting(state);
     processLearningCycle(state, byId);
     processGreatCrystal(state);
     processGrievance(state);

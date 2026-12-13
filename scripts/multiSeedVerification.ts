@@ -29,6 +29,7 @@ import { collectLoad, createLoadAgg, printLoad } from './loadReport';
 import { collectFatigue, createFatigueAgg, printFatigue, sampleFatigue } from './fatigueReport';
 import { collectCaves, createCaveAgg, printCaves, sampleCaves } from './caveReport';
 import { collectDens, createDenAgg, printDens, sampleDens } from './denReport';
+import { collectHarvest, createHarvestAgg, printHarvest } from './harvestReport';
 import { collectThreatSociety, createThreatSocietyAgg, printThreatSociety, sampleThreatSociety } from './threatSocietyReport';
 import { collectOcclusion, createOcclusionAgg, printOcclusion } from './occlusionReport';
 import { collectSight, createSightAgg, printSight } from './sightReport';
@@ -118,6 +119,7 @@ export function runMultiSeedVerification(
   const cv = createCaveAgg();
   const dn = createDenAgg();
   const tsoc = createThreatSocietyAgg();
+  const hv = createHarvestAgg();
   const oc = createOcclusionAgg();
   const si = createSightAgg();
   const sk = createSkillAgg();
@@ -302,6 +304,7 @@ export function runMultiSeedVerification(
     collectCaves(cv, st, seed);
     collectDens(dn, st, seed);
     collectThreatSociety(tsoc, st, seed);
+    collectHarvest(hv, st, seed);
     collectOcclusion(oc, st, seed, maxHumans);
     collectSight(si, st);
     collectSkills(sk, st);
@@ -421,6 +424,7 @@ export function runMultiSeedVerification(
   printCaves(cv);
   printDens(dn);
   printThreatSociety(tsoc);
+  printHarvest(hv);
   printOcclusion(oc);
   printSight(si);
   printTradeCauses(tc);

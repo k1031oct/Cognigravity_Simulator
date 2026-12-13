@@ -12,6 +12,7 @@
  * 乱数は使わない（行き先などは id とティックからの決定論的なハッシュ）。
  */
 
+import { partsTaker } from './Harvesting';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -247,7 +248,7 @@ function forageForSelf(state: SimulationWorldState, a: WorldAgent): void {
     satisfyDesire(state, a, 'autonomy');
     return;
   }
-  const got = harvestProduct(state.ecosystem, 'rawFood', FORAGE_EFFORT);
+  const got = harvestProduct(state.ecosystem, 'rawFood', FORAGE_EFFORT, partsTaker(state, a, 'forage'));
   if (got <= 0) return;
   a.satiety = Math.min(100, a.satiety + FORAGE_SATIETY * got);
   a.energy -= 4;

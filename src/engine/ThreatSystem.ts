@@ -17,6 +17,7 @@
  * 脅威から受ける傷は紛争の消耗として闘う力で割って受ける。
  */
 
+import { ARMOR_DAMAGE_FACTOR, gainThreatParts } from './Harvesting';
 import { shelterDamageFactor } from './Exposure';
 import { isHunter } from './SocietySystem';
 import type { SimulationWorldState } from '../models/WorldState';
@@ -436,7 +437,7 @@ export function processThreats(state: SimulationWorldState, rng: SeededRandom, t
     for (const a of humans) {
       if (Math.hypot(a.x - t.x, a.y - t.y) > CONTACT) continue;
       // 住まいの中にいれば傷は和らぐ（Exposure）
-      a.sufferCombatAttrition(damageOf(t) * shelterDamageFactor(a));
+      a.sufferCombatAttrition(damageOf(t) * shelterDamageFactor(a) * (a.hasArmor ? ARMOR_DAMAGE_FACTOR : 1));
       state.threatEncounters.hitsOn[a.species]++;
       // 巣から出た獣に襲われた（同じ獣の続けての傷は1件）
       if (t.denId !== undefined && (a.lastThreatHitBy !== t.id || state.tick - a.lastThreatHitTick > 24)) noteDenAttack(state, a, t.denId);
@@ -517,6 +518,8 @@ export function processThreats(state: SimulationWorldState, rng: SeededRandom, t
       if (slayer) state.threatEncounters.slainBy[slayer.species]++;
       // 仕留めた肉は仕留めた人の蓄えへ（倉庫はない。幼体は肉も少ない）
       if (def.meat > 0 && slayer) addFood(slayer.larder, 'meat', def.meat * sizeFactor(t.size));
+      // 仕留めた体からパーツ（毛皮・牙・顎刃・鱗・骨）を取る（素材採取定義）
+      if (slayer) gainThreatParts(state, slayer, t.kind, sizeFactor(t.size));
       if (slayer) reportDeed(state, slayer, 'threat_slain', def.meat > 0 ? 2 : 1, `#${slayer.id}が${def.label}を仕留めた`, { x: t.x, y: t.y });
       logThreat(state, t.kind, `⚔️【脅威の撃退】人々が${def.label}を仕留め、その肉を持ち帰りました。`);
       continue;

@@ -187,7 +187,8 @@ export function harvestProduct(
   product: EcoProduct,
   effort: number,
   onTake?: (speciesId: EcoSpeciesId, amount: number) => void,
-  bands: readonly number[] | null = null
+  bands: readonly number[] | null = null,
+  only: readonly EcoSpeciesId[] | null = null
 ): number {
   if (effort <= 0) return 0;
   const targets: {
@@ -199,7 +200,7 @@ export function harvestProduct(
   }[] = [];
   for (const sp of eco.species) {
     const def = getSpeciesDefinition(sp.speciesId);
-    if (def.product !== product) continue;
+    if (only ? !only.includes(def.id) : def.product !== product) continue;
     if (bands && !bands.includes(def.band)) continue;
     for (let p = 0; p < sp.patches.length; p++) {
       const B = sp.patches[p];
@@ -231,11 +232,28 @@ export function harvestProduct(
 }
 
 /** 野生から食料を獲り、獲れた種ごとの品目（鮮魚・獣肉・卵・野草・乳・海藻）で倉庫へ入れる。戻り値は採取量 */
-export function harvestWildFood(eco: EcosystemState, wh: WarehouseInventory, effort: number): number {
+export function harvestWildFood(
+  eco: EcosystemState,
+  wh: WarehouseInventory,
+  effort: number,
+  onTake?: (speciesId: EcoSpeciesId, amount: number) => void
+): number {
   return harvestProduct(eco, 'rawFood', effort, (speciesId, amount) => {
     const item: RawFoodId = SPECIES_FOOD_ITEM[speciesId] ?? 'greens';
     wh.food[item] += amount;
+    onTake?.(speciesId, amount);
   });
+}
+
+/** 決まった種（同じ種の群れ違いを含む）だけから採る（個人がその場で採る。素材採取定義）。帯域を渡せばその帯域の群れだけ */
+export function harvestSpecies(
+  eco: EcosystemState,
+  ids: readonly EcoSpeciesId[],
+  effort: number,
+  onTake?: (speciesId: EcoSpeciesId, amount: number) => void,
+  bands: readonly number[] | null = null
+): number {
+  return harvestProduct(eco, 'rawFood', effort, onTake, bands, ids);
 }
 
 /** 生食料の在庫合計 */

@@ -45,6 +45,8 @@ import type { SimulationWorldState } from './WorldState';
 import { appendWorldLog } from './WorldState';
 import type { SeededRandom } from '../utils/prng';
 import type { JobId } from '../data/ecologyAndIndustries';
+import type { MaterialId } from '../data/materials';
+import type { CraftKind } from '../data/harvestDefinitions';
 import { clamp } from '../utils/math';
 import { decideAgentTarget } from './AgentBehavior';
 import { applyAgentInteractionsAndMovement } from './AgentInteraction';
@@ -177,6 +179,15 @@ export class WorldAgent {
   public toolSign: 0 | 1 | 2 | 3 = 0;
   /** 身を守る武具（市場で買う。壊れることがある） */
   public hasWeapon = false;
+  /** 採取・狩りで得た素材（マテリアルごとの体積 L。素材採取定義 docs/harvest-definition-spec-2026-12-13.md） */
+  public pouch: Partial<Record<MaterialId, number>> = {};
+  /** 作って手元に置いている品（防具・靴・防寒具・装飾具の数。現物で売る） */
+  public crafted: Partial<Record<CraftKind, number>> = {};
+  /** 身に着けている防具・靴・防寒具と、持っている装飾具の数 */
+  public hasArmor = false;
+  public hasShoes = false;
+  public hasColdwear = false;
+  public ornaments = 0;
   /** 今取り組んでいる課題（ミッション）。MissionSystem が1生活日ごとに見直す */
   public mission: Mission | null = null;
   /** 最近の課題の破綻率（0〜1、移動平均）。反抗思想を育てる */

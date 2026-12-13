@@ -14,6 +14,7 @@
  * を職業別の就業人数（JobAssignment.ts）から進める。量はすべて「1人1生活日あたり」で定義する。
  */
 
+import { partsTaker } from './Harvesting';
 import { digAt } from './space/PlacePackets';
 import { restsFromDigging } from './space/CaveOmens';
 import { noteEarning } from './Skills';
@@ -214,7 +215,7 @@ function deliverWorkerFood(
     switch (a.job) {
       case 'fisher_hunter':
         // 野生の鮮魚・獣肉・卵・野草を獲る（乱獲すると枯渇する）
-        harvestWildFood(eco, wh, (WILD_HARVEST_PER_WORKER * days) / (1 + (perWorkerDaily.fisher_hunter ?? 0) / FISHING_GROUNDS));
+        harvestWildFood(eco, wh, (WILD_HARVEST_PER_WORKER * days) / (1 + (perWorkerDaily.fisher_hunter ?? 0) / FISHING_GROUNDS), partsTaker(state, a, 'work'));
         break;
       case 'aquaculturist':
         // 珊瑚棚の灯籠海藻（野生を減らさない）

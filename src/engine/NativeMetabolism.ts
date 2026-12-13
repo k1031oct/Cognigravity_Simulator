@@ -11,6 +11,7 @@
  * 乱数は使わない。
  */
 
+import { partsTaker } from './Harvesting';
 import type { SimulationWorldState } from '../models/WorldState';
 import { computeEnvClocks } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -122,7 +123,7 @@ function wantedFood(a: WorldAgent): number {
 
 /** 海の民：海のバイオマスを食べる（帯 5・6 の生食料の種から。乱獲すれば枯れる） */
 export function eatSeaBiomass(state: SimulationWorldState, a: WorldAgent, amount: number): number {
-  const got = harvestProduct(state.ecosystem, 'rawFood', amount, undefined, SEA_BANDS);
+  const got = harvestProduct(state.ecosystem, 'rawFood', amount, partsTaker(state, a, 'forage'), SEA_BANDS);
   state.speciesTraits.seaEaten += got;
   eat(state, a, got);
   return got;
