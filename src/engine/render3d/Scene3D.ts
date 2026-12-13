@@ -44,6 +44,8 @@ export interface CreatureInstance {
   wet: number;
   /** 出どころ：台帳（群れ・群生）・人里に出た脅威・巣にいる個体 */
   source: 'ledger' | 'threat' | 'den';
+  /** 人里に出た脅威の id（描画の Tick 間補間で前後の Tick の同じ個体を対応付ける。読み取り専用） */
+  id?: number;
 }
 
 export interface PlaceInstance {
@@ -75,6 +77,10 @@ export interface PersonInstance {
   z: number;
   /** 場所（洞窟・建物）の中にいるか */
   indoors: boolean;
+  /** 個体の id（描画の Tick 間補間・プレイヤー視点の追従に使う。読み取り専用で社会へは渡さない） */
+  id: number;
+  /** 向き（ラジアン。0 = x の正、π/2 = 海の方）：進んでいる方向、止まっていれば目的の方向、なければ null */
+  heading: number | null;
 }
 
 export interface Sky {
@@ -302,7 +308,7 @@ function threatCreatures(state: SimulationWorldState, sea: number, out: Creature
     const heading = Math.atan2(t.homeY - t.y, 0) + (t.retreating ? 0 : Math.PI);
     out.push({
       creature: model.id, x: t.x, y: t.y, z, yaw: yawOf(state, model.facing, t.x, t.y, h, heading),
-      scale: t.size ?? 1, count: 1, moving: true, wet: wetOf(state, t.x, t.y, z, sea), source: 'threat',
+      scale: t.size ?? 1, count: 1, moving: true, wet: wetOf(state, t.x, t.y, z, sea), source: 'threat', id: t.id,
     });
   }
   const dens = new Map(state.space.places.map((p) => [p.id, p]));
@@ -391,7 +397,10 @@ function peopleOf(state: SimulationWorldState, sea: number): PersonInstance[] {
   return state.agents.map((a) => {
     const ground = heightAt(state, a.x, a.y);
     const z = ground < sea ? (a.species === 'abyssal' ? Math.max(ground, sea - 1.2) : sea - 0.6) : ground;
-    return { species: a.species, x: a.x, y: a.y, z, indoors: a.spatial.placeId !== null };
+    const goal = a.trip ? (a.trip.phase === 'back' ? { x: a.trip.fromX, y: a.trip.fromY } : { x: a.trip.toX, y: a.trip.toY }) : a.foodSource ?? a.demandAt;
+    const heading =
+      Math.hypot(a.vx, a.vy) > 1e-7 ? Math.atan2(a.vy, a.vx) : goal && Math.hypot(goal.x - a.x, goal.y - a.y) > 1e-6 ? Math.atan2(goal.y - a.y, goal.x - a.x) : null;
+    return { species: a.species, x: a.x, y: a.y, z, indoors: a.spatial.placeId !== null, id: a.id, heading };
   });
 }
 
@@ -409,10 +418,22 @@ export function atmosphereOf(state: SimulationWorldState, env: EnvClocks): { sky
   return { sky, sea: seaOf(state, env, prev, wind), fog: fogOf(state, sky) };
 }
 
-export function buildScene3D(state: SimulationWorldState, env: EnvClocks = computeEnvClocks(state, false)): Scene3D {
-  const { sky, sea, fog } = atmosphereOf(state, env);
+/** 台帳の群れ・群生だけ（重いので、観察再生では 12 Tick ごとに組み直して使い回す） */
+export function ledgerCreaturesOf(state: SimulationWorldState, seaLevel: number): { creatures: CreatureInstance[]; skipped: number } {
   const creatures: CreatureInstance[] = [];
-  const skipped = ledgerCreatures(state, sea.level, creatures);
+  const skipped = ledgerCreatures(state, seaLevel, creatures);
+  return { creatures, skipped };
+}
+
+export function buildScene3D(
+  state: SimulationWorldState,
+  env: EnvClocks = computeEnvClocks(state, false),
+  opts: { ledger?: { creatures: CreatureInstance[]; skipped: number } } = {}
+): Scene3D {
+  const { sky, sea, fog } = atmosphereOf(state, env);
+  const ledger = opts.ledger ?? ledgerCreaturesOf(state, sea.level);
+  const creatures: CreatureInstance[] = [...ledger.creatures];
+  const skipped = ledger.skipped;
   threatCreatures(state, sea.level, creatures);
   return {
     tick: state.tick,

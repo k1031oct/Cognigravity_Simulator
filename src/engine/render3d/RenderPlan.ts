@@ -40,6 +40,8 @@ export interface PrimInstance {
   ax: number;
   ay: number;
   az: number;
+  /** 動く個体の印（'p:人の id'・'t:脅威の id'）。描画の Tick 間補間とプレイヤー視点で、足元を中心に動かす・隠すのに使う */
+  ref?: string;
 }
 
 /** 同じ形・同じ質感でまとめて描くひと束 */
@@ -299,6 +301,7 @@ function placeCreature(b: Batcher, c: CreatureInstance, seed: number, index: num
         b.add(`c:${c.creature}.${s.part}|${wet}`, s.prim, creatureMaterial(c.creature, s.part, wet), 'creature', {
           x: px + ox, y: py + s.at[1] * H * k, z: pz + oz, yaw, pitch: s.pitch ?? 0,
           sx: s.size[0] * L * k, sy: s.size[1] * H * k, sz: s.size[2] * W * k, ax: px, ay: py, az: pz,
+          ...(c.source === 'threat' && c.id !== undefined ? { ref: `t:${c.id}` } : {}),
         });
       }
     }
@@ -399,25 +402,52 @@ const personMat = (s: Species): RenderMaterial => ({ ...RENDER_MATERIALS.hide, c
 
 /* ─────────────────────── 組み立て ─────────────────────── */
 
-export function buildRenderPlan(scene: Scene3D, seed: number): RenderPlan {
+/**
+ * creatureIndexOffset：場面の生き物の並びの何番目から始まるか（台帳の群れだけを先に組んで使い回す時、
+ * 残りを同じ番号のハッシュで組むため。0 なら場面全体を組むのと同じ）
+ */
+export function buildRenderPlan(scene: Scene3D, seed: number, opts: { creatureIndexOffset?: number } = {}): RenderPlan {
   const b = new Batcher();
   const sizeM = scene.terrain.cellWM * scene.terrain.cols;
+  const off = opts.creatureIndexOffset ?? 0;
   let culled = 0;
   let individuals = 0;
   scene.creatures.forEach((c, i) => {
-    culled += placeCreature(b, c, seed, i, sizeM, scene.sea.level);
+    culled += placeCreature(b, c, seed, off + i, sizeM, scene.sea.level);
     individuals += Math.min(c.count, MAX_DRAWN_PER_GROUP);
   });
   scene.places.forEach((p, i) => placePlace(b, p, sizeM, seed, i));
   for (const p of scene.people) {
     const m = personMat(p.species);
     const tall = p.species === 'highlander' ? 1.9 : p.species === 'abyssal' ? 1.6 : 1.7;
-    const at = { ax: p.x * sizeM, ay: p.z, az: p.y * sizeM };
+    const at = { ax: p.x * sizeM, ay: p.z, az: p.y * sizeM, ref: `p:${p.id}` };
     b.add(`h:${p.species}`, 'cylinder', m, 'person', { x: at.ax, y: p.z + tall * 0.42, z: at.az, yaw: 0, pitch: 0, sx: 0.45, sy: tall * 0.84, sz: 0.45, ...at });
     b.add(`h:${p.species}`, 'sphere', m, 'person', { x: at.ax, y: p.z + tall * 0.92, z: at.az, yaw: 0, pitch: 0, sx: 0.28, sy: 0.3, sz: 0.28, ...at });
   }
   const batches = [...b.map.values()].sort((x, y) => (x.key < y.key ? -1 : x.key > y.key ? 1 : 0));
   return { tick: scene.tick, sizeM, batches, culledIndividuals: culled, individuals, places: scene.places.length, people: scene.people.length };
+}
+
+/**
+ * 2つの計画を合わせる（先に組んだ台帳の群れの計画 + 残りの計画）。同じ束は a の後ろに b を続けるので、
+ * 場面全体を一度に組んだ時と同じ並びになる（台帳の群れは場面の生き物の並びの先頭）
+ */
+export function mergeRenderPlans(a: RenderPlan, b: RenderPlan): RenderPlan {
+  const map = new Map<string, PrimBatch>();
+  for (const bt of a.batches) map.set(bt.key, { ...bt, instances: [...bt.instances] });
+  for (const bt of b.batches) {
+    const e = map.get(bt.key);
+    if (e) e.instances.push(...bt.instances);
+    else map.set(bt.key, { ...bt, instances: [...bt.instances] });
+  }
+  const batches = [...map.values()].sort((x, y) => (x.key < y.key ? -1 : x.key > y.key ? 1 : 0));
+  return {
+    tick: b.tick, sizeM: b.sizeM, batches,
+    culledIndividuals: a.culledIndividuals + b.culledIndividuals,
+    individuals: a.individuals + b.individuals,
+    places: a.places + b.places,
+    people: a.people + b.people,
+  };
 }
 
 /** 測定用の要約（数字だけ）と、同じ場面から同じ並びが出るかを確かめる指紋 */

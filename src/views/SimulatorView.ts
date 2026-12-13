@@ -16,6 +16,7 @@ import type { SimulatorUiState } from '../state/SimulatorUiState';
 import type { RecordsTab } from '../state/RecordsUiState';
 import type { DisplayFilter } from '../state/DisplayFilter';
 import { POLICIES } from '../models/PlayerTypes';
+import { OBSERVE_SPEED } from '../viewmodels/SimulatorViewModel';
 import { WorldCanvasRenderer } from './WorldCanvasRenderer';
 import { WorldRenderer3D } from './WorldRenderer3D';
 import { ChartCanvasRenderer } from './ChartCanvasRenderer';
@@ -46,6 +47,9 @@ export class SimulatorView {
   private resetArmedUntil = 0;
   private resetTimer: number | null = null;
   private lastCounts = 0;
+  /** 古い Tick との補間を捨てる合図（再生・速度・世界・一括実行・プレイヤー数が変わったら捨てる） */
+  private interpKey = '';
+  private lastWorldRef: SimulationWorldState | null = null;
   /** 直前に集落の視点へ移った時の範囲内の数（検査用） */
   private lastTown: ReturnType<WorldRenderer3D['viewSettlement']> = null;
 
@@ -71,6 +75,13 @@ export class SimulatorView {
     (window as unknown as { __cgView: unknown }).__cgView = {
       camera: () => (this.is3d() ? this.world3d!.stats() : null),
       town: () => this.lastTown,
+      pov: () => this.world3d?.povInfo() ?? null,
+      povProbe: (alpha: number) => this.world3d?.povProbe(alpha) ?? null,
+      povNearby: (r: number) => this.world3d?.povNearby(r) ?? null,
+      perf: () => this.world3d?.perfStats() ?? null,
+      resetPerf: () => this.world3d?.resetPerf(),
+      look: (dx: number, dy: number) => this.world3d?.lookBy(dx, dy),
+      stepTimes: () => this.viewModel.getObserveStepTimes(),
     };
     this.viewModel.subscribe((uiState, worldState) => {
       this.render(uiState, worldState);
@@ -236,6 +247,15 @@ export class SimulatorView {
     $('view-presets').addEventListener('click', (e) => {
       const preset = (e.target as HTMLElement).closest<HTMLElement>('[data-preset]')?.dataset.preset;
       if (!preset || !this.world3d) return;
+      if (preset === 'pov') {
+        this.onPovButton();
+        return;
+      }
+      if (preset === 'front') {
+        this.world3d.povFront();
+        return;
+      }
+      this.closePovList();
       if (preset === 'world') this.world3d.resetView();
       else if (preset === 'town') {
         this.lastTown = this.world3d.viewSettlement();
@@ -246,9 +266,71 @@ export class SimulatorView {
         if (a) this.world3d.viewFocus(a.x, a.y);
       }
     });
-    this.container.addEventListener('dblclick', (e) => {
-      if (this.world3d?.isVisible() && e.target === this.world3d.canvas) this.world3d.resetView();
+    $('pov-list').addEventListener('click', (e) => {
+      const id = (e.target as HTMLElement).closest<HTMLElement>('[data-pov-id]')?.dataset.povId;
+      if (id) this.enterPov(Number(id));
     });
+    this.container.addEventListener('dblclick', (e) => {
+      if (this.world3d?.isVisible() && e.target === this.world3d.canvas) {
+        this.world3d.resetView();
+        this.syncPov();
+      }
+    });
+  }
+
+  /* ─────────── プレイヤー視点 ─────────── */
+
+  /** 投入済みで生きているプレイヤー（#id と方針） */
+  private livePlayers(): { id: number; label: string }[] {
+    const w = this.viewModel.getWorldState();
+    const alive = new Set(w.agents.map((a) => a.id));
+    return w.players.list.filter((r) => r.endedTick === null && alive.has(r.agentId)).map((r) => ({ id: r.agentId, label: POLICIES[r.policy].label }));
+  }
+
+  private onPovButton(): void {
+    const ps = this.livePlayers();
+    if (ps.length === 0) return;
+    if (ps.length === 1 && this.world3d?.povId() === null) {
+      this.enterPov(ps[0].id);
+      return;
+    }
+    // 複数なら一覧から選ぶ（視点中に押しても、対象を切り替える一覧を開く）
+    const list = $('pov-list');
+    if (!list.classList.contains('hidden')) {
+      this.closePovList();
+      return;
+    }
+    const cur = this.world3d?.povId() ?? null;
+    list.innerHTML = ps
+      .map((p) => `<button type="button" class="pov-item${p.id === cur ? ' is-on' : ''}" data-pov-id="${p.id}" role="option" aria-selected="${p.id === cur}">#${p.id} ${p.label}</button>`)
+      .join('');
+    list.classList.remove('hidden');
+  }
+
+  private closePovList(): void {
+    $('pov-list').classList.add('hidden');
+  }
+
+  private enterPov(id: number): void {
+    this.closePovList();
+    if (!this.world3d) return;
+    // 停止中でも入れるように、今の状態で場面を組んでから入る
+    this.world3d.update(this.viewModel.getWorldState(), this.viewModel.getUiState().envClocks);
+    if (!this.world3d.enterPov(id)) this.ticker.notify(`#${id} は場面にいないので、プレイヤー視点に入れません`, true);
+    this.syncPov();
+  }
+
+  /** プレイヤー視点のボタン（未投入なら無効）・正面ボタン */
+  private syncPov(): void {
+    const btn = $('btn-pov') as HTMLButtonElement;
+    const n = this.livePlayers().length;
+    const on = this.world3d?.povId() != null;
+    btn.disabled = n === 0;
+    btn.textContent = n === 0 ? 'プレイヤー視点（未投入）' : on ? `プレイヤー視点 #${this.world3d!.povId()}` : 'プレイヤー視点';
+    btn.classList.toggle('is-on', on);
+    btn.setAttribute('aria-pressed', String(on));
+    $('btn-pov-front').classList.toggle('hidden', !on);
+    if (n === 0) this.closePovList();
   }
 
   private is3d(): boolean {
@@ -261,6 +343,11 @@ export class SimulatorView {
       try {
         this.world3d = new WorldRenderer3D(this.container);
         this.world3d.setFilter(this.filterPanel.filter);
+        this.world3d.setObserve(this.viewModel.getUiState().speed === OBSERVE_SPEED);
+        this.world3d.onPovLost = () => {
+          this.ticker.notify('プレイヤー視点の対象がいなくなったので、全体の視点へ戻しました');
+          this.syncPov();
+        };
       } catch (e) {
         this.ticker.notify(`3D を始められませんでした（2D のまま続けます）：${e instanceof Error ? e.message : String(e)}`, true);
         return;
@@ -271,6 +358,9 @@ export class SimulatorView {
       this.world3d.show();
       this.world3d.setSuspended(this.status.isOpen());
     } else {
+      // 2D へ切り替えたらプレイヤー視点を終える
+      this.world3d.exitPov();
+      this.closePovList();
       this.world3d.hide();
       this.worldCanvas.style.display = '';
     }
@@ -331,6 +421,7 @@ export class SimulatorView {
     mx.title = this.isMaximized() ? '最大化を解除（Esc）' : '最大化';
     mx.setAttribute('aria-label', mx.title);
     $('view-presets').classList.toggle('hidden', !this.is3d());
+    this.syncPov();
   }
 
   /** 世界の描画：3D を見ていれば 3D、そうでなければ 2D の地図。ステータスで覆われている間は描かない */
@@ -390,7 +481,16 @@ export class SimulatorView {
     const playing = ui.running;
     $('icon-play').textContent = playing ? '⏸ 停止' : '▶ 開始';
     $('btn-toggle').className = `btn ${playing ? 'btn-selected' : 'btn-primary'}`;
-    $('btn-speed').textContent = `×${ui.speed}`;
+    $('btn-speed').textContent = ui.speed === OBSERVE_SPEED ? '観察 1/秒' : `×${ui.speed}`;
+    // 観察再生と補間：一時停止・再開・速度変更・創世・一括実行・プレイヤー投入の直後は、古い Tick との補間を捨てる
+    if (this.world3d) {
+      this.world3d.setObserve(ui.speed === OBSERVE_SPEED);
+      const key = `${ui.running}|${ui.speed}|${ui.bulkProgress !== null}|${world.players.list.length}`;
+      if (key !== this.interpKey || world !== this.lastWorldRef) this.world3d.resetInterp();
+      this.interpKey = key;
+      this.lastWorldRef = world;
+      if (this.is3d()) this.syncPov();
+    }
     const bulk = $('btn-fast-sim');
     if (ui.bulkProgress !== null) {
       bulk.textContent = `■ 中止 ${Math.floor(ui.bulkProgress * 100)}%`;

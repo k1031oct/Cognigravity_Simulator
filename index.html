@@ -56,10 +56,14 @@
         </div>
 
         <!-- 3D の視点プリセット（3D 表示中だけ） -->
-        <div id="view-presets" class="hidden absolute left-2 bottom-2 z-20 flex gap-2">
+        <div id="view-presets" class="hidden absolute left-2 right-16 bottom-2 z-20 flex flex-wrap-reverse gap-2">
           <button type="button" data-preset="world" class="overlay-btn overlay-btn-wide" title="全体を見る">全体</button>
           <button type="button" data-preset="town" class="overlay-btn overlay-btn-wide" title="建物が最も密集した集落を見る">集落</button>
           <button type="button" data-preset="focus" class="overlay-btn overlay-btn-wide hidden" title="選んでいる個体へ寄る">選んだ人へ</button>
+          <!-- プレイヤー視点：投入済みで生きているプレイヤーの目から（複数なら一覧から選ぶ） -->
+          <button type="button" id="btn-pov" data-preset="pov" class="overlay-btn overlay-btn-wide" title="プレイヤーの目の高さから見る" aria-pressed="false">プレイヤー視点</button>
+          <button type="button" id="btn-pov-front" data-preset="front" class="overlay-btn overlay-btn-wide hidden" title="進行方向（基本の向き）へ戻す">正面</button>
+          <div id="pov-list" class="pov-list hidden" role="listbox" aria-label="プレイヤー視点の対象"></div>
         </div>
 
         <!-- 表示フィルター（描画だけの切り替え。シミュレーションは止めない） -->
