@@ -1,11 +1,12 @@
 /**
  * プレイヤー視点の成熟した集落での再撮影（docs/player-viewpoint-mature-settlement-reshoot-2026-12-13.md）
  *
- * 撮影状態の選択は scripts/inspection/matureScan.ts（Node で 3D 場面を組み、povNearby と同じ定義で数える）。
+ * 撮影状態の選択は scripts/inspection/matureScanWeb.cjs（画面と同じ世界で 3D 場面を組み、povNearby と同じ定義で数える）。
+ * Node（matureScan.ts）の世界は画面と Tick 80 前後から食い違うので、選択には画面の世界の結果を使う。
  * 選んだシード・Tick を画面で再現し、候補の個体を選んでプレイヤーを1人だけ投入し、Tick を進めずに停止したまま撮る。
  * 報告は数字と確認結果だけ（評価はしない）。src/ は変えない。
  *
- * 使い方: pnpm run build && node scripts/inspection/matureShoot.cjs <シード> <Tick> <個体id> <scan の JSON ファイル（複数可、カンマ区切り）> <detail の JSON ファイル>
+ * 使い方: pnpm run build && node scripts/inspection/matureShoot.cjs <scanWeb の JSON ファイル（複数可、カンマ区切り。条件を満たした最上位を撮る）> [Node の scan の JSON（比較用）]
  */
 const { spawn, spawnSync, execSync } = require('node:child_process');
 const { mkdirSync, writeFileSync, readFileSync } = require('node:fs');
@@ -13,10 +14,7 @@ const { join } = require('node:path');
 const { chromium } = require('playwright');
 
 const SPEC = 'docs/player-viewpoint-mature-settlement-reshoot-2026-12-13.md';
-const [seedArg, tickArg, agentArg, scanFiles = '', detailFile = ''] = process.argv.slice(2);
-const SEED = Number(seedArg);
-const TICK = Number(tickArg);
-const AGENT = Number(agentArg);
+const [scanFiles = '', nodeScanFile = ''] = process.argv.slice(2);
 const PORT = 4183;
 const URL = `http://localhost:${PORT}/`;
 const WIDE = { width: 1440, height: 900 };
@@ -34,7 +32,13 @@ const scans = scanFiles
   .split(',')
   .filter(Boolean)
   .map((f) => JSON.parse(readFileSync(f, 'utf8').trim().split('\n').pop()));
-const detail = detailFile ? JSON.parse(readFileSync(detailFile, 'utf8').trim().split('\n').pop()) : null;
+const nodeScan = nodeScanFile ? JSON.parse(readFileSync(nodeScanFile, 'utf8').trim().split('\n').pop()) : null;
+const chosen = scans.find((x) => x.best) ?? null;
+const pick = chosen ? chosen.best : (scans.find((x) => x.closest) ?? {}).closest;
+const SEED = chosen ? chosen.seed : scans[0].seed;
+const TICK = pick.tick;
+const AGENT = pick.agentId;
+const detail = pick.detail ?? null;
 
 (async () => {
   const t0 = Date.now();
@@ -62,6 +66,7 @@ const detail = detailFile ? JSON.parse(readFileSync(detailFile, 'utf8').trim().s
       st.selectedId = a.id;
       return { id: a.id, species: a.species, x: a.x, y: a.y, outdoor: a.spatial.placeId === null };
     }, AGENT);
+    r.sameAsScan = r.selected ? Math.abs(r.selected.x - pick.x) < 1e-12 && Math.abs(Math.max(0.34, Math.min(0.6, r.selected.y)) - pick.y) < 1e-12 : false;
     await page.click('#btn-pc-insert');
     r.player = await page.evaluate(() => {
       const st = window.__cgInspect.state();
@@ -157,7 +162,7 @@ const detail = detailFile ? JSON.parse(readFileSync(detailFile, 'utf8').trim().s
     }
   }
 
-  const changed = git('diff --name-only HEAD~1 HEAD');
+  const changed = git('diff --name-only 46abb9b HEAD');
   const work = git('status --porcelain');
   const f1 = (v, d = 1) => (typeof v === 'number' && Number.isFinite(v) ? v.toFixed(d) : String(v));
   const L = [];
@@ -167,21 +172,23 @@ const detail = detailFile ? JSON.parse(readFileSync(detailFile, 'utf8').trim().s
   L.push(`- 対象コミット: ${git('rev-parse HEAD')}`);
   L.push(`- 型チェック（tsc --noEmit）: ${tsc.status === 0 ? '通過' : `失敗\n\n\`\`\`text\n${tsc.stdout}${tsc.stderr}\n\`\`\``}`);
   L.push(`- ビルド（vite build）: ${build.status === 0 ? '通過' : `失敗\n\n\`\`\`text\n${build.stdout}${build.stderr}\n\`\`\``}`);
-  L.push(`- 対象コミットで変更したファイル: ${changed.split('\n').filter(Boolean).map((f) => `\`${f}\``).join('、')}（src/ の変更 ${changed.split('\n').some((f) => f.startsWith('src/')) ? 'あり' : 'なし'}）`);
+  L.push(`- 指示書の追加（46abb9b）から対象コミットまでに変更したファイル: ${changed.split('\n').filter(Boolean).map((f) => `\`${f}\``).join('、')}（src/ の変更 ${changed.split('\n').some((f) => f.startsWith('src/')) ? 'あり' : 'なし'}）`);
   L.push(`- 撮影時の作業ツリーの未コミットの変更: ${work ? work.split('\n').map((l) => `\`${l.trim()}\``).join('、') : 'なし'}`);
   L.push(`- 描画はソフトウェア（swiftshader）。三角形数・描画呼び出し数は場面の数字、実機 GPU の性能は対象外。確認全体の所要 ${Math.round((Date.now() - t0) / 1000)} 秒`);
   L.push('');
   L.push('## 撮影状態の選択');
   L.push('');
-  L.push('- 数え方: Node で同じシードを進め、ゲーム内時刻 9〜15 時の Tick ごとに 3D 場面（buildScene3D）を組み、屋外の生存中の個体を選んだ場合の投入位置（y を 0.34〜0.60 へ制限した後）から、povNearby と同じ定義（FACILITY_MODELS・isHomeModel・場面の人・生き物の数）で数えた（scripts/inspection/matureScan.ts）');
+  L.push('- 数え方: 同じシードを進め、ゲーム内時刻 9〜15 時の Tick ごとに 3D 場面（buildScene3D）を組み、屋外の生存中の個体を選んだ場合の投入位置（y を 0.34〜0.60 へ制限した後）から、povNearby と同じ定義（FACILITY_MODELS・isHomeModel・場面の人・生き物の数）で数えた（scripts/inspection/matureScan.ts）');
   L.push('- 条件: 120m 以内に施設 1 以上・住まい 1 以上・対象以外の人 5 人以上。順位: 見通し 300m 以上 → 120m 以内の施設と住まいの合計 → 60m 以内の人 → 120m 以内の人 → 最寄りの施設または住まいが近い順');
+  L.push('- 画面の世界で数えた（scripts/inspection/matureScanWeb.cjs。vite の開発サーバーで開いたアプリの同じページの中で buildScene3D・FACILITY_MODELS・isHomeModel を import）。Node（tsx）の世界はシード 1000 で Tick 80 に浮動小数の末尾から画面と食い違い始め、Tick 400 で人数も違う（Node 225 人・画面 217 人）ため、Node の結果では選ばない');
+  if (nodeScan) L.push(`- 参考（Node の世界、選択には使わない）: シード ${nodeScan.seed}・Tick ${nodeScan.from}〜${nodeScan.to} で条件を満たした候補 ${nodeScan.okCount}・最上位 Tick ${nodeScan.best?.tick} #${nodeScan.best?.agentId}（画面の世界には #${nodeScan.best?.agentId} がいなかった）`);
   for (const s of scans) {
     L.push(`- シード ${s.seed}・Tick ${s.from}〜${s.to}: 9〜15 時の Tick ${s.ticksInWindow}・調べた候補（Tick×屋外の個体）${s.examined.toLocaleString()}・条件を満たした候補 ${s.okCount.toLocaleString()}${s.best ? `・最上位 Tick ${s.best.tick}（${f1(s.best.hour, 2)} 時）#${s.best.agentId}（${s.best.species}）施設 ${s.best.r120.facilities}・住まい ${s.best.r120.homes}・人 ${s.best.r120.people}（60m 以内 ${s.best.r60.people}）・見通し ${s.best.visibilityM} m・最寄りの建物 ${s.best.nearestBuiltM} m` : ''}`);
     if (!s.best && s.closest) L.push(`  - 最も近い候補: Tick ${s.closest.tick} #${s.closest.agentId} 施設 ${s.closest.r120.facilities}・住まい ${s.closest.r120.homes}・人 ${s.closest.r120.people}`);
   }
   if (r.failed) L.push(`- 撮影の失敗: ${r.failed}`);
   else {
-    L.push(`- 選択: シード ${SEED}・Tick ${r.tickInserted}・ゲーム内時刻 ${r.time}・選択した個体 #${r.selected?.id}（${r.selected?.species}、${r.selected?.outdoor ? '屋外' : '屋内'}、座標 (${f1(r.selected?.x, 4)}, ${f1(r.selected?.y, 4)})）`);
+    L.push(`- 選択: シード ${SEED}・Tick ${r.tickInserted}・ゲーム内時刻 ${r.time}・選択した個体 #${r.selected?.id}（${r.selected?.species}、${r.selected?.outdoor ? '屋外' : '屋内'}、座標 (${f1(r.selected?.x, 4)}, ${f1(r.selected?.y, 4)})）・探索の結果と同じ位置 ${r.sameAsScan ? 'はい' : 'いいえ'}`);
     L.push(`- 投入したプレイヤー: #${r.player.id}・方針 ${r.player.policy}（${r.player.role}）・投入位置 (${f1(r.player.x, 4)}, ${f1(r.player.y, 4)})・${r.player.outdoor ? '屋外' : '屋内'}・投入した人数 ${r.player.count}`);
     L.push(`- 投入後の Tick の進行: 投入時 ${r.tickInserted} → 撮影の終わり ${r.tickEnd}（停止したまま）`);
     L.push(`- 表示フィルター: ${r.filter.on}/${r.filter.total} 項目を表示（既定の全て表示）`);
@@ -201,7 +208,7 @@ const detail = detailFile ? JSON.parse(readFileSync(detailFile, 'utf8').trim().s
       L.push(`- 最寄りの住まい: ${detail.nearestHome ? `${detail.nearestHome.model}・${detail.nearestHome.distM} m` : 'なし'}`);
       const np = r.nearestPeople;
       L.push(`- 最寄りの人（プレイヤーを除く）: 選択した個体 #${np.selected?.id}（${np.selected?.species}）${np.selected?.distM} m、それ以外で最も近い #${np.other?.id}（${np.other?.species}）${np.other?.distM} m`);
-      L.push(`- 120m 以内の施設と住まい ${detail.builtWithin120} 件の重心: ${detail.centroid ? `投入位置から ${detail.centroid.distM} m` : 'なし'}（Node の場面で計算。scripts/inspection/matureScan.ts の detail）`);
+      L.push(`- 120m 以内の施設と住まい ${detail.builtWithin120} 件の重心: ${detail.centroid ? `投入位置から ${detail.centroid.distM} m` : 'なし'}（探索時の場面で計算）`);
     }
     const n = r.near[120];
     const lack = [];
@@ -239,7 +246,8 @@ const detail = detailFile ? JSON.parse(readFileSync(detailFile, 'utf8').trim().s
   L.push('');
   if (r.lack && r.lack.length) L.push(`- 撮影条件の未達: ${r.lack.join('・')}`);
   L.push('- 実機 GPU の性能（今回の対象外。ソフトウェア描画のみ）');
-  L.push('- 最寄りの施設・住まい・人の距離と重心は Node で組んだ同じ Tick の場面から計算した（画面の場面からは id と位置を読み出していない）');
+  L.push('- 最寄りの施設・住まいの距離と重心は、探索時（開発サーバーの同じ世界・同じ Tick）の場面から計算した（撮影のページの場面からは読み出していない）');
+  L.push('- Node（tsx）と画面（Chromium）で同じシードの世界が食い違う原因は調べていない（今回の範囲外。src/ は変えていない）');
   if (r.failed) L.push('- 撮影が途中で失敗した（上の撮影の失敗を参照）');
   L.push('');
   const out = `reports/${prefix}.md`;
