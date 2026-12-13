@@ -11,4 +11,9 @@ contextBridge.exposeInMainWorld('desktopApi', {
    */
   saveCsv: (filename, content) =>
     ipcRenderer.invoke('dialog:save-csv', { filename, content }),
+  /**
+   * ワークスペースの Screenshots/ ディレクトリへ PNG（Uint8Array）を直接保存する
+   */
+  savePng: (filename, data) =>
+    ipcRenderer.invoke('screenshot:save-png', { filename, data }),
 });

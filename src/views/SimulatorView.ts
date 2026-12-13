@@ -24,6 +24,8 @@ import { TickerView } from './TickerView';
 import { FilterPanelView } from './FilterPanelView';
 import { StatusWindowView, type StatusItem } from './StatusWindowView';
 import { PolicyDropdown } from './PolicyDropdown';
+import { ManualInput } from './ManualInput';
+import { personZAt } from '../engine/render3d/Scene3D';
 import { renderInspector, renderLegendSlots, renderLogs, renderMetrics, renderPlayers } from './StatusContentRenderer';
 
 /** 創世の確認：1回目から 2回目までの猶予（ms） */
@@ -52,6 +54,12 @@ export class SimulatorView {
   private lastWorldRef: SimulationWorldState | null = null;
   /** 直前に集落の視点へ移った時の範囲内の数（検査用） */
   private lastTown: ReturnType<WorldRenderer3D['viewSettlement']> = null;
+  /** 手動確認モードの入力と、地図で置く待ち */
+  private readonly manual: ManualInput;
+  private placing = false;
+  private lastManualId: number | null = null;
+  /** 検査用：直前のスクリーンショット */
+  private lastShot: { filename: string; width: number; height: number; bytes: number; savedTo: string | null; error: string | null } | null = null;
 
   constructor(
     private readonly viewModel: SimulatorViewModel,
@@ -68,9 +76,19 @@ export class SimulatorView {
       $('pc-policy-desc').textContent = `${d.label}：${d.summary}（W = ${d.w.map((v) => v.toFixed(1)).join(' / ')}）`;
     });
 
+    this.manual = new ManualInput(
+      $('manual-stick'),
+      $('manual-stick-knob'),
+      () => this.manualActive(),
+      () => this.world3d?.povYaw() ?? null,
+      (dx, dy) => {
+        if (this.viewModel.moveManual(dx, dy)) this.syncManualPose();
+      }
+    );
     this.bindControls();
     this.bindCanvas();
     this.bindOverlay();
+    this.bindManual();
     // 検査用（scripts/inspection/uiCheck.cjs）：3D のカメラと、集落の視点の範囲内の数を読む
     (window as unknown as { __cgView: unknown }).__cgView = {
       camera: () => (this.is3d() ? this.world3d!.stats() : null),
@@ -82,6 +100,10 @@ export class SimulatorView {
       resetPerf: () => this.world3d?.resetPerf(),
       look: (dx: number, dy: number) => this.world3d?.lookBy(dx, dy),
       stepTimes: () => this.viewModel.getObserveStepTimes(),
+      manual: () => ({ id: this.viewModel.manualId(), active: this.manualActive(), placing: this.placing, fast: this.manual.fast(), intent: this.manual.intent(), log: { ...this.manual.log } }),
+      manualStep: (dt: number) => this.manual.stepBy(dt),
+      shot: () => this.lastShot,
+      toWorld2d: (fx: number, fy: number) => this.worldRenderer.toWorld(fx, fy),
     };
     this.viewModel.subscribe((uiState, worldState) => {
       this.render(uiState, worldState);
@@ -220,6 +242,15 @@ export class SimulatorView {
       if (drag?.moved) return;
       const { fx, fy } = frac(e);
       const p = this.worldRenderer.toWorld(fx, fy);
+      // 地図で置く：次の地図の操作（押した位置）へ手動対象を即座に置き、配置待ちを終える
+      if (this.placing) {
+        this.placing = false;
+        const at = this.viewModel.placeManual(p.x, p.y);
+        if (at) this.ticker.notify(`#${this.viewModel.manualId()} を (${at.x.toFixed(4)}, ${at.y.toFixed(4)}) へ置きました`);
+        this.syncManual();
+        this.redraw();
+        return;
+      }
       // 非表示にした種族の個体は選べない
       const f = this.filterPanel.filter;
       this.viewModel.selectAgentAt(p.x, p.y, 0.045 / this.worldRenderer.getZoom(), (a) => f.has(a.species));
@@ -237,6 +268,7 @@ export class SimulatorView {
     });
     $('btn-view-3d').addEventListener('click', () => this.toggle3d());
     $('btn-maximize').addEventListener('click', () => this.setMaximized(!this.isMaximized()));
+    $('btn-shot').addEventListener('click', () => void this.saveScreenshot());
     window.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       if (this.filterPanel.isOpen()) {
@@ -318,6 +350,7 @@ export class SimulatorView {
     this.world3d.update(this.viewModel.getWorldState(), this.viewModel.getUiState().envClocks);
     if (!this.world3d.enterPov(id)) this.ticker.notify(`#${id} は場面にいないので、プレイヤー視点に入れません`, true);
     this.syncPov();
+    this.syncManual();
   }
 
   /** プレイヤー視点のボタン（未投入なら無効）・正面ボタン */
@@ -331,6 +364,134 @@ export class SimulatorView {
     btn.setAttribute('aria-pressed', String(on));
     $('btn-pov-front').classList.toggle('hidden', !on);
     if (n === 0) this.closePovList();
+  }
+
+  /* ─────────── 手動確認モード・スクリーンショット ─────────── */
+
+  private bindManual(): void {
+    $('btn-manual').addEventListener('click', () => {
+      const cur = this.viewModel.manualId();
+      const pov = this.is3d() ? (this.world3d?.povId() ?? null) : null;
+      if (cur !== null && (pov === null || pov === cur)) this.viewModel.setManual(null);
+      else if (pov !== null) this.viewModel.setManual(pov);
+      this.manual.releaseAll();
+      this.placing = false;
+      this.syncManual();
+      this.redraw();
+    });
+    $('btn-manual-place').addEventListener('click', () => {
+      this.placing = !this.placing;
+      if (this.placing) this.ticker.notify('地図を押した位置へ置きます');
+      this.syncManual();
+    });
+    $('btn-manual-fast').addEventListener('click', () => {
+      this.manual.fastToggle = !this.manual.fastToggle;
+      this.syncManual();
+    });
+  }
+
+  /** 手動対象をプレイヤー視点で見ている間だけ、入力で動かす */
+  private manualActive(): boolean {
+    const id = this.viewModel.manualId();
+    return id !== null && this.is3d() && this.world3d!.povId() === id && !this.status.isOpen();
+  }
+
+  /** 3D のカメラを手動対象の今の位置へ（Tick の組み直しを待たない） */
+  private syncManualPose(): void {
+    if (!this.world3d) return;
+    const w = this.viewModel.getWorldState();
+    const id = this.viewModel.manualId();
+    const a = id !== null ? w.agents.find((x) => x.id === id) : undefined;
+    this.world3d.setManualPose(a ? { id: a.id, x: a.x, y: a.y, z: personZAt(w, a.x, a.y, a.species, this.world3d.seaLevel()) } : null);
+  }
+
+  /** 手動操作の行・高速・地図で置く・スティックの表示と押された状態 */
+  private syncManual(): void {
+    const id = this.viewModel.manualId();
+    if (this.lastManualId !== null && id === null) {
+      this.manual.releaseAll();
+      this.placing = false;
+    }
+    if (this.lastManualId !== null && id === null && this.viewModel.getWorldState().agents.every((a) => a.id !== this.lastManualId)) {
+      this.ticker.notify(`手動操作の対象 #${this.lastManualId} がいなくなったので、手動操作を解除しました`);
+    }
+    this.lastManualId = id;
+    const pov = this.is3d() ? (this.world3d?.povId() ?? null) : null;
+    $('manual-bar').classList.toggle('hidden', id === null && pov === null);
+    const btn = $('btn-manual');
+    const on = id !== null;
+    btn.textContent = !on ? '手動操作' : pov !== null && pov !== id ? `手動 #${id}→#${pov}` : `手動 #${id} 解除`;
+    btn.title = !on ? 'プレイヤー視点の対象を手動で動かす' : pov !== null && pov !== id ? `#${id} を解除して #${pov} を手動操作にする` : `#${id} の手動操作を解除して方針どおりに戻す`;
+    btn.classList.toggle('is-on', on);
+    btn.setAttribute('aria-pressed', String(on));
+    const place = $('btn-manual-place');
+    if (!on || this.is3d()) this.placing = false;
+    place.classList.toggle('hidden', !on || this.is3d());
+    place.classList.toggle('is-on', this.placing);
+    place.setAttribute('aria-pressed', String(this.placing));
+    const fast = $('btn-manual-fast');
+    fast.classList.toggle('hidden', !on);
+    fast.classList.toggle('is-on', this.manual.fastToggle);
+    fast.setAttribute('aria-pressed', String(this.manual.fastToggle));
+    const stick = on && pov === id;
+    $('manual-stick').classList.toggle('hidden', !stick);
+    $('view-presets').classList.toggle('with-stick', stick);
+    this.worldCanvas.style.cursor = this.placing ? 'crosshair' : '';
+    this.syncManualPose();
+  }
+
+  /** 今表示しているキャンバス（2D/3D）だけを PNG で保存する（UI は含めない。実画素数のまま） */
+  private async saveScreenshot(): Promise<void> {
+    const w = this.viewModel.getWorldState();
+    const ui = this.viewModel.getUiState();
+    const three = this.is3d();
+    const pov = three ? (this.world3d?.povId() ?? null) : null;
+    const d = new Date();
+    const p2 = (n: number): string => String(n).padStart(2, '0');
+    const stamp = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`;
+    const filename = `cognigravity_seed${w.worldSeed}_t${w.tick}_${three ? '3d' : '2d'}${pov !== null ? `_pov${pov}` : ''}_${stamp}.png`;
+    let width = 0;
+    let height = 0;
+    try {
+      let url: string;
+      if (three) {
+        // 保存の直前に今の状態を描く（停止中でも空白にしない）
+        this.world3d!.update(w, ui.envClocks);
+        url = this.world3d!.capture();
+        width = this.world3d!.canvas.width;
+        height = this.world3d!.canvas.height;
+      } else {
+        this.worldRenderer.render(w, ui.envClocks, this.filterPanel.filter);
+        url = this.worldCanvas.toDataURL('image/png');
+        width = this.worldCanvas.width;
+        height = this.worldCanvas.height;
+      }
+      const bin = atob(url.slice(url.indexOf(',') + 1));
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      if (bytes.length < 100) throw new Error('画像が空です');
+      if (window.desktopApi?.savePng) {
+        const res = await window.desktopApi.savePng(filename, bytes);
+        if (!res.saved) throw new Error(res.error ?? '不明なエラー');
+        this.lastShot = { filename, width, height, bytes: bytes.length, savedTo: res.filePath ?? null, error: null };
+        this.ticker.notify(`スクリーンショットを保存しました: ${res.filePath}`);
+        return;
+      }
+      const blobUrl = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+      this.lastShot = { filename, width, height, bytes: bytes.length, savedTo: null, error: null };
+      this.ticker.notify(`スクリーンショットをダウンロードしました: ${filename}`);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      this.lastShot = { filename, width, height, bytes: 0, savedTo: null, error: msg };
+      this.ticker.notify(`スクリーンショットを保存できませんでした: ${msg}`, true);
+    }
   }
 
   private is3d(): boolean {
@@ -358,7 +519,8 @@ export class SimulatorView {
       this.world3d.show();
       this.world3d.setSuspended(this.status.isOpen());
     } else {
-      // 2D へ切り替えたらプレイヤー視点を終える
+      // 2D へ切り替えたらプレイヤー視点を終える（手動操作は続ける。押したままの入力は解く）
+      this.manual.releaseAll();
       this.world3d.exitPov();
       this.closePovList();
       this.world3d.hide();
@@ -422,6 +584,7 @@ export class SimulatorView {
     mx.setAttribute('aria-label', mx.title);
     $('view-presets').classList.toggle('hidden', !this.is3d());
     this.syncPov();
+    this.syncManual();
   }
 
   /** 世界の描画：3D を見ていれば 3D、そうでなければ 2D の地図。ステータスで覆われている間は描かない */
@@ -503,6 +666,7 @@ export class SimulatorView {
     }
     $('btn-pc-compare').classList.toggle('btn-selected', this.viewModel.isComparing());
 
+    this.syncManual();
     // 3D：選んだ人へ寄る視点は、選んでいる時だけ
     $('view-presets').querySelector('[data-preset="focus"]')?.classList.toggle('hidden', ui.selectedAgent === null);
 

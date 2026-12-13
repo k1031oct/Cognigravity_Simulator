@@ -9,7 +9,7 @@ import type { SimulationHistoryRepository } from '../repositories/SimulationHist
 import { SimulationEngine as EngineClass } from '../engine/SimulationEngine';
 import { WorldConfigRepository as ConfigRepoClass } from '../repositories/WorldConfigRepository';
 import { SimulationHistoryRepository as HistoryRepoClass } from '../repositories/SimulationHistoryRepository';
-import { insertPlayer, interventionMetrics, type InterventionMetrics } from '../engine/PlayerCharacters';
+import { insertPlayer, interventionMetrics, manualAgent, moveManual, placeManual, setManual, type InterventionMetrics } from '../engine/PlayerCharacters';
 import { POLICIES, type PlayerPolicy } from '../models/PlayerTypes';
 import {
   type AppTabMode,
@@ -283,6 +283,33 @@ export class SimulatorViewModel {
   private readonly obsStepAt: number[] = [];
   public getObserveStepTimes(): number[] {
     return [...this.obsStepAt];
+  }
+
+  /* ─────────── 手動確認モード（docs/player-manual-inspection-and-screenshot-spec-2026-12-13.md） ─────────── */
+
+  /** 手動操作の対象の id（いなければ null。対象がいなくなっていれば解除する） */
+  public manualId(): number | null {
+    return manualAgent(this.engine.getState())?.id ?? null;
+  }
+
+  /** 手動操作を始める・切り替える（null で解除し、方針 AI へ戻す） */
+  public setManual(id: number | null): void {
+    const world = this.engine.getState();
+    const prev = this.manualId();
+    const a = setManual(world, id);
+    if (id === null) this.notifyToast(prev !== null ? `#${prev} の手動操作を解除しました（方針どおりに戻ります）` : '手動操作を解除しました');
+    else if (a) this.notifyToast(`#${a.id} を手動操作にしました${prev !== null && prev !== a.id ? `（#${prev} は解除）` : ''}（務め・用事・速度を解除。WASD・矢印・スティックで動かします）`);
+    else this.notifyToast(`#${id} は手動操作にできません`);
+  }
+
+  /** 手動操作の対象を正規化座標へ置く（画面は呼び出し側で描き直す） */
+  public placeManual(x: number, y: number): { x: number; y: number } | null {
+    return placeManual(this.engine.getState(), x, y);
+  }
+
+  /** 手動操作の対象を m 単位で動かす（Tick は進めない。画面は呼び出し側で描き直す） */
+  public moveManual(dxM: number, dyM: number): { x: number; y: number } | null {
+    return moveManual(this.engine.getState(), dxM, dyM);
   }
 
   /** 画面を今の世界の状態で描き直す（世界は変えない。検査用の進行の後など） */

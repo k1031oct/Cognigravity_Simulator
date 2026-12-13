@@ -17,8 +17,15 @@ const WORKSPACE_ROOT = 'C:\\Engineering\\Cognigravity_Simulator';
  * 別環境へ持ち出された場合はプロジェクトルートまたは実行ファイル隣の CSV/ へフォールバックする。
  */
 function resolveCsvOutputDir() {
+  return resolveWorkspaceDir('CSV');
+}
+
+/**
+ * ワークスペース直下の sub ディレクトリ（CSV/・Screenshots/）を CSV と同じ順で解決する
+ */
+function resolveWorkspaceDir(sub) {
   if (fsSync.existsSync(WORKSPACE_ROOT)) {
-    return path.join(WORKSPACE_ROOT, 'CSV');
+    return path.join(WORKSPACE_ROOT, sub);
   }
 
   const startDirs = [
@@ -31,7 +38,7 @@ function resolveCsvOutputDir() {
     let dir = startDir;
     for (let depth = 0; depth < 4; depth++) {
       if (fsSync.existsSync(path.join(dir, 'DATA_FLOW.md'))) {
-        return path.join(dir, 'CSV');
+        return path.join(dir, sub);
       }
       const parent = path.dirname(dir);
       if (parent === dir) break;
@@ -40,7 +47,7 @@ function resolveCsvOutputDir() {
   }
 
   const fallbackBase = process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(process.execPath);
-  return path.join(fallbackBase, 'CSV');
+  return path.join(fallbackBase, sub);
 }
 
 /**
@@ -101,6 +108,26 @@ ipcMain.handle('dialog:save-csv', async (_event, payload) => {
 
     const filePath = path.join(csvDir, safeFilename);
     await fs.writeFile(filePath, content, 'utf8');
+    return { saved: true, filePath };
+  } catch (err) {
+    return {
+      saved: false,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+});
+
+// 現在の 2D/3D キャンバスの PNG を Screenshots/ ディレクトリへ直接書き出すIPC（CSV と同じワークスペース解決）
+ipcMain.handle('screenshot:save-png', async (_event, payload) => {
+  try {
+    const rawFilename = payload && typeof payload.filename === 'string' ? payload.filename : 'cognigravity_screenshot.png';
+    const safeFilename = path.basename(rawFilename);
+    const data = payload && payload.data instanceof Uint8Array ? payload.data : null;
+    if (!data || data.length === 0) throw new Error('画像のデータが空です');
+    const dir = resolveWorkspaceDir('Screenshots');
+    await fs.mkdir(dir, { recursive: true });
+    const filePath = path.join(dir, safeFilename);
+    await fs.writeFile(filePath, Buffer.from(data));
     return { saved: true, filePath };
   } catch (err) {
     return {

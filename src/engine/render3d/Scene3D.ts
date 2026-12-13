@@ -393,10 +393,15 @@ function placesOf(state: SimulationWorldState, sea: number): PlaceInstance[] {
 
 /* ─────────────────────── 人 ─────────────────────── */
 
+/** 人の足元の高さ（m）：陸は地面、水の中は海面の少し下（海の民はもっと深く）。手動確認モードの即時のカメラ位置でも使う */
+export function personZAt(state: SimulationWorldState, x: number, y: number, species: Species, sea: number): number {
+  const ground = heightAt(state, x, y);
+  return ground < sea ? (species === 'abyssal' ? Math.max(ground, sea - 1.2) : sea - 0.6) : ground;
+}
+
 function peopleOf(state: SimulationWorldState, sea: number): PersonInstance[] {
   return state.agents.map((a) => {
-    const ground = heightAt(state, a.x, a.y);
-    const z = ground < sea ? (a.species === 'abyssal' ? Math.max(ground, sea - 1.2) : sea - 0.6) : ground;
+    const z = personZAt(state, a.x, a.y, a.species, sea);
     const goal = a.trip ? (a.trip.phase === 'back' ? { x: a.trip.fromX, y: a.trip.fromY } : { x: a.trip.toX, y: a.trip.toY }) : a.foodSource ?? a.demandAt;
     const heading =
       Math.hypot(a.vx, a.vy) > 1e-7 ? Math.atan2(a.vy, a.vx) : goal && Math.hypot(goal.x - a.x, goal.y - a.y) > 1e-6 ? Math.atan2(goal.y - a.y, goal.x - a.x) : null;

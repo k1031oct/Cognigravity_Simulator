@@ -53,6 +53,22 @@
           <button id="btn-maximize" type="button" class="overlay-btn" title="最大化" aria-label="最大化" aria-pressed="false">
             <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
           </button>
+          <!-- スクリーンショット：今表示しているキャンバス（2D/3D）だけを PNG で保存 -->
+          <button id="btn-shot" type="button" class="overlay-btn" title="スクリーンショット（PNG）" aria-label="スクリーンショットを保存">
+            <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+          </button>
+        </div>
+
+        <!-- 手動確認モード（左上。プレイヤー視点の対象を直接動かす。2D/3D どちらでも対象の #id と解除を出す） -->
+        <div id="manual-bar" class="hidden absolute top-2 left-2 right-16 z-20 flex flex-wrap gap-2">
+          <button type="button" id="btn-manual" class="overlay-btn overlay-btn-wide" title="プレイヤー視点の対象を手動で動かす" aria-pressed="false">手動操作</button>
+          <button type="button" id="btn-manual-place" class="overlay-btn overlay-btn-wide hidden" title="次に地図を押した位置へ対象を置く" aria-pressed="false">地図で置く</button>
+          <button type="button" id="btn-manual-fast" class="overlay-btn overlay-btn-wide hidden" title="高速（30 m/秒。Shift を押している間も）" aria-pressed="false">高速</button>
+        </div>
+
+        <!-- 手動操作の仮想スティック（3D で手動対象をプレイヤー視点で見ている間） -->
+        <div id="manual-stick" class="manual-stick hidden" aria-label="移動スティック" role="application">
+          <div id="manual-stick-knob" class="manual-stick-knob"></div>
         </div>
 
         <!-- 3D の視点プリセット（3D 表示中だけ） -->

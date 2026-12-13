@@ -109,6 +109,11 @@ export interface PlayerRecord {
 
 export interface PlayerState {
   list: PlayerRecord[];
+  /**
+   * 手動確認モードで直接動かしている人の id（docs/player-manual-inspection-and-screenshot-spec-2026-12-13.md）。
+   * 使っていない時はキー自体を持たない（状態ハッシュを変えない）。同時に1人だけ
+   */
+  manualId?: number;
 }
 
 export const createPlayerState = (): PlayerState => ({ list: [] });

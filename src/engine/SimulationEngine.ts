@@ -37,7 +37,7 @@ import { processVenues } from './Venues';
 import { pruneContacts } from './Relations';
 import { processLanguages } from './Languages';
 import { processLedgers } from './TradeLedger';
-import { processPlayers } from './PlayerCharacters';
+import { holdManualBegin, holdManualEnd, processPlayers } from './PlayerCharacters';
 import { processCivilization } from './CivilizationSystem';
 import { processBelief } from './BeliefSystem';
 import { forEachEconomy, withAgentEconomy } from './LocalEconomy';
@@ -157,6 +157,8 @@ export class SimulationEngine {
     const chronicleCount = state.chronicleEntries.length;
 
     const env = computeEnvClocks(state, true);
+    // 手動確認モードの対象は Tick で位置を変えない（使っていなければ何もしない）
+    const manualHeld = holdManualBegin(state);
 
     // 個体が多い規模では、近くの相手を探す空間の区切りをこのティックの初めの位置で作る
     if (state.agents.length >= state.scale.spatialIndexMinAgents) {
@@ -233,6 +235,7 @@ export class SimulationEngine {
     processEnvironmentMaintenance(state, rng, env.tideLevel, env.mistLevel, env.windLevel);
     endSpace(state, env.tideLevel);
     observeEra(state);
+    holdManualEnd(state, manualHeld);
 
     this.historyRepo.recordSnapshot(state);
     const chronicled = state.chronicleEntries.length > chronicleCount ? state.chronicleEntries[state.chronicleEntries.length - 1] : null;

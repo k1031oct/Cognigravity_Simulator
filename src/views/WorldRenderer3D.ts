@@ -168,6 +168,8 @@ export class WorldRenderer3D {
   private lookDrag: { x: number; y: number; id: number } | null = null;
   /** 対象がいなくなってプレイヤー視点を終えた時に呼ぶ */
   onPovLost: (() => void) | null = null;
+  /** 手動確認モード：直接動かしている人の今の位置（m。Tick の組み直しを待たずにカメラを置く） */
+  private manualPose: { id: number; x: number; y: number; z: number } | null = null;
   /* 性能の数字（描画のフレームの時刻・描画にかかった時間・組み直しの時間） */
   private readonly perf = { frameAt: [] as number[], renderMs: [] as number[], rebuild: [] as { ms: number; ledger: boolean }[] };
 
@@ -394,13 +396,16 @@ export class WorldRenderer3D {
   /** 対象の姿勢へカメラを合わせる（観察再生では補間した位置と向き）。対象がいなければ全体へ戻す */
   private updatePov(alpha: number): void {
     if (!this.pov) return;
-    const pose = this.poseAt(`p:${this.pov.id}`, alpha);
+    let pose = this.poseAt(`p:${this.pov.id}`, alpha);
     if (!pose) {
       this.exitPov();
       this.resetView();
       this.onPovLost?.();
       return;
     }
+    const mp = this.manualPose;
+    // 手動操作の対象は入力した位置そのもの（補間しない）。向きは見回しで決める（進行方向で回さない）
+    if (mp && mp.id === this.pov.id) pose = { x: mp.x, y: mp.z, z: mp.y, yaw: this.pov.baseYaw };
     this.pov.baseYaw = pose.yaw;
     const yaw = pose.yaw + this.pov.lookYaw;
     const pitch = this.pov.lookPitch;
@@ -413,7 +418,8 @@ export class WorldRenderer3D {
   povInfo(): { id: number; fov: number; eyeHeightM: number; boost: number; ownBodyDrawn: number; ownBodyPrims: number; lookYaw: number; lookPitch: number; baseYaw: number; camera: { x: number; y: number; z: number }; fogDensity: number; visibilityM: number } | null {
     if (!this.pov) return null;
     const key = `p:${this.pov.id}`;
-    const pose = this.poseAt(key, this.alphaNow());
+    const mp = this.manualPose;
+    const pose = mp && mp.id === this.pov.id ? { x: mp.x, y: mp.z, z: mp.y, yaw: 0 } : this.poseAt(key, this.alphaNow());
     const own = this.dyn.filter((d) => d.n.ref === key);
     const m = new THREE.Matrix4();
     const sc = new THREE.Vector3();
@@ -442,6 +448,32 @@ export class WorldRenderer3D {
     };
   }
 
+  /** 手動確認モード：対象の位置（正規化座標 x・y と足元の高さ z m）を置く。null で解除 */
+  setManualPose(p: { id: number; x: number; y: number; z: number } | null): void {
+    this.manualPose = p ? { id: p.id, x: p.x * this.sizeM, y: p.y * this.sizeM, z: p.z } : null;
+  }
+
+  /** 海面の高さ（m。場面がまだなければ 0） */
+  seaLevel(): number {
+    return this.rawScene?.sea.level ?? 0;
+  }
+
+  /** プレイヤー視点のカメラの水平の向き（ラジアン。x の正が 0、y の正＝海の方が π/2） */
+  povYaw(): number | null {
+    return this.pov ? this.pov.baseYaw + this.pov.lookYaw : null;
+  }
+
+  /**
+   * スクリーンショット：今の状態をこの場で描いてから、キャンバスの実画素を PNG の data URL で返す。
+   * 描いた直後の同じ処理の中で読むので、preserveDrawingBuffer を常に有効にしなくても空白にならない
+   */
+  capture(): string {
+    if (this.pov) this.updatePov(this.alphaNow());
+    else this.controls.update();
+    this.renderer.render(this.scene, this.camera);
+    return this.canvas.toDataURL('image/png');
+  }
+
   /** 検査用：補間の割合 alpha での対象の位置（前 Tick・現 Tick・補間した所と、そこに置くカメラの位置） */
   povProbe(alpha: number): { prev: Pose | null; cur: Pose | null; at: Pose | null; eye: { x: number; y: number; z: number } | null; tick: number | null } | null {
     if (!this.pov) return null;
@@ -460,9 +492,11 @@ export class WorldRenderer3D {
   povNearby(radiusM: number): { facilities: number; homes: number; people: number; creatures: number } | null {
     const scene = this.rawScene;
     if (!this.pov || !scene) return null;
-    const me = scene.people.find((p) => p.id === this.pov!.id);
-    if (!me) return null;
+    const found = scene.people.find((p) => p.id === this.pov!.id);
+    if (!found) return null;
     const s = this.sizeM;
+    const mp = this.manualPose;
+    const me = mp && mp.id === found.id ? { ...found, x: mp.x / s, y: mp.y / s } : found;
     const near = (x: number, y: number): boolean => Math.hypot(x - me.x, y - me.y) * s <= radiusM;
     return {
       facilities: scene.places.filter((p) => FACILITY_MODELS.has(p.model) && near(p.x, p.y)).length,

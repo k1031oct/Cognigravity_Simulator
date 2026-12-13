@@ -145,6 +145,8 @@ export function processPlayers(state: SimulationWorldState): void {
     const pw = POLICIES[rec.policy].w;
     for (let i = 0; i < 4; i++) a.w[i] = pw[i];
     a.job = POLICIES[rec.policy].job;
+    // 手動操作中は方針の行い（行き先・務め）を止める
+    if (state.players.manualId === a.id) continue;
     if (state.tick % FOOD_DAY_TICKS !== DAY_PHASE) continue;
     act(state, a, rec);
     // 信頼の様子：1km 以内の人間との S
@@ -354,4 +356,82 @@ export function interventionMetrics(state: SimulationWorldState): InterventionMe
     interpreters: state.languages.interpreters,
     carriers: state.commerce.carry.carriersBorn,
   };
+}
+
+/* ─────────── 手動確認モード（docs/player-manual-inspection-and-screenshot-spec-2026-12-13.md） ─────────── */
+
+/** 手動操作で動かせる範囲（通常の移動 AgentInteraction と同じ） */
+const MANUAL_MIN = 0.04;
+const MANUAL_MAX = 0.96;
+
+/** 手動操作の対象（いなければ null。対象がいなくなっていれば解除する） */
+export function manualAgent(state: SimulationWorldState): WorldAgent | null {
+  const id = state.players.manualId;
+  if (id === undefined) return null;
+  const a = state.agents.find((x) => x.id === id) ?? null;
+  if (!a) delete state.players.manualId;
+  return a;
+}
+
+/** 務め・用事・速度を解く（手動操作の開始時と、Tick ごと） */
+function holdStill(a: WorldAgent): void {
+  a.task = null;
+  a.trip = null;
+  a.vx = 0;
+  a.vy = 0;
+  a.foodSource = null;
+  a.demandAt = null;
+}
+
+/** 手動操作を始める（id=null で解除）。別の人へ切り替えると前の対象は解除され、方針 AI へ戻る */
+export function setManual(state: SimulationWorldState, id: number | null): WorldAgent | null {
+  if (id === null) {
+    delete state.players.manualId;
+    return null;
+  }
+  const a = state.agents.find((x) => x.id === id && x.player);
+  if (!a) {
+    delete state.players.manualId;
+    return null;
+  }
+  state.players.manualId = a.id;
+  holdStill(a);
+  return a;
+}
+
+/** 手動操作の対象を正規化座標へ置く（世界の範囲へ制限）。置いた座標を返す */
+export function placeManual(state: SimulationWorldState, x: number, y: number): { x: number; y: number } | null {
+  const a = manualAgent(state);
+  if (!a) return null;
+  a.x = clamp(x, MANUAL_MIN, MANUAL_MAX);
+  a.y = clamp(y, MANUAL_MIN, MANUAL_MAX);
+  holdStill(a);
+  return { x: a.x, y: a.y };
+}
+
+/** 手動操作の対象を m 単位で動かす（dx：x の正、dy：y の正＝海の方） */
+export function moveManual(state: SimulationWorldState, dxM: number, dyM: number): { x: number; y: number } | null {
+  const a = manualAgent(state);
+  if (!a) return null;
+  return placeManual(state, a.x + metersToNorm(state.scale, dxM), a.y + metersToNorm(state.scale, dyM));
+}
+
+/** Tick の初めに手動対象の位置を覚え、終わりに戻す（入力がなければ Tick が進んでも座標を変えない。務めや用事でも動かさない） */
+export function holdManualBegin(state: SimulationWorldState): { a: WorldAgent; x: number; y: number } | null {
+  const a = manualAgent(state);
+  if (!a) return null;
+  holdStill(a);
+  return { a, x: a.x, y: a.y };
+}
+
+export function holdManualEnd(state: SimulationWorldState, held: { a: WorldAgent; x: number; y: number } | null): void {
+  if (!held) return;
+  if (!state.agents.includes(held.a)) {
+    // 対象がいなくなったら解除
+    if (state.players.manualId === held.a.id) delete state.players.manualId;
+    return;
+  }
+  held.a.x = held.x;
+  held.a.y = held.y;
+  holdStill(held.a);
 }
