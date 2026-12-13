@@ -204,6 +204,37 @@ export class WorldRenderer3D {
     this.renderer.render(this.scene, this.camera);
   }
 
+  /** GPU の仕事が終わるまで待つ（1フレームの描画時間を測る時。1画素を読み戻すと、描き終わるまで待つ） */
+  finish(): void {
+    const gl = this.renderer.getContext();
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, this.pixel);
+  }
+  private readonly pixel = new Uint8Array(4);
+
+  /** 直前の1フレームの数（撮影の測定用）：描画呼び出し・三角形・ピクセル比・カメラ・GPU の名前 */
+  stats(): { calls: number; triangles: number; pixelRatio: number; camera: { distanceM: number; heightM: number; targetHeightM: number }; gpu: string } {
+    const gl = this.renderer.getContext();
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    return {
+      calls: this.renderer.info.render.calls,
+      triangles: this.renderer.info.render.triangles,
+      pixelRatio: this.renderer.getPixelRatio(),
+      camera: {
+        distanceM: this.camera.position.distanceTo(this.controls.target),
+        heightM: this.camera.position.y,
+        targetHeightM: this.controls.target.y,
+      },
+      gpu: ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : String(gl.getParameter(gl.RENDERER)),
+    };
+  }
+
+  /** 描画の資源を手放す（撮影で何枚も描く時に、WebGL の文脈を溜めない） */
+  dispose(): void {
+    this.controls.dispose();
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+  }
+
   /** カメラを置く（撮影用：見る所と、そこからの距離・高さの角度） */
   lookAt(x: number, z: number, y: number, dist: number, elevation: number, azimuth = Math.PI / 2): void {
     this.controls.target.set(x, y, z);

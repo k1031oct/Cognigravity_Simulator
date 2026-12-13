@@ -3,6 +3,7 @@
  *
  * 使い方: electron scripts/inspection/shoot.cjs <写しの置き場所> <画像の置き場所> <ファイル名の頭>
  * 全シードの全体図と、建物（施設と住まいの合計）が最も多いシードの集落の拡大図を作り、<写しの置き場所>/images.json に一覧を書く。
+ * 3D はシードごとに全体・月夜・濃霧、集落は上のシードだけ。見えない窓（show: false）で描くので、どれもヘッドレス。
  */
 const { app, BrowserWindow } = require('electron');
 const { mkdirSync, readFileSync, readdirSync, writeFileSync } = require('node:fs');
@@ -45,12 +46,24 @@ app.whenReady().then(async () => {
       for (const f of readdirSync(from).filter((x) => /^\d+\.scene3d\.json$/.test(x))) {
         const d = JSON.parse(readFileSync(join(from, f), 'utf8'));
         if (d.error) throw new Error(`シード ${d.seed} の場面の組み立てに失敗：${d.error}`);
-        const modes = d.seed === townSeed.seed ? ['3d-world', '3d-town'] : ['3d-world'];
-        for (const mode of modes) {
-          const url = await win3.webContents.executeJavaScript(`draw3d(${readFileSync(join(from, f), 'utf8')}, ${PX}, '${mode === '3d-town' ? 'town' : 'world'}')`);
-          const file = `${prefix}-seed${d.seed}-tick${d.tick}-${mode}.png`;
-          writeFileSync(join(to, file), Buffer.from(url.split(',')[1], 'base64'));
-          images.push({ seed: d.seed, tick: d.tick, mode, file });
+        for (const shot of d.shots) {
+          // 集落は建物（施設と住まいの合計）が最も多いシードだけ。月夜・濃霧・全体はシードごと
+          if (shot.view === 'town' && d.seed !== townSeed.seed) continue;
+          const mode = `3d-${shot.view}`;
+          if (shot.missing) {
+            images.push({ seed: d.seed, tick: null, mode, file: null, missing: true });
+            continue;
+          }
+          const r = await win3.webContents.executeJavaScript(`draw3d(${JSON.stringify({ worldSeed: d.worldSeed, scene: shot.scene })}, ${PX}, '${shot.view}')`);
+          if (r.error) throw new Error(`シード ${d.seed} の ${mode}（tick ${shot.cond.tick}）：${r.error}`);
+          if (shot.view === 'town' && r.townMissing) {
+            images.push({ seed: d.seed, tick: shot.cond.tick, mode, file: null, missing: true });
+            continue;
+          }
+          const file = `${prefix}-seed${d.seed}-tick${shot.cond.tick}-${mode}.png`;
+          writeFileSync(join(to, file), Buffer.from(r.url.split(',')[1], 'base64'));
+          delete r.url;
+          images.push({ seed: d.seed, tick: shot.cond.tick, mode, file, cond: shot.cond, sceneMs: shot.sceneMs, render: { ...r, headless: true } });
         }
       }
     } catch (e) {

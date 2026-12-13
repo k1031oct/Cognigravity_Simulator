@@ -42,7 +42,7 @@ const seeds = readdirSync(look).filter((f) => /^\d+\.json$/.test(f)).map(load);
 const shotsOk = shoot.status === 0 && existsSync(join(look, 'images.json'));
 const images = shotsOk ? load('images.json') : [];
 const shot3dError = bundleError || (existsSync(join(look, 'shoot3d-error.txt')) ? readFileSync(join(look, 'shoot3d-error.txt'), 'utf8') : '');
-const shots3d = images.filter((i) => i.mode.startsWith('3d')).length;
+const shots3d = images.filter((i) => i.mode.startsWith('3d') && i.file).length;
 rmSync(look, { recursive: true, force: true });
 
 // 前回の書き出し（reports/latest.md）の実測と、行ごとに並べる：数字を伏せた形が同じ行どうしを対にして、数字が変わった行だけを出す
@@ -78,18 +78,48 @@ const MODE_TITLE = {
   world: '全体図',
   town: '集落の拡大図（施設と住まいの合計が最も多いシード）',
   '3d-world': '3D 全体',
-  '3d-town': '3D 集落（施設と住まいの重心を斜め上から）',
+  '3d-town': '3D 集落（終了時点で施設と住まいが最も密集している所）',
+  '3d-moonlit': '3D 月夜（月が地平より上・月の光 > 0・濃霧でない中で月の光が最も強い tick）',
+  '3d-fog': '3D 濃霧（見通しが最も短い tick）',
+};
+const f1 = (v) => (typeof v === 'number' ? v.toFixed(1) : '—');
+const f3 = (v) => (typeof v === 'number' ? v.toFixed(3) : '—');
+const shotInfo = (i) => {
+  if (!i.cond) return '';
+  const c = i.cond;
+  const r = i.render;
+  const lines = [
+    `- シード ${i.seed}・tick ${c.tick}`,
+    `- 月の高さ ${f1(c.moonAltitude)}°・月の光 ${f3(c.moonlight)}・見通し ${c.minVisibilityM}m（霧の最大 ${f3(c.maxMist)}・平均 ${f3(c.meanMist)}）・潮 ${f3(c.tideLevel)}（海面 ${c.seaLevel.toFixed(2)}m）`,
+    `- カメラ：見る所までの距離 ${f1(r.camera.distanceM)}m・高さ ${f1(r.camera.heightM)}m（見る所の高さ ${f1(r.camera.targetHeightM)}m）`,
+  ];
+  if (r.town) lines.push(`- 集落の範囲（中心から ${r.town.rangeM}m）：施設 ${r.town.facilities}・住まい ${r.town.homes}・人 ${r.town.people}`);
+  return '\n\n' + lines.join('\n');
 };
 const imageOf = (i) => {
-  const title = `シード ${i.seed}・tick ${i.tick} ${MODE_TITLE[i.mode] ?? i.mode}`;
-  return `### ${title}\n\n![${title}](screenshots/${i.file})`;
+  const title = `シード ${i.seed}${i.tick === null ? '' : `・tick ${i.tick}`} ${MODE_TITLE[i.mode] ?? i.mode}`;
+  if (i.missing) return `### ${title}\n\n条件を満たす tick がなかったため、撮影していない。`;
+  return `### ${title}\n\n![${title}](screenshots/${i.file})${shotInfo(i)}`;
+};
+const renderTable = (list) => {
+  const rows = list.filter((i) => i.render);
+  if (!rows.length) return '3D の撮影なし';
+  const r0 = rows[0].render;
+  return `場面の組み立て（buildScene3D、測定のプロセス＝Node）と描画計画の組み立て（buildRenderPlan、撮影の窓）と1フレームの描画（renderOnce＋GPU の終わりまで待つ）を分けて測る。1フレームはウォームアップ ${r0.warmup}枚の後の ${r0.frames}枚の中央値と95パーセンタイル。測定全体の所要時間（実測の「所要」）とは別。
+
+- 実行環境：Electron の見えない窓（ヘッドレス）・WebGL はソフトウェア描画（swiftshader）・GPU の名前 ${r0.renderer}
+- 解像度 ${r0.widthPx}×${r0.heightPx}px・ピクセル比 ${r0.pixelRatio}
+
+| シード | tick | 画 | 場面の組み立て ms | 描画計画の組み立て ms | 1フレーム 中央値 ms | 1フレーム 95% ms | 形 | 束 | 描画呼び出し | 三角形 |
+|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|
+${rows.map((i) => `| ${i.seed} | ${i.tick} | ${i.mode} | ${f1(i.sceneMs)} | ${f1(i.render.planMs)} | ${f1(i.render.frameMedianMs)} | ${f1(i.render.frameP95Ms)} | ${i.render.shapes} | ${i.render.batches} | ${i.render.drawCalls} | ${i.render.triangles} |`).join('\n')}`;
 };
 
 const text = `# 実行結果 ${date} ${short}
 
 - 対象コミット: ${hash}${dirty ? '（コミットしていない変更を含む）' : ''}
 - 指示書: ${spec}
-- 測定条件: ${n}シード × ${ticks}tick（\`npx tsx scripts/finalReport.ts ${n} ${ticks}\`）
+- 測定条件: ${n}シード × ${ticks}tick（\`npx tsx scripts/finalReport.ts ${n} ${ticks}\`。シードは1つのプロセスで順に回す）
 
 ## 型チェック・検証
 
@@ -113,6 +143,15 @@ ${seeds.map(seriesTable).join('\n\n') || '書き出しなし'}
 ${shotsOk ? images.map(imageOf).join('\n\n') : `撮影に失敗\n\n\`\`\`text\n${(shoot.stderr ?? String(shoot.error)).trimEnd()}\n\`\`\``}
 
 3D の撮影: ${shot3dError ? `失敗\n\n\`\`\`text\n${shot3dError.trimEnd()}\n\`\`\`` : `${shots3d}枚`}
+
+撮影条件を満たせなかった項目: ${(() => {
+  const miss = images.filter((i) => i.missing);
+  return miss.length ? miss.map((i) => `シード ${i.seed} の ${MODE_TITLE[i.mode] ?? i.mode}`).join('、') : 'なし';
+})()}
+
+## 3D の描画時間
+
+${renderTable(images)}
 
 ## 前回との差
 

@@ -10,7 +10,8 @@ import type { Dwelling } from '../../src/models/NecessityTypes';
 import type { Species } from '../../src/models/types';
 import { FACILITIES } from '../../src/data/worldConstants';
 import { FACILITY_HALF_M, HOME_HALF_M } from '../../src/data/occlusion';
-import { buildScene3D } from '../../src/engine/render3d/Scene3D';
+import { atmosphereOf, buildScene3D } from '../../src/engine/render3d/Scene3D';
+import { computeEnvClocks } from '../../src/models/WorldState';
 // @ts-expect-error Node の型は入れていない
 import { writeFileSync } from 'node:fs';
 
@@ -33,12 +34,65 @@ function rowOf(st: SimulationWorldState): SeriesRow {
   return { tick: st.tick, people, homes: homesOf(st).length, facilities: st.buildings.length };
 }
 
+/** 濃霧とみなす霧の濃さ（知覚の段のいちばん上。space/Perception の MIST_STEPS と同じ） */
+const DENSE_MIST = 0.7;
+
+/** 撮影条件（docs/3d-perception-and-inspection-fix-2026-12-13.md）：シミュレーション中に実際にその条件になった tick の空・霧・潮 */
+interface Conditions {
+  tick: number;
+  moonAltitude: number;
+  moonlight: number;
+  minVisibilityM: number;
+  maxMist: number;
+  meanMist: number;
+  tideLevel: number;
+  seaLevel: number;
+}
+
+interface Candidate {
+  cond: Conditions;
+  scene: unknown;
+  sceneMs: number;
+}
+
+function conditionsOf(st: SimulationWorldState): Conditions {
+  const env = computeEnvClocks(st, false);
+  const { sky, sea, fog } = atmosphereOf(st, env);
+  const m = st.space.field.mist;
+  return {
+    tick: st.tick,
+    moonAltitude: sky.moonAltitude,
+    moonlight: sky.moonlight,
+    minVisibilityM: fog.minVisibilityM,
+    maxMist: m.reduce((a, v) => Math.max(a, v), 0),
+    meanMist: m.reduce((a, v) => a + v, 0) / m.length,
+    tideLevel: env.tideLevel,
+    seaLevel: sea.level,
+  };
+}
+
+const now = (): number => (globalThis as unknown as { performance: { now(): number } }).performance.now();
+
+function capture(st: SimulationWorldState, cond: Conditions): Candidate {
+  const t0 = now();
+  const scene = buildScene3D(st);
+  return { cond, scene, sceneMs: now() - t0 };
+}
+
 export function createInspection(dir: string) {
   const series = new Map<number, SeriesRow[]>();
   const rows = (seed: number): SeriesRow[] => series.get(seed) ?? series.set(seed, []).get(seed)!;
+  // 月夜（月が地平より上・月の光 > 0・濃霧でない中で月の光が最も強い tick）と、濃霧（見通しが最も短い tick）の場面
+  const moonlit = new Map<number, Candidate>();
+  const fog = new Map<number, Candidate>();
   return {
     onStep(seed: number, st: SimulationWorldState): void {
       if (st.tick % SERIES_TICKS === 0) rows(seed).push(rowOf(st));
+      const c = conditionsOf(st);
+      const m = moonlit.get(seed);
+      if (c.moonAltitude > 0 && c.moonlight > 0 && c.maxMist < DENSE_MIST && (!m || c.moonlight > m.cond.moonlight)) moonlit.set(seed, capture(st, c));
+      const f = fog.get(seed);
+      if (!f || c.minVisibilityM < f.cond.minVisibilityM || (c.minVisibilityM === f.cond.minVisibilityM && c.meanMist > f.cond.meanMist + 0.02)) fog.set(seed, capture(st, c));
     },
     onSeedEnd(seed: number, st: SimulationWorldState): void {
       const list = rows(seed);
@@ -64,10 +118,21 @@ export function createInspection(dir: string) {
       writeFileSync(`${dir}/${seed}.json`, JSON.stringify(snapshot));
       // 3D の撮影用：終了時の場面（読むだけ。描画の組み立ては撮影の側で行う）
       try {
-        writeFileSync(`${dir}/${seed}.scene3d.json`, JSON.stringify({ seed, tick: st.tick, worldSeed: st.worldSeed, scene: buildScene3D(st) }));
+        const end = capture(st, conditionsOf(st));
+        const shots = [
+          { view: 'world', ...end },
+          { view: 'town', ...end },
+          ...(['moonlit', 'fog'] as const).map((view) => {
+            const c = (view === 'moonlit' ? moonlit : fog).get(seed);
+            return c ? { view, ...c } : { view, missing: true };
+          }),
+        ];
+        writeFileSync(`${dir}/${seed}.scene3d.json`, JSON.stringify({ seed, tick: st.tick, worldSeed: st.worldSeed, shots }));
       } catch (e) {
         writeFileSync(`${dir}/${seed}.scene3d.json`, JSON.stringify({ seed, tick: st.tick, error: String(e) }));
       }
+      moonlit.delete(seed);
+      fog.delete(seed);
     },
   };
 }

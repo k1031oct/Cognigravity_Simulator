@@ -35,7 +35,8 @@ export function decideAgentTarget(
   rng: SeededRandom
 ): Point2D {
   // Step 2b: 基本代謝・体温溶解・反逆判定
-  // 判断には空間の生の数字ではなく、本人が感じた段を使う（space/Perception）
+  // 判断には空間の生の数字ではなく、本人が感じた段を使う（space/Perception）。
+  // 体と物質への作用（霧化の進み・霧水の蓄え）は、これまでどおり生の値を使う（docs/3d-perception-and-inspection-fix-2026-12-13.md）
   const { rhythmProgress } = env;
   const felt = feltClimate(agent, env);
   const tideLevel = felt.tide;
@@ -80,7 +81,7 @@ export function decideAgentTarget(
     }
   }
   if (agent.species === 'highlander') {
-    return behaveHighlander(agent, tideLevel, mistLevel, state, rng);
+    return behaveHighlander(agent, tideLevel, mistLevel, env.mistLevel, state, rng);
   }
   if (agent.species === 'abyssal') {
     return behaveAbyssal(agent, tideLevel, state, rng);
@@ -92,6 +93,8 @@ function behaveHighlander(
   agent: WorldAgent,
   tideLevel: number,
   mistLevel: number,
+  /** 体と物質への作用に使う生の霧の濃さ（判断には使わない） */
+  rawMist: number,
   state: SimulationWorldState,
   rng: SeededRandom
 ): Point2D {
@@ -145,7 +148,7 @@ function behaveHighlander(
 
   if (mistLevel > 0.38) {
     // 山の民は霧が濃いほど多くの霧水を境界へ恵む
-    state.kirimizuStock = Math.min(180, state.kirimizuStock + 0.1 * mistLevel);
+    state.kirimizuStock = Math.min(180, state.kirimizuStock + 0.1 * rawMist);
     // 霧から離れて暮らすと決めた山の民（学習の対策）は、霧の毒の届かない低い所に留まる
     const L = agent.learning;
     if (L && L.mistShelterUntil > state.tick && mistLevel <= 0.65) {
@@ -154,7 +157,7 @@ function behaveHighlander(
       return { x: 0.2 + (agent.id % 6) * 0.12, y: MIST_SHELTER_Y };
     }
     // 霧の濃い稜線に居続けると、老いる前でも体が霧へ寄っていく（霧化の進み過ぎ。毒場の印を知っていれば和らぐ）
-    agent.etherealness = Math.min(100, agent.etherealness + HIGHLANDER_MIST_DRIFT * mistLevel * markGuard(agent, state.tick));
+    agent.etherealness = Math.min(100, agent.etherealness + HIGHLANDER_MIST_DRIFT * rawMist * markGuard(agent, state.tick));
     if (mistLevel > 0.65) {
       agent.intent = '濃霧に乗りタイダルゾーンへ入り込む';
       return {
