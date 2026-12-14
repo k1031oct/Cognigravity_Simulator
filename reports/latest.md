@@ -1,34 +1,34 @@
-<!-- 最新の測定：reports/2026-12-14-278f47d-emergence-fix-main.md と同じ内容 -->
+<!-- 最新の測定：reports/2026-12-14-6b4cfcf-causal-stage1-main-base.md と同じ内容 -->
 
-# 創発測定・制度予期・空間索引の修正 測定（278f47d）
+# causal-stage1 測定（6b4cfcf）
 
-- 指示書: docs/emergence-meter-expectation-grid-fix-spec-2026-12-14.md（前指示 docs/emergence-measurement-trust-returns-expectation-spec-2026-12-14.md。表の定義の整理は docs/human-emergence-causal-repair-spec-2026-12-14.md 事前整理）
-- 実行した条件: main
-- 基準コード: e48e8980e428c2ced05a2c491bb2dc5099864e78
-- 対象コミット: 278f47d5df580fa6700d757ecd7e5375f69cd1d3（作業ツリーの src・scripts の変更 あり）
-- 変更ファイル（基準から）: scripts/emergence/baseRun.ts、scripts/emergence/emergenceReport.mjs、scripts/emergence/gridCheck.ts、scripts/emergence/runOne.ts、src/data/jobProducts.ts、src/engine/Carrying.ts、src/engine/ConceptEmergence.ts、src/engine/ConceptSpread.ts、src/engine/EmergenceMeter.ts、src/engine/FateAndMortalityProcessor.ts、src/engine/IndustrySupplyChainEngine.ts、src/engine/InformationPropagation.ts、src/engine/InstitutionExpectation.ts、src/engine/JobAssignment.ts、src/engine/Languages.ts、src/engine/Mechanisms.ts、src/engine/Medicine.ts、src/engine/MissionSystem.ts、src/engine/NativeConcepts.ts、src/engine/OrganizationSystem.ts、src/engine/PlayerCharacters.ts、src/engine/RecordedMedia.ts、src/engine/SimulationEngine.ts、src/engine/Skills.ts、src/engine/SocialInstitutions.ts、src/engine/SpeakerTrust.ts、src/engine/Trade.ts、src/engine/TradeLedger.ts、src/engine/Venues.ts、src/engine/WorkReturns.ts、src/engine/WorldLifecycleProcesses.ts、src/engine/WorldProcesses.ts、src/engine/space/Sight.ts、src/models/AgentInteraction.ts、src/models/ExpectationTypes.ts、src/models/HumanBehavior.ts、src/models/InformationTypes.ts、src/models/RelationTypes.ts、src/models/SkillTypes.ts、src/models/WorldAgent.ts、src/models/WorldState.ts、src/utils/spatialGrid.ts
+- 指示書: docs/human-emergence-causal-repair-spec-2026-12-14.md（前々指示 docs/emergence-meter-expectation-grid-fix-spec-2026-12-14.md、前指示 docs/emergence-measurement-trust-returns-expectation-spec-2026-12-14.md。表の定義の整理は docs/human-emergence-causal-repair-spec-2026-12-14.md 事前整理）
+- 実行した条件: main、base
+- 基準コード: bfff56d3f143c7d9ceaf0fd752f3d7040f51e4a9
+- 対象コミット: 6b4cfcfa0300eae4486e82c97982597c25533540（作業ツリーの src・scripts の変更 なし）
+- 変更ファイル（基準から）: scripts/emergence/emergenceReport.mjs、scripts/emergence/runOne.ts、src/engine/BeliefMissions.ts、src/engine/BeliefSystem.ts、src/engine/CommunityPatterns.ts、src/engine/ConceptEmergence.ts、src/engine/ConflictAndCommunityEngine.ts、src/engine/Construction.ts、src/engine/DesireWealth.ts、src/engine/EmergenceMeter.ts、src/engine/Gatherings.ts、src/engine/IndustrySupplyChainEngine.ts、src/engine/InformationPropagation.ts、src/engine/JobAssignment.ts、src/engine/JobDemand.ts、src/engine/LearningCountermeasures.ts、src/engine/LearningCycle.ts、src/engine/MateBonds.ts、src/engine/Medicine.ts、src/engine/MissionSystem.ts、src/engine/NativeConcepts.ts、src/engine/NativeMetabolism.ts、src/engine/NativeProblems.ts、src/engine/OrganizationSystem.ts、src/engine/OwnedStock.ts、src/engine/PlayerCharacters.ts、src/engine/QuestBoard.ts、src/engine/RecordedMedia.ts、src/engine/SocialInstitutions.ts、src/engine/SocietySystem.ts、src/engine/SpeakerTrust.ts、src/engine/Trade.ts、src/engine/WForces.ts、src/engine/WorldLifecycleProcesses.ts、src/engine/space/CaveIns.ts、src/models/AgentInteraction.ts、src/models/HumanBehavior.ts、src/models/WorldAgent.ts
 - 型チェック: 成功
-- ビルド: 成功（npx vite build：dist/index.html 29.14 kB │ gzip: 7.75 kB、dist/assets/index-DaIoPuaf.css 55.34 kB │ gzip: 10.60 kB、dist/assets/index-BcgntYyK.js 1,258.92 kB │ gzip: 404.84 kB）
+- ビルド: 成功（npx vite build：dist/index.html 29.14 kB │ gzip: 7.75 kB、dist/assets/index-DaIoPuaf.css 55.34 kB │ gzip: 10.60 kB、dist/assets/index-Dl7M1rSN.js 1,263.60 kB │ gzip: 406.48 kB）
 - 実行環境: Node v22.23.5、CPU 4（Intel(R) Xeon(R) Processor @ 2.10GHz）、メモリ 15.7GB、並列度 2
-- 所要時間（全体）: 95秒
+- 所要時間（全体）: 92秒
 
-## 基準・前レポート・今回の主要数字（各シード × 8,000 Tick、三機構すべて有効）
+## 基準・前レポート・今回の主要数字（各シード × 3000 Tick、三機構すべて有効）
 
-- 基準: e48e8980e428c2ced05a2c491bb2dc5099864e78（このスクリプトの base 条件で同じ環境で測った値。測っていなければ n/a）
-- 前レポート: b8f31c3（reports/2026-12-14-0dc0c58-emergence.md。表から読んだ値。）
-- 今回: 278f47d
+- 基準: bfff56d3f143c7d9ceaf0fd752f3d7040f51e4a9（このスクリプトの base 条件で同じ環境で測った値。測っていなければ n/a）
+- 前レポート: b8f31c3（reports/2026-12-14-0dc0c58-emergence.md。表から読んだ値。8,000 Tick の値なので 3000 Tick の表には並べない）
+- 今回: 6b4cfcf
 
 | シード | 出所 | 人間 | 山の民 | 海の民 | 人間の最多 | 世界の終わり | 施設 | 住まい | 概念 試み/命名 | 協定 成立/破棄 | 通訳 | 仲介 会話/売買 | 裁き | 免許料 | 無免許 | 民兵 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | 基準 e48e898 | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
-| 1000 | 前 b8f31c3 | 374 | 38 | 91 | 437 | 0 | 25 | 384 | 1737/45 | 17/5 | 10 | 0/112 | 230 | 0 | 0 | 114 |
-| 1000 | 今回 278f47d | 159 | 35 | 87 | 260 | 0 | 15 | 174 | 645/10 | 3/1 | 3 | 0/56 | 23 | 0 | 0 | 0 |
+| 1000 | 基準 bfff56d | 159 | 35 | 87 | 260 | 0 | 15 | 174 | 645/10 | 3/1 | 3 | 0/56 | 23 | 0 | 0 | 0 |
+| 1000 | 今回 6b4cfcf | 125 | 28 | 80 | 172 | 1 | 11 | 127 | 579/3 | 0/0 | 0 | 0/1 | 17 | 11.55 | 4 | 0 |
 
 ### 成熟した世界の Tick 時間（基準と今回、同じ環境）
 
 | シード | 出所 | 区間 | 中央値ms | 95%ms | 最大ms | 人口 最小/平均/最大 | 所要秒 | メモリMB |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | 今回 278f47d | busiest1000（1815〜2814） | 54.30 | 118.04 | 185.19 | 241/305/387 | 93 | 311 |
+| 1000 | 基準 bfff56d | busiest1000（1815〜2814） | 47.99 | 85.95 | 150.27 | 241/305/387 | 92 | 244 |
+| 1000 | 今回 6b4cfcf | busiest1000（2001〜3000） | 30.75 | 52.32 | 88.85 | 181/224/276 | 61 | 228 |
 
 - 基準と今回は世界の歩みが違うので、同じ区間でも人口が違う。人口の欄を並べて出す。
 
@@ -36,98 +36,101 @@
 
 | シード | 条件 | Tick | 人間 | 山の民 | 海の民 | 人間の最多 | 世界の終わり | 施設 | 住まい | 概念 試み/命名 | 協定 成立/破棄 | 通訳 | 仲介 会話/売買 | 裁き | 科料 | 免許料 | 無免許 | 民兵 | 所要秒 | メモリMB |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | 三機構すべて有効 | 3000 | 159 | 35 | 87 | 260 | 0 | 15 | 174 | 645/10 | 3/1 | 3 | 0/56 | 23 | 8.50 | 0 | 0 | 0 | 93 | 311 |
+| 1000 | 三機構すべて有効 | 3000 | 125 | 28 | 80 | 172 | 1 | 11 | 127 | 579/3 | 0/0 | 0 | 0/1 | 17 | 5.23 | 11.55 | 4 | 0 | 61 | 228 |
 
 ### 創発測定器（制度別）
 
 | シード | 条件 | 制度 | 反復 | 反復率/1000Tick | 異なる利用者 | 異なる担い手 | 対価あり | 対価なし | 対価合計 | 最初 | 最後 | 持続 | 世代越えの反復 | ラベルのTick | ラベル前の反復 | 反作用 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | all | market | 6982 | 2327.33 | 1218 | 1533 | 6982 | 0 | 2231.45 | 139 | 3000 | 2861 | 6124 | 1463 | 1172 | 0 |
-| 1000 | all | workshop | 322 | 107.33 | 308 | 182 | 322 | 0 | 1090.10 | 613 | 3000 | 2387 | 315 | 1583 | 13 | 0 |
-| 1000 | all | interpret | 56 | 18.67 | 65 | 6 | 56 | 0 | 16.58 | 1806 | 2490 | 684 | 51 | 2115 | 10 | unpaid 3 |
-| 1000 | all | trial | 23 | 7.67 | 23 | 11 | 23 | 0 | 8.50 | 300 | 2800 | 2500 | 20 | n/a（名前の付く仕組みがない） | 23 | unresolved 1 |
-| 1000 | all | license | 0 | 0 | 0 | 0 | 0 | 0 | 0 | -1 | -1 | n/a | 0 | n/a（名前の付く仕組みがない） | 0 | 0 |
-| 1000 | all | concept | 921 | 307 | 601 | 103 | 0 | 0 | 0 | 295 | 3000 | 2705 | 603 | 854 | 31 | 0 |
-| 1000 | all | pact | 338 | 112.67 | 178 | 3 | 338 | 0 | 140.45 | 1979 | 2999 | 1020 | 135 | 1977 | 0 | violation 7、broken 1 |
+| 1000 | all | market | 4770 | 1590 | 923 | 1226 | 4770 | 0 | 509.91 | 115 | 2997 | 2882 | 3737 | 1743 | 1186 | 0 |
+| 1000 | all | workshop | 35 | 11.67 | 35 | 26 | 35 | 0 | 114.52 | 1503 | 2997 | 1494 | 30 | まだ | 35 | 0 |
+| 1000 | all | interpret | 1 | 0.33 | 2 | 1 | 1 | 0 | 0.20 | 2256 | 2256 | 0 | 0 | まだ | 1 | 0 |
+| 1000 | all | trial | 17 | 5.67 | 17 | 7 | 15 | 2 | 5.23 | 300 | 3000 | 2700 | 14 | n/a（名前の付く仕組みがない） | 17 | unresolved 1、refused 2 |
+| 1000 | all | license | 30 | 10 | 26 | 9 | 26 | 4 | 11.55 | 200 | 2500 | 2300 | 22 | n/a（名前の付く仕組みがない） | 30 | unlicensed 4 |
+| 1000 | all | concept | 195 | 65 | 181 | 46 | 0 | 0 | 0 | 360 | 3000 | 2640 | 105 | 2875 | 175 | 0 |
+| 1000 | all | pact | 0 | 0 | 0 | 0 | 0 | 0 | 0 | -1 | -1 | n/a | 0 | まだ | 0 | 0 |
 | 1000 | all | militia | 0 | 0 | 0 | 0 | 0 | 0 | 0 | -1 | -1 | n/a | 0 | n/a（名前の付く仕組みがない） | 0 | 0 |
 
 - 第三者予期は下の予期の表（標本）。協定のラベル前の行動は「最初の協定より前の、領域をまたぐ売り買い」の数:
 
-  - シード1000 all: 738
+  - シード1000 all: 280
 
 ### 話し手への信頼と二説
 
 | シード | 条件 | 聞いた | 目撃 | 記録 | 独立の裏付け | 同じ話し手の反復 | 目撃の見直し | 裏付け（話題別） | 外れ（話題別） | 話し手の信頼 上/下 | 仲介者の信頼 上/下 | 接触記憶になし | 二説を持ち始め | 切替 | 三つ目で押し出し | 捨てた | 二説の平均保持Tick | 作り方 試行/失敗 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | all | 4621 | 25862 | 6 | 59 | 401 | 21730 | threat 130、recipe 7 | threat 75、vein 2 | 130/72 | 0/0 | 12 | 1312 | 691 | 3479 | 41 | 35.7 | 1/0 |
+| 1000 | all | 2368 | 20743 | 0 | 20 | 183 | 16523 | threat 95、recipe 2 | threat 31 | 97/31 | 0/0 | 0 | 995 | 361 | 2554 | 158 | 33.8 | 0/0 |
 
 | シード | 条件 | Tick | 今信じている説 | 二説を持つ | 聞いた説の確信の平均 | 同じ説の客観的な正確さの平均 | 差（確信−正確さ） | 信頼の動いた接触記憶 | 信頼の分布 0-.2/.2-.4/.4-.6/.6-.8/.8-1 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | all | 500 | 103 | 46 | 0.770 | 0.641 | 0.130 | 10 | 0/0/10/0/0 |
-| 1000 | all | 1000 | 137 | 41 | 0.755 | 0.722 | 0.033 | 8 | 0/0/8/0/0 |
-| 1000 | all | 1500 | 137 | 53 | 0.780 | 0.669 | 0.111 | 20 | 0/0/20/0/0 |
-| 1000 | all | 2000 | 301 | 89 | 0.765 | 0.662 | 0.103 | 25 | 0/0/25/0/0 |
-| 1000 | all | 2500 | 235 | 64 | 0.755 | 0.701 | 0.055 | 12 | 0/0/12/0/0 |
-| 1000 | all | 3000 | 260 | 75 | 0.772 | 0.649 | 0.123 | 14 | 0/1/13/0/0 |
+| 1000 | all | 500 | 68 | 21 | 0.744 | 0.794 | -0.050 | 4 | 0/0/4/0/0 |
+| 1000 | all | 1000 | 99 | 23 | 0.742 | 0.766 | -0.023 | 8 | 0/0/8/0/0 |
+| 1000 | all | 1500 | 95 | 34 | 0.800 | 0.807 | -0.007 | 8 | 0/0/8/0/0 |
+| 1000 | all | 2000 | 114 | 23 | 0.720 | 0.683 | 0.037 | 4 | 0/0/4/0/0 |
+| 1000 | all | 2500 | 184 | 72 | 0.700 | 0.578 | 0.122 | 8 | 0/0/8/0/0 |
+| 1000 | all | 3000 | 147 | 56 | 0.724 | 0.528 | 0.196 | 11 | 0/0/11/0/0 |
 
 ### 実収穫（終了時に生きている人の技能ごとの要約）
 
 | シード | 条件 | 技能 | 人 | 試行 | 成功率 | 食料/巡 | 塩貨/巡 | 素材/巡 | Tick/巡 | 被害 | 未払い・売れ残り・相手不在 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | all | aquaculturist | 41 | 304 | 1 | 0.408 | 0.010 | 0 | 12 | 0.037 | 0 |
-| 1000 | all | salt_scraper | 13 | 107 | 0.213 | 0 | 0.246 | 0 | 0 | 0.002 | 0.263 |
-| 1000 | all | farmer | 32 | 311 | 1 | 0.443 | 0.026 | 0 | 12 | 0.003 | 0 |
-| 1000 | all | bell_warden | 20 | 366 | 0.274 | 0 | 0.199 | 0 | 0 | 0.004 | 0.172 |
-| 1000 | all | fisher_hunter | 20 | 539 | 1 | 0.254 | 0.008 | 0.082 | 6 | 0.018 | 0 |
-| 1000 | all | herder | 12 | 203 | 1 | 0.237 | 0.024 | 0 | 6 | 0 | 0 |
-| 1000 | all | apothecary | 17 | 223 | 0.413 | 0 | 0.714 | 0 | 0 | 0 | 0.176 |
-| 1000 | all | miner | 4 | 9 | 1 | 0 | 9.466 | 0 | 0 | 0 | 0 |
-| 1000 | all | artisan | 6 | 11 | 1 | 0 | 3.332 | 0 | 0 | 0 | 0.133 |
+| 1000 | all | salt_scraper | 28 | 217 | 0.166 | 0 | 0.231 | 0 | 0 | 0.347 | 0.027 |
+| 1000 | all | miner | 54 | 89 | 1 | 0 | 13.942 | 0 | 0 | 0.222 | 0 |
+| 1000 | all | artisan | 6 | 6 | 1 | 0 | 2.898 | 0 | 0 | 0 | 0.033 |
+| 1000 | all | farmer | 30 | 144 | 1 | 0.351 | 0.022 | 0 | 12 | 0 | 0 |
+| 1000 | all | apothecary | 3 | 89 | 0.314 | 0 | 0.491 | 0 | 0 | 0 | 0.140 |
+| 1000 | all | fisher_hunter | 70 | 696 | 1 | 0.104 | 0.003 | 0.032 | 6 | 0.000 | 0 |
+| 1000 | all | herder | 15 | 162 | 1 | 0.138 | 0.007 | 0 | 6 | 0 | 0 |
+| 1000 | all | aquaculturist | 38 | 215 | 1 | 0.232 | 0.005 | 0 | 12 | 0.004 | 0 |
 
 | シード | 条件 | 一巡りの記録 | 経路別 | 倍率が効いた | 下限 | 上限 | 倍率で選んだ職が変わった |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | all | 22541 | care 7632、dig 136、own_food 1420、food_work 12030、unsold 166、carry 10、goods_sale 362、birth 895、mediate 56 | 8438 | 4439 | 168 | 584 |
+| 1000 | all | 15924 | care 4806、dig 1201、unsold 146、food_work 9369、birth 501、goods_sale 46、mediate 1 | 7417 | 539 | 559 | 340 |
 
 | シード | 条件 | 海の民の食料内訳 | 海の民の武具/防具/人数 | 巣への襲撃（残る場所の履歴） | 狩りの試み（種族別） | 職の人数 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | all | meat 6.9、biomass 5438.0、stores 2693.0、kin 0、bought 173.5、cache 0.3、charity 0 | 0/0/87 | 5 | human 0、abyssal 2071、highlander 0 | aquaculturist 29、farmer 30、fisher_hunter 21、food_preserver 8、herder 12、bell_warden 8、miner 10、artisan 8、apothecary 12、minter 8、forester 7、builder 6、salt_scraper 4 |
+| 1000 | all | meat 11.9、biomass 4568.9、stores 1568.9、kin 0、bought 213.1、cache 0、charity 0 | 0/0/80 | 0 | human 0、abyssal 1358、highlander 0 | miner 66、salt_scraper 26、artisan 15、apothecary 1、herder 7、fisher_hunter 46、aquaculturist 28、farmer 13 |
 
 ### 制度予期
 
 | シード | 条件 | 作った | 強めた | 押し出し | 利用 | 目撃 | 正当性 上 | 正当性 下 | 制裁予期 上 | 担い手不在 | 届かない担い手 | 予期で選んだ | 予期なしで選んだ | 免許 予期で守った/守らなかった | 予期の持ち主が気づいた長の交代 | 予期の持ち主が捨てた消えた組織への予期 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | all | 149 | 94 | 0 | trial 23、interpret 112 | trial 56、interpret 52 | trial 78、interpret 161 | trial 1、interpret 3 | trial 79 | trial 1、interpret 8 | 100 | trial 4、interpret 34 | trial 11、interpret 22 | 0/0 | 0 | 0 |
+| 1000 | all | 78 | 27 | 0 | license 30、trial 17、interpret 2 | trial 56 | license 26、trial 62、interpret 2 | license 4、trial 11 | license 4、trial 59 | trial 3、license 2 | 3 | trial 4 | trial 8、interpret 1 | 0/0 | 1 | 2 |
 
 - 右の二列は組織の実数ではない。長の交代は「免許の判断で、予期を持つ人が前と違う長に気づいた回数」、組織の消滅は「予期を持つ人が触れた時に、担い手の組織が消えていて予期を捨てた回数」。組織と長の実数は下の「組織の持続」の表（組織の見直しごとに読んだ値）にある。
 
 | シード | 条件 | Tick | 役割 | 予期の件数 | 持つ人 | 第三者予期を持つ人 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | all | 2000 | trial | 13 | 13 | 9 |
-| 1000 | all | 2500 | interpret | 39 | 37 | 5 |
-| 1000 | all | 2500 | trial | 8 | 8 | 5 |
-| 1000 | all | 3000 | trial | 4 | 4 | 2 |
+| 1000 | all | 500 | license | 1 | 1 | 0 |
+| 1000 | all | 1500 | license | 1 | 1 | 0 |
+| 1000 | all | 2000 | trial | 5 | 5 | 4 |
+| 1000 | all | 2000 | license | 3 | 3 | 0 |
+| 1000 | all | 2500 | trial | 7 | 7 | 7 |
+| 1000 | all | 2500 | license | 4 | 4 | 0 |
+| 1000 | all | 2500 | interpret | 1 | 1 | 0 |
+| 1000 | all | 3000 | trial | 12 | 12 | 8 |
 
 ### 崩壊と継承（500 Tick ごとの標本と最後の標本）
 
 | シード | 条件 | Tick | 人口 人/山/海 | 現れた 人/山/海 | 消えた 人/山/海 | 年齢中央 人/山/海 | 最大世代 | 技能保持者(0.3〜) | 母語別 | 橋渡し | 通訳予期 | 接触記憶 | 取引台帳 | 協定 生/破 | 記録 | 食料 生/保存 | 素材 | 潮 | 道 | 施設 | 住まい | 洞窟・穴 | 廃墟 | 廃れた領域 | 概念 試行/定着/廃れ/担い手なし |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | all | 500 | 2/40/77 | 1/14/14 | 0/41/70 | 0.51/0.57/0.59 | 1 | salt_scraper 21、builder 2、minter 5、miner 7、artisan 1、apothecary 2、aquaculturist 30、forester 1、bell_warden 1、farmer 1 | 40/0/1/1/77 | 0 | 0 | 473 | 240 | 0/0 | 213 | 6.5/0.0 | 0.1 | 0.32 | 1 | 3 | 5 | 81 | 1 | 1 | 95/0/0/76 |
-| 1000 | all | 1000 | 9/36/92 | 1/9/22 | 3/7/22 | 0.46/0.28/0.41 | 2 | bell_warden 2、minter 6、aquaculturist 12、salt_scraper 28、builder 5、farmer 1、forester 1、miner 4、apothecary 2、artisan 1、herder 1、food_preserver 1、fisher_hunter 1 | 36/3/2/4/92 | 0 | 0 | 561 | 350 | 0/0 | 73 | 7.5/5.9 | 0.4 | 0.73 | 6 | 6 | 20 | 106 | 9 | 9 | 51/1/0/29 |
-| 1000 | all | 1500 | 26/36/88 | 13/5/22 | 4/3/15 | 0.29/0.34/0.42 | 5 | apothecary 2、salt_scraper 35、aquaculturist 9、forester 3、minter 6、artisan 2、miner 4、builder 3、bell_warden 4、food_preserver 2、fisher_hunter 2、farmer 4、herder 1 | 36/1/21/4/88 | 0 | 0 | 571 | 324 | 0/0 | 88 | 7.5/5.5 | 0.5 | 1 | 11 | 8 | 37 | 105 | 10 | 10 | 59/1/0/36 |
-| 1000 | all | 2000 | 238/35/93 | 85/0/16 | 78/2/11 | 0.41/0.39/0.48 | 11 | salt_scraper 19、aquaculturist 48、miner 17、artisan 8、minter 14、herder 18、builder 6、apothecary 17、bell_warden 12、farmer 42、fisher_hunter 25、food_preserver 15、forester 8 | 35/2/227/9/93 | 0 | 0 | 2345 | 1238 | 1/0 | 249 | 6.3/7.0 | 0.8 | 0.73 | 44 | 13 | 248 | 111 | 10 | 10 | 66/2/0/29 |
-| 1000 | all | 2500 | 128/36/85 | 42/0/20 | 47/4/25 | 0.45/0.38/0.43 | 16 | aquaculturist 27、fisher_hunter 17、salt_scraper 9、miner 9、broker 1、minter 5、apothecary 15、farmer 30、builder 3、herder 13、artisan 7、food_preserver 7、bell_warden 15、forester 4、weaponsmith 1 | 36/2/89/37/85 | 0 | 37 | 1217 | 709 | 0/1 | 349 | 7.1/2.5 | 0.5 | 0.33 | 67 | 13 | 137 | 118 | 11 | 11 | 70/4/0/37 |
-| 1000 | all | 3000 | 159/35/87 | 58/0/19 | 48/3/20 | 0.41/0.44/0.44 | 21 | aquaculturist 39、miner 9、minter 9、salt_scraper 7、sew 2、bell_warden 14、farmer 28、forester 5、fisher_hunter 19、food_preserver 7、herder 11、apothecary 14、artisan 6、broker 1、builder 2 | 35/3/118/38/87 | 0 | 0 | 1248 | 961 | 2/1 | 436 | 14.7/2.9 | 0.6 | 0.30 | 82 | 15 | 174 | 129 | 12 | 12 | 61/8/0/31 |
+| 1000 | all | 500 | 1/43/50 | 0/14/22 | 0/30/32 | 0.37/0.61/0.24 | 1 | miner 41、salt_scraper 19、artisan 16、fisher_hunter 1 | 43/0/0/1/50 | 0 | 0 | 201 | 168 | 0/0 | 138 | 3.5/0.0 | 0 | 0.32 | 4 | 6 | 4 | 114 | 1 | 1 | 106/0/0/95 |
+| 1000 | all | 1000 | 3/35/70 | 1/9/22 | 0/6/24 | 0.39/0.29/0.31 | 2 | artisan 21、salt_scraper 25、miner 47、fisher_hunter 1 | 35/0/3/0/70 | 0 | 0 | 351 | 199 | 0/0 | 52 | 5.3/0.1 | 0 | 0.73 | 14 | 7 | 6 | 130 | 8 | 8 | 56/0/0/38 |
+| 1000 | all | 1500 | 3/33/70 | 0/5/22 | 0/7/22 | 0.49/0.31/0.30 | 1 | salt_scraper 29、miner 47、artisan 24、fisher_hunter 3 | 33/0/1/2/70 | 0 | 0 | 333 | 180 | 0/0 | 44 | 7.2/0.1 | 2.7 | 1 | 20 | 8 | 7 | 135 | 9 | 9 | 48/0/0/32 |
+| 1000 | all | 2000 | 99/33/69 | 54/0/22 | 3/7/20 | 0.26/0.34/0.31 | 6 | miner 90、salt_scraper 33、artisan 25、fisher_hunter 21、aquaculturist 11、farmer 5、food_preserver 1、herder 5、forester 3、apothecary 1 | 33/2/5/92/69 | 0 | 0 | 859 | 301 | 0/0 | 67 | 9.2/0.1 | 3.0 | 0.73 | 35 | 9 | 109 | 128 | 13 | 13 | 49/0/0/30 |
+| 1000 | all | 2500 | 84/30/73 | 27/0/22 | 62/9/19 | 0.51/0.39/0.32 | 10 | miner 99、salt_scraper 23、artisan 17、farmer 16、fisher_hunter 27、herder 14、aquaculturist 17、apothecary 8、forester 2 | 30/0/2/82/73 | 0 | 1 | 934 | 558 | 0/0 | 348 | 5.8/0.1 | 11.9 | 0.33 | 55 | 11 | 86 | 125 | 16 | 16 | 53/0/0/31 |
+| 1000 | all | 3000 | 125/28/80 | 40/0/22 | 45/11/9 | 0.44/0.41/0.37 | 15 | miner 124、salt_scraper 29、artisan 23、apothecary 1、farmer 21、fisher_hunter 52、herder 14、aquaculturist 33、forester 5 | 28/0/0/125/80 | 0 | 0 | 1128 | 741 | 0/0 | 342 | 6.8/0.1 | 16.3 | 0.30 | 72 | 11 | 127 | 121 | 16 | 15 | 58/3/0/34 |
 
 - 保持者が0になった技能（標本ごとの回数）:
 
-  - シード1000 all: bell_warden 2、fisher_hunter 1、apothecary 2、artisan 2、food_preserver 1、herder 1、weaponsmith 5、sew 1、interpret 1、broker 1、builder 1
+  - シード1000 all: weaponsmith 1、fisher_hunter 1、aquaculturist 1、food_preserver 1、sew 1
 
 ### Tick 時間（歴史計算のみ。描画は含まない）
 
 | シード | 条件 | 区間 | 中央値ms | 95%ms | 最大ms | 人口 最小/平均/最大 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | all | busiest1000（1815〜2814） | 54.30 | 118.04 | 185.19 | 241/305/387 |
-| 1000 | all | all（1〜3000） | 18.98 | 87.72 | 185.19 | 86/219/387 |
+| 1000 | all | busiest1000（2001〜3000） | 30.75 | 52.32 | 88.85 | 181/224/276 |
+| 1000 | all | all（1〜3000） | 16.79 | 48.85 | 93.90 | 82/165/276 |
 
 ### 上限の確認
 
@@ -139,7 +142,7 @@
 
 | シード | 条件 | 仲介を経て持った説（経路別） | 仲介者を接触記憶へ入れた | 検証まで進んだ仲介の説 | 検証時に仲介者の接触記憶 あり/なし | 話し手の信頼 上/下 | 仲介者の信頼 上/下 | 接触記憶になし 話し手/仲介者 | 会話の仲介 | 売買の仲介 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | all | 0 | 0 | 0 | 0/0 | 130/72 | 0/0 | 12/0 | 0 | 56 |
+| 1000 | all | 0 | 0 | 0 | 0/0 | 97/31 | 0/0 | 0/0 | 0 | 1 |
 
 - 仲介で届いた情報の行き先（話題:結末）。held＝新しい説として持った、known＝既に持つ説の裏付け、evicted＝三つ目の説として比べられ残らなかった、out_of_scope＝信念の対象外の話題（記憶だけに入る）、already＝同じかより正確に既に知っていた（信念の対象外の話題）、garbled＝仲介しても聞き取れなかった。
 
@@ -149,7 +152,7 @@
 
 | シード | 条件 | 聞いて持った説（話題別） | 行動に使った | 検証した | 検証へ進まずに手放した（話題:理由[:行動後]） |
 | --- | --- | --- | --- | --- | --- |
-| 1000 | all | vein 390、threat 2686、recipe 46 | threat 531、vein 5、recipe 1 | threat 205、vein 2、recipe 7 | vein:evicted 126、threat:evicted 1100、threat:evicted:acted 182、threat:expired 456、threat:expired:acted 151、vein:expired 50、vein:dropped 1、vein:exhausted 1、vein:expired:acted 2 |
+| 1000 | all | vein 102、threat 1577、recipe 11 | threat 293、vein 32 | threat 126、recipe 2 | vein:evicted 13、threat:evicted 478、threat:evicted:acted 63、threat:expired 323、threat:expired:acted 104、vein:exhausted 50、vein:exhausted:acted 31 |
 
 ### 裁きの目撃者と第三者予期（修正指示 2章）
 
@@ -157,17 +160,17 @@
 
 | シード | 条件 | 裁き | 目撃者のいた裁き | 目撃者の延べ | 予期で選んだ | W で選んだ | W へ戻した理由 | 第三者予期を含む選定 | 同じ担い手の続投 | 担い手の交代 | 異なる裁き手 | 最多の回数 | 2回以上の裁き手 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | all | 23 | 18 | 56 | trial 4、interpret 34 | trial 11、interpret 22 | no_expectation 7、holder_gone 4 | 4 | 4 | 8 | 11 | 3 | 3 |
+| 1000 | all | 17 | 16 | 54 | trial 4 | trial 8、interpret 1 | no_expectation 3、holder_gone 5 | 4 | 4 | 6 | 8 | 3 | 3 |
 
 ### 免許の段階（修正指示 3章。組織の見直しごとの延べ）
 
 | シード | 条件 | 見直し | 組織（種類別の延べ） | 長のいる組織 | 職人のいる組織 | 領域を持つ潮汐ギルド | guildCrafts | 長なし | w3 満たした/満たさず | 組織外の職人がいた | 組織外の職人の延べ | 払った | 無免許 | 持ち合わせなし | 予期を持っていた延べ | 予期で守った/守らなかった |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | all | 30 | sea_zealots 64、tidal_guild 69、mist_monastery 4、mercenary_guard 20、hybrid_nomads 62、slum_miners 33、abyssal_coral_city 26 | 273 | 80 | 35 | 35 | 0 | 25/10 | 0 | 0 | 0 | 0 | 0 | 0 | 0/0 |
+| 1000 | all | 30 | mist_monastery 13、mercenary_guard 14、tidal_guild 57、hybrid_nomads 18、slum_miners 12、sea_zealots 12、abyssal_coral_city 18 | 140 | 57 | 29 | 29 | 0 | 17/12 | 12 | 30 | 26 | 4 | 0 | 4 | 0/0 |
 
 | シード | 条件 | 見た組織 | 消えた組織 | 持続の中央値Tick | 潮汐ギルド 見た/持続の中央値 | 長の交代 | 閉じた在任 | 在任の中央値Tick |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | all | 46 | 35 | 400 | 14/400 | 88 | 118 | 200 |
+| 1000 | all | 24 | 16 | 300 | 9/600 | 54 | 67 | 200 |
 
 ### 概念の利用者・担い手・世代越え（修正指示 4章）
 
@@ -176,22 +179,22 @@
 
 | シード | 条件 | 使われた概念 | 反復 | 利用者のいた概念 | 担い手のいた概念 | 個体不明の反復 | 概念ごとのラベル前の反復 | 概念ごとの世代越えの反復 | 概念ごとの世代越えのあった概念 | 経路別の反復 | 未接続の経路 | 終了時に担い手のいる実体 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | all | 120 | 921 | 120 | 80 | 0 | 805 | 68 | 6 | herb_store 66、care_day 99、murk_store 96、mark 171、box_submit 389、vow_store 2、box_read 78、stranded_gathering 1、food_cache 19 | 0 | 37 |
+| 1000 | all | 82 | 195 | 82 | 43 | 0 | 194 | 0 | 0 | care_day 74、vow_store 11、herb_store 17、mark 29、stranded_gathering 13、murk_store 6、box_submit 40、box_read 2、food_cache 3 | 0 | 27 |
 
 | シード | 条件 | 概念id | 名 | 反復 | 異なる利用者 | 異なる担い手 | 個体不明 | 概念ごとのラベル前 | 持続Tick | 概念ごとの世代越え |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | all | 11009 | なし | 276 | 197 | 4 | 0 | 276 | 231 | 0 |
-| 1000 | all | 5259 | あり | 75 | 28 | 5 | 0 | 21 | 1650 | 0 |
-| 1000 | all | 11173 | あり | 47 | 43 | 4 | 0 | 15 | 1015 | 33 |
-| 1000 | all | 14290 | なし | 47 | 41 | 3 | 0 | 47 | 298 | 5 |
-| 1000 | all | 13961 | なし | 44 | 41 | 3 | 0 | 44 | 243 | 0 |
-| 1000 | all | 17928 | あり | 29 | 27 | 2 | 0 | 26 | 288 | 2 |
-| 1000 | all | 16899 | あり | 25 | 9 | 2 | 0 | 19 | 410 | 0 |
-| 1000 | all | 17128 | あり | 25 | 8 | 2 | 0 | 13 | 330 | 19 |
-| 1000 | all | 13463 | なし | 20 | 1 | 1 | 0 | 20 | 230 | 0 |
-| 1000 | all | 16454 | なし | 19 | 8 | 1 | 0 | 19 | 260 | 0 |
-| 1000 | all | 16499 | なし | 17 | 8 | 2 | 0 | 17 | 140 | 0 |
-| 1000 | all | 17966 | なし | 16 | 1 | 1 | 0 | 16 | 180 | 0 |
+| 1000 | all | 12904 | なし | 23 | 22 | 3 | 0 | 23 | 222 | 0 |
+| 1000 | all | 14635 | あり | 23 | 1 | 1 | 0 | 23 | 220 | 0 |
+| 1000 | all | 12609 | なし | 15 | 14 | 1 | 0 | 15 | 27 | 0 |
+| 1000 | all | 5543 | なし | 14 | 10 | 0 | 0 | 14 | 140 | 0 |
+| 1000 | all | 16795 | なし | 8 | 3 | 1 | 0 | 8 | 95 | 0 |
+| 1000 | all | 9827 | なし | 6 | 2 | 2 | 0 | 6 | 110 | 0 |
+| 1000 | all | 12034 | なし | 5 | 10 | 1 | 0 | 5 | 180 | 0 |
+| 1000 | all | 7392 | なし | 4 | 2 | 2 | 0 | 4 | 55 | 0 |
+| 1000 | all | 13588 | なし | 4 | 3 | 1 | 0 | 4 | 90 | 0 |
+| 1000 | all | 14587 | あり | 4 | 7 | 1 | 0 | 3 | 220 | 0 |
+| 1000 | all | 11988 | なし | 3 | 3 | 1 | 0 | 3 | 20 | 0 |
+| 1000 | all | 14777 | あり | 3 | 6 | 0 | 0 | 3 | 120 | 0 |
 
 - 民兵：個体の担い手は置かない（招集した領域・組織は別欄）。招集は領域の戦の時だけで、組織による招集の経路はない。
 
@@ -205,23 +208,36 @@
 
 | シード | 条件 | 技能 | 試行 | 成功率 | 食料計 | 塩貨計 | 素材計 | 時間の分かった巡/平均Tick | 被害 | 未払い等 | 倍率の延べ | 倍率の中央区分 | 分布 | 下限 | 上限 | 職を離れた |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | all | salt_scraper | 3994 | 0.174 | 0 | 555.2 | 0 | 0/n/a | 572 | 629 | 3171 | 0.6〜0.7 | 2354/291/399/44/21/26/6/19/11 | 2172 | 7 | 295 |
-| 1000 | all | miner | 136 | 1 | 0 | 1166.5 | 0 | 0/n/a | 7 | 0 | 243 | 1.3〜1.4 | 0/2/0/2/0/92/0/109/38 | 0 | 29 | 42 |
-| 1000 | all | apothecary | 2607 | 0.314 | 0 | 1014.1 | 0 | 0/n/a | 30 | 393 | 1607 | 0.6〜0.7 | 929/288/217/82/18/16/8/9/40 | 824 | 31 | 164 |
-| 1000 | all | bell_warden | 2137 | 0.216 | 0 | 338.8 | 0 | 0/n/a | 10 | 354 | 1532 | 0.6〜0.7 | 956/190/267/70/18/1/3/8/19 | 857 | 17 | 182 |
-| 1000 | all | aquaculturist | 3882 | 1 | 1369.6 | 53.7 | 0 | 3882/12 | 117 | 0 | 787 | 0.9〜1.0 | 214/42/100/386/6/7/7/3/22 | 182 | 21 | 52 |
-| 1000 | all | minter | 1 | 1 | 0 | 4.8 | 0 | 0/n/a | 0 | 0 | 0 | n/a | 0/0/0/0/0/0/0/0/0 | 0 | 0 | 79 |
-| 1000 | all | artisan | 142 | 1 | 0 | 471.3 | 0 | 0/n/a | 0 | 0 | 158 | 1.1〜1.2 | 0/1/20/56/0/55/7/8/11 | 0 | 7 | 42 |
-| 1000 | all | forester | 0 | n/a | 0 | 0 | 0 | 0/n/a | 0 | 0 | 0 | n/a | 0/0/0/0/0/0/0/0/0 | 0 | 0 | 63 |
-| 1000 | all | farmer | 3208 | 1 | 1204.6 | 76.5 | 0 | 3208/12 | 17 | 0 | 546 | 0.6〜0.7 | 309/32/46/90/15/6/8/6/34 | 270 | 30 | 46 |
-| 1000 | all | fisher_hunter | 4015 | 1 | 1021.1 | 69.6 | 323.5 | 4015/6 | 28 | 0 | 252 | 0.8〜0.9 | 99/16/35/75/3/2/8/0/14 | 88 | 13 | 21 |
-| 1000 | all | builder | 1 | 1 | 0 | 3.8 | 0 | 0/n/a | 0 | 0 | 0 | n/a | 0/0/0/0/0/0/0/0/0 | 0 | 0 | 52 |
-| 1000 | all | carry | 10 | 1 | 0 | 10.3 | 0 | 10/48.1 | 1 | 1 | 0 | n/a | 0/0/0/0/0/0/0/0/0 | 0 | 0 | 0 |
-| 1000 | all | food_preserver | 4 | 1 | 0 | 26.4 | 0 | 0/n/a | 0 | 0 | 0 | n/a | 0/0/0/0/0/0/0/0/0 | 0 | 0 | 91 |
-| 1000 | all | herder | 2345 | 1 | 410.0 | 20.4 | 0 | 2345/6 | 9 | 0 | 131 | 0.8〜0.9 | 48/2/22/38/0/3/1/2/15 | 46 | 13 | 13 |
-| 1000 | all | weaponsmith | 3 | 1 | 0 | 15.3 | 0 | 0/n/a | 0 | 0 | 11 | 1.1〜1.2 | 0/0/0/0/0/7/4/0/0 | 0 | 0 | 12 |
-| 1000 | all | broker | 0 | n/a | 0 | 0 | 0 | 0/n/a | 0 | 0 | 0 | n/a | 0/0/0/0/0/0/0/0/0 | 0 | 0 | 4 |
-| 1000 | all | interpret | 56 | 1 | 0 | 16.6 | 0 | 0/n/a | 0 | 3 | 0 | n/a | 0/0/0/0/0/0/0/0/0 | 0 | 0 | 0 |
+| 1000 | all | salt_scraper | 4810 | 0.133 | 0 | 1262.5 | 0 | 0/n/a | 986 | 332 | 139 | 0.6〜0.7 | 81/25/10/6/2/0/6/1/8 | 73 | 6 | 299 |
+| 1000 | all | miner | 1201 | 1 | 0 | 12503.8 | 0 | 0/n/a | 218 | 0 | 2471 | 1.1〜1.2 | 58/292/362/380/7/606/12/330/424 | 0 | 401 | 628 |
+| 1000 | all | artisan | 29 | 1 | 0 | 94.7 | 0 | 0/n/a | 0 | 0 | 71 | 1.1〜1.2 | 0/4/6/25/0/32/2/2/0 | 0 | 0 | 105 |
+| 1000 | all | fisher_hunter | 5618 | 1 | 804.1 | 83.5 | 252.9 | 5618/6 | 23 | 0 | 1803 | 0.8〜0.9 | 411/233/274/379/224/99/89/27/67 | 305 | 40 | 339 |
+| 1000 | all | aquaculturist | 1567 | 1 | 382.2 | 26.5 | 0 | 1567/12 | 4 | 0 | 1015 | 0.9〜1.0 | 85/95/169/436/168/28/16/7/11 | 35 | 3 | 183 |
+| 1000 | all | farmer | 1069 | 1 | 381.9 | 33.6 | 0 | 1069/12 | 2 | 0 | 968 | 1.0〜1.1 | 27/11/46/249/291/127/93/38/86 | 24 | 62 | 245 |
+| 1000 | all | herder | 1115 | 1 | 152.7 | 12.5 | 0 | 1115/6 | 0 | 0 | 647 | 1.0〜1.1 | 27/28/70/153/181/74/41/32/41 | 14 | 37 | 127 |
+| 1000 | all | food_preserver | 0 | n/a | 0 | 0 | 0 | 0/n/a | 0 | 0 | 0 | n/a | 0/0/0/0/0/0/0/0/0 | 0 | 0 | 6 |
+| 1000 | all | forester | 0 | n/a | 0 | 0 | 0 | 0/n/a | 0 | 0 | 0 | n/a | 0/0/0/0/0/0/0/0/0 | 0 | 0 | 180 |
+| 1000 | all | apothecary | 514 | 0.243 | 0 | 224.7 | 0 | 0/n/a | 3 | 35 | 303 | 0.7〜0.8 | 122/44/67/32/5/6/3/11/13 | 88 | 10 | 81 |
+| 1000 | all | interpret | 1 | 1 | 0 | 0.2 | 0 | 0/n/a | 0 | 0 | 0 | n/a | 0/0/0/0/0/0/0/0/0 | 0 | 0 | 0 |
+| 1000 | all | minter | 0 | n/a | 0 | 0 | 0 | 0/n/a | 0 | 0 | 0 | n/a | 0/0/0/0/0/0/0/0/0 | 0 | 0 | 1 |
+
+### 第1段階：所有と仕事の因果（測定器の件数。実行全体）
+
+- stock：持ち主のいる在庫どうしの売り買いと、持ち主なく失われた量・受け手のない支払い・利子なしの件数。work：仕事の結末（原料不足で停止・払えず・客なし・交換相手なしなど）。demand：需要の記憶の出どころ。mate：伴侶の蓄積の押し出しと摩擦による解消。
+
+| シード | 条件 | stock | work | demand | mate | 倉庫に残った欄 | 手元の在庫の合計 | 需要の記憶 持つ人/件数 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1000 | all | herbsを買った 515、materialsを買った 433、mistMossを買った 98、受け手のない支払い:供え物 78、持ち主なく失われた:依頼の預かり 137、持ち主なく失われた:組織の金庫 11、持ち主なく失われた:統治の金庫 1 | brew:原料不足で停止 3、build:原料不足で停止 46、build:払えず 4、care:原料不足で停止 4577、care:払えず 21、craft:原料不足で停止 4837、craft:払えず 64、forge:原料不足で停止 31 | 原料の不足 9410、受けた依頼 212、見た不足 628283 | 蓄積の押し出し 12425 | 0 | coral 43.20、herbs 17.67、materials 16.30、mistMoss 69.46、mistWater 6.31、rawShiohaku 37.34、reeds 27.72、tools 17.90、wares 6.33、weapons 0 | 175/756 |
+
+### 第1段階：W の分布・伴侶・引力と斥力（終了時）
+
+| シード | 条件 | 人間の W 平均（w1/w2/w3/w4） | W の標準偏差 | 負/正の人数（軸ごと） | 伴侶の組 | 伴侶の軸ごとの差（w1/w2/w3/w4） | 伴侶の旧近似率S | 伴侶の引力/斥力 | 伴侶の|W4| | 接触記憶の組 | 引力も斥力も0.3以上 | 引力だけ0.3以上 | 斥力だけ0.3以上 | 接触記憶の旧近似率S |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1000 | all | -0.043/0.273/0.259/0.450 | 0.078/0.084/0.086/0.053 | 99/26、2/123、3/122、0/125 | 22 | 0.029/0.039/0.036/0.038 | 0.996 | 0.150/0.006 | 0.453 | 845 | 0 | 201 | 1 | 0.988 |
+
+- 本人が知り得ない全体状態を判断へ使う経路（第1段階で外したもの）：職の需要の世界の空腹率・平均富・平均濁り・同職者数・世界倉庫・施設の有無、鉱脈の一覧からの採掘先、近似率 S（行動の約25か所）、集団平均 W（共同体・組織の加入と熱量・改宗）、建築の大工の全員招集、三次産業（酒場・語り・傭兵）の全員への効果、静寂期の門6か所。
+
+- 残っている経路（第2・3段階の対象。件数は数えていない）：組織の類型・長の適性（集団の W の平均と広がり）、領域の関係値・火種、統治と税、裁きの受け入れの領域統計（rel）、市と祭りの参加者の選び方、免許、方針ボット、概念・信念の世界の比較、商人の交換で得る食料（相手の手元ではなく自然から）。
 
 ## 未接続・取れなかった値
 
