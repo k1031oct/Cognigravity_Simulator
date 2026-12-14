@@ -11,7 +11,11 @@
 import type { SimulationWorldState } from '../../models/WorldState';
 import type { WorldAgent } from '../../models/WorldAgent';
 import type { CountermeasureId, FactorId, ProblemUnit } from '../../models/LearningTypes';
-import { harvestProduct } from '../../models/EcosystemGrid';
+import { getSpeciesDefinition, harvestProduct } from '../../models/EcosystemGrid';
+import type { EcoProduct } from '../../data/ecologyAndIndustries';
+import { bandAt } from '../../data/biomes';
+import { reachableBands } from '../Harvesting';
+import { noteCausal } from '../EmergenceMeter';
 import { metersToNorm } from '../../data/worldScale';
 import { GROW_TEACH, growIntellect } from '../LearningVectors';
 import { nearbyAgents } from '../InformationPropagation';
@@ -105,6 +109,53 @@ export function spatialCandidates(state: SimulationWorldState, a: WorldAgent, un
   }
 }
 
+type SpatialMaterialRoute = 'waymark_new' | 'waymark_tend' | 'bind_load';
+
+/**
+ * 道しるべ・荷縛りの材を、本人 a の今いる位置から手の届く帯域（Harvesting.reachableBands。住まい・衣・薬草・SelfProvision・goHarvest と同じ既存の判定。
+ * 新しい半径・閾値・移動や旅・記憶・在庫は置いていない）の材だけから採る。手の届く帯域にその材（materials／reeds）の帯がなければ、
+ * 生態系・道しるべ／荷縛り・体力のどれも動かさず、採らなかった（reached=false。成立しなかった）。
+ * 手の届く範囲だったが量0の時の扱い（呼び出し側が false を返し、体力は使わない）は従来のまま。
+ * 生態系のパッチは帯域の中の個々のx位置を持たない（未接続）。道しるべを立てる場所（at）への在場は今回は広げていない（未接続）。
+ * 測定は spatialMat:<route>: のキーで数える（判断には戻さない）
+ */
+function gatherSpatialMaterial(
+  state: SimulationWorldState,
+  a: WorldAgent,
+  product: EcoProduct,
+  effort: number,
+  route: SpatialMaterialRoute
+): { reached: boolean; got: number } {
+  const mk = `spatialMat:${route}:`;
+  const reach = reachableBands(a);
+  const inReach = state.ecosystem.species.some((sp) => {
+    const d = getSpeciesDefinition(sp.speciesId);
+    return d.product === product && reach.includes(d.band);
+  });
+  noteCausal(state, `${mk}試みた延べ（種族）:${a.species}`);
+  noteCausal(state, `${mk}試みた延べ（本人の帯域）:${bandAt(a.y)}`);
+  noteCausal(state, `${mk}手の届く帯域に材の帯が${inReach ? '含まれていた' : '含まれていなかった'}`);
+  noteCausal(state, `${mk}${inReach ? '手の届く帯域に材の帯が含まれていた' : '手の届く帯域に材の帯が含まれていなかった'}（種族）:${a.species}`);
+  if (!inReach) {
+    noteCausal(state, `${mk}手の届く範囲になく採らなかった`);
+    return { reached: false, got: 0 };
+  }
+  const got = harvestProduct(state.ecosystem, product, effort, undefined, reach);
+  if (got > 0) {
+    noteCausal(state, `${mk}採れた件数（種族）:${a.species}`);
+    noteCausal(state, `${mk}採れた件数（本人の帯域）:${bandAt(a.y)}`);
+    noteCausal(state, `${mk}採れた量（計）`, got);
+  } else {
+    noteCausal(state, `${mk}手の届く範囲だったが量0だった`);
+  }
+  return { reached: true, got };
+}
+
+/** 材の種の生態系の量（測定のためだけ。判断には戻さない） */
+function productBiomass(state: SimulationWorldState, product: EcoProduct): number {
+  return state.ecosystem.species.reduce((t, sp) => (getSpeciesDefinition(sp.speciesId).product === product ? t + sp.patches.reduce((v, p) => v + p, 0) : t), 0);
+}
+
 function setWaymark(state: SimulationWorldState, a: WorldAgent): boolean {
   // 最後に迷った・見えなかった所に立てる
   const sp = state.space;
@@ -112,7 +163,26 @@ function setWaymark(state: SimulationWorldState, a: WorldAgent): boolean {
   for (const m of a.spatial.memories) if (m.kind === 'astray' || m.kind === 'unseen') at = m;
   const apart = metersToNorm(state.scale, MARK_APART_M);
   const old = sp.waymarks.find((w) => Math.hypot(w.x - at.x, w.y - at.y) < apart);
-  if (a.energy < 25 || harvestProduct(state.ecosystem, 'materials', MARK_EFFORT) <= 0) return false;
+  if (a.energy < 25) return false;
+  const route: SpatialMaterialRoute = old ? 'waymark_tend' : 'waymark_new';
+  const eco0 = productBiomass(state, 'materials');
+  const energy0 = a.energy;
+  const wear0 = old?.wear;
+  const marks0 = sp.waymarks.length;
+  const landmarks0 = sp.landmarks.length;
+  const set0 = sp.stats.waymarksSet;
+  const gathered = gatherSpatialMaterial(state, a, 'materials', MARK_EFFORT, route);
+  if (!gathered.reached) {
+    // 範囲外では何も動かさない。動いていれば数える（構造上0。測定のためだけで判断には戻さない）
+    if (
+      productBiomass(state, 'materials') < eco0 - 1e-9 || a.energy < energy0 || old?.wear !== wear0 ||
+      sp.waymarks.length !== marks0 || sp.landmarks.length !== landmarks0 || sp.stats.waymarksSet !== set0
+    ) {
+      noteCausal(state, `spatialMat:${route}:範囲外で起きた:生態系減少・道しるべの変化・体力消費`);
+    }
+    return false;
+  }
+  if (gathered.got <= 0) return false;
   a.energy -= MARK_ENERGY;
   if (old) old.wear = 0;
   else {
@@ -120,6 +190,31 @@ function setWaymark(state: SimulationWorldState, a: WorldAgent): boolean {
     sp.landmarks.push({ x: at.x, y: at.y });
     sp.stats.waymarksSet++;
   }
+  noteCausal(state, `spatialMat:${route}:成立した件数（種族）:${a.species}`);
+  noteCausal(state, `spatialMat:${route}:成立した件数（本人の帯域）:${bandAt(a.y)}`);
+  return true;
+}
+
+/** 荷を縛る：縛る縄の材（reeds）は本人 a の今いる位置から手の届く帯域のものだけ。手の届く帯域に材の帯がなければ、生態系・荷縛り・体力のどれも動かさず成立しない */
+function bindLoad(state: SimulationWorldState, a: WorldAgent, until: number): boolean {
+  const s = a.spatial;
+  const eco0 = productBiomass(state, 'reeds');
+  const energy0 = a.energy;
+  const bind0 = s.bindUntil;
+  const bound0 = state.space.stats.loadsBound;
+  const gathered = gatherSpatialMaterial(state, a, 'reeds', BIND_EFFORT, 'bind_load');
+  if (!gathered.reached) {
+    if (productBiomass(state, 'reeds') < eco0 - 1e-9 || a.energy < energy0 || s.bindUntil !== bind0 || state.space.stats.loadsBound !== bound0) {
+      noteCausal(state, 'spatialMat:bind_load:範囲外で起きた:生態系減少・荷縛りの変化・体力消費');
+    }
+    return false;
+  }
+  if (gathered.got <= 0) return false;
+  a.energy -= 1;
+  s.bindUntil = until;
+  state.space.stats.loadsBound++;
+  noteCausal(state, `spatialMat:bind_load:成立した件数（種族）:${a.species}`);
+  noteCausal(state, `spatialMat:bind_load:成立した件数（本人の帯域）:${bandAt(a.y)}`);
   return true;
 }
 
@@ -165,11 +260,7 @@ export function executeSpatialCountermeasure(state: SimulationWorldState, counte
       s.noteUntil = until;
       return true;
     case 'bind_load':
-      if (harvestProduct(state.ecosystem, 'reeds', BIND_EFFORT) <= 0) return false;
-      a.energy -= 1;
-      s.bindUntil = until;
-      state.space.stats.loadsBound++;
-      return true;
+      return bindLoad(state, a, until);
     case 'lighten_load':
       s.lightUntil = until;
       return true;
