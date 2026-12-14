@@ -1,26 +1,28 @@
-# ignition-bell-seen-only 測定（5dfafee）
+<!-- 最新の測定：reports/2026-12-14-24736b3-mist-water-at-shrine-main-base.md と同じ内容 -->
+
+# mist-water-at-shrine 測定（24736b3）
 
 - 指示書: docs/human-emergence-causal-repair-spec-2026-12-14.md（前々指示 docs/emergence-meter-expectation-grid-fix-spec-2026-12-14.md、前指示 docs/emergence-measurement-trust-returns-expectation-spec-2026-12-14.md。表の定義の整理は docs/human-emergence-causal-repair-spec-2026-12-14.md 事前整理）
 - 実行した条件: main、base
 - 基準コード: bfff56d3f143c7d9ceaf0fd752f3d7040f51e4a9
-- 対象コミット: 5dfafee4f9f9435f42a34d43c90e0aefff1cef56（作業ツリーの src・scripts の変更 なし）
+- 対象コミット: 24736b3d03cb0379f54bb1ae9b367d502bb4d29c（作業ツリーの src・scripts の変更 あり）
 - 変更ファイル（基準から）: scripts/commerceReport.ts、scripts/emergence/baseRun.ts、scripts/emergence/emergenceReport.mjs、scripts/emergence/runOne.ts、scripts/loadReport.ts、src/data/jobProducts.ts、src/engine/BeliefMissions.ts、src/engine/BeliefSystem.ts、src/engine/Carrying.ts、src/engine/CommunityPatterns.ts、src/engine/ConceptEmergence.ts、src/engine/ConflictAndCommunityEngine.ts、src/engine/Construction.ts、src/engine/DesireWealth.ts、src/engine/EmergenceMeter.ts、src/engine/FateAndMortalityProcessor.ts、src/engine/Gatherings.ts、src/engine/Harvesting.ts、src/engine/IgnitionFunnel.ts、src/engine/IndustrySupplyChainEngine.ts、src/engine/InformationPropagation.ts、src/engine/Inheritance.ts、src/engine/JobAssignment.ts、src/engine/JobDemand.ts、src/engine/LearningCountermeasures.ts、src/engine/LearningCycle.ts、src/engine/MateBonds.ts、src/engine/Medicine.ts、src/engine/MissionSystem.ts、src/engine/NativeConcepts.ts、src/engine/NativeMetabolism.ts、src/engine/NativeProblems.ts、src/engine/OrganizationSystem.ts、src/engine/OwnedStock.ts、src/engine/PlayerCharacters.ts、src/engine/PopulationCarryingCapacity.ts、src/engine/QuestBoard.ts、src/engine/RecordedMedia.ts、src/engine/Relations.ts、src/engine/Renown.ts、src/engine/SelfProvision.ts、src/engine/SimulationEngine.ts、src/engine/Skills.ts、src/engine/SocialInstitutions.ts、src/engine/SocietySystem.ts、src/engine/SpeakerTrust.ts、src/engine/Trade.ts、src/engine/WForces.ts、src/engine/WorkReturns.ts、src/engine/WorkRounds.ts、src/engine/WorldLifecycleProcesses.ts、src/engine/WorldProcesses.ts、src/engine/space/CaveIns.ts、src/engine/space/SpaceSystem.ts、src/models/AgentBehavior.ts、src/models/AgentInteraction.ts、src/models/CommerceTypes.ts、src/models/HumanBehavior.ts、src/models/LoadTypes.ts、src/models/NativeImpulses.ts、src/models/NativeSocialLife.ts、src/models/RelationTypes.ts、src/models/SkillTypes.ts、src/models/SocietyTypes.ts、src/models/WorldAgent.ts、src/models/WorldState.ts
 - 型チェック: 成功
-- ビルド: 成功（npx vite build：dist/index.html 29.14 kB │ gzip: 7.76 kB、dist/assets/index-DaIoPuaf.css 55.34 kB │ gzip: 10.60 kB、dist/assets/index-COVRFz15.js 1,317.23 kB │ gzip: 427.14 kB）
+- ビルド: 成功（npx vite build：dist/index.html 29.14 kB │ gzip: 7.76 kB、dist/assets/index-DaIoPuaf.css 55.34 kB │ gzip: 10.60 kB、dist/assets/index-BFJnSZQD.js 1,318.47 kB │ gzip: 427.51 kB）
 - 実行環境: Node v22.23.5、CPU 4（Intel(R) Xeon(R) Processor @ 2.10GHz）、メモリ 15.7GB、並列度 2
-- 所要時間（全体）: 89秒
+- 所要時間（全体）: 79秒
 
 ## 基準・前レポート・今回の主要数字（各シード × 3000 Tick、三機構すべて有効）
 
-- 基準: bfff56d3f143c7d9ceaf0fd752f3d7040f51e4a9、0ca41b018e27cd92d58a9693e97c27d2e346da77（このスクリプトの base 条件で同じ環境で測った値。測っていなければ n/a）
+- 基準: bfff56d3f143c7d9ceaf0fd752f3d7040f51e4a9、5dfafee4f9f9435f42a34d43c90e0aefff1cef56（このスクリプトの base 条件で同じ環境で測った値。測っていなければ n/a）
 - 前レポート: b8f31c3（reports/2026-12-14-0dc0c58-emergence.md。表から読んだ値。8,000 Tick の値なので 3000 Tick の表には並べない）
-- 今回: 5dfafee
+- 今回: 24736b3
 
 | シード | 出所 | 人間 | 山の民 | 海の民 | 人間の最多 | 世界の終わり | 混血出生 | 人間同士の出生 | 「混血の誕生（累計）」の欄 | 施設 | 住まい | 概念 試み/命名 | 協定 成立/破棄 | 通訳 | 仲介 会話/売買 | 裁き | 免許料 | 無免許 | 民兵 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1000 | 基準 bfff56d | 159 | 35 | 87 | 260 | 0 | 50 | 895 | 945 | 15 | 174 | 645/10 | 3/1 | 3 | 0/56 | 23 | 0 | 0 | 0 |
-| 1000 | 基準 0ca41b0 | 0 | 31 | 87 | 0 | 0 | 0 | 0 | 0 | 7 | 0 | 439/17 | 0/0 | 0 | 0/0 | 3 | 0 | 2 | 0 |
-| 1000 | 今回 5dfafee | 0 | 31 | 87 | 0 | 0 | 0 | 0 | 0 | 7 | 0 | 439/17 | 0/0 | 0 | 0/0 | 3 | 0 | 2 | 0 |
+| 1000 | 基準 5dfafee | 0 | 31 | 87 | 0 | 0 | 0 | 0 | 0 | 7 | 0 | 439/17 | 0/0 | 0 | 0/0 | 3 | 0 | 2 | 0 |
+| 1000 | 今回 24736b3 | 0 | 31 | 87 | 0 | 0 | 0 | 0 | 0 | 7 | 0 | 439/17 | 0/0 | 0 | 0/0 | 3 | 0 | 2 | 0 |
 
 - 混血出生・人間同士の出生は Family の出生の内訳（birthsHybrid / birthsPure。お産で子が亡くなった分は入らない）。「混血の誕生（累計）」の欄（state.totalHybridsBorn）は人間同士の出生でも増える、これまでの欄。
 
@@ -28,9 +30,9 @@
 
 | シード | 出所 | 区間 | 中央値ms | 95%ms | 最大ms | 人口 最小/平均/最大 | 所要秒 | メモリMB |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | 基準 bfff56d | busiest1000（1815〜2814） | 41.60 | 93.92 | 189.56 | 241/305/387 | 88 | 244 |
-| 1000 | 基準 0ca41b0 | busiest1000（1〜1000） | 9.53 | 29.10 | 60.65 | 78/172/255 | 23 | 286 |
-| 1000 | 今回 5dfafee | busiest1000（1〜1000） | 14.08 | 46.46 | 127.71 | 78/172/255 | 32 | 229 |
+| 1000 | 基準 bfff56d | busiest1000（1815〜2814） | 38.82 | 101.41 | 199.26 | 241/305/387 | 78 | 227 |
+| 1000 | 基準 5dfafee | busiest1000（1〜1000） | 9.34 | 27.15 | 57.13 | 78/172/255 | 22 | 239 |
+| 1000 | 今回 24736b3 | busiest1000（1〜1000） | 11.52 | 38.67 | 88.75 | 78/172/255 | 26 | 227 |
 
 - 基準と今回は世界の歩みが違うので、同じ区間でも人口が違う。人口の欄を並べて出す。
 
@@ -38,7 +40,7 @@
 
 | シード | 条件 | Tick | 人間 | 山の民 | 海の民 | 人間の最多 | 世界の終わり | 施設 | 住まい | 概念 試み/命名 | 協定 成立/破棄 | 通訳 | 仲介 会話/売買 | 裁き | 科料 | 免許料 | 無免許 | 民兵 | 所要秒 | メモリMB |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | 三機構すべて有効 | 3000 | 0 | 31 | 87 | 0 | 0 | 7 | 0 | 439/17 | 0/0 | 0 | 0/0 | 3 | 0 | 0 | 2 | 0 | 32 | 229 |
+| 1000 | 三機構すべて有効 | 3000 | 0 | 31 | 87 | 0 | 0 | 7 | 0 | 439/17 | 0/0 | 0 | 0/0 | 3 | 0 | 0 | 2 | 0 | 26 | 227 |
 
 ### 創発測定器（制度別）
 
@@ -121,8 +123,8 @@
 
 | シード | 条件 | 区間 | 中央値ms | 95%ms | 最大ms | 人口 最小/平均/最大 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | all | busiest1000（1〜1000） | 14.08 | 46.46 | 127.71 | 78/172/255 |
-| 1000 | all | all（1〜3000） | 6.27 | 33.60 | 127.71 | 78/139/255 |
+| 1000 | all | busiest1000（1〜1000） | 11.52 | 38.67 | 88.75 | 78/172/255 |
+| 1000 | all | all（1〜3000） | 5.39 | 26.07 | 88.75 | 78/139/255 |
 
 ### 上限の確認
 
@@ -358,6 +360,26 @@
 
 - 鈴守りは霧の線（mistLevel > 0.25）の間だけ迷子（人間で y < 0.26 または isMute）を探す。従来は世界の全員から距離を問わず最初の1人を知っていたので、見える範囲の外の候補は2kmで切らず「2km以内／2kmの外」に分ける（測定のみ。判断へ戻さない）。救助の効果（距離 0.05 未満で y を 0.36、isMute 解除と W の置き直し）は値を変えていない。見える範囲（deedSee 150m）は 0.05（約305m）より小さいので、見えた時点で効果が起きる。探した延べが0なら人間が0人などでこの経路を通らなかったので未検証。
 
+### 霧水（shrine:。実行全体。経路ごと）
+
+#### drink_mist_water（学習の対策。LearningCountermeasures）
+
+| シード | 試みた延べ（種族別） | 近くの売り手から買えた | 買えなかった | 神殿に着いて湧き霧水を使った（種族別） | 神殿に着いておらず使わなかった（理由別） | 神殿に着いておらず使わなかった（種族別） | 着いた | 着いたが塩貨が足りなかった | 着いたが在庫がなかった | 場所なしに支払い・在庫減少・濁り低下が起きた |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1000 | abyssal 1 | 0 | 1 | 0 | 神殿が世界にない 1 | abyssal 1 | 0 | 0 | 0 | 0 |
+
+- 売り手から買えなかった後の湧き霧水は、本人が実在する神殿（Venues.venueAt で本人の位置の近くの shrine を特定し、Venues.isAt の60m 内）に着いている時だけ。着いていなければ支払い・在庫減少・濁り低下・取引の記録を起こさず、対策は成立しなかった（false）。着いた時にだけ塩貨（8）と在庫（>=1）を確かめる。「神殿に着いておらず使わなかった」の理由：神殿が世界にない／神殿が近くにない／神殿の近くだが着いていない。「場所なし…」は支払い・在庫・濁りの前後を比べた値（構造上0。経路を通らなければ未検証）。試みた延べが0なら経路を通らなかったので未検証。
+
+#### 神殿へ向かう判断（HumanBehavior。人間）
+
+| シード | 神殿へ向かった延べ | 着いて使った | 着いたが在庫がなかった | 到着前に効果が起きた |
+| --- | --- | --- | --- | --- |
+| 1000 | 0 | 0 | 0 | 0 |
+
+- 向かう条件は本人の濁り（85以上）・塩貨（8以上）・通える神殿（住まいから1.5km 内）だけ。全体在庫（state.kirimizuStock）は出発・継続の判断に使わず、着いた時にだけ確かめる。向かった延べはティックごとの数（着いてからも待つ間は数える）。向かった延べが0ならこの経路を通らなかったので未検証。
+
+- 未接続：state.kirimizuStock は所有者・保管者・施設ごとの場所を持たない世界全体の在庫のまま（今回は新しい在庫の仕組みを作っていない）。結露・蒸発、山の民が全体在庫へ足す経路、初期量（50）、上限、価格（8）、効果量は変えていない。神殿に着いた本人が全体在庫から汲む、という形に留まる。
+
 ### 治療・出産介助・新生児ケアの在場（med:。実行全体）
 
 | シード | 件数 |
@@ -530,52 +552,12 @@
 
 - 空間索引：正確さは 3000 Tick までの状態一致で確認。性能改善は未確認（成熟区間の索引なし条件を測っていない）。
 
-## 補足（実行条件・前回 0ca41b0 との比較・未接続／失敗。手で追記、生の数字のみ）
+## 今回の実装の記録（手書き。測定器の出力ではない）
 
-### 実行条件
-
-- 基準コミット（指示）: 9de16f625dedf3d278fa040ce54d47820456ea54。作業開始時に origin/main をfetchし、HEAD と origin/main が一致、作業ツリーに未コミット変更・競合なし。セッションの作業ブランチは claude/cognigravity-nearest-patient-job-6qztcq（9de16f6 と同じ位置）。指示どおり実装とレポートを main へ commit・push する。
-- 実装コミット: 5dfafee4f9f9435f42a34d43c90e0aefff1cef56
-- 実行: `node scripts/emergence/emergenceReport.mjs main base --seeds 1000 --ticks-main 3000 --base bfff56d,0ca41b0 --tag ignition-bell-seen-only --spec docs/human-emergence-causal-repair-spec-2026-12-14.md`（シード1000 × 3,000 Tick のみ）
-- 型チェック `npx tsc --noEmit` 終了コード 0。ビルド成功（上の行。チャンクサイズの警告のみ）
-- 失敗・取り消し：レポート表の確認のため `node -e "import(...)"` でスクリプトを読み込んだ際、既定の全モード（4シード×8,000 Tick を含む）が起動してしまった。約10分で気づき、プロセスを止め、作業用 worktree（.base-worktree-e48e898）を消した。出力・レポート・コミットは残っていない（git status で確認）。本測定の数字には使っていない。
-
-### 変更ファイル（9de16f6 から）
-
-- src/models/HumanBehavior.ts：bell 分岐の迷子の探し方。従来は `allAgents.find(species が human で y < 0.26 または isMute、自分でない)`＝世界の全員から距離無制限の最初の1人。今回は mistLevel > 0.25 の時だけ、前回と同じ nearestSeen（deedSee 150m の内のいちばん近い人）で同じ候補条件を探す。霧の線以下では探さない（従来は探した後に霧の線で捨てていたので、行き先・効果は同じ）。見える範囲に迷子がいなければ、既存の見張り（集まり場の外れ）へそのまま進む。救助の効果（距離 0.05 未満で lost.y = 0.36、isMute 解除と w = [0,0,0,0.2]）、markWork の位置、見張り・noteWatch は変えていない。allAgents の未使用宣言を削除。
-- nearestSeen：第4引数 splitBeyond（既定 false）。bell のときだけ、見える範囲の外の候補を2kmで切らず「2km以内／2kmの外」に分けて数える（測定のみ）。患者・塩剥ぎ師の経路の測定定義は変えていない（既定のまま）。
-- scripts/emergence/emergenceReport.mjs：鈴守りの表、探す経路の表へ1行
-
-### コード上の事実
-
-- 見える範囲（deedSee 150m ＝ 約0.0246）は救助の距離 0.05（約305m）より小さい。迷子が見えた時点で必ず `< 0.05` に入り、効果は選んだ同じ判断で起きる（遭遇と同時）。付き添い・追いかけ・運ぶ仕組みは置いていない。
-- 見えない迷子の位置・y・isMute は、行き先・意図・markWork・救助効果のどれにも使っていない。見える範囲の外の候補は存在のフラグ（noteCausal のみ）。
-- 新しい半径・閾値・記憶・噂・付き添い・移動の仕組みは置いていない。
-
-### 測定（シード1000 × 3,000 Tick）
-
-- 鈴守りが霧の線で迷子を探した延べ：0（種族別も 0）。見える範囲の相手を選んだ 0、距離の帯 なし、見える範囲に相手がいなかった 0、（測定のみ）見える範囲の外に候補がいた 0（2km以内 0、2kmの外 0）、見える範囲の外の相手を選んだ 0、見張りに進んだ延べ 0。
-- 救助効果：起きた 0、遭遇時の距離 0、y の移動量 0、isMute 解除と W の置き直し 0。
-- **未検証**：この条件では鈴守り（bell_warden）が霧の線の間に判断へ入る経路を通らなかった（終了時の職の人数に bell_warden はいない：artisan 4、forester 2、miner 6、minter 14、salt_scraper 31）。見える範囲の迷子を選んで向かう判断、見張りへの切り替え、救助の効果は、いずれもこの条件で動いていない。従来の距離無制限の探し方が選んだ件も数えていないため、今回の変更で行動が変わったかは、この条件では確かめられていない（世界の表は 0ca41b0 と一致。人数・施設・概念などの差は所要時間とメモリのみ）。
-- 場所と時間の欠け：救助の効果は、見える範囲に入った判断の瞬間に起き、迷子へ向かう移動の時間は救助の条件に入っていない（lost.y の書き換えは相手の位置への移動を待たない）。今回は仕組みを足さず記録のみ。実際に起きた件が0なので件数は取れていない。
-
-### 世界の表（0ca41b0・3097c3a と同じ。値は変えていない）
-
-- 人間 0・人間の最多 0・山の民 31・海の民 87・世界の終わり 0・混血出生 0・人間同士の出生 0・施設 7・住まい 0。
-- 伴侶：結ばれた異種の組 1、成立時に双方が子を持てる年齢 0、拠点（異種／人間同士）整った 0、懐胎した組 0、出生した組 0、結末は海の民が亡くなった 1（成立から189 Tick）。
-- 意識・原型・人型：人型になった 212、原型が生まれた 212、意識を得た 212、佇むTick 14628（覚えた場所にいた 11594、本人が子を持てる年齢 7686）、伴侶と留まるTick 189、蓄積（異種・意識直後）891 Tick/288組、伴侶成立 1/1、蓄積の押し出し 44。
-
-### 既存欄
-
-- 患者・塩剥ぎ師を探す（前回と同じ）：治療者が患者を探す 探した延べ 3094（abyssal 820、highlander 2274）、見える範囲の相手を選んだ 0、見える範囲に相手がいなかった 3094、見える範囲の外の候補 0、外を選んだ 0。塩化した人が塩剥ぎ師を探す 探した延べ 0（未検証）。
-- 三次産業：innkeeper・storyteller は全て 0。mercenary は workedTicks 0 で見送り 2、働かずに配った 0。
-- 無接触効果の残り：治療（そばで）823 のみ。離れたままの治療・出産介助・三次産業の働かずに配った は 0。
-- 欠け：倉庫に残った欄 0、持ち主なく失われた 組織の金庫 3、結末待ちが手元より多い人 0、時間の付いていない一巡り care 823。
-- 治療：seek_skilled_healer（preferredHealerId を置いた 82、覚えている候補がいた 82、いなかった 176、試み 258）。load：在場の治せる人数 0 が 20204、1 が 773、2 が 67、3-5 が 19（最大 5）。在場の治せる人がいた 859、いなかった 20204、みな手いっぱい 36。治療 823、回復 0、失敗 823、物資なしの失敗 449。距離 0-10m 20、10-30m 188、30-60m 615。60m の外の効果 0。出産介助 0/0、新生児ケア 0/0：未検証（出産自体がない）。
-- W の局所的な偏り・接触の持続・潮珀・越境・帰還：上の表のとおり（前回と一致）。
-- 接触需要からの接続：接触:会話 945、接触:市で居合わせた 831、受けた依頼 1。記憶が職につながった 55（会話 15、市で居合わせた 43）。仕事開始・売上・交換につながった 0。
-
-### 未接続・今回広げなかった経路
-
-- 救助の付き添い、care の時間の付いていない一巡り、霧水の全体在庫、stranded の既存の倍率や台本、山の民の越境・残留、sink_to_crystal／climb_home、Sight の遮蔽・霧、間合いの外での斥力回避、組織・統治・抗争など第2段階の経路、覚えた治療者への移動（preferredHealerId）。いずれも今回は触れていない。
-- 鈴守りが居る世界での迷子を選んで向かう判断・救助の効果は未検証（この条件では通らなかった）。
+- 基準: 24736b3d03cb0379f54bb1ae9b367d502bb4d29c（作業開始時、origin/main と一致、未コミット変更なし）。上の「対象コミット」はこの基準で、今回の変更は作業ツリーにあり、次のコミットに入れた。実装前の比較対象の列は 5dfafee（前回の実装）。
+- 変更ファイル：src/engine/LearningCountermeasures.ts（drink_mist_water）、src/models/HumanBehavior.ts（神殿へ向かう判断）、scripts/emergence/emergenceReport.mjs（霧水の表を追加）、reports/（この報告と latest.md）。
+- drink_mist_water：近くの売り手から買う既存経路（buyGood）は変えていない。買えなかった後の湧き霧水は、Venues.venueAt（本人の位置から VENUE_REACH_M 内の shrine）で施設を特定し、Venues.isAt（AT_VENUE_M 60m）で着いている時だけ使う。着いていなければ支払い・在庫の減少・濁りの低下・取引の記録（noteTrade・「受け手のない支払い:供え物」）のどれも起こさず false（対策は成立しなかった）。着いた時にだけ塩貨 8・在庫 1 以上を確かめ、足りなければ false。新しい半径・閾値・移動・記憶は置いていない。
+- HumanBehavior：向かう条件を濁り 85 以上・塩貨 8 以上・通える神殿（venueFor）に。全体在庫の条件を出発・継続の判断から外し、isAt の内でだけ在庫を確かめる。在庫がなければ支払い・在庫減少・濁りと W の変化・営みの記録（noteActivity）を起こさない。着いて在庫がなければ神殿でそのまま待つ（記憶を持たないので、離れる判断はない）。値（85、8、-45、W +0.035/-0.030）は変えていない。
+- 未接続（今回広げていない）：state.kirimizuStock が所有者・保管者・施設ごとの場所を持たない全体在庫であること（結露・蒸発、山の民の加算、初期量50、上限160/180、価格8、効果量）、care の時間の付いていない一巡り、救助の付き添い、stranded の倍率・台本、山の民の越境・残留、sink_to_crystal／climb_home、Sight の遮蔽・霧、間合いの外での斥力回避、覚えた治療者への移動、組織・統治・抗争など第2段階の経路。
+- 未検証：この実行では drink_mist_water の試みが海の民 1 件で、神殿が世界になく（終了時の施設は bellpost 5・clinic 2 で shrine なし）使われなかった。HumanBehavior の神殿へ向かう経路は人間 0 人で通っておらず、「着いて使った」「着いたが在庫がなかった」「到着前に効果が起きた」はすべて未検証。「場所なしに…が起きた」は構造上 0 で、経路を通った1件で 0 を確かめたのみ。
+- この世界の表（人間 0・山の民 31・海の民 87・施設 7・概念 439/17・裁き 3）は 5dfafee と一致した。合否評価・完了判定は書かない。

@@ -7,7 +7,7 @@
  */
 
 import { partsTaker } from './Harvesting';
-import { notePrayer } from './Venues';
+import { isAt, notePrayer, venueAt } from './Venues';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import {
@@ -264,15 +264,44 @@ function executeNativeCountermeasure(state: SimulationWorldState, counter: Count
       return true;
     }
     case 'drink_mist_water': {
-      // 霧水を、近くの調合師から買う。売り手がいなければ神殿の湧き霧水を塩貨の供え物で汲む：種族を越えた売り買い
+      // 霧水を、近くの調合師から買う。買えなければ神殿の湧き霧水を塩貨の供え物で汲む：種族を越えた売り買い。
+      // 湧き霧水は、本人が実在する神殿（shrine）に着いている（Venues.isAt）時だけ使える。着いていなければ、
+      // 支払い・在庫の減少・濁りの低下・取引の記録のどれも起こさず、対策は成立しなかったものとする。
+      // 判断（この対策を選ぶか）は全体在庫を読まない。在庫は着いた時にだけ確かめる
+      const mk = 'shrine:霧水:';
+      noteCausal(state, `${mk}試みた延べ（種族）:${owner.species}`);
       const bought = buyGood(state, owner, 'mistWater', 0.8);
-      if (bought < 0) {
-        if (owner.wealth < MIST_WATER_PRICE || state.kirimizuStock < 1) return false;
+      if (bought >= 0) {
+        noteCausal(state, `${mk}近くの売り手から買えた`);
+      } else {
+        noteCausal(state, `${mk}買えなかった`);
+        const wealth0 = owner.wealth;
+        const stock0 = state.kirimizuStock;
+        const noise0 = owner.noise;
+        const shrine = venueAt(state, 'shrine', owner.x, owner.y);
+        if (!shrine || !isAt(state, owner, shrine)) {
+          // 神殿が世界にない／あるが本人の近くにない／近くにあるが着いていない、を分ける（測定のみ。判断へ戻さない）
+          const none = !state.venues.venues.some((v) => v.kind === 'shrine');
+          noteCausal(state, `${mk}神殿に着いておらず使わなかった:${none ? '神殿が世界にない' : shrine ? '神殿の近くだが着いていない' : '神殿が近くにない'}`);
+          noteCausal(state, `${mk}神殿に着いておらず使わなかった（種族）:${owner.species}`);
+          // 場所なしに支払い・在庫減少・濁り低下が起きていないかの確認（起きていれば数える。構造上は0）
+          if (owner.wealth < wealth0) noteCausal(state, `${mk}場所なしに起きた:支払い`);
+          if (state.kirimizuStock < stock0) noteCausal(state, `${mk}場所なしに起きた:在庫減少`);
+          if (owner.noise < noise0) noteCausal(state, `${mk}場所なしに起きた:濁り低下`);
+          return false;
+        }
+        noteCausal(state, `${mk}神殿に着いた`);
+        if (owner.wealth < MIST_WATER_PRICE || state.kirimizuStock < 1) {
+          noteCausal(state, `${mk}着いたが${owner.wealth < MIST_WATER_PRICE ? '塩貨が足りなかった' : '在庫がなかった'}`);
+          return false;
+        }
         // 供え物は神殿に置かれる（受け手のいない支払い。測定器で数える）
         const paid = owner.spend(MIST_WATER_PRICE);
         noteCausal(state, 'stock:受け手のない支払い:供え物');
         state.kirimizuStock--;
         noteTrade(state.speciesSociety, owner, 'human', paid);
+        noteCausal(state, `${mk}神殿に着いて湧き霧水を使った`);
+        noteCausal(state, `${mk}神殿に着いて湧き霧水を使った（種族）:${owner.species}`);
       }
       owner.noise = Math.max(0, owner.noise - 45);
       return true;

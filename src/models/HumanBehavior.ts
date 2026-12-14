@@ -121,17 +121,31 @@ export function behaveHuman(
     return healer ? { x: healer.x, y: healer.y } : { x: agent.homeX, y: agent.homeY };
   }
 
-  // 霧水は「濁りを晴らす」課題として市場で買う（MissionSystem）。耐えがたい濁りのときだけ神殿へ駆け込む
-  const shrine = agent.noise >= 85 && state.kirimizuStock > 0 && agent.wealth >= 8 ? venueFor(state, agent, 'shrine') : null;
+  // 霧水は「濁りを晴らす」課題として市場で買う（MissionSystem）。耐えがたい濁りのときだけ神殿へ駆け込む。
+  // 向かうかどうかは、本人の濁り・塩貨と、通える神殿だけで決める（全体在庫は出発・継続の判断に使わない）。
+  // 湧き霧水があるかは、神殿に着いた時にだけ確かめる（なければ何も起こさず、そこで待つ）
+  const shrine = agent.noise >= 85 && agent.wealth >= 8 ? venueFor(state, agent, 'shrine') : null;
   if (shrine) {
     agent.intent = `${shrine.name}で霧水を買い思考を浄化`;
+    noteCausal(state, 'shrine:向かった:延べ');
+    const wealth0 = agent.wealth;
+    const noise0 = agent.noise;
+    const stock0 = state.kirimizuStock;
     if (isAt(state, agent, shrine)) {
-      agent.spend(8);
-      state.kirimizuStock--;
-      agent.noise = Math.max(0, agent.noise - 45);
-      agent.w[0] = clamp(agent.w[0] + 0.035, -1, 1);
-      agent.w[2] = clamp(agent.w[2] - 0.030, -1, 1);
-      noteActivity(state, 'shrine', agent, agent.x, agent.y);
+      if (state.kirimizuStock > 0) {
+        agent.spend(8);
+        state.kirimizuStock--;
+        agent.noise = Math.max(0, agent.noise - 45);
+        agent.w[0] = clamp(agent.w[0] + 0.035, -1, 1);
+        agent.w[2] = clamp(agent.w[2] - 0.030, -1, 1);
+        noteActivity(state, 'shrine', agent, agent.x, agent.y);
+        noteCausal(state, 'shrine:着いて使った');
+      } else {
+        noteCausal(state, 'shrine:着いたが在庫がなかった');
+      }
+    } else {
+      // 着く前に効果（支払い・在庫減少・濁り低下）が起きていないかの確認（構造上は0）
+      if (agent.wealth < wealth0 || agent.noise < noise0 || state.kirimizuStock < stock0) noteCausal(state, 'shrine:到着前に効果が起きた');
     }
     return { x: shrine.x, y: shrine.y };
   }
