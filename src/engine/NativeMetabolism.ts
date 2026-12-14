@@ -11,7 +11,10 @@
  * 乱数は使わない。
  */
 
-import { partsTaker } from './Harvesting';
+import { partsTaker, reachableBands } from './Harvesting';
+import { noteCausal } from './EmergenceMeter';
+import { bandAt } from '../data/biomes';
+import { getSpeciesDefinition } from '../models/EcosystemGrid';
 import type { SimulationWorldState } from '../models/WorldState';
 import { computeEnvClocks } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -132,18 +135,67 @@ function wantedFood(a: WorldAgent): number {
   return Math.min(need * 0.5, (need * (100 - a.satiety)) / NATIVE_SATIETY_PER_DAY);
 }
 
-/** 海の民：海のバイオマスを食べる（帯 5・6 の生食料の種から。乱獲すれば枯れる） */
-export function eatSeaBiomass(state: SimulationWorldState, a: WorldAgent, amount: number): number {
-  const got = harvestProduct(state.ecosystem, 'rawFood', amount, partsTaker(state, a, 'forage'), SEA_BANDS);
-  state.speciesTraits.seaEaten += got;
+/** eatSeaBiomass の呼び出し経路（測定専用の名前。判断には使わない）：通常の食事 feedAbyssal／自立欲 feedSelf／自給食料職（IndustrySupplyChainEngine） */
+export type SeaEatRoute = 'meal' | 'autonomy' | 'work';
+
+/**
+ * 海の民：海のバイオマスを食べる（帯 5・6 の生食料の種から。乱獲すれば枯れる）。
+ * 食べる帯域は、本人 a の今いる位置から手の届く帯域（Harvesting.reachableBands。住まい・衣・薬草・道しるべ・修繕・補強・自立欲の採取・蓄え場・漁師・猟師の野生食料・SelfProvision・goHarvest と同じ既存の判定。
+ * 新しい半径・閾値・移動や旅・記憶・在庫・働いた帯域の台帳は置いていない）と既存の SEA_BANDS の共通部分だけ。共通部分が空なら0を返し、生態系の減少・食料値・seaEaten・パーツ・食事の記録のどれも起こさない。
+ * 共通部分があった場合の既存の扱いと値（量0でも seaEaten に0を足す・食べる量・呼び出し側の条件）は変えていない。
+ * 未接続：生態系のパッチは帯域の中の個々のx位置を持たない／周期の途中で仕事場や職が変わった分の帯域別の配分／MacroTick の runPrimaryIndustry の harvestProduct／養殖・農耕・牧畜／山の民の霧・鉱物・潮珀。
+ * 測定は seaEat:<経路>: のキーで数える（判断には戻さない）。
+ */
+export function eatSeaBiomass(state: SimulationWorldState, a: WorldAgent, amount: number, route: SeaEatRoute = 'meal'): number {
+  const mk = `seaEat:${route}:`;
+  const reach = reachableBands(a);
+  const bands = SEA_BANDS.filter((b) => reach.includes(b));
+  const defs = state.ecosystem.species.map((sp) => ({ sp, d: getSpeciesDefinition(sp.speciesId) })).filter(({ d }) => d.product === 'rawFood' && SEA_BANDS.includes(d.band));
+  const outBiomass = (): number => defs.reduce((t, { sp, d }) => (bands.includes(d.band) ? t : t + sp.patches.reduce((v, x) => v + x, 0)), 0);
+  const outTaken = (): number => defs.reduce((t, { sp, d }) => (bands.includes(d.band) ? t : t + (state.harvest.stats.personalTaken[sp.speciesId] ?? 0)), 0);
+  const pouchTotal = (): number => Object.values(a.pouch).reduce((s, v) => s + (v ?? 0), 0);
+  const out0 = outBiomass();
+  const outTaken0 = outTaken();
+  const traits = state.speciesTraits;
+  const sat0 = a.satiety;
+  const sea0 = traits.seaEaten;
+  const eaten0 = traits.eaten[a.species];
+  const pouch0 = pouchTotal();
+  noteCausal(state, `${mk}試みた延べ（本人の帯域）:${bandAt(a.y)}`);
+  noteCausal(state, `${mk}手の届く海の帯域が${bands.length > 0 ? 'あった' : 'なかった'}`);
+  if (bands.length === 0) {
+    // 手の届く帯域と SEA_BANDS の共通部分が空：何も食べず、何も動かさない
+    noteCausal(state, `${mk}手の届く範囲になく食べなかった`);
+    if (outBiomass() < out0 - 1e-9 || a.satiety !== sat0 || traits.seaEaten !== sea0 || traits.eaten[a.species] !== eaten0 || pouchTotal() !== pouch0) noteCausal(state, `${mk}共通部分が空なのに生態系・食料値・seaEaten・パーツが動いた`);
+    return 0;
+  }
+  const take = partsTaker(state, a, 'forage');
+  const got = harvestProduct(
+    state.ecosystem,
+    'rawFood',
+    amount,
+    (id, n) => {
+      noteCausal(state, `${mk}採れた種の帯域別内訳（本人の帯域:種の帯域）:${bandAt(a.y)}:${getSpeciesDefinition(id).band}`, n);
+      take(id, n);
+    },
+    bands
+  );
+  if (outBiomass() < out0 - 1e-9 || outTaken() > outTaken0 + 1e-9) noteCausal(state, `${mk}範囲外で生態系の減少・パーツの台帳が動いた`);
+  traits.seaEaten += got;
   eat(state, a, got);
+  if (got <= 0) {
+    noteCausal(state, `${mk}手の届く範囲だったが量0だった`);
+    return got;
+  }
+  noteCausal(state, `${mk}食べられた件数（本人の帯域）:${bandAt(a.y)}`);
+  noteCausal(state, `${mk}食べられた量（計）`, got);
   return got;
 }
 
 function feedAbyssal(state: SimulationWorldState, a: WorldAgent, byId: Map<number, WorldAgent> | null): void {
   const want = feedFromSociety(state, a, wantedFood(a), byId);
   if (a.y < SEA_FEED_Y || want <= 0) return;
-  eatSeaBiomass(state, a, want);
+  eatSeaBiomass(state, a, want, 'meal');
 }
 
 function feedHighlander(state: SimulationWorldState, a: WorldAgent, mistLevel: number, byId: Map<number, WorldAgent> | null = null): void {
@@ -186,7 +238,7 @@ function feedHighlander(state: SimulationWorldState, a: WorldAgent, mistLevel: n
 export function feedSelf(state: SimulationWorldState, a: WorldAgent, effort: number): number {
   const before = state.speciesTraits.eaten[a.species];
   if (a.species === 'abyssal') {
-    if (a.y >= SEA_FEED_Y) eatSeaBiomass(state, a, effort);
+    if (a.y >= SEA_FEED_Y) eatSeaBiomass(state, a, effort, 'autonomy');
   } else if (a.species === 'highlander') {
     feedHighlander(state, a, computeEnvClocks(state).mistLevel);
   }

@@ -262,7 +262,7 @@ function deliverWorkerFood(
     // 山の民や、海の民の畑・牧畜・保存食は、自分の食べられる食料を生まない（JobAssignment.FOOD_JOBS）
     if (a.species !== 'human' && FOOD_JOBS.has(a.job)) {
       if (a.species === 'abyssal' && ABYSSAL_OWN_FOOD_JOBS.has(a.job)) {
-        const got = eatSeaBiomass(state, a, Math.min(WILD_HARVEST_PER_WORKER * days * 0.5, (nativeDailyNeed(a) * (100 - a.satiety)) / 30));
+        const got = eatSeaBiomass(state, a, Math.min(WILD_HARVEST_PER_WORKER * days * 0.5, (nativeDailyNeed(a) * (100 - a.satiety)) / 30), 'work');
         state.speciesTraits.ownFoodByJob.abyssal += got;
         noteRound(state, a, a.job, { ok: got > 0, food: got / Math.max(1e-6, nativeDailyNeed(a)), ticks: cycle, route: 'own_food' });
       }
