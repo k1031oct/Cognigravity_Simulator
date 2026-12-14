@@ -13,6 +13,7 @@ import type { OmenKind, PlacePacket } from '../../models/SpaceTypes';
 import { getSpeciesDefinition, harvestProduct } from '../../models/EcosystemGrid';
 import { bandAt } from '../../data/biomes';
 import { reachableBands } from '../Harvesting';
+import { AT_VENUE_M } from '../Venues';
 import { noteCausal } from '../EmergenceMeter';
 import { metersToNorm } from '../../data/worldScale';
 import { nearbyAgents } from '../InformationPropagation';
@@ -164,14 +165,31 @@ function shoreSnapshot(state: SimulationWorldState, a: WorldAgent, p: PlacePacke
  * 住まい・衣・薬草・道しるべ・修繕・SelfProvision・goHarvest と同じ既存の判定。新しい半径・閾値・移動や旅・記憶・在庫は置いていない）の材だけから採る。
  * 手の届く帯域に帯4がなければ、生態系・穴の丈夫さ・shoredUntil・履歴・体力・shored・mended.cave のどれも動かさず、成立しなかった（false）。
  * 手の届く範囲だったが量0の時（何も変えず false）と値（体力25以上・SHORE_EFFORT・SHORE_ENERGY・SHORE_GAIN・NEAR_M）は従来のまま。
- * 本人が穴そのものに在場しているかは今回は広げていない（未接続。予兆のある穴・深い穴を探す350mは従来のまま）。
+ * 本人が穴に着いているか：選ばれた穴の縁から Venues.AT_VENUE_M（既存の「着いたとみなす距離」60m）以内にいる時だけ、以下の材の採取と補強へ進む。
+ * 穴を探す350m（NEAR_M）・気づいた予兆・落盤経験・深さの選び方は従来のまま。350m以内でも着いていなければ、生態系・穴の丈夫さ・shoredUntil・履歴・体力・shored・mended.cave のどれも動かさず false（成立しなかった）。
+ * 新しい半径・閾値・移動や旅・記憶・在庫・補強の所要時間は置いていない。
  * 生態系のパッチは帯域の中の個々のx位置を持たない（未接続）。測定は shoreMat:<予兆|深い穴>: のキーで数える（判断には戻さない）
  */
 export function shoreUp(state: SimulationWorldState, a: WorldAgent, until: number): boolean {
   const warned = nearestWarned(state, a);
   const p = warned ?? (a.spatial.caveinTick >= 0 ? nearestDeepHole(state, a) : null);
   if (!p || a.energy < 25) return false;
-  const mk = `shoreMat:${warned ? '予兆' : '深い穴'}:`;
+  const kind = warned ? '予兆' : '深い穴';
+  const ak = `shoreAt:${kind}:`;
+  const eco00 = shoreBiomass(state);
+  const snap00 = shoreSnapshot(state, a, p);
+  noteCausal(state, `${ak}穴が選ばれ体力条件を満たした延べ（種族）:${a.species}`);
+  const distM = (Math.hypot(a.x - p.x, a.y - p.y) - p.radius) * state.scale.sizeM;
+  if (distM > AT_VENUE_M) {
+    // 穴の縁から AT_VENUE_M の外：350m以内で選ばれても、穴へ着いていない本人は何も動かさない（測定のためだけ。判断には戻さない）
+    noteCausal(state, `${ak}着いていなかった（縁から${AT_VENUE_M}m超）件数（種族）:${a.species}`);
+    if (shoreBiomass(state) < eco00 - 1e-9 || shoreSnapshot(state, a, p) !== snap00) {
+      noteCausal(state, `${ak}着いていないのに動いた:生態系減少・穴の変化・体力消費・回数の増加`);
+    }
+    return false;
+  }
+  noteCausal(state, `${ak}着いていた（縁から${AT_VENUE_M}m以内）件数（種族）:${a.species}`);
+  const mk = `shoreMat:${kind}:`;
   const reach = reachableBands(a);
   const inReach = state.ecosystem.species.some((sp) => {
     const d = getSpeciesDefinition(sp.speciesId);

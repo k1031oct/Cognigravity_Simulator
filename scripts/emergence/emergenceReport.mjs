@@ -483,6 +483,19 @@ function sectionSelfRound(rs) {
   L.push('- 修繕（mendThing）の材は、直す本人 a の今いる位置から手の届く帯域（Harvesting.reachableBands。住まい・衣・薬草・道しるべ・goHarvest・SelfProvision と同じ既存の判定。新しい半径・閾値・移動や旅・記憶・在庫は置いていない）の材だけを harvestProduct へ渡して採る。手の届く帯域にその材の帯がなければ、生態系の減少・道具／住まい／施設の変化・体力消費（8）・mendNoMaterial のどれも起こさず、成立しなかった（false）。手の届く範囲だったが量0の時は従来どおり mendNoMaterial を増やして false。MEND_MIN_ENERGY・MEND_ENERGY・MEND_EFFORT・MEND_SHARE・MEND_SKILL・MEND_REACH_M は変えていない。', '');
   L.push('- 試みた延べは、材を採る手前（直す対象があり、体力が MEND_MIN_ENERGY 以上）に届いた数。対象がない・体力不足で材を採る前に false になる分は含まない（従来から同じ順序）。「範囲外で…起きた」は、範囲外の試みのあと材の種の生態系・本人の体力・直す対象（疲労・兆し・耐久）・mended・mendNoMaterial のどれかが動いた件数（構造上0。経路を通らなければ未検証）。試みた延べが0ならその対象の経路を通らなかったので未検証。洞窟の補強（CaveOmens の shoreUp）はこの欄に含まれない。', '');
   L.push('- 未接続：(1) 本人が住まい自体・施設自体に在場しているかは広げていない（材を採るのは本人の今いる帯域で、直るのは本人の住まい・400m 内の施設。施設を探す既存の400mは従来のまま）。(2) 道しるべを立てる場所（at）への在場、建てる場所（住まいの homeX/homeY・Family の x/y）への在場、子に衣を作る場合の子の在場は広げていない。(3) 生態系のパッチは帯域の中の個々のx位置を持たない（同じ帯域に入っていれば帯域の中のどこにいても採れる）。(4) 他の harvestProduct の呼び出し先（CaveOmens の shoreUp、Desires の rawFood（人間の自立欲の採取は接続済み）、IndustrySupplyChainEngine のマクロ産業など）は今回広げていない。', '');
+  L.push('### 洞窟の補強の穴への在場（shoreAt:<対象>:。実行全体。CaveOmens の shoreUp。穴の縁から AT_VENUE_M=60m 以内にいる時だけ材の採取と補強へ進む）', '');
+  head('シード', '対象', '穴が選ばれ体力条件を満たした延べ（種族別）', '着いていた（縁から60m以内）件数（種族別）', '着いていなかった（縁から60m超）件数（種族別）', '着いていないのに生態系・穴・体力・回数が動いた');
+  for (const r of withR) {
+    const c = r.result.stage1.causal;
+    for (const pk of ['予兆', '深い穴']) {
+      const k = `shoreAt:${pk}:`;
+      row(r.result.seed, pk, kv(pick(c, `${k}穴が選ばれ体力条件を満たした延べ（種族）:`), 0), kv(pick(c, `${k}着いていた（縁から60m以内）件数（種族）:`), 0), kv(pick(c, `${k}着いていなかった（縁から60m超）件数（種族）:`), 0), g(c, `${k}着いていないのに動いた:生態系減少・穴の変化・体力消費・回数の増加`));
+    }
+  }
+  L.push('');
+  L.push('- 洞窟の補強（shoreUp）は、気づいた予兆のある穴（nearestWarned）または落盤を経験した本人の近くの深い穴（nearestDeepHole）を既存の350m（NEAR_M。穴の縁から）で探して選んだあと、本人が選ばれた穴の縁から既存の「着いたとみなす距離」Venues.AT_VENUE_M（60m）以内にいる時だけ、既存の材の採取（下の shoreMat）と補強へ進む。350m以内でも60m超なら、生態系・穴の丈夫さ・shoredUntil・履歴・体力・shored・mended.cave のどれも動かさず、成立しなかった（false）。新しい半径・閾値・移動や旅・記憶・在庫・補強の所要時間は置いていない。体力25以上・reachableBands・SHORE_EFFORT・SHORE_ENERGY・SHORE_GAIN・NEAR_M・予兆の段と距離・量0の扱いは変えていない。', '');
+  L.push('- 「穴が選ばれ体力条件を満たした延べ」は、穴が見つかり体力が25以上で、在場の判定の手前に届いた数。「着いていないのに…動いた」は、着いていなかった試みのあとに材の種の生態系・本人の体力・穴の丈夫さ・shoredUntil・履歴・shored・mended.cave のどれかが動いた件数（構造上0。測定のためだけで判断には戻さない）。延べが0ならこの経路を通らなかったので未検証。', '');
+  L.push('- 以下の shoreMat の「試みた延べ」などは、今回から「穴に着いていた本人の試み」だけを数える（在場の判定より後ろで数えるため。前回までのレポートの shoreMat の延べは在場の判定なしの数で、意味が違う）。', '');
   L.push('### 洞窟の補強の材を採る（shoreMat:<対象>:。実行全体。CaveOmens の shoreUp。対策 shore_up）', '');
   for (const [pick1, label] of [['予兆', '気づいた予兆のある穴（nearestWarned。材は materials＝黒木マングローブ・帯4）'], ['深い穴', '近くの深い穴（落盤を経験した本人が nearestDeepHole で探した穴。材は同じく帯4）']]) {
     L.push(`#### ${label}`, '');
@@ -496,7 +509,7 @@ function sectionSelfRound(rs) {
   }
   L.push('- 洞窟の補強（shoreUp）の材は、補強する本人 a の今いる位置から手の届く帯域（Harvesting.reachableBands。住まい・衣・薬草・道しるべ・修繕・goHarvest・SelfProvision と同じ既存の判定。新しい半径・閾値・移動や旅・記憶・在庫は置いていない）の材だけを harvestProduct へ渡して採る。materials は黒木マングローブ（帯4）だけ。手の届く帯域に帯4がなければ、生態系の減少・穴の丈夫さ・shoredUntil・履歴・体力消費（SHORE_ENERGY）・shored・mended.cave のどれも起こさず、成立しなかった（false）。手の届く範囲だったが量0の時は従来どおり何も変えず false。体力25以上・SHORE_EFFORT・SHORE_ENERGY・SHORE_GAIN・NEAR_M は変えていない。', '');
   L.push('- 試みた延べは、材を採る手前（補強する穴が見つかり、体力が25以上）に届いた数。穴がない・体力不足で材を採る前に false になる分は含まない（従来から同じ順序）。「予兆」は気づいた予兆のある穴が選ばれた分、「深い穴」は気づいた予兆がなく、落盤を経験した本人が近くの深い穴を選んだ分。「範囲外で…起きた」は、範囲外の試みのあと材の種の生態系・本人の体力・穴の丈夫さ・shoredUntil・履歴・shored・mended.cave のどれかが動いた件数（構造上0。経路を通らなければ未検証）。試みた延べが0ならその経路を通らなかったので未検証。', '');
-  L.push('- 未接続：(1) 本人が補強する穴そのものに在場しているかは広げていない（予兆のある穴・深い穴を探す既存の350m（NEAR_M）は従来のまま。材を採るのは本人の今いる帯域）。(2) 住まい自体・施設自体への在場、道しるべを立てる場所（at）への在場、建てる場所（住まいの homeX/homeY・Family の x/y）への在場、子に衣を作る場合の子の在場は広げていない。(3) 生態系のパッチは帯域の中の個々のx位置を持たない（同じ帯域に入っていれば帯域の中のどこにいても採れる）。(4) 他の harvestProduct の呼び出し先（Desires の rawFood（人間の自立欲の採取は接続済み）、IndustrySupplyChainEngine のマクロ産業など）は今回広げていない。', '');
+  L.push('- 未接続：(1) 補強する穴そのものへの在場は今回接続した（上の shoreAt）。(2) 住まい自体・施設自体への在場、道しるべを立てる場所（at）への在場、建てる場所（住まいの homeX/homeY・Family の x/y）への在場、子に衣を作る場合の子の在場は広げていない。(3) 生態系のパッチは帯域の中の個々のx位置を持たない（同じ帯域に入っていれば帯域の中のどこにいても採れる）。(4) 他の harvestProduct の呼び出し先（Desires の rawFood（人間の自立欲の採取は接続済み）、IndustrySupplyChainEngine のマクロ産業など）は今回広げていない。', '');
   L.push('### 人間の自立欲の採取（forageMat:。実行全体。Desires の forageForSelf の人間の経路。rawFood は帯1〜6に種がある）', '');
   head('シード', '試みた延べ（本人の帯域別）', '手の届く帯域に rawFood の種が含まれていた', '手の届く帯域に rawFood の種が含まれていなかった', '採れた件数（本人の帯域別）', '採れた量（計）', '採れた種の帯域別内訳（本人の帯域:種の帯域。量）', '手の届く範囲になく採らなかった', '手の届く範囲だったが量0だった', '範囲外で生態系減少・パーツの付与・満腹・体力・forages が動いた');
   for (const r of withR) {
