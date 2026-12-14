@@ -12,7 +12,9 @@
  * 乱数は使わない（行き先などは id とティックからの決定論的なハッシュ）。
  */
 
-import { partsTaker } from './Harvesting';
+import { partsTaker, reachableBands } from './Harvesting';
+import { noteCausal } from './EmergenceMeter';
+import { bandAt } from '../data/biomes';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -20,7 +22,7 @@ import { DESIRE_AXIS, DESIRE_IDS, createAgentDesire, type AgentDesire, type Desi
 import { FERTILE_START_RATIO } from '../data/worldConstants';
 import { infoDistance } from '../data/informationChannels';
 import { metersToNorm } from '../data/worldScale';
-import { harvestProduct } from '../models/EcosystemGrid';
+import { getSpeciesDefinition, harvestProduct } from '../models/EcosystemGrid';
 import { clamp } from '../utils/math';
 import { nearbyAgents } from './InformationPropagation';
 import { startMissionByDesire } from './MissionSystem';
@@ -238,7 +240,7 @@ function journey(state: SimulationWorldState, a: WorldAgent): void {
 }
 
 /** 自立欲：買わずに、自分の手で食料を採って食べる */
-function forageForSelf(state: SimulationWorldState, a: WorldAgent): void {
+export function forageForSelf(state: SimulationWorldState, a: WorldAgent): void {
   if (a.energy < 25) return;
   // 海・山の民は自分の食料源を自分の手で採る（食料は種族ごとに閉じる。NativeMetabolism）
   if (a.species !== 'human') {
@@ -248,8 +250,43 @@ function forageForSelf(state: SimulationWorldState, a: WorldAgent): void {
     satisfyDesire(state, a, 'autonomy');
     return;
   }
-  const got = harvestProduct(state.ecosystem, 'rawFood', FORAGE_EFFORT, partsTaker(state, a, 'forage'));
-  if (got <= 0) return;
+  // 人間の自立欲の採取：食料は、本人の今いる位置から手の届く帯域（Harvesting.reachableBands。住まい・衣・薬草・道しるべ・修繕・補強・SelfProvision・goHarvest と同じ既存の判定。
+  // 新しい半径・閾値・移動や旅・記憶・在庫は置いていない）の rawFood だけから採る。手の届く帯域に rawFood の種がなければ（量0と同じく）何も変えず戻る。
+  // 生態系のパッチは帯域の中の個々のx位置を持たない（未接続）。測定は forageMat: のキーで数える（判断には戻さない）
+  const reach = reachableBands(a);
+  const rawFoodDefs = state.ecosystem.species.map((sp) => ({ sp, d: getSpeciesDefinition(sp.speciesId) })).filter(({ d }) => d.product === 'rawFood');
+  const inReach = rawFoodDefs.some(({ d }) => reach.includes(d.band));
+  const mk = 'forageMat:';
+  const outBiomass = (): number => rawFoodDefs.reduce((t, { sp, d }) => (reach.includes(d.band) ? t : t + sp.patches.reduce((v, x) => v + x, 0)), 0);
+  const outTaken = (): number => rawFoodDefs.reduce((t, { sp, d }) => (reach.includes(d.band) ? t : t + (state.harvest.stats.personalTaken[sp.speciesId] ?? 0)), 0);
+  const out0 = outBiomass();
+  const outTaken0 = outTaken();
+  const sat0 = a.satiety;
+  const en0 = a.energy;
+  const fg0 = state.desires.stats.forages;
+  noteCausal(state, `${mk}試みた延べ（本人の帯域）:${bandAt(a.y)}`);
+  noteCausal(state, `${mk}手の届く帯域に rawFood の種が${inReach ? '含まれていた' : '含まれていなかった'}`);
+  const take = partsTaker(state, a, 'forage');
+  const got = harvestProduct(
+    state.ecosystem,
+    'rawFood',
+    FORAGE_EFFORT,
+    (id, amount) => {
+      noteCausal(state, `${mk}採れた種の帯域別内訳（本人の帯域:種の帯域）:${bandAt(a.y)}:${getSpeciesDefinition(id).band}`, amount);
+      take(id, amount);
+    },
+    reach
+  );
+  // 手の届く帯域の外で、生態系の減少・パーツの付与・満腹・体力・forages が動いていれば数える（構造上0。測定のためだけで判断には戻さない）
+  if (outBiomass() < out0 - 1e-9 || outTaken() > outTaken0 + 1e-9 || (got <= 0 && (a.satiety !== sat0 || a.energy !== en0 || state.desires.stats.forages !== fg0))) {
+    noteCausal(state, `${mk}範囲外で起きた:生態系減少・パーツの付与・満腹・体力・forages`);
+  }
+  if (got <= 0) {
+    noteCausal(state, `${mk}${inReach ? '手の届く範囲だったが量0だった' : '手の届く範囲になく採らなかった'}`);
+    return;
+  }
+  noteCausal(state, `${mk}採れた件数（本人の帯域）:${bandAt(a.y)}`);
+  noteCausal(state, `${mk}採れた量（計）`, got);
   a.satiety = Math.min(100, a.satiety + FORAGE_SATIETY * got);
   a.energy -= 4;
   state.desires.stats.forages++;

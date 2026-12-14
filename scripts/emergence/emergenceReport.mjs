@@ -497,6 +497,17 @@ function sectionSelfRound(rs) {
   L.push('- 洞窟の補強（shoreUp）の材は、補強する本人 a の今いる位置から手の届く帯域（Harvesting.reachableBands。住まい・衣・薬草・道しるべ・修繕・goHarvest・SelfProvision と同じ既存の判定。新しい半径・閾値・移動や旅・記憶・在庫は置いていない）の材だけを harvestProduct へ渡して採る。materials は黒木マングローブ（帯4）だけ。手の届く帯域に帯4がなければ、生態系の減少・穴の丈夫さ・shoredUntil・履歴・体力消費（SHORE_ENERGY）・shored・mended.cave のどれも起こさず、成立しなかった（false）。手の届く範囲だったが量0の時は従来どおり何も変えず false。体力25以上・SHORE_EFFORT・SHORE_ENERGY・SHORE_GAIN・NEAR_M は変えていない。', '');
   L.push('- 試みた延べは、材を採る手前（補強する穴が見つかり、体力が25以上）に届いた数。穴がない・体力不足で材を採る前に false になる分は含まない（従来から同じ順序）。「予兆」は気づいた予兆のある穴が選ばれた分、「深い穴」は気づいた予兆がなく、落盤を経験した本人が近くの深い穴を選んだ分。「範囲外で…起きた」は、範囲外の試みのあと材の種の生態系・本人の体力・穴の丈夫さ・shoredUntil・履歴・shored・mended.cave のどれかが動いた件数（構造上0。経路を通らなければ未検証）。試みた延べが0ならその経路を通らなかったので未検証。', '');
   L.push('- 未接続：(1) 本人が補強する穴そのものに在場しているかは広げていない（予兆のある穴・深い穴を探す既存の350m（NEAR_M）は従来のまま。材を採るのは本人の今いる帯域）。(2) 住まい自体・施設自体への在場、道しるべを立てる場所（at）への在場、建てる場所（住まいの homeX/homeY・Family の x/y）への在場、子に衣を作る場合の子の在場は広げていない。(3) 生態系のパッチは帯域の中の個々のx位置を持たない（同じ帯域に入っていれば帯域の中のどこにいても採れる）。(4) 他の harvestProduct の呼び出し先（Desires の rawFood、ConceptEmergence・NecessityConcepts の蓄え、IndustrySupplyChainEngine のマクロ産業など）は今回広げていない。', '');
+  L.push('### 人間の自立欲の採取（forageMat:。実行全体。Desires の forageForSelf の人間の経路。rawFood は帯1〜6に種がある）', '');
+  head('シード', '試みた延べ（本人の帯域別）', '手の届く帯域に rawFood の種が含まれていた', '手の届く帯域に rawFood の種が含まれていなかった', '採れた件数（本人の帯域別）', '採れた量（計）', '採れた種の帯域別内訳（本人の帯域:種の帯域。量）', '手の届く範囲になく採らなかった', '手の届く範囲だったが量0だった', '範囲外で生態系減少・パーツの付与・満腹・体力・forages が動いた');
+  for (const r of withR) {
+    const c = r.result.stage1.causal;
+    const k = 'forageMat:';
+    row(r.result.seed, kv(pick(c, `${k}試みた延べ（本人の帯域）:`), 0), g(c, `${k}手の届く帯域に rawFood の種が含まれていた`), g(c, `${k}手の届く帯域に rawFood の種が含まれていなかった`), kv(pick(c, `${k}採れた件数（本人の帯域）:`), 0), f(g(c, `${k}採れた量（計）`), 3), kv(pick(c, `${k}採れた種の帯域別内訳（本人の帯域:種の帯域）:`), 3), g(c, `${k}手の届く範囲になく採らなかった`), g(c, `${k}手の届く範囲だったが量0だった`), g(c, `${k}範囲外で起きた:生態系減少・パーツの付与・満腹・体力・forages`));
+  }
+  L.push('');
+  L.push('- 人間の自立欲の採取（forageForSelf）の食料は、本人 a の今いる位置から手の届く帯域（Harvesting.reachableBands。住まい・衣・薬草・道しるべ・修繕・補強・goHarvest・SelfProvision と同じ既存の判定。新しい半径・閾値・移動や旅・記憶・在庫は置いていない）の rawFood だけを harvestProduct へ渡して採る。手の届く帯域に rawFood の種がなければ、生態系の減少・パーツの付与・満腹・体力消費（4）・forages・自立欲の充足のどれも起こさず戻る（量0の時と同じ既存の扱い）。体力25以上・FORAGE_EFFORT・FORAGE_SATIETY・体力消費4は変えていない。海・山の民の feedSelf の経路は今回の対象でなく、変えていない（この表の欄にも含まれない）。', '');
+  L.push('- 試みた延べは、体力25以上の人間が自立欲で採取に届いた数（体力不足で最初に戻る分は含まない。従来から同じ順序）。「範囲外で…起きた」は、試みのあと手の届く帯域の外の rawFood の生態系・その種の personalTaken（パーツの付与の台帳）が動いた件数、または何も採れなかったのに満腹・体力・forages が動いた件数（構造上0）。試みた延べが0ならその経路を通らなかったので未検証。rawFood は帯1〜6のすべてに種があるので、どの位置の本人にも rawFood の帯が1つ以上は手の届く帯域に含まれる（含まれなかった件数は構造上0に近い）。', '');
+  L.push('- 未接続：(1) 本人が補強する穴自体・住まい自体・施設自体に在場しているか、道しるべを立てる場所（at）への在場、建てる場所（住まいの homeX/homeY・Family の x/y）への在場、子に衣を作る場合の子の在場は広げていない。(2) 生態系のパッチは帯域の中の個々のx位置を持たない（同じ帯域に入っていれば帯域の中のどこにいても採れる）。(3) 他の harvestProduct の呼び出し先（ConceptEmergence・NecessityConcepts の蓄え、IndustrySupplyChainEngine のマクロ産業など）は今回広げていない。', '');
   L.push('### 治療・出産介助・新生児ケアの在場（med:。実行全体）', '');
   head('シード', '件数');
   for (const r of withR) row(r.result.seed, kv(pick(r.result.stage1.causal, 'med:'), 0));
@@ -950,7 +961,7 @@ L.push('- 制度予期：治療はつないでいない。民兵は測定器で�
 L.push('- 仲介を経た信念：情報を運ぶのは会話の仲介だけ。売買の仲介は信念を運ばないので、件数だけを別欄に出す。');
 L.push('- 裁き・免許・民兵：名前のラベルが付く仕組みがないため、ラベルの Tick は n/a。');
 L.push('- 概念：利用者は呼び出し側で確定している個体（経験した人・治療者と患者・意見箱を使った人）。担い手は実体の担い手が生きている時だけ。');
-L.push('- 第1段階の追加修正（洞窟の補強の材）で今回も広げていない未接続：care の時間の付いていない一巡り、霧水の全体在庫そのもの、救助の付き添い、stranded の既存の倍率や台本、山の民の越境・残留、sink_to_crystal／climb_home、Sight の遮蔽・霧、間合いの外での斥力回避、覚えた治療者への移動、師の探し方（第3段階）。組織・統治・抗争など第2段階の経路。本人が住まい自体・施設自体・補強する穴自体に在場しているかの接続、パッチの帯域内のx位置、他の harvestProduct の呼び出し先（Desires の rawFood、ConceptEmergence・NecessityConcepts の蓄え、IndustrySupplyChainEngine のマクロ産業）。');
+L.push('- 第1段階の追加修正（人間の自立欲の採取）で今回も広げていない未接続：care の時間の付いていない一巡り、霧水の全体在庫そのもの、救助の付き添い、stranded の既存の倍率や台本、山の民の越境・残留、sink_to_crystal／climb_home、Sight の遮蔽・霧、間合いの外での斥力回避、覚えた治療者への移動、師の探し方（第3段階）。組織・統治・抗争など第2段階の経路。本人が住まい自体・施設自体・補強する穴自体に在場しているかの接続、パッチの帯域内のx位置、他の harvestProduct の呼び出し先（ConceptEmergence・NecessityConcepts の蓄え、IndustrySupplyChainEngine のマクロ産業）。');
 L.push('');
 
 L.push(`- 空間索引：正確さは ${gridTicks} Tick までの状態一致で確認。性能改善は未確認（成熟区間の索引なし条件を測っていない）。`, '');
