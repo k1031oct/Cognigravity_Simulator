@@ -23,6 +23,8 @@ import { estateTotals } from '../../src/engine/Inheritance';
 import { heldOf } from '../../src/engine/WorkRounds';
 import { personalDailyFoodNeed } from '../../src/engine/PopulationCarryingCapacity';
 import { stagePairCounts, bondMaxDistribution, ignitionOf, pairBookOf, contactSummary } from '../../src/engine/IgnitionFunnel';
+import { relationSummary } from '../../src/engine/AttentionMeter';
+import { awakeningSummary } from '../../src/engine/AwakeningMeter';
 
 const [seedArg, ticksArg, cond = 'all', gridArg] = process.argv.slice(2);
 const seed = Number(seedArg);
@@ -471,6 +473,8 @@ const out = {
   orgLife,
   concepts: { totals: conceptTotals, top: topConcepts, unlinked: m.conceptUnlinked, routes: m.conceptRoutes, keepersAtEnd: conceptKeepersAtEnd },
   stage1,
+  // 関係記憶と注意・意識成立までの接触（測定のみ。docs ではなく今回の指示：reports/ のレポートの節）
+  attention: { relation: relationSummary(state), awakening: awakeningSummary(state) },
   medical: state.medicalStats,
   militiaUnits: { territories: m.militiaTerritories.size, orgs: m.militiaOrgs.size },
   gridStats: { rebuilds: grid.rebuilds, staleRebuilds: grid.staleRebuilds, movedRebuilds: grid.movedRebuilds },

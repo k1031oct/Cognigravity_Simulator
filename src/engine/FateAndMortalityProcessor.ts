@@ -299,6 +299,8 @@ export function processEnvironmentMaintenance(
       x: rng.range(0.15, 0.85),
       y: rng.range(0.69, 0.78),
       value: nodeValue,
+      origin: 'crystal',
+      born: state.tick,
     });
     state.coreMemory = Math.max(240, state.coreMemory - nodeValue * 0.55);
     noteCausal(state, 'amber:深海結晶から浮かんだ');

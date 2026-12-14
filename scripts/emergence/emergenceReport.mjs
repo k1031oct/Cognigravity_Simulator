@@ -17,6 +17,7 @@ import { execSync, spawn } from 'node:child_process';
 import { writeFileSync, mkdirSync, existsSync, readFileSync, copyFileSync, symlinkSync } from 'node:fs';
 import { cpus, totalmem } from 'node:os';
 import { resolve } from 'node:path';
+import { sectionAttention } from './attentionSection.mjs';
 
 const args = process.argv.slice(2);
 const modes = new Set(args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--'))));
@@ -260,6 +261,7 @@ function sectionMain(title, rs) {
   sectionFix(rs);
   sectionStage1(rs);
   sectionStage1Fix(rs);
+  sectionAttention(rs, { L, f, row, head });
   sectionSelfRound(rs);
 }
 

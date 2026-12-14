@@ -11,31 +11,51 @@ import type { WorldAgent } from '../models/WorldAgent';
 import { langOf } from '../models/WorldAgent';
 import { mateDrive, mateFriction, type WForce, mateAversion } from './WForces';
 import { noteCausal } from './EmergenceMeter';
+import { infoDistance } from '../data/informationChannels';
+import { noteBondUpdate } from './AttentionMeter';
 
 const BOND_SLOTS = 4;
-const BOND_FADE_TICKS = 1000;
+export const BOND_FADE_TICKS = 1000;
 /** 伴侶の摩擦が溜まる・抜ける速さ（1ティック、近くにいる時）と、別れに至る蓄積 */
 const STRAIN_RATE = 0.004;
 const STRAIN_LIMIT = 1;
 
-/** 相手ごとの蓄積を足し、今の値を返す。会わない相手への蓄積はゆっくり薄れる（約1000Tickで1/e） */
-export function addBondProgress(state: SimulationWorldState, a: WorldAgent, otherId: number, gain: number): number {
+/**
+ * 相手ごとの蓄積を足し、今の値を返す。会わない相手への蓄積はゆっくり薄れる（約1000Tickで1/e）。
+ * その相手を最後に実際に見た場所とティックも持つ：更新するのは、見える距離（deedSee）以内にいて実際に見えた時だけ。
+ * 蓄積は接触の中で足すので、ふつうは見えているが、見えない距離なら最後に見た場所を更新せず前の記録のままにする
+ */
+export function addBondProgress(state: SimulationWorldState, a: WorldAgent, o: WorldAgent, gain: number): number {
   const live = (x: { v: number; t: number }): number => x.v * Math.exp(-(state.tick - x.t) / BOND_FADE_TICKS);
-  let e = a.bondWith.find((x) => x.id === otherId);
+  const seen = Math.hypot(o.x - a.x, o.y - a.y) <= infoDistance(state.scale, 'deedSee');
+  let e = a.bondWith.find((x) => x.id === o.id);
+  let pushedOut = false;
   if (e) {
     e.v = live(e) + Math.max(0, gain);
     e.t = state.tick;
+    if (seen) markSeen(state, e, o);
+    noteBondUpdate(state, a, o, gain, e.v, false);
     return e.v;
   }
-  e = { id: otherId, v: Math.max(0, gain), t: state.tick };
+  e = { id: o.id, v: Math.max(0, gain), t: state.tick, x: 0, y: 0, seen: -1 };
+  if (seen) markSeen(state, e, o);
   a.bondWith.push(e);
   if (a.bondWith.length > BOND_SLOTS) {
     let weakest = 0;
     for (let i = 1; i < a.bondWith.length; i++) if (live(a.bondWith[i]) < live(a.bondWith[weakest])) weakest = i;
     a.bondWith.splice(weakest, 1);
+    pushedOut = true;
     noteCausal(state, 'mate:蓄積の押し出し');
   }
+  noteBondUpdate(state, a, o, gain, e.v, pushedOut);
   return e.v;
+}
+
+/** 相手を実際に見た：その場所とティックを覚える（見えている時だけ呼ぶ） */
+export function markSeen(state: SimulationWorldState, e: { x: number; y: number; seen: number }, o: { x: number; y: number }): void {
+  e.x = o.x;
+  e.y = o.y;
+  e.seen = state.tick;
 }
 
 /** 言葉・接触の履歴・信頼による偏り（0.56〜1.2） */

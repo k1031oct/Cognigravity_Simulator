@@ -98,6 +98,13 @@ export interface Point2D {
 
 export interface ShiohakuNode extends Point2D {
   value: number;
+  /**
+   * 結節の由来（測定のための印。判断には使わない）：initial＝創世の時からある／crystal＝深海結晶から浮かんだ／shed＝海の民が吐いた。
+   * shedBy は吐いた海の民の id（shed の時だけ）、born は生まれたティック。結節数・吐き出し条件・量・劣化は由来で変えない
+   */
+  origin?: 'initial' | 'crystal' | 'shed';
+  shedBy?: number;
+  born?: number;
   /** 誰かが見つけて情報になったときの、その鉱脈の情報（InformationPropagation） */
   infoPacket?: InformationPacket;
 }

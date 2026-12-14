@@ -19,7 +19,10 @@ import { markGuard } from '../engine/ConceptEmergence';
 import { feltClimate } from '../engine/space/Perception';
 import { noteIgnition, noteLingerDistance } from '../engine/IgnitionFunnel';
 import { infoDistance } from '../data/informationChannels';
-import { nearbyAgents } from '../engine/InformationPropagation';
+import { attentionOf, excursionDestination, seenById } from '../engine/Attention';
+import { noteExcursionDestination, noteExcursionHeld, noteLingerAttention } from '../engine/AttentionMeter';
+import { noteAwakened, noteHumanoidTick } from '../engine/AwakeningMeter';
+import type { ShiohakuNode } from './types';
 import { TARGET_PUSH_STOP } from './AgentInteraction';
 import { noteForager, noteMaster, noteSnapshot, retClassOf } from '../engine/IgnitionFunnel';
 import { meterOf, noteCausal } from '../engine/EmergenceMeter';
@@ -363,6 +366,9 @@ function behaveAbyssal(
         x: clamp(agent.x, 0.02, 0.98),
         y: clamp(agent.y, 0.02, 0.98),
         value: clamp(16 + (agent.noise - ABYSSAL_SHED_NOISE) * 0.5, 16, 26),
+        origin: 'shed' as const,
+        shedBy: agent.id,
+        born: state.tick,
       };
       state.shiohakuNodes.push(node);
       inscribeShiohakuCrystal(state, agent, node.x, node.y);
@@ -370,11 +376,21 @@ function behaveAbyssal(
       noteShed(state, agent, node);
     }
     if (agent.homeward) {
-      // 帰ろうとしている：真下の故郷の海の深みへ（伴侶のいる海の民の採食と同じ行き先）
+      // 帰ろうとしている：真下の故郷の海の深みへ（伴侶のいる海の民の採食と同じ行き先）。覚えた相手への注意より、潮・生理の帰還が先
+      noteExcursionHeld(state, agent, agent.homeward.reason === '潮が引いた' ? '潮' : `生理の線（${agent.homeward.reason}）`);
       noteCausal(state, `home:帰る途中Tick${agent.cycleState === 'stranded' ? ':残留と記録された後' : ''}`);
       agent.intent = agent.cycleState === 'stranded' ? `帰り着けず残留中(${agent.strandedCycles}周期目)・海の深みへ帰ろうとしている` : '故郷の海の深みへ帰ろうとしている';
       return { x: agent.x, y: 0.88 + Math.sin(agent.id) * 0.05 };
     }
+    // 帰還中でない越境中の行き先：実際に接触して蓄積した相手（注意対象）がいれば、見えていればその相手の今の位置、
+    // 見えていなければその相手を最後に見た場所（全知で追わない）。関係記憶がなければ、既存の固定式のまま
+    const dest = excursionDestination(state, agent);
+    if (dest) {
+      noteExcursionDestination(state, agent, dest.visible ? '見えている注意対象' : '最後に見た場所', dest.att);
+      agent.intent = dest.visible ? '越境先で、接触した相手（注意対象）のもとへ' : '越境先で、接触した相手を最後に見た場所へ';
+      return { x: dest.x, y: dest.y };
+    }
+    noteExcursionDestination(state, agent, '固定式', null);
     agent.intent = agent.cycleState === 'stranded' ? `帰還失敗・残留中(${agent.strandedCycles}周期目)` : '満潮のタイダルゾーンへ越境';
     return {
       x: clamp(0.24 + ((agent.id * 23) % 54) * 0.01 + Math.cos(state.tick * 0.025 + agent.id) * 0.14, 0.12, 0.88),
@@ -527,8 +543,17 @@ function behaveNascentHighlander(agent: WorldAgent, state: SimulationWorldState)
     let target: { x: number; y: number } | null = null;
     let targetAgent: WorldAgent | null = null;
     let best = Infinity;
+    // 測定のみ：最寄りの結節と最寄りの海の民を別々に持つ（記憶対象の決め方には使わない）
+    let nearNode: ShiohakuNode | null = null;
+    let dNode = Infinity;
+    let nearAb: WorldAgent | null = null;
+    let dAb = Infinity;
     for (const n of state.shiohakuNodes) {
       const d = Math.hypot(n.x - agent.x, n.y - agent.y);
+      if (d < dNode) {
+        dNode = d;
+        nearNode = n;
+      }
       if (d < best) {
         best = d;
         target = n;
@@ -537,12 +562,18 @@ function behaveNascentHighlander(agent: WorldAgent, state: SimulationWorldState)
     for (const o of state.agents) {
       if (o.species !== 'abyssal') continue;
       const d = Math.hypot(o.x - agent.x, o.y - agent.y);
+      if (d < dAb) {
+        dAb = d;
+        nearAb = o;
+      }
       if (d < best) {
         best = d;
         target = o;
         targetAgent = o;
       }
     }
+    const near = { node: nearNode, dNode, ab: nearAb, dAb };
+    noteHumanoidTick(state, agent, near, AWARENESS_TOUCH);
     if (best <= AWARENESS_TOUCH) agent.awareness = Math.min(1, agent.awareness + AWARENESS_RATE);
     noteIgnition(state, best <= AWARENESS_TOUCH ? '人型:潮珀か海の民に触れたTick' : '人型:触れていないTick');
     if (agent.awareness >= 1) {
@@ -552,6 +583,8 @@ function behaveNascentHighlander(agent: WorldAgent, state: SimulationWorldState)
       noteIgnition(state, '意識を得た');
       noteIgnition(state, agent.isFertile ? '意識を得た時:子を持てる年齢' : agent.age < agent.maxAge * FERTILE_START_RATIO ? '意識を得た時:子を持てる年齢の前' : '意識を得た時:子を持てる年齢の後');
       noteIgnition(state, '意識を得た時の年齢比の和', agent.age / Math.max(1, agent.maxAge));
+      // 測定のみ：意識が満ちたティックの接触の内訳と、対象結節の由来・吐き手（記憶対象の決め方は変えない）
+      noteAwakened(state, agent, near, AWARENESS_TOUCH, targetAgent ?? (target as ShiohakuNode | null));
       // 意識が満ちたティックに触れていた対象を、意識の主として覚える（海の民ならその個体、潮珀の結節ならその場所）
       if (target) {
         agent.awareOf = targetAgent ? { kind: 'abyssal', id: targetAgent.id } : { kind: 'node' };
@@ -598,6 +631,7 @@ function behaveNascentHighlander(agent: WorldAgent, state: SimulationWorldState)
         agent.awareY = o.y;
         agent.awareSeen = state.tick;
         noteIgnition(state, '意識:佇むTick:主が見えた');
+        noteLingerAttention(state, '主を覚えた山の民が、見えている主へ');
       } else if (Math.hypot(agent.x - agent.awareX, agent.y - agent.awareY) <= TARGET_PUSH_STOP) noteIgnition(state, '意識:佇むTick:主が見えず最後に見た場所にいた');
       else noteIgnition(state, '意識:佇むTick:主が見えず最後に見た場所へ向かっていた');
       // 測定のみ：主との実際の距離（判断には使わない）
@@ -607,6 +641,14 @@ function behaveNascentHighlander(agent: WorldAgent, state: SimulationWorldState)
       else if (truth && truth.cycleState === 'home' && naturalFoodAtHand(truth)) noteIgnition(state, '意識:佇むTick:主が故郷の帯にいる');
       agent.intent = '意識を得たばかり、意識の主（海の民）のそばに佇む';
     } else {
+      // 場所を覚えた：実際に接触して蓄積した相手（注意対象）が見えていれば、その相手の今いる所へ。見えていない時は覚えた場所のまま
+      const att = attentionOf(state, agent);
+      if (att && att.visible) {
+        noteLingerAttention(state, '場所を覚えた山の民が、見えている注意対象へ');
+        agent.intent = '意識を得たばかり、潮珀のそばで接触した海の民（注意対象）のそばに佇む';
+        return { x: att.x, y: att.y };
+      }
+      if (att) noteLingerAttention(state, `場所を覚えた山の民：注意対象は見えていない（覚えた場所のまま）`);
       noteIgnition(state, Math.hypot(agent.x - agent.awareX, agent.y - agent.awareY) <= TARGET_PUSH_STOP ? '意識:佇むTick:覚えた場所にいた' : '意識:佇むTick:覚えた場所へ向かっていた');
       agent.intent = '意識を得たばかり、意識の満ちた潮珀のそばに佇む';
     }
@@ -620,12 +662,6 @@ function behaveNascentHighlander(agent: WorldAgent, state: SimulationWorldState)
   }
   agent.intent = '意識を得て、風化を望み山を登る';
   return { x: agent.x, y: 0.15 };
-}
-
-/** 見える範囲（r）の内にいる、その id の個体（索引の近くの候補から。見えなければ null） */
-function seenById(state: SimulationWorldState, a: WorldAgent, id: number, r: number): WorldAgent | null {
-  for (const o of nearbyAgents(state, a.x, a.y, r)) if (o.id === id && Math.hypot(o.x - a.x, o.y - a.y) <= r) return o;
-  return null;
 }
 
 /** 測定のみ：意識の主を覚えた時の内訳（判断には戻さない） */

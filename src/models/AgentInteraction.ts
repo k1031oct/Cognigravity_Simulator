@@ -26,6 +26,8 @@ import { infoDistance } from '../data/informationChannels';
 import { inNativeMetabolism } from '../engine/NativeMetabolism';
 import { AWAY_MIN_ENERGY, HUNGRY_NATIVE } from './NativeSocialLife';
 import { noteContact } from '../engine/IgnitionFunnel';
+import { attentionOf } from '../engine/Attention';
+import { noteApproachHeld, noteApproachUsed } from '../engine/AttentionMeter';
 
 /** 個体どうしの力の場の半径を決めた基準の広さ（m）。ワールドの広さとの比で縮める */
 const FORCE_REFERENCE_SIDE_M = 1600;
@@ -102,7 +104,12 @@ export function applyAgentInteractionsAndMovement(
   // W の引力による局所的な接近：影響圏内で見える距離（deedSee）にいる相手のうち、引力のいちばん強い一人（同点は id の小さい人）。
   // 斥力は既存の間合い（minSpace の広がりと押し返し）で効く。目的地は書き換えず、速度へ偏りを足すだけ
   const seeR = infoDistance(state.scale, 'deedSee');
-  let approach: { o: WorldAgent; pull: number; push: number; dx: number; dy: number; d: number; stop: number } | null = null;
+  // 注意（Attention）：覚えた主、または実際に接触して蓄積した相手のうち蓄積が最も大きい一人が見えていて引力の候補なら、一般の最強引力より優先する。
+  // 引力が 0 以下の相手は従来どおり接近の候補にならない（斥力による間合いは消さない）。注意対象がいなければ一般の W 接近は従来どおり
+  type Approach = { o: WorldAgent; pull: number; push: number; dx: number; dy: number; d: number; stop: number };
+  const att = attentionOf(state, agent);
+  let approach: Approach | null = null;
+  let attApproach: Approach | null = null;
   for (let i = 0; i < candidates.length; i++) {
     const other = candidates[i];
     if (other.id === agent.id) continue;
@@ -149,10 +156,13 @@ export function applyAgentInteractionsAndMovement(
     // 影響圏内での W 伝播・反逆思想蓄積・滞在ボンディング
     if (odist < influenceRadius) {
       if (agent.id < other.id) noteContact(state, agent, other);
+      if (att && other.id === att.id && force.pull <= 0 && odist <= seeR) noteCausal(state, 'attn:接近:注意対象が見えているが引力が0（接近の候補にならない）');
       if (force.pull > 0) {
         if (odist > seeR) noteCausal(state, 'wbias:影響圏内だが見える距離の外（接近の候補にしない）');
-        else if (!approach || force.pull > approach.pull || (force.pull === approach.pull && other.id < approach.o.id)) {
-          approach = { o: other, pull: force.pull, push: force.push, dx: odx, dy: ody, d: odist, stop: Math.max(PARTNER_HOLD_STOP * k, minSpace) };
+        else {
+          const cand: Approach = { o: other, pull: force.pull, push: force.push, dx: odx, dy: ody, d: odist, stop: Math.max(PARTNER_HOLD_STOP * k, minSpace) };
+          if (att && other.id === att.id) attApproach = cand;
+          if (!approach || force.pull > approach.pull || (force.pull === approach.pull && other.id < approach.o.id)) approach = cand;
         }
       }
       const bothStranded =
@@ -202,7 +212,7 @@ export function applyAgentInteractionsAndMovement(
           // 関係の蓄積は子を持てる年齢の前から進む（年齢は新しく身ごもる時だけ見る。WorldProcesses）。
           // 意識の主（海の民）を覚えた山の民は、その主との実際の接触でだけ蓄積する
           const gain = (0.35 + 1.7 * (mateDrive(agent.w, other.w) + force.pull)) * (1 - 0.5 * clamp(mateFriction(agent.w, other.w) + force.push, 0, 1)) * (bothStranded ? 1 : 0.6);
-          const bond = addBondProgress(state, agent, other.id, gain);
+          const bond = addBondProgress(state, agent, other, gain);
           notePairBond(state, 'ign:意識直後', agent, other, bond);
           if (bond >= 20) {
             notePairStage(state, 'ign:意識直後', '伴侶成立', 7, agent, other);
@@ -256,7 +266,7 @@ export function applyAgentInteractionsAndMovement(
             (1 - 0.5 * clamp(mateFriction(agent.w, other.w) + force.push, 0, 1)) *
             (1.2 + heritageSim * 0.8) *
             bondBias(agent, other) * 2;
-          const bond = addBondProgress(state, agent, other.id, gain);
+          const bond = addBondProgress(state, agent, other, gain);
           notePairBond(state, 'hum', agent, other, bond);
           if (bond >= HUMAN_BOND_THRESHOLD) {
             notePairStage(state, 'hum', '伴侶成立', 7, agent, other);
@@ -272,11 +282,17 @@ export function applyAgentInteractionsAndMovement(
     }
   }
 
+  // 一般の最強引力の相手（従来の選び方）と、注意対象が見えていればその相手のどちらを使うか
+  const plainApproach = approach as Approach | null;
+  if (attApproach) approach = attApproach;
   if (approach) {
     const pair = `${agent.species}→${approach.o.species}`;
     const held = wApproachHeldBy(agent);
-    if (held) noteCausal(state, `wbias:接近を抑えた:${held}`);
-    else if (approach.d > approach.stop) {
+    if (held) {
+      noteCausal(state, `wbias:接近を抑えた:${held}`);
+      if (attApproach) noteApproachHeld(state, agent, att, held);
+    } else if (approach.d > approach.stop) {
+      noteApproachUsed(state, agent, att, approach.o, plainApproach ? plainApproach.o : null);
       // 引力の強さ（0〜1）× 伴侶への接近維持の強さ。止まる距離は伴侶の距離と、その相手との間合いの大きいほう
       agent.vx += (approach.dx / approach.d) * PARTNER_HOLD_PULL * approach.pull;
       agent.vy += (approach.dy / approach.d) * PARTNER_HOLD_PULL * approach.pull;

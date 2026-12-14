@@ -5,6 +5,7 @@
 import { mechanisms } from './Mechanisms';
 import { processTrustChecks } from './SpeakerTrust';
 import { sampleMeter } from './EmergenceMeter';
+import { sweepRelations } from './AttentionMeter';
 import { processHarvesting } from './Harvesting';
 import { beginSpace, endSpace } from './space/SpaceSystem';
 import { processConstruction } from './Construction';
@@ -138,6 +139,8 @@ export class SimulationEngine {
         x: this.rng.range(0.15, 0.85),
         y: this.rng.range(0.69, 0.78),
         value: this.rng.range(16, 26),
+        origin: 'initial',
+        born: 0,
       });
     }
     this.state.sandArts.push(
@@ -248,6 +251,8 @@ export class SimulationEngine {
     observeEra(state);
     // 創発の測定器の標本（世界の外側の観測。判断には戻さない。EmergenceMeter）
     sampleMeter(state, env.tideLevel);
+    // 関係記憶の接触の終わり（測定のみ：このティックに蓄積されなかった開いた一続きを、観測できる状態で閉じる）
+    sweepRelations(state);
     holdManualEnd(state, manualHeld);
 
     this.historyRepo.recordSnapshot(state);

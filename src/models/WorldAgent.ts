@@ -284,8 +284,11 @@ export class WorldAgent {
   public isMute = false;
 
   public partnerId: number | null = null;
-  /** 伴侶形成の蓄積（相手ごと、最大4人。docs/human-emergence-causal-repair-spec-2026-12-14.md 第1段階。MateBonds） */
-  public bondWith: { id: number; v: number; t: number }[] = [];
+  /**
+   * 伴侶形成の蓄積（相手ごと、最大4人。docs/human-emergence-causal-repair-spec-2026-12-14.md 第1段階。MateBonds）。
+   * x・y・seen は、その相手を最後に実際に見た（deedSee 以内にいた）場所とティック（見た記録がなければ seen＝-1）。注意（Attention）の基準になる
+   */
+  public bondWith: { id: number; v: number; t: number; x: number; y: number; seen: number }[] = [];
   /** 伴侶との摩擦の蓄積（W4 の差と斥力で溜まり、W4 の絶対値と引力で抜ける。MateBonds） */
   public partnerStrain = 0;
   /** 職の需要の記憶（受けた依頼・見た不足。最大8件。JobDemand） */
