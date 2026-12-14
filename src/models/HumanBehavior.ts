@@ -110,7 +110,7 @@ export function behaveHuman(
   const behavior = agent.job ? getJobDefinition(agent.job).behavior : null;
 
   // 塩化した人は診療所へ向かう。治るかどうかは治療者の習熟と重症度だけで決まる（Medicine）
-  // 診療所が結晶化していればそこで、なければ近くの塩剥ぎ師のもとで待つ（どちらもなければ住まいで休む）
+  // 診療所が結晶化していればそこで、なければ見える範囲（deedSee）にいる塩剥ぎ師のもとで待つ（どちらもなければ住まいで休む）
   if (agent.saltLevel >= 25 && agent.job !== 'salt_scraper') {
     const clinic = venueFor(state, agent, 'clinic');
     if (clinic) {
@@ -208,7 +208,7 @@ export function behaveHuman(
 
   if (behavior === 'market' || behavior === 'clinic') {
     if (behavior === 'clinic') {
-      // 診療所が結晶化していればそこで、なければ近くの塩化した人のもとへ行って治す
+      // 診療所が結晶化していればそこで、なければ見える範囲（deedSee）にいる塩化した人のもとへ行って治す。見える範囲に患者がいなければ相手なしの行き先へ進む
       const clinic = venueFor(state, agent, 'clinic');
       const patient = nearestPatient(state, agent);
       if (clinic && patient) {
@@ -363,36 +363,62 @@ export function behaveHuman(
   return spotC;
 }
 
-/** 住まいから通える距離（2km）でいちばん近い、その職の人 */
-function nearestJob(state: SimulationWorldState, a: WorldAgent, job: string): WorldAgent | null {
-  const r = metersToNorm(state.scale, 2000);
+/** 探す相手の距離の帯（m）。見える範囲（deedSee）の内側を分ける（測定のみ） */
+const SEEK_BANDS_M = [30, 60, 100, Infinity];
+const SEEK_BAND_LABELS = ['〜30m', '30〜60m', '60〜100m', '100m〜見える範囲'];
+
+/**
+ * いちばん近い相手を、自分の目に入る範囲（deedSee）の内にいる人だけから選ぶ。
+ * 見えない人の位置・塩化・職は、行き先・意図・仕事の判断に使わない（docs/human-emergence-causal-repair-spec-2026-12-14.md）。
+ * 見える範囲に相手がいなければ null を返し、呼び出し側が既存の相手なしの行き先へ進む。
+ * 測定のため、見える範囲の外（従来の住まいから通える距離 2km の内）の候補の有無も数えるが、選択へは一切戻さない。
+ */
+function nearestSeen(
+  state: SimulationWorldState,
+  a: WorldAgent,
+  route: string,
+  match: (o: WorldAgent) => boolean
+): WorldAgent | null {
+  const sight = infoDistance(state.scale, 'deedSee');
+  const far = metersToNorm(state.scale, 2000);
   let best: WorldAgent | null = null;
   let bd = Infinity;
+  let unseenCandidate = false;
   for (const o of state.agents) {
-    if (o === a || o.job !== job) continue;
+    if (o === a || !match(o)) continue;
     const d = Math.hypot(o.x - a.x, o.y - a.y);
-    if (d <= r && d < bd) {
-      best = o;
-      bd = d;
+    if (d <= sight) {
+      if (d < bd) {
+        best = o;
+        bd = d;
+      }
+    } else if (d <= far) {
+      unseenCandidate = true; // 測定のみ。判断へは戻さない
     }
+  }
+  noteCausal(state, `seek:${route}:探した延べ`);
+  if (best) {
+    const m = bd / metersToNorm(state.scale, 1);
+    const band = SEEK_BANDS_M.findIndex((b) => m <= b);
+    noteCausal(state, `seek:${route}:見える範囲の相手を選んだ`);
+    noteCausal(state, `seek:${route}:見える範囲の相手を選んだ（距離）:${SEEK_BAND_LABELS[band]}`);
+    // 見える範囲の外の相手を選んだ件数：配線上 0 のはずの確認欄
+    if (bd > sight) noteCausal(state, `seek:${route}:見える範囲の外の相手を選んだ`);
+  } else {
+    noteCausal(state, `seek:${route}:見える範囲に相手がいなかった`);
+    if (unseenCandidate) noteCausal(state, `seek:${route}:（測定のみ）見える範囲の外に候補がいた（選ばず）`);
   }
   return best;
 }
 
-/** 2km の内でいちばん近い、塩化した人 */
+/** 自分の目に入る範囲（deedSee）にいる、その職の人のうちいちばん近い人 */
+function nearestJob(state: SimulationWorldState, a: WorldAgent, job: string): WorldAgent | null {
+  return nearestSeen(state, a, `塩化した人が${job}を探す`, (o) => o.job === job);
+}
+
+/** 自分の目に入る範囲（deedSee）にいる、塩化した人のうちいちばん近い人 */
 function nearestPatient(state: SimulationWorldState, a: WorldAgent): WorldAgent | null {
-  const r = metersToNorm(state.scale, 2000);
-  let best: WorldAgent | null = null;
-  let bd = Infinity;
-  for (const o of state.agents) {
-    if (o === a || o.saltLevel < 25) continue;
-    const d = Math.hypot(o.x - a.x, o.y - a.y);
-    if (d <= r && d < bd) {
-      best = o;
-      bd = d;
-    }
-  }
-  return best;
+  return nearestSeen(state, a, '治療者が患者を探す', (o) => o.saltLevel >= 25);
 }
 
 /**

@@ -376,6 +376,16 @@ function sectionSelfRound(rs) {
     for (const j of ['innkeeper', 'storyteller', 'mercenary']) row(r.result.seed, j, g(c, `tert:働いたティックあり:${j}`), g(c, `tert:効果を配った:${j}`), g(c, `tert:受け手:${j}`), g(c, `tert:相手なし:${j}`), g(c, `tert:workedTicks0で見送った:${j}`), g(c, `nocontact:三次産業の効果を働かずに配った:${j}`), f(c[`tert:保存食の消費:${j}`] ?? 0, 2));
   }
   L.push('', '- その MacroTick に仕事場で働いたティック（workedTicks、MacroTick の終わりに数え直す）が0の酒場・語り・傭兵は、効果も保存食の消費も置かず見送る。受け手は見える範囲（deedSee）の人のまま。', '');
+  L.push('### 患者・治療者を探す経路（seek:。実行全体。経路ごと）', '');
+  head('シード', '経路', '探した延べ', '見える範囲の相手を選んだ', '距離の帯', '見える範囲に相手がいなかった', '（測定のみ）見える範囲の外に候補がいた（選ばず）', '見える範囲の外の相手を選んだ');
+  for (const r of withR) {
+    const c = r.result.stage1.causal;
+    for (const route of ['治療者が患者を探す', '塩化した人がsalt_scraperを探す']) {
+      const k = `seek:${route}:`;
+      row(r.result.seed, route, g(c, `${k}探した延べ`), g(c, `${k}見える範囲の相手を選んだ`), kv(pick(c, `${k}見える範囲の相手を選んだ（距離）:`), 0), g(c, `${k}見える範囲に相手がいなかった`), g(c, `${k}（測定のみ）見える範囲の外に候補がいた（選ばず）`), g(c, `${k}見える範囲の外の相手を選んだ`));
+    }
+  }
+  L.push('', '- 探す相手は見える範囲（deedSee）にいる人だけ。見える範囲の外の候補の数は測定のみで、行き先・意図・仕事の判断へ戻さない。探した延べが0の経路は、人間が0人などでその経路を通らなかったため未検証。', '');
   L.push('### 治療・出産介助・新生児ケアの在場（med:。実行全体）', '');
   head('シード', '件数');
   for (const r of withR) row(r.result.seed, kv(pick(r.result.stage1.causal, 'med:'), 0));
