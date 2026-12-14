@@ -264,20 +264,80 @@ export function processClothingCare(state: SimulationWorldState): void {
   }
 }
 
-/** 亡くなった人の衣を、衣のない子（いなければ伴侶）へ渡す。渡せれば true */
+/**
+ * 亡くなった人の衣を、衣のない子（いなければ伴侶）へ渡す。渡せれば true。
+ * 亡くなった人の身にあった衣は運ぶ人も時間もなく遠くの受け手の身に移ることはないので、受け取れるのは、受け手が亡くなった人 dead から
+ * AT_VENUE_M（Venues.isAt）以内にいる時だけ。heirs の列は既存の順のまま見て、bare 条件に合っても不在の人は何も動かさず（dead と受け手の衣・clothingSpecies・clothingInherited のどれも）見送り、
+ * 残りの人を続けて見る。在場する bare な相続人がいなければ、既存の伴侶への後段も、伴侶が bare で在場している時だけ。
+ * 受け手がいなければ false（呼び出し側の clothingLostAtDeath の既存の扱い）。新しい半径・閾値・優先順位・移動・配達・記憶・遺物としての衣の保管・所要時間は置かない
+ */
 export function passOnClothing(state: SimulationWorldState, dead: WorldAgent, heirs: readonly WorldAgent[]): boolean {
+  const K = 'clothInh:';
+  // 以下の noteCausal・snapshot は測定のためだけで、判断には戻さない
+  noteCausal(state, `${K}passOnClothing に届いた延べ`);
   if (dead.clothing <= 0.1) return false;
   const bare = (x: WorldAgent | undefined): boolean => !!x && x.species === dead.clothingSpecies && !(x.clothing > 0.1 && x.clothingSpecies === x.species);
-  let to = heirs.find(bare);
-  if (!to && dead.partnerId !== null) {
-    const p = state.agents.find((x) => x.id === dead.partnerId);
-    if (bare(p)) to = p;
+  const partner = dead.partnerId !== null ? state.agents.find((x) => x.id === dead.partnerId) : undefined;
+  const watch = new Set<WorldAgent>(heirs);
+  if (partner) watch.add(partner);
+  const snap = new Map([...watch].map((x) => [x, [x.clothing, x.clothingSpecies] as const]));
+  const dead0 = [dead.clothing, dead.clothingSpecies] as const, inh0 = state.necessities.clothingInherited;
+  const skipped = new Set<WorldAgent>();
+  let to: WorldAgent | undefined;
+  let via = '';
+  for (const x of heirs) {
+    if (!bare(x)) continue;
+    noteCausal(state, `${K}bare な相続人の判定に届いた延べ`);
+    if (!isAt(state, x, dead)) {
+      noteCausal(state, `${K}相続人が在場していなかった延べ`);
+      noteCausal(state, `${K}不在の相続人を見送った延べ`);
+      skipped.add(x);
+      continue;
+    }
+    noteCausal(state, `${K}相続人が在場していた延べ`);
+    to = x;
+    via = '相続人';
+    break;
   }
-  if (!to) return false;
+  if (!to && dead.partnerId !== null) {
+    noteCausal(state, `${K}伴侶の後段に入った延べ`);
+    if (bare(partner)) {
+      noteCausal(state, `${K}伴侶の後段に届いた延べ`);
+      if (isAt(state, partner!, dead)) {
+        noteCausal(state, `${K}伴侶が在場していた延べ`);
+        to = partner;
+        via = '伴侶';
+      } else {
+        noteCausal(state, `${K}伴侶が在場していなかった延べ`);
+        skipped.add(partner!);
+      }
+    }
+  }
+  const moved = (): boolean => {
+    if (dead.clothing !== dead0[0] || dead.clothingSpecies !== dead0[1] || state.necessities.clothingInherited !== inh0) return true;
+    for (const x of skipped) {
+      const v = snap.get(x)!;
+      if (x.clothing !== v[0] || x.clothingSpecies !== v[1]) return true;
+    }
+    return false;
+  };
+  if (!to) {
+    noteCausal(state, `${K}受け手がおらず false だった延べ`);
+    // 見送りでは何も動かさない。動いていれば数える（構造上0。経路を通らなければ未検証）
+    if (skipped.size > 0 && moved()) noteCausal(state, `${K}不在なのに亡くなった人や受け手の衣・clothingSpecies・clothingInherited が動いた件数`);
+    return false;
+  }
   to.clothing = dead.clothing;
   to.clothingSpecies = dead.clothingSpecies;
   dead.clothing = 0;
   state.necessities.clothingInherited++;
+  noteCausal(state, `${K}${via}へ渡せた件数`);
+  if (skipped.size > 0) noteCausal(state, `${K}不在の人の見送りの後、在場する${via}へ渡せた件数`);
+  // 見送った人（不在）の衣は動かない（渡した相手以外）
+  for (const x of skipped) {
+    const v = snap.get(x)!;
+    if (x !== to && (x.clothing !== v[0] || x.clothingSpecies !== v[1])) noteCausal(state, `${K}不在なのに亡くなった人や受け手の衣・clothingSpecies・clothingInherited が動いた件数`);
+  }
   return true;
 }
 
