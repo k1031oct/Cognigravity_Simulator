@@ -378,6 +378,15 @@ const bonded = {
   deaths: pairRows.filter((p) => p.death).map((p) => ({ ...p.death!, gestating: p.gestatingAtDeath, afterBond: p.death!.tick - p.start })),
   conceivedNotBorn: tally(pairRows.filter((p) => p.conceived >= 0 && p.born < 0).map((p) => (p.death ? `${p.end}（懐胎中だった：${p.gestatingAtDeath ? 'はい' : 'いいえ'}）` : p.end!))),
   foragers: book.foragers.size,
+  // 時点ごとの身体（食料値・体力・自分の食料帯までの距離 m）の件数と分位（10%/中央/90%）
+  snaps: Object.fromEntries([...book.snaps].map(([k, s]) => {
+    const qs = (xs: number[]) => { const v = xs.slice().sort((x, y) => x - y); return v.length ? [v[Math.floor(v.length * 0.1)], v[Math.floor(v.length / 2)], v[Math.floor(v.length * 0.9)]] : null; };
+    return [k, { n: s.sat.length, sat: qs(s.sat), en: qs(s.en), dist: qs(s.dist) }];
+  })),
+  homewardAtEnd: {
+    enRoute: state.agents.filter((a) => a.homeward && a.homeward.reached < 0).length,
+    arrivedNotSated: state.agents.filter((a) => a.homeward && a.homeward.reached >= 0).length,
+  },
   foragingAtEnd: state.agents.filter((a) => a.forage).length,
   masterDeaths: {
     n: md.length,

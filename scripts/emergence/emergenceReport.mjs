@@ -438,6 +438,19 @@ function sectionFunnel(withR, kv, pick, g) {
     head('シード', '判断の中で体力が増えたTick（帯の外/帯の内）', '旧台本の分岐に入ったTick（場所別）');
     row(r.result.seed, `${g(hr, '判断の中で体力が増えたTick:帯の外')}/${g(hr, '判断の中で体力が増えたTick:帯の内')}`, kv(pick(c, 'homeRest:旧台本の分岐に入ったTick:'), 0));
     L.push('');
+    if (b.snaps) {
+      const hm = pick(c, 'home:');
+      head('シード', '海の民（伴侶なし）が帰ろうとした（理由別）', '旧判定（canReturnHome）', '既に残留と記録されていた/既に食料帯にいた', '食料帯に着いた', '着くまでのTick計', '着いて食べられた/食べた量', '潮が満ちるまでに届かなかった（うち塩で遅い）', '残留と記録された後に着いた', '実行終了時：帰る途中/着いて線まで戻る前');
+      row(r.result.seed, kv(pick(c, 'home:帰ろうとした:'), 0), kv(pick(c, 'home:旧判定で'), 0), `${g(hm, '帰ろうとした:既に残留と記録されていた')}/${g(hm, '帰ろうとした:既に食料帯にいた')}`, g(hm, '食料帯に着いた'), g(hm, '着くまでのTick'), `${g(hm, '着いて食べられた')}/${f(g(hm, '着いて食べた量'), 2)}`, `${g(hm, '潮が満ちるまでに届かなかった（残留と記録）')}（${g(hm, '潮が満ちるまでに届かなかった:塩で歩みが遅い')}）`, g(hm, '残留と記録された後に着いた'), `${b.homewardAtEnd.enRoute}/${b.homewardAtEnd.arrivedNotSated}`);
+      L.push('');
+      head('シード', '届かなかった（理由別：途中の死は死因別）', '着いた後の結末', '帰る途中Tick（計）');
+      row(r.result.seed, kv(pick(c, 'home:届かなかった:'), 0), kv(pick(c, 'home:着いた後'), 0), kv(pick(c, 'home:帰る途中Tick'), 0));
+      L.push('');
+      head('シード', '時点', '件', '食料値 10%/中央/90%', '体力 10%/中央/90%', '自分の食料帯までの距離m 10%/中央/90%');
+      const q3 = (v, d) => (v ? v.map((x) => f(x, d)).join('/') : 'n/a');
+      for (const [k, s] of Object.entries(b.snaps)) row(r.result.seed, k, s.n, q3(s.sat, 1), q3(s.en, 1), q3(s.dist, 0));
+      L.push('');
+    }
     const m = b.masterDeaths;
     head('シード', '亡くなった意識の主（うち山の民がまだ佇んでいた/既に伴侶）', '死因', 'cycleState', '食料値 平均（15未満の数）', '体力 平均', '年齢比 平均', '濁り 平均', '主になってからのTick 中央', '佇み中の主の死：死因／cycleState');
     row(r.result.seed, `${m.n}（${m.lingering}/${m.bonded}）`, kv(m.cause, 0), kv(m.cycleState, 0), `${f(m.satietyMean, 1)}（${m.satietyLow}）`, f(m.energyMean, 1), f(m.ageMean), f(m.noiseMean, 1), m.sinceMasterMedian ?? 'n/a', kv(m.lingeringCause, 0));

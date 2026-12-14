@@ -43,7 +43,7 @@ export const SEA_BANDS: readonly BandId[] = [5, 6];
 /** 海の民が食べられる深さ（珊瑚棚より下） */
 export const SEA_FEED_Y = 0.68;
 /** 山の民が霧を吸える高さ（稜線＝結晶峰・古岩帯と霧樹林・渓谷帯）と、鉱物を吸える高さ（結晶峰・古岩帯） */
-const RIDGE_Y = 0.28;
+export const RIDGE_Y = 0.28;
 const PEAK_Y = 0.16;
 /** 濃い霧が潮間帯の上まで下りてくる霧の濃さ */
 const DENSE_MIST_REACH = 0.45;
@@ -72,6 +72,8 @@ function eat(state: SimulationWorldState, a: WorldAgent, food: number): void {
   a.satiety = Math.min(100, a.satiety + toSatiety(a, food));
   state.speciesTraits.eaten[a.species] += food;
   noteFood(state, a, 'biomass', food);
+  // 測定のみ：故郷へ帰ろうとして着いた後に食べた量
+  if (a.homeward && a.homeward.reached >= 0) a.homeward.ate += food;
 }
 
 /** 社会の食べ物（蓄え・狩った肉・買った食料）を食料値に足す（源泉は呼び出し側が数える） */

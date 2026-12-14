@@ -9,6 +9,7 @@
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import { noteCausal } from './EmergenceMeter';
+import { RIDGE_Y, SEA_FEED_Y } from './NativeMetabolism';
 
 /** 組ごとの記録：最初に段へ入ったティック・延べティック・最も深く進んだ段・伴侶形成の蓄積の最大 */
 export interface PairFunnel {
@@ -129,11 +130,13 @@ interface PairBook {
   masters: Map<number, { tick: number; hl: number }>;
   masterDeaths: (DeathInfo & { sinceMaster: number; hlLingering: boolean; bonded: boolean })[];
   foragers: Set<number>;
+  /** 時点ごとの身体の記録（食料値・体力・自分の食料帯までの距離 m）。測定のみ */
+  snaps: Map<string, { sat: number[]; en: number[]; dist: number[] }>;
 }
 const books = new WeakMap<SimulationWorldState, PairBook>();
 export function pairBookOf(state: SimulationWorldState): PairBook {
   let b = books.get(state);
-  if (!b) books.set(state, (b = { pairs: new Map(), masters: new Map(), masterDeaths: [], foragers: new Set() }));
+  if (!b) books.set(state, (b = { pairs: new Map(), masters: new Map(), masterDeaths: [], foragers: new Set(), snaps: new Map() }));
   return b;
 }
 
@@ -149,7 +152,25 @@ export function deathInfoOf(state: SimulationWorldState, a: WorldAgent): DeathIn
   return { species: a.species, cause, cycleState: a.cycleState, satiety: a.satiety, energy: a.energy, ageRatio: a.age / Math.max(1, a.maxAge), noise: a.noise, foraging: a.forage !== null, tick: state.tick };
 }
 
+/** 自分の食料帯（海の民は SEA_FEED_Y 以上、山の民は稜線 RIDGE_Y 未満）までの縦の距離（m） */
+export function bandDistanceM(state: SimulationWorldState, a: WorldAgent): number {
+  const d = a.species === 'abyssal' ? SEA_FEED_Y - a.y : a.species === 'highlander' ? a.y - RIDGE_Y : 0;
+  return Math.max(0, d) * state.scale.sizeM;
+}
+
+/** 時点の身体の記録（測定のみ） */
+export function noteSnapshot(state: SimulationWorldState, label: string, a: WorldAgent): void {
+  const m = pairBookOf(state).snaps;
+  let s = m.get(label);
+  if (!s) m.set(label, (s = { sat: [], en: [], dist: [] }));
+  s.sat.push(a.satiety);
+  s.en.push(a.energy);
+  s.dist.push(bandDistanceM(state, a));
+}
+
 export function noteBonded(state: SimulationWorldState, hl: WorldAgent, ab: WorldAgent): void {
+  noteSnapshot(state, '結ばれた時:海の民', ab);
+  noteSnapshot(state, '結ばれた時:山の民', hl);
   pairBookOf(state).pairs.set(pairKey(hl, ab), { hl: hl.id, ab: ab.id, start: state.tick, fertileAtStart: hl.canConceiveWith(ab), conceived: -1, born: -1, end: null, death: null, gestatingAtDeath: false });
 }
 
@@ -172,6 +193,14 @@ export function noteMaster(state: SimulationWorldState, abyssalId: number, hl: W
 export function noteFunnelDeath(state: SimulationWorldState, a: WorldAgent): void {
   const book = pairBookOf(state);
   if (a.forage) noteCausal(state, 'forage:戻れなかった:採食の往復の途中で亡くなった');
+  if (a.homeward) {
+    const h = a.homeward;
+    const cause = deathInfoOf(state, a).cause;
+    if (h.reached < 0) {
+      noteCausal(state, `home:届かなかった:帰る途中で亡くなった:${cause}`);
+      noteSnapshot(state, '帰る途中で亡くなった時', a);
+    } else noteCausal(state, `home:着いた後、食欲の線まで戻る前に亡くなった:${cause}${h.ate > 0 ? '（食べた）' : '（食べられなかった）'}`);
+  }
   if (a.partnerId !== null) {
     for (const p of book.pairs.values()) {
       if (p.end || (p.hl !== a.id && p.ab !== a.id) || (p.hl !== a.partnerId && p.ab !== a.partnerId)) continue;
@@ -191,4 +220,5 @@ export function noteFunnelDeath(state: SimulationWorldState, a: WorldAgent): voi
 
 export function noteForager(state: SimulationWorldState, a: WorldAgent): void {
   pairBookOf(state).foragers.add(a.id);
+  noteSnapshot(state, '採食開始', a);
 }

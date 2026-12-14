@@ -17,7 +17,7 @@ import { feltMist, feltTide } from '../engine/space/Perception';
 import { noteCausal } from '../engine/EmergenceMeter';
 
 /** 故郷を離れて務めに出られる体力の下限（これを下回ると故郷へ戻って休む） */
-const AWAY_MIN_ENERGY = 40;
+export const AWAY_MIN_ENERGY = 40;
 /** これより腹が減ると、務めより食べることを選ぶ */
 export const HUNGRY_NATIVE = 30;
 /** 風化欲求がこれ以上なら稜線へ帰る（WeatheringDesire.WEATHER_PULL と同じ値） */

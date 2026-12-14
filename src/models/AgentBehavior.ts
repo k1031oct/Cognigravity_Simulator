@@ -21,11 +21,11 @@ import { noteIgnition, noteLingerDistance } from '../engine/IgnitionFunnel';
 import { infoDistance } from '../data/informationChannels';
 import { nearbyAgents } from '../engine/InformationPropagation';
 import { TARGET_PUSH_STOP } from './AgentInteraction';
-import { noteForager, noteMaster } from '../engine/IgnitionFunnel';
+import { noteForager, noteMaster, noteSnapshot } from '../engine/IgnitionFunnel';
 import { noteCausal } from '../engine/EmergenceMeter';
 import { SEA_FEED_Y, inNativeMetabolism, naturalFoodAtHand } from '../engine/NativeMetabolism';
 import { APPETITE_SATIETY } from '../engine/PopulationCarryingCapacity';
-import { HUNGRY_NATIVE } from './NativeSocialLife';
+import { AWAY_MIN_ENERGY, HUNGRY_NATIVE } from './NativeSocialLife';
 import { FERTILE_START_RATIO } from '../data/worldConstants';
 
 /** 山の民：霧の濃い稜線に居続けると体が霧へ寄っていく速さ（霧の濃さ1あたり）と、霧の薄い時に戻る速さ */
@@ -264,22 +264,28 @@ function behaveAbyssal(
   }
 
   const currentPhase = tideLevel > 0.52 ? 'high_tide' : 'low_tide';
+  const away = (): boolean => agent.cycleState === 'excursion' || agent.cycleState === 'stranded';
   if (agent.partnerId === null && currentPhase !== agent.lastCyclePhase) {
     agent.lastCyclePhase = currentPhase;
     if (currentPhase === 'high_tide') {
-      if (agent.cycleState === 'home' && feelsExcursionUrge(agent)) {
-        agent.cycleState = 'excursion';
-      }
-    } else if (agent.cycleState === 'excursion' || agent.cycleState === 'stranded') {
-      if (!canReturnHome(agent, state)) {
+      // 帰ろうとしていたのに、潮が満ちるまでに故郷の食料帯へ届かなかった：残留（結果の観測。行動は帰ろうとしたまま）
+      if (agent.homeward && agent.homeward.reached < 0 && away()) {
         agent.cycleState = 'stranded';
         agent.strandedCycles++;
         state.strandedEvents++;
         agent.gainTransgression(rng.range(7, 13), state);
-      } else {
-        agent.cycleState = 'home';
-        agent.strandedCycles = 0;
+        agent.homeward.stranded++;
+        noteCausal(state, 'home:潮が満ちるまでに届かなかった（残留と記録）');
+        if (agent.saltLevel > 30) noteCausal(state, 'home:潮が満ちるまでに届かなかった:塩で歩みが遅い');
+        noteSnapshot(state, '潮が満ちるまでに届かなかった時', agent);
       }
+      if (agent.cycleState === 'home' && feelsExcursionUrge(agent)) {
+        endHomeward(agent, state, '再び越境に出た');
+        agent.cycleState = 'excursion';
+      }
+    } else if (away() && !agent.homeward) {
+      // 潮が引いた：越境を終えて故郷へ帰ろうとする。届くかは距離・身体・移動そのもので決まる（旧判定 canReturnHome は測定にだけ残す）
+      startHomeward(agent, state, '潮が引いた');
     }
   }
 
@@ -289,9 +295,29 @@ function behaveAbyssal(
     agent.forage = null;
   }
   if (agent.partnerId === null) agent.bondSet = false;
-  if (agent.partnerId !== null) return partneredAbyssal(agent, state);
+  if (agent.partnerId !== null) {
+    if (agent.homeward) endHomeward(agent, state, '伴侶ができた');
+    return partneredAbyssal(agent, state);
+  }
 
-  if (agent.cycleState === 'excursion' || agent.cycleState === 'stranded') {
+  // 越境先で腹が減る・疲れる（既存の生理の線 HUNGRY_NATIVE・AWAY_MIN_ENERGY）と、潮を待たずに故郷へ帰ろうとする
+  if (away() && !agent.homeward && (agent.satiety < HUNGRY_NATIVE || agent.energy < AWAY_MIN_ENERGY)) {
+    startHomeward(agent, state, agent.satiety < HUNGRY_NATIVE ? (agent.energy < AWAY_MIN_ENERGY ? '空腹と体力低下' : '空腹') : '体力低下');
+  }
+  const h = agent.homeward;
+  if (h && h.reached < 0 && agent.y >= SEA_FEED_Y) {
+    // 故郷の海の食料帯に着いた（ここからは故郷の暮らし。食べるのは既存の NativeMetabolism）
+    h.reached = state.tick;
+    agent.cycleState = 'home';
+    agent.strandedCycles = 0;
+    noteCausal(state, 'home:食料帯に着いた');
+    noteCausal(state, 'home:着くまでのTick', state.tick - h.start);
+    if (h.stranded > 0) noteCausal(state, 'home:残留と記録された後に着いた');
+    if (agent.satiety >= APPETITE_SATIETY) endHomeward(agent, state, '着いた時に既に食欲の線以上');
+  }
+  if (h && h.reached >= 0 && agent.homeward && agent.satiety >= APPETITE_SATIETY) endHomeward(agent, state, '食欲の線まで戻った');
+
+  if (away()) {
     // 濁りの溜まった海の民は、越境先の浅瀬でそれを潮珀として吐き出す（濁りが深いほど鉱脈は大きい）
     // 浅瀬の鉱脈がいっぱいで吐き出せなければ、排出が滞る（NativeProblems）
     if (agent.noise >= ABYSSAL_SHED_NOISE && state.shiohakuNodes.length >= scaleCount(state.scale, 30)) agent.shedBlockedTick = state.tick;
@@ -305,6 +331,12 @@ function behaveAbyssal(
       inscribeShiohakuCrystal(state, agent, node.x, node.y);
       agent.noise = Math.max(0, agent.noise - 8);
     }
+    if (agent.homeward) {
+      // 帰ろうとしている：真下の故郷の海の深みへ（伴侶のいる海の民の採食と同じ行き先）
+      noteCausal(state, `home:帰る途中Tick${agent.cycleState === 'stranded' ? ':残留と記録された後' : ''}`);
+      agent.intent = agent.cycleState === 'stranded' ? `帰り着けず残留中(${agent.strandedCycles}周期目)・海の深みへ帰ろうとしている` : '故郷の海の深みへ帰ろうとしている';
+      return { x: agent.x, y: 0.88 + Math.sin(agent.id) * 0.05 };
+    }
     agent.intent = agent.cycleState === 'stranded' ? `帰還失敗・残留中(${agent.strandedCycles}周期目)` : '満潮のタイダルゾーンへ越境';
     return {
       x: clamp(0.24 + ((agent.id * 23) % 54) * 0.01 + Math.cos(state.tick * 0.025 + agent.id) * 0.14, 0.12, 0.88),
@@ -317,6 +349,31 @@ function behaveAbyssal(
   agent.noise += 0.14;
   agent.intent = '深海大結晶と記憶振動を同期';
   return { x: 0.5 + Math.cos(state.tick * 0.02 + agent.id) * 0.28, y: 0.88 + Math.sin(agent.id) * 0.05 };
+}
+
+/** 海の民が故郷の海の食料帯へ帰ろうとし始める（測定：理由・旧判定・その時の身体） */
+function startHomeward(agent: WorldAgent, state: SimulationWorldState, reason: string): void {
+  const gateOk = canReturnHome(agent, state);
+  agent.homeward = { start: state.tick, reason, reached: -1, ate: 0, stranded: 0, gateOk };
+  noteCausal(state, `home:帰ろうとした:${reason}`);
+  noteCausal(state, `home:帰ろうとした:旧判定で${gateOk ? '帰れる' : '残留'}`);
+  if (agent.cycleState === 'stranded') noteCausal(state, 'home:帰ろうとした:既に残留と記録されていた');
+  if (naturalFoodAtHand(agent)) noteCausal(state, 'home:帰ろうとした:既に食料帯にいた');
+  noteSnapshot(state, '帰ろうとし始めた時', agent);
+}
+
+/** 帰還の記録を閉じる（測定のみ） */
+function endHomeward(agent: WorldAgent, state: SimulationWorldState, why: string): void {
+  const h = agent.homeward;
+  if (!h) return;
+  if (h.reached < 0) noteCausal(state, `home:届かなかった:${why}`);
+  else {
+    noteCausal(state, `home:着いた後:${why}${h.ate > 0 ? '（食べた）' : '（食べられなかった）'}`);
+    if (h.ate > 0) noteCausal(state, 'home:着いて食べられた');
+    noteCausal(state, 'home:着いて食べた量', h.ate);
+  }
+  noteCausal(state, `home:旧判定で${h.gateOk ? '帰れる' : '残留'}:${h.reached < 0 ? '届かなかった' : '着いた'}`);
+  agent.homeward = null;
 }
 
 /** 原型が人型を成すまで（ティック） */
@@ -425,6 +482,8 @@ function behaveNascentHighlander(agent: WorldAgent, state: SimulationWorldState)
       // 測定のみ：主との実際の距離（判断には使わない）
       const truth = state.agents.find((x) => x.id === aw.id);
       if (truth) noteLingerDistance(state, agent, Math.hypot(truth.x - agent.x, truth.y - agent.y) * state.scale.sizeM);
+      if (truth?.homeward && truth.homeward.reached < 0) noteIgnition(state, '意識:佇むTick:主が故郷へ帰る途中');
+      else if (truth && truth.cycleState === 'home' && naturalFoodAtHand(truth)) noteIgnition(state, '意識:佇むTick:主が故郷の帯にいる');
       agent.intent = '意識を得たばかり、意識の主（海の民）のそばに佇む';
     } else {
       noteIgnition(state, Math.hypot(agent.x - agent.awareX, agent.y - agent.awareY) <= TARGET_PUSH_STOP ? '意識:佇むTick:覚えた場所にいた' : '意識:佇むTick:覚えた場所へ向かっていた');
