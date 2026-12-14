@@ -1,27 +1,27 @@
-<!-- 最新の測定：reports/2026-12-14-12ca5ca-cloth-child-venue-check-main-base.md と同じ内容 -->
+<!-- 最新の測定：reports/2026-12-14-1f8dd39-cloth-skip-absent-check-main-base.md と同じ内容 -->
 
-# cloth-child-venue-check 測定（12ca5ca）
+# cloth-skip-absent-check 測定（1f8dd39）
 
 - 指示書: docs/emergence-meter-expectation-grid-fix-spec-2026-12-14.md（前々指示 docs/emergence-meter-expectation-grid-fix-spec-2026-12-14.md、前指示 docs/emergence-measurement-trust-returns-expectation-spec-2026-12-14.md。表の定義の整理は docs/human-emergence-causal-repair-spec-2026-12-14.md 事前整理）
 - 実行した条件: main、base
-- 基準コード: 1e1f168038ab7f2ab03baf980d88308d0726a247
-- 対象コミット: 12ca5ca22d1ce10c7072d6b3fe352b0e2feef19f（作業ツリーの src・scripts の変更 なし）
-- 変更ファイル（基準から）: scripts/emergence/clothAtStructureCheck.ts、scripts/emergence/emergenceReport.mjs、src/engine/Exposure.ts
+- 基準コード: dc7ebfb334bce6c825519cb734f41bb17abf450f
+- 対象コミット: 1f8dd39ab9e52df8b71209cd77e8db1939b5b55a（作業ツリーの src・scripts の変更 なし）
+- 変更ファイル（基準から）: scripts/emergence/clothSkipStructureCheck.ts、scripts/emergence/emergenceReport.mjs、src/engine/Exposure.ts
 - 型チェック: 成功
-- ビルド: 成功（npx vite build：dist/index.html 29.14 kB │ gzip: 7.75 kB、dist/assets/index-DaIoPuaf.css 55.34 kB │ gzip: 10.60 kB、dist/assets/index-DopxEXS1.js 1,337.96 kB │ gzip: 433.17 kB）
+- ビルド: 成功（npx vite build：dist/index.html 29.14 kB │ gzip: 7.76 kB、dist/assets/index-DaIoPuaf.css 55.34 kB │ gzip: 10.60 kB、dist/assets/index-9X6C0wWq.js 1,338.54 kB │ gzip: 433.35 kB）
 - 実行環境: Node v22.23.5、CPU 4（Intel(R) Xeon(R) Processor @ 2.10GHz）、メモリ 15.7GB、並列度 2
-- 所要時間（全体）: 29秒
+- 所要時間（全体）: 28秒
 
 ## 基準・前レポート・今回の主要数字（各シード × 3000 Tick、三機構すべて有効）
 
-- 基準: 1e1f168038ab7f2ab03baf980d88308d0726a247（このスクリプトの base 条件で同じ環境で測った値。測っていなければ n/a）
+- 基準: dc7ebfb334bce6c825519cb734f41bb17abf450f（このスクリプトの base 条件で同じ環境で測った値。測っていなければ n/a）
 - 前レポート: b8f31c3（reports/2026-12-14-0dc0c58-emergence.md。表から読んだ値。8,000 Tick の値なので 3000 Tick の表には並べない）
-- 今回: 12ca5ca
+- 今回: 1f8dd39
 
 | シード | 出所 | 人間 | 山の民 | 海の民 | 人間の最多 | 世界の終わり | 混血出生 | 人間同士の出生 | 「混血の誕生（累計）」の欄 | 施設 | 住まい | 概念 試み/命名 | 協定 成立/破棄 | 通訳 | 仲介 会話/売買 | 裁き | 免許料 | 無免許 | 民兵 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | 基準 1e1f168 | 0 | 35 | 86 | 0 | 0 | 0 | 0 | 0 | 4 | 0 | 424/15 | 0/0 | 0 | 0/0 | 2 | 0.15 | 0 | 0 |
-| 1000 | 今回 12ca5ca | 0 | 35 | 86 | 0 | 0 | 0 | 0 | 0 | 4 | 0 | 424/15 | 0/0 | 0 | 0/0 | 2 | 0.15 | 0 | 0 |
+| 1000 | 基準 dc7ebfb | 0 | 35 | 86 | 0 | 0 | 0 | 0 | 0 | 4 | 0 | 424/15 | 0/0 | 0 | 0/0 | 2 | 0.15 | 0 | 0 |
+| 1000 | 今回 1f8dd39 | 0 | 35 | 86 | 0 | 0 | 0 | 0 | 0 | 4 | 0 | 424/15 | 0/0 | 0 | 0/0 | 2 | 0.15 | 0 | 0 |
 
 - 混血出生・人間同士の出生は Family の出生の内訳（birthsHybrid / birthsPure。お産で子が亡くなった分は入らない）。「混血の誕生（累計）」の欄（state.totalHybridsBorn）は人間同士の出生でも増える、これまでの欄。
 
@@ -29,8 +29,8 @@
 
 | シード | 出所 | 区間 | 中央値ms | 95%ms | 最大ms | 人口 最小/平均/最大 | 所要秒 | メモリMB |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | 基準 1e1f168 | busiest1000（1〜1000） | 11.04 | 39.57 | 81.61 | 79/173/253 | 27 | 217 |
-| 1000 | 今回 12ca5ca | busiest1000（1〜1000） | 11.38 | 41.22 | 86.32 | 79/173/253 | 28 | 236 |
+| 1000 | 基準 dc7ebfb | busiest1000（1〜1000） | 11.51 | 38.61 | 113.90 | 79/173/253 | 26 | 236 |
+| 1000 | 今回 1f8dd39 | busiest1000（1〜1000） | 12.26 | 38.40 | 89.11 | 79/173/253 | 26 | 230 |
 
 - 基準と今回は世界の歩みが違うので、同じ区間でも人口が違う。人口の欄を並べて出す。
 
@@ -38,7 +38,7 @@
 
 | シード | 条件 | Tick | 人間 | 山の民 | 海の民 | 人間の最多 | 世界の終わり | 施設 | 住まい | 概念 試み/命名 | 協定 成立/破棄 | 通訳 | 仲介 会話/売買 | 裁き | 科料 | 免許料 | 無免許 | 民兵 | 所要秒 | メモリMB |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | 三機構すべて有効 | 3000 | 0 | 35 | 86 | 0 | 0 | 4 | 0 | 424/15 | 0/0 | 0 | 0/0 | 2 | 0 | 0.15 | 0 | 0 | 28 | 236 |
+| 1000 | 三機構すべて有効 | 3000 | 0 | 35 | 86 | 0 | 0 | 4 | 0 | 424/15 | 0/0 | 0 | 0/0 | 2 | 0 | 0.15 | 0 | 0 | 26 | 230 |
 
 ### 創発測定器（制度別）
 
@@ -121,8 +121,8 @@
 
 | シード | 条件 | 区間 | 中央値ms | 95%ms | 最大ms | 人口 最小/平均/最大 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | all | busiest1000（1〜1000） | 11.38 | 41.22 | 86.32 | 79/173/253 |
-| 1000 | all | all（1〜3000） | 6.58 | 26.32 | 86.32 | 79/139/253 |
+| 1000 | all | busiest1000（1〜1000） | 12.26 | 38.40 | 89.11 | 79/173/253 |
+| 1000 | all | all（1〜3000） | 5.38 | 25.84 | 89.11 | 79/139/253 |
 
 ### 上限の確認
 
@@ -415,13 +415,13 @@
 
 ### 子の衣を作る時の子の在場（clothAt:child:。実行全体。Exposure の makeClothing の子の衣。子が親から AT_VENUE_M=60m 以内にいる時だけ材の採取と衣作りへ進む）
 
-| シード | 体力条件を満たして子が在場していた延べ（種族別） | 体力条件を満たして子が在場していなかった延べ（種族別） | 在場していないのに生態系・子の衣・親の体力・技能・回数が動いた | state.necessities.cloth の tries child（作ると決めた数。在場を問わず従来の意味） |
-| --- | --- | --- | --- | --- |
-| 1000 | 0 | 0 | 0 | n/a（下の cloth:child: の試みた延べは在場していた分だけ） |
+| シード | 体力条件を満たして子が在場していた延べ（種族別） | 体力条件を満たして子が在場していなかった延べ（種族別） | 在場していないのに生態系・子の衣・親の体力・技能・回数が動いた | 不在の子を見送って残りの子へ進んだ延べ（種族別） | 見送りの後、在場する子へ作れた延べ（種族別） | 見送りの後、在場する子が不在でない失敗で従来どおり止まった延べ（種族別） | 見送りなしに、不在でない失敗で従来どおり止まった延べ（種族別） | state.necessities.cloth の tries child（作ると決めた数。在場を問わず従来の意味） |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1000 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | n/a（下の cloth:child: の試みた延べは在場していた分だけ） |
 
 - 子の衣（makeClothing の wearer が本人でない場合。processClothingCare から）は、呼び出し条件・子の選び方（衣のない／身をさらす子・親の体力30以上）・体力20未満で作れない扱い・reachableBands・CLOTHING_EFFORT・CLOTHING_MIN・体力消費4・最低量に足りない時の扱い（体力4を使い noMaterial と materialShort を増やして false）・衣の回復量を従来のままにして、子が親 a から既存の Venues.AT_VENUE_M（60m。Venues.isAt）以内にいる時だけ、既存の材の採取と衣作りへ進む。子が在場していなければ、生態系・子の衣と clothingSpecies・親の体力・sew技能・made・clothingMade・materialShort・noMaterial のどれも動かさず、作れなかった（false）。新しい半径・閾値・移動や旅・記憶・在庫・所要時間は置いていない。自分の衣は従来どおり。
 
-- 延べは、makeClothing が体力20以上で子の在場の判定に届いた1回ごとの数（体力20未満で先に false になる分は含まない）。「在場していないのに動いた」は、在場していなかった試みのあとに材の生態系・親の体力・sew技能・子の衣と clothingSpecies・made・clothingMade・materialShort・noMaterial のどれかが動いた件数（構造上0。経路を通らなければ未検証）。上の cloth:child: の試みた延べ以下は、在場の判定が材を採る手前に入ったため、子が在場していた試みだけを数える（前回までの延べは在場の判定なしの数で意味が違う）。state.necessities.cloth の tries は従来どおり「作ると決めた数」で、在場していない試みも数える（tired も従来どおり）。呼び出し側（processClothingCare）は、false が返ると、その親のそれ以降の子の衣作りをやめる従来の扱いのまま（在場していない子が先にいると、そのあとの在場している子にも作らない。この呼び出し側の扱いは変えていない）。
+- 延べは、makeClothing が体力20以上で子の在場の判定に届いた1回ごとの数（体力20未満で先に false になる分は含まない）。「在場していないのに動いた」は、在場していなかった試みのあとに材の生態系・親の体力・sew技能・子の衣と clothingSpecies・made・clothingMade・materialShort・noMaterial のどれかが動いた件数（構造上0。経路を通らなければ未検証）。上の cloth:child: の試みた延べ以下は、在場の判定が材を採る手前に入ったため、子が在場していた試みだけを数える（前回までの延べは在場の判定なしの数で意味が違う）。state.necessities.cloth の tries は従来どおり「作ると決めた数」で、在場していない試みも数える（tired も従来どおり）。呼び出し側（processClothingCare）は、子の衣が false で、理由が「子が親から AT_VENUE_M の外にいる（不在）」だけの時（失敗のあと親の体力が20以上で、子が不在）は、その子には何も動かさずに残りの子を既存の順と条件のまま続けて見る（見送り）。不在でない失敗（体力20未満・材の帯が手の届く帯域外・最低量に足りない等）は従来どおり break のまま。見送りの延べ・見送りの後に在場する子へ作れた延べ・見送りの後／見送りなしで不在でない失敗で止まった延べは測定のためだけで、判断には戻さない（経路を通らなければ未検証）。
 
 - 未接続：拠点が整った後の moveIn や既存拠点への移り、実体への在場、家族の蓄えへの在場、亡くなった人の衣の受け渡し（passOnClothing）、MacroTick の runPrimaryIndustry、養殖・農耕・牧畜、霧のパッチごとの量、潮珀ノードの距離判定、生態系パッチのx位置、上限で切れた分の行き先、第2・第3段階の経路は広げていない。
 
@@ -838,44 +838,38 @@
 
 - 空間索引：正確さは 3000 Tick までの状態一致で確認。性能改善は未確認（成熟区間の索引なし条件を測っていない）。
 
-## 追記：子の衣（makeClothing の wearer が本人でない場合）を、実際に子が親のそばにいる時だけに（実走と構造確認）
+## 追記：子の衣の繰り返し（processClothingCare）で、不在の子だけを理由に作れなかった時は残りの子を続けて見る（実走と構造確認）
 
-- 指示：2026-12-15 確認の評価基準の範囲内。値・条件・子の選び方は変えていない。合否評価・完了判定はしていない。基準 1e1f168038ab7f2ab03baf980d88308d0726a247 から作業（origin/main の fetch 後、HEAD = origin/main = 基準、未コミット変更・競合なし）。
-- 実走（シード1000×3000 Tick）：makeClothing の子の衣に届いた試みは **0**（clothAt:child: の在場していた延べ0・在場していなかった延べ0・在場していないのに動いた0。cloth:child: の試みた延べ0）。人間0人のため親になる人間がおらず、**子の衣の経路は実走では未検証**。自分の衣は海の民の試み111（手の届く帯域に材の帯が含まれていなかった111・採れた0）で、基準 1e1f168 と今回 12ca5ca の主要数字は同じ（人間0・山の民35・海の民86・住まい0・施設4）。繕いも試み0。
-- cloth:child: の延べ（試みた延べ・採れた件数など）は、在場判定が材を採る手前に入ったため、子が在場していた試みだけを数える（意味が変わった。今回は0なので数字の差はない）。state.necessities.cloth の tries・tired は従来どおり（在場していない試みも数える）。cloth:self:・cloth:mend: は変えていない。
-- 変更：src/engine/Exposure.ts の makeClothing だけ。clothAt: キー、emergenceReport.mjs の欄、scripts/emergence/clothAtStructureCheck.ts は測定用で判断へ戻していない。
-- 呼び出し側の既存の扱い（変えていない）：processClothingCare は makeClothing が false を返すとその親の以降の子の衣作りをやめる（break）。そのため、子の衣が親から60m超の子が先にいると、そのあとの在場している子にも作られない。これは在場判定を入れた結果として起こり得る既存の呼び出し側の挙動で、実走では試み0のため件数は未測定。
+- 指示：2026-12-15 確認の評価基準の範囲内。値・条件・子の選び方と順・在場判定は変えていない。合否評価・完了判定はしていない。基準 dc7ebfb334bce6c825519cb734f41bb17abf450f から作業（origin/main の fetch 後、HEAD = origin/main = 基準、未コミット変更・競合なし）。
+- 実走（シード1000×3000 Tick）：子の衣に届いた試みは **0**（clothAt:child: の在場していた延べ0・在場していなかった延べ0・不在の子を見送った延べ0・見送りの後に作れた延べ0・見送りの後／見送りなしで不在でない失敗で止まった延べ0・cloth:child: の試みた延べ0）。人間0人で親になる人間がおらず、**見送りの経路は実走では未検証**。基準 dc7ebfb と今回 1f8dd39 の主要数字は同じ（人間0・山の民35・海の民86・住まい0・施設4）。自分の衣・繕いは変えていない。
+- 変更：src/engine/Exposure.ts の processClothingCare の子の衣の繰り返しだけ（makeClothing は変えていない。tries・tired・clothAt の在場／不在の数え方の意味は前回のまま）。不在だけの失敗かの判定は、失敗のあと親の体力が20以上で、子が親から AT_VENUE_M（Venues.isAt）の外にいること（不在では makeClothing は体力を動かさないので、体力20未満の失敗や在場の子の失敗とは区別できる）。見送りのキーと scripts/emergence/emergenceReport.mjs の欄、scripts/emergence/clothSkipStructureCheck.ts は測定用で判断へ戻していない。
 
-### 構造確認（実走とは別。scripts/emergence/clothAtStructureCheck.ts の出力。Tick5 の状態の山の民・海の民から親と子の2個体を借り、位置・体力・衣を強制。人間は未検証。測定のための全体状態は判断へ戻していない）
+### 構造確認（実走とは別。scripts/emergence/clothSkipStructureCheck.ts の出力。Tick5 の状態の山の民・海の民から社会的な個体4人を借り、親1人・子3人として親子関係・年齢・曝露・衣・位置を強制し、state.agents を一時的に4人にして processClothingCare を1回呼ぶ。終わりに戻す。人間は未検証。測定のための全体状態は判断へ戻していない。「*」は子の衣が動いたことを表す。「材0」は親の種族の衣の材を全て0にしたシナリオ）
 
 ```
-highlander: 材の帯 [1,2]
-highlander/自分の衣/従来どおり（本人。親y=0.00）: 戻り値true 生態系変化-1.2000 親体力変化-4 sew+1 衣=1.000 衣の種族highlander tries+1 tired+0 made+1 noMaterial+0 clothingMade+1 materialShort+0
-highlander/子の衣/通常の量（子は親から0m。親y=0.00）: 戻り値true 生態系変化-1.2000 親体力変化-4 sew+1 衣=1.000 衣の種族highlander tries+1 tired+0 made+1 noMaterial+0 clothingMade+1 materialShort+0
-highlander/子の衣/通常の量（子は親から59m。親y=0.00）: 戻り値true 生態系変化-1.2000 親体力変化-4 sew+1 衣=1.000 衣の種族highlander tries+1 tired+0 made+1 noMaterial+0 clothingMade+1 materialShort+0
-highlander/子の衣/通常の量（子は親から61m。親y=0.00）: 戻り値false 生態系変化0.0000 親体力変化0 sew+0 衣=0.000 衣の種族なし tries+1 tired+0 made+0 noMaterial+0 clothingMade+0 materialShort+0
-highlander/子の衣/通常の量（子は親から300m。親y=0.00）: 戻り値false 生態系変化0.0000 親体力変化0 sew+0 衣=0.000 衣の種族なし tries+1 tired+0 made+0 noMaterial+0 clothingMade+0 materialShort+0
-highlander/子の衣/在場・量0（最低量に足りない）（子は親から0m。親y=0.00）: 戻り値false 生態系変化0.0000 親体力変化-4 sew+0 衣=0.000 衣の種族なし tries+1 tired+0 made+0 noMaterial+1 clothingMade+0 materialShort+1
-highlander/子の衣/不在61m・量0（子は親から61m。親y=0.00）: 戻り値false 生態系変化0.0000 親体力変化0 sew+0 衣=0.000 衣の種族なし tries+1 tired+0 made+0 noMaterial+0 clothingMade+0 materialShort+0
-highlander/自分の衣/自分・量0（本人。親y=0.00）: 戻り値false 生態系変化0.0000 親体力変化-4 sew+0 衣=0.000 衣の種族なし tries+1 tired+0 made+0 noMaterial+1 clothingMade+0 materialShort+1
-highlander/子の衣/在場・体力19（20未満）（子は親から0m。親y=0.00）: 戻り値false 生態系変化0.0000 親体力変化0 sew+0 衣=0.000 衣の種族なし tries+1 tired+1 made+0 noMaterial+0 clothingMade+0 materialShort+0
-highlander/子の衣/不在61m・体力19（20未満）（子は親から61m。親y=0.00）: 戻り値false 生態系変化0.0000 親体力変化0 sew+0 衣=0.000 衣の種族なし tries+1 tired+1 made+0 noMaterial+0 clothingMade+0 materialShort+0
-highlander/子の衣/在場・材の帯が手の届く帯域外（子は親から0m。親y=0.31）: 戻り値false 生態系変化0.0000 親体力変化0 sew+0 衣=0.000 衣の種族なし tries+1 tired+0 made+0 noMaterial+0 clothingMade+0 materialShort+0
-highlander/自分の衣/自分・材の帯が手の届く帯域外（本人。親y=0.31）: 戻り値false 生態系変化0.0000 親体力変化0 sew+0 衣=0.000 衣の種族なし tries+1 tired+0 made+0 noMaterial+0 clothingMade+0 materialShort+0
-abyssal: 材の帯 [5]
-abyssal/自分の衣/従来どおり（本人。親y=0.65）: 戻り値true 生態系変化-1.2000 親体力変化-4 sew+1 衣=1.000 衣の種族abyssal tries+1 tired+0 made+1 noMaterial+0 clothingMade+1 materialShort+0
-abyssal/子の衣/通常の量（子は親から0m。親y=0.65）: 戻り値true 生態系変化-1.2000 親体力変化-4 sew+1 衣=1.000 衣の種族abyssal tries+1 tired+0 made+1 noMaterial+0 clothingMade+1 materialShort+0
-abyssal/子の衣/通常の量（子は親から59m。親y=0.65）: 戻り値true 生態系変化-1.2000 親体力変化-4 sew+1 衣=1.000 衣の種族abyssal tries+1 tired+0 made+1 noMaterial+0 clothingMade+1 materialShort+0
-abyssal/子の衣/通常の量（子は親から61m。親y=0.65）: 戻り値false 生態系変化0.0000 親体力変化0 sew+0 衣=0.000 衣の種族なし tries+1 tired+0 made+0 noMaterial+0 clothingMade+0 materialShort+0
-abyssal/子の衣/通常の量（子は親から300m。親y=0.65）: 戻り値false 生態系変化0.0000 親体力変化0 sew+0 衣=0.000 衣の種族なし tries+1 tired+0 made+0 noMaterial+0 clothingMade+0 materialShort+0
-abyssal/子の衣/在場・量0（最低量に足りない）（子は親から0m。親y=0.65）: 戻り値false 生態系変化0.0000 親体力変化-4 sew+0 衣=0.000 衣の種族なし tries+1 tired+0 made+0 noMaterial+1 clothingMade+0 materialShort+1
-abyssal/子の衣/不在61m・量0（子は親から61m。親y=0.65）: 戻り値false 生態系変化0.0000 親体力変化0 sew+0 衣=0.000 衣の種族なし tries+1 tired+0 made+0 noMaterial+0 clothingMade+0 materialShort+0
-abyssal/自分の衣/自分・量0（本人。親y=0.65）: 戻り値false 生態系変化0.0000 親体力変化-4 sew+0 衣=0.000 衣の種族なし tries+1 tired+0 made+0 noMaterial+1 clothingMade+0 materialShort+1
-abyssal/子の衣/在場・体力19（20未満）（子は親から0m。親y=0.65）: 戻り値false 生態系変化0.0000 親体力変化0 sew+0 衣=0.000 衣の種族なし tries+1 tired+1 made+0 noMaterial+0 clothingMade+0 materialShort+0
-abyssal/子の衣/不在61m・体力19（20未満）（子は親から61m。親y=0.65）: 戻り値false 生態系変化0.0000 親体力変化0 sew+0 衣=0.000 衣の種族なし tries+1 tired+1 made+0 noMaterial+0 clothingMade+0 materialShort+0
-abyssal/子の衣/在場・材の帯が手の届く帯域外（子は親から0m。親y=0.00）: 戻り値false 生態系変化0.0000 親体力変化0 sew+0 衣=0.000 衣の種族なし tries+1 tired+0 made+0 noMaterial+0 clothingMade+0 materialShort+0
-abyssal/自分の衣/自分・材の帯が手の届く帯域外（本人。親y=0.00）: 戻り値false 生態系変化0.0000 親体力変化0 sew+0 衣=0.000 衣の種族なし tries+1 tired+0 made+0 noMaterial+0 clothingMade+0 materialShort+0
+highlander/不在→在場（子の位置[m]=61,0,0。親y=0.00）: 子の衣=0.00/1.00*/1.00* 生態系変化-2.400 親体力変化-8 child made+2 clothingForChild+2 noMaterial+0 materialShort+0 clothingMade+2 ／ 見送り+1 見送り後に作れた+2 見送り後の不在でない失敗で止まった+0 見送りなしの不在でない失敗で止まった+0
+highlander/不在→不在→在場（子の位置[m]=61,300,0。親y=0.00）: 子の衣=0.00/0.00/1.00* 生態系変化-1.200 親体力変化-4 child made+1 clothingForChild+1 noMaterial+0 materialShort+0 clothingMade+1 ／ 見送り+2 見送り後に作れた+1 見送り後の不在でない失敗で止まった+0 見送りなしの不在でない失敗で止まった+0
+highlander/在場→在場→在場（従来どおり）（子の位置[m]=0,0,0。親y=0.00）: 子の衣=1.00*/1.00*/1.00* 生態系変化-3.600 親体力変化-12 child made+3 clothingForChild+3 noMaterial+0 materialShort+0 clothingMade+3 ／ 見送り+0 見送り後に作れた+0 見送り後の不在でない失敗で止まった+0 見送りなしの不在でない失敗で止まった+0
+highlander/全員不在（子の位置[m]=61,100,300。親y=0.00）: 子の衣=0.00/0.00/0.00 生態系変化0.000 親体力変化0 child made+0 clothingForChild+0 noMaterial+0 materialShort+0 clothingMade+0 ／ 見送り+3 見送り後に作れた+0 見送り後の不在でない失敗で止まった+0 見送りなしの不在でない失敗で止まった+0
+highlander/在場・材0→在場（不在でない失敗は従来どおり止まる）（子の位置[m]=0(材0),0,0。親y=0.00）: 子の衣=0.00/0.00/0.00 生態系変化0.000 親体力変化-4 child made+0 clothingForChild+0 noMaterial+1 materialShort+1 clothingMade+0 ／ 見送り+0 見送り後に作れた+0 見送り後の不在でない失敗で止まった+0 見送りなしの不在でない失敗で止まった+1
+highlander/不在→在場・材0→在場（見送りのあとの不在でない失敗）（子の位置[m]=61,0(材0),0。親y=0.00）: 子の衣=0.00/0.00/0.00 生態系変化0.000 親体力変化-4 child made+0 clothingForChild+0 noMaterial+1 materialShort+1 clothingMade+0 ／ 見送り+1 見送り後に作れた+0 見送り後の不在でない失敗で止まった+1 見送りなしの不在でない失敗で止まった+0
+highlander/在場・材の帯が手の届く帯域外→在場（子の位置[m]=0,0,0。親y=0.31）: 子の衣=0.00/0.00/0.00 生態系変化0.000 親体力変化0 child made+0 clothingForChild+0 noMaterial+0 materialShort+0 clothingMade+0 ／ 見送り+0 見送り後に作れた+0 見送り後の不在でない失敗で止まった+0 見送りなしの不在でない失敗で止まった+1
+highlander/不在→在場・材の帯が手の届く帯域外→在場（子の位置[m]=61,0,0。親y=0.31）: 子の衣=0.00/0.00/0.00 生態系変化0.000 親体力変化0 child made+0 clothingForChild+0 noMaterial+0 materialShort+0 clothingMade+0 ／ 見送り+1 見送り後に作れた+0 見送り後の不在でない失敗で止まった+1 見送りなしの不在でない失敗で止まった+0
+highlander/自分の衣（従来どおり）: 戻り値true 生態系変化-1.200 親体力変化-4 衣=1.00
+abyssal/不在→在場（子の位置[m]=61,0,0。親y=0.65）: 子の衣=0.00/1.00*/1.00* 生態系変化-2.400 親体力変化-8 child made+2 clothingForChild+2 noMaterial+0 materialShort+0 clothingMade+2 ／ 見送り+1 見送り後に作れた+2 見送り後の不在でない失敗で止まった+0 見送りなしの不在でない失敗で止まった+0
+abyssal/不在→不在→在場（子の位置[m]=61,300,0。親y=0.65）: 子の衣=0.00/0.00/1.00* 生態系変化-1.200 親体力変化-4 child made+1 clothingForChild+1 noMaterial+0 materialShort+0 clothingMade+1 ／ 見送り+2 見送り後に作れた+1 見送り後の不在でない失敗で止まった+0 見送りなしの不在でない失敗で止まった+0
+abyssal/在場→在場→在場（従来どおり）（子の位置[m]=0,0,0。親y=0.65）: 子の衣=1.00*/1.00*/1.00* 生態系変化-3.600 親体力変化-12 child made+3 clothingForChild+3 noMaterial+0 materialShort+0 clothingMade+3 ／ 見送り+0 見送り後に作れた+0 見送り後の不在でない失敗で止まった+0 見送りなしの不在でない失敗で止まった+0
+abyssal/全員不在（子の位置[m]=61,100,300。親y=0.65）: 子の衣=0.00/0.00/0.00 生態系変化0.000 親体力変化0 child made+0 clothingForChild+0 noMaterial+0 materialShort+0 clothingMade+0 ／ 見送り+3 見送り後に作れた+0 見送り後の不在でない失敗で止まった+0 見送りなしの不在でない失敗で止まった+0
+abyssal/在場・材0→在場（不在でない失敗は従来どおり止まる）（子の位置[m]=0(材0),0,0。親y=0.65）: 子の衣=0.00/0.00/0.00 生態系変化0.000 親体力変化-4 child made+0 clothingForChild+0 noMaterial+1 materialShort+1 clothingMade+0 ／ 見送り+0 見送り後に作れた+0 見送り後の不在でない失敗で止まった+0 見送りなしの不在でない失敗で止まった+1
+abyssal/不在→在場・材0→在場（見送りのあとの不在でない失敗）（子の位置[m]=61,0(材0),0。親y=0.65）: 子の衣=0.00/0.00/0.00 生態系変化0.000 親体力変化-4 child made+0 clothingForChild+0 noMaterial+1 materialShort+1 clothingMade+0 ／ 見送り+1 見送り後に作れた+0 見送り後の不在でない失敗で止まった+1 見送りなしの不在でない失敗で止まった+0
+abyssal/在場・材の帯が手の届く帯域外→在場（子の位置[m]=0,0,0。親y=0.00）: 子の衣=0.00/0.00/0.00 生態系変化0.000 親体力変化0 child made+0 clothingForChild+0 noMaterial+0 materialShort+0 clothingMade+0 ／ 見送り+0 見送り後に作れた+0 見送り後の不在でない失敗で止まった+0 見送りなしの不在でない失敗で止まった+1
+abyssal/不在→在場・材の帯が手の届く帯域外→在場（子の位置[m]=61,0,0。親y=0.00）: 子の衣=0.00/0.00/0.00 生態系変化0.000 親体力変化0 child made+0 clothingForChild+0 noMaterial+0 materialShort+0 clothingMade+0 ／ 見送り+1 見送り後に作れた+0 見送り後の不在でない失敗で止まった+1 見送りなしの不在でない失敗で止まった+0
+abyssal/自分の衣（従来どおり）: 戻り値true 生態系変化-1.200 親体力変化-4 衣=1.00
 ```
 
-- 読み方：両種族とも、子が親から59mまでは既存どおり作られる（生態系-1.2、親体力-4、sew+1、衣1.000、made+1、clothingMade+1）。61m・300mでは false で、生態系・親の体力・sew・子の衣と clothingSpecies・made・clothingMade・materialShort・noMaterial が動かない（tries+1 は従来どおりの「作ると決めた数」）。在場・量0なら既存どおり親体力-4・noMaterial+1・materialShort+1 で false。不在61m・量0は何も動かない。体力19は在場でも不在でも従来どおり tired+1 で false。在場でも材の帯が手の届く帯域外なら何も動かず false。自分の衣は従来どおり（通常・量0・帯域外とも）。
-- 未接続（今回広げていない）：拠点が整った後の moveIn や既存拠点への移り、実体への在場、家族の蓄えへの在場、亡くなった人の衣の受け渡し（passOnClothing）、MacroTick の runPrimaryIndustry、養殖・農耕・牧畜、霧のパッチごとの量、潮珀ノードの距離判定、生態系パッチのx位置、上限で切れた分の行き先、第2・第3段階の経路。人間の親による子の衣の実走は未検証。
+- 読み方（両種族）：
+  - 不在→在場：不在の子には何も動かず（衣0、生態系・体力はあとの2人分だけ）、見送り+1、残りの在場する子2人に既存どおり作れた（生態系-2.4、親体力-8、made+2）。不在→不在→在場：見送り+2、最後の在場の子に作れた。全員不在：見送り+3、何も動かない。在場→在場→在場は従来どおり3人とも作れ、見送り0。
+  - 在場・材0→在場：最初の在場の子で最低量に足りず親体力-4・noMaterial+1・materialShort+1 で従来どおり break（残りの子には作らない。見送りなしの不在でない失敗で止まった+1）。不在→在場・材0→在場：不在の子は見送り+1、次の在場の子で最低量に足りず従来どおり break（見送り後の不在でない失敗で止まった+1。3人目には作らない）。
+  - 在場・材の帯が手の届く帯域外：何も動かず従来どおり break。不在→在場・材の帯が手の届く帯域外：不在の子は見送り+1、次の在場の子で従来どおり break。
+  - 自分の衣は従来どおり（戻り値true・生態系-1.2・体力-4・衣1.00）。
+- 未接続（今回広げていない）：拠点が整った後の moveIn や既存拠点への移り、実体への在場、家族の蓄えへの在場、亡くなった人の衣の受け渡し（passOnClothing）、MacroTick の runPrimaryIndustry、養殖・農耕・牧畜、霧のパッチごとの量、潮珀ノードの距離判定、生態系パッチのx位置、上限で切れた分の行き先、第2・第3段階の経路。人間の親による子の衣の実走、実走での見送りの件数は未検証。processClothingCare の他の経路（繕い・住まいの共有／建築）の呼び出し側の扱いは変えていない。
