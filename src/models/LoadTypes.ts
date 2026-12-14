@@ -7,10 +7,10 @@
 import type { Species } from './types';
 
 /** 荷を運ぶ営み：買い出し・運び売り・集まり場へ・掘った潮珀を持ち帰る・隊商・建材の採取 */
-export const HAUL_KINDS = ['fetch', 'carry', 'market', 'amber', 'caravan', 'gather'] as const;
+export const HAUL_KINDS = ['fetch', 'carry', 'market', 'amber', 'caravan', 'gather', 'supply'] as const;
 export type HaulKind = (typeof HAUL_KINDS)[number];
 
-const byHaul = (): Record<HaulKind, number> => ({ fetch: 0, carry: 0, market: 0, amber: 0, caravan: 0, gather: 0 });
+const byHaul = (): Record<HaulKind, number> => ({ fetch: 0, carry: 0, market: 0, amber: 0, caravan: 0, gather: 0, supply: 0 });
 const bySpecies = (): Record<Species, number> => ({ human: 0, abyssal: 0, highlander: 0 });
 
 export interface LoadStats {

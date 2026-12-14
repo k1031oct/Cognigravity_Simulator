@@ -17,6 +17,7 @@ import { notePlayerSale } from './PlayerCharacters';
 import { noteSale } from './Skills';
 import { noteMiss } from './WorkReturns';
 import { JOB_PRODUCT } from '../data/jobProducts';
+import { noteFlow } from './OwnedStock';
 import { noteShortage } from './JobDemand';
 import { traceDeal } from './TradeTrace';
 import type { SimulationWorldState } from '../models/WorldState';
@@ -24,7 +25,7 @@ import type { WorldAgent } from '../models/WorldAgent';
 import type { WarehouseInventory } from '../models/EcosystemGrid';
 import { preservedFoodTotal, rawFoodTotal, takeFood } from '../models/EcosystemGrid';
 import { FOOD_ITEMS } from '../data/foodItems';
-import { FIRST_PRICES, notePrice, type GoodKind, type TradeKind } from '../models/CommerceTypes';
+import { FIRST_PRICES, RAW_KINDS, isRawKind, notePrice, type GoodKind, type RawKind, type TradeKind } from '../models/CommerceTypes';
 import { isSocialBeing, noteTrade } from '../models/SpeciesSociety';
 import { metersToNorm } from '../data/worldScale';
 import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
@@ -83,11 +84,33 @@ export function sellable(a: WorldAgent, kind: TradeKind): number {
       return l.weapons;
     case 'mistWater':
       return l.mistWater;
+    default:
+      // 原料：自分の仕事で使う原料は売らない。それ以外は少し残して売る（docs/human-emergence-stage1-fix-spec-2026-12-14.md 4章）
+      return usesRaw(a, kind) ? 0 : Math.max(0, l[kind] - RAW_KEEP);
   }
 }
 
-function takeGood(l: WarehouseInventory, kind: GoodKind, n: number): void {
-  if (kind === 'gloves' || kind === 'gear') l.wares -= n;
+/** 原料を売るときに手元に残す量 */
+const RAW_KEEP = 0.5;
+/** 自分の仕事で使う原料（作り手・治療者は売らない） */
+export function usesRaw(a: WorldAgent, kind: RawKind): boolean {
+  switch (kind) {
+    case 'rawShiohaku':
+      return a.job === 'minter';
+    case 'materials':
+      return a.job === 'artisan' || a.job === 'weaponsmith' || a.job === 'builder';
+    case 'reeds':
+      return a.job === 'weaponsmith';
+    case 'mistMoss':
+      return a.job === 'apothecary';
+    case 'herbs':
+      return a.job === 'apothecary' || a.job === 'salt_scraper' || a.job === 'bell_warden';
+  }
+}
+
+function takeGood(l: WarehouseInventory, kind: GoodKind | RawKind, n: number): void {
+  if (isRawKind(kind)) l[kind] -= n;
+  else if (kind === 'gloves' || kind === 'gear') l.wares -= n;
   else if (kind === 'tool') l.tools -= n;
   else if (kind === 'weapon') l.weapons -= n;
   else l.mistWater -= n;
@@ -145,8 +168,8 @@ type Offer = { s: WorldAgent; ask: number; stock: number; feel: number };
 const cheaper = (x: Offer, y: Offer): boolean => x.feel < y.feel || (x.feel === y.feel && x.s.id < y.s.id);
 
 /** 近くで品を余らせている人のうち、言い値の安い順に n 人（skip の人は除く） */
-function findSellers(state: SimulationWorldState, b: WorldAgent, kind: TradeKind, minQty: number, n: number, skip?: Set<WorldAgent>, far = false): Offer[] {
-  const r = tradeReach(state);
+function findSellers(state: SimulationWorldState, b: WorldAgent, kind: TradeKind, minQty: number, n: number, skip?: Set<WorldAgent>, far = false, reach?: number): Offer[] {
+  const r = reach ?? tradeReach(state);
   const best: Offer[] = [];
   for (const s of nearbyAgents(state, b.x, b.y, r)) {
     if (s === b || !isSocialBeing(s) || skip?.has(s) || s.spatial.trapped) continue;
@@ -427,12 +450,70 @@ export function buyGood(state: SimulationWorldState, b: WorldAgent, kind: GoodKi
   return paid;
 }
 
+/** 原料の売り買いの最後の結末（測定と買い付けの道中が読む） */
+export let lastRawFail: 'noOne' | 'soldOut' | 'language' | 'price' | 'money' | null = null;
+/** 最後に原料を売ってくれた相手（買い付けの供給者の覚えに使う） */
+export let lastRawSeller: WorldAgent | null = null;
+
+/**
+ * 原料を want まで買う（docs/human-emergence-stage1-fix-spec-2026-12-14.md 4章）。
+ * 品物と同じ売り買い：売り手はそばにいる人（reach。買い付けの道中では着いた先の数十m）、言葉と交渉、双方の値段の覚え。
+ * 買えた量を返す。買った物は買い手の手元に入り、買い手が背負って運ぶ（Carrying の supply）
+ */
+export function buyRawNear(state: SimulationWorldState, b: WorldAgent, kind: RawKind, want: number, urgency: number, reach: number): number {
+  const cs = state.commerce;
+  lastRawFail = null;
+  lastRawSeller = null;
+  let got = 0;
+  const tried = new Set<WorldAgent>();
+  for (let k = 0; k < 4 && got < want - 1e-6; k++) {
+    const offers = findSellers(state, b, kind, 0.1, SELLER_TRIES, tried, false, reach);
+    if (offers.length === 0) {
+      if (k === 0) {
+        cs.noSeller[kind]++;
+        // そばに人はいるが、誰も売れる分を持っていない（売り切れ）か、誰もいない（不在）
+        lastRawFail = nearbyAgents(state, b.x, b.y, reach).some((o) => o !== b && isSocialBeing(o) && Math.hypot(o.x - b.x, o.y - b.y) <= reach) ? 'soldOut' : 'noOne';
+      }
+      break;
+    }
+    const o = offers.find((x) => negotiable(state, b, x.s, kind));
+    if (!o) {
+      lastRawFail = 'language';
+      for (const x of offers) tried.add(x.s);
+      continue;
+    }
+    tried.add(o.s);
+    const price = settlePrice(state, b, o.s, kind, bidPrice(b, kind, urgency), o.ask);
+    if (price === null) {
+      lastRawFail = 'price';
+      continue;
+    }
+    const qty = Math.min(want - got, o.stock, b.wealth / Math.max(1e-6, price));
+    if (qty <= 1e-6) {
+      cs.noMoney[kind]++;
+      lastRawFail = 'money';
+      break;
+    }
+    const paid = b.spend(qty * price);
+    o.s.wealth += paid;
+    takeGood(o.s.larder, kind, qty);
+    b.larder[kind] += qty;
+    noteDeal(state, b, o.s, kind, qty, price, paid);
+    noteFlow(state, kind, 'sold', qty);
+    noteFlow(state, kind, 'traded_coin', paid);
+    lastRawSeller = o.s;
+    got += qty;
+  }
+  if (got > 0) lastRawFail = null;
+  return got;
+}
+
 /** 1生活日ごと：売れ残っている売り手は言い値の覚えを下げ、売り切れた売り手は上げる */
 export function processUnsold(state: SimulationWorldState): void {
   if (state.tick % FOOD_DAY_TICKS !== 0) return;
   for (const a of state.agents) {
     const soldToday = state.tick - a.lastSoldTick < FOOD_DAY_TICKS;
-    for (const k of ['food', 'gloves', 'tool', 'weapon', 'mistWater'] as const) {
+    for (const k of ['food', 'gloves', 'tool', 'weapon', 'mistWater', ...RAW_KINDS] as const) {
       const left = sellable(a, k) >= (k === 'food' ? 0.25 : 1);
       if (!soldToday && left) {
         a.priceSeen[k] *= UNSOLD_DROP;

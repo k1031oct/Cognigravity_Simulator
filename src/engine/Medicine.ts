@@ -29,7 +29,7 @@ import { careDayInstance, conceptRadius, drawConceptHerbs, useInstance } from '.
 import { experienceConcept } from './ConceptViews';
 import { clamp } from '../utils/math';
 import { economyOf } from './LocalEconomy';
-import { buyRaw } from './OwnedStock';
+import { noteFlow } from './OwnedStock';
 import { takeFood } from '../models/EcosystemGrid';
 import { knowsStoryOf, reportDeed } from './Renown';
 import { SALT_CURE_FEE } from './MissionSystem';
@@ -242,9 +242,10 @@ export function processMedicine(state: SimulationWorldState): void {
     h.energy -= 2;
     let source: SupplySource = 'none';
     const reserve = h.learning;
-    // 薬草は治療者の手元のもの（なければ見える持ち主から買う。倉庫はない。OwnedStock）
-    if (h.larder.herbs >= CARE_HERBS || buyRaw(state, h, 'herbs', CARE_HERBS - h.larder.herbs, 'care') > 0 && h.larder.herbs >= CARE_HERBS) {
+    // 薬草は治療者の手元のもの。なければ他の手当てで代え、薬草の買い付けを望む（Carrying の supply。倉庫はない。OwnedStock）
+    if (h.larder.herbs >= CARE_HERBS) {
       h.larder.herbs -= CARE_HERBS;
+      noteFlow(state, 'herbs', 'consumed', CARE_HERBS);
       source = 'herbs';
     } else if (reserve && reserve.herbReserve >= CARE_HERBS) {
       // 自分で集めて蓄えた薬草（学習の対策「薬草を集めて蓄える」）
@@ -262,6 +263,8 @@ export function processMedicine(state: SimulationWorldState): void {
       source = 'bought';
     }
     ms.supplyFrom[source]++;
+    // 手元の薬草が尽きた治療者は、薬草の買い付けを望む（仕事は止めない。Carrying の supply）
+    if (source !== 'herbs' && h.larder.herbs < CARE_HERBS && !h.supplyWant) h.supplyWant = { kind: 'herbs', qty: CARE_HERBS * 6, since: state.tick };
     const supplied = source !== 'none';
     ms.treated++;
     const ss = state.speciesSociety;

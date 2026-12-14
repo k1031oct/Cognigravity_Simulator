@@ -17,7 +17,7 @@
 import { noteRound } from './WorkReturns';
 import { personalDailyFoodNeed } from './PopulationCarryingCapacity';
 import { partsTaker } from './Harvesting';
-import { noteEarning } from './Skills';
+import { noteEarning, practise } from './Skills';
 import { noteHarvest } from './Trade';
 import { forEachEconomy } from './LocalEconomy';
 import type { SimulationWorldState } from '../models/WorldState';
@@ -42,7 +42,7 @@ import { TOOL_WORK_BONUS } from '../data/worldConstants';
 import { metersToNorm } from '../data/worldScale';
 import { nearbyAgents } from './InformationPropagation';
 import { infoDistance } from '../data/informationChannels';
-import { useOwnOrBuy } from './OwnedStock';
+import { atWorkNow, noteFlow, useOwn, waitingForSupply, workShare } from './OwnedStock';
 import { noteCausal } from './EmergenceMeter';
 import { FIRST_PRICES } from '../models/CommerceTypes';
 import { processDecomposers } from './DecomposerEngine';
@@ -149,6 +149,8 @@ export function processEcologyAndSupply(
     runPrimaryIndustry(state, workers);
     runSecondaryIndustry(state, workers);
     runTertiaryIndustry(state, workers);
+    // 働いた量は MacroTick ごとに数え直す
+    for (const a of workers) a.workedTicks = 0;
   });
 }
 
@@ -196,7 +198,12 @@ function deliverWorkerFood(
     const cycle = a.job ? SUPPLY_CYCLE_TICKS[a.job] : undefined;
     const capacity = a.workCapacity;
     if (!cycle || !a.job || capacity <= 0) continue;
-    a.supplyProgress += workEffort(a) / cycle;
+    // 人間の仕事は、仕事場（浜・畑・漁場・市）にいる間だけ進む。昼の働く時間は1日の約4割なので、その間は2.5倍で進む
+    // （docs/human-emergence-stage1-fix-spec-2026-12-14.md 2章）
+    if (a.species === 'human') {
+      if (!atWorkNow(state, a)) continue;
+      a.supplyProgress += (workEffort(a) * 2.5) / cycle;
+    } else a.supplyProgress += workEffort(a) / cycle;
     if (a.supplyProgress < 1) continue;
     a.supplyProgress -= 1;
     // 見習いや老いた者は、同じ周期でも一人前より少なく納める
@@ -316,9 +323,11 @@ function updateDevelopment(state: SimulationWorldState, jobs: Record<JobId, numb
 function runPrimaryIndustry(state: SimulationWorldState, workers: WorldAgent[]): void {
   const eco = state.ecosystem;
   for (const a of workers) {
-    const cap = a.workCapacity;
+    // 原料の生産は、知っている・見た資源の場所（住まいの近くの浜・畑・林）で働いた間だけ進む（HumanBehavior の field）
+    const cap = a.workCapacity * workShare(a, ECOLOGY_MACRO_TICK);
     if (cap <= 0 || !a.job) continue;
     const l = a.larder;
+    const before = { rawShiohaku: l.rawShiohaku, mistMoss: l.mistMoss, herbs: l.herbs, reeds: l.reeds, materials: l.materials };
     switch (a.job) {
       case 'aquaculturist':
         // 珊瑚棚で潮珀も育てる
@@ -342,6 +351,14 @@ function runPrimaryIndustry(state: SimulationWorldState, workers: WorldAgent[]):
         l.coral += harvestProduct(eco, 'coral', perMacro(cap * 0.1));
         break;
     }
+    let made = 0;
+    for (const k of Object.keys(before) as (keyof typeof before)[]) {
+      const d = l[k] - before[k];
+      noteFlow(state, k, 'produced', Math.max(0, d));
+      made += Math.max(0, d);
+    }
+    // 原料の仕事も技能の一巡りにつなぐ（得た原料の量。WorkReturns）
+    if (made > 1e-9 && a.species === 'human') noteRound(state, a, a.job, { ok: true, mat: made, route: 'raw_work' });
   }
 }
 
@@ -354,35 +371,50 @@ function runSecondaryIndustry(state: SimulationWorldState, workers: WorldAgent[]
   const pace = (a: WorldAgent, kind: 'gloves' | 'tool' | 'weapon' | 'mistWater', held: number): number =>
     clamp(a.priceSeen[kind] / FIRST_PRICES[kind], 0.25, 1) * clamp(1.5 - 0.1 * held, 0.2, 1);
   for (const a of workers) {
-    if (a.workCapacity <= 0) continue;
+    // 工房で働いた間だけ作る。原料が足りずに止まっている間は試さない（OwnedStock.waitingForSupply）
+    const cap = a.workCapacity * workShare(a, ECOLOGY_MACRO_TICK);
+    if (cap <= 0 || waitingForSupply(state, a)) continue;
     switch (a.job) {
       case 'minter': {
         // 塩貨鋳造師：手元の原石潮珀を砕いて塩貨を鋳造（1:3）。鋳た塩貨は鋳造師のもの
-        const mint = useOwnOrBuy(state, a, 'rawShiohaku', perMacro(a.workCapacity * MINT_PER_WORKER), 'mint');
+        const mint = useOwn(state, a, 'rawShiohaku', perMacro(cap * MINT_PER_WORKER), 'mint');
+        if (mint <= 1e-9) break;
         a.wealth += mint * 3;
+        noteFlow(state, 'rawShiohaku', 'minted_coin', mint * 3);
         noteEarning(state, a, 'minter', mint * 3);
+        practise(state, a, 'minter');
+        noteRound(state, a, 'minter', { ok: true, coin: mint * 3, route: 'mint' });
         break;
       }
       case 'artisan': {
         // 境界道具職人：資材 → 道具（亜鉛手袋・骨笛・風鈴）と、手袋・防護具の量産品
-        const craft = useOwnOrBuy(state, a, 'materials', perMacro(a.workCapacity * CRAFT_PER_WORKER) * pace(a, 'tool', a.larder.tools), 'craft');
+        const craft = useOwn(state, a, 'materials', perMacro(cap * CRAFT_PER_WORKER) * pace(a, 'tool', a.larder.tools), 'craft');
+        if (craft <= 1e-9) break;
         a.larder.tools += craft;
         a.larder.wares += craft * pace(a, 'gloves', a.larder.wares);
+        practise(state, a, 'artisan');
         break;
       }
       case 'apothecary': {
         // 霧水・薬草調合師：霧吸い苔 → 精製霧水
-        const brew = useOwnOrBuy(state, a, 'mistMoss', perMacro(a.workCapacity * BREW_PER_WORKER) * pace(a, 'mistWater', a.larder.mistWater), 'brew');
+        const brew = useOwn(state, a, 'mistMoss', perMacro(cap * BREW_PER_WORKER) * pace(a, 'mistWater', a.larder.mistWater), 'brew');
+        if (brew <= 1e-9) break;
         a.larder.mistWater += brew * 2;
+        practise(state, a, 'apothecary');
         break;
       }
       case 'weaponsmith': {
         // 境界武具師：黒木・塩華アシ → 黒木の打撃槍・煙幕筒・潮珀の共鳴鈴
-        const want = perMacro(a.workCapacity * CRAFT_PER_WORKER) * pace(a, 'weapon', a.larder.weapons);
-        const reeds = useOwnOrBuy(state, a, 'reeds', want * 0.5, 'forge');
-        const forge = useOwnOrBuy(state, a, 'materials', Math.min(want, reeds * 2), 'forge');
-        a.larder.reeds += Math.max(0, reeds - forge * 0.5);
+        const want = perMacro(cap * CRAFT_PER_WORKER) * pace(a, 'weapon', a.larder.weapons);
+        const reeds = useOwn(state, a, 'reeds', want * 0.5, 'forge');
+        const forge = reeds > 1e-9 ? useOwn(state, a, 'materials', Math.min(want, reeds * 2), 'forge') : 0;
+        // 使い切らなかったアシは手元へ戻す（消費の記録も戻す）
+        const back = Math.max(0, reeds - forge * 0.5);
+        a.larder.reeds += back;
+        noteFlow(state, 'reeds', 'consumed', -back);
+        if (forge <= 1e-9) break;
         a.larder.weapons += forge;
+        practise(state, a, 'weaponsmith');
         break;
       }
     }

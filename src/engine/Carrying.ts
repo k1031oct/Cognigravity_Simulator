@@ -25,7 +25,11 @@ import type { Territory } from '../models/TerritoryTypes';
 import { FOOT_ROAD_TRIPS, type CarryTrip } from '../models/CommerceTypes';
 import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import { metersToNorm } from '../data/worldScale';
-import { buyToLarder, demandFresh, foodHeld, lastBuyFail, sellable, sellableFar, tradeReach } from './Trade';
+import { buyRawNear, buyToLarder, demandFresh, foodHeld, lastBuyFail, lastRawFail, lastRawSeller, sellable, sellableFar, tradeReach } from './Trade';
+import { noteCausal } from './EmergenceMeter';
+import { infoDistance } from '../data/informationChannels';
+import { JOB_PRODUCT } from '../data/jobProducts';
+import type { RawKind } from '../models/CommerceTypes';
 import { FOOD_JOBS } from './JobAssignment';
 import { purchasedFoodShare } from './FoodMarket';
 import { personalDailyFoodNeed } from './PopulationCarryingCapacity';
@@ -97,7 +101,7 @@ export function processCarrying(state: SimulationWorldState): void {
     }
     if ((a.id + state.tick) % REVIEW_TICKS !== 0) continue;
     if (a.task !== null || !isSocialBeing(a) || !isAdult(a)) continue;
-    if (!tryFetch(state, a) && !tryCarry(state, a)) tryMarket(state, a);
+    if (!tryFetch(state, a) && !trySupply(state, a) && !tryCarry(state, a)) tryMarket(state, a);
   }
 }
 
@@ -182,6 +186,115 @@ function tryFetch(state: SimulationWorldState, a: WorldAgent): boolean {
   if (src.seen) state.space.sight.stats.fetchBySight++;
   start(state, a, 'fetch', src.x, src.y, cost, 0, '近くで買えず、遠くの売り手のもとへ食料を買いに行く');
   return true;
+}
+
+/* ─────────────────────────── 原料の買い付け ─────────────────────────── */
+
+/** 原料1単位の重さ（kg。仮） */
+const RAW_UNIT_KG: Record<RawKind, number> = { materials: 4, rawShiohaku: 2, mistMoss: 0.5, herbs: 0.3, reeds: 1.5 };
+/** 買い付けの望みを諦めるまで（4生活日） */
+const SUPPLY_GIVE_UP = FOOD_DAY_TICKS * 4;
+/** 相手が見つからない・買えなかった時に、次に試すまで（半生活日） */
+const SUPPLY_RETRY = FOOD_DAY_TICKS / 2;
+/** 着いた先で買える近さ（m） */
+const SUPPLY_BUY_M = 120;
+/** 着いた先に留まる間 */
+const SUPPLY_STAY = 6;
+/** 供給者の覚えの数と、覚えの持つ間 */
+const SUPPLIER_SLOTS = 6;
+const SUPPLIER_TICKS = FOOD_DAY_TICKS * 10;
+
+/**
+ * 原料が足りずに仕事の止まった作り手が、原料を持つ人のもとへ買いに行く（docs/human-emergence-stage1-fix-spec-2026-12-14.md 2章）。
+ * 行き先は、前に買えた供給者の覚えか、いま目に入る、その原料を採る仕事の人（職は見える）。遠くの持ち主から即時には買えない
+ */
+function trySupply(state: SimulationWorldState, a: WorldAgent): boolean {
+  const want = a.supplyWant;
+  if (!want) return false;
+  if (state.tick - want.since > SUPPLY_GIVE_UP) {
+    noteCausal(state, `supply:${want.kind}:諦めた`);
+    a.supplyWant = null;
+    return false;
+  }
+  if (state.tick < (want.retry ?? 0)) return false;
+  // 覚えている供給者（古い覚えは捨てる）
+  a.suppliers = a.suppliers.filter((s) => state.tick - s.t < SUPPLIER_TICKS);
+  let target: { x: number; y: number; id: number; via: 'memory' | 'sight' } | null = null;
+  for (const s of a.suppliers) {
+    if (s.kind !== want.kind) continue;
+    if (!target || Math.hypot(s.x - a.x, s.y - a.y) < Math.hypot(target.x - a.x, target.y - a.y)) target = { x: s.x, y: s.y, id: s.id, via: 'memory' };
+  }
+  if (!target) {
+    // 目に入る人のうち、その原料を採る・作る仕事の人（職は見える。持ち高は見えない）
+    const r = infoDistance(state.scale, 'deedSee') * 3;
+    let best: WorldAgent | null = null;
+    let bd = Infinity;
+    for (const o of nearbyAgents(state, a.x, a.y, r)) {
+      if (o === a || !isSocialBeing(o) || !o.job || !JOB_PRODUCT[o.job]?.includes(want.kind)) continue;
+      const d = Math.hypot(o.x - a.x, o.y - a.y);
+      if (d > r || d >= bd) continue;
+      best = o;
+      bd = d;
+    }
+    if (best) target = { x: best.x, y: best.y, id: best.id, via: 'sight' };
+  }
+  if (!target) {
+    noteCausal(state, `supply:${want.kind}:不在（知る持ち主なし）`);
+    want.retry = state.tick + SUPPLY_RETRY;
+    return false;
+  }
+  const cost = tripCost(state, a, target.x, target.y);
+  if (a.energy < MIN_ENERGY + cost) return false;
+  noteCausal(state, `supply:${want.kind}:出発:${target.via === 'memory' ? '覚えた供給者' : '見えた作り手'}`);
+  start(state, a, 'supply', target.x, target.y, cost, 0, `原料（${want.kind}）を買いに、持っていそうな人のもとへ行く`);
+  if (a.trip) {
+    a.trip.rawKind = want.kind;
+    a.trip.supplierId = target.id;
+    a.trip.unitKg = RAW_UNIT_KG[want.kind];
+  }
+  return true;
+}
+
+/** 買い付けの先で：近くの持ち主と売り買いする（既存の交渉・値段の覚え。Trade.buyRawNear） */
+function supplyStay(state: SimulationWorldState, a: WorldAgent, t: CarryTrip): void {
+  const kind = t.rawKind;
+  const want = a.supplyWant;
+  if (!kind || !want || want.kind !== kind) {
+    back(a, t);
+    return;
+  }
+  if (state.tick < t.stayUntil && (state.tick + a.id) % 2 !== 0) return;
+  const unitKg = RAW_UNIT_KG[kind];
+  const qty = fitLoad(state, a, 'supply', want.qty, unitKg);
+  const got = qty > 0 ? buyRawNear(state, a, kind, qty, 1, m(state, SUPPLY_BUY_M)) : 0;
+  if (got > 0) {
+    noteCausal(state, `supply:${kind}:接触`);
+    noteCausal(state, `supply:${kind}:成功`);
+    t.carried = got;
+    t.unitKg = unitKg;
+    t.loadRatio = noteHaul(state, a, 'supply', got * unitKg);
+    const s = lastRawSeller;
+    if (s) {
+      a.suppliers = a.suppliers.filter((x) => x.id !== s.id || x.kind !== kind);
+      a.suppliers.unshift({ id: s.id, kind, x: s.x, y: s.y, t: state.tick });
+      if (a.suppliers.length > SUPPLIER_SLOTS) a.suppliers.length = SUPPLIER_SLOTS;
+    }
+    // 足りた分だけ望みを減らす。働ける量が手に入れば仕事を再開する
+    want.qty -= got;
+    if (want.qty <= 1e-6 || got >= qty * 0.5) a.supplyWant = null;
+    a.workWaitUntil = -1;
+    back(a, t);
+    return;
+  }
+  if (state.tick < t.stayUntil) return;
+  const why = qty <= 0 ? 'cannotCarry' : lastRawFail ?? 'other';
+  const label: Record<string, string> = { noOne: '不在', soldOut: '売り切れ', language: '言葉が通じず（仲介なし）', price: '値が折り合わず', money: '払えない', cannotCarry: '持てない', other: 'その他' };
+  if (why !== 'noOne') noteCausal(state, `supply:${kind}:接触`);
+  noteCausal(state, `supply:${kind}:${label[why] ?? why}`);
+  // 行ってもいなかった・売り切れた供給者の覚えは捨てる
+  if (why === 'noOne' || why === 'soldOut') a.suppliers = a.suppliers.filter((x) => x.id !== t.supplierId || x.kind !== kind);
+  want.retry = state.tick + SUPPLY_RETRY;
+  back(a, t);
 }
 
 /* ─────────────────────────── 運び売り ─────────────────────────── */
@@ -347,6 +460,11 @@ function stepTrip(state: SimulationWorldState, a: WorldAgent, t: CarryTrip): voi
       t.stayUntil = state.tick + MARKET_STAY;
       return;
     }
+    if (t.kind === 'supply') {
+      t.phase = 'stay';
+      t.stayUntil = state.tick + SUPPLY_STAY;
+      return;
+    }
     if (t.kind === 'fetch') {
       // 着いたら、作り手の獲れ高が出るまで少し待って買う（FETCH_WAIT の間、3ティックごとに当たる）
       t.phase = 'stay';
@@ -367,6 +485,10 @@ function stepTrip(state: SimulationWorldState, a: WorldAgent, t: CarryTrip): voi
     a.setAside = 0;
     t.phase = 'stay';
     t.stayUntil = state.tick + CARRY_STAY;
+    return;
+  }
+  if (t.phase === 'stay' && t.kind === 'supply') {
+    supplyStay(state, a, t);
     return;
   }
   if (t.phase === 'stay' && t.kind === 'fetch') {
@@ -507,6 +629,7 @@ function back(a: WorldAgent, t: CarryTrip): void {
   if (a.task) {
     a.task.x = t.fromX;
     a.task.y = t.fromY;
-    a.task.intent = t.kind === 'fetch' ? '買った食料を持って家へ帰る' : t.kind === 'market' ? '集まり場から家へ帰る' : '運び売りから家へ帰る';
+    a.task.intent =
+      t.kind === 'fetch' ? '買った食料を持って家へ帰る' : t.kind === 'market' ? '集まり場から家へ帰る' : t.kind === 'supply' ? (t.carried > 0 ? '買った原料を持って家へ帰る' : '原料を買えずに家へ帰る') : '運び売りから家へ帰る';
   }
 }

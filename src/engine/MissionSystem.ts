@@ -33,7 +33,7 @@ import { getJobDefinition } from '../data/ecologyAndIndustries';
 import { FERTILE_START_RATIO } from '../data/worldConstants';
 import { clamp } from '../utils/math';
 import { wForce } from './WForces';
-import { useOwnOrBuy } from './OwnedStock';
+import { useOwn } from './OwnedStock';
 import { purchasedFoodShare } from './FoodMarket';
 import type { GoodKind } from '../models/CommerceTypes';
 import { buyGood } from './Trade';
@@ -316,8 +316,13 @@ function advanceMission(state: SimulationWorldState, a: WorldAgent, m: Mission):
   if (m.route === 'make') {
     m.progress += MISSION_REVIEW_TICKS / MAKE_TICKS;
     if (m.progress < 1) return;
-    // 材は自分の手元か、見える持ち主から買う。なければ不足で止まる（OwnedStock）
-    if (useOwnOrBuy(state, a, 'materials', 1, 'make') < 1 - 1e-6) {
+    // 材は自分の手元のもの。なければ不足で止まり、買い付けに出る（OwnedStock・Carrying の supply）
+    if (a.larder.materials < 1 - 1e-6) {
+      useOwn(state, a, 'materials', 1, 'make');
+      finish(false);
+      return;
+    }
+    if (useOwn(state, a, 'materials', 1, 'make') < 1 - 1e-6) {
       finish(false);
       return;
     }

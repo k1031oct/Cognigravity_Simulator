@@ -14,7 +14,7 @@
  * 建ち上がると、建てた人・大工が出来事として語られる。建物はマテリアルの疲労（霧・潮・濁り・高低差・経年・使う人）で傷み、崩れれば建物はなくなる（space/Fatigue）（施設そのものは営みが続く限り残る）。
  */
 
-import { useOwnOrBuy, lostWithoutOwner } from './OwnedStock';
+import { useOwn, waitingForSupply, lostWithoutOwner } from './OwnedStock';
 import { noteDemand } from './JobDemand';
 import { infoDistance } from '../data/informationChannels';
 import { raiseBuilding } from './space/PlacePackets';
@@ -118,9 +118,9 @@ function reviewConstruction(state: SimulationWorldState): void {
     state.socialStats.projectsStarted++;
   }
   for (const p of state.buildProjects) {
-    // 材は建てる人の手元から運び、足りなければ見える持ち主から買う。それでも足りなければ採取の依頼を出す（倉庫はない）
+    // 材は建てる人の手元から運ぶ。足りなければ本人が買い付けに出て（Carrying の supply）、採取の依頼も出す（倉庫はない）
     const owner = byId.get(p.ownerId);
-    if (owner && p.materials < p.materialsNeeded) p.materials += useOwnOrBuy(state, owner, 'materials', p.materialsNeeded - p.materials, 'build');
+    if (owner && p.materials < p.materialsNeeded && !waitingForSupply(state, owner)) p.materials += useOwn(state, owner, 'materials', p.materialsNeeded - p.materials, 'build');
     if (p.materials < p.materialsNeeded && owner && owner.territoryId !== null && !state.quests.some((q) => q.kind === 'gather' && q.targetId === p.id)) {
       postPersonalQuest(state, owner, {
         kind: 'gather',

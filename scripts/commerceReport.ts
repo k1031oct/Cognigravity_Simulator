@@ -7,7 +7,7 @@
 import type { SimulationWorldState } from '../src/models/WorldState';
 import { type CommerceStats, PRICE_BINS, TRADE_KINDS, createCommerceStats, type TradeKind } from '../src/models/CommerceTypes';
 
-const LABEL: Record<TradeKind, string> = { food: '食料', gloves: '手袋', tool: '道具', weapon: '武具', mistWater: '霧水', gear: '防護具' };
+const LABEL: Record<TradeKind, string> = { food: '食料', gloves: '手袋', tool: '道具', weapon: '武具', mistWater: '霧水', gear: '防護具' , materials: '材', rawShiohaku: '原石潮珀', mistMoss: '霧吸い苔', herbs: '薬草', reeds: 'アシ' };
 
 export interface CommerceAgg {
   totals: CommerceStats;

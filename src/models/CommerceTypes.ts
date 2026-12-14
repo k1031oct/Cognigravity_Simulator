@@ -11,11 +11,33 @@ import { createTradeTrace, type TradeTrace } from './TradeTraceTypes';
 
 export type GoodKind = 'gloves' | 'tool' | 'weapon' | 'mistWater' | 'gear';
 export const GOOD_KINDS: readonly GoodKind[] = ['gloves', 'tool', 'weapon', 'mistWater', 'gear'];
-export type TradeKind = 'food' | GoodKind;
-export const TRADE_KINDS: readonly TradeKind[] = ['food', ...GOOD_KINDS];
+/**
+ * 原料（docs/human-emergence-stage1-fix-spec-2026-12-14.md 4章）：採った人・掘った人の手元にあり、作り手は売り買いで手に入れる。
+ * 品物と同じ売り買い（言葉・交渉・値段の覚え・運搬）を通る。欄の名は手元の在庫（WarehouseInventory）と同じ
+ */
+export type RawKind = 'materials' | 'rawShiohaku' | 'mistMoss' | 'herbs' | 'reeds';
+export const RAW_KINDS: readonly RawKind[] = ['materials', 'rawShiohaku', 'mistMoss', 'herbs', 'reeds'];
+export type TradeKind = 'food' | GoodKind | RawKind;
+export const TRADE_KINDS: readonly TradeKind[] = ['food', ...GOOD_KINDS, ...RAW_KINDS];
+export const isRawKind = (k: TradeKind): k is RawKind => (RAW_KINDS as readonly string[]).includes(k);
 
-/** 生まれたばかりの世界で人が覚えている値段（塩貨。食料は1ユニット）。以後は売り買いの記録だけが動かす */
-export const FIRST_PRICES: Record<TradeKind, number> = { food: 0.5, gloves: 4, tool: 2, weapon: 3, mistWater: 2, gear: 3 };
+/**
+ * 生まれたばかりの世界で人が覚えている値段（塩貨。食料は1ユニット）。以後は売り買いの記録だけが動かす。
+ * 原料の値は正解ではなく、取引で上書きされる弱い出発点（仮）
+ */
+export const FIRST_PRICES: Record<TradeKind, number> = {
+  food: 0.5,
+  gloves: 4,
+  tool: 2,
+  weapon: 3,
+  mistWater: 2,
+  gear: 3,
+  materials: 0.6,
+  rawShiohaku: 1.2,
+  mistMoss: 0.4,
+  herbs: 0.5,
+  reeds: 0.3,
+};
 
 export const createPriceMemory = (from?: Record<TradeKind, number>): Record<TradeKind, number> => ({ ...(from ?? FIRST_PRICES) });
 
@@ -37,7 +59,11 @@ export const FOOT_ROAD_TRIPS = 6;
 
 /** 運ぶ道中：買い出し（fetch：売り手のいる所へ買いに行き持ち帰る）と運び売り（carry：余りを足りない所へ運んで売る） */
 export interface CarryTrip {
-  kind: 'fetch' | 'carry' | 'market';
+  kind: 'fetch' | 'carry' | 'market' | 'supply';
+  /** 原料の買い付け（supply）の品 */
+  rawKind?: RawKind;
+  /** 原料の買い付けの相手（知っていた供給者。いなければ見えた持ち主） */
+  supplierId?: number;
   phase: 'go' | 'stay' | 'back';
   fromX: number;
   fromY: number;

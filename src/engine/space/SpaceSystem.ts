@@ -68,7 +68,8 @@ export function beginSpace(state: SimulationWorldState, env: EnvClocks): void {
       // 掘った潮珀を住まいまで運び終えた：重い荷の道のりは覚えになり、重なれば住まいを掘る所の近くへ移す（Load）
       const ratio = noteHaul(state, a, 'amber', s.amber * AMBER_KG);
       noteHeavyHaul(state, a, ratio, s.amberX, s.amberY);
-      f.amber[cell] += s.amber;
+      // 運び終えた潮珀は本人の手元の在庫になる（場の f.amber へは積まない。売れた時だけ収入になる。docs/human-emergence-stage1-fix-spec-2026-12-14.md 1章）
+      a.larder.rawShiohaku += s.amber;
       st.amberCarried += s.amber;
       s.amber = 0;
     }

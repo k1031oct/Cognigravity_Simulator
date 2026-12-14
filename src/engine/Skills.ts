@@ -11,6 +11,7 @@
  * 職の枠や賃金を社会の値として持たない。乱数は使わない。
  */
 
+import { atWorkNow } from './OwnedStock';
 import type { SimulationWorldState } from '../models/WorldState';
 import { langOf, type WorldAgent } from '../models/WorldAgent';
 import { isJobSkill, skillLabel, tallySkill, type Skill, type SkillId } from '../models/SkillTypes';
@@ -80,14 +81,27 @@ export function earnFrom(state: SimulationWorldState, a: WorldAgent, payer: Worl
 
 /** 品を売った代金を、それを作った技能の稼ぎに数える（運んで売れば運ぶ技能。作った技能が分からなければ数えない） */
 const FOOD_SKILLS: readonly JobId[] = ['fisher_hunter', 'farmer', 'aquaculturist', 'herder', 'merchant', 'food_preserver'];
-const GOODS_SKILL: Record<Exclude<TradeKind, 'food'>, JobId> = { gloves: 'artisan', tool: 'artisan', gear: 'artisan', weapon: 'weaponsmith', mistWater: 'apothecary' };
+const GOODS_SKILL: Record<Exclude<TradeKind, 'food'>, JobId> = {
+  gloves: 'artisan',
+  tool: 'artisan',
+  gear: 'artisan',
+  weapon: 'weaponsmith',
+  mistWater: 'apothecary',
+  // 原料は採った・掘った技能の稼ぎ（潮珀は採掘。養殖で得た潮珀を売れば、売り手の職が養殖ならそちら）
+  materials: 'forester',
+  reeds: 'forester',
+  mistMoss: 'farmer',
+  herbs: 'farmer',
+  rawShiohaku: 'miner',
+};
 export function noteSale(state: SimulationWorldState, s: WorldAgent, kind: TradeKind, coin: number): void {
   let by: SkillId | null = null;
   if (kind === 'food') {
     if (s.trip?.kind === 'carry' || s.task?.kind === 'caravan') by = 'carry';
     else if (s.job !== null && FOOD_SKILLS.includes(s.job)) by = s.job;
     else for (const f of FOOD_SKILLS) if (skillLevel(s, f) > (by ? skillLevel(s, by) : 0)) by = f;
-  } else if (s.job === GOODS_SKILL[kind] || skillLevel(s, GOODS_SKILL[kind]) > 0) by = GOODS_SKILL[kind];
+  } else if (kind === 'rawShiohaku' && s.job === 'aquaculturist') by = 'aquaculturist';
+  else if (s.job === GOODS_SKILL[kind] || skillLevel(s, GOODS_SKILL[kind]) > 0) by = GOODS_SKILL[kind];
   else if (kind === 'gloves' && s.job !== null && getJobDefinition(s.job).behavior === 'workshop') by = s.job;
   if (by) noteEarning(state, s, by, coin);
   // 作り手の品が売れた：その技能の一巡り（食料の売り上げは、獲る仕事の一巡りに足す。WorkReturns）
@@ -100,7 +114,8 @@ export function noteSale(state: SimulationWorldState, s: WorldAgent, kind: Trade
 export function processSkills(state: SimulationWorldState): void {
   const st = state.skills;
   for (const a of state.agents) {
-    if (a.job !== null && isSocialBeing(a)) {
+    // 技能は仕事場で働いた間だけ上がる（職に就いているだけでは上がらない。docs/human-emergence-stage1-fix-spec-2026-12-14.md 2章）
+    if (a.job !== null && isSocialBeing(a) && atWorkNow(state, a)) {
       const w = a.workCapacity;
       if (w > 0) {
         const k = skillOf(a, a.job);

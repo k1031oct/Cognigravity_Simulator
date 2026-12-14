@@ -14,6 +14,7 @@ import type { WorldAgent } from './WorldAgent';
 import type { SeededRandom } from '../utils/prng';
 import { clamp } from '../utils/math';
 import { infoDistance } from '../data/informationChannels';
+import { noteFlow, useOwn, waitingForSupply } from '../engine/OwnedStock';
 import { getJobDefinition } from '../data/ecologyAndIndustries';
 import {
   COGNITIVE_GRAVITY_SCALE,
@@ -169,6 +170,7 @@ export function behaveHuman(
     );
     if (lost && mistLevel > 0.25) {
       agent.intent = `白霧の迷子(#${lost.id})を救助`;
+      markWork(state, agent);
       if (Math.hypot(agent.x - lost.x, agent.y - lost.y) < 0.05) {
         lost.y = 0.36;
         if (lost.isMute) {
@@ -183,6 +185,7 @@ export function behaveHuman(
       const p = gatherPlace(state, agent);
       const post = { x: p.x, y: p.y - metersToNorm(state.scale, 40) };
       agent.intent = '霧の中、集まり場の外れで見張る';
+      if (isAt(state, agent, post)) markWork(state, agent);
       if (isAt(state, agent, post) && (state.tick + agent.id) % 4 === 0) noteWatch(state, agent);
       return post;
     }
@@ -195,10 +198,12 @@ export function behaveHuman(
       const patient = nearestPatient(state, agent);
       if (clinic && patient) {
         agent.intent = `${clinic.name}で半塩化患者を治療`;
+        if (isAt(state, agent, clinic)) markWork(state, agent);
         return { x: clinic.x, y: clinic.y };
       }
       if (patient) {
         agent.intent = `塩化した#${patient.id}のもとへ治療に行く`;
+        if (isAt(state, agent, patient)) markWork(state, agent);
         return { x: patient.x, y: patient.y };
       }
     }
@@ -225,9 +230,11 @@ export function behaveHuman(
         const take = fitLoad(state, agent, 'amber', node.value, AMBER_KG, 1);
         if (take > 0) {
           applyLifestyleDay(agent, 'commerce', state.tick);
-          agent.wealth += take;
+          // 掘ったのは塩貨ではなく潮珀（持ち主と重さと場所のある物）。収入は売れた時だけ（docs/human-emergence-stage1-fix-spec-2026-12-14.md 1章）
+          markWork(state, agent);
           practise(state, agent, 'miner');
-          noteRound(state, agent, 'miner', { ok: true, coin: take, route: 'dig' });
+          noteRound(state, agent, 'miner', { ok: true, mat: take, route: 'dig' });
+          noteFlow(state, 'rawShiohaku', 'produced', take);
           // 掘った跡は穴になって残り、潮珀は掘った人とともに住まいへ動く（engine/space）
           digAt(state, node.x, node.y, take / 20, agent, '干潟の潮珀を掘った');
           agent.spatial.amber += take;
@@ -257,6 +264,7 @@ export function behaveHuman(
     const market = venueFor(state, agent, 'market');
     const at = market ?? gatherPlace(state, agent);
     agent.intent = market ? `独自人間周期[昼]：${market.name}で塩貨取引` : '独自人間周期[昼]：集まり場で塩貨取引';
+    if (isAt(state, agent, at)) markWork(state, agent);
     return at;
   }
 
@@ -266,15 +274,19 @@ export function behaveHuman(
     const clearing = agent.territoryId !== null ? gatherPlace(state, agent) : null;
     const bench = workshop ?? (clearing ? { x: clearing.x + metersToNorm(state.scale, 50), y: clearing.y } : { x: agent.homeX, y: agent.homeY });
     agent.intent = workshop ? `独自人間周期[昼]：${workshop.name}で量産品クラフト` : clearing ? '独自人間周期[昼]：集落の空き地で量産品クラフト' : '独自人間周期[昼]：住まいで量産品クラフト';
-    if (isAt(state, agent, bench)) {
+    if (isAt(state, agent, bench)) markWork(state, agent);
+    // 量産品（手袋）を作るのは道具職人だけで、材を使う。材がなければ止まる（職に就いているだけで品は増えない。docs/human-emergence-stage1-fix-spec-2026-12-14.md 2章）
+    if (isAt(state, agent, bench) && agent.job === 'artisan' && !waitingForSupply(state, agent)) {
       // 売れ残りが手元に溜まるほど、覚えている値段が下がるほど手が鈍る（市場はない。Trade）
       const demandPace = clamp(agent.priceSeen.gloves / FIRST_PRICES.gloves, 0.25, 1.5) * clamp(1.5 - 0.1 * agent.larder.wares, 0.2, 1);
       agent.craftProgress += CRAFT_PROGRESS_PER_TICK * (agent.hasTool ? TOOL_WORK_BONUS : 1) * demandPace;
     }
     if (agent.craftProgress >= 1) {
       agent.craftProgress -= 1;
-      // 作った品は自分の手元に置き、買い手に売る
+      // 作った品は自分の手元に置き、買い手に売る（材 0.5 を使う）
+      if (useOwn(state, agent, 'materials', 0.5, 'wares') < 0.5 - 1e-6) return bench;
       agent.larder.wares++;
+      noteRound(state, agent, 'artisan', { ok: true, mat: 1, route: 'wares' });
       noteActivity(state, 'workshop', agent, agent.x, agent.y);
       agent.noise += 2;
       agent.w[1] = clamp(agent.w[1] + 0.02, -1, 1);
@@ -289,12 +301,15 @@ export function behaveHuman(
     agent.intent = `独自人間周期[昼]：${getJobDefinition(agent.job).label}として働く`;
     // 浜・汽水域・山麓の境界で働く者ほど越境に触れる（市場・工房と同程度の蓄積になるよう調整）
     agent.gainTransgression(boundaryTouch(agent, FIELD_TRANSGRESSION), state);
-    // 働き手は住まいの近くの浜・畑で働く（高さは仕事の場所のまま）
-    return { x: clamp(agent.homeX + ((agent.id % 7) - 3) * metersToNorm(state.scale, 120), 0.02, 0.98), y };
+    // 働き手は住まいの近くの浜・畑で働く（高さは仕事の場所のまま）。着いている間だけ仕事が進む（IndustrySupplyChainEngine）
+    const spot = { x: clamp(agent.homeX + ((agent.id % 7) - 3) * metersToNorm(state.scale, 120), 0.02, 0.98), y };
+    if (isAt(state, agent, spot) || Math.hypot(agent.x - spot.x, agent.y - spot.y) < metersToNorm(state.scale, 80)) markWork(state, agent);
+    return spot;
   }
 
   if (behavior === 'patrol') {
     agent.intent = '独自人間周期[昼]：広場と前線を見回る';
+    markWork(state, agent);
     agent.gainTransgression(boundaryTouch(agent, PATROL_TRANSGRESSION), state);
     const c = gatherPlace(state, agent);
     return { x: clamp(c.x + Math.sin(state.tick * 0.02 + agent.id) * metersToNorm(state.scale, 400), 0.02, 0.98), y: c.y };
@@ -307,7 +322,10 @@ export function behaveHuman(
 
   agent.intent = '独自人間周期[昼]：集まり場の近くで日常活動';
   const c = gatherPlace(state, agent);
-  return { x: c.x + ((agent.id % 5) - 2) * metersToNorm(state.scale, 40), y: c.y };
+  const spotC = { x: c.x + ((agent.id % 5) - 2) * metersToNorm(state.scale, 40), y: c.y };
+  // 酒場・語り・番頭の仕事場は集まり場（着いている間だけ働いたことになる）
+  if (behavior === 'tavern' && isAt(state, agent, spotC)) markWork(state, agent);
+  return spotC;
 }
 
 /** 住まいから通える距離（2km）でいちばん近い、その職の人 */
@@ -365,4 +383,14 @@ function prospectSpot(state: SimulationWorldState, a: WorldAgent): { x: number; 
   const day = Math.floor(state.tick / 12);
   const step = ((day + a.id) % 5) - 2;
   return { x: clamp(a.homeX + step * r * 1.5, 0.15, 0.85), y: 0.735 };
+}
+
+/**
+ * 仕事場に着いて働いた（docs/human-emergence-stage1-fix-spec-2026-12-14.md 2章）。生産・技能は働いたティックだけ進む。
+ * 原料が足りずに止まっている間は働いたことにしない
+ */
+function markWork(state: SimulationWorldState, a: WorldAgent): void {
+  if (waitingForSupply(state, a)) return;
+  a.atWorkTick = state.tick;
+  a.workedTicks++;
 }

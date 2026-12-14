@@ -1,93 +1,65 @@
 /**
- * 持ち主と場所のある在庫（docs/human-emergence-causal-repair-spec-2026-12-14.md 第1段階「世界倉庫の廃止」）
+ * 持ち主と場所のある在庫（docs/human-emergence-causal-repair-spec-2026-12-14.md 第1段階「世界倉庫の廃止」、
+ * docs/human-emergence-stage1-fix-spec-2026-12-14.md 2・4章）
  *
  * 原料・食料・製品・塩貨は、採取者・保管者・住まい・工房の本人の手元（WorldAgent.larder）にだけある。
- * state.warehouse と集落の倉庫（LocalEconomy）は社会の因果から外し、住民判断と在庫の出入りに使わない。
- * 作り手は、知る供給者（見える範囲の持ち主）から買う、自分で採る、不足で止まる、のいずれかを選ぶ。
- * 乱数は使わない（候補は索引の順、近い順）。
+ * 作り手は手元の原料を使う。足りなければ仕事は止まり、本人が原料の買い付け（Carrying の supply）に出る。
+ * 止まった仕事は、一定の間（WAIT_TICKS）同じ不足のまま試し直さない。遠くの持ち主から手元へ即時に移す道はない。
  */
 
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
-import type { WarehouseInventory } from '../models/EcosystemGrid';
-import { nearbyAgents } from './InformationPropagation';
-import { metersToNorm } from '../data/worldScale';
-import { isSocialBeing } from '../models/SpeciesSociety';
+import type { RawKind } from '../models/CommerceTypes';
 import { noteCausal } from './EmergenceMeter';
-import { noteDemand } from './JobDemand';
-import type { JobId } from '../data/ecologyAndIndustries';
+import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 
-export type RawField = 'materials' | 'rawShiohaku' | 'mistMoss' | 'reeds' | 'herbs' | 'coral';
+export type RawField = RawKind;
 
-/** 原料1単位の言い値（仮。売り手の手持ちが多いほど安い） */
-const RAW_BASE_PRICE: Record<RawField, number> = {
-  materials: 0.6,
-  rawShiohaku: 1.2,
-  mistMoss: 0.4,
-  reeds: 0.3,
-  herbs: 0.5,
-  coral: 0.8,
-};
-/** 原料を作る・採る働き方（不足を見た作り手が覚える需要の行き先） */
-const RAW_SOURCE_JOB: Record<RawField, JobId> = {
-  materials: 'forester',
-  rawShiohaku: 'aquaculturist',
-  mistMoss: 'farmer',
-  reeds: 'forester',
-  herbs: 'farmer',
-  coral: 'fisher_hunter',
-};
-/** 原料の買い付けに歩いて届く距離（m） */
-const RAW_REACH_M = 400;
-/** 売り手が自分の分として残す量 */
-const KEEP = 0.5;
+/** 原料が足りずに止まった仕事を試し直すまでの間（2生活日） */
+const WAIT_TICKS = FOOD_DAY_TICKS * 2;
 
-/**
- * 見える範囲の持ち主から原料を買い、買い手の手元へ移す。買えた量を返す。
- * 一人も持ち主がいなければ、不足として本人の需要の記憶に残す
- */
-export function buyRaw(state: SimulationWorldState, buyer: WorldAgent, field: RawField, want: number, route: string): number {
-  if (want <= 1e-6) return 0;
-  const r = metersToNorm(state.scale, RAW_REACH_M);
-  const sellers = nearbyAgents(state, buyer.x, buyer.y, r)
-    .filter((s) => s !== buyer && isSocialBeing(s) && s.larder[field] > KEEP && Math.hypot(s.x - buyer.x, s.y - buyer.y) <= r)
-    .sort((p, q) => Math.hypot(p.x - buyer.x, p.y - buyer.y) - Math.hypot(q.x - buyer.x, q.y - buyer.y) || p.id - q.id);
-  let got = 0;
-  for (const s of sellers) {
-    if (got >= want - 1e-6) break;
-    const price = RAW_BASE_PRICE[field] * (1 + 1 / (1 + s.larder[field]));
-    const qty = Math.min(want - got, s.larder[field] - KEEP, buyer.wealth / price);
-    if (qty <= 1e-6) {
-      noteCausal(state, `work:${route}:払えず`);
-      break;
-    }
-    const pay = buyer.spend(qty * price);
-    s.wealth += pay;
-    s.larder[field] -= qty;
-    buyer.larder[field] += qty;
-    got += qty;
-    noteCausal(state, `stock:${field}を買った`);
-  }
-  if (got <= 1e-6) {
-    noteCausal(state, `work:${route}:原料不足で停止`);
-    if (sellers.length === 0) noteDemand(state, buyer, RAW_SOURCE_JOB[field], 0.3, '原料の不足');
-  }
-  return got;
+/** 原料が足りずに止まっている間か（止まっている間は仕事を試さない） */
+export function waitingForSupply(state: SimulationWorldState, a: WorldAgent): boolean {
+  return state.tick < a.workWaitUntil;
 }
 
-/** 手元から使う（足りなければ見える持ち主から買い足す）。使えた量を返す */
-export function useOwnOrBuy(state: SimulationWorldState, a: WorldAgent, field: RawField, want: number, route: string): number {
-  const own = Math.min(a.larder[field], want);
-  if (own < want - 1e-6) buyRaw(state, a, field, want - own, route);
+/**
+ * 手元の原料を使う。足りなければ使えるだけ使い、残りを買い付けの望みにして、仕事をしばらく止める。使えた量を返す
+ */
+export function useOwn(state: SimulationWorldState, a: WorldAgent, field: RawField, want: number, route: string): number {
+  if (want <= 1e-9) return 0;
   const use = Math.min(a.larder[field], want);
   a.larder[field] -= use;
+  noteFlow(state, field, 'consumed', use);
+  if (use < want - 1e-6) {
+    noteCausal(state, `work:${route}:原料不足で停止`);
+    a.workWaitUntil = state.tick + WAIT_TICKS;
+    if (!a.supplyWant) a.supplyWant = { kind: field, qty: (want - use) * 4, since: state.tick };
+  }
   return use;
 }
 
-/** 持ち主のいなくなった塩貨・品（組織の解散など）：持ち主不在の在庫は残さず、失われた量を数える */
+/**
+ * いま仕事場にいるか（HumanBehavior.markWork が今のティックか直前に記録した）。
+ * 人間以外の働き手は自分の種族の周期で動き、仕事場の記録を持たないので、これまでどおり働いたものとする（測定で別に数える）
+ */
+export function atWorkNow(state: SimulationWorldState, a: WorldAgent): boolean {
+  if (a.species !== 'human') return true;
+  return state.tick - a.atWorkTick <= 1;
+}
+
+/** 前の MacroTick から仕事場で働いた割合（0〜1）。1生活日の働く時間（約16ティック）を40ティックに割った分を満とする */
+export function workShare(a: WorldAgent, macroTicks: number): number {
+  if (a.species !== 'human') return 1;
+  return Math.min(1, a.workedTicks / Math.max(1, macroTicks * 0.4));
+}
+
+/** 持ち主のいなくなった塩貨・品（組織の解散など）：持ち主不在の在庫は残さず、失われた件数を数える */
 export function lostWithoutOwner(state: SimulationWorldState, what: string, amount: number): void {
   if (amount > 1e-6) noteCausal(state, `stock:持ち主なく失われた:${what}`, 1);
 }
 
-/** 在庫の欄の型（larder と同じ形） */
-export type Stock = WarehouseInventory;
+/** 原料の流れ（生産・消費・売却・買い付け）。量を数える（測定器のみ） */
+export function noteFlow(state: SimulationWorldState, field: string, what: 'produced' | 'consumed' | 'sold' | 'minted_coin' | 'traded_coin', qty: number): void {
+  if (Math.abs(qty) > 1e-9) noteCausal(state, `flow:${field}:${what}`, qty);
+}

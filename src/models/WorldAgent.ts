@@ -290,6 +290,15 @@ export class WorldAgent {
   public partnerStrain = 0;
   /** 職の需要の記憶（受けた依頼・見た不足。最大8件。JobDemand） */
   public demandNotes: import('../engine/JobDemand').DemandNote[] = [];
+  /** 仕事で足りない原料（一度に一つ。Carrying の買い付けが満たす。docs/human-emergence-stage1-fix-spec-2026-12-14.md） */
+  public supplyWant: { kind: import('./CommerceTypes').RawKind; qty: number; since: number; retry?: number } | null = null;
+  /** 原料が足りずに止まった仕事を、次に試すティック（同じ不足のまま毎回試さない） */
+  public workWaitUntil = -1;
+  /** 仕事場に着いて働いた最後のティックと、前の MacroTick から働いたティック数（HumanBehavior.markWork） */
+  public atWorkTick = -9999;
+  public workedTicks = 0;
+  /** 原料を買えた相手の覚え（最大6件）：相手・品・会った場所・時刻 */
+  public suppliers: { id: number; kind: import('./CommerceTypes').RawKind; x: number; y: number; t: number }[] = [];
   public gestationTimer = 0;
   public cooldown = 0;
   public intent = '環境適応中';
