@@ -404,10 +404,11 @@ function readPrev() {
 }
 
 function sectionCompare(mainRs, baseRs) {
-  const prev = readPrev();
+  // 前レポートの表は 8,000 Tick の値なので、Tick 数が違う時は並べない
+  const prev = mainTicks === 8000 ? readPrev() : null;
   L.push(`## 基準・前レポート・今回の主要数字（各シード × ${mainTicks} Tick、三機構すべて有効）`, '');
   L.push(`- 基準: ${BASE}（このスクリプトの base 条件で同じ環境で測った値。測っていなければ n/a）`);
-  L.push(`- 前レポート: ${PREV.commit}（${PREV.report}。表から読んだ値。${prev ? '' : 'ファイルなし'}）`);
+  L.push(`- 前レポート: ${PREV.commit}（${PREV.report}。表から読んだ値。${prev ? '' : mainTicks === 8000 ? 'ファイルなし' : `8,000 Tick の値なので ${mainTicks} Tick の表には並べない`}）`);
   L.push(`- 今回: ${short}`, '');
   head('シード', '出所', '人間', '山の民', '海の民', '人間の最多', '世界の終わり', '施設', '住まい', '概念 試み/命名', '協定 成立/破棄', '通訳', '仲介 会話/売買', '裁き', '免許料', '無免許', '民兵');
   for (const sd of seeds) {
