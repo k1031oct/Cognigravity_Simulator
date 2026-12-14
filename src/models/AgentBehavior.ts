@@ -441,9 +441,9 @@ function homewardRecovered(a: WorldAgent): boolean {
 /** 海の民が故郷の海の食料帯へ帰ろうとし始める（測定：理由・旧判定・その時の身体） */
 function startHomeward(agent: WorldAgent, state: SimulationWorldState, reason: string): void {
   const gateOk = canReturnHome(agent, state);
-  agent.homeward = { start: state.tick, reason, reached: -1, ate: 0, stranded: 0, gateOk, energyLine: agent.energy < AWAY_MIN_ENERGY };
-  agent.excursionStart = -1;
   const cls = retClassOf(agent);
+  agent.homeward = { start: state.tick, reason, reached: -1, ate: 0, stranded: 0, gateOk, energyLine: agent.energy < AWAY_MIN_ENERGY, startCls: cls };
+  agent.excursionStart = -1;
   noteCausal(state, `home:帰ろうとした:${reason}`);
   noteCausal(state, `home:帰ろうとした:旧判定で${gateOk ? '帰れる' : '残留'}`);
   noteCausal(state, `ret:${cls}:試み:${reason}`);
@@ -466,6 +466,7 @@ function arriveHomeward(agent: WorldAgent, state: SimulationWorldState, normal: 
   }
   noteCausal(state, 'home:食料帯に着いた');
   noteCausal(state, `ret:${retClassOf(agent)}:食料帯に着いた`);
+  noteCausal(state, `retdef:食料帯に着いた:開始時${h.startCls}→着いた時${retClassOf(agent)}`);
   noteCausal(state, 'home:着くまでのTick', state.tick - h.start);
   if (h.stranded > 0) noteCausal(state, 'home:残留と記録された後に着いた');
 }

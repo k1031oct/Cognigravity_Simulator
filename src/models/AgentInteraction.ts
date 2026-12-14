@@ -22,6 +22,10 @@ import { applyTurbidityPressure } from '../engine/DecomposerEngine';
 import { noteBonded, noteIgnition, notePairBond, notePairStage } from '../engine/IgnitionFunnel';
 import { noteCausal } from '../engine/EmergenceMeter';
 import { AT_VENUE_M } from '../engine/Venues';
+import { infoDistance } from '../data/informationChannels';
+import { inNativeMetabolism } from '../engine/NativeMetabolism';
+import { AWAY_MIN_ENERGY, HUNGRY_NATIVE } from './NativeSocialLife';
+import { noteContact } from '../engine/IgnitionFunnel';
 
 /** 個体どうしの力の場の半径を決めた基準の広さ（m）。ワールドの広さとの比で縮める */
 const FORCE_REFERENCE_SIDE_M = 1600;
@@ -31,6 +35,22 @@ export const TARGET_PUSH_STOP = 0.015;
 /**
  * ターゲットへの推進力・近傍個体との相互作用・座標更新・境界越境判定を適用する
  */
+/** 伴侶への接近維持の強さ（1ティック）と止まる距離（基準の広さの正規化座標）。W の引力による接近の上限・尺度にも使う */
+const PARTNER_HOLD_PULL = 0.0032;
+const PARTNER_HOLD_STOP = 0.022;
+
+/**
+ * W の引力による局所的な接近を抑える理由（生理と既に始まっている身体の往復が先）。抑えないなら null。
+ * 帰還中（homeward）・伴侶の採食の往復中（forage）・伴侶がいる（既存の接近維持）・海と山の民が既存の生理の線を下回っている
+ */
+function wApproachHeldBy(a: WorldAgent): string | null {
+  if (a.homeward) return '帰還中';
+  if (a.forage) return '採食の往復中';
+  if (a.partnerId !== null) return '伴侶あり（既存の接近維持）';
+  if (inNativeMetabolism(a) && (a.satiety < HUNGRY_NATIVE || a.energy < AWAY_MIN_ENERGY)) return '生理の線以下';
+  return null;
+}
+
 /** 濃霧の毒が体に溜まる速さ（1ティック・霧の濃さ1あたり）と、霧の外で抜ける速さ */
 const MIST_POISON_RATE = 0.9;
 /** 人間どうしの一組あたりの考え方の伝播（1ティック・影響の大きさ1あたり） */
@@ -79,6 +99,10 @@ export function applyAgentInteractionsAndMovement(
   // 個体が多い規模では、空間の区切りで近くの候補だけを調べる（順番は全員を調べるときと同じ）
   const candidates = state.agentGrid ? state.agentGrid.candidates(agent.x, agent.y, maxCheckBox + 0.05 * k) : allAgents;
   if (state.agentGrid && mechanisms.gridAudit) auditCandidates(state, agent.x, agent.y, maxCheckBox, 0.05 * k, candidates);
+  // W の引力による局所的な接近：影響圏内で見える距離（deedSee）にいる相手のうち、引力のいちばん強い一人（同点は id の小さい人）。
+  // 斥力は既存の間合い（minSpace の広がりと押し返し）で効く。目的地は書き換えず、速度へ偏りを足すだけ
+  const seeR = infoDistance(state.scale, 'deedSee');
+  let approach: { o: WorldAgent; pull: number; push: number; dx: number; dy: number; d: number; stop: number } | null = null;
   for (let i = 0; i < candidates.length; i++) {
     const other = candidates[i];
     if (other.id === agent.id) continue;
@@ -105,9 +129,9 @@ export function applyAgentInteractionsAndMovement(
     if (agent.partnerId === other.id) {
       // 伴侶の継続：W4 の絶対値と引力が支え、W4 の差と斥力が摩擦として溜まる（MateBonds）
       if (agent.species === 'human' && other.species === 'human' && odist < 0.085 * k) partnerStrainStep(state, agent, other, force);
-      if (odist > 0.022 * k) {
-        agent.vx += (odx / odist) * 0.0032;
-        agent.vy += (ody / odist) * 0.0032;
+      if (odist > PARTNER_HOLD_STOP * k) {
+        agent.vx += (odx / odist) * PARTNER_HOLD_PULL;
+        agent.vy += (ody / odist) * PARTNER_HOLD_PULL;
       }
       continue;
     }
@@ -118,10 +142,19 @@ export function applyAgentInteractionsAndMovement(
       const push = ((minSpace - odist) / minSpace) * 0.0030 * myRepel;
       agent.vx -= (odx / odist) * push;
       agent.vy -= (ody / odist) * push;
+      // 測定のみ：斥力で広がった間合いの押し返しが効いた Tick
+      if (force.push > 0 && odist < influenceRadius) noteCausal(state, `wbias:斥力の間合いが効いたTick:${agent.species}→${other.species}`);
     }
 
     // 影響圏内での W 伝播・反逆思想蓄積・滞在ボンディング
     if (odist < influenceRadius) {
+      if (agent.id < other.id) noteContact(state, agent, other);
+      if (force.pull > 0) {
+        if (odist > seeR) noteCausal(state, 'wbias:影響圏内だが見える距離の外（接近の候補にしない）');
+        else if (!approach || force.pull > approach.pull || (force.pull === approach.pull && other.id < approach.o.id)) {
+          approach = { o: other, pull: force.pull, push: force.push, dx: odx, dy: ody, d: odist, stop: Math.max(PARTNER_HOLD_STOP * k, minSpace) };
+        }
+      }
       const bothStranded =
         agent.cycleState === 'stranded' && other.cycleState === 'stranded';
       const tidalPair =
@@ -236,6 +269,24 @@ export function applyAgentInteractionsAndMovement(
           }
         }
       }
+    }
+  }
+
+  if (approach) {
+    const pair = `${agent.species}→${approach.o.species}`;
+    const held = wApproachHeldBy(agent);
+    if (held) noteCausal(state, `wbias:接近を抑えた:${held}`);
+    else if (approach.d > approach.stop) {
+      // 引力の強さ（0〜1）× 伴侶への接近維持の強さ。止まる距離は伴侶の距離と、その相手との間合いの大きいほう
+      agent.vx += (approach.dx / approach.d) * PARTNER_HOLD_PULL * approach.pull;
+      agent.vy += (approach.dy / approach.d) * PARTNER_HOLD_PULL * approach.pull;
+      noteCausal(state, `wbias:接近が効いたTick:${pair}`);
+      noteCausal(state, 'wbias:接近の引力（計）', approach.pull);
+      if (approach.push > 0) noteCausal(state, `wbias:引力と斥力がともにある相手へ接近したTick:${pair}`);
+      if (approach.d > seeR) noteCausal(state, 'wbias:見えていない相手へ効いた');
+    } else {
+      noteCausal(state, `wbias:引力の相手が間合いの内にいた（接近不要）Tick:${pair}`);
+      if (approach.push > 0) noteCausal(state, `wbias:引力と斥力がともにある相手と間合いの内Tick:${pair}`);
     }
   }
 

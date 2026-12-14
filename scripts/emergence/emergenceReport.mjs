@@ -449,6 +449,20 @@ function sectionFunnel(withR, kv, pick, g) {
       head('シード', '越境（伴侶なし・反抗者でない海の民）', '潮間帯にいたTick（区分別）');
       row(r.result.seed, kv(pick(c, 'exc:'), 0), kv(pick(c, 'exc:潮間帯にいたTick:'), 0));
       L.push('');
+      head('シード', 'W の局所的な偏り（wbias:。Tick は受け手ごと）');
+      row(r.result.seed, kv(pick(c, 'wbias:'), 2));
+      L.push('');
+      const fc = r.result.stage1.funnel;
+      if (fc.contacts) {
+        const ed = fc.contactEdges;
+        const lab = ['<' + ed[0], ...ed.slice(0, -1).map((e, i) => `${e}〜${ed[i + 1] - 1}`), '≥' + ed[ed.length - 1]].join('/');
+        head('シード', '影響圏内の組（id の小さい側の影響圏）', '延べTick', '異なる組', `組ごとの延べTickの分布（${lab}）`, `組ごとの最長の連続Tickの分布（${lab}）`, '延べの最大', '連続の最大');
+        for (const [cat, o] of Object.entries(fc.contacts).sort()) row(r.result.seed, cat, o.ticks, o.pairs, o.totalBins.join('/'), o.runBins.join('/'), o.maxTotal, o.maxRun);
+        L.push('');
+      }
+      head('シード', '帰還の区分の定義の確認（retdef:。開始時の区分→着いた時・亡くなった時の区分）');
+      row(r.result.seed, kv(pick(c, 'retdef:'), 0));
+      L.push('');
       head('シード', '潮珀の吐き出し・浮上（amber:。距離は正規化座標）', '学んだ対策 shed_at_tide（shed:。出発時の値は計）', '伴侶のいる反抗者の行き先（rebel:、Tick）');
       row(r.result.seed, kv(pick(c, 'amber:'), 4), kv(pick(c, 'shed:'), 1), kv(pick(c, 'rebel:'), 0));
       L.push('');

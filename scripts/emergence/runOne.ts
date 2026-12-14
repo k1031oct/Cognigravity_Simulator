@@ -22,7 +22,7 @@ import { calcAffinity } from '../../src/utils/math';
 import { estateTotals } from '../../src/engine/Inheritance';
 import { heldOf } from '../../src/engine/WorkRounds';
 import { personalDailyFoodNeed } from '../../src/engine/PopulationCarryingCapacity';
-import { stagePairCounts, bondMaxDistribution, ignitionOf, pairBookOf } from '../../src/engine/IgnitionFunnel';
+import { stagePairCounts, bondMaxDistribution, ignitionOf, pairBookOf, contactSummary } from '../../src/engine/IgnitionFunnel';
 
 const [seedArg, ticksArg, cond = 'all', gridArg] = process.argv.slice(2);
 const seed = Number(seedArg);
@@ -346,6 +346,8 @@ const funnel = {
   bondHuman: bondMaxDistribution(state, 'hum', [1, 4, 8, 12, 14]),
   lingerMin: { n: lingerMins.length, p10: q(lingerMins, 0.1), p50: q(lingerMins, 0.5), p90: q(lingerMins, 0.9) },
   family: { births: state.family.births, birthsHybrid: state.family.birthsHybrid, birthsPure: state.family.birthsPure },
+  contactEdges: [2, 6, 21, 101, 501],
+  contacts: contactSummary(state, [2, 6, 21, 101, 501]),
 };
 // 結ばれた異種の組の行き先・採食の往復・意識の主の死（IgnitionFunnel の記録。測定のみ）
 const book = pairBookOf(state);

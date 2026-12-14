@@ -124,7 +124,18 @@ export interface BondedPair {
   gestatingAtDeath: boolean;
 }
 
+/** 影響圏内の接触の持続（組ごと。測定のみ） */
+interface ContactRec {
+  /** 種族の組（id の小さい側→大きい側の種族を並べ替えたもの）、または「意識直後の異種」 */
+  cat: string;
+  total: number;
+  run: number;
+  maxRun: number;
+  last: number;
+}
+
 interface PairBook {
+  contacts: Map<string, ContactRec>;
   pairs: Map<string, BondedPair>;
   /** 意識の主（海の民 id → 主になったティックと山の民 id） */
   masters: Map<number, { tick: number; hl: number }>;
@@ -136,7 +147,7 @@ interface PairBook {
 const books = new WeakMap<SimulationWorldState, PairBook>();
 export function pairBookOf(state: SimulationWorldState): PairBook {
   let b = books.get(state);
-  if (!b) books.set(state, (b = { pairs: new Map(), masters: new Map(), masterDeaths: [], foragers: new Set(), snaps: new Map() }));
+  if (!b) books.set(state, (b = { contacts: new Map(), pairs: new Map(), masters: new Map(), masterDeaths: [], foragers: new Set(), snaps: new Map() }));
   return b;
 }
 
@@ -202,6 +213,8 @@ export function noteFunnelDeath(state: SimulationWorldState, a: WorldAgent): voi
     noteCausal(state, `ret:${retClassOf(a)}:途中の死:${a.forage.reached < 0 ? '食料帯に着く前' : a.forage.fed < 0 ? '着いて線まで戻る前' : '結ばれた場所へ戻る途中'}:${deathInfoOf(state, a).cause}`);
   }
   if (a.homeward) noteCausal(state, `ret:${retClassOf(a)}:途中の死:${a.homeward.reached < 0 ? '食料帯に着く前' : '着いて線まで戻る前'}:${deathInfoOf(state, a).cause}`);
+  // 区分の定義の確認（測定のみ）：「ret:<区分>:途中の死」の区分は亡くなった時の区分。帰還を始めた時の区分と並べる
+  if (a.homeward) noteCausal(state, `retdef:途中の死:開始時${a.homeward.startCls}→死亡時${retClassOf(a)}:${a.homeward.reached < 0 ? '食料帯に着く前' : '着いて線まで戻る前'}`);
   if (a.homeward) {
     const h = a.homeward;
     const cause = deathInfoOf(state, a).cause;
@@ -230,4 +243,40 @@ export function noteFunnelDeath(state: SimulationWorldState, a: WorldAgent): voi
 export function noteForager(state: SimulationWorldState, a: WorldAgent): void {
   pairBookOf(state).foragers.add(a.id);
   noteSnapshot(state, '採食開始', a);
+}
+
+function bumpContact(book: PairBook, key: string, cat: string, tick: number): void {
+  let r = book.contacts.get(key);
+  if (!r) book.contacts.set(key, (r = { cat, total: 0, run: 0, maxRun: 0, last: -2 }));
+  if (r.last === tick) return;
+  r.run = r.last === tick - 1 ? r.run + 1 : 1;
+  r.maxRun = Math.max(r.maxRun, r.run);
+  r.total++;
+  r.last = tick;
+}
+
+/** 影響圏内にいた組を1ティック数える（id の小さい側の影響圏で。測定のみ） */
+export function noteContact(state: SimulationWorldState, a: WorldAgent, b: WorldAgent): void {
+  const book = pairBookOf(state);
+  const key = `${a.id}:${b.id}`;
+  bumpContact(book, key, [a.species, b.species].sort().join('×'), state.tick);
+  const hl = a.species === 'highlander' ? a : b.species === 'highlander' ? b : null;
+  const ab = a.species === 'abyssal' ? a : b.species === 'abyssal' ? b : null;
+  if (hl && ab && hl.genesis === 'conscious') bumpContact(book, `ign:${key}`, '意識直後の異種', state.tick);
+}
+
+/** 接触の持続の要約：区分ごとの延べTick・異なる組・組ごとの延べTickと最長の連続の分布と最大 */
+export function contactSummary(state: SimulationWorldState, edges: number[]): Record<string, { ticks: number; pairs: number; totalBins: number[]; runBins: number[]; maxTotal: number; maxRun: number }> {
+  const out: Record<string, { ticks: number; pairs: number; totalBins: number[]; runBins: number[]; maxTotal: number; maxRun: number }> = {};
+  const bin = (v: number): number => { let i = 0; while (i < edges.length && v >= edges[i]) i++; return i; };
+  for (const r of pairBookOf(state).contacts.values()) {
+    const o = (out[r.cat] ??= { ticks: 0, pairs: 0, totalBins: new Array(edges.length + 1).fill(0), runBins: new Array(edges.length + 1).fill(0), maxTotal: 0, maxRun: 0 });
+    o.ticks += r.total;
+    o.pairs++;
+    o.totalBins[bin(r.total)]++;
+    o.runBins[bin(r.maxRun)]++;
+    o.maxTotal = Math.max(o.maxTotal, r.total);
+    o.maxRun = Math.max(o.maxRun, r.maxRun);
+  }
+  return out;
 }
