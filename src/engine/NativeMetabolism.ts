@@ -106,6 +106,9 @@ export function feedFromSociety(state: SimulationWorldState, a: WorldAgent, want
     // 不在の家族は、その家族の larder・食料源泉・本人の食料値のどれも動かさずに見送り、残りの家族を既存の順（伴侶・母・父）と条件のまま続けて見る。
     // 新しい半径・閾値・優先順位・移動・記憶・在庫・所要時間は置かない。自分の蓄えと買う条件は従来のまま
     let skippedAbsent = 0;
+    // 測定のみ：自分の蓄えのあとも want が残って家族の列へ入った延べと、その中で判定に届く家族（id が実在する個体）が1人もいなかった延べ
+    noteCausal(state, `kinAt:自分の蓄えのあとも want が残って家族の列へ入った延べ（種族）:${a.species}`);
+    if (![a.partnerId ?? -1, a.motherId, a.fatherId].some((id) => id >= 0 && byId.has(id))) noteCausal(state, `kinAt:家族の列へ入ったが判定に届く家族が1人もいなかった延べ（種族）:${a.species}`);
     const rels = [['伴侶', a.partnerId ?? -1], ['母', a.motherId], ['父', a.fatherId]] as const;
     for (const [rel, id] of rels) {
       if (got >= want - 1e-9) break;
