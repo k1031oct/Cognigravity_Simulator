@@ -275,7 +275,27 @@ export function makeClothing(state: SimulationWorldState, a: WorldAgent, wearer:
     cs.tired[work]++;
     return false;
   }
-  // 材は作る本人 a の今いる位置から手の届く帯域のものだけ（子に作る時も採るのは本人。子が本人のそばにいるかは未接続）。
+  // 子の衣（wearer が本人でない）：子が親 a のそばに着いている（Venues.isAt＝AT_VENUE_M の内）時だけ、既存の材の採取と衣作りへ進む。
+  // 着いていなければ生態系・子の衣と clothingSpecies・親の体力・sew技能・made・clothingMade・materialShort・noMaterial のどれも動かさず、作れなかった（false）。
+  // tries・tired（体力20未満）は従来のまま（「作ると決めた数」）。自分の衣は従来どおり。新しい半径・閾値・移動や旅・記憶・在庫・所要時間は置いていない
+  if (wearer !== a && !isAt(state, wearer, a)) {
+    const material = CLOTHING_MATERIAL[a.species];
+    const biomass = (): number =>
+      state.ecosystem.species.reduce((t, sp) => (getSpeciesDefinition(sp.speciesId).product === material ? t + sp.patches.reduce((x, v) => x + v, 0) : t), 0);
+    const eco0 = biomass(), energy0 = a.energy, sew0 = a.skills.sew?.uses ?? 0, cloth0 = wearer.clothing, clothSp0 = wearer.clothingSpecies;
+    const made0 = cs.made.child, made1 = state.necessities.clothingMade[a.species], short0 = state.necessities.materialShort, noMat0 = cs.noMaterial.child;
+    noteCausal(state, `clothAt:child:体力条件を満たして子が在場していなかった延べ（種族）:${a.species}`);
+    // 在場していなければ何も動かさない。動いていれば数える（構造上0。測定のためだけで判断には戻さない）
+    if (
+      biomass() < eco0 - 1e-9 || a.energy < energy0 || (a.skills.sew?.uses ?? 0) > sew0 || wearer.clothing !== cloth0 || wearer.clothingSpecies !== clothSp0 ||
+      cs.made.child !== made0 || state.necessities.clothingMade[a.species] !== made1 || state.necessities.materialShort !== short0 || cs.noMaterial.child !== noMat0
+    ) {
+      noteCausal(state, 'clothAt:child:在場していないのに動いた:生態系・子の衣・親の体力・技能・回数');
+    }
+    return false;
+  }
+  if (wearer !== a) noteCausal(state, `clothAt:child:体力条件を満たして子が在場していた延べ（種族）:${a.species}`);
+  // 材は作る本人 a の今いる位置から手の届く帯域のものだけ（採るのは本人）。
   // 手の届く帯域に材の帯がなければ採らず、体力も使わず、衣も技能も動かさない（作れなかった）
   const gathered = gatherClothingMaterial(state, a, wearer, CLOTHING_EFFORT, CLOTHING_MIN, work);
   if (!gathered.reached) return false;
