@@ -21,7 +21,11 @@ import { coarseIndex, type PlacePacket } from '../../models/SpaceTypes';
 import type { FatigueStats, FatigueThing, SignStage } from '../../models/FatigueTypes';
 import { CAVE_MATTER, NATURAL_CAVE_MATTER, DWELLING_MATTER, FACILITY_MATTER, FATIGUE_FACTORS, ITEM_MATTER, fatigueOf, type FatigueRates } from '../../data/materials';
 import { GRADE_MAX } from '../../data/terrain';
-import { harvestProduct } from '../../models/EcosystemGrid';
+import { getSpeciesDefinition, harvestProduct } from '../../models/EcosystemGrid';
+import type { EcoProduct } from '../../data/ecologyAndIndustries';
+import { bandAt } from '../../data/biomes';
+import { reachableBands } from '../Harvesting';
+import { noteCausal } from '../EmergenceMeter';
 import { turbidityAt } from '../../models/DecomposerLayer';
 import { isSocialBeing } from '../../models/SpeciesSociety';
 import type { Species } from '../../models/types';
@@ -273,16 +277,65 @@ function mendTarget(state: SimulationWorldState, a: WorldAgent): MendTarget | nu
   return best;
 }
 
-/** 対策：傷んだ所を直す（材と体力を使い、疲労を戻す。大工の腕で多く戻る）。直す物がない・材がなければ false */
+/** 修繕の材の種の生態系の量（測定のためだけ。判断には戻さない） */
+function mendProductBiomass(state: SimulationWorldState, product: EcoProduct): number {
+  return state.ecosystem.species.reduce((t, sp) => (getSpeciesDefinition(sp.speciesId).product === product ? t + sp.patches.reduce((v, p) => v + p, 0) : t), 0);
+}
+
+/** 直す対象と回数の状態（測定のためだけ。範囲外で対象が動いていないかの確認に使う。判断には戻さない） */
+function mendSnapshot(state: SimulationWorldState, a: WorldAgent, t: MendTarget): string {
+  const st = state.space.fatigue;
+  const base = `${st.mended.tool}/${st.mended.dwelling}/${st.mended.facility}/${st.mendNoMaterial}/${a.energy}`;
+  if (t.thing === 'tool') return `${base}|${a.toolFatigue}/${a.toolSign}/${a.hasTool}`;
+  if (t.thing === 'dwelling') return `${base}|${t.d.fatigue}/${t.d.integrity}/${t.d.sign}/${t.d.noticedSign}`;
+  return `${base}|${t.b.fatigue}/${t.b.wear}/${t.b.sign}/${t.b.noticedSign}/${state.space.places.length}`;
+}
+
+/**
+ * 対策：傷んだ所を直す（材と体力を使い、疲労を戻す。大工の腕で多く戻る）。直す物がない・材がなければ false。
+ * 材は、直す本人 a の今いる位置から手の届く帯域（Harvesting.reachableBands。住まい・衣・薬草・道しるべ・SelfProvision・goHarvest と同じ既存の判定。
+ * 新しい半径・閾値・移動や旅・記憶・在庫は置いていない）の材だけから採る。手の届く帯域にその材の帯がなければ、
+ * 生態系・直す物・体力・mendNoMaterial のどれも動かさず、成立しなかった（false）。
+ * 手の届く範囲だったが量0の時の扱い（mendNoMaterial を増やして false）は従来のまま。
+ * 生態系のパッチは帯域の中の個々のx位置を持たない（未接続）。本人が住まい・施設そのものに在場しているかは今回は広げていない（未接続。施設を探す400mは従来のまま）。
+ * 測定は mendMat:<道具|住まい|施設>: のキーで数える（判断には戻さない）
+ */
 export function mendThing(state: SimulationWorldState, a: WorldAgent): boolean {
   const st = state.space.fatigue;
   const t = mendTarget(state, a);
   if (!t || a.energy < MEND_MIN_ENERGY) return false;
-  const product = t.thing === 'dwelling' ? DWELLING_PRODUCT[t.d.species] : 'materials';
-  if (harvestProduct(state.ecosystem, product, MEND_EFFORT[t.thing]) <= 0) {
-    st.mendNoMaterial++;
+  const product: EcoProduct = t.thing === 'dwelling' ? DWELLING_PRODUCT[t.d.species] : 'materials';
+  const mk = `mendMat:${t.thing === 'tool' ? '道具' : t.thing === 'dwelling' ? '住まい' : '施設'}:`;
+  const reach = reachableBands(a);
+  const inReach = state.ecosystem.species.some((sp) => {
+    const d = getSpeciesDefinition(sp.speciesId);
+    return d.product === product && reach.includes(d.band);
+  });
+  const eco0 = mendProductBiomass(state, product);
+  const snap0 = mendSnapshot(state, a, t);
+  noteCausal(state, `${mk}試みた延べ（種族）:${a.species}`);
+  noteCausal(state, `${mk}試みた延べ（本人の帯域）:${bandAt(a.y)}`);
+  noteCausal(state, `${mk}試みた延べ（材別）:${product}`);
+  noteCausal(state, `${mk}手の届く帯域に材の帯が${inReach ? '含まれていた' : '含まれていなかった'}`);
+  noteCausal(state, `${mk}${inReach ? '手の届く帯域に材の帯が含まれていた' : '手の届く帯域に材の帯が含まれていなかった'}（種族）:${a.species}`);
+  if (!inReach) {
+    noteCausal(state, `${mk}手の届く範囲になく採らなかった`);
+    // 範囲外では何も動かさない。動いていれば数える（構造上0。測定のためだけで判断には戻さない）
+    if (mendProductBiomass(state, product) < eco0 - 1e-9 || mendSnapshot(state, a, t) !== snap0) {
+      noteCausal(state, `${mk}範囲外で起きた:生態系減少・対象の変化・体力消費・mendNoMaterial`);
+    }
     return false;
   }
+  const got = harvestProduct(state.ecosystem, product, MEND_EFFORT[t.thing], undefined, reach);
+  if (got <= 0) {
+    st.mendNoMaterial++;
+    noteCausal(state, `${mk}手の届く範囲だったが量0だった`);
+    return false;
+  }
+  noteCausal(state, `${mk}採れた件数（種族）:${a.species}`);
+  noteCausal(state, `${mk}採れた件数（本人の帯域）:${bandAt(a.y)}`);
+  noteCausal(state, `${mk}採れた件数（材別）:${product}`);
+  noteCausal(state, `${mk}採れた量（計）`, got);
   a.energy -= MEND_ENERGY;
   const share = MEND_SHARE + MEND_SKILL * skillLevel(a, 'builder');
   if (t.thing === 'tool') {
@@ -304,6 +357,9 @@ export function mendThing(state: SimulationWorldState, a: WorldAgent): boolean {
     if (p) notePlace(p, state.tick, 'mended', a.id, '傷んだ所を直した');
   }
   st.mended[t.thing]++;
+  noteCausal(state, `${mk}成立した件数（種族）:${a.species}`);
+  noteCausal(state, `${mk}成立した件数（本人の帯域）:${bandAt(a.y)}`);
+  noteCausal(state, `${mk}成立した件数（材別）:${product}`);
   return true;
 }
 
