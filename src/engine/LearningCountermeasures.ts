@@ -27,7 +27,8 @@ import { harvestProduct, takeFood } from '../models/EcosystemGrid';
 import { MEDICAL_JOBS, careSkillOf, careJobsFor, type CareUnit } from './Medicine';
 import { learnFrom, learnTrade, skillLevel } from './Skills';
 import type { JobId } from '../data/ecologyAndIndustries';
-import { knowsStoryOf } from './Renown';
+import { knowsStoryOf, rememberedPersonIds } from './Renown';
+import { aliveById } from './InstitutionExpectation';
 import { learningOf } from './LearningVectors';
 import { isNativeUnit, isSpatialUnit } from '../models/LearningTypes';
 import { executeSpatialCountermeasure, spatialCandidates } from './space/SpatialCountermeasures';
@@ -396,24 +397,33 @@ export function executeCountermeasure(
       return true;
     }
     case 'seek_skilled_healer': {
-      // 治療の評判を覚えている治療者のうち習熟の高い人、いなければ同じ経済でいちばん習熟の高い人
-      const eco = economyOf(state, owner);
+      // 頼る治療者は、本人が覚えている出来事に出てくる人（knowsStoryOf と同じ fidelity）の中だけから選ぶ：
+      // その問題を治す技能のある人のうち習熟の高い人（同点は id の小さい人）。覚えていない人・同じ経済の一覧は候補に足さず、
+      // 経済の境界で覚えている相手を消さない。候補がいなければ対策は成立しない
+      noteCausal(state, 'seek:試み');
+      const alive = aliveById(state);
       let best: WorldAgent | null = null;
-      let bestKnown = false;
       let bestLevel = 0;
-      for (const h of state.agents) {
-        if (h === owner || !isSocialBeing(h) || !isCareUnit(unit)) continue;
-        const care = careSkillOf(h, unit as CareUnit);
-        if (!care || economyOf(state, h) !== eco) continue;
-        const known = knowsStoryOf(owner, 'person', h.id) !== null;
-        if (!best || (known && !bestKnown) || (known === bestKnown && (care.level > bestLevel || (care.level === bestLevel && h.id < best.id)))) {
-          best = h;
-          bestLevel = care.level;
-          bestKnown = known;
+      if (isCareUnit(unit)) {
+        for (const id of rememberedPersonIds(owner)) {
+          const h = alive.get(id);
+          if (!h || h === owner || !isSocialBeing(h)) continue;
+          const care = careSkillOf(h, unit as CareUnit);
+          if (!care) continue;
+          if (!best || care.level > bestLevel || (care.level === bestLevel && h.id < best.id)) {
+            best = h;
+            bestLevel = care.level;
+          }
         }
       }
-      if (!best) return false;
+      if (!best) {
+        noteCausal(state, 'seek:覚えている候補がいなかった（成立しなかった）');
+        return false;
+      }
+      noteCausal(state, 'seek:覚えている候補がいた');
+      if (!knowsStoryOf(owner, 'person', best.id)) noteCausal(state, 'seek:覚えていない相手を置いた');
       learningOf(owner).preferredHealerId = best.id;
+      noteCausal(state, 'seek:preferredHealerId を置いた');
       return true;
     }
     case 'move_home': {

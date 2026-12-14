@@ -373,6 +373,9 @@ function sectionSelfRound(rs) {
   head('シード', '件数');
   for (const r of withR) row(r.result.seed, kv(pick(r.result.stage1.causal, 'med:'), 0));
   L.push('');
+  head('シード', '頼る治療者を決める対策（seek:）', '学習へ渡した混み具合（load:）');
+  for (const r of withR) row(r.result.seed, kv(pick(r.result.stage1.causal, 'seek:'), 0), kv(pick(r.result.stage1.causal, 'load:'), 0));
+  L.push('', '- seek:：学習の対策 seek_skilled_healer。候補は本人が覚えている出来事（fidelity 0.3 以上）に出てくる人だけ。load:：患者本人から60m 内の患者数（本人を含む）と在場の治せる人数の帯と最大。careDemand は観測用（判断の読み手なし）。', '');
   head('シード', '治療 計', '回復', '失敗', '物資なしの失敗', '物資なしでなければ治った', '未治療', '物資の出どころ', '出産 介助者あり/なし', '新生児 ケアあり/なし');
   for (const r of withR) {
     const m = r.result.medical;

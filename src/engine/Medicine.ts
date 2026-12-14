@@ -17,7 +17,7 @@
  * - 老化・風化は治らない（医療は不自然な死を減らすもの）
  */
 
-import { noteCausal } from './EmergenceMeter';
+import { meterOf, noteCausal } from './EmergenceMeter';
 import { infoDistance } from '../data/informationChannels';
 import { metersToNorm } from '../data/worldScale';
 import { dispose } from './WorkRounds';
@@ -209,6 +209,12 @@ function presentHealers(state: SimulationWorldState, of: WorldAgent, unit: CareU
   return out;
 }
 
+/** 測定のみ：測定器の欄に最大値を残す */
+function noteMax(state: SimulationWorldState, key: string, v: number): void {
+  const c = meterOf(state).causal;
+  if ((c[key] ?? 0) < v) c[key] = v;
+}
+
 /** 測定のみ：治療者と患者の距離の帯（m） */
 function distBand(state: SimulationWorldState, a: WorldAgent, b: WorldAgent): string {
   const d = Math.hypot(a.x - b.x, a.y - b.y) * state.scale.sizeM;
@@ -239,7 +245,7 @@ export function processMedicine(state: SimulationWorldState): void {
     const c = worstCondition(state, a);
     if (c) patients.push({ a, ...c });
   }
-  // 医療の需要は、患者と身重の人の数をならした値として人々に見える（職の見直しが一瞬の増減で揺れない）
+  // 医療の需要：患者と身重の人の数（世界全体）をならした観測用の値。判断の読み手はない（測定のみ）
   const expecting = humans.filter((a) => a.species === 'human' && a.gestationTimer > 0).length;
   state.medicalStats.careDemand += CARE_DEMAND_SMOOTHING * (patients.length + expecting - state.medicalStats.careDemand);
   if (patients.length === 0) return;
@@ -247,6 +253,8 @@ export function processMedicine(state: SimulationWorldState): void {
   patients.sort((p, q) => q.severity - p.severity || p.a.id - q.a.id);
   const busy = new Map<number, number>();
   const ms = state.medicalStats;
+  const patientSet = new Set(patients.map((q) => q.a));
+  const atR = metersToNorm(state.scale, AT_VENUE_M);
   for (const p of patients) {
     noteCausal(state, 'med:患者の見直し');
     // 候補は実際にその場（AT_VENUE_M の内）にいる治せる人だけ。同じ経済の一覧や世界全体は使わない
@@ -260,13 +268,22 @@ export function processMedicine(state: SimulationWorldState): void {
     const capacityOf = (h: WorldAgent): number => (venueAt(state, 'clinic', h.x, h.y) ? 2 : 1) + (atDay(h) ? 1 : 0);
     const free = healers.filter((h) => (busy.get(h.id) ?? 0) < capacityOf(h));
     const chosen = chooseHealer(p.a, free, p.unit);
-    const load = patients.length / (healers.length + 1);
+    // 学習へ渡す混み具合：患者本人から AT_VENUE_M の内にいる患者（本人を含む）÷（在場の治せる人＋1）。世界全体の患者数は使わない
+    let localPatients = 0;
+    for (const o of nearbyAgents(state, p.a.x, p.a.y, atR)) if (patientSet.has(o) && isAt(state, o, p.a)) localPatients++;
+    const load = localPatients / (healers.length + 1);
+    const band = (n: number): string => (n <= 1 ? String(n) : n <= 2 ? '2' : n <= 5 ? '3-5' : n <= 10 ? '6-10' : '11+');
+    noteCausal(state, `load:その場の患者数:${band(localPatients)}`);
+    noteCausal(state, `load:在場の治せる人数:${band(healers.length)}`);
+    noteMax(state, 'load:その場の患者数（最大）', localPatients);
+    noteMax(state, 'load:在場の治せる人数（最大）', healers.length);
     if (!chosen) {
       // その場に治せる人がいない（またはみな手がふさがっている）：苦しみは不満として溜まる。患者は自分の問題として要因と対策を考える（LearningCycle）
       noteCausal(state, healers.length > 0 ? 'med:未治療:在場の治せる人がみな手いっぱい' : 'med:未治療:その場に治せる人がいない');
       p.a.grievance = Math.min(100, p.a.grievance + 0.4 * p.severity);
       ms.untreated++;
       encounterProblem(state, p.a, p.a, p.unit as ProblemUnit, false, { untreated: true, load });
+      noteCausal(state, 'load:学習へ渡した:未治療');
       noteCausal(state, 'med:未治療の問題遭遇（患者）');
       continue;
     }
@@ -367,6 +384,8 @@ export function processMedicine(state: SimulationWorldState): void {
       // 治せなかった：治療者は提供側の失敗として、患者は自分の身体の問題として、要因と対策を考える（LearningCycle）
       encounterProblem(state, h, p.a, p.unit as ProblemUnit, true, { noSupply: !supplied, load });
       encounterProblem(state, p.a, p.a, p.unit as ProblemUnit, false, { load });
+      noteCausal(state, 'load:学習へ渡した:失敗（治療者）');
+      noteCausal(state, 'load:学習へ渡した:失敗（患者）');
     }
     practise(state, h, care.skill);
     noteRound(state, h, care.skill, { ok: care.level >= p.severity && supplied, route: 'care' });
@@ -452,7 +471,7 @@ function checkNewborns(state: SimulationWorldState): void {
 export type SupplySource = 'herbs' | 'reserve' | 'concept' | 'healerFood' | 'patientFood' | 'bought' | 'none';
 
 export interface MedicalStats {
-  /** 患者と身重の人の数をならした値（世界全体。職の見直しが医療職の需要として見る） */
+  /** 患者と身重の人の数をならした値（世界全体。観測用。判断の読み手はない） */
   careDemand: number;
   treated: number;
   cured: number;

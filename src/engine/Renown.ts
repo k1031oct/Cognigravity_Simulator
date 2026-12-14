@@ -318,6 +318,16 @@ export function personRenown(state: SimulationWorldState, a: WorldAgent): number
 }
 
 /** その人の記憶の中に、この人・物についての出来事があるか（物の物語に触れているか） */
+/** 本人が覚えている出来事（knowsStoryOf と同じ fidelity の扱い）が語っている人の id（重複なし、記憶の順） */
+export function rememberedPersonIds(a: WorldAgent): number[] {
+  const out: number[] = [];
+  for (const m of a.eventMemories) {
+    if (m.fidelity < 0.3) continue;
+    for (const s of m.packet.about ?? []) if (s.kind === 'person' && !out.includes(s.id)) out.push(s.id);
+  }
+  return out;
+}
+
 export function knowsStoryOf(a: WorldAgent, kind: EventSubject['kind'], id: number): EventMemory | null {
   for (const m of a.eventMemories) if (m.fidelity >= 0.3 && isAbout(m.packet, kind, id)) return m;
   return null;
