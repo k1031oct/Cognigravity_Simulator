@@ -25,6 +25,7 @@ import { getSpeciesDefinition, harvestProduct } from '../../models/EcosystemGrid
 import type { EcoProduct } from '../../data/ecologyAndIndustries';
 import { bandAt } from '../../data/biomes';
 import { reachableBands } from '../Harvesting';
+import { isAt } from '../Venues';
 import { noteCausal } from '../EmergenceMeter';
 import { turbidityAt } from '../../models/DecomposerLayer';
 import { isSocialBeing } from '../../models/SpeciesSociety';
@@ -256,21 +257,53 @@ function countChances(state: SimulationWorldState): void {
 
 type MendTarget = { thing: 'tool' } | { thing: 'dwelling'; d: Dwelling } | { thing: 'facility'; b: Building };
 
-/** 気づいている兆しのうち、いちばん進んだもの（同じなら道具 → 住まい → 施設） */
-function mendTarget(state: SimulationWorldState, a: WorldAgent): MendTarget | null {
+/** 在場の判定で候補にならなかった住まい・施設と、候補の延べ（測定のためだけ。判断には戻さない） */
+interface MendPresence {
+  dwellingHere: number;
+  dwellingAway: number;
+  facilityHere: number;
+  facilityAway: number;
+  away: MendTarget[];
+}
+
+/**
+ * 気づいている兆しのうち、いちばん進んだもの（同じなら道具 → 住まい → 施設）。
+ * 道具は本人の持ち物なので従来どおり候補。住まいは本人が住まいの中とみなす距離（DWELLING_REACH。wearDwellings・Exposure と同じ）の内にいる時だけ、
+ * 施設は既存の400m（MEND_REACH_M）で探した上で、本人が着いたとみなす距離（Venues.AT_VENUE_M＝60m。Venues.isAt）の内にいる時だけ候補にする。
+ * 在場していない住まい・施設は候補にならない（兆しの段の比べにも入らない）。新しい半径・閾値は置いていない。
+ */
+function mendTarget(state: SimulationWorldState, a: WorldAgent, pres?: MendPresence): MendTarget | null {
   let best: MendTarget | null = null;
   let stage = 0;
   if (a.hasTool && a.toolSign > stage) {
     best = { thing: 'tool' };
     stage = a.toolSign;
   }
-  if (a.dwelling && a.dwelling.noticedSign > stage) {
-    best = { thing: 'dwelling', d: a.dwelling };
-    stage = a.dwelling.noticedSign;
+  if (a.dwelling && a.dwelling.noticedSign > 0) {
+    const d = a.dwelling;
+    if (Math.hypot(a.x - d.x, a.y - d.y) <= DWELLING_REACH) {
+      if (pres) pres.dwellingHere++;
+      if (d.noticedSign > stage) {
+        best = { thing: 'dwelling', d };
+        stage = d.noticedSign;
+      }
+    } else if (pres) {
+      pres.dwellingAway++;
+      pres.away.push({ thing: 'dwelling', d });
+    }
   }
   const reach = metersToNorm(state.scale, MEND_REACH_M);
   for (const b of state.buildings) {
-    if (b.noticedSign <= stage || Math.hypot(b.x - a.x, b.y - a.y) > reach) continue;
+    if (b.noticedSign <= 0 || Math.hypot(b.x - a.x, b.y - a.y) > reach) continue;
+    if (!isAt(state, a, b)) {
+      if (pres) {
+        pres.facilityAway++;
+        pres.away.push({ thing: 'facility', b });
+      }
+      continue;
+    }
+    if (pres) pres.facilityHere++;
+    if (b.noticedSign <= stage) continue;
     best = { thing: 'facility', b };
     stage = b.noticedSign;
   }
@@ -297,12 +330,38 @@ function mendSnapshot(state: SimulationWorldState, a: WorldAgent, t: MendTarget)
  * 新しい半径・閾値・移動や旅・記憶・在庫は置いていない）の材だけから採る。手の届く帯域にその材の帯がなければ、
  * 生態系・直す物・体力・mendNoMaterial のどれも動かさず、成立しなかった（false）。
  * 手の届く範囲だったが量0の時の扱い（mendNoMaterial を増やして false）は従来のまま。
- * 生態系のパッチは帯域の中の個々のx位置を持たない（未接続）。本人が住まい・施設そのものに在場しているかは今回は広げていない（未接続。施設を探す400mは従来のまま）。
+ * 直す候補：道具は持ち物として従来どおり。住まいは DWELLING_REACH の内、施設は既存の400mで探した上で Venues.AT_VENUE_M（60m）の内に本人が実際にいる時だけ（mendTarget）。
+ * 在場していない住まい・施設は候補にならず、生態系・疲労・丈夫さ／wear・兆し・履歴・体力・mended・mendNoMaterial のどれも動かさない。
+ * 生態系のパッチは帯域の中の個々のx位置を持たない（未接続）。
  * 測定は mendMat:<道具|住まい|施設>: のキーで数える（判断には戻さない）
  */
 export function mendThing(state: SimulationWorldState, a: WorldAgent): boolean {
+  const pres: MendPresence = { dwellingHere: 0, dwellingAway: 0, facilityHere: 0, facilityAway: 0, away: [] };
+  const t0 = mendTarget(state, a, pres);
+  for (const [k, here, away] of [['住まい', pres.dwellingHere, pres.dwellingAway], ['施設', pres.facilityHere, pres.facilityAway]] as const) {
+    const mk = `mendAt:${k}:`;
+    if (here > 0) noteCausal(state, `${mk}気づいている兆しがあって在場していた候補の延べ（種族）:${a.species}`, here);
+    if (away > 0) noteCausal(state, `${mk}在場していなかったため候補にならなかった延べ（種族）:${a.species}`, away);
+  }
+  if (pres.away.length === 0) return mendPresent(state, a, t0);
+  // 在場していない住まい・施設の状態と、直す物がない時の全体（生態系・体力・回数）が動いていないかの確認（測定のためだけ。判断には戻さない）
+  const awaySnap = (): string => pres.away.map((x) => (x.thing === 'dwelling' ? `${x.d.fatigue}/${x.d.integrity}/${x.d.sign}/${x.d.noticedSign}` : x.thing === 'facility' ? `${x.b.fatigue}/${x.b.wear}/${x.b.sign}/${x.b.noticedSign}` : '')).join('|');
+  const allSnap = (): string => {
+    const f = state.space.fatigue;
+    const eco = state.ecosystem.species.reduce((n, sp) => n + sp.patches.reduce((v, q) => v + q, 0), 0);
+    return `${a.energy}/${f.mended.tool}/${f.mended.dwelling}/${f.mended.facility}/${f.mendNoMaterial}/${eco}`;
+  };
+  const s0 = awaySnap();
+  const all0 = allSnap();
+  const r = mendPresent(state, a, t0);
+  if (awaySnap() !== s0 || (t0 === null && allSnap() !== all0)) {
+    noteCausal(state, `mendAt:在場していないのに動いた:生態系・対象・体力・回数（住まい${pres.dwellingAway > 0 ? '有' : '無'}・施設${pres.facilityAway > 0 ? '有' : '無'}）`);
+  }
+  return r;
+}
+
+function mendPresent(state: SimulationWorldState, a: WorldAgent, t: MendTarget | null): boolean {
   const st = state.space.fatigue;
-  const t = mendTarget(state, a);
   if (!t || a.energy < MEND_MIN_ENERGY) return false;
   const product: EcoProduct = t.thing === 'dwelling' ? DWELLING_PRODUCT[t.d.species] : 'materials';
   const mk = `mendMat:${t.thing === 'tool' ? '道具' : t.thing === 'dwelling' ? '住まい' : '施設'}:`;
