@@ -52,7 +52,6 @@ export function behaveHuman(
   state: SimulationWorldState,
   rng: SeededRandom
 ): Point2D {
-  const allAgents = state.agents;
   // 引き受けた務め（依頼・隊商・市・祭り・民兵）があれば、倒れそうでない限りその場所へ向かう（SocietySystem）
   if (agent.task && agent.energy >= 35) {
     agent.intent = agent.task.intent;
@@ -180,23 +179,33 @@ export function behaveHuman(
   }
 
   if (behavior === 'bell') {
-    const lost = allAgents.find(
-      (a) => a.species === 'human' && (a.y < 0.26 || a.isMute) && a.id !== agent.id
-    );
+    // 迷子を知るのは、霧の線を越えている間に、自分の目に入る範囲（deedSee）にいる人だけ（見えない人の位置・y・isMute は使わない。
+    // docs/human-emergence-causal-repair-spec-2026-12-14.md）。従来は世界の全員から距離を問わず最初の1人を知っていた
+    const lost =
+      mistLevel > 0.25
+        ? nearestSeen(state, agent, BELL_ROUTE, (a) => a.species === 'human' && (a.y < 0.26 || a.isMute), true)
+        : null;
     if (lost && mistLevel > 0.25) {
       agent.intent = `白霧の迷子(#${lost.id})を救助`;
       markWork(state, agent);
       if (Math.hypot(agent.x - lost.x, agent.y - lost.y) < 0.05) {
+        // 救助の効果そのものは変えていない。見える範囲（150m）は 0.05（約305m）より小さいので、見えた時点で必ずここへ入る（測定）
+        const dM = Math.hypot(agent.x - lost.x, agent.y - lost.y) / metersToNorm(state.scale, 1);
+        noteCausal(state, `sight:${BELL_ROUTE}:救助効果が起きた`);
+        noteCausal(state, `sight:${BELL_ROUTE}:救助効果:遭遇時の距離m（計）`, dM);
+        noteCausal(state, `sight:${BELL_ROUTE}:救助効果:yの移動量（絶対値の計）`, Math.abs(0.36 - lost.y));
         lost.y = 0.36;
         if (lost.isMute) {
           lost.isMute = false;
           lost.w = [0, 0, 0, 0.2];
+          noteCausal(state, `sight:${BELL_ROUTE}:救助効果:isMute解除とWの置き直し`);
         }
       }
       return { x: lost.x, y: lost.y };
     }
     if (mistLevel > 0.25) {
-      // 迷子がいなくても、霧の濃い間は集まり場の外れに立って見張る（見守りの営み）
+      // 迷子が見えなければ、霧の濃い間は集まり場の外れに立って見張る（見守りの営み）
+      noteCausal(state, `sight:${BELL_ROUTE}:見張りに進んだ`);
       const p = gatherPlace(state, agent);
       const post = { x: p.x, y: p.y - metersToNorm(state.scale, 40) };
       agent.intent = '霧の中、集まり場の外れで見張る';
@@ -363,6 +372,8 @@ export function behaveHuman(
   return spotC;
 }
 
+const BELL_ROUTE = '鈴守りが迷子を探す';
+
 /** 探す相手の距離の帯（m）。見える範囲（deedSee）の内側を分ける（測定のみ） */
 const SEEK_BANDS_M = [30, 60, 100, Infinity];
 const SEEK_BAND_LABELS = ['〜30m', '30〜60m', '60〜100m', '100m〜見える範囲'];
@@ -377,13 +388,17 @@ function nearestSeen(
   state: SimulationWorldState,
   a: WorldAgent,
   route: string,
-  match: (o: WorldAgent) => boolean
+  match: (o: WorldAgent) => boolean,
+  /** 測定のみ：見える範囲の外の候補を、2km で切らずに「2km以内／2kmの外」へ分けて数える（bell。従来が距離無制限だったため） */
+  splitBeyond = false
 ): WorldAgent | null {
   const sight = infoDistance(state.scale, 'deedSee');
   const far = metersToNorm(state.scale, 2000);
   let best: WorldAgent | null = null;
   let bd = Infinity;
   let unseenCandidate = false;
+  let unseenNear = false;
+  let unseenFar = false;
   for (const o of state.agents) {
     if (o === a || !match(o)) continue;
     const d = Math.hypot(o.x - a.x, o.y - a.y);
@@ -394,6 +409,9 @@ function nearestSeen(
       }
     } else if (d <= far) {
       unseenCandidate = true; // 測定のみ。判断へは戻さない
+      unseenNear = true;
+    } else if (splitBeyond) {
+      unseenFar = true; // 測定のみ。判断へは戻さない
     }
   }
   noteCausal(state, `sight:${route}:探した延べ`);
@@ -407,7 +425,9 @@ function nearestSeen(
     if (bd > sight) noteCausal(state, `sight:${route}:見える範囲の外の相手を選んだ`);
   } else {
     noteCausal(state, `sight:${route}:見える範囲に相手がいなかった`);
-    if (unseenCandidate) noteCausal(state, `sight:${route}:（測定のみ）見える範囲の外に候補がいた（選ばず）`);
+    if (unseenCandidate || unseenFar) noteCausal(state, `sight:${route}:（測定のみ）見える範囲の外に候補がいた（選ばず）`);
+    if (splitBeyond && unseenNear) noteCausal(state, `sight:${route}:（測定のみ）見える範囲の外に候補がいた:2km以内`);
+    if (splitBeyond && unseenFar) noteCausal(state, `sight:${route}:（測定のみ）見える範囲の外に候補がいた:2kmの外`);
   }
   return best;
 }
