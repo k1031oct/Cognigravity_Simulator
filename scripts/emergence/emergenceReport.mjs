@@ -455,6 +455,18 @@ function sectionSelfRound(rs) {
   L.push('- 住まいの材（buildDwellingAt）は、建てる本人 a の今いる位置から手の届く帯域（Harvesting.reachableBands。衣・薬草・goHarvest・SelfProvision と同じ既存の判定。新しい半径・閾値・移動や旅・記憶・在庫は置いていない）の材だけを harvestProduct へ渡して採る。材は人間 materials（帯4）・海の民 coral（帯5）・山の民 mistMoss（帯1・2）。手の届く帯域にその種族の住まいの材の帯がなければ、生態系の減少・住まいの変化・体力消費（12）・materialShort のどれも起こさず、建てられなかった（null）。手の届く範囲だったが量が DWELLING_MIN に足りない時の扱い（体力12を使い materialShort を増やして null）と、DWELLING_EFFORT（3）・DWELLING_MIN（2.5）・体力消費12は変えていない。', '');
   L.push('- 試みた延べは、材を採る手前（buildDwellingAt に届いた試みの数）。「範囲外で…起きた」は、範囲外の試みのあと材の種の生態系・体力・住まい（差し替えや耐久）・dwellingsBuilt・materialShort のどれかが動いた件数（構造上0。経路を通らなければ未検証）。試みた延べが0ならその経路を通らなかったので未検証。Family 側は、null が返ると baseBuildFailed と conceptionDeferred を数える既存の扱いのまま（範囲外の試みもこの失敗に数えられる。このレポートの「拠点」欄はその既存の欄）。', '');
   L.push('- 未接続：(1) 建てる場所（homeX/homeY や Family が決めた x/y）に本人が在場しているかは広げていない（材を採るのは本人の今いる帯域で、建つのは決めた場所）。(2) 生態系のパッチは帯域の中の個々のx位置を持たない（同じ帯域に入っていれば帯域の中のどこにいても採れる）。(3) 他の harvestProduct の呼び出し先（Desires の rawFood（人間の自立欲の採取は接続済み）、IndustrySupplyChainEngine のマクロ産業、Fatigue（修繕の材）・CaveOmens など）は今回広げていない。(4) 子に衣を作る場合の子の在場は広げていない（衣の欄の未接続のまま）。', '');
+  L.push('### 道しるべの設置・手入れへの在場（waymarkAt:<新規|手入れ>:。実行全体。SpatialCountermeasures の setWaymark。対象（手入れは既存の道しるべ、新規は at）から AT_VENUE_M=60m 以内にいる時だけ材の採取と設置・手入れへ進む）', '');
+  head('シード', '対象', '体力条件を満たして在場していた延べ（種族別）', '体力条件を満たして在場していなかった延べ（種族別）', '在場していないのに生態系・道しるべ・体力・回数が動いた');
+  for (const r of withR) {
+    const c = r.result.stage1.causal;
+    for (const th of ['新規', '手入れ']) {
+      const k = `waymarkAt:${th}:`;
+      row(r.result.seed, th, kv(pick(c, `${k}体力条件を満たして在場していた延べ（種族）:`), 0), kv(pick(c, `${k}体力条件を満たして在場していなかった延べ（種族）:`), 0), g(c, `${k}在場していないのに動いた:生態系・道しるべ・体力・回数`));
+    }
+  }
+  L.push('');
+  L.push('- 道しるべ（setWaymark）は、最後に迷った・見えなかった記憶の場所 at（なければ本人）を選び、at から既存 MARK_APART_M（150m）未満に既存の道しるべがあればそれを手入れ（wear を0）、なければ at に新規の道しるべ・landmark・waymarksSet を足す。この選び方と体力25以上は従来のまま。そのうえで、実際に手を入れる対象（手入れは既存の道しるべ、新規は at）から既存の Venues.AT_VENUE_M（60m。Venues.isAt）以内に本人がいる時だけ、既存の材の採取（reachableBands・MARK_EFFORT）と設置・手入れ（MARK_ENERGY）へ進む。在場していなければ、生態系・道しるべ／landmark・wear・waymarksSet・体力のどれも動かさず、成立しなかった（false）。新しい半径・閾値・移動や旅・記憶・在庫・所要時間は置いていない。荷縛り bind_load は本人の荷なので対象外。', '');
+  L.push('- 延べは、setWaymark が体力25以上で在場の判定に届いた1回ごとの数（体力不足で最初に false になる分は含まない）。「在場していないのに動いた」は、在場していなかった試みのあとに材の生態系・体力・既存の道しるべの wear・道しるべ／landmark の数・waymarksSet のどれかが動いた件数（構造上0。経路を通らなければ未検証）。以下の spatialMat の waymark_new／waymark_tend の延べは、在場していた本人の試みだけを数える（在場の判定が材を採る手前に入ったため。前回までの延べは在場の判定なしの数で意味が違う）。bind_load は従来どおり。', '');
   L.push('### 道しるべ・荷縛りの材を採る（spatialMat:<経路>:。実行全体。SpatialCountermeasures の setWaymark・bind_load）', '');
   for (const [route, label] of [['waymark_new', '道しるべを新しく立てる（set_waymark。近くに既存の道しるべがない場合。材は materials＝黒木マングローブ・帯4）'], ['waymark_tend', '道しるべを手入れする（set_waymark。近くに既存の道しるべがある場合。材は materials・帯4）'], ['bind_load', '荷を縛る（bind_load。材は reeds＝塩華アシ・帯4）']]) {
     L.push(`#### ${label}`, '');
@@ -468,7 +480,7 @@ function sectionSelfRound(rs) {
   }
   L.push('- 道しるべ（setWaymark）と荷縛り（bind_load）の材は、本人 a の今いる位置から手の届く帯域（Harvesting.reachableBands。住まい・衣・薬草・goHarvest・SelfProvision と同じ既存の判定。新しい半径・閾値・移動や旅・記憶・在庫は置いていない）の材だけを harvestProduct へ渡して採る。道しるべは materials（黒木マングローブ・帯4だけ）、荷縛りは reeds（塩華アシ・帯4だけ）。手の届く帯域に帯4がなければ、生態系の減少・道しるべや荷縛りの変化・体力消費のどれも起こさず、成立しなかった（false）。手の届く範囲だったが量0の時は従来どおり false（体力は使わない）。MARK_EFFORT・MARK_ENERGY・MARK_APART_M・BIND_EFFORT・荷縛りの体力1は変えていない。', '');
   L.push('- 試みた延べは、材を採る手前に届いた数（道しるべは体力25未満で材を採る前に false になる分を含まない。従来から同じ順序）。「範囲外で…起きた」は、範囲外の試みのあと材の種の生態系・体力・道しるべ（既存の摩耗・数・landmarks・waymarksSet）・荷縛り（bindUntil・loadsBound）のどれかが動いた件数（構造上0。経路を通らなければ未検証）。試みた延べが0ならその経路を通らなかったので未検証。', '');
-  L.push('- 未接続：(1) 道しるべを立てる場所（最後に迷った・見えなかった所 at）に本人が在場しているかは広げていない（材を採るのは本人の今いる帯域で、立つのは at）。(2) 建てる場所（住まいの homeX/homeY・Family の x/y）への在場は広げていない。(3) 子に衣を作る場合の子の在場は広げていない。(4) 生態系のパッチは帯域の中の個々のx位置を持たない（同じ帯域に入っていれば帯域の中のどこにいても採れる）。(5) 他の harvestProduct の呼び出し先（Desires の rawFood（人間の自立欲の採取は接続済み）、IndustrySupplyChainEngine のマクロ産業、Fatigue（修繕の材）・CaveOmens など）は今回広げていない。', '');
+  L.push('- 未接続：(1) 道しるべを立てる場所（at）・手入れする道しるべへの在場は今回接続した（上の waymarkAt）。(2) 建てる場所（住まいの homeX/homeY・Family の x/y）への在場は広げていない。(3) 子に衣を作る場合の子の在場は広げていない。(4) 生態系のパッチは帯域の中の個々のx位置を持たない（同じ帯域に入っていれば帯域の中のどこにいても採れる）。(5) 他の harvestProduct の呼び出し先（Desires の rawFood（人間の自立欲の採取は接続済み）、IndustrySupplyChainEngine のマクロ産業、Fatigue（修繕の材）・CaveOmens など）は今回広げていない。', '');
   L.push('### 修繕の住まい・施設への在場（mendAt:<対象>:。実行全体。Fatigue の mendThing。住まいは DWELLING_REACH の内、施設は400m内のうち AT_VENUE_M=60m の内にいる時だけ候補）', '');
   head('シード', '対象', '気づいている兆しがあって在場していた候補の延べ（種族別）', '在場していなかったため候補にならなかった延べ（種族別）');
   for (const r of withR) {

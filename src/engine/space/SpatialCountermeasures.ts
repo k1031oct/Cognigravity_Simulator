@@ -15,6 +15,7 @@ import { getSpeciesDefinition, harvestProduct } from '../../models/EcosystemGrid
 import type { EcoProduct } from '../../data/ecologyAndIndustries';
 import { bandAt } from '../../data/biomes';
 import { reachableBands } from '../Harvesting';
+import { isAt } from '../Venues';
 import { noteCausal } from '../EmergenceMeter';
 import { metersToNorm } from '../../data/worldScale';
 import { GROW_TEACH, growIntellect } from '../LearningVectors';
@@ -116,7 +117,7 @@ type SpatialMaterialRoute = 'waymark_new' | 'waymark_tend' | 'bind_load';
  * 新しい半径・閾値・移動や旅・記憶・在庫は置いていない）の材だけから採る。手の届く帯域にその材（materials／reeds）の帯がなければ、
  * 生態系・道しるべ／荷縛り・体力のどれも動かさず、採らなかった（reached=false。成立しなかった）。
  * 手の届く範囲だったが量0の時の扱い（呼び出し側が false を返し、体力は使わない）は従来のまま。
- * 生態系のパッチは帯域の中の個々のx位置を持たない（未接続）。道しるべを立てる場所（at）への在場は今回は広げていない（未接続）。
+ * 生態系のパッチは帯域の中の個々のx位置を持たない（未接続）。道しるべの設置・手入れへの在場（手入れは既存の道しるべ、新規は at に本人が Venues.AT_VENUE_M の内にいる）は setWaymark で判定する（荷縛り bind_load は本人の荷なので対象外）。
  * 測定は spatialMat:<route>: のキーで数える（判断には戻さない）
  */
 function gatherSpatialMaterial(
@@ -171,6 +172,21 @@ function setWaymark(state: SimulationWorldState, a: WorldAgent): boolean {
   const marks0 = sp.waymarks.length;
   const landmarks0 = sp.landmarks.length;
   const set0 = sp.stats.waymarksSet;
+  // 実際に手を入れる対象（手入れなら既存の道しるべ、新規なら at）に、本人が着いている（Venues.AT_VENUE_M の内）時だけ材の採取と設置・手入れへ進む。
+  // 記憶の選び方・MARK_APART_M・体力25以上は従来のまま。着いていなければ何も動かさず成立しない。新しい半径・閾値・移動や旅・記憶・在庫・所要時間は置いていない
+  const ak = `waymarkAt:${old ? '手入れ' : '新規'}:`;
+  if (!isAt(state, a, old ?? at)) {
+    noteCausal(state, `${ak}体力条件を満たして在場していなかった延べ（種族）:${a.species}`);
+    // 在場していなければ何も動かさない。動いていれば数える（構造上0。測定のためだけで判断には戻さない）
+    if (
+      productBiomass(state, 'materials') < eco0 - 1e-9 || a.energy < energy0 || old?.wear !== wear0 ||
+      sp.waymarks.length !== marks0 || sp.landmarks.length !== landmarks0 || sp.stats.waymarksSet !== set0
+    ) {
+      noteCausal(state, `${ak}在場していないのに動いた:生態系・道しるべ・体力・回数`);
+    }
+    return false;
+  }
+  noteCausal(state, `${ak}体力条件を満たして在場していた延べ（種族）:${a.species}`);
   const gathered = gatherSpatialMaterial(state, a, 'materials', MARK_EFFORT, route);
   if (!gathered.reached) {
     // 範囲外では何も動かさない。動いていれば数える（構造上0。測定のためだけで判断には戻さない）
