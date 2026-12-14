@@ -10,7 +10,10 @@
 import type { SimulationWorldState } from '../../models/WorldState';
 import type { WorldAgent } from '../../models/WorldAgent';
 import type { OmenKind, PlacePacket } from '../../models/SpaceTypes';
-import { harvestProduct } from '../../models/EcosystemGrid';
+import { getSpeciesDefinition, harvestProduct } from '../../models/EcosystemGrid';
+import { bandAt } from '../../data/biomes';
+import { reachableBands } from '../Harvesting';
+import { noteCausal } from '../EmergenceMeter';
 import { metersToNorm } from '../../data/worldScale';
 import { nearbyAgents } from '../InformationPropagation';
 import { noteChance, spatialFailure } from './SpatialEvents';
@@ -145,16 +148,65 @@ function nearestWarned(state: SimulationWorldState, a: WorldAgent): PlacePacket 
 /** その人が、危ない穴を掘ったことがあるか（掘った人ほど、補強と掘り方を思いつく） */
 export const dugWarned = (state: SimulationWorldState, a: WorldAgent): boolean => (nearestWarned(state, a)?.workers[a.id] ?? 0) > 0;
 
-/** 対策：材で支えを入れる（気づいた予兆がなければ、近くの深い穴に）。丈夫さが戻り、予兆がやむ */
+/** 補強の材（materials）の生態系の量（測定のためだけ。判断には戻さない） */
+function shoreBiomass(state: SimulationWorldState): number {
+  return state.ecosystem.species.reduce((t, sp) => (getSpeciesDefinition(sp.speciesId).product === 'materials' ? t + sp.patches.reduce((v, q) => v + q, 0) : t), 0);
+}
+
+/** 補強で動く物の状態（測定のためだけ。範囲外で何も動いていないかの確認に使う。判断には戻さない） */
+function shoreSnapshot(state: SimulationWorldState, a: WorldAgent, p: PlacePacket): string {
+  return `${a.energy}/${p.integrity}/${p.shoredUntil}/${p.history.length}/${state.space.stats.shored}/${state.space.fatigue.mended.cave}`;
+}
+
+/**
+ * 対策：材で支えを入れる（気づいた予兆がなければ、近くの深い穴に）。丈夫さが戻り、予兆がやむ。
+ * 材（materials＝黒木マングローブ・帯4だけ）は、補強する本人 a の今いる位置から手の届く帯域（Harvesting.reachableBands。
+ * 住まい・衣・薬草・道しるべ・修繕・SelfProvision・goHarvest と同じ既存の判定。新しい半径・閾値・移動や旅・記憶・在庫は置いていない）の材だけから採る。
+ * 手の届く帯域に帯4がなければ、生態系・穴の丈夫さ・shoredUntil・履歴・体力・shored・mended.cave のどれも動かさず、成立しなかった（false）。
+ * 手の届く範囲だったが量0の時（何も変えず false）と値（体力25以上・SHORE_EFFORT・SHORE_ENERGY・SHORE_GAIN・NEAR_M）は従来のまま。
+ * 本人が穴そのものに在場しているかは今回は広げていない（未接続。予兆のある穴・深い穴を探す350mは従来のまま）。
+ * 生態系のパッチは帯域の中の個々のx位置を持たない（未接続）。測定は shoreMat:<予兆|深い穴>: のキーで数える（判断には戻さない）
+ */
 export function shoreUp(state: SimulationWorldState, a: WorldAgent, until: number): boolean {
-  const p = nearestWarned(state, a) ?? (a.spatial.caveinTick >= 0 ? nearestDeepHole(state, a) : null);
-  if (!p || a.energy < 25 || harvestProduct(state.ecosystem, 'materials', SHORE_EFFORT) <= 0) return false;
+  const warned = nearestWarned(state, a);
+  const p = warned ?? (a.spatial.caveinTick >= 0 ? nearestDeepHole(state, a) : null);
+  if (!p || a.energy < 25) return false;
+  const mk = `shoreMat:${warned ? '予兆' : '深い穴'}:`;
+  const reach = reachableBands(a);
+  const inReach = state.ecosystem.species.some((sp) => {
+    const d = getSpeciesDefinition(sp.speciesId);
+    return d.product === 'materials' && reach.includes(d.band);
+  });
+  const eco0 = shoreBiomass(state);
+  const snap0 = shoreSnapshot(state, a, p);
+  noteCausal(state, `${mk}試みた延べ（種族）:${a.species}`);
+  noteCausal(state, `${mk}試みた延べ（本人の帯域）:${bandAt(a.y)}`);
+  noteCausal(state, `${mk}手の届く帯域に帯4が${inReach ? '含まれていた' : '含まれていなかった'}`);
+  noteCausal(state, `${mk}${inReach ? '手の届く帯域に帯4が含まれていた' : '手の届く帯域に帯4が含まれていなかった'}（種族）:${a.species}`);
+  if (!inReach) {
+    noteCausal(state, `${mk}手の届く範囲になく採らなかった`);
+    // 範囲外では何も動かさない。動いていれば数える（構造上0。測定のためだけで判断には戻さない）
+    if (shoreBiomass(state) < eco0 - 1e-9 || shoreSnapshot(state, a, p) !== snap0) {
+      noteCausal(state, `${mk}範囲外で起きた:生態系減少・穴の変化・体力消費・回数の増加`);
+    }
+    return false;
+  }
+  const got = harvestProduct(state.ecosystem, 'materials', SHORE_EFFORT, undefined, reach);
+  if (got <= 0) {
+    noteCausal(state, `${mk}手の届く範囲だったが量0だった`);
+    return false;
+  }
+  noteCausal(state, `${mk}採れた件数（種族）:${a.species}`);
+  noteCausal(state, `${mk}採れた件数（本人の帯域）:${bandAt(a.y)}`);
+  noteCausal(state, `${mk}採れた量（計）`, got);
   a.energy -= SHORE_ENERGY;
   p.integrity = Math.min(1, p.integrity + SHORE_GAIN);
   p.shoredUntil = until;
   notePlace(p, state.tick, 'shored', a.id, '支えを入れて補強した');
   state.space.stats.shored++;
   state.space.fatigue.mended.cave++;
+  noteCausal(state, `${mk}成立した件数（種族）:${a.species}`);
+  noteCausal(state, `${mk}成立した件数（本人の帯域）:${bandAt(a.y)}`);
   return true;
 }
 
