@@ -449,6 +449,9 @@ function sectionFunnel(withR, kv, pick, g) {
       head('シード', '越境（伴侶なし・反抗者でない海の民）', '潮間帯にいたTick（区分別）');
       row(r.result.seed, kv(pick(c, 'exc:'), 0), kv(pick(c, 'exc:潮間帯にいたTick:'), 0));
       L.push('');
+      head('シード', '潮珀の吐き出し・浮上（amber:。距離は正規化座標）', '学んだ対策 shed_at_tide（shed:。出発時の値は計）', '伴侶のいる反抗者の行き先（rebel:、Tick）');
+      row(r.result.seed, kv(pick(c, 'amber:'), 4), kv(pick(c, 'shed:'), 1), kv(pick(c, 'rebel:'), 0));
+      L.push('');
       head('シード', '帰還・採食（区分：反抗者／通常・伴侶あり／なし。試みは理由別、途中の死は場所・死因別）');
       const rt = pick(c, 'ret:');
       for (const cls of [...new Set(Object.keys(rt).map((k) => k.split(':')[0]))].sort()) row(r.result.seed, `${cls}：${kv(pick(rt, `${cls}:`), 0)}`);

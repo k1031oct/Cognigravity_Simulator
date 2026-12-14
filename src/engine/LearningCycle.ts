@@ -258,6 +258,11 @@ export function runHypothesis(state: SimulationWorldState, owner: WorldAgent, su
   // 実行前の状態（前後比較の「前」）
   const before = rawVectorOf(state, subject, h.unit, h.provider, vec);
   const done = executeCountermeasure(state, h.counter, owner, subject, h.unit, h.window);
+  if (done === 'deferred') {
+    // 身体が対策を実行できる状態にない（海の民の生理の線）：試みに数えず、評価も開かず、仮説は捨てずに持ち越す
+    h.trials--;
+    return;
+  }
   if (h.unit === 'exposure' && owner.species === 'human') (state.necessities.cloth.chosen[h.counter] ??= { executed: 0, failed: 0 })[done ? 'executed' : 'failed']++;
   if (!done) {
     st.unexecutable++;

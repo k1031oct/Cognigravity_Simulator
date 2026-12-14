@@ -33,6 +33,7 @@ import { classifyDeath } from './Medicine';
 import { noteHumanKill } from './WildPredators';
 import { addMoment } from '../models/SpeciesEndowment';
 import { noteFunnelDeath } from './IgnitionFunnel';
+import { noteCausal } from './EmergenceMeter';
 
 /** 海・山の民が死んだ時、空きに応じて生まれ直す力を溜め、満ちていれば1体が生まれ直す */
 function accumulateRebirth(state: SimulationWorldState, species: 'highlander' | 'abyssal'): boolean {
@@ -300,6 +301,7 @@ export function processEnvironmentMaintenance(
       value: nodeValue,
     });
     state.coreMemory = Math.max(240, state.coreMemory - nodeValue * 0.55);
+    noteCausal(state, 'amber:深海結晶から浮かんだ');
   }
   // 基準容量(400)を超えて堆積した深海記憶は、海流へと少しずつ自然還流して定常域に収束する
   if (state.coreMemory > 400) {

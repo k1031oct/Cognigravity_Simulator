@@ -21,6 +21,8 @@ import {
 import { clamp } from '../utils/math';
 import { economyOf } from './LocalEconomy';
 import { noteCausal } from './EmergenceMeter';
+import { departOnExcursion, excursionHeldBack } from '../models/AgentBehavior';
+import { noteSnapshot } from './IgnitionFunnel';
 import { harvestProduct, takeFood } from '../models/EcosystemGrid';
 import { MEDICAL_JOBS, careSkillOf, careJobsFor, type CareUnit } from './Medicine';
 import { learnFrom, learnTrade, skillLevel } from './Skills';
@@ -236,14 +238,30 @@ const MIST_WATER_PRICE = 8;
 /** 霧の濃い所から離れて暮らす長さ（評価の窓の何倍か） */
 const SHELTER_WINDOWS = 2;
 
-/** 海・山の民の対策を実行する（生理の台本の状態を切り替える。実行できなければ false） */
-function executeNativeCountermeasure(state: SimulationWorldState, counter: CountermeasureId, owner: WorldAgent, window: number): boolean | null {
+/** 海・山の民の対策を実行する（生理の台本の状態を切り替える。実行できなければ false、生理の線で今は出ないなら 'deferred'） */
+function executeNativeCountermeasure(state: SimulationWorldState, counter: CountermeasureId, owner: WorldAgent, window: number): boolean | 'deferred' | null {
   switch (counter) {
-    case 'shed_at_tide':
+    case 'shed_at_tide': {
       // 次の潮を待たずに浅瀬へ出て、濁りを潮珀として吐き出す（伴侶のそばにいる間は出られない）
-      if (owner.species !== 'abyssal' || owner.partnerId !== null || owner.cycleState !== 'home') return false;
-      owner.cycleState = 'excursion';
+      noteCausal(state, 'shed:選ばれた');
+      if (owner.species !== 'abyssal' || owner.partnerId !== null || owner.cycleState !== 'home') {
+        noteCausal(state, `shed:実行できなかった:${owner.species !== 'abyssal' ? '海の民でない' : owner.partnerId !== null ? '伴侶あり' : '故郷にいない'}`);
+        return false;
+      }
+      // 潮での出発と同じ既存の生理の線を通る。線を下回っている・線で始まった帰還が戻っていない間は出ず、
+      // 学んだ対策は失敗とせず持ち越す（身体が戻った後に、既存の判断で再び選ばれる）
+      const held = excursionHeldBack(owner);
+      if (held !== null) {
+        noteCausal(state, `shed:生理の線で見送った:${held}`);
+        return 'deferred';
+      }
+      departOnExcursion(owner, state, '対策で越境に出た');
+      noteCausal(state, 'shed:越境に出た');
+      noteCausal(state, 'shed:出発時の食料値（計）', owner.satiety);
+      noteCausal(state, 'shed:出発時の体力（計）', owner.energy);
+      noteSnapshot(state, '越境に出た時:対策（shed_at_tide）', owner);
       return true;
+    }
     case 'drink_mist_water': {
       // 霧水を、近くの調合師から買う。売り手がいなければ神殿の湧き霧水を塩貨の供え物で汲む：種族を越えた売り買い
       const bought = buyGood(state, owner, 'mistWater', 0.8);
@@ -327,7 +345,7 @@ export function executeCountermeasure(
   subject: WorldAgent,
   unit: ProblemUnit,
   window: number
-): boolean {
+): boolean | 'deferred' {
   const ls = state.learning.stats;
   const native = executeNativeCountermeasure(state, counter, owner, window);
   if (native !== null) return native;

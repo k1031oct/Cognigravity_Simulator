@@ -22,7 +22,7 @@ import { infoDistance } from '../data/informationChannels';
 import { nearbyAgents } from '../engine/InformationPropagation';
 import { TARGET_PUSH_STOP } from './AgentInteraction';
 import { noteForager, noteMaster, noteSnapshot, retClassOf } from '../engine/IgnitionFunnel';
-import { noteCausal } from '../engine/EmergenceMeter';
+import { meterOf, noteCausal } from '../engine/EmergenceMeter';
 import { SEA_FEED_Y, inNativeMetabolism, naturalFoodAtHand } from '../engine/NativeMetabolism';
 import { APPETITE_SATIETY } from '../engine/PopulationCarryingCapacity';
 import { AWAY_MIN_ENERGY, HUNGRY_NATIVE } from './NativeSocialLife';
@@ -276,7 +276,9 @@ function behaveAbyssal(
   if (agent.partnerId === null) agent.bondSet = false;
   if (agent.partnerId !== null) {
     if (agent.homeward) endHomeward(agent, state, '伴侶ができた');
-    if (agent.isRebel && !agent.forage && !below) return rebelTarget();
+    // 伴侶のいる反抗者も、反抗の印（isRebel・rebellion）は消さずに、線を下回れば採食の往復、そうでなければ
+    // 結ばれた場所・拠点で伴侶と暮らす既存の経路へ（反抗者の行き先へは返さない）
+    if (agent.isRebel) noteCausal(state, `rebel:伴侶ありTick:${agent.forage || below ? '採食の往復' : '結ばれた場所・拠点・伴侶のそば'}`);
     return partneredAbyssal(agent, state);
   }
 
@@ -312,15 +314,13 @@ function behaveAbyssal(
       }
       if (agent.cycleState === 'home') {
         // 越境の出発：衝動は既存どおり溜まる。生理の線を下回っている間（線で始まった帰還が線まで戻る前を含む）は出ず、衝動は捨てずに持ち越す
-        const ready = !below && !(agent.homeward && agent.homeward.reason !== '潮が引いた' && !homewardRecovered(agent));
-        if (feelsExcursionUrge(agent, ready)) {
-          endHomeward(agent, state, '再び越境に出た');
-          agent.cycleState = 'excursion';
-          agent.excursionStart = state.tick;
+        const held = excursionHeldBack(agent);
+        if (feelsExcursionUrge(agent, held === null)) {
+          departOnExcursion(agent, state, '再び越境に出た');
           noteCausal(state, 'exc:越境に出た');
           noteSnapshot(state, '越境に出た時', agent);
         } else if (agent.excursionUrge >= 1) {
-          noteCausal(state, `exc:衝動は満ちたが見送った:${below ? lineReason(agent) : '帰還の回復の途中'}`);
+          noteCausal(state, `exc:衝動は満ちたが見送った:${held ?? '線より上'}`);
         }
       }
     } else if (away() && !agent.homeward) {
@@ -345,18 +345,29 @@ function behaveAbyssal(
   if (h && h.reached >= 0 && agent.homeward && homewardRecovered(agent)) endHomeward(agent, state, '線まで戻り、通常の周期へ');
 
   if (away()) {
-    // 濁りの溜まった海の民は、越境先の浅瀬でそれを潮珀として吐き出す（濁りが深いほど鉱脈は大きい）
+    // 濁りの溜まった海の民は、越境先の浅瀬でそれを潮珀として吐き出す（濁りが深いほど鉱脈は大きい）。
+    // 吐き出すのは本人が実際に浅瀬（既存の領域判定で潮間帯）にいる Tick だけで、結節は本人のいる場所に生まれる。
+    // 故郷の海にいる間は吐き出さない（離れた浅瀬に結節を作らない）。
     // 浅瀬の鉱脈がいっぱいで吐き出せなければ、排出が滞る（NativeProblems）
-    if (agent.noise >= ABYSSAL_SHED_NOISE && state.shiohakuNodes.length >= scaleCount(state.scale, 30)) agent.shedBlockedTick = state.tick;
-    if (agent.noise >= ABYSSAL_SHED_NOISE && state.shiohakuNodes.length < scaleCount(state.scale, 30)) {
+    const zone = agent.getZone();
+    if (agent.noise >= ABYSSAL_SHED_NOISE && zone !== 'tidal') {
+      noteCausal(state, `amber:濁りは線以上だが浅瀬にいない（吐き出さず）:${zone}${agent.homeward ? ':帰還中' : ''}`);
+    }
+    if (agent.noise >= ABYSSAL_SHED_NOISE && zone === 'tidal' && state.shiohakuNodes.length >= scaleCount(state.scale, 30)) {
+      agent.shedBlockedTick = state.tick;
+      noteCausal(state, 'amber:結節数の上限で吐き出せなかった');
+    }
+    if (agent.noise >= ABYSSAL_SHED_NOISE && zone === 'tidal' && state.shiohakuNodes.length < scaleCount(state.scale, 30)) {
       const node = {
-        x: clamp(agent.x, 0.15, 0.85),
-        y: clamp(agent.y, 0.62, 0.72),
+        // 世界の端の既存の座標制限（0.02〜0.98）だけ。本人は移動でその内側にいるので、ふつうは本人の座標そのまま
+        x: clamp(agent.x, 0.02, 0.98),
+        y: clamp(agent.y, 0.02, 0.98),
         value: clamp(16 + (agent.noise - ABYSSAL_SHED_NOISE) * 0.5, 16, 26),
       };
       state.shiohakuNodes.push(node);
       inscribeShiohakuCrystal(state, agent, node.x, node.y);
       agent.noise = Math.max(0, agent.noise - 8);
+      noteShed(state, agent, node);
     }
     if (agent.homeward) {
       // 帰ろうとしている：真下の故郷の海の深みへ（伴侶のいる海の民の採食と同じ行き先）
@@ -376,6 +387,37 @@ function behaveAbyssal(
   agent.noise += 0.14;
   agent.intent = '深海大結晶と記憶振動を同期';
   return { x: 0.5 + Math.cos(state.tick * 0.02 + agent.id) * 0.28, y: 0.88 + Math.sin(agent.id) * 0.05 };
+}
+
+/** 測定のみ：海の民の潮珀の吐き出し（本人の領域・結節との距離・帰還中か・本人の状態） */
+function noteShed(state: SimulationWorldState, a: WorldAgent, node: { x: number; y: number }): void {
+  const d = Math.hypot(node.x - a.x, node.y - a.y);
+  noteCausal(state, 'amber:吐き出し:海の民');
+  noteCausal(state, `amber:吐き出し:本人の領域:${a.getZone()}`);
+  noteCausal(state, `amber:吐き出し:${a.cycleState}${a.homeward ? ':帰還中' : ''}`);
+  if (naturalFoodAtHand(a)) noteCausal(state, 'amber:吐き出し:故郷の海の食料帯にいた');
+  noteCausal(state, 'amber:吐き出し:結節と本人の距離（計）', d);
+  const c = meterOf(state).causal;
+  const k = 'amber:吐き出し:結節と本人の距離（最大）';
+  c[k] = Math.max(c[k] ?? 0, d);
+  noteCausal(state, 'amber:吐き出し:結節のy（計）', node.y);
+}
+
+/**
+ * 越境に出られない理由：既存の生理の線（HUNGRY_NATIVE・AWAY_MIN_ENERGY）を下回っている、または
+ * 線で始まった帰還が線まで戻っていない。出られるなら null（潮での出発と、学んだ対策 shed_at_tide の両方が通る）
+ */
+export function excursionHeldBack(a: WorldAgent): string | null {
+  if (belowNativeLines(a)) return lineReason(a);
+  if (a.homeward && a.homeward.reason !== '潮が引いた' && !homewardRecovered(a)) return '帰還の回復の途中';
+  return null;
+}
+
+/** 越境に出る（開いている帰還の記録を閉じ、出発の Tick を覚える） */
+export function departOnExcursion(agent: WorldAgent, state: SimulationWorldState, why: string): void {
+  endHomeward(agent, state, why);
+  agent.cycleState = 'excursion';
+  agent.excursionStart = state.tick;
 }
 
 /** 既存の生理の線（HUNGRY_NATIVE・AWAY_MIN_ENERGY）を下回っているか */
@@ -667,7 +709,7 @@ function partneredAbyssal(agent: WorldAgent, state: SimulationWorldState): Point
     noteCausal(state, 'forage:往復Tick', state.tick - f.start);
     agent.forage = null;
   }
-  agent.intent = 'タイダルゾーンで山の伴侶と寄り添う';
+  agent.intent = agent.isRebel ? '文化反抗のまま、結ばれた場所で山の伴侶と寄り添う' : 'タイダルゾーンで山の伴侶と寄り添う';
   const p = seenById(state, agent, agent.partnerId!, infoDistance(state.scale, 'deedSee'));
   if (p) {
     agent.mateX = p.x;
