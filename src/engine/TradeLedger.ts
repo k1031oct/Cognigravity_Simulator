@@ -24,6 +24,7 @@
  * 乱数は使わない。値段（社会の集計値）は持たない。CSV の35列は不変
  */
 
+import { meterOf, observe, observeLabel, observeReaction } from './EmergenceMeter';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog } from '../models/WorldState';
@@ -182,6 +183,11 @@ export function recordTrade(
     const k = pairKey(ta, tb);
     const p = (L.pairs[k] ??= { deals: 0, obstructions: 0 });
     p.deals++;
+    // 測定器：協定のある領域どうしの売り買い（協定の反復）と、最初の協定より前の領域をまたぐ売り買い（EmergenceMeter）
+    if (outcome === 'ok') {
+      if (pactBetween(state, ta, tb)) observe(state, 'pact', null, recorder, { coin: amount, paid: amount > 0 });
+      else if (L.stats.pactsFormed === 0) meterOf(state).crossTradesBeforePact++;
+    }
     if (outcome === 'obstruction') p.obstructions++;
   }
 }
@@ -191,6 +197,7 @@ function noteViolation(state: SimulationWorldState, pact: EconomicPact, victim: 
   const st = state.commerce.ledger.stats;
   pact.violations++;
   pact.strength -= VIOLATION_HIT[kind];
+  observeReaction(state, 'pact', 'violation');
   st.violations++;
   st.byObstruction.violation++;
   if (by) {
@@ -204,6 +211,7 @@ function noteViolation(state: SimulationWorldState, pact: EconomicPact, victim: 
     if (rel) rel.value = Math.max(-1, rel.value - VIOLATION_RELATION * pact.violations);
     pact.broken = state.tick;
     st.pactsBroken++;
+    observeReaction(state, 'pact', 'broken');
     if (rel && (rel.status === 'trade' || rel.status === 'alliance')) {
       rel.status = 'neutral';
       rel.since = state.tick;
@@ -506,6 +514,7 @@ function negotiate(state: SimulationWorldState, a: WorldAgent, other: number, by
   };
   L.pacts.push(pact);
   st.pactsFormed++;
+  observeLabel(state, 'pact');
   // 統治のある領域どうしなら交易の協定にもなり、隊商が通う（OrganizationSystem）
   if (rel && rel.status === 'neutral') {
     rel.status = 'trade';

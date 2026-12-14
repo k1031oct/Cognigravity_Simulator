@@ -37,6 +37,7 @@ import type { GoodKind } from '../models/CommerceTypes';
 import { buyGood } from './Trade';
 import { personalDailyFoodNeed } from './PopulationCarryingCapacity';
 import { knowsRecipe } from './InformationPropagation';
+import { trialRecipe } from './SpeakerTrust';
 import { askForRecipe, broadcastSos, learnRecipeByPractice } from './InformationSituations';
 import { reportDeed } from './Renown';
 import { satisfyDesire } from './Desires';
@@ -318,6 +319,11 @@ function advanceMission(state: SimulationWorldState, a: WorldAgent, m: Mission):
       return;
     }
     state.warehouse.materials--;
+    // 聞いた作り方は、欠けていれば試しても成らない（話し手への信頼に返る。SpeakerTrust）
+    if (!trialRecipe(state, a)) {
+      finish(false);
+      return;
+    }
     if (m.kind === 'tool') newTool(a);
     else a.hasGloves = true;
     learnRecipeByPractice(state, a);

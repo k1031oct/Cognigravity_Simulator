@@ -17,6 +17,7 @@
  * 荷には重さがある（space/Load）：持てる分だけ持って出て、持ちきれない残りは置いていき、重い荷ほど歩みが遅く疲れ、落としやすい。
  */
 
+import { noteRound } from './WorkReturns';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -312,6 +313,8 @@ function start(state: SimulationWorldState, a: WorldAgent, kind: CarryTrip['kind
 function finish(state: SimulationWorldState, a: WorldAgent, t: CarryTrip, done: boolean): void {
   a.trip = null;
   if (a.task?.kind === t.kind) a.task = null;
+  // 運び売りの一巡り：着いて売れたか、かかったティック（代金は売れた時に運ぶ技能の稼ぎとして入っている。WorkReturns）
+  if (t.kind === 'carry') noteRound(state, a, 'carry', { ok: done, ticks: state.tick - t.startTick, miss: done && a.wealth <= t.coinStart, route: 'carry' });
   if (!done) {
     state.commerce.carry.tripsAbandoned++;
     if (t.kind === 'fetch' && t.phase === 'go') state.commerce.carry.fetchUnreached++;

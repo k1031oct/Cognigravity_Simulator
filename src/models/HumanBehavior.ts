@@ -2,6 +2,7 @@
  * 人間（Human）の昼夜生活周期・施設利用・職能別行動ロジック（DATA_FLOW.md Step 2d 準拠）
  */
 
+import { noteRound } from '../engine/WorkReturns';
 import { digAt } from '../engine/space/PlacePackets';
 import { restsFromDigging } from '../engine/space/CaveOmens';
 import { shunsSpot } from '../engine/space/CaveIns';
@@ -25,7 +26,7 @@ import { applyLifestyleDay } from './LifestyleFeedback';
 import { isSavingForMission } from '../engine/MissionSystem';
 import { FIRST_PRICES } from './CommerceTypes';
 import { buyFood } from '../engine/Trade';
-import { checkMisledByRumor, recalledVeinTarget } from '../engine/InformationPropagation';
+import { checkMisledByRumor, confirmVeinRumor, recalledVeinTarget } from '../engine/InformationPropagation';
 import { TOOL_WORK_BONUS } from '../data/worldConstants';
 import { seenGathering } from '../engine/space/SightChoices';
 import { gatherPlace, isAt, noteActivity, noteWatch, venueFor } from '../engine/Venues';
@@ -213,12 +214,14 @@ export function behaveHuman(
       if (shunsSpot(state, agent, node.x, node.y)) node = state.shiohakuNodes.find((n) => !shunsSpot(state, agent, n.x, n.y)) ?? node;
       agent.intent = '独自人間周期[昼]：干潟で潮珀採掘';
       if (Math.hypot(agent.x - node.x, agent.y - node.y) < 0.04) {
+        if (rumor?.node === node) confirmVeinRumor(state, agent);
         // 持ち帰れる分だけ掘り出す。持ちきれない残りは鉱脈に残り、また掘りに来る（重さ＝体積×密度。space/Load）
         const take = fitLoad(state, agent, 'amber', node.value, AMBER_KG, 1);
         if (take > 0) {
           applyLifestyleDay(agent, 'commerce', state.tick);
           agent.wealth += take;
           practise(state, agent, 'miner');
+          noteRound(state, agent, 'miner', { ok: true, coin: take, route: 'dig' });
           // 掘った跡は穴になって残り、潮珀は掘った人とともに住まいへ動く（engine/space）
           digAt(state, node.x, node.y, take / 20, agent, '干潟の潮珀を掘った');
           agent.spatial.amber += take;

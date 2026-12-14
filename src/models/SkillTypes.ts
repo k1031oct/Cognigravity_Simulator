@@ -27,6 +27,32 @@ export interface Skill {
   /** 近ごろ使った量・稼いだ塩貨（1生活日ごとに薄れる。呼び名はここから決まる） */
   recentUse: number;
   recentEarn: number;
+  /** 本人が実際に得た収穫・時間・失敗・被害の要約（WorkReturns。2026-12-14 指示書 3章。機構が無効なら付かない） */
+  ret?: WorkReturn;
+}
+
+/**
+ * 仕事の実績の要約（全履歴ではなく指数移動平均）。単位は既存のまま分けて持つ：
+ * 食料は本人の1日分の食料を1、塩貨は塩貨、素材は台帳のユニット
+ */
+export interface WorkReturn {
+  /** 試行（一巡り・一回の務め）の数 */
+  tries: number;
+  /** 成功率の要約 */
+  ok: number;
+  /** 一巡りあたりの実収穫（食料・塩貨・素材） */
+  food: number;
+  coin: number;
+  mat: number;
+  /** 一巡りにかかったティック（分かる経路だけ） */
+  ticks: number;
+  /** 被害（怪我・毒・脅威・道具の破損）の割合の要約 */
+  harm: number;
+  /** 支払われなかった・売れ残った・相手が見つからなかった割合の要約 */
+  miss: number;
+  /** 次の一巡りに足す、まだ閉じていない塩貨と未払い（品の代金・手間賃は、仕事の一巡りと別の時に入る） */
+  pendingCoin: number;
+  pendingMiss: number;
 }
 export type SkillSet = Partial<Record<SkillId, Skill>>;
 

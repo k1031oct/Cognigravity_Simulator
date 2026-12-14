@@ -133,6 +133,25 @@ export interface KnownMemory {
   /** どう知ったか */
   /** decomposer：死者の記憶の断片を分解者層から意図せず取り込んだ（DecomposerEngine） */
   via: 'witness' | CommChannel | MediumKind | 'decomposer';
+  /*
+   * 以下は話し手への信頼と矛盾する二説（SpeakerTrust。2026-12-14 指示書 2章）。機構が無効の時は付かない。
+   * fidelity は世界の側の劣化（欠け・ずれ）として残し、行動するかは本人の確信 confidence で決める
+   */
+  /** 直接の話し手、または記録の作者（目撃・分解者層なら付かない） */
+  src?: number;
+  /** 仲介者（言葉を取り持った人） */
+  mediator?: number;
+  /** 本人が感じた明瞭さ（言葉の通じ方と、霧で途切れた割合。0〜1） */
+  clarity?: number;
+  /** 本人の主観的な確信（0〜1） */
+  confidence?: number;
+  /** 独立した裏付け・反証を受けた回数 */
+  support?: number;
+  refute?: number;
+  /** 裏付けた話し手（同じ話し手からの反復では確信を上げない。最大4人まで覚える） */
+  backers?: number[];
+  /** 検証を済ませたか（同じ説を何度も検証しない） */
+  checked?: boolean;
 }
 
 /** 空間に刻まれた記録 */

@@ -14,6 +14,8 @@
  * を職業別の就業人数（JobAssignment.ts）から進める。量はすべて「1人1生活日あたり」で定義する。
  */
 
+import { noteRound } from './WorkReturns';
+import { personalDailyFoodNeed } from './PopulationCarryingCapacity';
 import { partsTaker } from './Harvesting';
 import { digAt } from './space/PlacePackets';
 import { restsFromDigging } from './space/CaveOmens';
@@ -205,12 +207,14 @@ function deliverWorkerFood(
       if (a.species === 'abyssal' && ABYSSAL_OWN_FOOD_JOBS.has(a.job)) {
         const got = eatSeaBiomass(state, a, Math.min(WILD_HARVEST_PER_WORKER * days * 0.5, (nativeDailyNeed(a) * (100 - a.satiety)) / 30));
         state.speciesTraits.ownFoodByJob.abyssal += got;
+        noteRound(state, a, a.job, { ok: got > 0, food: got / Math.max(1e-6, nativeDailyNeed(a)), ticks: cycle, route: 'own_food' });
       }
       continue;
     }
     // 獲った食料は自分の蓄えに入る（倉庫へ納めない。売るか食べるかは本人が決める）
     const wh = a.larder;
     const stockBefore = rawFoodTotal(wh);
+    const pouchBefore = pouchTotal(a);
     const perWorkerDaily = perLand.get(landOf(a)) ?? {};
     switch (a.job) {
       case 'fisher_hunter':
@@ -240,6 +244,9 @@ function deliverWorkerFood(
     // 観測：獲れた食料の流れ（R_food 用）。遠くの飢えを知る作り手は、その一部を売り置きにする（Trade）
     state.foodInflowThisTick += rawFoodTotal(wh) - stockBefore;
     noteHarvest(state, a, rawFoodTotal(wh) - stockBefore);
+    // 本人が実際に得た収穫（本人の1日分の食料で割る）と、獲物から取れた素材（WorkReturns）
+    const gotFood = rawFoodTotal(wh) - stockBefore;
+    noteRound(state, a, a.job, { ok: gotFood > 1e-9, food: gotFood / Math.max(1e-6, personalDailyFoodNeed(a)), mat: pouchTotal(a) - pouchBefore, ticks: cycle, route: 'food_work' });
   }
 }
 
@@ -436,4 +443,11 @@ function runTertiaryIndustry(
       }
     }
   }
+}
+
+/** 手元の素材（台帳のユニット）の合計 */
+function pouchTotal(a: WorldAgent): number {
+  let n = 0;
+  for (const k in a.pouch) n += a.pouch[k as keyof typeof a.pouch] ?? 0;
+  return n;
 }

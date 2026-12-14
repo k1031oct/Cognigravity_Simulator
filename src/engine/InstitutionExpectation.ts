@@ -1,0 +1,243 @@
+/**
+ * 疎な制度予期（docs/emergence-measurement-trust-returns-expectation-spec-2026-12-14.md 4章）
+ *
+ * 制度をシステム側の選定だけで終わらせず、住民が「誰がその役を担うか」「従わなければ咎められるか」を覚える。
+ * - 予期は参加・目撃で触れた担い手についてだけ持つ（1人最大12件。古く弱い予期から押し出す）。全住民×全制度の表は作らない
+ * - 薄れは読む時に計算する（毎ティックの減衰走査はしない）
+ * - 通訳：仲介が成った時に双方と目撃者の予期が強まり、次に言葉が通じない時は、近くの候補の中で知っている担い手を先に選ぶ。
+ *   知っている担い手が届かない所にいても呼び寄せない（届かなかった件数だけを数える）。通訳の成立条件そのものは緩めない
+ * - 裁き：裁き手の候補は、争う人々の持つ裁きの予期を先に読む。予期がまだない時だけ W による候補選定を最初の試行として使う。
+ *   一人の裁き手に世界全体の権限は与えず、領域の住人の中で閉じる
+ * - 免許：守るかは W だけでなく、その組織への正当性と制裁予期を読む。組織が消えた・長が替わった・咎めが起きなければ薄れる
+ *
+ * 治療・民兵は今回つながない（民兵は測定器で数えるだけ）。乱数は使わない。
+ * 制度論の考え方（担い手への予期と正当性）を参照した独自実装で、他者のコード・数値は使っていない。
+ */
+
+import type { SimulationWorldState } from '../models/WorldState';
+import type { WorldAgent } from '../models/WorldAgent';
+import { EXPECTATION_CAP, type ExpectRole, type InstitutionExpectation } from '../models/ExpectationTypes';
+import { clamp } from '../utils/math';
+import { mechanisms } from './Mechanisms';
+import { bump, meterOf } from './EmergenceMeter';
+
+/** 予期が薄れる時定数（ティック） */
+const FADE_TICKS = 900;
+/** 利用した・目撃した時の強まり */
+const USE_GAIN = 0.35;
+const WATCH_GAIN = 0.15;
+/** 目撃者として数える近くの人の数 */
+export const WITNESS_CAP = 4;
+
+export interface Holder {
+  kind: 'person' | 'org';
+  id: number;
+  leaderId?: number;
+  x: number;
+  y: number;
+  territoryId: number | null;
+}
+
+/** いまの強さ（薄れを読む時に計算する） */
+export function liveStrength(state: SimulationWorldState, e: InstitutionExpectation): number {
+  return e.strength * Math.exp(-(state.tick - e.seenTick) / FADE_TICKS);
+}
+
+/** その担い手についての予期（なければ undefined） */
+export function expectationOf(a: WorldAgent, role: ExpectRole, kind: 'person' | 'org', id: number): InstitutionExpectation | undefined {
+  return a.expectations.find((e) => e.role === role && e.holderKind === kind && e.holderId === id);
+}
+
+/** 生きている個体の id 引き（ティックごとに一度だけ作る） */
+const aliveCache = new WeakMap<SimulationWorldState, { tick: number; ids: Map<number, WorldAgent> }>();
+export function aliveById(state: SimulationWorldState): Map<number, WorldAgent> {
+  let c = aliveCache.get(state);
+  if (!c || c.tick !== state.tick || c.ids.size === 0) {
+    c = { tick: state.tick, ids: new Map(state.agents.map((x) => [x.id, x])) };
+    aliveCache.set(state, c);
+  }
+  return c.ids;
+}
+
+/** 担い手のいなくなった予期を捨てる（触れた時だけ） */
+function sweepGone(state: SimulationWorldState, a: WorldAgent): void {
+  const ex = meterOf(state).expectation;
+  const alive = aliveById(state);
+  for (let i = a.expectations.length - 1; i >= 0; i--) {
+    const e = a.expectations[i];
+    const gone = e.holderKind === 'person' ? !alive.has(e.holderId) : !state.organizations.some((o) => o.id === e.holderId);
+    if (!gone) continue;
+    a.expectations.splice(i, 1);
+    bump(ex.holderGone, e.role);
+    if (e.holderKind === 'org') ex.orgGone++;
+  }
+}
+
+/**
+ * 予期を書き込む（利用・目撃）。legit・sanction は正当性・制裁予期の動き（−1〜1 の差分）
+ */
+export function noteExpectation(
+  state: SimulationWorldState,
+  a: WorldAgent,
+  role: ExpectRole,
+  holder: Holder,
+  how: 'used' | 'watched',
+  legit = 0,
+  sanction = 0
+): void {
+  if (!mechanisms.expectation || a.id === holder.id && holder.kind === 'person') return;
+  const ex = meterOf(state).expectation;
+  sweepGone(state, a);
+  let e = expectationOf(a, role, holder.kind, holder.id);
+  if (e) {
+    e.strength = Math.min(1, liveStrength(state, e) + (how === 'used' ? USE_GAIN : WATCH_GAIN));
+    ex.strengthened++;
+  } else {
+    e = {
+      role,
+      holderKind: holder.kind,
+      holderId: holder.id,
+      leaderId: holder.leaderId,
+      x: holder.x,
+      y: holder.y,
+      territoryId: holder.territoryId,
+      strength: how === 'used' ? USE_GAIN : WATCH_GAIN,
+      legitimacy: 0.5,
+      sanction: 0,
+      seenTick: state.tick,
+      used: 0,
+      watched: 0,
+    };
+    a.expectations.push(e);
+    ex.formed++;
+    if (a.expectations.length > EXPECTATION_CAP) {
+      // 押し出されるのは、いちばん薄れた予期
+      let weakest = 0;
+      for (let i = 1; i < a.expectations.length; i++) {
+        if (liveStrength(state, a.expectations[i]) < liveStrength(state, a.expectations[weakest])) weakest = i;
+      }
+      a.expectations.splice(weakest, 1);
+      ex.evicted++;
+    }
+  }
+  e.seenTick = state.tick;
+  e.x = holder.x;
+  e.y = holder.y;
+  e.territoryId = holder.territoryId;
+  if (how === 'used') {
+    e.used++;
+    bump(ex.used, role);
+  } else {
+    e.watched++;
+    bump(ex.watched, role);
+  }
+  if (legit > 0) bump(ex.legitUp, role);
+  else if (legit < 0) bump(ex.legitDown, role);
+  if (sanction > 0) bump(ex.sanctionUp, role);
+  e.legitimacy = clamp(e.legitimacy + legit, 0, 1);
+  e.sanction = clamp(e.sanction + sanction, 0, 1);
+}
+
+const personHolder = (p: WorldAgent): Holder => ({ kind: 'person', id: p.id, x: p.x, y: p.y, territoryId: p.territoryId });
+export { personHolder };
+
+/* ─────────────── 通訳 ─────────────── */
+
+/** a が担い手 m を通訳として当てにする度合い（強さ×正当性。予期がなければ 0） */
+export function interpretTrust(state: SimulationWorldState, a: WorldAgent, m: WorldAgent): number {
+  if (!mechanisms.expectation) return 0;
+  const e = expectationOf(a, 'interpret', 'person', m.id);
+  return e ? liveStrength(state, e) * (0.5 + e.legitimacy) : 0;
+}
+
+/**
+ * 仲介が成った：双方は利用者として、近くにいた人は目撃者として、その通訳への予期を強める。
+ * 手間賃を払えなかった側は正当性が少し下がる（払えないのに取り持たれた負い目ではなく、取引が成らなかった感じとして）
+ */
+export function noteInterpretation(state: SimulationWorldState, m: WorldAgent, a: WorldAgent, b: WorldAgent, paidA: number, paidB: number, witnesses: readonly WorldAgent[]): void {
+  if (!mechanisms.expectation) return;
+  const h = personHolder(m);
+  noteExpectation(state, a, 'interpret', h, 'used', paidA > 0 ? 0.04 : -0.06);
+  noteExpectation(state, b, 'interpret', h, 'used', paidB > 0 ? 0.04 : -0.06);
+  for (const w of witnesses) noteExpectation(state, w, 'interpret', h, 'watched', 0.02);
+}
+
+/** 通訳が見つからなかった時、知っている担い手が生きていて届かない所にいれば数える（呼び寄せない） */
+export function noteInterpreterOutOfReach(state: SimulationWorldState, a: WorldAgent, b: WorldAgent): void {
+  if (!mechanisms.expectation) return;
+  const alive = aliveById(state);
+  for (const p of [a, b]) {
+    for (const e of p.expectations) {
+      if (e.role !== 'interpret' || e.holderKind !== 'person' || liveStrength(state, e) < 0.05) continue;
+      if (alive.has(e.holderId)) {
+        meterOf(state).expectation.outOfReach++;
+        return;
+      }
+    }
+  }
+}
+
+/* ─────────────── 裁き ─────────────── */
+
+/**
+ * 争う人々の持つ裁きの予期から裁き手を選ぶ（候補は領域の住人の中だけ）。予期がなければ null（W の選定を使う）
+ */
+export function judgeByExpectation(state: SimulationWorldState, parties: readonly WorldAgent[], eligible: readonly WorldAgent[]): WorldAgent | null {
+  if (!mechanisms.expectation) return null;
+  const ok = new Map(eligible.map((x) => [x.id, x]));
+  const votes = new Map<number, number>();
+  for (const p of parties) {
+    for (const e of p.expectations) {
+      if (e.role !== 'trial' || e.holderKind !== 'person' || !ok.has(e.holderId)) continue;
+      votes.set(e.holderId, (votes.get(e.holderId) ?? 0) + liveStrength(state, e) * e.legitimacy);
+    }
+  }
+  let best: WorldAgent | null = null;
+  let bestVote = 0;
+  for (const [id, v] of votes) {
+    const j = ok.get(id)!;
+    if (v > bestVote || (v === bestVote && best && j.id < best.id)) {
+      best = j;
+      bestVote = v;
+    }
+  }
+  return best;
+}
+
+/** 裁きの一件の結果を、当人の裁き手への予期に返す */
+export function noteTrialOutcome(state: SimulationWorldState, judge: WorldAgent, party: WorldAgent, accepted: boolean, resolved: boolean, fine: number): void {
+  if (!mechanisms.expectation) return;
+  const h = personHolder(judge);
+  if (!accepted) {
+    noteExpectation(state, party, 'trial', h, 'watched', -0.08);
+    return;
+  }
+  noteExpectation(state, party, 'trial', h, 'used', resolved ? 0.08 : -0.08, fine > 0 ? 0.1 : 0);
+}
+
+/* ─────────────── 免許 ─────────────── */
+
+/**
+ * 免許を守るかの判断に足す値：組織への正当性と制裁予期（予期がなければ 0、W だけで決まる）。
+ * 長が替わっていれば正当性が揺らぐ
+ */
+export function licenseLean(state: SimulationWorldState, a: WorldAgent, orgId: number, leaderId: number): number {
+  if (!mechanisms.expectation) return 0;
+  const e = expectationOf(a, 'license', 'org', orgId);
+  if (!e) return 0;
+  if (e.leaderId !== undefined && e.leaderId !== leaderId) {
+    e.legitimacy = 0.5 + (e.legitimacy - 0.5) * 0.6;
+    e.leaderId = leaderId;
+    meterOf(state).expectation.leaderChanged++;
+  }
+  const s = liveStrength(state, e);
+  return s * (1.5 * (e.legitimacy - 0.5) + 1.5 * e.sanction);
+}
+
+/** 免許の出来事（払った・無免許で咎められた）を、その人の組織への予期に返す */
+export function noteLicense(state: SimulationWorldState, a: WorldAgent, org: { id: number; leaderId: number; x: number; y: number; territoryId: number | null }, paid: boolean): void {
+  if (!mechanisms.expectation) return;
+  const h: Holder = { kind: 'org', id: org.id, leaderId: org.leaderId, x: org.x, y: org.y, territoryId: org.territoryId };
+  if (paid) noteExpectation(state, a, 'license', h, 'used', 0.03);
+  else noteExpectation(state, a, 'license', h, 'used', -0.05, 0.2);
+}

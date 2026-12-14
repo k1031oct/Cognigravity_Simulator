@@ -42,6 +42,8 @@ import { rememberEvent } from './Renown';
 import { mistOf, windOf } from './space/Climate';
 import { isInWater } from './space/Terrain';
 import { holdsTongue, noteVoice, someoneBeyond } from './space/SpatialEvents';
+import { mechanisms } from './Mechanisms';
+import { actionLevel, believe, dropBelief, isBeliefTopic, verifyBelief, type HeardFrom } from './SpeakerTrust';
 
 /** 届く距離がこの割合より縮む空気を、声の弱まる空気とみなす */
 const WEAKENED_AIR = 0.9;
@@ -126,9 +128,12 @@ export function remember(
   a: WorldAgent,
   packet: InformationPacket,
   fidelity: number,
-  via: KnownMemory['via']
+  via: KnownMemory['via'],
+  from?: HeardFrom
 ): boolean {
   if (packet.topic === 'event') return rememberEvent(state, a, packet, fidelity, via);
+  // 話し手への信頼が有効なら、脅威・鉱脈・作り方は二説まで持ち、確信で並べる（SpeakerTrust）
+  if (mechanisms.trust && isBeliefTopic(packet.topic)) return believe(state, a, packet, fidelity, via, from);
   if (!wouldRemember(state, a, packet, fidelity)) return false;
   const old = a.knownMemories[packet.topic];
   const live = usableMemory(state, old, 0);
@@ -224,6 +229,7 @@ export function utter(
     const modality = translationRate(channel, l.species, isInWater(state, l, env.tideLevel));
     const plain = fidelity * RELAY_DECAY * modality * (1 - Math.min(100, l.noise) / 250) * mistLoss;
     let clarity = 1;
+    let viaMediator: WorldAgent | null = null;
     if (spoken) {
       clarity = understanding(l, lang);
       if (clarity < 1) hearLanguage(state, l, lang);
@@ -233,7 +239,7 @@ export function utter(
       // 言葉の隔たりで取れなかった時は、両方の言葉がわかる人が近くにいれば取り持つ（一段の伝え直しで正確さが落ちる）
       const lost = spoken && Math.min(def.maxFidelity, plain) >= UNDERSTAND_FIDELITY;
       if (lost) state.languages.talkLost++;
-      const viaMediator = lost ? mediateTalk(state, speaker, l) : null;
+      viaMediator = lost ? mediateTalk(state, speaker, l) : null;
       if (!viaMediator) {
         stats.garbled++;
         continue;
@@ -250,8 +256,14 @@ export function utter(
     }
     understood.push(l);
     // 欠けた情報（誤伝）は、記憶に入るときだけ作る
-    if (!wouldRemember(state, l, sent, got)) continue;
-    remember(state, l, corruptOnReceipt(state, sent, got, l.id), got, channel);
+    const fresh = wouldRemember(state, l, sent, got);
+    // 話し手への信頼が有効なら、聞き直し（別の話し手からの裏付け・食い違う説）も信念に届く。届いた数と関係の記憶は従来どおり
+    const believing = mechanisms.trust && isBeliefTopic(sent.topic);
+    if (!fresh && !believing) continue;
+    // 本人が感じた明瞭さ：言葉の通じ方と、霧で途切れた割合（話し手から本人までの伝聞の劣化は本人には見えない）
+    const from: HeardFrom = { speaker: speaker.id, speakerW: speaker.w, mediator: viaMediator?.id, clarity: clamp(clarity * mistLoss, 0, 1) };
+    remember(state, l, corruptOnReceipt(state, sent, got, l.id), got, channel, from);
+    if (!fresh) continue;
     stats.deliveries++;
     // 聞いた側の記憶に、話し手と受けた時の近似率・非対称の重みを残す（関係値の正の入口。言葉の理解で弱まる。Relations）
     noteContact(state, l, speaker.id, speaker.w, 'talk', true, clarity);
@@ -265,13 +277,18 @@ export function utter(
 
 /** 作り方を知っているか（自作に使える正確さで） */
 export function knowsRecipe(state: SimulationWorldState, a: WorldAgent): boolean {
-  return usableMemory(state, a.knownMemories.recipe, ACTIONABLE_FIDELITY);
+  return actionable(state, a.knownMemories.recipe);
+}
+
+/** 行動に使えるか：古びていない記憶で、本人の確信（信頼が無効なら客観的な正確さ）が足りる */
+function actionable(state: SimulationWorldState, m: KnownMemory | undefined): m is KnownMemory {
+  return !!m && isPacketCurrent(state, m.packet) && actionLevel(m) >= ACTIONABLE_FIDELITY;
 }
 
 /** 近くの脅威の噂を聞いているか（噂の場所で判断するので、誤伝ならずれた場所を警戒する） */
 export function warnedOfThreatNear(state: SimulationWorldState, a: WorldAgent): boolean {
   const m = a.knownMemories.threat;
-  if (!usableMemory(state, m, ACTIONABLE_FIDELITY)) return false;
+  if (!actionable(state, m)) return false;
   return Math.hypot(m.packet.x - a.x, m.packet.y - a.y) < infoDistance(state.scale, 'threatWarn');
 }
 
@@ -286,10 +303,11 @@ export function recalledVeinTarget(
   a: WorldAgent
 ): { x: number; y: number; node: ShiohakuNode | null } | null {
   const m = a.knownMemories.vein;
-  if (!usableMemory(state, m, ACTIONABLE_FIDELITY)) return null;
+  if (!actionable(state, m)) return null;
   const node = state.shiohakuNodes.find((n) => n.infoPacket?.rootId === m.packet.rootId);
   if (!node) {
-    delete a.knownMemories.vein;
+    // 掘り尽くされた鉱脈は、噂が外れたのではなく尽きた（信頼は動かさない）
+    dropBelief(state, a, 'vein');
     return null;
   }
   const exact = Math.hypot(node.x - m.packet.x, node.y - m.packet.y) < infoDistance(state.scale, 'veinMatch');
@@ -304,7 +322,9 @@ export function followsVeinRumor(state: SimulationWorldState, a: WorldAgent): bo
 /** ずれた噂の場所に着いたが何もなかった：空振りして記憶を捨てる。捨てたら true */
 export function checkMisledByRumor(state: SimulationWorldState, a: WorldAgent, x: number, y: number): boolean {
   if (Math.hypot(a.x - x, a.y - y) > infoDistance(state.scale, 'arrive')) return false;
-  delete a.knownMemories.vein;
+  // 噂は外れた：話し手と仲介者への信頼に返し、その説を捨てる（もう一つの説があればそちらへ移る）
+  verifyBelief(state, a, 'vein', false);
+  dropBelief(state, a, 'vein');
   state.infoStats.misled++;
   const key = 'misled';
   if (state.tick - (state.infoStats.lastLogTick[key] ?? -9999) >= 200) {
@@ -312,4 +332,9 @@ export function checkMisledByRumor(state: SimulationWorldState, a: WorldAgent, x
     appendWorldLog(state, `❓【誤伝】#${a.id}は欠けた噂を信じて鉱脈を探しに来ましたが、そこには何もありませんでした。`, 'text-slate-300');
   }
   return true;
+}
+
+/** 噂の鉱脈に着いて、本当にあった：話し手への信頼に返す */
+export function confirmVeinRumor(state: SimulationWorldState, a: WorldAgent): void {
+  verifyBelief(state, a, 'vein', true);
 }

@@ -17,6 +17,7 @@
  * - 老化・風化は治らない（医療は不自然な死を減らすもの）
  */
 
+import { noteRound } from './WorkReturns';
 import { noteActivity, venueAt } from './Venues';
 import { buyToLarder, foodHeld } from './Trade';
 import { isSocialBeing } from '../models/SpeciesSociety';
@@ -303,6 +304,7 @@ export function processMedicine(state: SimulationWorldState): void {
       encounterProblem(state, p.a, p.a, p.unit as ProblemUnit, false, { load });
     }
     practise(state, h, care.skill);
+    noteRound(state, h, care.skill, { ok: care.level >= p.severity && supplied, route: 'care' });
   }
 }
 
@@ -337,6 +339,7 @@ export function resolveBirth(state: SimulationWorldState, mother: WorldAgent, ne
     const { skill } = careSkillOf(carer, 'childbirth')!;
     earnFrom(state, carer, mother, skill, BIRTH_FEE);
     practise(state, carer, skill);
+    noteRound(state, carer, skill, { ok: true, route: 'birth' });
   }
   let outcome: BirthOutcome;
   if (band >= 2) outcome = 'normal';

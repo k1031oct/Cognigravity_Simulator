@@ -10,10 +10,13 @@
  * 世界の内側に市場価格は持たない。数えるのは外からの累計（state.commerce）だけ。乱数は使わない。
  */
 
+import { observe } from './EmergenceMeter';
 import { tradeUnderstood } from './Languages';
 import { crossDealBlocked, recordTrade } from './TradeLedger';
 import { notePlayerSale } from './PlayerCharacters';
 import { noteSale } from './Skills';
+import { noteMiss } from './WorkReturns';
+import { JOB_PRODUCT } from '../data/jobProducts';
 import { traceDeal } from './TradeTrace';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -274,6 +277,9 @@ function noteDeal(state: SimulationWorldState, b: WorldAgent, s: WorldAgent, kin
   recordTrade(state, s, b, 'ok', kind, coin, '', false);
   noteSale(state, s, kind, coin);
   if (kind === 'food') notePlayerSale(state, s, qty);
+  // 測定器：市場（と工房）の反復・利用者・担い手・対価（EmergenceMeter。判断には戻さない）
+  observe(state, 'market', s, b, { coin, paid: coin > 0 });
+  if (kind !== 'food' && kind !== 'mistWater') observe(state, 'workshop', s, b, { coin, paid: coin > 0 });
   // 商いの営みは売り手のいる場所で起きる（繰り返されれば市に、作り手の品の売り買いは工房にも数える。Venues）
   noteActivity(state, 'market', s, s.x, s.y);
   if (kind !== 'food' && kind !== 'mistWater') noteActivity(state, 'workshop', s, s.x, s.y);
@@ -424,8 +430,11 @@ export function processUnsold(state: SimulationWorldState): void {
     const soldToday = state.tick - a.lastSoldTick < FOOD_DAY_TICKS;
     for (const k of ['food', 'gloves', 'tool', 'weapon', 'mistWater'] as const) {
       const left = sellable(a, k) >= (k === 'food' ? 0.25 : 1);
-      if (!soldToday && left) a.priceSeen[k] *= UNSOLD_DROP;
-      else if (soldToday && !left) a.priceSeen[k] *= SOLD_OUT_RISE;
+      if (!soldToday && left) {
+        a.priceSeen[k] *= UNSOLD_DROP;
+        // 売れ残り：その品を作る職の実績（売れ残り・相手不在の割合）に残る（WorkReturns）
+        if (a.job !== null && JOB_PRODUCT[a.job]?.includes(k)) noteMiss(state, a, a.job, 'unsold');
+      } else if (soldToday && !left) a.priceSeen[k] *= SOLD_OUT_RISE;
     }
   }
 }

@@ -14,6 +14,9 @@
  *   守るかは各人の w3 で決まり、守らない者は出来事として語られ、ギルドの人の不満と裁きの対象になる。
  */
 
+import { bump, meterOf, observe, observeReaction } from './EmergenceMeter';
+import { judgeByExpectation, licenseLean, noteLicense, noteTrialOutcome } from './InstitutionExpectation';
+import { mechanisms } from './Mechanisms';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { Territory } from '../models/TerritoryTypes';
@@ -68,14 +71,22 @@ export function holdTrials(state: SimulationWorldState, t: Territory, residents:
   const parties = residents.filter((a) => a.grudgeUntil > state.tick);
   if (parties.length === 0) return;
   const st = unitStats(state, t.id);
-  const judge = judgeOf(residents.filter((a) => a.grudgeUntil <= state.tick), st);
+  // 裁き手：争う人々の裁きの予期を先に読み、予期がまだなければ W による候補選定を最初の試行に使う（InstitutionExpectation）
+  const eligible = residents.filter((a) => a.grudgeUntil <= state.tick && isAdult(a));
+  const expected = judgeByExpectation(state, parties, eligible);
+  const judge = expected ?? judgeOf(residents.filter((a) => a.grudgeUntil <= state.tick), st);
   if (!judge) return;
+  if (mechanisms.expectation) bump(expected ? meterOf(state).expectation.pickedByExpectation : meterOf(state).expectation.pickedByW, 'trial');
   let n = 0;
   let fines = 0;
   let unresolved = 0;
   for (const a of parties) {
     const accept = 0.6 * calcAffinity(a.w, judge.w) + 0.4 * unit(rel(a, 2, st));
-    if (accept < ACCEPT_TRIAL) continue;
+    if (accept < ACCEPT_TRIAL) {
+      observeReaction(state, 'trial', 'refused');
+      noteTrialOutcome(state, judge, a, false, false, 0);
+      continue;
+    }
     n++;
     const fine = Math.max(0, Math.min(a.wealth, Math.min(2, a.wealth * 0.1)));
     a.wealth -= fine;
@@ -83,13 +94,17 @@ export function holdTrials(state: SimulationWorldState, t: Territory, residents:
     judge.wealth += fine;
     fines += fine;
     // w4 の高い人ほど恨みは解けにくい。解けなければ不満として残る
-    if (accept - 0.5 * unit(rel(a, 3, st)) >= RESOLVE_GRUDGE) {
+    const resolved = accept - 0.5 * unit(rel(a, 3, st)) >= RESOLVE_GRUDGE;
+    if (resolved) {
       a.grudgeUntil = state.tick;
       a.rebellion = Math.max(0, a.rebellion - 3);
     } else {
       addGrievance(a, UNRESOLVED_GRIEVANCE);
       unresolved++;
+      observeReaction(state, 'trial', 'unresolved');
     }
+    observe(state, 'trial', judge, a, { coin: fine, paid: fine > 0 });
+    noteTrialOutcome(state, judge, a, true, resolved, fine);
   }
   if (n === 0) return;
   state.societyStats.trials += n;
@@ -113,6 +128,7 @@ export function draftMilitia(state: SimulationWorldState, t: Territory, enemy: T
     .sort((x, y) => will(y) - will(x) || x.id - y.id)
     .slice(0, need);
   for (const a of recruits) {
+    observe(state, 'militia', null, a);
     a.task = { kind: 'militia', refId: t.id, x: front.x, y: front.y, until: state.tick + 110, intent: `民兵として『${territoryLabel(enemy)}』との国境を守る` };
     current.push(a);
   }
@@ -152,15 +168,28 @@ export function guildCrafts(
   const guildW3 = members.reduce((s, a) => s + rel(a, 2, st), 0) / Math.max(1, members.length);
   if (leader && guildW3 > 0) {
     const fee = clamp(0.2 + 0.4 * unit(rel(leader, 2, st)), 0.2, 0.6);
+    const where = { id: org.id, leaderId: leader.id, x: leader.homeX, y: leader.homeY, territoryId: org.territoryId };
     for (const a of residents) {
       if (a.job === null || !CRAFT_JOBS.has(a.job) || a.orgId === org.id) continue;
-      if (rel(a, 2, st) >= LICENSE_COMPLY) {
+      // 守るかは W に、その組織への正当性と制裁予期を足して決める（予期がなければ W だけ。InstitutionExpectation）
+      const byW = rel(a, 2, st) >= LICENSE_COMPLY;
+      const comply = rel(a, 2, st) + licenseLean(state, a, org.id, leader.id) >= LICENSE_COMPLY;
+      if (comply !== byW) {
+        if (comply) meterOf(state).expectation.licenseFlippedComply++;
+        else meterOf(state).expectation.licenseFlippedDefy++;
+      }
+      if (comply) {
         const paid = Math.min(a.wealth, fee);
         a.wealth -= paid;
         a.dayExemptLoss += paid;
         org.treasury += paid;
         fees += paid;
+        observe(state, 'license', leader, a, { coin: paid, paid: paid > 0 });
+        noteLicense(state, a, where, true);
       } else {
+        observe(state, 'license', leader, a, { coin: 0, paid: false });
+        observeReaction(state, 'license', 'unlicensed');
+        noteLicense(state, a, where, false);
         // 無免許：語られ、ギルドの長の不満になり、裁きの対象になる
         state.societyStats.unlicensed++;
         addGrievance(leader, 1);

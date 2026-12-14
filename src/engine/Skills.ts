@@ -21,6 +21,7 @@ import { isSocialBeing } from '../models/SpeciesSociety';
 import { metersToNorm } from '../data/worldScale';
 import { nearbyAgents } from './InformationPropagation';
 import { GROW_TEACH, growIntellect } from './LearningVectors';
+import { noteIncome, noteRound, noteUnpaid } from './WorkReturns';
 
 /** 昼の仕事の習熟が溜まる時定数（働き盛りが1ティック働くと、残りの 1/τ だけ近づく） */
 const WORK_TAU = 50;
@@ -59,6 +60,7 @@ export function noteEarning(state: SimulationWorldState, a: WorldAgent, s: Skill
   const k = skillOf(a, s);
   k.earned += coin;
   k.recentEarn += coin;
+  noteIncome(a, s, coin);
   tallySkill(state.skills.paid, s);
   tallySkill(state.skills.coin, s, coin);
 }
@@ -68,6 +70,7 @@ export function earnFrom(state: SimulationWorldState, a: WorldAgent, payer: Worl
   const coin = payer.spend(fee);
   if (coin <= 0) {
     tallySkill(state.skills.unpaid, s);
+    noteUnpaid(a, s);
     return 0;
   }
   a.wealth += coin;
@@ -87,6 +90,8 @@ export function noteSale(state: SimulationWorldState, s: WorldAgent, kind: Trade
   } else if (s.job === GOODS_SKILL[kind] || skillLevel(s, GOODS_SKILL[kind]) > 0) by = GOODS_SKILL[kind];
   else if (kind === 'gloves' && s.job !== null && getJobDefinition(s.job).behavior === 'workshop') by = s.job;
   if (by) noteEarning(state, s, by, coin);
+  // 作り手の品が売れた：その技能の一巡り（食料の売り上げは、獲る仕事の一巡りに足す。WorkReturns）
+  if (by && kind !== 'food') noteRound(state, s, by, { ok: true, route: 'goods_sale' });
 }
 
 /* ─────────────── 毎ティック ─────────────── */

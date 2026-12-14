@@ -10,6 +10,7 @@
  *  - 名前は「素材・由来＋機能＋形」（ItemNaming）。領域の中なら、領域の名を冠した固有名に育つ
  */
 
+import { observeLabel } from './EmergenceMeter';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog } from '../models/WorldState';
@@ -223,6 +224,7 @@ function crystallize(state: SimulationWorldState, c: ActivityCell, x: number, y:
   const v: Venue = { id: vs.nextId++, kind: c.kind, x, y, generic, name, foundedTick: state.tick, uses: 0, lastUsedTick: state.tick, built: false };
   vs.venues.push(v);
   vs.stats.crystallized[c.kind]++;
+  if (c.kind === 'market' || c.kind === 'workshop') observeLabel(state, c.kind);
   const text = `同じ場所で営みが繰り返され（${c.users.length}人）、そこが『${name}』と呼ばれるようになりました。`;
   appendWorldLog(state, `🏠【施設の結晶化】${text}`, 'text-amber-200');
   addOrgRecord(state, 'society', name, text, 'text-amber-200');

@@ -11,10 +11,13 @@
 
 import { inEconomyScope } from './LocalEconomy';
 import { ownPriceSignal } from './Trade';
-import type { TradeKind } from '../models/CommerceTypes';
+import { JOB_PRODUCT } from '../data/jobProducts';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import { skillLevel } from './Skills';
+import { FACTOR_MAX, FACTOR_MIN, returnFactor } from './WorkReturns';
+import { meterOf } from './EmergenceMeter';
+import { mechanisms } from './Mechanisms';
 import { JOBS, JOB_REVIEW_INTERVAL, getJobDefinition, FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import type { JobDefinition, JobId } from '../data/ecologyAndIndustries';
 import { calcAffinity, clamp } from '../utils/math';
@@ -171,15 +174,6 @@ export function computeJobSignals(state: SimulationWorldState, workers: WorldAge
 }
 
 /** 作る品と、その値段の覚え（作り手の稼ぎの見込みは、本人が覚えている値段で動く） */
-const JOB_PRODUCT: Partial<Record<JobId, TradeKind[]>> = {
-  fisher_hunter: ['food'],
-  farmer: ['food'],
-  aquaculturist: ['food'],
-  herder: ['food'],
-  artisan: ['tool', 'gloves'],
-  apothecary: ['mistWater'],
-  weaponsmith: ['weapon'],
-};
 function priceHope(a: WorldAgent, job: JobId): number {
   const ks = JOB_PRODUCT[job];
   if (!ks) return 1;
@@ -247,17 +241,34 @@ export function reviewJobs(state: SimulationWorldState): void {
       shareFor(a, id, expectedShare(signals[id], counts[id] - (a.job === id && countsAsWorker(a, id) ? 1 : 0))) * priceHope(a, id) * selfFeedHope(state, a, id);
     let best: JobDefinition | null = null;
     let bestScore = 0;
+    // 実績の倍率がなかった時に選んでいた職（測定用）
+    let bestNoReturn: JobDefinition | null = null;
+    let bestNoReturnScore = 0;
     // 技能を数えない見込み（種族の営みと比べる）
     let plain = 0;
+    const rc = meterOf(state).returns;
     for (const job of JOBS) {
       const raw = scoreJob(a, job, shareOf(job.id));
       plain = Math.max(plain, raw);
-      const sc = raw * (1 + SKILL_WEIGHT * skillLevel(a, job.id));
+      const base = raw * (1 + SKILL_WEIGHT * skillLevel(a, job.id));
+      // 本人の実績（実収穫・時間・失敗・被害・未払い）を上下限のある倍率として掛ける。未経験は中立（WorkReturns）
+      const f = returnFactor(a, job.id);
+      if (mechanisms.returns && raw > 0 && f !== 1) {
+        rc.factorApplied++;
+        if (f <= FACTOR_MIN) rc.factorAtMin++;
+        if (f >= FACTOR_MAX) rc.factorAtMax++;
+      }
+      const sc = base * f;
       if (sc > bestScore) {
         bestScore = sc;
         best = job;
       }
+      if (base > bestNoReturnScore) {
+        bestNoReturnScore = base;
+        bestNoReturn = job;
+      }
     }
+    if (mechanisms.returns && best !== bestNoReturn) rc.choiceChanged++;
     if (a.species !== 'human') {
       // 種族の営みのほうがよければ、職に就かない（就いていれば離れる）。「この道に留まる」と決めた間は離れない
       const way = nativeWayScore(a);
@@ -281,7 +292,7 @@ export function reviewJobs(state: SimulationWorldState): void {
       if (activeDesire(a) === 'immerse') continue;
       const cur = getJobDefinition(a.job);
       // その道に没入した人ほど今の職を手放しにくい（身についていない職の見込みは、技能のぶんだけ低い）
-      if (bestScore < scoreJob(a, cur, shareOf(cur.id)) * SWITCH_MARGIN * (1 + SKILL_WEIGHT * skillLevel(a, cur.id))) continue;
+      if (bestScore < scoreJob(a, cur, shareOf(cur.id)) * SWITCH_MARGIN * (1 + SKILL_WEIGHT * skillLevel(a, cur.id)) * returnFactor(a, cur.id)) continue;
     }
     if (a.job !== best.id) {
       if (a.job !== null && countsAsWorker(a, a.job)) counts[a.job]--;

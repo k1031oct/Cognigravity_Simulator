@@ -324,7 +324,7 @@ function readRecords(state: SimulationWorldState): void {
       }
       // 滲みかけた記録は欠けたまま読まれる（誤伝）
       if (!wouldRemember(state, a, r.packet, got)) continue;
-      remember(state, a, corruptOnReceipt(state, r.packet, got, a.id), got, r.kind);
+      remember(state, a, corruptOnReceipt(state, r.packet, got, a.id), got, r.kind, { speaker: r.authorId, clarity: Math.min(1, tr) * r.legibility });
       state.infoStats.recordsRead++;
       // 読んだ側の記憶に書き手を残す。亡くなった書き手は記録に残る語り口（tone）で（死者との関係も記録の間は続く。Relations）
       byId ??= new Map(state.agents.map((x) => [x.id, x]));

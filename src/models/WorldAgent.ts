@@ -18,6 +18,7 @@ import type { SocialTask } from './SocietyTypes';
 import type { LifestyleActivity } from './LifestyleFeedback';
 import type { Mission } from '../engine/MissionSystem';
 import type { EventMemory, InfoTopic, KnownMemory } from './InformationTypes';
+import type { InstitutionExpectation } from './ExpectationTypes';
 import type { AgentLearning } from './LearningTypes';
 import type { AgentDesire } from './DesireTypes';
 import { innateIntellect, oppositeSexParent, recordIntellectBirth } from './IntellectEndowment';
@@ -194,6 +195,13 @@ export class WorldAgent {
   public missionFailRate = 0;
   /** 知っている情報（話題ごとに最新1件。InformationPropagation） */
   public knownMemories: Partial<Record<InfoTopic, KnownMemory>> = {};
+  /**
+   * 同じ話題で食い違う、もう一つの説（脅威・鉱脈・作り方だけ。話題ごとに最大2説＝knownMemories と合わせて2件）。
+   * knownMemories が「今信じている説」（確信の高い方）。SpeakerTrust
+   */
+  public altMemories: Partial<Record<InfoTopic, KnownMemory>> = {};
+  /** 制度の担い手についての予期（最大12件。InstitutionExpectation） */
+  public expectations: InstitutionExpectation[] = [];
   /** 出来事の記憶（大きな出来事は長期、小さな出来事は短期。Renown） */
   public eventMemories: EventMemory[] = [];
   /**

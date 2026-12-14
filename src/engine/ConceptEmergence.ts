@@ -17,6 +17,7 @@
  * 試行の実行はこのモジュールの実体（ConceptInstance）で行い、既存の建築・職業の仕組みとはまだつないでいない。
  */
 
+import { observe, observeLabel } from './EmergenceMeter';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import { noteFood } from './FoodSources';
 import { isNativeUnit, isSpatialUnit } from '../models/LearningTypes';
@@ -143,6 +144,8 @@ export function instanceNear(state: SimulationWorldState, x: number, y: number, 
 /* ─────────────────────── 効き目（部品の組み合わせ） ─────────────────────── */
 
 export function useInstance(state: SimulationWorldState, inst: ConceptInstance): void {
+  // 測定器：概念の実体が使われた（担い手・利用者は呼び出し側で分からないので数えない。EmergenceMeter）
+  observe(state, 'concept', null, null);
   inst.uses++;
   inst.lastUseTick = state.tick;
 }
@@ -353,6 +356,7 @@ function settleTrial(state: SimulationWorldState, inst: ConceptInstance, byId: M
     inst.status = 'established';
     if (!c.named) {
       c.named = true;
+      observeLabel(state, 'concept');
       c.name = conceptName(c);
       st.conceptsNamed++;
       if (keeper) state.speciesSociety.conceptNamed[keeper.species]++;

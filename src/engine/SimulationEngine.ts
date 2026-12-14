@@ -2,6 +2,9 @@
  * シミュレーション進行中核エンジン SimulationEngine（DATA_FLOW.md v3.5 第4節パイプライン準拠）
  */
 
+import { mechanisms } from './Mechanisms';
+import { processTrustChecks } from './SpeakerTrust';
+import { sampleMeter } from './EmergenceMeter';
 import { processHarvesting } from './Harvesting';
 import { beginSpace, endSpace } from './space/SpaceSystem';
 import { processConstruction } from './Construction';
@@ -161,7 +164,7 @@ export class SimulationEngine {
     const manualHeld = holdManualBegin(state);
 
     // 個体が多い規模では、近くの相手を探す空間の区切りをこのティックの初めの位置で作る
-    if (state.agents.length >= state.scale.spatialIndexMinAgents) {
+    if (state.agents.length >= (mechanisms.gridMinAgents ?? state.scale.spatialIndexMinAgents)) {
       this.agentGrid.rebuild(state.agents.slice());
       state.agentGrid = this.agentGrid;
     } else {
@@ -204,6 +207,8 @@ export class SimulationEngine {
     followInterpreters(state);
     processThreats(state, rng, env.tideLevel, env.mistLevel);
     processInformation(state, env);
+    // 聞いた脅威の場所に着いた人が確かめる（話し手への信頼。SpeakerTrust）
+    processTrustChecks(state);
     byId.clear();
     for (const a of state.agents) byId.set(a.id, a);
     processLearningExchange(state, byId);
@@ -235,6 +240,8 @@ export class SimulationEngine {
     processEnvironmentMaintenance(state, rng, env.tideLevel, env.mistLevel, env.windLevel);
     endSpace(state, env.tideLevel);
     observeEra(state);
+    // 創発の測定器の標本（世界の外側の観測。判断には戻さない。EmergenceMeter）
+    sampleMeter(state, env.tideLevel);
     holdManualEnd(state, manualHeld);
 
     this.historyRepo.recordSnapshot(state);

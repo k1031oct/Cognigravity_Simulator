@@ -14,6 +14,9 @@
  * 乱数は使わない（交渉の通じ方は id とティックの決定的なハッシュ）。CSV の35列は不変
  */
 
+import { bump, meterOf, observe, observeLabel, observeReaction } from './EmergenceMeter';
+import { interpretTrust, noteInterpretation, noteInterpreterOutOfReach, WITNESS_CAP } from './InstitutionExpectation';
+import { mechanisms } from './Mechanisms';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog } from '../models/WorldState';
 import { langOf, type WorldAgent } from '../models/WorldAgent';
@@ -22,6 +25,7 @@ import { metersToNorm } from '../data/worldScale';
 import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import { nearbyAgents } from './InformationPropagation';
 import { earnFrom, practise, skillLevel } from './Skills';
+import { noteRound } from './WorkReturns';
 
 /** 1回聞くごとの習熟の伸び（残りの伸びしろ × 知性と w2 の係数に掛かる） */
 const LEARN_PER_HEAR = 0.01;
@@ -97,8 +101,17 @@ export function hearLanguage(state: SimulationWorldState, a: WorldAgent, lang: L
 export function noteMediation(state: SimulationWorldState, m: WorldAgent, a: WorldAgent, b: WorldAgent, kind: MediationKind): void {
   m.mediations++;
   const half = (MEDIATION_FEE[kind] * (0.5 + 0.5 * skillLevel(m, 'interpret'))) / 2;
-  const coin = earnFrom(state, m, a, 'interpret', half) + earnFrom(state, m, b, 'interpret', half);
+  const paidA = earnFrom(state, m, a, 'interpret', half);
+  const paidB = earnFrom(state, m, b, 'interpret', half);
+  const coin = paidA + paidB;
+  // 測定器：通訳の反復・利用者・担い手・対価（EmergenceMeter。判断には戻さない）
+  observe(state, 'interpret', m, a, { coin, paid: coin > 0 });
+  meterOf(state).institutions.interpret.users.add(b.id);
+  if (paidA <= 0 || paidB <= 0) observeReaction(state, 'interpret', 'unpaid');
+  // 双方と、近くで見ていた人の通訳への予期（InstitutionExpectation）
+  noteInterpretation(state, m, a, b, paidA, paidB, witnessesOf(state, m, a, b));
   practise(state, m, 'interpret');
+  noteRound(state, m, 'interpret', { ok: true, route: 'mediate' });
   if (m.interpreter) {
     state.skills.mediationsAfter++;
     state.skills.coinAfter += coin;
@@ -110,6 +123,7 @@ export function noteMediation(state: SimulationWorldState, m: WorldAgent, a: Wor
   if (!m.interpreter && m.mediations >= INTERPRETER_AT) {
     m.interpreter = true;
     ls.interpreters++;
+    observeLabel(state, 'interpret');
     if (ls.interpreters <= 3) {
       appendWorldLog(state, `🗣️【通訳】#${m.id}（${LANG_SHORT[langOf(m)]}母語）が言葉の違う人どうしを${m.mediations}度取り持ち、通訳として頼られるようになりました。`, 'text-teal-300');
     }
@@ -129,13 +143,23 @@ export function findMediator(state: SimulationWorldState, a: WorldAgent, b: Worl
   const la = langOf(a);
   const lb = langOf(b);
   let best: WorldAgent | null = null;
+  let bestRank = 0;
+  let bestKnown = 0;
   for (const m of nearbyAgents(state, a.x, a.y, r)) {
     if (m === a || m === b || m.age < 1 || m.spatial.trapped) continue;
     if (Math.abs(m.x - a.x) > r || Math.abs(m.y - a.y) > r || Math.hypot(m.x - a.x, m.y - a.y) > r) continue;
     if (!isPractical(m, la) || !isPractical(m, lb)) continue;
-    const d = best ? skillLevel(m, 'interpret') - skillLevel(best, 'interpret') : 1;
-    if (!best || d > 0 || (d === 0 && m.id < best.id)) best = m;
+    // 近くの候補の中では、知っている担い手と予期の強さを先に見る（予期がなければ取り持つ技の高さ。InstitutionExpectation）
+    const known = interpretTrust(state, a, m) + interpretTrust(state, b, m);
+    const rank = skillLevel(m, 'interpret') + 2 * known;
+    const d = best ? rank - bestRank : 1;
+    if (!best || d > 0 || (d === 0 && m.id < best.id)) {
+      best = m;
+      bestRank = rank;
+      bestKnown = known;
+    }
   }
+  if (best && mechanisms.expectation) bump(bestKnown > 0 ? meterOf(state).expectation.pickedByExpectation : meterOf(state).expectation.pickedByW, 'interpret');
   return best;
 }
 
@@ -176,6 +200,7 @@ export function mediateTalk(state: SimulationWorldState, speaker: WorldAgent, li
   const m = findMediator(state, speaker, listener);
   if (!m) {
     noteUnmediated(state, state.languages.unmediatedTalk, speaker, listener, MEDIATE_M);
+    noteInterpreterOutOfReach(state, speaker, listener);
     return null;
   }
   state.languages.mediatedTalk++;
@@ -207,6 +232,7 @@ export function tradeUnderstood(state: SimulationWorldState, b: WorldAgent, s: W
     return true;
   }
   noteUnmediated(state, ls.unmediatedTrade, b, s, TRADE_MEDIATE_M);
+  noteInterpreterOutOfReach(state, b, s);
   ls.tradeCommFail++;
   return false;
 }
@@ -234,4 +260,17 @@ export function processLanguages(state: SimulationWorldState): void {
       if (a.langSkill[l] < 0.005) a.langSkill[l] = 0;
     }
   }
+}
+
+/** 仲介を近くで見ていた人（取り持った人のそばの、当人どうし以外。近い順に WITNESS_CAP 人まで） */
+function witnessesOf(state: SimulationWorldState, m: WorldAgent, a: WorldAgent, b: WorldAgent): WorldAgent[] {
+  if (!mechanisms.expectation) return [];
+  const r = metersToNorm(state.scale, MEDIATE_M);
+  const out: { o: WorldAgent; d: number }[] = [];
+  for (const o of nearbyAgents(state, m.x, m.y, r)) {
+    if (o === m || o === a || o === b || o.age < 1) continue;
+    const d = Math.hypot(o.x - m.x, o.y - m.y);
+    if (d <= r) out.push({ o, d });
+  }
+  return out.sort((p, q) => p.d - q.d || p.o.id - q.o.id).slice(0, WITNESS_CAP).map((x) => x.o);
 }
