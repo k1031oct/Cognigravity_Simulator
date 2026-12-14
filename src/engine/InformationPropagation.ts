@@ -44,7 +44,7 @@ import { isInWater } from './space/Terrain';
 import { holdsTongue, noteVoice, someoneBeyond } from './space/SpatialEvents';
 import { gridAudit, mechanisms } from './Mechanisms';
 import { actionLevel, believe, dropBelief, isBeliefTopic, noteActed, verifyBelief, type HeardFrom } from './SpeakerTrust';
-import { meterOf } from './EmergenceMeter';
+import { bump, meterOf } from './EmergenceMeter';
 
 /** 届く距離がこの割合より縮む空気を、声の弱まる空気とみなす */
 const WEAKENED_AIR = 0.9;
@@ -290,6 +290,7 @@ export function utter(
       clarity = 0.5 * understanding(viaMediator, lang);
       if (got < UNDERSTAND_FIDELITY) {
         stats.garbled++;
+        bump(meterOf(state).trust.mediatedOutcome, `${sent.topic}:garbled`);
         continue;
       }
     } else if (spoken && clarity < 1) {
@@ -300,6 +301,8 @@ export function utter(
     const fresh = wouldRemember(state, l, sent, got);
     // 話し手への信頼が有効なら、聞き直し（別の話し手からの裏付け・食い違う説）も信念に届く。届いた数と関係の記憶は従来どおり
     const believing = mechanisms.trust && isBeliefTopic(sent.topic);
+    // 仲介で届いた情報が信念の層を通らない時の行き先（測定器のみ。信念の層を通る話題は believe が数える）
+    if (viaMediator && !believing) bump(meterOf(state).trust.mediatedOutcome, `${sent.topic}:${fresh ? 'out_of_scope' : 'already'}`);
     if (!fresh && !believing) continue;
     // 本人が感じた明瞭さ：言葉の通じ方と、霧で途切れた割合（話し手から本人までの伝聞の劣化は本人には見えない）
     const from: HeardFrom = { speaker: speaker.id, speakerW: speaker.w, mediator: viaMediator?.id, clarity: clamp(clarity * mistLoss, 0, 1) };

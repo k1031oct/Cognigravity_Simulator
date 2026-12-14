@@ -219,24 +219,31 @@ export function believe(
   }
   if (a.altMemories[t] && !live(state, a.altMemories[t])) endAlt(state, a, t, 'expired');
   const alt = a.altMemories[t];
+  const mediated = (outcome: string): void => {
+    if (from?.mediator !== undefined) bump(tr.mediatedOutcome, `${t}:${outcome}`);
+  };
   if (!cur) {
+    mediated('held');
     noteNewHeard(state, fresh);
     a.knownMemories[t] = fresh;
     if (alt) reorder(state, a, t);
     return true;
   }
   if (sameStory(state, cur.packet, packet, via === 'witness')) {
+    mediated('known');
     reinforce(state, a, cur, fresh);
     reorder(state, a, t);
     return true;
   }
   if (alt && sameStory(state, alt.packet, packet, via === 'witness')) {
+    mediated('known');
     reinforce(state, a, alt, fresh);
     reorder(state, a, t);
     return true;
   }
   // 食い違う説：古い説を即座に捨てず、二説まで持つ
   if (!alt) {
+    mediated('held');
     noteNewHeard(state, fresh);
     a.altMemories[t] = fresh;
     tr.secondHeld++;
@@ -248,7 +255,11 @@ export function believe(
   const three = [cur, alt, fresh].sort((p, q) => keepScore(state, q) - keepScore(state, p));
   const dropped = three[2];
   tr.thirdEvicted++;
-  if (dropped === fresh) return false;
+  if (dropped === fresh) {
+    mediated('evicted');
+    return false;
+  }
+  mediated('held');
   noteNewHeard(state, fresh);
   if (dropped === alt) endAlt(state, a, t, 'evicted');
   else noteUnverified(state, dropped, 'evicted');

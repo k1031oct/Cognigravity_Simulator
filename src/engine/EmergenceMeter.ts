@@ -108,6 +108,12 @@ export interface TrustCounters {
    * 受けた（経路別。会話の仲介だけが信念を運ぶ）・検証まで進んだ・検証の時に仲介者の接触記憶があった／なかった
    */
   mediatedHeard: Record<string, number>;
+  /**
+   * 会話の仲介で届いた情報の行き先（docs/human-emergence-causal-repair-spec-2026-12-14.md 事前整理）。
+   * キーは「話題:結末」。結末は 新しい説（held）・既知の説の裏付け（known）・三つ目で押し出されて残らず（evicted）・
+   * 信念の対象外の話題（out_of_scope：信念の層を通らず記憶だけ）・既に同じかより正確に知っていた（already）・仲介後も聞き取れず（garbled）
+   */
+  mediatedOutcome: Record<string, number>;
   mediatedVerified: number;
   mediatorContactAtCheck: number;
   mediatorNoContactAtCheck: number;
@@ -320,7 +326,7 @@ export function meterOf(state: SimulationWorldState): EmergenceMeter {
       trust: {
         heard: 0, witnessed: 0, fromRecord: 0, independentSupport: 0, sameSourceRepeat: 0, witnessRepeat: 0, confirmed: {}, refuted: {},
         speakerUp: 0, speakerDown: 0, mediatorUp: 0, mediatorDown: 0, noContact: 0, speakerNoContact: 0, mediatorNoContact: 0,
-        mediatedHeard: {}, mediatedVerified: 0, mediatorContactAtCheck: 0, mediatorNoContactAtCheck: 0, mediatorContactNoted: 0,
+        mediatedHeard: {}, mediatedOutcome: {}, mediatedVerified: 0, mediatorContactAtCheck: 0, mediatorNoContactAtCheck: 0, mediatorContactNoted: 0,
         heardByTopic: {}, actedByTopic: {}, verifiedByTopic: {}, unverified: {},
         secondHeld: 0, switched: 0, thirdEvicted: 0, dropped: 0, twoHeldTicks: 0, twoHeldEnded: 0, recipeTried: 0, recipeFailed: 0,
       },

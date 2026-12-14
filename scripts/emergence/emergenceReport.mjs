@@ -10,6 +10,7 @@
  *   base:     基準コード e48e898 を git worktree に出し、同じ環境で4シード × 8,000 Tick の主要数字と Tick 時間を測る
  *   all:      上の四つすべて
  * 並列度2（子プロセス2本）。結果は reports/<日付>-<コミット>-emergence-fix.md に、生の数字・実行条件・未達と未接続だけを書く。
+ * 同じ内容を reports/latest.md にも書く（docs/human-emergence-causal-repair-spec-2026-12-14.md 事前整理）。
  * 評価・採用判断は書かない。
  */
 import { execSync, spawn } from 'node:child_process';
@@ -111,14 +112,24 @@ try {
 } catch (e) {
   tsc = `失敗\n\n\`\`\`\n${String(e.stdout ?? e).slice(0, 3000)}\n\`\`\``;
 }
+// ビルド（画面の束ね。Electron の exe は作らない）
+let build = '未実行';
+try {
+  const out = execSync('npx vite build', { stdio: 'pipe', encoding: 'utf8' });
+  const sizes = out.split('\n').filter((x) => /dist\//.test(x)).map((x) => x.trim().replace(/\s+/g, ' '));
+  build = `成功（npx vite build${sizes.length ? `：${sizes.join('、')}` : ''}）`;
+} catch (e) {
+  build = `失敗\n\n\`\`\`\n${String(e.stdout ?? '').slice(-2000)}${String(e.stderr ?? e).slice(-2000)}\n\`\`\``;
+}
 
 L.push(`# 創発測定・制度予期・空間索引の修正 測定（${short}）`, '');
-L.push(`- 指示書: docs/emergence-meter-expectation-grid-fix-spec-2026-12-14.md（前指示 docs/emergence-measurement-trust-returns-expectation-spec-2026-12-14.md）`);
+L.push(`- 指示書: docs/emergence-meter-expectation-grid-fix-spec-2026-12-14.md（前指示 docs/emergence-measurement-trust-returns-expectation-spec-2026-12-14.md。表の定義の整理は docs/human-emergence-causal-repair-spec-2026-12-14.md 事前整理）`);
 L.push(`- 実行した条件: ${[...modes].join('、')}`);
 L.push(`- 基準コード: ${BASE}`);
 L.push(`- 対象コミット: ${git('rev-parse HEAD')}（作業ツリーの src・scripts の変更 ${git('status --porcelain -- src scripts') ? 'あり' : 'なし'}）`);
 L.push(`- 変更ファイル（基準から）: ${git(`diff --name-only ${BASE} HEAD -- src scripts`).split('\n').filter(Boolean).join('、')}`);
 L.push(`- 型チェック: ${tsc}`);
+L.push(`- ビルド: ${build}`);
 L.push(`- 実行環境: Node ${process.version}、CPU ${cpus().length}（${cpus()[0]?.model ?? '?'}）、メモリ ${(totalmem() / 2 ** 30).toFixed(1)}GB、並列度 ${PARALLEL}`);
 L.push(`- 所要時間（全体）: ${totalSec.toFixed(0)}秒`, '');
 
@@ -193,13 +204,13 @@ function sectionMain(title, rs) {
   L.push('');
 
   L.push('### 制度予期', '');
-  head('シード', '条件', '作った', '強めた', '押し出し', '利用', '目撃', '正当性 上', '正当性 下', '制裁予期 上', '担い手不在', '届かない担い手', '予期で選んだ', '予期なしで選んだ', '免許 予期で守った/守らなかった', '長の交代', '組織の消滅');
+  head('シード', '条件', '作った', '強めた', '押し出し', '利用', '目撃', '正当性 上', '正当性 下', '制裁予期 上', '担い手不在', '届かない担い手', '予期で選んだ', '予期なしで選んだ', '免許 予期で守った/守らなかった', '予期の持ち主が気づいた長の交代', '予期の持ち主が捨てた消えた組織への予期');
   for (const r of rs) {
     const e = r.result.expectation;
     const kv = (o) => Object.entries(o).map(([a, b]) => `${a} ${b}`).join('、') || '0';
     row(r.result.seed, r.result.cond, e.formed, e.strengthened, e.evicted, kv(e.used), kv(e.watched), kv(e.legitUp), kv(e.legitDown), kv(e.sanctionUp), kv(e.holderGone), e.outOfReach, kv(e.pickedByExpectation), kv(e.pickedByW), `${e.licenseFlippedComply}/${e.licenseFlippedDefy}`, e.leaderChanged, e.orgGone);
   }
-  L.push('');
+  L.push('', '- 右の二列は組織の実数ではない。長の交代は「免許の判断で、予期を持つ人が前と違う長に気づいた回数」、組織の消滅は「予期を持つ人が触れた時に、担い手の組織が消えていて予期を捨てた回数」。組織と長の実数は下の「組織の持続」の表（組織の見直しごとに読んだ値）にある。', '');
   head('シード', '条件', 'Tick', '役割', '予期の件数', '持つ人', '第三者予期を持つ人');
   for (const r of rs) for (const s of r.result.samples) for (const [k, v] of Object.entries(s.expectations)) row(r.result.seed, r.result.cond, s.tick, k, v.total, v.holders, v.thirdParty);
   L.push('');
@@ -249,6 +260,10 @@ function sectionFix(rs) {
     row(r.result.seed, r.result.cond, kv(t.mediatedHeard), t.mediatorContactNoted ?? 'n/a', t.mediatedVerified ?? 'n/a', `${t.mediatorContactAtCheck ?? 'n/a'}/${t.mediatorNoContactAtCheck ?? 'n/a'}`, `${t.speakerUp}/${t.speakerDown}`, `${t.mediatorUp}/${t.mediatorDown}`, `${t.speakerNoContact ?? 'n/a'}/${t.mediatorNoContact ?? 'n/a'}`, r.result.mediatedTalk, r.result.mediatedTrade);
   }
   L.push('');
+  L.push('- 仲介で届いた情報の行き先（話題:結末）。held＝新しい説として持った、known＝既に持つ説の裏付け、evicted＝三つ目の説として比べられ残らなかった、out_of_scope＝信念の対象外の話題（記憶だけに入る）、already＝同じかより正確に既に知っていた（信念の対象外の話題）、garbled＝仲介しても聞き取れなかった。', '');
+  head('シード', '条件', '仲介で届いた情報の行き先');
+  for (const r of rs) row(r.result.seed, r.result.cond, r.result.trust.mediatedOutcome ? kv(r.result.trust.mediatedOutcome) : 'n/a（この版では取っていない）');
+  L.push('');
   head('シード', '条件', '聞いて持った説（話題別）', '行動に使った', '検証した', '検証へ進まずに手放した（話題:理由[:行動後]）');
   for (const r of rs) {
     const t = r.result.trust;
@@ -257,6 +272,7 @@ function sectionFix(rs) {
   L.push('');
 
   L.push('### 裁きの目撃者と第三者予期（修正指示 2章）', '');
+  L.push('- 裁き手の選定は領域ごとの見直し1回につき1回（その見直しで裁かれる当事者が何人いても1人の裁き手）。「裁き」は当事者ごとの件数、「予期で選んだ」「W で選んだ」「続投」「交代」は見直し単位の件数なので、両者は一致しない。', '');
   head('シード', '条件', '裁き', '目撃者のいた裁き', '目撃者の延べ', '予期で選んだ', 'W で選んだ', 'W へ戻した理由', '第三者予期を含む選定', '同じ担い手の続投', '担い手の交代', '異なる裁き手', '最多の回数', '2回以上の裁き手');
   for (const r of rs) {
     const e = r.result.expectation;
@@ -283,7 +299,8 @@ function sectionFix(rs) {
   L.push('');
 
   L.push('### 概念の利用者・担い手・世代越え（修正指示 4章）', '');
-  head('シード', '条件', '使われた概念', '反復', '利用者のいた概念', '担い手のいた概念', '個体不明の反復', 'ラベル前の反復', '世代越えの反復', '世代越えのあった概念', '経路別の反復', '未接続の経路', '終了時に担い手のいる実体');
+  L.push('- この節は概念ごとの定義。「概念ごとのラベル前」は、その概念自身が名を得る前の反復。「概念ごとの世代越え」は、その概念が最初に使われてから基準の窓のうちに見た最大の世代より後の世代による反復。', '- 上の「創発測定器（制度別）」の concept の行は制度全体の定義で、ラベル前は「どれか一つの概念が最初に名を得たTickより前」、世代越えは「概念の制度全体の最初の窓の世代より後」。反復の合計は一致するが、ラベル前と世代越えは別の値になる。', '');
+  head('シード', '条件', '使われた概念', '反復', '利用者のいた概念', '担い手のいた概念', '個体不明の反復', '概念ごとのラベル前の反復', '概念ごとの世代越えの反復', '概念ごとの世代越えのあった概念', '経路別の反復', '未接続の経路', '終了時に担い手のいる実体');
   for (const r of rs) {
     const c = r.result.concepts;
     if (!c) continue;
@@ -291,7 +308,7 @@ function sectionFix(rs) {
     row(r.result.seed, r.result.cond, t.concepts, t.repeats, t.withUsers, t.withCarriers, t.unknown, t.beforeLabel, t.afterGen, t.crossGen, kv(c.routes), kv(c.unlinked), c.keepersAtEnd);
   }
   L.push('');
-  head('シード', '条件', '概念id', '名', '反復', '異なる利用者', '異なる担い手', '個体不明', 'ラベル前', '持続Tick', '世代越え');
+  head('シード', '条件', '概念id', '名', '反復', '異なる利用者', '異なる担い手', '個体不明', '概念ごとのラベル前', '持続Tick', '概念ごとの世代越え');
   for (const r of rs) for (const c of r.result.concepts?.top ?? []) row(r.result.seed, r.result.cond, c.id, c.named ? 'あり' : 'なし', c.repeats, c.users, c.carriers, c.unknown, c.beforeLabel, c.span, c.afterGen);
   L.push('');
   L.push('- 民兵：個体の担い手は置かない（招集した領域・組織は別欄）。招集は領域の戦の時だけで、組織による招集の経路はない。', '');
@@ -387,6 +404,7 @@ function sectionCompare(mainRs, baseRs) {
 
 function sectionGrid(checksRs, gridRs, mainRs) {
   L.push('## 空間索引の一致確認（修正指示 6章）', '');
+  L.push(`- 確認した範囲：状態の一致（正確さ）は ${gridTicks} Tick まで。性能改善は未確認（成熟区間を索引なしで測った条件がないため、最適化の効果は主張しない。下の時間の表は「既定の人数下限」と「0人から索引」の比較で、索引なしとの比較ではない）。`, '');
   L.push('- A = 既定の人数下限（規模の spatialIndexMinAgents）、B = 0人から索引を使う。毎 Tick の軽いハッシュ（個体の顔ぶれ・位置・主な値・乱数）と、500 Tick ごとの状態全体のハッシュ（索引そのものは除く）を比べた。');
   L.push('- B では問い合わせのたびに、中心から一辺 2r の正方形の中の個体を「全員を順に調べた結果」と「索引の候補から選んだ結果」で比べた（集合と順序）。', '');
   head('シード', 'Tick', 'A が索引を使い始めた Tick', '最初に食い違った Tick', '直前の一致した Tick', '全体ハッシュ（一致/点検）', '問い合わせ', '集合の食い違い', '順序だけの食い違い', '欠け：区切り後に加わった', '欠け：動いた', '混入：配列にいない', '区切り後の動きの最大', '終了時の within() 点検 数/集合差/順序差', '所要秒');
@@ -439,7 +457,10 @@ L.push('- 裁き・免許・民兵：名前のラベルが付く仕組みがな�
 L.push('- 概念：利用者は呼び出し側で確定している個体（経験した人・治療者と患者・意見箱を使った人）。担い手は実体の担い手が生きている時だけ。');
 L.push('');
 
+L.push(`- 空間索引：正確さは ${gridTicks} Tick までの状態一致で確認。性能改善は未確認（成熟区間の索引なし条件を測っていない）。`, '');
+
 mkdirSync('reports', { recursive: true });
 const path = `reports/${date}-${short}-emergence-fix${modes.size < 4 ? `-${[...modes].join("-")}` : ""}.md`;
 writeFileSync(path, L.join('\n'));
+writeFileSync('reports/latest.md', [`<!-- 最新の測定：${path} と同じ内容 -->`, '', ...L].join('\n'));
 console.error(`書き出し: ${path}`);
