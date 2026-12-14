@@ -26,6 +26,7 @@ import { addMoment } from '../models/SpeciesEndowment';
 import { spendWeatherUrge } from './WeatheringDesire';
 import { eatFromLarder, eatMeatFirst, noteFood } from './FoodSources';
 import { isSocialBeing } from '../models/SpeciesSociety';
+import { isAt } from './Venues';
 import { purchasedFoodShare } from './FoodMarket';
 import { buyFood } from './Trade';
 import {
@@ -93,18 +94,44 @@ const BUY_URGENCY = 0.6;
 
 /**
  * 三種族の社会の食べ物（docs/threat-society-spec-2026-12-13.md）：自分の蓄え（海の民は狩った肉から）→ 家族の蓄え →
- * 塩貨があれば近くの売り手から買う。足りない分だけ自然の食料源へ向かう。戻り値はまだ欲しい量
+ * 塩貨があれば近くの売り手から買う。足りない分だけ自然の食料源へ向かう。戻り値はまだ欲しい量。
+ * 家族の蓄えは、持ち主の家族が本人から AT_VENUE_M（Venues.isAt）以内にいる時だけ食べられる（不在の家族は何も動かさず見送って残りの家族へ進む）。測定の構造確認のため export
  */
-function feedFromSociety(state: SimulationWorldState, a: WorldAgent, want: number, byId: Map<number, WorldAgent> | null): number {
+export function feedFromSociety(state: SimulationWorldState, a: WorldAgent, want: number, byId: Map<number, WorldAgent> | null): number {
   if (want <= 0 || !isSocialBeing(a)) return want;
   let got = a.species === 'abyssal' ? eatMeatFirst(state, a, a.larder, want) : 0;
   got += eatFromLarder(state, a, a.larder, want - got, 'stores');
   if (got < want - 1e-9 && byId) {
-    for (const id of [a.partnerId ?? -1, a.motherId, a.fatherId]) {
+    // 家族の蓄えは持ち主 kin の手元の物なので、持ち主が本人 a から AT_VENUE_M（Venues.isAt）以内にいる時だけ食べられる。
+    // 不在の家族は、その家族の larder・食料源泉・本人の食料値のどれも動かさずに見送り、残りの家族を既存の順（伴侶・母・父）と条件のまま続けて見る。
+    // 新しい半径・閾値・優先順位・移動・記憶・在庫・所要時間は置かない。自分の蓄えと買う条件は従来のまま
+    let skippedAbsent = 0;
+    const rels = [['伴侶', a.partnerId ?? -1], ['母', a.motherId], ['父', a.fatherId]] as const;
+    for (const [rel, id] of rels) {
       if (got >= want - 1e-9) break;
       const kin = id >= 0 ? byId.get(id) : undefined;
       if (!kin) continue;
-      got += eatFromLarder(state, a, kin.larder, want - got, 'kin');
+      // 以下の noteCausal・snapshot は測定のためだけで、判断には戻さない
+      noteCausal(state, `kinAt:不足があって家族の判定に届いた延べ（種族）:${a.species}`);
+      noteCausal(state, `kinAt:不足があって家族の判定に届いた延べ（種族・関係）:${a.species}:${rel}`);
+      if (!isAt(state, kin, a)) {
+        noteCausal(state, `kinAt:家族が在場していなかった延べ（種族・関係）:${a.species}:${rel}`);
+        const sum = (): number => Object.values(kin.larder.food).reduce((t, v) => t + v, 0) + Object.values(state.foodSources[a.species]).reduce((t, v) => t + v, 0);
+        const s0 = sum();
+        skippedAbsent++;
+        noteCausal(state, `kinAt:不在の家族を見送って残りの家族へ進んだ延べ（種族）:${a.species}`);
+        // 見送りでは何も呼ばない。動いていれば数える（構造上0。経路を通らなければ未検証）
+        if (Math.abs(sum() - s0) > 1e-12) noteCausal(state, 'kinAt:不在なのに家族の蓄え・食料源泉が動いた');
+        continue;
+      }
+      noteCausal(state, `kinAt:家族が在場していた延べ（種族・関係）:${a.species}:${rel}`);
+      const e = eatFromLarder(state, a, kin.larder, want - got, 'kin');
+      got += e;
+      if (e > 0) {
+        noteCausal(state, `kinAt:在場する家族から食べられた件数（種族・関係）:${a.species}:${rel}`);
+        noteCausal(state, `kinAt:在場する家族から食べられた量（種族・関係）:${a.species}:${rel}`, e);
+        if (skippedAbsent > 0) noteCausal(state, `kinAt:不在の家族の見送りの後、在場する家族から食べられた延べ（種族）:${a.species}`);
+      }
     }
   }
   // 塩貨での食料調達は、自然から得にくい時だけ（海の民は狩り、山の民は霧が先）
@@ -204,7 +231,7 @@ function feedAbyssal(state: SimulationWorldState, a: WorldAgent, byId: Map<numbe
  * （DecomposerLayer.patchAt(a.x, row.length)。濁りなど他の分解者層の読みと同じ既存の位置の引き方）のセルだけ。個体IDでセルを選ばない。
  * 足元のセルの栄養塩が0なら、他のパッチに残っていても何も吸わない（量0の既存の扱い）。新しい半径・閾値・移動や旅・記憶・在庫は置いていない。
  * 吸える高さ（PEAK_Y）・want・MINERAL_TAKE・MINERAL_NUTRITION・mineralsTaken・eat の既存の値と扱いは変えていない。
- * 未接続：霧そのものはパッチごとの量を持たない／潮珀ノードの既存の距離判定／生態系のパッチのx位置／MacroTick の runPrimaryIndustry／養殖・農耕・牧畜／家族の蓄えへの在場／上限で切れた分の行き先。
+ * 未接続：霧そのものはパッチごとの量を持たない／潮珀ノードの既存の距離判定／生態系のパッチのx位置／MacroTick の runPrimaryIndustry／養殖・農耕・牧畜／上限で切れた分の行き先。
  * 測定は mineral: のキーで数える（判断には戻さない）。
  */
 export function suckMineral(state: SimulationWorldState, a: WorldAgent, want: number): void {
