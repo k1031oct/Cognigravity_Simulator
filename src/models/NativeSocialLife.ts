@@ -14,6 +14,7 @@ import { ABYSSAL_SHED_NOISE } from '../data/worldConstants';
 import { behaveHuman } from './HumanBehavior';
 import { NATIVE_LATE_LIFE } from '../engine/NativeProblems';
 import { feltMist, feltTide } from '../engine/space/Perception';
+import { noteCausal } from '../engine/EmergenceMeter';
 
 /** 故郷を離れて務めに出られる体力の下限（これを下回ると故郷へ戻って休む） */
 const AWAY_MIN_ENERGY = 40;
@@ -50,12 +51,18 @@ export function nativePurposeTarget(
   rng: SeededRandom
 ): Point2D | null {
   if (agent.isRebel && agent.task === null && agent.job === null) return null;
-  if (physiologyPulls(agent, env)) return null;
+  const day = env.rhythmProgress >= DAY_START && env.rhythmProgress <= DAY_END;
+  if (physiologyPulls(agent, env)) {
+    // 測定のみ：職のある海・山の民が、昼に生理の引きで職へ向かわなかったティック（越境・残留を分ける）
+    if (agent.job !== null && day) noteCausal(state, `nwork:${agent.species}:生理で戻ったTick${agent.cycleState === 'home' ? '' : `:${agent.cycleState}`}`);
+    return null;
+  }
   if (agent.task) {
     agent.intent = agent.task.intent;
     return { x: agent.task.x, y: agent.task.y };
   }
-  if (agent.job !== null && env.rhythmProgress >= DAY_START && env.rhythmProgress <= DAY_END) {
+  if (agent.job !== null && day) {
+    noteCausal(state, `nwork:${agent.species}:職へ向かったTick`);
     return behaveHuman(agent, env.rhythmProgress, feltTide(env), feltMist(agent, env), state, rng);
   }
   return null;

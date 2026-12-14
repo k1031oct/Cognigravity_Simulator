@@ -33,6 +33,7 @@ import { skillLevel } from './Skills';
 import { noteCausal } from './EmergenceMeter';
 import { FOOD_JOBS } from './JobAssignment';
 import { foodHeld } from './Trade';
+import { TARGET_PUSH_STOP } from '../models/AgentInteraction';
 
 export interface FoodSpot {
   x: number;
@@ -53,6 +54,10 @@ export interface ProvisionTrip {
   got: number;
   /** 着いて採った（試みた）ティック */
   worked: number;
+  /** 測定：出発時の距離（m）・着いたティック（着いていなければ -1）・この一歩が呼ばれた回数・帯域ごとの限り */
+  startM?: number;
+  arrived?: number;
+  steps?: number;
 }
 
 /** 手元に本人と家族の何日分あれば出かけないか */
@@ -102,7 +107,7 @@ function pickSpot(state: SimulationWorldState, a: WorldAgent): { x: number; y: n
     const d = Math.hypot(o.x - a.x, o.y - a.y);
     if (d > r || d >= sd) continue;
     const working = o.job !== null && FOOD_JOBS.has(o.job) && o.job !== 'food_preserver' && state.tick - o.atWorkTick <= 1;
-    const gathering = o.provision !== null && Math.hypot(o.x - o.provision.x, o.y - o.provision.y) < metersToNorm(state.scale, ARRIVE_M);
+    const gathering = o.provision !== null && Math.hypot(o.x - o.provision.x, o.y - o.provision.y) <= Math.max(metersToNorm(state.scale, ARRIVE_M), TARGET_PUSH_STOP);
     if (!working && !gathering) continue;
     seen = o;
     sd = d;
@@ -151,6 +156,18 @@ function endTrip(state: SimulationWorldState, a: WorldAgent, why: string): void 
   c(state, '時間', ticks);
   c(state, `場所の出どころ:${t.src}`);
   if (ok) c(state, '食料', t.got);
+  // 試行ごとの分解（測定のみ）：結末ごとに、出発時の距離・着いたか・移動・採集・目標・得た量・一歩が呼ばれなかったティック
+  const arrived = (t.arrived ?? -1) >= 0;
+  const pre = `分解:${why}`;
+  c(state, `${pre}:件`);
+  c(state, `${pre}:出発時の距離m`, t.startM ?? 0);
+  c(state, `${pre}:${arrived ? '着いた' : '着かなかった'}`);
+  c(state, `${pre}:移動Tick`, arrived ? t.arrived! - t.start : ticks);
+  c(state, `${pre}:採集Tick`, t.worked);
+  c(state, `${pre}:目標量`, t.target);
+  c(state, `${pre}:得た量`, t.got);
+  c(state, `${pre}:一歩が呼ばれなかったTick`, Math.max(0, ticks - (t.steps ?? 0)));
+  c(state, `${pre}:出どころ:${t.src}`);
   rememberSpot(state, a, t, ok);
 }
 
@@ -173,10 +190,11 @@ export function provisionStep(state: SimulationWorldState, a: WorldAgent, tideLe
       c(state, '見送り:覚えている脅威が近い');
       return null;
     }
-    t = a.provision = { start: state.tick, x: spot.x, y: spot.y, src: spot.src, target: (personalDailyFoodNeed(a) + a.familyNeed) * HOLD_DAYS * 1.5, got: 0, worked: 0 };
+    t = a.provision = { start: state.tick, x: spot.x, y: spot.y, src: spot.src, target: (personalDailyFoodNeed(a) + a.familyNeed) * HOLD_DAYS * 1.5, got: 0, worked: 0, startM: Math.hypot(a.x - spot.x, a.y - spot.y) * state.scale.sizeM, arrived: -1, steps: 0 };
     c(state, '試行');
     if (a.familyNeed > 0) c(state, '家族の分も採りに出た');
   }
+  t.steps = (t.steps ?? 0) + 1;
   if (state.tick - t.start > TRIP_TICKS) {
     endTrip(state, a, '時間切れ');
     return null;
@@ -190,8 +208,17 @@ export function provisionStep(state: SimulationWorldState, a: WorldAgent, tideLe
     return null;
   }
   a.intent = t.src === 'search' ? '自給：住まいの近くで食べ物を探す' : '自給：知っている場所へ食べ物を採りに行く';
-  if (Math.hypot(a.x - t.x, a.y - t.y) > metersToNorm(state.scale, ARRIVE_M)) return { x: t.x, y: t.y };
+  // 着いたとみなす距離：80m と、目的地へ押す力の止まる距離（AgentInteraction.TARGET_PUSH_STOP）の広いほう。
+  // 押す力が止まった所から先へは進まないので、80m だけでは着いた人が採れずに時間切れになっていた（配線の食い違い）
+  const at = Math.max(metersToNorm(state.scale, ARRIVE_M), TARGET_PUSH_STOP);
+  const d = Math.hypot(a.x - t.x, a.y - t.y);
+  if (d > at) {
+    if ((t.arrived ?? -1) >= 0) c(state, '移動:着いた後に到着範囲の外にいたTick');
+    return { x: t.x, y: t.y };
+  }
+  if (d > metersToNorm(state.scale, ARRIVE_M)) c(state, '移動:80mの外だが押す力の止まる距離の内で採ったTick');
   // 着いた：その場所の帯域の野生の食料を、体・道具・技能・潮・霧に応じて採る（台帳の枯渇に従う）
+  if ((t.arrived ?? -1) < 0) t.arrived = state.tick;
   t.worked++;
   const band = bandAt(t.y) as BandId;
   const tide = band === 4 || band === 5 ? clamp(1.3 - tideLevel, 0.3, 1.2) : 1;
@@ -209,6 +236,11 @@ export function provisionStep(state: SimulationWorldState, a: WorldAgent, tideLe
     }, [band]);
   }
   t.got += got;
+  // 採集の1ティックの限り（測定のみ）：潮・霧・運べる重さ・台帳の枯渇（求めた量の半分も採れない）
+  if (tide < 1) c(state, '採集Tick:潮で減った');
+  if (mist < 1) c(state, '採集Tick:霧で減った');
+  if (want < Math.min(effort, t.target - t.got + got) - 1e-9) c(state, '採集Tick:運べる重さで減った');
+  if (want > 1e-6 && got < want * 0.5) c(state, '採集Tick:枯渇（求めた量の半分未満）');
   a.energy = Math.max(0, a.energy - 0.25);
   if (t.got >= t.target - 1e-6) {
     endTrip(state, a, '持ち帰れる分を採った');

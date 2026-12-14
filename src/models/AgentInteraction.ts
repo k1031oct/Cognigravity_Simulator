@@ -19,9 +19,14 @@ import { mateDrive, mateFriction, wForce } from '../engine/WForces';
 import { addBondProgress, bondBias, partnerStrainStep } from '../engine/MateBonds';
 import { canBond } from '../engine/PopulationCarryingCapacity';
 import { applyTurbidityPressure } from '../engine/DecomposerEngine';
+import { noteIgnition, notePairBond, notePairStage } from '../engine/IgnitionFunnel';
+import { noteCausal } from '../engine/EmergenceMeter';
+import { AT_VENUE_M } from '../engine/Venues';
 
 /** 個体どうしの力の場の半径を決めた基準の広さ（m）。ワールドの広さとの比で縮める */
 const FORCE_REFERENCE_SIDE_M = 1600;
+/** 目的地へ押す力が止まる距離（正規化座標。ワールドの広さで縮めていない） */
+export const TARGET_PUSH_STOP = 0.015;
 
 /**
  * ターゲットへの推進力・近傍個体との相互作用・座標更新・境界越境判定を適用する
@@ -55,7 +60,10 @@ export function applyAgentInteractionsAndMovement(
 
   // 流体の重さ・風・霧で歩みが変わり、霧の中では迷い、危ない所は避ける（engine/space/SpatialMovement）
   const step = spatialStep(state, agent, dx, dy, dist);
-  if (dist > 0.015 || step.leave) {
+  // 測定のみ：目的地へ押す力の止まる距離（0.015）の内だが、場所に着いたとみなす距離（Venues.AT_VENUE_M）の外にいるティック
+  if (dist <= TARGET_PUSH_STOP && dist * state.scale.sizeM > AT_VENUE_M) noteCausal(state, `move:${agent.species}:押す力が止まったが着いていないTick`);
+  else if (dist * state.scale.sizeM <= AT_VENUE_M) noteCausal(state, `move:${agent.species}:目的地に着いているTick`);
+  if (dist > TARGET_PUSH_STOP || step.leave) {
     agent.vx += step.ux * speed * step.mul;
     agent.vy += step.uy * speed * step.mul;
   }
@@ -80,6 +88,11 @@ export function applyAgentInteractionsAndMovement(
     if (Math.abs(odx) > maxCheckBox || Math.abs(ody) > maxCheckBox) continue;
 
     const odist = Math.hypot(odx, ody) || 0.001;
+    // 測定のみ：伴侶形成の距離（0.085k）の内にいるのに、影響圏の外で相互作用として数えられない組（IgnitionFunnel）
+    if (odist < 0.085 * k && odist >= influenceRadius && agent.partnerId !== other.id) {
+      if (agent.species === 'highlander' && other.species === 'abyssal') noteIgnition(state, `${agent.genesis === 'conscious' ? '意識直後' : '越境・残留'}:距離内だが影響圏外Tick`);
+      else if (agent.species === 'human' && other.species === 'human' && agent.id < other.id) noteCausal(state, 'hum:距離内だが影響圏外Tick');
+    }
     if (odist >= reach && agent.partnerId !== other.id) continue;
     // W の軸ごとの引力と斥力（近似率 S は行動に使わない。WForces）
     const force = wForce(agent.w, other.w);
@@ -137,6 +150,8 @@ export function applyAgentInteractionsAndMovement(
       // 異種間（海×山）の取り残され滞在ボンディング
       // 混血の定義（性質定義 9-2）：意識を持ったばかりで山を登る前の山の民と、海の民が交わる
       const nascentPair = (agent.species === 'highlander' ? agent : other).genesis === 'conscious';
+      // 測定のみ：異種の組の段（山の民の側から数える。IgnitionFunnel）
+      if (isCrossSpecies && agent.species === 'highlander' && odist < 0.085 * k) crossFunnel(state, agent, other, nascentPair, tidalPair);
       if (isCrossSpecies && (tidalPair || nascentPair) && odist < 0.085 * k) {
         agent.gainTransgression(rng.range(0.3, 0.8), state);
         if (
@@ -151,7 +166,10 @@ export function applyAgentInteractionsAndMovement(
         ) {
           // 伴侶形成の蓄積は相手ごと（MateBonds）。W4 の絶対値が押し、引力で偏り、W4 の差と斥力が鈍らせる
           const gain = (0.35 + 1.7 * (mateDrive(agent.w, other.w) + force.pull)) * (1 - 0.5 * clamp(mateFriction(agent.w, other.w) + force.push, 0, 1)) * (bothStranded ? 1 : 0.6);
-          if (addBondProgress(state, agent, other.id, gain) >= 20) {
+          const bond = addBondProgress(state, agent, other.id, gain);
+          notePairBond(state, 'ign:意識直後', agent, other, bond);
+          if (bond >= 20) {
+            notePairStage(state, 'ign:意識直後', '伴侶成立', 7, agent, other);
             agent.partnerId = other.id;
             other.partnerId = agent.id;
             agent.bondWith = [];
@@ -167,6 +185,7 @@ export function applyAgentInteractionsAndMovement(
         other.species === 'human' &&
         odist < 0.085 * k
       ) {
+        if (agent.id < other.id) humanFunnel(state, agent, other);
         const heritageSim = 1.0 - Math.abs(agent.heritage - other.heritage) * 0.5;
 
         if (
@@ -184,7 +203,10 @@ export function applyAgentInteractionsAndMovement(
             (1 - 0.5 * clamp(mateFriction(agent.w, other.w) + force.push, 0, 1)) *
             (1.2 + heritageSim * 0.8) *
             bondBias(agent, other) * 2;
-          if (addBondProgress(state, agent, other.id, gain) >= HUMAN_BOND_THRESHOLD) {
+          const bond = addBondProgress(state, agent, other.id, gain);
+          notePairBond(state, 'hum', agent, other, bond);
+          if (bond >= HUMAN_BOND_THRESHOLD) {
+            notePairStage(state, 'hum', '伴侶成立', 7, agent, other);
             agent.partnerId = other.id;
             other.partnerId = agent.id;
             agent.bondWith = [];
@@ -237,4 +259,43 @@ export function applyAgentInteractionsAndMovement(
       agent.gainTransgression(20, state);
     }
   }
+}
+
+/**
+ * 測定のみ（IgnitionFunnel）：山の民 a と海の民 b が伴侶形成の距離内・影響圏内にいる1ティック。
+ * 既存の条件の順に、どの段まで満たしたかを数える（判断には戻さない）
+ */
+function crossFunnel(state: SimulationWorldState, a: WorldAgent, b: WorldAgent, nascent: boolean, tidal: boolean): void {
+  const pre = nascent ? 'ign:意識直後' : tidal ? 'ign:越境・残留' : 'ign:その他の異種';
+  notePairStage(state, pre, '距離内', 0, a, b);
+  if (a.partnerId !== null || b.partnerId !== null) return;
+  notePairStage(state, pre, '双方無伴侶', 1, a, b);
+  if (a.sex === b.sex) return;
+  notePairStage(state, pre, '異性', 2, a, b);
+  if (!a.isFertile || !b.isFertile) {
+    noteIgnition(state, `${pre.slice(4)}:年齢で落ちた:${!a.isFertile && !b.isFertile ? '双方' : !a.isFertile ? '山の民' : '海の民'}`);
+    return;
+  }
+  notePairStage(state, pre, '双方子を持てる年齢', 3, a, b);
+  if (a.cooldown > 0 || b.cooldown > 0) return;
+  notePairStage(state, pre, '冷却なし', 4, a, b);
+  if (a.formerHuman || b.formerHuman) return;
+  notePairStage(state, pre, '元人間でない', 5, a, b);
+  if (nascent) notePairStage(state, pre, '蓄積', 6, a, b);
+}
+
+/** 測定のみ（IgnitionFunnel）：人間同士が伴侶形成の距離内・影響圏内にいる1ティック（id の小さい側から数える） */
+function humanFunnel(state: SimulationWorldState, a: WorldAgent, b: WorldAgent): void {
+  notePairStage(state, 'hum', '距離内', 0, a, b);
+  if (a.partnerId !== null || b.partnerId !== null) return;
+  notePairStage(state, 'hum', '双方無伴侶', 1, a, b);
+  if (a.sex === b.sex) return;
+  notePairStage(state, 'hum', '異性', 2, a, b);
+  if (!a.isFertile || !b.isFertile) return;
+  notePairStage(state, 'hum', '双方子を持てる年齢', 3, a, b);
+  if (a.cooldown > 0 || b.cooldown > 0) return;
+  notePairStage(state, 'hum', '冷却なし', 4, a, b);
+  if (!canBond(a, b)) return;
+  notePairStage(state, 'hum', '体の余裕（食料値）', 5, a, b);
+  notePairStage(state, 'hum', '蓄積', 6, a, b);
 }

@@ -44,16 +44,14 @@ export function useOwn(state: SimulationWorldState, a: WorldAgent, field: RawFie
 
 /**
  * いま仕事場にいるか（HumanBehavior.markWork が今のティックか直前に記録した）。
- * 人間以外の働き手は自分の種族の周期で動き、仕事場の記録を持たないので、これまでどおり働いたものとする（測定で別に数える）
+ * 海・山の民も、職へ向かって（NativeSocialLife）仕事場に着いて働いたティックだけ。生理の引き・移動・休息・越境・残留の間は働いたことにしない
  */
 export function atWorkNow(state: SimulationWorldState, a: WorldAgent): boolean {
-  if (a.species !== 'human') return true;
   return state.tick - a.atWorkTick <= 1;
 }
 
-/** 前の MacroTick から仕事場で働いた割合（0〜1）。1生活日の働く時間（約16ティック）を40ティックに割った分を満とする */
+/** 前の MacroTick から仕事場で働いた割合（0〜1）。1生活日の働く時間（約16ティック）を40ティックに割った分を満とする（種族を問わない） */
 export function workShare(a: WorldAgent, macroTicks: number): number {
-  if (a.species !== 'human') return 1;
   return Math.min(1, a.workedTicks / Math.max(1, macroTicks * 0.4));
 }
 

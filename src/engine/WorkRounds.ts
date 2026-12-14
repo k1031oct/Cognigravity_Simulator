@@ -114,6 +114,7 @@ export function startRound(state: SimulationWorldState, a: WorldAgent, job: Skil
   c(state, `開始:${job}`);
   // 需要の記憶にあった働き方を始めた（測定：需要の記憶が仕事につながった）
   if (a.demandNotes.some((n) => n.job === job)) noteCausal(state, 'demand:記憶が仕事につながった');
+  for (const src of new Set(a.demandNotes.filter((n) => n.job === job).map((n) => n.src))) noteCausal(state, `demand:記憶が仕事の開始につながった:${src}`);
 }
 
 export function workTick(state: SimulationWorldState, a: WorldAgent): void {

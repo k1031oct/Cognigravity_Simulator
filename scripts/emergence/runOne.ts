@@ -22,6 +22,7 @@ import { calcAffinity } from '../../src/utils/math';
 import { estateTotals } from '../../src/engine/Inheritance';
 import { heldOf } from '../../src/engine/WorkRounds';
 import { personalDailyFoodNeed } from '../../src/engine/PopulationCarryingCapacity';
+import { stagePairCounts, bondMaxDistribution, ignitionOf } from '../../src/engine/IgnitionFunnel';
 
 const [seedArg, ticksArg, cond = 'all', gridArg] = process.argv.slice(2);
 const seed = Number(seedArg);
@@ -334,7 +335,20 @@ const selfRound = {
   amberHeldByAll: state.agents.reduce((x, a) => x + a.larder.rawShiohaku + a.spatial.amber, 0),
   foodUnmet: state.commerce.foodUnmet,
 };
+// 着火漏斗（IgnitionFunnel）：段ごとの異なる組・蓄積の最大の分布・佇む間に最も近づいた距離
+const lingerMins = [...ignitionOf(state).lingerMin.values()].sort((x, y) => x - y);
+const q = (xs: number[], p: number): number | null => (xs.length ? xs[Math.min(xs.length - 1, Math.floor(xs.length * p))] : null);
+const funnel = {
+  stagePairs: stagePairCounts(state),
+  bondEdgesCross: [1, 5, 10, 15, 20],
+  bondCross: bondMaxDistribution(state, 'ign:意識直後', [1, 5, 10, 15, 20]),
+  bondEdgesHuman: [1, 4, 8, 12, 14],
+  bondHuman: bondMaxDistribution(state, 'hum', [1, 4, 8, 12, 14]),
+  lingerMin: { n: lingerMins.length, p10: q(lingerMins, 0.1), p50: q(lingerMins, 0.5), p90: q(lingerMins, 0.9) },
+  family: { births: state.family.births, birthsHybrid: state.family.birthsHybrid, birthsPure: state.family.birthsPure },
+};
 const stage1 = {
+  funnel,
   causal: m.causal,
   selfRound,
   fix: stage1fix,

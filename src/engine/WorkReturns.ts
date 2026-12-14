@@ -26,7 +26,6 @@ import type { SkillId, WorkReturn } from '../models/SkillTypes';
 import { clamp } from '../utils/math';
 import { mechanisms } from './Mechanisms';
 import { bump, meterOf, skillStat } from './EmergenceMeter';
-import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 
 /** 指数移動平均の重み（新しい一巡りが占める割合） */
 const ALPHA = 0.2;
@@ -66,17 +65,13 @@ export function noteRound(state: SimulationWorldState, a: WorldAgent, s: SkillId
   const first = k.tries === 0;
   // 時間の付いていない一巡りを残さない（docs/self-provisioning-work-round-fix-spec-2026-12-14.md 2章）：
   // 経路が長さを渡さなければ、同じ技能の前の巡りを閉じてからの間（1生活日まで）を長さとする。前の巡りがなければ既定の長さ
-  let span: number;
-  if (r.ticks !== undefined) span = r.ticks;
-  else if (k.lastEnd !== undefined) {
-    span = clamp(state.tick - k.lastEnd, 1, FOOD_DAY_TICKS);
-    bump(meterOf(state).causal, `round:長さを前の巡りからの間で読んだ:${r.route}`);
-  } else {
-    span = DEFAULT_ROUND_TICKS;
-    bump(meterOf(state).causal, `round:最初の巡りで既定の長さ:${r.route}`);
-  }
+  // 経路が開始と結末の実時刻（長さ）を渡さなければ、既定の長さや前の巡りとの差で埋めない。時間の付かない一巡りとして数え、
+  // 長さ・被害の窓は記録しない（第1段階の追加修正 3章）
+  const timed = r.ticks !== undefined;
+  const span = timed ? r.ticks! : 0;
+  if (!timed) bump(meterOf(state).causal, `round:時間なし（未接続）:${r.route}`);
   k.lastEnd = state.tick;
-  const hurt = state.tick - Math.max(a.lastWoundTick, a.lastThreatHitTick) <= span ? 1 : 0;
+  const hurt = timed && state.tick - Math.max(a.lastWoundTick, a.lastThreatHitTick) <= span ? 1 : 0;
   const coin = (r.coin ?? 0) + k.pendingCoin;
   const missed = r.miss || k.pendingMiss > 0 ? 1 : 0;
   // 測定器：技能ごとの実行全体のカウンタ（判断には戻さない）
@@ -86,15 +81,17 @@ export function noteRound(state: SimulationWorldState, a: WorldAgent, s: SkillId
   ss.food += r.food ?? 0;
   ss.coin += coin;
   ss.mat += r.mat ?? 0;
-  ss.timedRounds++;
-  ss.ticks += span;
+  if (timed) {
+    ss.timedRounds++;
+    ss.ticks += span;
+  }
   ss.harm += hurt;
   ss.miss += missed;
   k.ok = ema(k.ok, r.ok ? 1 : 0, first);
   k.food = ema(k.food, r.food ?? 0, first);
   k.coin = ema(k.coin, coin, first);
   k.mat = ema(k.mat, r.mat ?? 0, first);
-  k.ticks = k.ticks === 0 ? span : k.ticks + ALPHA * (span - k.ticks);
+  if (timed) k.ticks = k.ticks === 0 ? span : k.ticks + ALPHA * (span - k.ticks);
   k.harm = ema(k.harm, hurt, first);
   k.miss = ema(k.miss, missed, first);
   k.pendingCoin = 0;

@@ -17,6 +17,7 @@
  * 荷には重さがある（space/Load）：持てる分だけ持って出て、持ちきれない残りは置いていき、重い荷ほど歩みが遅く疲れ、落としやすい。
  */
 
+import { tellWantAround } from './JobDemand';
 import { noteRound } from './WorkReturns';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import type { SimulationWorldState } from '../models/WorldState';
@@ -289,7 +290,11 @@ function supplyStay(state: SimulationWorldState, a: WorldAgent, t: CarryTrip): v
   if (state.tick < t.stayUntil) return;
   const why = qty <= 0 ? 'cannotCarry' : lastRawFail ?? 'other';
   const label: Record<string, string> = { noOne: '不在', soldOut: '売り切れ', language: '言葉が通じず（仲介なし）', price: '値が折り合わず', money: '払えない', cannotCarry: '持てない', other: 'その他' };
-  if (why !== 'noOne') noteCausal(state, `supply:${kind}:接触`);
+  if (why !== 'noOne') {
+    noteCausal(state, `supply:${kind}:接触`);
+    // 着いた先で買えなかった：そこに居た人へ欲しい原料と量を尋ねる（JobDemand.tellWant。持てない時は尋ねない）
+    if (why !== 'cannotCarry') tellWantAround(state, a, kind, want.qty, '買い付け', m(state, SUPPLY_BUY_M));
+  }
   noteCausal(state, `supply:${kind}:${label[why] ?? why}`);
   // 行ってもいなかった・売り切れた供給者の覚えは捨てる
   if (why === 'noOne' || why === 'soldOut') a.suppliers = a.suppliers.filter((x) => x.id !== t.supplierId || x.kind !== kind);

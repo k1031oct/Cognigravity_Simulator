@@ -594,6 +594,9 @@ function noteBarter(state: SimulationWorldState, giver: WorldAgent, taker: World
   dispose(state, giver, outKindOf(kind), qty, 'traded');
   dispose(state, taker, 'food', food, 'traded');
   noteCausal(state, `barter:${why}`);
+  // 交換が、渡した側・受けた側の需要の記憶（相手まで）にあったか（測定のみ）
+  noteDemandLink(state, taker, null, 'trade', kind, giver.id);
+  noteDemandLink(state, giver, null, 'trade', 'food', taker.id);
   noteCausal(state, `barter:${kind}と食料:件`);
   noteCausal(state, `barter:${kind}の量`, qty);
   noteCausal(state, 'barter:食料の量', food);

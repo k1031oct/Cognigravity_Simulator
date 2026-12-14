@@ -428,6 +428,7 @@ function markWork(state: SimulationWorldState, a: WorldAgent): void {
   if (waitingForSupply(state, a)) return;
   a.atWorkTick = state.tick;
   a.workedTicks++;
+  noteCausal(state, `nwork:${a.species}:到着して働いたTick`);
   workTick(state, a);
 }
 

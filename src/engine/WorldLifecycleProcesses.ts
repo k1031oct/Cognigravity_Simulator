@@ -2,6 +2,7 @@
  * 環境収容力呼吸・不死/遺物風化還流・原初静寂バイオリズム遷移・文化創発プロセス（DATA_FLOW.md v3.5 Step 7〜10 準拠）
  */
 
+import { noteIgnition } from './IgnitionFunnel';
 import { clamp } from '../utils/math';
 import type { Species } from '../models/types';
 import type { SimulationWorldState } from '../models/WorldState';
@@ -76,10 +77,14 @@ export function processPlaceGeneration(
         // 山の民は潮間帯で生まれる：海の民が吐き出した潮珀が霧となって昇り、霧が潮珀と再び混ざり合って原型を成す（性質定義 9-2）。
         // 霧が立たず、潮間帯に潮珀を吐く海の民もいなければ、山の民は生まれない
         const exhalers = state.agents.filter((a) => a.species === 'abyssal' && a.y < 0.72 && a.y > 0.4);
-        if (mistLevel < HIGHLANDER_GENESIS_MIST || exhalers.length === 0) continue;
+        if (mistLevel < HIGHLANDER_GENESIS_MIST || exhalers.length === 0) {
+          noteIgnition(state, mistLevel < HIGHLANDER_GENESIS_MIST ? '原型:霧が立たず生まれなかった' : '原型:潮間帯に海の民がおらず生まれなかった');
+          continue;
+        }
         const src = exhalers[Math.floor(rng.next() * exhalers.length)];
         const h = new WorldAgent(state.nextId++, 'highlander', clamp(src.x + rng.range(-0.04, 0.04), 0.05, 0.95), clamp(src.y - rng.range(0.02, 0.08), 0.4, 0.66), state, rng);
         h.genesis = 'prototype';
+        noteIgnition(state, '原型が生まれた');
         h.role = '山の民の原型（霧と潮珀）';
         state.agents.push(h);
         agentsChanged(state);

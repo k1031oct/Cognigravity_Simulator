@@ -27,6 +27,9 @@ import { metersToNorm } from '../data/worldScale';
 import { RAW_KINDS } from '../models/CommerceTypes';
 import { usesRaw } from './Trade';
 import { freshOutlets, noteOutlet } from './WorkRounds';
+import { JOB_PRODUCT } from '../data/jobProducts';
+import { langOf } from '../models/WorldAgent';
+import { understanding } from '../models/LanguageTypes';
 
 /**
  * 需要の記憶1件（docs/human-emergence-stage1-fix-spec-2026-12-14.md 4章）：
@@ -67,7 +70,7 @@ const DEDUPE_TICKS = 12;
 /** 量が変わったとみなす割合 */
 const SHORT_CHANGE = 0.25;
 /** 出どころの重み：受けた依頼は重く、自分が買えなかった不足は軽い */
-const SRC_WEIGHT: Record<string, number> = { 受けた依頼: 1, 見た不足: 0.3 };
+const SRC_WEIGHT: Record<string, number> = { 受けた依頼: 1, 見た不足: 0.3, '接触:会話': 0.3, '接触:市で居合わせた': 0.3, '接触:買い付け': 0.3 };
 /** これを下回る食料値の人は「腹を空かせている」 */
 const HUNGRY_SATIETY = 40;
 /** 見える範囲の人数の上限（近い順ではなく、索引の順。数えるだけ） */
@@ -126,6 +129,8 @@ export function noteDemand(state: SimulationWorldState, a: WorldAgent, job: JobI
  * 自分の不足は、他人へ売れる需要（職の需要の記憶）には数えない（3章）
  */
 export function noteShortage(state: SimulationWorldState, a: WorldAgent, kind: TradeKind, short = 1): void {
+  // 買いに来て売り手がいなかった：その場に居合わせた人（売り買いの届く範囲）にだけ、欲しい品を尋ねる（tellWant）
+  tellWantAround(state, a, kind, short, '市で居合わせた', tradeReachOf(state));
   const w = a.ownWants.find((x) => x.kind === kind);
   if (w) {
     w.short = short;
@@ -138,6 +143,62 @@ export function noteShortage(state: SimulationWorldState, a: WorldAgent, kind: T
   }
   a.ownWants.push({ kind, short, x: a.x, y: a.y, t: state.tick, n: 1 });
   noteCausal(state, 'demand:自分の不足を覚えた（需要に数えない）');
+}
+
+/** 売り買いの届く範囲（Trade.TRADE_REACH_M と同じ 300m。循環する読み込みを避けてここで持つ） */
+const TELL_REACH_M = 300;
+const tradeReachOf = (state: SimulationWorldState): number => metersToNorm(state.scale, TELL_REACH_M);
+/** 一度に尋ねる相手の数（全員へ即時に広めない） */
+const TELL_MAX = 3;
+/** 言葉の理解がこれ未満なら、尋ねた品が伝わらない（欠け） */
+const TELL_MIN_CLARITY = 0.3;
+
+/** 品を作る働き方（需要の記憶の職）。聞き手の職がその品を作るならその職 */
+function producerJob(listener: WorldAgent, kind: TradeKind): JobId | null {
+  if (listener.job && JOB_PRODUCT[listener.job]?.includes(kind)) return listener.job;
+  for (const [job, kinds] of Object.entries(JOB_PRODUCT)) if (kinds?.includes(kind)) return job as JobId;
+  return kind === 'gear' ? 'artisan' : null;
+}
+
+/** 尋ねた本人の支払いか交換の見込み（自分の懐と、手放せる物。本人が知っていること） */
+function canOffer(a: WorldAgent): boolean {
+  if (a.wealth >= 0.05) return true;
+  const l = a.larder;
+  return rawFoodTotal(l) + preservedFoodTotal(l) > 1 || l.tools > 0.5 || l.wares > 0.5 || l.materials > 0.5 || l.herbs > 0.5 || l.reeds > 0.5 || l.mistMoss > 0.5 || l.rawShiohaku > 0.5;
+}
+
+/**
+ * 自分の不足を、実際に接した相手へ伝える（docs: 第1段階の追加修正 2章）。本人の不足（ownWants）はそのまま本人のもの。
+ * 聞き手は、品・量・相手（尋ねた人）・場所・時刻を需要の記憶（noteDemand）に入れる。同じ品・相手は1件を更新する。
+ * 言葉の通じ方（clarity）で量が欠け、通じなければ伝わらない。支払いか交換の見込みがなければ伝えない
+ */
+export function tellWant(state: SimulationWorldState, asker: WorldAgent, listener: WorldAgent, kind: TradeKind, short: number, route: string, clarity: number): void {
+  if (listener === asker || !isSocialBeing(listener)) return;
+  if (!canOffer(asker)) {
+    noteCausal(state, `demand:伝達:${route}:支払いの見込みなし`);
+    return;
+  }
+  if (clarity < TELL_MIN_CLARITY) {
+    noteCausal(state, `demand:伝達:${route}:言葉で欠けた`);
+    return;
+  }
+  const job = producerJob(listener, kind);
+  if (!job) return;
+  if (clarity < 1) noteCausal(state, `demand:伝達:${route}:量が欠けた`);
+  noteDemand(state, listener, job, clarity, `接触:${route}`, { kind, x: asker.x, y: asker.y, partner: asker.id, short: short * clarity });
+}
+
+/** その場に居合わせた人（reach の内、索引の順で TELL_MAX 人まで）へ尋ねる */
+export function tellWantAround(state: SimulationWorldState, asker: WorldAgent, kind: TradeKind, short: number, route: string, reach: number): void {
+  let told = 0;
+  for (const o of nearbyAgents(state, asker.x, asker.y, reach)) {
+    if (told >= TELL_MAX) break;
+    if (o === asker || !isSocialBeing(o) || Math.hypot(o.x - asker.x, o.y - asker.y) > reach) continue;
+    const lang = langOf(asker);
+    tellWant(state, asker, o, kind, short, route, langOf(o) === lang ? 1 : understanding(o, lang));
+    told++;
+  }
+  if (told === 0) noteCausal(state, `demand:伝達:${route}:そばに誰もいない`);
 }
 
 /** 需要の記憶が薄れる下限、遠すぎるとみなす距離（住まいから。売り買いの届く範囲の3倍） */
@@ -170,11 +231,19 @@ function demandMemory(state: SimulationWorldState, a: WorldAgent, job: JobId): n
 }
 
 /** 就いた職・売れた品が、本人の需要の記憶にあったか（測定：需要の記憶が仕事・売上につながった数。売上は相手まで一致したかも分ける） */
-export function noteDemandLink(state: SimulationWorldState, a: WorldAgent, job: JobId, what: 'job' | 'sale', kind?: TradeKind, buyer?: number): void {
-  const hits = a.demandNotes.filter((n) => n.job === job && (kind === undefined || n.kind === null || n.kind === kind));
+export function noteDemandLink(state: SimulationWorldState, a: WorldAgent, job: JobId | null, what: 'job' | 'sale' | 'trade' | 'work', kind?: TradeKind, buyer?: number): void {
+  const hits = a.demandNotes.filter((n) => (job === null || n.job === job) && (kind === undefined || n.kind === null || n.kind === kind));
   if (hits.length === 0) return;
-  noteCausal(state, what === 'job' ? 'demand:記憶が職につながった' : 'demand:記憶が売上につながった');
-  if (what === 'sale' && buyer !== undefined && hits.some((n) => n.partner === buyer)) noteCausal(state, 'demand:記憶の相手に売れた');
+  const label = { job: '職', sale: '売上', trade: '交換', work: '仕事の開始' }[what];
+  noteCausal(state, `demand:記憶が${label}につながった`);
+  for (const src of new Set(hits.map((n) => n.src))) noteCausal(state, `demand:記憶が${label}につながった:${src}`);
+  if (buyer !== undefined) {
+    const m = hits.find((n) => n.partner === buyer);
+    if (m) {
+      noteCausal(state, `demand:記憶の相手と${label}が一致`);
+      noteCausal(state, `demand:記憶の相手と${label}が一致:${m.src}`);
+    }
+  }
 }
 
 /** 見た目の暮らし向き：見える持ち物（道具・手袋・武器・防具・履物）と住まいの具合。正確な塩貨は見えない */

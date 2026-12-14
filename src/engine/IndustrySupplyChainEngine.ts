@@ -203,10 +203,9 @@ function deliverWorkerFood(
     if (!cycle || !a.job || capacity <= 0) continue;
     // 人間の仕事は、仕事場（浜・畑・漁場・市）にいる間だけ進む。昼の働く時間は1日の約4割なので、その間は2.5倍で進む
     // （docs/human-emergence-stage1-fix-spec-2026-12-14.md 2章）
-    if (a.species === 'human') {
-      if (!atWorkNow(state, a)) continue;
-      a.supplyProgress += (workEffort(a) * 2.5) / cycle;
-    } else a.supplyProgress += workEffort(a) / cycle;
+    // 海・山の民も同じ：職へ向かい仕事場に着いて働いたティックだけ（生理の引き・移動・休息・越境・残留の間は進まない）
+    if (!atWorkNow(state, a)) continue;
+    a.supplyProgress += (workEffort(a) * 2.5) / cycle;
     if (a.supplyProgress < 1) continue;
     a.supplyProgress -= 1;
     // 見習いや老いた者は、同じ周期でも一人前より少なく納める
@@ -285,6 +284,10 @@ function deliverWorkerFood(
     const selfPart = Math.min(gotFood, own);
     noteCausal(state, 'self:食料職の自給分', selfPart);
     noteCausal(state, 'self:食料職の余り', Math.max(0, gotFood - selfPart));
+    if (FOOD_JOBS.has(a.job) && a.job !== 'food_preserver' && a.job !== 'merchant') {
+      noteCausal(state, 'self:食料職の巡り');
+      if (gotFood <= 1e-9) noteCausal(state, 'self:食料職が仕事で食料を得られなかった巡り');
+    }
   }
 }
 
@@ -486,6 +489,8 @@ function runTertiaryIndustry(state: SimulationWorldState, workers: WorldAgent[])
     nearbyAgents(state, a.x, a.y, reach).filter((o) => o !== a && isWorkingHuman(o) && Math.hypot(o.x - a.x, o.y - a.y) <= reach) as WorldAgent[];
   for (const a of workers) {
     if (a.workCapacity <= 0) continue;
+    // 測定のみ：仕事場に着いていない（この MacroTick に働いたティックがない）まま効果を配った三次産業（無接触効果。今回は直さない）
+    if ((a.job === 'innkeeper' || a.job === 'storyteller' || a.job === 'mercenary') && a.workedTicks === 0) noteCausal(state, `nocontact:三次産業の効果を働かずに配った:${a.job}`);
     switch (a.job) {
       case 'banker':
         // 氷室銀行の番頭：預かり手と借り手の記録がないので利子は払わない（docs/human-emergence-causal-repair-spec-2026-12-14.md）

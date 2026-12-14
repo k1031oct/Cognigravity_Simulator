@@ -17,6 +17,8 @@ import { inscribeSandMandala, inscribeShiohakuCrystal } from '../engine/Recorded
 import { nativePurposeTarget } from './NativeSocialLife';
 import { markGuard } from '../engine/ConceptEmergence';
 import { feltClimate } from '../engine/space/Perception';
+import { noteIgnition, noteLingerDistance } from '../engine/IgnitionFunnel';
+import { FERTILE_START_RATIO } from '../data/worldConstants';
 
 /** 山の民：霧の濃い稜線に居続けると体が霧へ寄っていく速さ（霧の濃さ1あたり）と、霧の薄い時に戻る速さ */
 const HIGHLANDER_MIST_DRIFT = 0.1;
@@ -277,6 +279,7 @@ function behaveNascentHighlander(agent: WorldAgent, state: SimulationWorldState)
     if (agent.genesisTimer >= PROTOTYPE_TICKS) {
       agent.genesis = 'humanoid';
       agent.role = '山の民（人型を成したばかり）';
+      noteIgnition(state, '人型になった');
     }
     return { x: agent.x, y: agent.y - 0.002 };
   }
@@ -300,22 +303,30 @@ function behaveNascentHighlander(agent: WorldAgent, state: SimulationWorldState)
       }
     }
     if (best <= AWARENESS_TOUCH) agent.awareness = Math.min(1, agent.awareness + AWARENESS_RATE);
+    noteIgnition(state, best <= AWARENESS_TOUCH ? '人型:潮珀か海の民に触れたTick' : '人型:触れていないTick');
     if (agent.awareness >= 1) {
       agent.genesis = 'conscious';
       agent.genesisTimer = 0;
       agent.role = '山の民（意識を得たばかり・登る前）';
+      noteIgnition(state, '意識を得た');
+      noteIgnition(state, agent.isFertile ? '意識を得た時:子を持てる年齢' : agent.age < agent.maxAge * FERTILE_START_RATIO ? '意識を得た時:子を持てる年齢の前' : '意識を得た時:子を持てる年齢の後');
+      noteIgnition(state, '意識を得た時の年齢比の和', agent.age / Math.max(1, agent.maxAge));
     }
     return target ? { x: target.x, y: target.y } : { x: agent.x, y: 0.5 };
   }
   // conscious：伴侶がいれば潮間帯に留まり、いなければ山を登る
   if (agent.partnerId !== null) {
+    noteIgnition(state, '意識:伴侶と留まるTick');
     agent.intent = '登る前に結ばれた海の民のそばに留まる';
     const p = state.agents.find((o) => o.id === agent.partnerId);
     return p ? { x: p.x, y: p.y } : { x: agent.x, y: agent.y };
   }
   // 意識を得たばかりの間は、意識を与えた潮珀の主（海の民）のそばに佇む。その間に結ばれなければ山を登る
   agent.genesisTimer++;
+  if (agent.genesisTimer === CONSCIOUS_LINGER) noteIgnition(state, '意識:伴侶なく佇み終えた');
   if (agent.genesisTimer < CONSCIOUS_LINGER) {
+    noteIgnition(state, '意識:佇むTick');
+    if (agent.isFertile) noteIgnition(state, '意識:佇むTick:本人が子を持てる年齢');
     let near: WorldAgent | null = null;
     let best = Infinity;
     for (const o of state.agents) {
@@ -327,11 +338,16 @@ function behaveNascentHighlander(agent: WorldAgent, state: SimulationWorldState)
       }
     }
     if (near) {
+      noteIgnition(state, '意識:佇むTick:無伴侶の海の民へ向かった');
+      if (near.sex !== agent.sex) noteIgnition(state, '意識:佇むTick:向かった相手が異性');
+      if (near.isFertile) noteIgnition(state, '意識:佇むTick:向かった相手が子を持てる年齢');
+      noteLingerDistance(state, agent, best * state.scale.sizeM);
       agent.intent = '意識を得たばかり、海の民のそばに佇む';
       return { x: near.x, y: near.y };
     }
   }
   if (agent.y <= CLIMBED_Y) {
+    noteIgnition(state, '意識:伴侶なく登り終えた');
     agent.genesis = 'climbed';
     agent.role = '山の民';
     agent.cycleState = 'home';

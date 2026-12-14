@@ -76,5 +76,9 @@ const out = {
   licenseFees: n(state.societyStats?.licenseFees),
   unlicensed: n(state.societyStats?.unlicensed),
   militiaDrafted: n(state.societyStats?.militiaDrafted),
+  // 混血の誕生（累計）の欄（人間同士の出生でも増える）と、Family の出生の内訳（混血／人間同士）
+  hybridsBornField: n(state.totalHybridsBorn),
+  birthsHybrid: n(state.family?.birthsHybrid),
+  birthsPure: n(state.family?.birthsPure),
 };
 process.stdout.write(`@@RESULT@@${JSON.stringify(out)}\n`);

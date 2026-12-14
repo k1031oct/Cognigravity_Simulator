@@ -353,7 +353,7 @@ function sectionSelfRound(rs) {
     const c = r.result.stage1.causal;
     const x = r.result.stage1.selfRound;
     const s1 = r.result.stage1;
-    row(r.result.seed, `${s1.demandNotes.holders}/${s1.demandNotes.notes}`, x.demandWithPartner, kv(x.demandBySrc, 0), s1.fix.demandAtCap, g(c, 'demand:器からあふれて押し出し'), g(c, 'demand:重複更新'), g(c, 'demand:重複を抑えた'), kv(pick(c, 'demand:失効:'), 0), g(c, 'demand:相手も場所もない不足を積まなかった'), `${g(c, 'demand:自分の不足を覚えた（需要に数えない）')}/${g(c, 'demand:自分の不足を更新（需要に数えない）')}`, `${x.ownWants.holders}/${x.ownWants.wants}`, g(c, 'demand:記憶が職につながった'), g(c, 'demand:記憶が仕事につながった'), `${g(c, 'demand:記憶が売上につながった')}（${g(c, 'demand:記憶の相手に売れた')}）`);
+    row(r.result.seed, `${s1.demandNotes.holders}/${s1.demandNotes.notes}`, x.demandWithPartner, kv(x.demandBySrc, 0), s1.fix.demandAtCap, g(c, 'demand:器からあふれて押し出し'), g(c, 'demand:重複更新'), g(c, 'demand:重複を抑えた'), kv(pick(c, 'demand:失効:'), 0), g(c, 'demand:相手も場所もない不足を積まなかった'), `${g(c, 'demand:自分の不足を覚えた（需要に数えない）')}/${g(c, 'demand:自分の不足を更新（需要に数えない）')}`, `${x.ownWants.holders}/${x.ownWants.wants}`, g(c, 'demand:記憶が職につながった'), g(c, 'demand:記憶が仕事につながった'), `${g(c, 'demand:記憶が売上につながった')}（${g(c, 'demand:記憶の相手と売上が一致')}）`);
   }
   L.push('');
 
@@ -362,9 +362,95 @@ function sectionSelfRound(rs) {
   for (const r of withR) {
     const c = r.result.stage1.causal;
     const x = r.result.stage1.selfRound;
-    row(r.result.seed, r.result.stage1.warehouseLeft, x.lotShortOfHeld, kv(pick(c, 'stock:持ち主なく失われた:'), 0), kv(pick(c, 'round:長さを前の巡りからの間で読んだ:'), 0), kv(pick(c, 'round:最初の巡りで既定の長さ:'), 0), '0（noteRound は必ず長さを付ける）');
+    row(r.result.seed, r.result.stage1.warehouseLeft, x.lotShortOfHeld, kv(pick(c, 'stock:持ち主なく失われた:'), 0), kv(pick(c, 'round:長さを前の巡りからの間で読んだ:'), 0), kv(pick(c, 'round:最初の巡りで既定の長さ:'), 0), kv(pick(c, 'round:時間なし（未接続）:'), 0));
   }
-  L.push('', '- 無接触の消費・賃金・効果：今回は数える測定を足していない（未測定）。', '');
+  L.push('', '- 今回から、経路が長さを渡さない一巡りは既定の長さや前の巡りとの差で埋めず「時間の付いていない一巡り（未接続）」として経路別に数える（長さ・被害の窓は記録しない）。', '');
+  L.push('### 無接触効果（経路別。今回は直さず数えるだけ）', '');
+  head('シード', '経路別の件数');
+  for (const r of withR) row(r.result.seed, kv(pick(r.result.stage1.causal, 'nocontact:'), 0));
+  L.push('', '- 治療・出産介助：見える範囲（deedSee）より離れたまま効果が届いた件数と、そばで届いた件数。治療者は同じ経済の治療者の一覧から選ばれる（Medicine.processMedicine・bestCarer）。三次産業：その MacroTick に仕事場で働いたティックが0のまま、酒場・語り・傭兵の効果を配った件数（効果はそばの人へ届く）。', '');
+  sectionFunnel(withR, kv, pick, g);
+}
+
+/** 着火漏斗・人間同士の漏斗・需要の接触経路・海・山の民の仕事・自給の分解（第1段階の追加修正） */
+function sectionFunnel(withR, kv, pick, g) {
+  L.push('## 着火漏斗と人間同士の漏斗（測定器。実行全体）', '');
+  L.push('- 延べTick：その段の条件を満たした組の延べティック（異種は山の民の側から、人間同士は id の小さい側から1回）。組：その段に一度でも入った異なる組。段の条件は既存の伴侶形成・懐胎の条件の順（距離内＝伴侶形成の距離 0.085k の内で影響圏の内）。', '');
+  head('シード', '個体の段（原型〜登り終え）');
+  for (const r of withR) {
+    const c = r.result.stage1.causal;
+    const ign = Object.fromEntries(Object.entries(pick(c, 'ign:')).filter(([k]) => /^(原型|人型|意識)/.test(k)));
+    row(r.result.seed, kv(ign));
+  }
+  L.push('');
+  const stages = ['距離内', '双方無伴侶', '異性', '双方子を持てる年齢', '冷却なし', '元人間でない', '体の余裕（食料値）', '蓄積', '伴侶成立', '伴侶の組', '伴侶:そばにいる', '伴侶:母が子を持てる年齢', '伴侶:拠点', '懐胎'];
+  head('シード', '経路', ...stages.map((s) => `${s} 延べTick/組`));
+  for (const r of withR) {
+    const c = r.result.stage1.causal;
+    const sp = r.result.stage1.funnel?.stagePairs ?? {};
+    for (const [label, pre] of [['異種：意識直後', 'ign:意識直後'], ['異種：越境・残留', 'ign:越境・残留'], ['異種：その他（越境中でも意識直後でもない）', 'ign:その他の異種'], ['人間同士', 'hum']]) {
+      row(r.result.seed, label, ...stages.map((s) => (sp[`${pre}:${s}`] === undefined && c[`${pre}:${s}:延べTick`] === undefined ? '-' : `${f(c[`${pre}:${s}:延べTick`] ?? 0, 0)}/${sp[`${pre}:${s}`] ?? 0}`)));
+    }
+  }
+  L.push('', '- 異種の伴侶形成の蓄積は、既存の条件で「意識を得たばかりで登る前の山の民」との組だけに進む（越境・残留の組は越境の値だけが動く。d0b0f1e の性質定義による設計）。「その他」は影響圏内の異種の組のうち、残留同士でも潮間帯の残留でも意識直後でもない組。', '');
+  head('シード', '年齢で落ちた（異種、延べTick）', '距離内だが影響圏外（延べTick）', '拠点（異種）', '拠点（人間同士）', '懐胎が進まない（食料・子の飢え、延べTick）', '出産時の食料（人間同士）', 'お産の結末', '混血出生', '人間同士の出生', 'その他');
+  for (const r of withR) {
+    const c = r.result.stage1.causal;
+    const age = Object.fromEntries(Object.entries(pick(c, 'ign:')).filter(([k]) => k.includes(':年齢で落ちた:')));
+    const out = Object.fromEntries(Object.entries(c).filter(([k]) => k.includes('距離内だが影響圏外')));
+    row(r.result.seed, kv(age, 0), kv(out, 0), `整った ${g(c, 'ign:意識直後:拠点が整った')}／不足で延びた ${g(c, 'ign:意識直後:拠点不足で懐胎が延びた')}`, `整った ${g(c, 'hum:拠点が整った')}／不足で延びた ${g(c, 'hum:拠点不足で懐胎が延びた')}`, `異種 ${g(c, 'ign:意識直後:食料・子の飢えで懐胎が進まないTick')}／人間 ${g(c, 'hum:食料・子の飢えで懐胎が進まないTick')}`, `払えた ${g(c, 'hum:出産時の食料を払えた')}／足りなかった ${g(c, 'hum:出産時の食料が足りなかった（出産は進む）')}／量 ${f(g(c, 'hum:出産時の食料支払い'))}`, kv(pick(c, 'hum:お産:'), 0), g(c, 'ign:混血出生'), g(c, 'hum:出生'), g(c, 'ign:その他の組の出生'));
+  }
+  L.push('');
+  head('シード', '異種（意識直後）の蓄積の最大の分布', '人間同士の蓄積の最大の分布', '意識を得た山の民が佇む間に最も近づいた海の民との距離 m（人数/10%/中央/90%）', '伴侶の蓄積の押し出し・摩擦で解消');
+  for (const r of withR) {
+    const fu = r.result.stage1.funnel;
+    if (!fu) continue;
+    const bins = (edges, xs) => xs.map((n, i) => `${i === 0 ? `<${edges[0]}` : i === edges.length ? `≥${edges[edges.length - 1]}` : `${edges[i - 1]}〜${edges[i]}`}: ${n}`).join('、');
+    row(r.result.seed, bins(fu.bondEdgesCross, fu.bondCross), bins(fu.bondEdgesHuman, fu.bondHuman), `${fu.lingerMin.n}/${f(fu.lingerMin.p10, 0)}/${f(fu.lingerMin.p50, 0)}/${f(fu.lingerMin.p90, 0)}`, kv(pick(r.result.stage1.causal, 'mate:'), 0));
+  }
+  L.push('', '- 異種の伴侶成立は蓄積20、人間同士は14（HUMAN_BOND_THRESHOLD）。蓄積は相手ごとに4件まで、会わない相手の分は約1000 Tick で 1/e に薄れる（MateBonds）。', '');
+
+  L.push('## 需要の記憶：接触経路（第1段階の追加修正 2章）', '');
+  head('シード', '作成・更新（接触経路別）', '伝えなかった・欠けた（理由別）', '重複更新/重複を抑えた/押し出し', '失効（理由別）', '仕事・売上・交換への接続（全体）', '接続（記憶の出どころ別）', '記憶の相手と一致');
+  for (const r of withR) {
+    const c = r.result.stage1.causal;
+    const d = pick(c, 'demand:');
+    const made = Object.fromEntries(Object.entries(d).filter(([k]) => k.startsWith('接触:') || k === '受けた依頼' || k === '見た不足'));
+    const links = Object.fromEntries(Object.entries(d).filter(([k]) => /^記憶が.+につながった$/.test(k)));
+    const linkBySrc = Object.fromEntries(Object.entries(d).filter(([k]) => /^記憶が.+につながった:/.test(k)));
+    const match = Object.fromEntries(Object.entries(d).filter(([k]) => k.startsWith('記憶の相手')));
+    row(r.result.seed, kv(made, 0), kv(pick(c, 'demand:伝達:'), 0), `${g(c, 'demand:重複更新')}/${g(c, 'demand:重複を抑えた')}/${g(c, 'demand:器からあふれて押し出し')}`, kv(pick(c, 'demand:失効:'), 0), kv(links, 0), kv(linkBySrc, 0), kv(match, 0));
+  }
+  L.push('', '- 接触経路：会話＝言葉の通じた発話の聞き手へ、話し手のいちばん新しい自分の不足1件（量は聞き取れた割合で欠ける）。市で居合わせた＝買いに来て売り手がいなかった時、売り買いの届く範囲（300m）に居た人（索引の順で3人まで）。買い付け＝原料の買い付けの先で買えなかった時、そこに居た人（120m・3人まで）。言葉の理解が0.3未満なら伝わらない。尋ねた本人に塩貨も手放せる物もなければ伝えない。仕事場で居合わせる経路は置いていない（未接続）。', '');
+  head('シード', '原料の買い付け（原料別：知る持ち主なし・接触・成功・諦めなど）');
+  for (const r of withR) row(r.result.seed, kv(pick(r.result.stage1.causal, 'supply:'), 0));
+  L.push('');
+
+  L.push('## 海・山の民と人間の仕事の計上（第1段階の追加修正 3章）', '');
+  head('シード', '種族別（職へ向かったTick・到着して働いたTick・昼に生理で戻ったTick（越境・残留を分ける））', '目的地への移動（押す力が止まったが60mの外/着いている、延べTick）', '仕事場にいるものとして数えた件数');
+  for (const r of withR) {
+    const c = r.result.stage1.causal;
+    row(r.result.seed, kv(pick(c, 'nwork:'), 0), kv(pick(c, 'move:'), 0), '0（atWorkNow・workShare の種族の例外を外した）');
+  }
+  L.push('', '- 到着して働いたTick は HumanBehavior.markWork（仕事場に着いて働いた）を通ったティック。人間も同じ欄に入る。目的地への移動の欄は全ての目的地（生理の台本の行き先を含む）への延べで、仕事場に限らない。', '');
+
+  L.push('## 自給の分解（第1段階の追加修正 4章）', '');
+  head('シード', '結末', '件', '出発時の距離m（計）', '着いた/着かなかった', '移動Tick（計）', '採集Tick（計）', '一歩が呼ばれなかったTick', '目標量（計）', '得た量（計）', '場所の出どころ');
+  for (const r of withR) {
+    const c = r.result.stage1.causal;
+    const ends = new Set(Object.keys(c).filter((k) => k.startsWith('self:分解:')).map((k) => k.split(':')[2]));
+    for (const e of [...ends].sort()) {
+      const p = `self:分解:${e}:`;
+      row(r.result.seed, e, g(c, `${p}件`), f(g(c, `${p}出発時の距離m`), 0), `${g(c, `${p}着いた`)}/${g(c, `${p}着かなかった`)}`, g(c, `${p}移動Tick`), g(c, `${p}採集Tick`), g(c, `${p}一歩が呼ばれなかったTick`), f(g(c, `${p}目標量`)), f(g(c, `${p}得た量`)), kv(pick(c, `${p}出どころ:`), 0));
+    }
+  }
+  L.push('');
+  head('シード', '採集Tick の限り（潮・霧・運べる重さ・枯渇）', '移動（着いた後に範囲外/80mの外だが押す力の止まる距離の内で採った）', '食料職の巡り/仕事で食料を得られなかった巡り', '食料職の自給分/余り');
+  for (const r of withR) {
+    const c = r.result.stage1.causal;
+    row(r.result.seed, kv(pick(c, 'self:採集Tick:'), 0), kv(pick(c, 'self:移動:'), 0), `${g(c, 'self:食料職の巡り')}/${g(c, 'self:食料職が仕事で食料を得られなかった巡り')}`, `${f(g(c, 'self:食料職の自給分'))}/${f(g(c, 'self:食料職の余り'))}`);
+  }
+  L.push('', '- 一巡りの上限は TRIP_TICKS＝20 Tick、着いてから採れるのは GATHER_TICKS＝10 Tick まで。「着いた後に範囲外」は着いた後、目的地の周りの行き過ぎで到着範囲の外にいたティック。', '');
 }
 
 /** 第1段階（docs/human-emergence-causal-repair-spec-2026-12-14.md）：W・所有・仕事の因果の生の値 */
@@ -563,19 +649,21 @@ function sectionCompare(mainRs, baseRs) {
   L.push(`- 基準: ${BASES.join('、')}（このスクリプトの base 条件で同じ環境で測った値。測っていなければ n/a）`);
   L.push(`- 前レポート: ${PREV.commit}（${PREV.report}。表から読んだ値。${prev ? '' : mainTicks === 8000 ? 'ファイルなし' : `8,000 Tick の値なので ${mainTicks} Tick の表には並べない`}）`);
   L.push(`- 今回: ${short}`, '');
-  head('シード', '出所', '人間', '山の民', '海の民', '人間の最多', '世界の終わり', '施設', '住まい', '概念 試み/命名', '協定 成立/破棄', '通訳', '仲介 会話/売買', '裁き', '免許料', '無免許', '民兵');
+  head('シード', '出所', '人間', '山の民', '海の民', '人間の最多', '世界の終わり', '混血出生', '人間同士の出生', '「混血の誕生（累計）」の欄', '施設', '住まい', '概念 試み/命名', '協定 成立/破棄', '通訳', '仲介 会話/売買', '裁き', '免許料', '無免許', '民兵');
   for (const sd of seeds) {
     for (const bs of BASES) {
       const b = baseRs.find((r) => r.seed === sd && (r.base ?? BASE) === bs)?.result;
-      if (b) row(sd, `基準 ${bs.slice(0, 7)}`, b.pop.human, b.pop.highlander, b.pop.abyssal, b.maxHumanPop, b.endings, b.venues, b.dwellings, `${b.conceptsTried}/${b.conceptsNamed}`, `${b.pactsFormed}/${b.pactsBroken}`, b.interpreters, `${b.mediatedTalk}/${b.mediatedTrade}`, b.trials, f(b.licenseFees), b.unlicensed, b.militiaDrafted);
-      else row(sd, `基準 ${bs.slice(0, 7)}`, ...Array(15).fill('n/a'));
+      if (b) row(sd, `基準 ${bs.slice(0, 7)}`, b.pop.human, b.pop.highlander, b.pop.abyssal, b.maxHumanPop, b.endings, b.birthsHybrid ?? 'n/a', b.birthsPure ?? 'n/a', b.hybridsBornField ?? 'n/a', b.venues, b.dwellings, `${b.conceptsTried}/${b.conceptsNamed}`, `${b.pactsFormed}/${b.pactsBroken}`, b.interpreters, `${b.mediatedTalk}/${b.mediatedTrade}`, b.trials, f(b.licenseFees), b.unlicensed, b.militiaDrafted);
+      else row(sd, `基準 ${bs.slice(0, 7)}`, ...Array(18).fill('n/a'));
     }
     const p = prev?.[sd];
-    if (p) row(sd, `前 ${PREV.commit}`, p.human, p.highlander, p.abyssal, p.maxHuman, p.endings, p.venues, p.dwellings, p.concepts, p.pacts, p.interpreters, p.mediated, p.trials, p.licenseFees, p.unlicensed, p.militia);
+    if (p) row(sd, `前 ${PREV.commit}`, p.human, p.highlander, p.abyssal, p.maxHuman, p.endings, 'n/a', 'n/a', 'n/a', p.venues, p.dwellings, p.concepts, p.pacts, p.interpreters, p.mediated, p.trials, p.licenseFees, p.unlicensed, p.militia);
     const d = mainRs.find((r) => r.seed === sd)?.result;
-    if (d) row(sd, `今回 ${short}`, d.pop.human, d.pop.highlander, d.pop.abyssal, d.maxHumanPop, d.endings, d.venues, d.dwellings, `${d.conceptsTried}/${d.conceptsNamed}`, `${d.pactsFormed}/${d.pactsBroken}`, d.interpreters, `${d.mediatedTalk}/${d.mediatedTrade}`, d.trials, f(d.licenseFees), d.unlicensed, d.militiaDrafted);
-    else row(sd, `今回 ${short}`, ...Array(15).fill('n/a'));
+    const fam = d?.stage1?.funnel?.family;
+    if (d) row(sd, `今回 ${short}`, d.pop.human, d.pop.highlander, d.pop.abyssal, d.maxHumanPop, d.endings, fam?.birthsHybrid ?? 'n/a', fam?.birthsPure ?? 'n/a', d.stage1?.fix?.hybridsBorn ?? 'n/a', d.venues, d.dwellings, `${d.conceptsTried}/${d.conceptsNamed}`, `${d.pactsFormed}/${d.pactsBroken}`, d.interpreters, `${d.mediatedTalk}/${d.mediatedTrade}`, d.trials, f(d.licenseFees), d.unlicensed, d.militiaDrafted);
+    else row(sd, `今回 ${short}`, ...Array(18).fill('n/a'));
   }
+  L.push('', '- 混血出生・人間同士の出生は Family の出生の内訳（birthsHybrid / birthsPure。お産で子が亡くなった分は入らない）。「混血の誕生（累計）」の欄（state.totalHybridsBorn）は人間同士の出生でも増える、これまでの欄。');
   L.push('');
   L.push('### 成熟した世界の Tick 時間（基準と今回、同じ環境）', '');
   head('シード', '出所', '区間', '中央値ms', '95%ms', '最大ms', '人口 最小/平均/最大', '所要秒', 'メモリMB');
@@ -637,8 +725,10 @@ sectionMain(`本測定（${seeds.length}シード × ${mainTicks} Tick、三機�
 if (modes.has('grid')) sectionGrid(results.filter((r) => r.set === 'gridcheck'), ok.filter((r) => r.set === 'grid'), ok.filter((r) => r.set === 'main'));
 for (const r of results.filter((x) => x.error && (x.set === 'gridcheck' || x.set === 'base'))) L.push(`- 失敗: ${r.set} シード${r.seed}`, '', '```', r.error, '```', '');
 
+const NOTES = opt('notes', null);
+if (NOTES && existsSync(NOTES)) L.push(readFileSync(NOTES, 'utf8'), '');
 L.push('## 未接続・取れなかった値', '');
-L.push('- 自給と仕事の一巡り（docs/self-provisioning-work-round-fix-spec-2026-12-14.md）で残した近似：海・山の民の自給は人間と同じ細かさにしていない（種族の食料は NativeMetabolism のまま。職に就いた海・山の民はこれまでどおり仕事場にいるものとして数える）。労働との交換は置いていない（交換は原料・道具・手袋と食料だけ）。自給で「買う」は食事の時の買い物のままで、自給の道中に買いに行く経路はない。一巡りの品の行き先は持ち主の手元の古い巡りから順に割り当て、買った食料と自分で獲った食料は区別しない。食料の仕事で得た獲物の素材（pouch）は一巡りの収穫に入れていない。治療・お産・仲介の一巡りの長さは経路が渡さず、前の巡りからの間で読む。');
+L.push('- 自給と仕事の一巡り（docs/self-provisioning-work-round-fix-spec-2026-12-14.md）で残した近似：海・山の民の自給は人間と同じ細かさにしていない（種族の食料は NativeMetabolism のまま。職に就いた海・山の民の仕事は、今回から仕事場に着いて働いたティックだけ数える）。労働との交換は置いていない（交換は原料・道具・手袋と食料だけ）。自給で「買う」は食事の時の買い物のままで、自給の道中に買いに行く経路はない。一巡りの品の行き先は持ち主の手元の古い巡りから順に割り当て、買った食料と自分で獲った食料は区別しない。食料の仕事で得た獲物の素材（pouch）は一巡りの収穫に入れていない。治療・お産・仲介の一巡りの長さは経路が渡さない（今回から既定の長さ・前の巡りとの差で埋めず、時間の付いていない一巡りとして件数を出す）。');
 L.push('- 実収穫：個人の採取（職でない採取の旅）、伐採・鋳造・保存（領域の合計で動く経路）、牧畜の素材、運搬の買い出し（自分の買い物）は一巡りに接続していない。');
 L.push('- 実収穫の被害：毒（塩化・霧化）と道具の破損は数えていない（傷を負ったティックだけ）。');
 L.push('- 制度予期：治療はつないでいない。民兵は測定器で数えるだけで、個体の担い手は置かない。');

@@ -17,6 +17,8 @@
  * - 老化・風化は治らない（医療は不自然な死を減らすもの）
  */
 
+import { noteCausal } from './EmergenceMeter';
+import { infoDistance } from '../data/informationChannels';
 import { dispose } from './WorkRounds';
 import { noteRound } from './WorkReturns';
 import { noteActivity, venueAt } from './Venues';
@@ -237,6 +239,9 @@ export function processMedicine(state: SimulationWorldState): void {
       continue;
     }
     busy.set(h.id, (busy.get(h.id) ?? 0) + 1);
+    // 測定のみ：治療者と患者が見える範囲より離れたまま治療した（無接触効果。今回は直さない）
+    if (Math.hypot(h.x - p.a.x, h.y - p.a.y) > infoDistance(state.scale, 'deedSee')) noteCausal(state, 'nocontact:治療（相手から離れたまま）');
+    else noteCausal(state, 'nocontact:治療（そばで）');
     // 治す営みは、治療者のいる場所で起きる（繰り返されれば、その場所が診療所になる。Venues）
     noteActivity(state, 'clinic', h, h.x, h.y);
     // 治療は時間と物資を使う（届かなくても使う）。薬草があれば薬草を、なければ食料を使い、どちらもなければ手当てにならない
@@ -341,6 +346,7 @@ export function resolveBirth(state: SimulationWorldState, mother: WorldAgent, ne
   const group = carer ? ms.birthsWithHealer : ms.birthsWithoutHealer;
   group.births++;
   if (carer) {
+    noteCausal(state, Math.hypot(carer.x - mother.x, carer.y - mother.y) > infoDistance(state.scale, 'deedSee') ? 'nocontact:出産介助（母から離れたまま）' : 'nocontact:出産介助（そばで）');
     carer.energy -= 2;
     const { skill } = careSkillOf(carer, 'childbirth')!;
     earnFrom(state, carer, mother, skill, BIRTH_FEE);

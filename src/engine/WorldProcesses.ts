@@ -24,6 +24,10 @@ import { reportDeed } from './Renown';
 import { noteCrossIncident } from './OrganizationSystem';
 import { satisfyDesire } from './Desires';
 import { ensureBase, settleNewborn } from './Family';
+import { notePairStage } from './IgnitionFunnel';
+import { noteCausal } from './EmergenceMeter';
+import { foodHeld } from './Trade';
+import { BIRTH_FOOD_COST } from './PopulationCarryingCapacity';
 
 /**
  * 原初静寂期明けに自然な混血誕生をトリガーとして次代文明紀（Cycle + 1）を起動する
@@ -79,15 +83,39 @@ export function processReproduction(state: SimulationWorldState, rng: SeededRand
       const mother = a.sex === 'female' ? a : p;
       const father = mother === a ? p : a;
       // 子を成す前に拠点（子の領域の住処）を用意する。拠点が整うまで懐胎しない（Family）
-      const conceiving = dist < 0.085 && mother.isFertile && (mother.gestationTimer > 0 || a.sex === p.sex || !(isCross || a.species === 'human') || ensureBase(state, mother, father));
+      // 測定のみ（IgnitionFunnel）：伴侶の組の段。条件と副作用（ensureBase）の順はこれまでと同じ
+      const pre = isCross ? 'ign:意識直後' : a.species === 'human' && p.species === 'human' ? 'hum' : 'ign:その他の組';
+      const near = dist < 0.085;
+      notePairStage(state, pre, '伴侶の組', 10, a, p);
+      if (near) notePairStage(state, pre, '伴侶:そばにいる', 11, a, p);
+      if (near && mother.isFertile) notePairStage(state, pre, '伴侶:母が子を持てる年齢', 12, a, p);
+      let conceiving = false;
+      if (near && mother.isFertile) {
+        if (mother.gestationTimer > 0 || a.sex === p.sex || !(isCross || a.species === 'human')) conceiving = true;
+        else {
+          conceiving = ensureBase(state, mother, father);
+          noteCausal(state, `${pre}:${conceiving ? '拠点が整った' : '拠点不足で懐胎が延びた'}`);
+          if (conceiving) notePairStage(state, pre, '伴侶:拠点', 13, a, p);
+        }
+      }
       if (a.sex !== p.sex && (mother.gestationTimer > 0 || conceiving)) {
         // 胎の子は母本人の食料値で育つ（海・山の民の母は自然から糧を得るので、食料値は満ちたまま）
         const gestation = mother.species === 'human' ? gestationRate(state, mother, mother === a ? p : a) : 1;
+        if (mother.gestationTimer <= 0) {
+          if (gestation > 0) notePairStage(state, pre, '懐胎', 14, a, p);
+          else noteCausal(state, `${pre}:食料・子の飢えで懐胎が進まないTick`);
+        }
         mother.gestationTimer += isCross ? Math.min(1, gestation) : gestation;
         const reqTime = isCross ? 34 : HUMAN_GESTATION_TICKS;
 
         // 人口に固定の上限はない。食料充足率が下がると懐胎が止まり、人口は糧の釣り合いで自然に収束する
+        const birthFoodBefore = isCross ? 0 : foodHeld(mother) + foodHeld(mother === a ? p : a);
         if (mother.gestationTimer >= reqTime && (isCross || payBirthFood(mother, mother === a ? p : a))) {
+          if (!isCross) {
+            const paid = birthFoodBefore - foodHeld(mother) - foodHeld(mother === a ? p : a);
+            noteCausal(state, `${pre}:出産時の食料支払い`, paid);
+            noteCausal(state, `${pre}:${paid >= BIRTH_FOOD_COST - 1e-6 ? '出産時の食料を払えた' : '出産時の食料が足りなかった（出産は進む）'}`);
+          }
           const childX = clamp((a.x + p.x) / 2 + rng.range(-0.02, 0.02), 0.12, 0.88);
           const childY = clamp((a.y + p.y) / 2 + rng.range(-0.02, 0.02), 0.34, 0.60);
 
@@ -102,6 +130,7 @@ export function processReproduction(state: SimulationWorldState, rng: SeededRand
             // 海と山の親が我が子の揺りかごに境界の自然から摘んだ生の糧だけを添える（人工保存食は0のまま）
             addFood(mother.larder, 'greens', 2.2);
             state.totalHybridsBorn++;
+            noteCausal(state, 'ign:混血出生');
             reportDeed(state, hybrid, 'birth', 2, `山の民と海の民の間に#${hybrid.id}が産まれた`, {
               alsoAbout: [{ kind: 'person', id: a.id }, { kind: 'person', id: p.id }],
             });
@@ -122,6 +151,7 @@ export function processReproduction(state: SimulationWorldState, rng: SeededRand
           } else if (a.species === 'human') {
             // お産は母体の健康度で決まる（医療職の介助者の習熟が帯域を引き上げる。Medicine）
             const outcome = resolveBirth(state, mother, NEWBORN_SATIETY);
+            noteCausal(state, `hum:お産:${outcome}`);
             if (outcome === 'mother_dies' || outcome === 'both_die') {
               mother.energy = 0;
               mother.deathCause = 'childbirth';
@@ -144,7 +174,9 @@ export function processReproduction(state: SimulationWorldState, rng: SeededRand
               // 継がせたい欲（残存欲）は、子が生まれることで満たされる
               satisfyDesire(state, a, 'remain');
               satisfyDesire(state, p, 'remain');
+              // 混血の誕生（累計）の欄は人間同士の出生でも増える（これまでどおり）。測定では分けて数える
               state.totalHybridsBorn++;
+              noteCausal(state, a.species === 'human' && p.species === 'human' ? 'hum:出生' : 'ign:その他の組の出生');
               state.cycleHybridsBorn++;
             } else {
               state.medicalStats.deathsByCause.childbirth++;
