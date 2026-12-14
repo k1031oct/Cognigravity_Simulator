@@ -17,6 +17,7 @@ import { passOnClothing } from './Exposure';
 import { closeRoundsOnDeath } from './WorkRounds';
 import { noteCausal } from './EmergenceMeter';
 import { nearbyAgents } from './InformationPropagation';
+import { isAt } from './Venues';
 import { infoDistance } from '../data/informationChannels';
 import { metersToNorm } from '../data/worldScale';
 import { createInitialWarehouse, decayFoodPerTick, preservedFoodTotal, rawFoodTotal } from '../models/EcosystemGrid';
@@ -158,19 +159,43 @@ export function processEstates(state: SimulationWorldState): void {
   if (state.tick % ESTATE_SCAN_TICKS === 0) {
     const r = infoDistance(state.scale, 'deedSee');
     const found: Estate[] = [];
+    const K = 'estateAt:';
     for (const e of state.estates) {
+      // 遺物を持ち帰れるのは、本人が遺物の場所 e から AT_VENUE_M（Venues.isAt）以内に実際にいる時だけ。
+      // deedSee の範囲から見えただけでは、塩貨・蓄え・遺物の存続・発見の測定のどれも動かさない。
+      // 在場する人が複数いる時の選び方（最も近い人、同距離なら id の小さい人）・isSocialBeing と energy > 0 の条件は従来のまま。新しい半径・閾値・接近・配達・持ち帰りの上限・所要時間は置かない
       let finder: WorldAgent | null = null;
       let fd = Infinity;
+      // 以下の seen・snapshot・noteCausal は測定のためだけで、判断には戻さない
+      let seen = 0;
+      const total0 = e.coin + Object.values(amounts(e.larder)).reduce((t, v) => t + v, 0);
+      noteCausal(state, `${K}見回しに届いた遺物の延べ`);
       for (const o of nearbyAgents(state, e.x, e.y, r)) {
         if (!isSocialBeing(o) || o.energy <= 0) continue;
         const d = Math.hypot(o.x - e.x, o.y - e.y);
+        if (d <= r) seen++;
+        if (!isAt(state, o, e)) continue;
         if (d <= r && (d < fd || (d === fd && finder !== null && o.id < finder.id))) {
           finder = o;
           fd = d;
         }
       }
-      if (!finder) continue;
+      if (seen > 0) noteCausal(state, `${K}deedSee 以内に社会の一員がいた延べ`);
+      if (!finder) {
+        if (seen > 0) {
+          noteCausal(state, `${K}deedSee 以内にいたが AT_VENUE_M 以内に誰もいなかった延べ（見えただけ）`);
+          // 見えただけでは何も動かさない。動いていれば数える（構造上0。経路を通らなければ未検証）
+          if (Math.abs(e.coin + Object.values(amounts(e.larder)).reduce((t, v) => t + v, 0) - total0) > 1e-12 || found.includes(e)) {
+            noteCausal(state, `${K}見えただけで塩貨・蓄え・遺物が動いた件数`);
+          }
+        } else noteCausal(state, `${K}deedSee 以内に誰もいなかった延べ`);
+        continue;
+      }
       const goods = amounts(e.larder);
+      noteCausal(state, `${K}AT_VENUE_M 以内に在場する人がいた延べ`);
+      noteCausal(state, `${K}持ち帰れた件数`);
+      noteCausal(state, `${K}持ち帰れた塩貨`, e.coin);
+      noteCausal(state, `${K}持ち帰れた蓄え`, Object.values(goods).reduce((t, v) => t + v, 0));
       c(state, '発見:件');
       c(state, '発見:coin', e.coin);
       for (const [k, v] of Object.entries(goods)) c(state, `発見:${k}`, v);
@@ -182,7 +207,9 @@ export function processEstates(state: SimulationWorldState): void {
     if (found.length > 0) state.estates = state.estates.filter((e) => !found.includes(e));
   }
   // 中身の尽きた物（傷み切った食料だけだった）は場所から消える
+  const n0 = state.estates.length;
   state.estates = state.estates.filter((e) => e.coin > 1e-6 || Object.values(amounts(e.larder)).some((v) => v > 1e-6));
+  if (state.estates.length < n0) noteCausal(state, 'estateAt:中身が尽きて消えた件数', n0 - state.estates.length);
 }
 
 /** 残った物の今の量（測定用） */
