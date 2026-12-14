@@ -446,6 +446,13 @@ function sectionFunnel(withR, kv, pick, g) {
       head('シード', '届かなかった（理由別：途中の死は死因別）', '着いた後の結末', '帰る途中Tick（計）');
       row(r.result.seed, kv(pick(c, 'home:届かなかった:'), 0), kv(pick(c, 'home:着いた後'), 0), kv(pick(c, 'home:帰る途中Tick'), 0));
       L.push('');
+      head('シード', '越境（伴侶なし・反抗者でない海の民）', '潮間帯にいたTick（区分別）');
+      row(r.result.seed, kv(pick(c, 'exc:'), 0), kv(pick(c, 'exc:潮間帯にいたTick:'), 0));
+      L.push('');
+      head('シード', '帰還・採食（区分：反抗者／通常・伴侶あり／なし。試みは理由別、途中の死は場所・死因別）');
+      const rt = pick(c, 'ret:');
+      for (const cls of [...new Set(Object.keys(rt).map((k) => k.split(':')[0]))].sort()) row(r.result.seed, `${cls}：${kv(pick(rt, `${cls}:`), 0)}`);
+      L.push('');
       head('シード', '時点', '件', '食料値 10%/中央/90%', '体力 10%/中央/90%', '自分の食料帯までの距離m 10%/中央/90%');
       const q3 = (v, d) => (v ? v.map((x) => f(x, d)).join('/') : 'n/a');
       for (const [k, s] of Object.entries(b.snaps)) row(r.result.seed, k, s.n, q3(s.sat, 1), q3(s.en, 1), q3(s.dist, 0));

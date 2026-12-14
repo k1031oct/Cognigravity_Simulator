@@ -74,6 +74,7 @@ function eat(state: SimulationWorldState, a: WorldAgent, food: number): void {
   noteFood(state, a, 'biomass', food);
   // 測定のみ：故郷へ帰ろうとして着いた後に食べた量
   if (a.homeward && a.homeward.reached >= 0) a.homeward.ate += food;
+  if (a.forage && a.forage.reached >= 0) a.forage.ate += food;
 }
 
 /** 社会の食べ物（蓄え・狩った肉・買った食料）を食料値に足す（源泉は呼び出し側が数える） */

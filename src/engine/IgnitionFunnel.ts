@@ -158,6 +158,11 @@ export function bandDistanceM(state: SimulationWorldState, a: WorldAgent): numbe
   return Math.max(0, d) * state.scale.sizeM;
 }
 
+/** 帰還・採食の区分（反抗者／通常・伴侶あり／なし。測定のみ） */
+export function retClassOf(a: WorldAgent, partnered = a.partnerId !== null): string {
+  return `${a.isRebel ? '反抗者' : '通常'}・${partnered ? '伴侶あり' : '伴侶なし'}`;
+}
+
 /** 時点の身体の記録（測定のみ） */
 export function noteSnapshot(state: SimulationWorldState, label: string, a: WorldAgent): void {
   const m = pairBookOf(state).snaps;
@@ -192,7 +197,11 @@ export function noteMaster(state: SimulationWorldState, abyssalId: number, hl: W
 /** 海・山の民が亡くなる直前（FateAndMortalityProcessor から）：結ばれた組の結末と、意識の主の死を記録する */
 export function noteFunnelDeath(state: SimulationWorldState, a: WorldAgent): void {
   const book = pairBookOf(state);
-  if (a.forage) noteCausal(state, 'forage:戻れなかった:採食の往復の途中で亡くなった');
+  if (a.forage) {
+    noteCausal(state, 'forage:戻れなかった:採食の往復の途中で亡くなった');
+    noteCausal(state, `ret:${retClassOf(a)}:途中の死:${a.forage.reached < 0 ? '食料帯に着く前' : a.forage.fed < 0 ? '着いて線まで戻る前' : '結ばれた場所へ戻る途中'}:${deathInfoOf(state, a).cause}`);
+  }
+  if (a.homeward) noteCausal(state, `ret:${retClassOf(a)}:途中の死:${a.homeward.reached < 0 ? '食料帯に着く前' : '着いて線まで戻る前'}:${deathInfoOf(state, a).cause}`);
   if (a.homeward) {
     const h = a.homeward;
     const cause = deathInfoOf(state, a).cause;

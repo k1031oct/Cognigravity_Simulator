@@ -21,7 +21,7 @@ import { noteIgnition, noteLingerDistance } from '../engine/IgnitionFunnel';
 import { infoDistance } from '../data/informationChannels';
 import { nearbyAgents } from '../engine/InformationPropagation';
 import { TARGET_PUSH_STOP } from './AgentInteraction';
-import { noteForager, noteMaster, noteSnapshot } from '../engine/IgnitionFunnel';
+import { noteForager, noteMaster, noteSnapshot, retClassOf } from '../engine/IgnitionFunnel';
 import { noteCausal } from '../engine/EmergenceMeter';
 import { SEA_FEED_Y, inNativeMetabolism, naturalFoodAtHand } from '../engine/NativeMetabolism';
 import { APPETITE_SATIETY } from '../engine/PopulationCarryingCapacity';
@@ -255,17 +255,48 @@ function behaveAbyssal(
     return { x: 0.5, y: 0.94 };
   }
 
-  if (agent.isRebel) {
+  const rebelTarget = (): Point2D => {
     agent.intent = '文化反抗：同調網を離脱し陸上へ脱走';
     return {
       x: clamp(0.28 + ((agent.id * 23) % 44) * 0.01 + Math.cos(state.tick * 0.02 + agent.id) * 0.12, 0.15, 0.85),
       y: 0.44 + Math.sin(state.tick * 0.02 + agent.id) * 0.08,
     };
+  };
+  const below = belowNativeLines(agent);
+  const away = (): boolean => agent.cycleState === 'excursion' || agent.cycleState === 'stranded';
+  if (agent.getZone() === 'tidal') noteCausal(state, `exc:潮間帯にいたTick:${retClassOf(agent)}`);
+
+  // 伴侶のいる海の民：生理（空腹・体力低下）を台本より前に。反抗者でも採食の往復に出て、結ばれた場所・拠点へ戻る
+  if (agent.forage && agent.partnerId === null) {
+    // 食べに出ている間に伴侶がいなくなった（相手の死・出産後の別れ）：往復は戻らずに終わる
+    noteCausal(state, 'forage:戻れなかった:往復の途中で伴侶がいなくなった');
+    noteCausal(state, `ret:${retClassOf(agent, true)}:届かなかった・戻れなかった:往復の途中で伴侶がいなくなった`);
+    agent.forage = null;
+  }
+  if (agent.partnerId === null) agent.bondSet = false;
+  if (agent.partnerId !== null) {
+    if (agent.homeward) endHomeward(agent, state, '伴侶ができた');
+    if (agent.isRebel && !agent.forage && !below) return rebelTarget();
+    return partneredAbyssal(agent, state);
+  }
+
+  // 伴侶のいない反抗者：線を下回れば故郷の食料帯へ食べ・休みに戻る。線まで戻れば反抗者の暮らしへ（cycleState・反抗の印は触らない）
+  if (agent.isRebel) {
+    if (!agent.homeward && below) startHomeward(agent, state, lineReason(agent));
+    const hr = agent.homeward;
+    if (!hr) return rebelTarget();
+    if (hr.reached < 0 && agent.y >= SEA_FEED_Y) arriveHomeward(agent, state, false);
+    if (hr.reached >= 0 && homewardRecovered(agent)) {
+      endHomeward(agent, state, '線まで戻り、反抗者の暮らしへ戻った');
+      return rebelTarget();
+    }
+    noteCausal(state, `home:帰る途中Tick:反抗者${hr.reached >= 0 ? ':着いて回復中' : ''}`);
+    agent.intent = hr.reached >= 0 ? '反抗者のまま、海の深みで食べ・休んでいる' : '反抗者のまま、海の深みへ食べ・休みに戻ろうとしている';
+    return { x: agent.x, y: 0.88 + Math.sin(agent.id) * 0.05 };
   }
 
   const currentPhase = tideLevel > 0.52 ? 'high_tide' : 'low_tide';
-  const away = (): boolean => agent.cycleState === 'excursion' || agent.cycleState === 'stranded';
-  if (agent.partnerId === null && currentPhase !== agent.lastCyclePhase) {
+  if (currentPhase !== agent.lastCyclePhase) {
     agent.lastCyclePhase = currentPhase;
     if (currentPhase === 'high_tide') {
       // 帰ろうとしていたのに、潮が満ちるまでに故郷の食料帯へ届かなかった：残留（結果の観測。行動は帰ろうとしたまま）
@@ -279,9 +310,18 @@ function behaveAbyssal(
         if (agent.saltLevel > 30) noteCausal(state, 'home:潮が満ちるまでに届かなかった:塩で歩みが遅い');
         noteSnapshot(state, '潮が満ちるまでに届かなかった時', agent);
       }
-      if (agent.cycleState === 'home' && feelsExcursionUrge(agent)) {
-        endHomeward(agent, state, '再び越境に出た');
-        agent.cycleState = 'excursion';
+      if (agent.cycleState === 'home') {
+        // 越境の出発：衝動は既存どおり溜まる。生理の線を下回っている間（線で始まった帰還が線まで戻る前を含む）は出ず、衝動は捨てずに持ち越す
+        const ready = !below && !(agent.homeward && agent.homeward.reason !== '潮が引いた' && !homewardRecovered(agent));
+        if (feelsExcursionUrge(agent, ready)) {
+          endHomeward(agent, state, '再び越境に出た');
+          agent.cycleState = 'excursion';
+          agent.excursionStart = state.tick;
+          noteCausal(state, 'exc:越境に出た');
+          noteSnapshot(state, '越境に出た時', agent);
+        } else if (agent.excursionUrge >= 1) {
+          noteCausal(state, `exc:衝動は満ちたが見送った:${below ? lineReason(agent) : '帰還の回復の途中'}`);
+        }
       }
     } else if (away() && !agent.homeward) {
       // 潮が引いた：越境を終えて故郷へ帰ろうとする。届くかは距離・身体・移動そのもので決まる（旧判定 canReturnHome は測定にだけ残す）
@@ -289,33 +329,20 @@ function behaveAbyssal(
     }
   }
 
-  if (agent.forage && agent.partnerId === null) {
-    // 食べに出ている間に伴侶がいなくなった（相手の死・出産後の別れ）：往復は戻らずに終わる
-    noteCausal(state, 'forage:戻れなかった:往復の途中で伴侶がいなくなった');
-    agent.forage = null;
-  }
-  if (agent.partnerId === null) agent.bondSet = false;
-  if (agent.partnerId !== null) {
-    if (agent.homeward) endHomeward(agent, state, '伴侶ができた');
-    return partneredAbyssal(agent, state);
-  }
-
   // 越境先で腹が減る・疲れる（既存の生理の線 HUNGRY_NATIVE・AWAY_MIN_ENERGY）と、潮を待たずに故郷へ帰ろうとする
-  if (away() && !agent.homeward && (agent.satiety < HUNGRY_NATIVE || agent.energy < AWAY_MIN_ENERGY)) {
-    startHomeward(agent, state, agent.satiety < HUNGRY_NATIVE ? (agent.energy < AWAY_MIN_ENERGY ? '空腹と体力低下' : '空腹') : '体力低下');
+  if (away() && !agent.homeward && below) {
+    const reason = lineReason(agent);
+    const since = state.tick - agent.excursionStart;
+    if (agent.excursionStart >= 0 && agent.cycleState === 'excursion') {
+      noteCausal(state, `exc:出発後に線で帰還へ反転:${reason}`);
+      if (since <= 1) noteCausal(state, `exc:出発直後（1Tick以内）に線で帰還へ反転:${reason}`);
+      noteCausal(state, 'exc:出発から線で反転までのTick', since);
+    }
+    startHomeward(agent, state, reason);
   }
   const h = agent.homeward;
-  if (h && h.reached < 0 && agent.y >= SEA_FEED_Y) {
-    // 故郷の海の食料帯に着いた（ここからは故郷の暮らし。食べるのは既存の NativeMetabolism）
-    h.reached = state.tick;
-    agent.cycleState = 'home';
-    agent.strandedCycles = 0;
-    noteCausal(state, 'home:食料帯に着いた');
-    noteCausal(state, 'home:着くまでのTick', state.tick - h.start);
-    if (h.stranded > 0) noteCausal(state, 'home:残留と記録された後に着いた');
-    if (agent.satiety >= APPETITE_SATIETY) endHomeward(agent, state, '着いた時に既に食欲の線以上');
-  }
-  if (h && h.reached >= 0 && agent.homeward && agent.satiety >= APPETITE_SATIETY) endHomeward(agent, state, '食欲の線まで戻った');
+  if (h && h.reached < 0 && agent.y >= SEA_FEED_Y) arriveHomeward(agent, state, true);
+  if (h && h.reached >= 0 && agent.homeward && homewardRecovered(agent)) endHomeward(agent, state, '線まで戻り、通常の周期へ');
 
   if (away()) {
     // 濁りの溜まった海の民は、越境先の浅瀬でそれを潮珀として吐き出す（濁りが深いほど鉱脈は大きい）
@@ -351,26 +378,77 @@ function behaveAbyssal(
   return { x: 0.5 + Math.cos(state.tick * 0.02 + agent.id) * 0.28, y: 0.88 + Math.sin(agent.id) * 0.05 };
 }
 
+/** 既存の生理の線（HUNGRY_NATIVE・AWAY_MIN_ENERGY）を下回っているか */
+function belowNativeLines(a: WorldAgent): boolean {
+  return a.satiety < HUNGRY_NATIVE || a.energy < AWAY_MIN_ENERGY;
+}
+
+/** 下回っている線の名前 */
+function lineReason(a: WorldAgent): string {
+  const hungry = a.satiety < HUNGRY_NATIVE;
+  const tired = a.energy < AWAY_MIN_ENERGY;
+  return hungry && tired ? '空腹と体力低下' : hungry ? '空腹' : '体力低下';
+}
+
+/** 帰還の終わり：既存の食欲の線（APPETITE_SATIETY）と、体力の線で出たなら AWAY_MIN_ENERGY まで戻ったか */
+function homewardRecovered(a: WorldAgent): boolean {
+  const h = a.homeward;
+  return !!h && a.satiety >= APPETITE_SATIETY && (!h.energyLine || a.energy >= AWAY_MIN_ENERGY);
+}
+
 /** 海の民が故郷の海の食料帯へ帰ろうとし始める（測定：理由・旧判定・その時の身体） */
 function startHomeward(agent: WorldAgent, state: SimulationWorldState, reason: string): void {
   const gateOk = canReturnHome(agent, state);
-  agent.homeward = { start: state.tick, reason, reached: -1, ate: 0, stranded: 0, gateOk };
+  agent.homeward = { start: state.tick, reason, reached: -1, ate: 0, stranded: 0, gateOk, energyLine: agent.energy < AWAY_MIN_ENERGY };
+  agent.excursionStart = -1;
+  const cls = retClassOf(agent);
   noteCausal(state, `home:帰ろうとした:${reason}`);
   noteCausal(state, `home:帰ろうとした:旧判定で${gateOk ? '帰れる' : '残留'}`);
+  noteCausal(state, `ret:${cls}:試み:${reason}`);
   if (agent.cycleState === 'stranded') noteCausal(state, 'home:帰ろうとした:既に残留と記録されていた');
-  if (naturalFoodAtHand(agent)) noteCausal(state, 'home:帰ろうとした:既に食料帯にいた');
-  noteSnapshot(state, '帰ろうとし始めた時', agent);
+  if (naturalFoodAtHand(agent)) {
+    noteCausal(state, 'home:帰ろうとした:既に食料帯にいた');
+    noteCausal(state, `ret:${cls}:試みた時に既に食料帯にいた`);
+  }
+  noteSnapshot(state, `帰ろうとし始めた時:${cls}`, agent);
+}
+
+/** 故郷の海の食料帯に着いた（通常の個体は故郷の暮らしへ。反抗者は cycleState を触らない） */
+function arriveHomeward(agent: WorldAgent, state: SimulationWorldState, normal: boolean): void {
+  const h = agent.homeward;
+  if (!h) return;
+  h.reached = state.tick;
+  if (normal) {
+    agent.cycleState = 'home';
+    agent.strandedCycles = 0;
+  }
+  noteCausal(state, 'home:食料帯に着いた');
+  noteCausal(state, `ret:${retClassOf(agent)}:食料帯に着いた`);
+  noteCausal(state, 'home:着くまでのTick', state.tick - h.start);
+  if (h.stranded > 0) noteCausal(state, 'home:残留と記録された後に着いた');
 }
 
 /** 帰還の記録を閉じる（測定のみ） */
 function endHomeward(agent: WorldAgent, state: SimulationWorldState, why: string): void {
   const h = agent.homeward;
   if (!h) return;
-  if (h.reached < 0) noteCausal(state, `home:届かなかった:${why}`);
-  else {
-    noteCausal(state, `home:着いた後:${why}${h.ate > 0 ? '（食べた）' : '（食べられなかった）'}`);
-    if (h.ate > 0) noteCausal(state, 'home:着いて食べられた');
+  const cls = retClassOf(agent);
+  if (h.reached < 0) {
+    noteCausal(state, `home:届かなかった:${why}`);
+    noteCausal(state, `ret:${cls}:届かなかった・戻れなかった:${why}`);
+  } else {
+    const already = h.reached === state.tick && why.startsWith('線まで戻り');
+    noteCausal(state, `home:着いた後:${already ? '着いた時に既に線以上・' : ''}${why}${h.ate > 0 ? '（食べた）' : '（食べられなかった）'}`);
+    if (h.ate > 0) {
+      noteCausal(state, 'home:着いて食べられた');
+      noteCausal(state, `ret:${cls}:着いて食べられた`);
+    }
     noteCausal(state, 'home:着いて食べた量', h.ate);
+    if (why.startsWith('線まで戻り')) {
+      noteCausal(state, `ret:${cls}:線まで回復${already ? '（着いた時に既に）' : ''}`);
+      noteCausal(state, `ret:${cls}:元の暮らしへ戻った`);
+      noteCausal(state, 'home:着いてから線まで戻るまでのTick', state.tick - h.reached);
+    } else noteCausal(state, `ret:${cls}:着いた後、線まで戻る前に終わった:${why}`);
   }
   noteCausal(state, `home:旧判定で${h.gateOk ? '帰れる' : '残留'}:${h.reached < 0 ? '届かなかった' : '着いた'}`);
   agent.homeward = null;
@@ -547,10 +625,15 @@ function noteLingerEnd(state: SimulationWorldState, h: WorldAgent): void {
  * 結ばれた場所・拠点へ戻る。食料は保証しない（食べられなければ海に留まったまま）。懐胎中も同じ
  */
 function partneredAbyssal(agent: WorldAgent, state: SimulationWorldState): Point2D {
-  if (!agent.forage && agent.satiety < HUNGRY_NATIVE) {
-    agent.forage = { start: state.tick, reached: -1, fed: -1 };
+  const cls = retClassOf(agent);
+  if (!agent.forage && belowNativeLines(agent)) {
+    // 空腹（HUNGRY_NATIVE）だけでなく体力低下（AWAY_MIN_ENERGY）でも、故郷の食料帯へ食べ・休みに戻る
+    agent.forage = { start: state.tick, reached: -1, fed: -1, ate: 0, energyLine: agent.energy < AWAY_MIN_ENERGY };
     noteForager(state, agent);
     noteCausal(state, 'forage:食べに出た');
+    noteCausal(state, `forage:食べに出た:${lineReason(agent)}`);
+    noteCausal(state, `ret:${cls}:試み:${lineReason(agent)}`);
+    if (naturalFoodAtHand(agent)) noteCausal(state, `ret:${cls}:試みた時に既に食料帯にいた`);
     if (agent.gestationTimer > 0) noteCausal(state, 'forage:懐胎中に食べに出た');
   }
   const f = agent.forage;
@@ -560,11 +643,15 @@ function partneredAbyssal(agent: WorldAgent, state: SimulationWorldState): Point
       if (agent.y >= SEA_FEED_Y && f.reached < 0) {
         f.reached = state.tick;
         noteCausal(state, 'forage:食べられる深さに着いた');
+        noteCausal(state, `ret:${cls}:食料帯に着いた`);
         noteCausal(state, 'forage:往路Tick', state.tick - f.start);
       }
-      if (agent.satiety >= APPETITE_SATIETY) {
+      // 既存の食欲の線と、体力の線で出たなら AWAY_MIN_ENERGY まで戻ってから、結ばれた場所・拠点へ
+      if (agent.satiety >= APPETITE_SATIETY && (!f.energyLine || agent.energy >= AWAY_MIN_ENERGY)) {
         f.fed = state.tick;
         noteCausal(state, 'forage:食料値が食欲の線まで戻った');
+        noteCausal(state, `ret:${cls}:線まで回復${f.reached === state.tick ? '（着いた時に既に）' : f.reached < 0 ? '（食料帯に着く前に）' : ''}`);
+        if (f.ate > 0) noteCausal(state, `ret:${cls}:着いて食べられた`);
         if (f.reached >= 0) noteCausal(state, 'forage:海にいたTick', state.tick - f.reached);
       } else {
         agent.intent = '伴侶のもとを離れ、海の深みへ食べに戻る';
@@ -576,6 +663,7 @@ function partneredAbyssal(agent: WorldAgent, state: SimulationWorldState): Point
       return { x: agent.bondX, y: agent.bondY };
     }
     noteCausal(state, agent.bondSet ? 'forage:結ばれた場所か拠点へ戻った' : 'forage:戻る場所がなく往復を終えた');
+    noteCausal(state, `ret:${cls}:${agent.bondSet ? '元の暮らしへ戻った（結ばれた場所・拠点）' : '戻る場所がなく往復を終えた'}`);
     noteCausal(state, 'forage:往復Tick', state.tick - f.start);
     agent.forage = null;
   }

@@ -346,12 +346,14 @@ export class WorldAgent {
   public bondX = 0;
   public bondY = 0;
   public bondSet = false;
-  public forage: { start: number; reached: number; fed: number } | null = null;
+  public forage: { start: number; reached: number; fed: number; ate: number; energyLine: boolean } | null = null;
   /**
    * 伴侶のいない海の民が、越境先から故郷の海の食料帯へ帰ろうとしている間の記録（homeward）。
    * 行動は「帰ろうとしているか」だけを見る。届いたか・潮が満ちるまでに届かなかったか（残留）は結果として記録する
    */
-  public homeward: { start: number; reason: string; reached: number; ate: number; stranded: number; gateOk: boolean } | null = null;
+  public homeward: { start: number; reason: string; reached: number; ate: number; stranded: number; gateOk: boolean; energyLine: boolean } | null = null;
+  /** 最後に越境に出たティック（測定：出発直後の反転） */
+  public excursionStart = -1;
   /** 越境の衝動（潮の変わり目ごとに溜まり、1 で越境に出る） */
   public excursionUrge = 0;
   /** 工房での量産の進み（1 で量産品が1つできる） */
