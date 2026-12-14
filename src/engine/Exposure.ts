@@ -241,9 +241,24 @@ export function processClothingCare(state: SimulationWorldState): void {
         }
       }
     }
+    // 子の選び方と順・条件は従来のまま。作れなかった時、理由が「子が親から AT_VENUE_M の外にいる（不在）」だけなら、その子には何も動かさずに残りの子を続けて見る。
+    // 不在でない失敗（体力20未満・材の帯が手の届く帯域外・最低量に足りない等）は従来どおり break（広げない）。
+    // 不在だけの失敗：makeClothing は体力20以上で不在の時だけ何も動かさず false を返す（体力は動かないので、失敗のあとに a.energy>=20 かつ不在なら不在だけが理由）
+    let skippedAbsent = 0;
     for (const c of children.get(a.id) ?? []) {
       if ((c.clothing > 0.1 && c.clothingSpecies === c.species) || c.exposureLevel < 0.15 || a.energy < 30) continue;
-      if (!makeClothing(state, a, c)) break;
+      if (!makeClothing(state, a, c)) {
+        if (a.energy >= 20 && !isAt(state, c, a)) {
+          // 不在の子を見送って残りの子へ進む（測定のためだけで判断には戻さない）
+          skippedAbsent++;
+          noteCausal(state, `clothAt:child:不在の子を見送って残りの子へ進んだ延べ（種族）:${a.species}`);
+          continue;
+        }
+        if (skippedAbsent > 0) noteCausal(state, `clothAt:child:不在の子の見送りの後、在場する子が不在でない失敗で従来どおり止まった延べ（種族）:${a.species}`);
+        else noteCausal(state, `clothAt:child:不在の子の見送りなしに、不在でない失敗で従来どおり止まった延べ（種族）:${a.species}`);
+        break;
+      }
+      if (skippedAbsent > 0) noteCausal(state, `clothAt:child:不在の子の見送りの後、在場する子へ作れた延べ（種族）:${a.species}`);
       ns.clothingForChild++;
     }
   }
