@@ -280,15 +280,42 @@ export function processFoodConsumptionAndRegime(state: SimulationWorldState): vo
         }
         else {
           // 子どもは自分で買わない：親が自分の懐で子の分を買い、それでも足りなければ余らせている人がまるごと分ける
-          for (const id of [a.motherId, a.fatherId]) {
+          // 親は買った食料を運ぶ人も時間もなく子の食事にするので、親 parent が子 a から AT_VENUE_M（Venues.isAt）以内にいる時だけ買って食べさせられる。
+          // 不在の親は、buyFood 自体を呼ばず（親の塩貨・売り手の蓄えと塩貨・価格の覚え・売り手不在や不足の記録・食料源泉 bought・cs.carry.childBought・扶養の測定・子の食料値のどれも動かさず）見送り、
+          // 残りの親を既存の順（母・父。人間の親だけ・塩貨あり）と条件のまま続けて見る。新しい半径・閾値・優先順位・移動・配達・記憶・在庫・所要時間は置かない
+          let skippedAbsent = 0;
+          // 以下の noteCausal・snapshot は測定のためだけで、判断には戻さない
+          noteCausal(state, 'kinBuyH:不足があって親の列へ入った延べ');
+          if (![a.motherId, a.fatherId].some((id) => { const k = family(id); return !!k && k.species === 'human' && k.wealth > 0; })) noteCausal(state, 'kinBuyH:親の列へ入ったが判定に届く親が1人もいなかった延べ');
+          for (const [rel, id] of [['母', a.motherId], ['父', a.fatherId]] as const) {
             if (got >= want - 1e-9) break;
             const parent = family(id);
             if (!parent || parent.species !== 'human' || parent.wealth <= 0) continue;
+            noteCausal(state, 'kinBuyH:不足があって親の判定に届いた延べ');
+            noteCausal(state, `kinBuyH:不足があって親の判定に届いた延べ（関係）:${rel}`);
+            if (!isAt(state, parent, a)) {
+              noteCausal(state, `kinBuyH:親が在場していなかった延べ（関係）:${rel}`);
+              const sum = (): number =>
+                parent.wealth + parent.priceSeen.food + parent.noSellerTick + cs.noSeller.food + cs.foodBought + cs.foodCharity + state.foodSources.human.bought + cs.carry.childBought +
+                Number((meterOf(state).causal as Record<string, number>)['self:家族への扶養（親が買って食べさせた）'] ?? 0);
+              const s0 = sum();
+              skippedAbsent++;
+              noteCausal(state, 'kinBuyH:不在の親を見送って残りの親へ進んだ延べ');
+              // 見送りでは何も呼ばない。動いていれば数える（構造上0。経路を通らなければ未検証）
+              if (Math.abs(sum() - s0) > 1e-12) noteCausal(state, 'kinBuyH:不在なのに親の塩貨・食料源泉 bought・childBought・扶養の測定が動いた');
+              continue;
+            }
+            noteCausal(state, `kinBuyH:親が在場していた延べ（関係）:${rel}`);
             const bought = buyFood(state, parent, want - got, urgency);
             got += bought;
             noteFood(state, a, 'bought', bought);
             cs.carry.childBought += bought;
-            if (bought > 0) noteCausal(state, 'self:家族への扶養（親が買って食べさせた）', bought);
+            if (bought > 0) {
+              noteCausal(state, 'self:家族への扶養（親が買って食べさせた）', bought);
+              noteCausal(state, `kinBuyH:在場する親が買って食べさせた件数（関係）:${rel}`);
+              noteCausal(state, `kinBuyH:在場する親が買って食べさせた量（関係）:${rel}`, bought);
+              if (skippedAbsent > 0) noteCausal(state, 'kinBuyH:不在の親の見送りの後、在場する親から買えた延べ');
+            }
           }
           if (got < want - 1e-9) {
             const gift = receiveCharity(state, a, want - got, CHILD_CHARITY_SHARE);
