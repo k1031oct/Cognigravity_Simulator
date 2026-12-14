@@ -9,7 +9,7 @@
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import { langOf } from '../models/WorldAgent';
-import { mateDrive, mateFriction, type WForce } from './WForces';
+import { mateDrive, mateFriction, type WForce, mateAversion } from './WForces';
 import { noteCausal } from './EmergenceMeter';
 
 const BOND_SLOTS = 4;
@@ -48,7 +48,8 @@ export function bondBias(a: WorldAgent, b: WorldAgent): number {
 
 /** 伴侶のそばにいる1ティック：摩擦（W4 の差・斥力）が溜まり、W4 の絶対値と引力で抜ける。溜まり切ると別れる */
 export function partnerStrainStep(state: SimulationWorldState, a: WorldAgent, p: WorldAgent, force: WForce): void {
-  const strain = mateFriction(a.w, p.w) + force.push;
+  // W4 の差は摩擦、負の W4 は続ける力を弱める
+  const strain = mateFriction(a.w, p.w) + force.push + mateAversion(a.w, p.w);
   const hold = mateDrive(a.w, p.w) + force.pull;
   a.partnerStrain = Math.max(0, a.partnerStrain + STRAIN_RATE * strain - STRAIN_RATE * 0.5 * hold);
   // 身ごもっている間は別れない（胎は伴侶のいる間に育つ仕組みのため。摩擦は溜まり続ける）

@@ -31,7 +31,9 @@ const gridTicks = Number(opt('ticks-grid', 3000));
 const seeds = opt('seeds', '1000,1148,1296,1333').split(',').map(Number);
 const PARALLEL = 2;
 // 基準コード（--base で変える。第1段階以降は bfff56d）
-const BASE = execSync(`git rev-parse ${opt('base', 'e48e8980e428c2ced05a2c491bb2dc5099864e78')}`, { encoding: 'utf8' }).trim();
+// --base は「,」区切りで複数を並べられる（例 --base bfff56d,9f37132）。最初のものを差分の起点にする
+const BASES = opt('base', 'e48e8980e428c2ced05a2c491bb2dc5099864e78').split(',').map((b) => execSync(`git rev-parse ${b}`, { encoding: 'utf8' }).trim());
+const BASE = BASES[0];
 // レポートの名前（--tag。既定は emergence-fix）と指示書
 const TAG = opt('tag', 'emergence-fix');
 const SPEC = opt('spec', 'docs/emergence-meter-expectation-grid-fix-spec-2026-12-14.md');
@@ -45,19 +47,22 @@ const CONDS = [
 ];
 
 const git = (a) => execSync(`git ${a}`, { encoding: 'utf8' }).trim();
-const baseDir = resolve(`.base-worktree-${BASE.slice(0, 7)}`);
+const baseDirOf = (b) => resolve(`.base-worktree-${b.slice(0, 7)}`);
 if (modes.has('base')) {
   // 基準コードの worktree（node_modules は今のものを使う）。baseRun.ts を写して走らせる
-  if (!existsSync(baseDir)) git(`worktree add --detach ${baseDir} ${BASE}`);
-  mkdirSync(`${baseDir}/scripts/emergence`, { recursive: true });
-  copyFileSync('scripts/emergence/baseRun.ts', `${baseDir}/scripts/emergence/baseRun.ts`);
-  if (!existsSync(`${baseDir}/node_modules`)) symlinkSync(resolve('node_modules'), `${baseDir}/node_modules`, 'dir');
+  for (const b of BASES) {
+    const baseDir = baseDirOf(b);
+    if (!existsSync(baseDir)) git(`worktree add --detach ${baseDir} ${b}`);
+    mkdirSync(`${baseDir}/scripts/emergence`, { recursive: true });
+    copyFileSync('scripts/emergence/baseRun.ts', `${baseDir}/scripts/emergence/baseRun.ts`);
+    if (!existsSync(`${baseDir}/node_modules`)) symlinkSync(resolve('node_modules'), `${baseDir}/node_modules`, 'dir');
+  }
 }
 const jobs = [];
 if (modes.has('ablation')) for (const sd of seeds) for (const [c] of CONDS) jobs.push({ seed: sd, ticks: ablationTicks, cond: c, set: 'ablation' });
 if (modes.has('main')) for (const sd of seeds) jobs.push({ seed: sd, ticks: mainTicks, cond: 'all', set: 'main' });
 if (modes.has('grid')) for (const sd of seeds) jobs.push({ seed: sd, ticks: gridTicks, cond: 'all', set: 'gridcheck', script: 'scripts/emergence/gridCheck.ts', argv: [sd, gridTicks] });
-if (modes.has('base')) for (const sd of seeds) jobs.push({ seed: sd, ticks: mainTicks, cond: 'base', set: 'base', script: 'scripts/emergence/baseRun.ts', argv: [sd, mainTicks], cwd: baseDir });
+if (modes.has('base')) for (const b of BASES) for (const sd of seeds) jobs.push({ seed: sd, ticks: mainTicks, cond: 'base', set: 'base', base: b, script: 'scripts/emergence/baseRun.ts', argv: [sd, mainTicks], cwd: baseDirOf(b) });
 
 function runJob(j) {
   return new Promise((done) => {
@@ -253,6 +258,7 @@ function sectionMain(title, rs) {
 
   sectionFix(rs);
   sectionStage1(rs);
+  sectionStage1Fix(rs);
 }
 
 /** 第1段階（docs/human-emergence-causal-repair-spec-2026-12-14.md）：W・所有・仕事の因果の生の値 */
@@ -281,6 +287,46 @@ function sectionStage1(rs) {
   L.push('');
   L.push('- 本人が知り得ない全体状態を判断へ使う経路（第1段階で外したもの）：職の需要の世界の空腹率・平均富・平均濁り・同職者数・世界倉庫・施設の有無、鉱脈の一覧からの採掘先、近似率 S（行動の約25か所）、集団平均 W（共同体・組織の加入と熱量・改宗）、建築の大工の全員招集、三次産業（酒場・語り・傭兵）の全員への効果、静寂期の門6か所。', '');
   L.push('- 残っている経路（第2・3段階の対象。件数は数えていない）：組織の類型・長の適性（集団の W の平均と広がり）、領域の関係値・火種、統治と税、裁きの受け入れの領域統計（rel）、市と祭りの参加者の選び方、免許、方針ボット、概念・信念の世界の比較、商人の交換で得る食料（相手の手元ではなく自然から）。', '');
+}
+
+/** 第1段階の追加指示（docs/human-emergence-stage1-fix-spec-2026-12-14.md）の値 */
+function sectionStage1Fix(rs) {
+  const withF = rs.filter((r) => r.result.stage1?.fix);
+  if (withF.length === 0) return;
+  const kv = (o) => Object.entries(o ?? {}).sort(([a], [b]) => a.localeCompare(b)).map(([a, b]) => `${a} ${typeof b === 'number' ? f(b) : b}`).join('、') || '0';
+  const pick = (o, pre) => Object.fromEntries(Object.entries(o ?? {}).filter(([k]) => k.startsWith(pre)).map(([k, v]) => [k.slice(pre.length), v]));
+  L.push('### 第1段階の追加指示：原料の流れと保存則（実行全体）', '');
+  L.push('- 持ち手の在庫＝全員の手元（larder）＋掘って運んでいる潮珀。説明のつかない増減＝終わり−始め−生産＋消費＋亡くなった人の手元。正なら流れに数えていない入り（依頼の採取・獲物の素材など）、負なら数えていない出。', '');
+  head('シード', '原料', '始め', '生産', '消費', '売買の量', '売買の塩貨', '鋳た塩貨', '亡くなった人の手元', '終わり', '説明のつかない増減', '持ち手の数', '最多の持ち手の割合');
+  for (const r of withF) {
+    for (const [k, x] of Object.entries(r.result.stage1.fix.rawFlows)) row(r.result.seed, k, f(x.start), f(x.produced), f(x.consumed), f(x.sold), f(x.tradedCoin), f(x.mintedCoin), f(x.discarded), f(x.end), f(x.unexplained), x.holders, f(x.topShare, 3));
+  }
+  L.push('');
+  L.push('### 第1段階の追加指示：原料の買い付け・仕事・保存・商人・需要の記憶（測定器の件数）', '');
+  head('シード', '買い付け（原料:結末）', '仕事の結末', '保存の同意・断り・手間賃・未払い', '需要の記憶（出どころ・重複・押し出し・つながり）', '器いっぱいの人', '買い付けを望む人', '原料待ちで止まった人', '終了時の人間の職');
+  for (const r of withF) {
+    const x = r.result.stage1;
+    const fx = x.fix;
+    row(r.result.seed, kv(pick(x.causal, 'supply:')), kv(pick(x.causal, 'work:')), kv(pick(x.causal, 'preserve:')), kv(pick(x.causal, 'demand:')), fx.demandAtCap, fx.supplyWanting, fx.waitingWork, kv(fx.jobsEnd));
+  }
+  L.push('');
+  L.push('### 第1段階の追加指示：W の動き・生まれと死・言葉と領域ごと', '');
+  const wd = (d) => d.w.map((a) => `${f(a.mean, 3)}±${f(a.sd, 3)}`).join(' / ');
+  head('シード', '接触で寄った/離れた（回）', '寄った量/離れた量', '生まれた人間（人数、w1〜w4 平均±SD）', '亡くなった人間（人数、w1〜w4 平均±SD）');
+  for (const r of withF) {
+    const c = r.result.stage1.causal;
+    const fx = r.result.stage1.fix;
+    row(r.result.seed, `${f(c['w:接触で寄った'] ?? 0)}/${f(c['w:接触で離れた'] ?? 0)}`, `${f(c['w:寄った量'] ?? 0, 3)}/${f(c['w:離れた量'] ?? 0, 3)}`, `${fx.births.n}：${wd(fx.births)}`, `${fx.deaths.n}：${wd(fx.deaths)}`);
+  }
+  L.push('');
+  head('シード', '分け方', '組', '人数', 'W 平均（w1/w2/w3/w4）');
+  for (const r of withF) {
+    const fx = r.result.stage1.fix;
+    for (const [label, g] of [['言葉', fx.wByTongue], ['領域', fx.wByTerritory]]) for (const [k, v] of Object.entries(g)) row(r.result.seed, label, k, v.n, v.mean.map((x) => f(x, 3)).join('/'));
+  }
+  L.push('');
+  L.push('- 近似率 S が残っている経路（判断には使わない）：接触記憶の s（観測）、方針ボットの観測（PlayerCharacters の信頼の様子・S 平均）、測定（runOne の伴侶・接触記憶の旧近似率）。関係値 relationTo・relationToward は 重み×強さ×話し手への信頼 に変えた。', '');
+  L.push('- 仕事場の記録を持たない人間以外の働き手（海・山の民）は、これまでどおり仕事場にいるものとして数えた（atWorkNow）。', '');
 }
 
 /** 2026-12-14 修正指示の値（仲介・裁き・免許・概念・技能別の実収穫・民兵） */
@@ -407,14 +453,16 @@ function sectionCompare(mainRs, baseRs) {
   // 前レポートの表は 8,000 Tick の値なので、Tick 数が違う時は並べない
   const prev = mainTicks === 8000 ? readPrev() : null;
   L.push(`## 基準・前レポート・今回の主要数字（各シード × ${mainTicks} Tick、三機構すべて有効）`, '');
-  L.push(`- 基準: ${BASE}（このスクリプトの base 条件で同じ環境で測った値。測っていなければ n/a）`);
+  L.push(`- 基準: ${BASES.join('、')}（このスクリプトの base 条件で同じ環境で測った値。測っていなければ n/a）`);
   L.push(`- 前レポート: ${PREV.commit}（${PREV.report}。表から読んだ値。${prev ? '' : mainTicks === 8000 ? 'ファイルなし' : `8,000 Tick の値なので ${mainTicks} Tick の表には並べない`}）`);
   L.push(`- 今回: ${short}`, '');
   head('シード', '出所', '人間', '山の民', '海の民', '人間の最多', '世界の終わり', '施設', '住まい', '概念 試み/命名', '協定 成立/破棄', '通訳', '仲介 会話/売買', '裁き', '免許料', '無免許', '民兵');
   for (const sd of seeds) {
-    const b = baseRs.find((r) => r.seed === sd)?.result;
-    if (b) row(sd, `基準 ${BASE.slice(0, 7)}`, b.pop.human, b.pop.highlander, b.pop.abyssal, b.maxHumanPop, b.endings, b.venues, b.dwellings, `${b.conceptsTried}/${b.conceptsNamed}`, `${b.pactsFormed}/${b.pactsBroken}`, b.interpreters, `${b.mediatedTalk}/${b.mediatedTrade}`, b.trials, f(b.licenseFees), b.unlicensed, b.militiaDrafted);
-    else row(sd, `基準 ${BASE.slice(0, 7)}`, ...Array(15).fill('n/a'));
+    for (const bs of BASES) {
+      const b = baseRs.find((r) => r.seed === sd && (r.base ?? BASE) === bs)?.result;
+      if (b) row(sd, `基準 ${bs.slice(0, 7)}`, b.pop.human, b.pop.highlander, b.pop.abyssal, b.maxHumanPop, b.endings, b.venues, b.dwellings, `${b.conceptsTried}/${b.conceptsNamed}`, `${b.pactsFormed}/${b.pactsBroken}`, b.interpreters, `${b.mediatedTalk}/${b.mediatedTrade}`, b.trials, f(b.licenseFees), b.unlicensed, b.militiaDrafted);
+      else row(sd, `基準 ${bs.slice(0, 7)}`, ...Array(15).fill('n/a'));
+    }
     const p = prev?.[sd];
     if (p) row(sd, `前 ${PREV.commit}`, p.human, p.highlander, p.abyssal, p.maxHuman, p.endings, p.venues, p.dwellings, p.concepts, p.pacts, p.interpreters, p.mediated, p.trials, p.licenseFees, p.unlicensed, p.militia);
     const d = mainRs.find((r) => r.seed === sd)?.result;
@@ -425,7 +473,7 @@ function sectionCompare(mainRs, baseRs) {
   L.push('### 成熟した世界の Tick 時間（基準と今回、同じ環境）', '');
   head('シード', '出所', '区間', '中央値ms', '95%ms', '最大ms', '人口 最小/平均/最大', '所要秒', 'メモリMB');
   for (const sd of seeds) {
-    for (const [label, r] of [[`基準 ${BASE.slice(0, 7)}`, baseRs.find((x) => x.seed === sd)], [`今回 ${short}`, mainRs.find((x) => x.seed === sd)]]) {
+    for (const [label, r] of [...BASES.map((bs) => [`基準 ${bs.slice(0, 7)}`, baseRs.find((x) => x.seed === sd && (x.base ?? BASE) === bs)]), [`今回 ${short}`, mainRs.find((x) => x.seed === sd)]]) {
       if (!r) continue;
       for (const [k, w] of Object.entries(r.result.tickTime)) {
         if (!w || k === 'all') continue;

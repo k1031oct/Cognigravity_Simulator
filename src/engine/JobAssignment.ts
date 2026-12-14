@@ -21,7 +21,7 @@ import { mechanisms } from './Mechanisms';
 import { JOBS, JOB_REVIEW_INTERVAL, getJobDefinition, FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import type { JobDefinition, JobId } from '../data/ecologyAndIndustries';
 import { wForce } from './WForces';
-import { seenJobSignals } from './JobDemand';
+import { noteDemandLink, seenJobSignals } from './JobDemand';
 import { activeDesire } from './Desires';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import type { Species } from '../models/types';
@@ -233,6 +233,7 @@ export function reviewJobs(state: SimulationWorldState): void {
       if (a.job !== null) skillStat(state, a.job).leftJob++;
       if (a.job === null) ss.jobsTaken[a.species]++;
       a.job = best.id;
+      noteDemandLink(state, a, best.id, 'job');
       // 呼び名は、使った技能と稼ぎから後で付く（Skills）。まだ名のない人だけ、就いた職の名で呼ばれる
       if (a.label === null) a.role = best.label;
     }

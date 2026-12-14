@@ -294,7 +294,12 @@ function acceptByChoice(state: SimulationWorldState, byId: Map<number, WorldAgen
     best.takerIds.push(a.id);
     best.status = 'taken';
     // 引き受けた依頼の種類は、その働き方の需要として本人が覚える（JobDemand）
-    noteDemand(state, a, best.kind === 'gather' ? 'forester' : 'mercenary', 1, '受けた依頼');
+    noteDemand(state, a, best.kind === 'gather' ? 'forester' : 'mercenary', 1, '受けた依頼', {
+      x: best.x,
+      y: best.y,
+      partner: best.payer.kind === 'person' ? best.payer.agentId : best.payer.leaderId,
+      kind: best.kind === 'gather' ? 'materials' : undefined,
+    });
     state.socialStats.requestsTaken++;
     assignQuest(a, best);
   }

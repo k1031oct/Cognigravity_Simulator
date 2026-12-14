@@ -18,7 +18,7 @@ import { noteSale } from './Skills';
 import { noteMiss } from './WorkReturns';
 import { JOB_PRODUCT } from '../data/jobProducts';
 import { noteFlow } from './OwnedStock';
-import { noteShortage } from './JobDemand';
+import { noteDemandLink, noteShortage } from './JobDemand';
 import { traceDeal } from './TradeTrace';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -290,6 +290,7 @@ function noteDeal(state: SimulationWorldState, b: WorldAgent, s: WorldAgent, kin
   traceDeal(state, b, s, coin, bulk ? 'bulk' : lastPick);
   cs.trades[kind]++;
   cs.volume[kind] += qty;
+  if (s.job) noteDemandLink(state, s, s.job, 'sale', kind);
   cs.coin[kind] += coin;
   notePrice(cs.prices[kind], price, FIRST_PRICES[kind]);
   if (b.species !== s.species) cs.crossSpecies++;
@@ -348,7 +349,7 @@ export function buyToLarder(state: SimulationWorldState, b: WorldAgent, want: nu
     if (found === 'none') {
       if (k === 0) {
         state.commerce.noSeller.food++;
-        noteShortage(state, b, 'food');
+        noteShortage(state, b, 'food', want);
         lastBuyFail = noOneOrNoSurplus(state, b);
       }
       break;
@@ -382,7 +383,7 @@ export function buyFood(state: SimulationWorldState, b: WorldAgent, want: number
   if (found === 'none') {
     cs.noSeller.food++;
     b.noSellerTick = state.tick;
-    noteShortage(state, b, 'food');
+    noteShortage(state, b, 'food', want);
     return 0;
   }
   if (!found) return 0;

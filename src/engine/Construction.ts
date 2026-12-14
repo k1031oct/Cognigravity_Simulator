@@ -140,7 +140,7 @@ function reviewConstruction(state: SimulationWorldState): void {
       if (a.job !== 'builder' || (a.task !== null && a.task.kind !== 'build')) continue;
       const known = owner.contacts.some((c) => c.fromId === a.id) || Math.hypot(a.x - owner.x, a.y - owner.y) <= see;
       if (!known) continue;
-      if (a.task?.kind !== 'build') noteDemand(state, a, 'builder', 1, '受けた依頼');
+      if (a.task?.kind !== 'build') noteDemand(state, a, 'builder', 1, '受けた依頼', { x: p.x, y: p.y, partner: owner.id });
       a.task = { kind: 'build', refId: p.id, x: p.x, y: p.y, until: state.tick + REVIEW_TICKS + 1, intent: `${venueLabel(state, p)}を建てる` };
     }
   }

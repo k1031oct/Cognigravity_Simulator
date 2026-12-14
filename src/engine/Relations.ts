@@ -6,7 +6,7 @@
  *  - 非対称の重み：受け手の各軸 × 重み行列 × 送り手の各軸の総和（同じ軸どうしは0）。負の軸どうしでは符号が反転する
  *      W1 能力第一 : W3 に−・W4 に＋　　W2 権力第一 : W1 に＋・W4 に−
  *      W3 財力第一 : W2 に＋・W4 に−　　W4 継承第一 : W1 に＋・W3 に＋
- *  - 個体どうしの関係は、その人についての記憶の集計：S × 重み × 記憶の強さ。聞き直せば強まり、思い出さなければ薄れ、
+ *  - 個体どうしの関係は、その人についての記憶の集計：重み × 記憶の強さ × 話し手への信頼（S は掛けない。2026-12-14 第1段階の追加指示）。聞き直せば強まり、思い出さなければ薄れ、
  *    器（8人分）から押し出されれば消える。亡くなった人の記憶も、記録で読み直される間は残る
  *  - W の寄りも同じ重みで決まる：正なら送り手へ寄り、負なら離れる。接近（近似率の高いペアが近づく）とは別系統
  *  - 領域どうしの関係へは、住人が相手の領域の住人について持つ記憶の集計を下から積む（協定の発生条件にはしない）
@@ -17,6 +17,8 @@ import type { WorldAgent } from '../models/WorldAgent';
 import type { ContactMemory } from '../models/RelationTypes';
 import type { CognitionVector } from '../models/types';
 import { calcAffinity, clamp } from '../utils/math';
+import { wForce } from './WForces';
+import { noteCausal } from './EmergenceMeter';
 
 /** 受け手（行）× 送り手（列）の重み */
 export const ASYMMETRIC_W: readonly (readonly number[])[] = [
@@ -59,16 +61,19 @@ export function noteContact(state: SimulationWorldState, listener: WorldAgent, s
   const rs = state.relationStats;
   const s = calcAffinity(listener.w, senderW);
   const influence = asymmetricInfluence(listener.w, senderW);
+  const f = wForce(listener.w, senderW);
   const list = contactsOf(listener);
   let c = list.find((x) => x.fromId === senderId);
   if (c) {
     c.strength = Math.min(STRENGTH_CAP, liveStrength(state, c) + clarity);
     c.s = s;
+    c.pull = f.pull;
+    c.push = f.push;
     c.influence = influence;
     c.refreshed = state.tick;
     c.via = via;
   } else {
-    c = { fromId: senderId, s, influence, strength: clarity, refreshed: state.tick, via };
+    c = { fromId: senderId, s, pull: f.pull, push: f.push, influence, strength: clarity, refreshed: state.tick, via };
     list.push(c);
     if (list.length > CAPACITY) {
       // 器から押し出されるのは、いちばん薄れた記憶
@@ -78,7 +83,7 @@ export function noteContact(state: SimulationWorldState, listener: WorldAgent, s
       rs.evicted++;
     }
   }
-  const contrib = s * influence * clarity;
+  const contrib = influence * clarity;
   if (via === 'talk') {
     rs.talk++;
     if (contrib >= 0) rs.talkGain += contrib;
@@ -101,19 +106,27 @@ export function noteContact(state: SimulationWorldState, listener: WorldAgent, s
   }
   if (influence >= 0) rs.wToward += moved;
   else rs.wAway += moved;
+  // 接触ごとの W の動き（測定器のみ）
+  noteCausal(state, influence >= 0 ? 'w:接触で寄った' : 'w:接触で離れた');
+  noteCausal(state, influence >= 0 ? 'w:寄った量' : 'w:離れた量', moved);
+}
+
+/** 記憶1件の関係値の重み：非対称の重み × 薄れた強さ × 話し手への信頼（中立0.5で1倍）。S は掛けない */
+function contactWeight(state: SimulationWorldState, c: ContactMemory): number {
+  return (c.influence * liveStrength(state, c) * (0.5 + (c.trust ?? 0.5))) / STRENGTH_CAP;
 }
 
 /** a から見た相手 id への関係値（記憶の集計：S × 重み × 薄れた強さ。−1〜1） */
 export function relationTo(state: SimulationWorldState, a: WorldAgent, id: number): number {
   const c = a.contacts?.find((x) => x.fromId === id);
   if (!c) return 0;
-  return clamp(c.s * c.influence * liveStrength(state, c) / STRENGTH_CAP * 3, -1, 1);
+  return clamp(contactWeight(state, c) * 3, -1, 1);
 }
 
 /** a が ids の人々について持つ関係の総和（領域どうしの関係を下から積むのに使う） */
 export function relationToward(state: SimulationWorldState, a: WorldAgent, ids: ReadonlySet<number>): number {
   let sum = 0;
-  for (const c of a.contacts ?? []) if (ids.has(c.fromId)) sum += c.s * c.influence * liveStrength(state, c) / STRENGTH_CAP;
+  for (const c of a.contacts ?? []) if (ids.has(c.fromId)) sum += contactWeight(state, c);
   return sum;
 }
 

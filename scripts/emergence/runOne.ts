@@ -34,12 +34,37 @@ const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationH
 const state = engine.getState();
 const ms = new Float32Array(ticks);
 const pop = new Uint16Array(ticks);
+// 第1段階の追加指示：原料の保存則（持ち手の在庫の増減と流れの差）と、生まれた・亡くなった人の W（測定のみ。シミュに触れない）
+const RAWS = ['materials', 'rawShiohaku', 'mistMoss', 'herbs', 'reeds'] as const;
+type Raw = (typeof RAWS)[number];
+const rawHeld = (): Record<Raw, number> => {
+  const r = Object.fromEntries(RAWS.map((k) => [k, 0])) as Record<Raw, number>;
+  for (const a of state.agents) {
+    for (const k of RAWS) r[k] += a.larder[k];
+    r.rawShiohaku += a.spatial.amber;
+  }
+  return r;
+};
+const rawStart = rawHeld();
+const rawDiscard = Object.fromEntries(RAWS.map((k) => [k, 0])) as Record<Raw, number>;
+const birthW: number[][] = [];
+const deathW: number[][] = [];
+let alive = new Map(state.agents.map((a) => [a.id, a]));
 const t0 = performance.now();
 for (let i = 0; i < ticks; i++) {
   const s = performance.now();
   engine.step();
   ms[i] = performance.now() - s;
   pop[i] = state.agents.length;
+  const now = new Map(state.agents.map((a) => [a.id, a]));
+  for (const [id, a] of alive) {
+    if (now.has(id)) continue;
+    for (const k of RAWS) rawDiscard[k] += a.larder[k];
+    rawDiscard.rawShiohaku += a.spatial.amber;
+    if (a.species === 'human') deathW.push([...a.w]);
+  }
+  for (const [id, a] of now) if (!alive.has(id) && a.species === 'human') birthW.push([...a.w]);
+  alive = now;
 }
 const wallMs = performance.now() - t0;
 
@@ -196,8 +221,64 @@ for (const a of state.agents) {
     else if (f.push >= 0.3) pushOnly++;
   }
 }
+// 原料の流れ・保存則・持ち手の偏り
+const rawEnd = rawHeld();
+const flow = (k: string, what: string): number => m.causal[`flow:${k}:${what}`] ?? 0;
+const rawFlows = Object.fromEntries(
+  RAWS.map((k) => {
+    const produced = flow(k, 'produced');
+    const consumed = flow(k, 'consumed');
+    const holders = state.agents.map((a) => a.larder[k]).filter((v) => v > 1e-6).sort((x, y) => y - x);
+    const total = holders.reduce((x, y) => x + y, 0);
+    return [
+      k,
+      {
+        start: rawStart[k],
+        produced,
+        consumed,
+        sold: flow(k, 'sold'),
+        tradedCoin: flow(k, 'traded_coin'),
+        mintedCoin: flow(k, 'minted_coin'),
+        discarded: rawDiscard[k],
+        end: rawEnd[k],
+        // 説明のつかない増減（正なら流れに数えない入り、負なら数えない出）
+        unexplained: rawEnd[k] - rawStart[k] - produced + consumed + rawDiscard[k],
+        holders: holders.length,
+        topShare: total > 0 ? holders[0] / total : null,
+      },
+    ];
+  })
+);
+const wDist = (xs: number[][]) => [0, 1, 2, 3].map((k) => {
+  const v = xs.map((w) => w[k]);
+  const mean = v.length ? v.reduce((x, y) => x + y, 0) / v.length : null;
+  return { mean, sd: mean === null ? null : Math.sqrt(v.reduce((x, y) => x + (y - mean) ** 2, 0) / v.length), neg: v.filter((x) => x < 0).length };
+});
+const groupW = (key: (a: (typeof humansEnd)[number]) => string) => {
+  const g = new Map<string, number[][]>();
+  for (const a of humansEnd) {
+    const k = key(a);
+    if (!g.has(k)) g.set(k, []);
+    g.get(k)!.push([...a.w]);
+  }
+  return Object.fromEntries([...g].map(([k, xs]) => [k, { n: xs.length, mean: wDist(xs).map((d) => d.mean) }]));
+};
+const jobsEnd: Record<string, number> = {};
+for (const a of humansEnd) jobsEnd[a.job ?? '-'] = (jobsEnd[a.job ?? '-'] ?? 0) + 1;
+const stage1fix = {
+  rawFlows,
+  births: { n: birthW.length, w: wDist(birthW) },
+  deaths: { n: deathW.length, w: wDist(deathW) },
+  wByTongue: groupW((a) => String(a.tongue)),
+  wByTerritory: groupW((a) => (a.territoryId === null ? '-' : String(a.territoryId))),
+  jobsEnd,
+  demandAtCap: state.agents.filter((a) => a.demandNotes.length >= 8).length,
+  supplyWanting: state.agents.filter((a) => a.supplyWant).length,
+  waitingWork: state.agents.filter((a) => state.tick < a.workWaitUntil).length,
+};
 const stage1 = {
   causal: m.causal,
+  fix: stage1fix,
   wStats,
   partners: { pairs: pairs.length, axisDiff: [0, 1, 2, 3].map((k) => avg(pairs.map((p) => p.d[k]))), s: avg(pairs.map((p) => p.s)), pull: avg(pairs.map((p) => p.pull)), push: avg(pairs.map((p) => p.push)), w4: avg(pairs.map((p) => p.w4)) },
   contactForces: { pairs: contactPairs, bothHigh, pullOnly, pushOnly, sMean: avg(sOfContacts) },

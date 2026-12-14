@@ -98,7 +98,13 @@ export function presentForces(a: WorldAgent, present: readonly WorldAgent[]): WF
 
 /** W4：子や関係を残したい力。双方の |W4| が伴侶形成と継続を押す（0〜1） */
 export function mateDrive(a: CognitionVector, b: CognitionVector): number {
-  return (Math.abs(a[3]) + Math.abs(b[3])) / 2;
+  // 継ぐ欲は正の W4 だけ（負の W4 は駆動にならない。docs/human-emergence-stage1-fix-spec-2026-12-14.md 5章）
+  return (Math.max(0, a[3]) + Math.max(0, b[3])) / 2;
+}
+
+/** 負の W4（継ぐことへの背き）は、結びつきを続ける力を弱める（0〜1） */
+export function mateAversion(a: CognitionVector, b: CognitionVector): number {
+  return (Math.max(0, -a[3]) + Math.max(0, -b[3])) / 2;
 }
 
 /** W4 の差は摩擦（0〜1） */

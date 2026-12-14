@@ -33,6 +33,8 @@ import {
   rawFoodTotal,
   takeFood,
 } from '../models/EcosystemGrid';
+import { FOOD_ITEMS } from '../data/foodItems';
+import { pushOverPull } from './WForces';
 import { ECOLOGY_MACRO_TICK, FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import type { JobId } from '../data/ecologyAndIndustries';
 import { ABYSSAL_OWN_FOOD_JOBS, FOOD_JOBS, countJobLabor, countsAsWorker, isWorkingHuman } from './JobAssignment';
@@ -250,10 +252,16 @@ function deliverWorkerFood(
           noteCausal(state, 'work:商人の交換相手なし');
           break;
         }
-        const qty = MERCHANT_FOOD_PER_DAY * days;
-        const pay = a.spend(Math.min(a.wealth, qty * 0.5));
+        // 交換できるのは、相手が実際に持っている食料だけ（無から食料は増えない。docs/human-emergence-stage1-fix-spec-2026-12-14.md 3章）
+        const held = rawFoodTotal(partner.larder) + preservedFoodTotal(partner.larder);
+        const qty = Math.min(MERCHANT_FOOD_PER_DAY * days, held * 0.5, a.wealth / 0.5);
+        if (qty <= 1e-6) {
+          noteCausal(state, held <= 1e-6 ? 'work:商人の相手が食料を持たない' : 'work:商人が払えない');
+          break;
+        }
+        const moved = moveFood(partner.larder, wh, qty);
+        const pay = a.spend(moved * 0.5);
         partner.wealth += pay;
-        addFood(wh, partner.species === 'abyssal' ? 'fish' : 'meat', qty);
         noteCausal(state, 'work:商人が交換した');
         break;
       }
@@ -267,6 +275,20 @@ function deliverWorkerFood(
   }
 }
 
+/** 持ち主の手元から相手の手元へ、品目ごとに食料を移す（傷みやすいものから）。移せた量を返す */
+function moveFood(from: WorldAgent['larder'], to: WorldAgent['larder'], amount: number): number {
+  let left = amount;
+  for (const f of FOOD_ITEMS) {
+    if (left <= 1e-9) break;
+    const take = Math.min(from.food[f.id], left);
+    if (take <= 0) continue;
+    from.food[f.id] -= take;
+    to.food[f.id] += take;
+    left -= take;
+  }
+  return amount - left;
+}
+
 /**
  * 各家庭の塩漬けと塩蔵・発酵加工師で、生食料を毎ティック少しずつ保存食へ移す（労働力に比例）。
  * 家庭の塩漬けは自分の蓄えに、加工師はまず自分の蓄え、余った手で近くの人の蓄えを塩蔵し、持ち主から手間賃を受け取る
@@ -277,21 +299,37 @@ function preserveFoodPerTick(
   _jobs: Record<JobId, number>,
   _labor: number
 ): void {
-  const reach = metersToNorm(state.scale, PRESERVE_REACH_M);
+  // 他人の蓄えを塩蔵するのは、持ち主に会って（見える範囲）同意を得た時だけ（docs/human-emergence-stage1-fix-spec-2026-12-14.md 3章）
+  const reach = Math.min(metersToNorm(state.scale, PRESERVE_REACH_M), infoDistance(state.scale, 'deedSee'));
   for (const a of workers) {
     if (a.workCapacity <= 0) continue;
     preserveRawFood(a.larder, (a.workCapacity * HOUSEHOLD_PRESERVE) / FOOD_DAY_TICKS);
-    if (a.job !== 'food_preserver') continue;
-    let hands = (a.workCapacity * PRESERVE_PER_WORKER) / FOOD_DAY_TICKS;
+    if (a.job !== 'food_preserver' || !atWorkNow(state, a)) continue;
+    let hands = (a.workCapacity * PRESERVE_PER_WORKER * 2.5) / FOOD_DAY_TICKS;
     hands -= preserveRawFood(a.larder, hands);
     if (hands <= 1e-6) continue;
     for (const h of nearbyAgents(state, a.x, a.y, reach)) {
       if (hands <= 1e-6) break;
       if (h === a || h.species !== 'human' || Math.hypot(h.x - a.x, h.y - a.y) > reach || rawFoodTotal(h.larder) <= 0) continue;
-      const moved = preserveRawFood(h.larder, hands);
+      // 持ち主の同意：手間賃を払えるか、加工師を押しのけたい相手でないか
+      const ask = Math.min(hands, rawFoodTotal(h.larder)) * h.priceSeen.food * PRESERVE_FEE_SHARE;
+      if (pushOverPull(h.w, a.w)) {
+        noteCausal(state, 'preserve:断り（気が合わない）');
+        continue;
+      }
+      if (h.wealth < ask * 0.25) {
+        noteCausal(state, 'preserve:断り（払えない）');
+        continue;
+      }
+      const moved = preserveRawFood(h.larder, Math.min(hands, h.wealth / Math.max(1e-6, h.priceSeen.food * PRESERVE_FEE_SHARE)));
+      if (moved <= 1e-9) continue;
       hands -= moved;
-      const fee = h.spend(moved * h.priceSeen.food * PRESERVE_FEE_SHARE);
+      const due = moved * h.priceSeen.food * PRESERVE_FEE_SHARE;
+      const fee = h.spend(due);
       a.wealth += fee;
+      noteCausal(state, 'preserve:同意');
+      noteCausal(state, 'preserve:手間賃', fee);
+      if (fee < due - 1e-6) noteCausal(state, 'preserve:未払い', due - fee);
       noteEarning(state, a, 'food_preserver', fee);
     }
   }
