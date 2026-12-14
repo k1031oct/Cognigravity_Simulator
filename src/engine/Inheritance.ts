@@ -3,7 +3,9 @@
  * docs/self-provisioning-work-round-fix-spec-2026-12-14.md 4章）
  *
  * 亡くなった人の塩貨・手元の蓄え（食料・原料・道具・品）・掘って運んでいた潮珀は、世界から消さない。
- *  1. 相続：生きている子（motherId・fatherId）へ均等に。子がいなければ伴侶へ、伴侶もいなければ同居者（住まいがすぐそばの人）へ
+ *  1. 相続：生きている子（motherId・fatherId）へ均等に。子がいなければ伴侶へ、伴侶もいなければ同居者（住まいがすぐそばの人）へ。
+ *     塩貨・蓄え・潮珀を受け取れるのは、その段の中で亡くなった人から AT_VENUE_M 以内にいる人だけ（在場者だけで均等に分ける）。
+ *     その段の全員が不在なら、次の段へは進まず、相続人のいない時と同じく住まいの遺物になる
  *  2. 住まいへの残留（遺物）：受け継ぐ人がいなければ、物は亡くなった人の住まいの場所に残る（Estate）。
  *     誰も知らない物は市場へ出ない。そばを通りかかった人が見つけた時に、見つけた人の物になる（発見）
  *  3. 劣化：残った食料は傷み、原料（潮珀と塩貨以外）は少しずつ朽ちる
@@ -106,9 +108,35 @@ export function inheritOnDeath(state: SimulationWorldState, a: WorldAgent): void
     if (a.clothing > 0.1 && !passOnClothing(state, a, heirs)) state.necessities.clothingLostAtDeath++;
   }
   const goods = amounts(a.larder);
-  if (heirs.length === 0) {
-    // 受け継ぐ人がいない：住まいの場所に残る（誰かが見つけるまで市場へ出ない）
-    const total = coin + Object.values(goods).reduce((s, v) => s + v, 0);
+  // 塩貨・蓄え・潮珀の受け手は、heirsOf が選んだ段（子→伴侶→同居者。段と順は従来のまま）の中で、亡くなった人 a の実際の位置から
+  // AT_VENUE_M（Venues.isAt）以内にいる人だけ。亡くなった人の身にあった物は、運ぶ人も時間もなく遠くの相続人の手元へ移ることはない。
+  // 在場者がいれば、従来の均等分けを在場者だけの人数で行い、不在者の取り分は取り置かない。その段の全員が不在なら、相続人のいない時と同じく
+  // 住まいの場所の遺物（Estate）として残る。不在だから次の段へ進む読み替え、新しい半径・閾値・優先順位・同意や交渉・移動・配達・記憶・保管者・権利・取り置き・所要時間は置かない。
+  // 取引台帳（inheritLedger）と衣（passOnClothing）へ渡す相続人の一覧は従来のまま（今回は広げない）
+  const present = heirs.filter((h) => isAt(state, h, a));
+  const absent = heirs.filter((h) => !present.includes(h));
+  const goodsTotal = Object.values(goods).reduce((s, v) => s + v, 0);
+  // 以下の noteCausal・snapshot は測定のためだけで、判断には戻さない
+  const K = 'inhAt:';
+  const hasThings = coin > 1e-9 || Object.values(goods).some((v) => v > 1e-9);
+  noteCausal(state, `${K}死の延べ（inheritOnDeath に届いた）`);
+  noteCausal(state, `${K}${hasThings ? '物のある' : '物が何もない'}死の延べ`);
+  const tier = heirs.length === 0 ? '相続人なし' : how;
+  noteCausal(state, `${K}段別:${hasThings ? '物のある' : '物が何もない'}死:${tier}`);
+  if (hasThings && heirs.length > 0) {
+    noteCausal(state, `${K}選ばれた相続人の延べ`, heirs.length);
+    noteCausal(state, `${K}在場者の延べ`, present.length);
+    noteCausal(state, `${K}不在者の延べ`, absent.length);
+    noteCausal(state, `${K}段別:${how}:選ばれた相続人の延べ`, heirs.length);
+    noteCausal(state, `${K}段別:${how}:在場者の延べ`, present.length);
+    noteCausal(state, `${K}段別:${how}:不在者の延べ`, absent.length);
+    const pattern = absent.length === 0 ? '全員在場' : present.length === 0 ? '全員不在' : '一部在場';
+    noteCausal(state, `${K}${pattern}の件数`);
+    noteCausal(state, `${K}段別:${how}:${pattern}の件数`);
+  }
+  if (present.length === 0) {
+    // 受け継ぐ人がいない、またはその段の全員が不在：住まいの場所に残る（誰かが見つけるまで市場へ出ない）
+    const total = coin + goodsTotal;
     if (total > 1e-6) {
       const larder = createInitialWarehouse();
       clearLarder(larder);
@@ -118,21 +146,45 @@ export function inheritOnDeath(state: SimulationWorldState, a: WorldAgent): void
       c(state, '住まいに残った:件');
       c(state, '住まいに残った:coin', coin);
       for (const [k, v] of Object.entries(goods)) c(state, `住まいに残った:${k}`, v);
+      const why = heirs.length === 0 ? 'もともと相続人がいなくて遺物になった' : '全員不在で住まいの遺物になった';
+      noteCausal(state, `${K}${why}:件数`);
+      noteCausal(state, `${K}${why}:塩貨`, coin);
+      noteCausal(state, `${K}${why}:蓄え`, goodsTotal);
+      for (const [k, v] of Object.entries(goods)) noteCausal(state, `${K}${why}:蓄え:${k}`, v);
+    } else if (hasThings) {
+      noteCausal(state, `${K}物はあったが量が小さく遺物にならなかった死の延べ`);
     }
     return;
   }
   c(state, `相続:件:${how}`);
   c(state, '相続:coin', coin);
   for (const [k, v] of Object.entries(goods)) c(state, `相続:${k}`, v);
+  const absentW0 = absent.map((h) => h.wealth);
+  const absentG0 = absent.map((h) => Object.values(amounts(h.larder)).reduce((s, v) => s + v, 0));
   if (coin > 0) {
     cs.inheritances++;
     cs.inheritedCoin += coin;
-    for (const h of heirs) h.wealth += coin / heirs.length;
+    for (const h of present) h.wealth += coin / present.length;
   }
   if (Object.values(goods).some((v) => v > 1e-9)) {
-    for (const h of heirs) moveLarder(a.larder, h.larder, 1 / heirs.length);
+    for (const h of present) moveLarder(a.larder, h.larder, 1 / present.length);
     clearLarder(a.larder);
     cs.larderPassed++;
+  }
+  if (hasThings) {
+    noteCausal(state, `${K}在場者へ移った塩貨`, coin);
+    noteCausal(state, `${K}在場者へ移った蓄え`, goodsTotal);
+    for (const [k, v] of Object.entries(goods)) noteCausal(state, `${K}在場者へ移った蓄え:${k}`, v);
+    // 不在者の手元は動かない（構造上0。経路を通らなければ未検証）
+    absent.forEach((h, i) => {
+      const dw = h.wealth - absentW0[i];
+      const dg = Object.values(amounts(h.larder)).reduce((s, v) => s + v, 0) - absentG0[i];
+      if (Math.abs(dw) > 1e-12 || Math.abs(dg) > 1e-12) {
+        noteCausal(state, `${K}不在者へ移った件数`);
+        noteCausal(state, `${K}不在者へ移った塩貨`, Math.max(0, dw));
+        noteCausal(state, `${K}不在者へ移った蓄え`, Math.max(0, dg));
+      }
+    });
   }
 }
 
