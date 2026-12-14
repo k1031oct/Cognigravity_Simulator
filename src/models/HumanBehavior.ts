@@ -397,6 +397,7 @@ function nearestSeen(
     }
   }
   noteCausal(state, `seek:${route}:探した延べ`);
+  noteCausal(state, `seek:${route}:探した延べ（種族）:${a.species}`);
   if (best) {
     const m = bd / metersToNorm(state.scale, 1);
     const band = SEEK_BANDS_M.findIndex((b) => m <= b);
