@@ -21,7 +21,8 @@ import type { Gathering, SocialTask } from '../models/SocietyTypes';
 import { metersToNorm } from '../data/worldScale';
 import { getCommunityDefinition } from '../data/conflictsAndCommunities';
 import { personName } from '../data/organizations';
-import { calcAffinity } from '../utils/math';
+import { drawnBy } from './WForces';
+import { noteCausal } from './EmergenceMeter';
 import { addOrgRecord } from './OrganizationSystem';
 import { easeGrievance } from './Grievance';
 import { reportDeed } from './Renown';
@@ -38,7 +39,6 @@ const FESTIVAL_LENGTH = 12;
 const FESTIVAL_GRIEVANCE = 12;
 const FESTIVAL_TREASURY = 8;
 const FESTIVAL_SPEND = 0.3;
-const FESTIVAL_AFFINITY = 0.6;
 /** 一度開いた場所で次を開くまでの間（同じ人が続けて開かない） */
 const REST_TICKS = 120;
 
@@ -84,7 +84,8 @@ function tryBazaar(state: SimulationWorldState, t: Territory, residents: WorldAg
   cs.bazaarOpened++;
   opener.wealth -= BAZAAR_OPEN_COST;
   opener.dayExemptLoss += BAZAAR_OPEN_COST;
-  state.warehouse.saltCurrency += BAZAAR_OPEN_COST;
+  // 市を開く費え（受け手のいない支払い。倉庫へは入れない）
+  noteCausal(state, 'stock:受け手のない支払い:市');
   const comers = residents.filter((a) => a.task === null && isAdult(a) && (buyers.includes(a) || a.job === 'merchant' || a.carrier || hasSurplus(a) || a.w[2] > 0.3));
   open(state, t, 'bazaar', opener, `${personName(state.worldSeed, opener.id)}（${opener.job === 'broker' ? '仲介屋' : '商人'}）`, comers, 0);
   return true;
@@ -106,7 +107,7 @@ function tryFestival(state: SimulationWorldState, t: Territory, residents: World
       a.dayExemptLoss += give;
     }
     const organizer = ms.sort((x, y) => y.w[2] - x.w[2] || x.id - y.id)[0];
-    const comers = residents.filter((a) => a.task === null && isAdult(a) && (ms.includes(a) || calcAffinity(a.w, organizer.w) >= FESTIVAL_AFFINITY || a.job === 'merchant' || a.job === 'broker'));
+    const comers = residents.filter((a) => a.task === null && isAdult(a) && (ms.includes(a) || drawnBy(a.w, organizer.w) || a.job === 'merchant' || a.job === 'broker'));
     open(state, t, 'festival', organizer, `『${getCommunityDefinition(c.type).label}』の人々`, comers, purse);
     return true;
   }
@@ -117,7 +118,7 @@ function tryFestival(state: SimulationWorldState, t: Territory, residents: World
     if (!leader || leader.task !== null) continue;
     const spend = org.treasury * FESTIVAL_SPEND;
     org.treasury -= spend;
-    const comers = residents.filter((a) => a.task === null && isAdult(a) && (a.orgId === org.id || calcAffinity(a.w, leader.w) >= FESTIVAL_AFFINITY || a.job === 'merchant' || a.job === 'broker'));
+    const comers = residents.filter((a) => a.task === null && isAdult(a) && (a.orgId === org.id || drawnBy(a.w, leader.w) || a.job === 'merchant' || a.job === 'broker'));
     open(state, t, 'festival', leader, `『${org.name}』`, comers, spend);
     return true;
   }

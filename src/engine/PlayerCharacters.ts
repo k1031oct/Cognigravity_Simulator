@@ -22,6 +22,7 @@ import { agentsChanged, appendWorldLog } from '../models/WorldState';
 import { WorldAgent } from '../models/WorldAgent';
 import { SeededRandom } from '../utils/prng';
 import { calcAffinity, clamp } from '../utils/math';
+import { drawnBy, wForce } from './WForces';
 import { POLICIES, type PlayerPolicy, type PlayerRecord } from '../models/PlayerTypes';
 import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import { metersToNorm } from '../data/worldScale';
@@ -93,7 +94,7 @@ export function guardedBy(state: SimulationWorldState, a: WorldAgent): boolean {
   for (const p of state.agents) {
     if (p.player !== 'guardian' || p === a) continue;
     if (Math.abs(p.x - a.x) > r || Math.abs(p.y - a.y) > r || Math.hypot(p.x - a.x, p.y - a.y) > r) continue;
-    if (calcAffinity(p.w, a.w) >= 0.5) {
+    if (drawnBy(a.w, p.w)) {
       const rec = state.players.list.find((x) => x.agentId === p.id);
       if (rec) rec.acts++;
       return true;
@@ -177,8 +178,10 @@ function act(state: SimulationWorldState, a: WorldAgent, rec: PlayerRecord): voi
       const p = busiestPlace(state);
       setTarget(state, a, p.x, p.y, '人の集まる所で語り、信じる人を導く');
       for (const o of near(state, a, 300)) {
-        const s = calcAffinity(a.w, o.w);
-        if (s < 0.6) continue;
+        // 聞く側から見た引力（斥力が上回れば聞かない。WForces）。方針ボットの見直しは第3段階
+        const f = wForce(o.w, a.w);
+        if (f.pull <= 0 || f.push > f.pull) continue;
+        const s = f.pull;
         for (let i = 0; i < 4; i++) o.w[i] = clamp(o.w[i] + 0.03 * s * (a.w[i] - o.w[i]), -1, 1);
         rec.acts++;
       }
@@ -200,7 +203,7 @@ function act(state: SimulationWorldState, a: WorldAgent, rec: PlayerRecord): voi
       const p = pick ? { x: pick.x, y: pick.y } : busiestPlace(state);
       setTarget(state, a, p.x, p.y, '言葉と恨みを取り持ちに、揉める領域を行き来する');
       for (const o of near(state, a, 300)) {
-        if (o.grudgeUntil > state.tick && calcAffinity(a.w, o.w) >= 0.5) {
+        if (o.grudgeUntil > state.tick && drawnBy(o.w, a.w)) {
           o.grudgeUntil = state.tick;
           rec.acts++;
         }
@@ -233,7 +236,7 @@ function act(state: SimulationWorldState, a: WorldAgent, rec: PlayerRecord): voi
       }
       setTarget(state, a, a.homeX, a.homeY, '拓いた土地の畑を耕す');
       // 領域に住まない、信頼する人を1日1人呼び寄せる
-      const cand = near(state, a, 2000).filter((o) => o.territoryId === null && o.homeX !== a.homeX && calcAffinity(a.w, o.w) >= 0.6);
+      const cand = near(state, a, 2000).filter((o) => o.territoryId === null && o.homeX !== a.homeX && drawnBy(o.w, a.w));
       if (cand.length > 0) {
         const o = cand.reduce((x, y) => (x.id < y.id ? x : y));
         o.homeX = clamp(a.homeX + 0.01 * Math.cos(o.id), 0.05, 0.95);
@@ -279,7 +282,7 @@ function act(state: SimulationWorldState, a: WorldAgent, rec: PlayerRecord): voi
     case 'hermit': {
       setTarget(state, a, 0.08 + (a.id % 3) * 0.02, 0.33, '人から離れた稜線のそばで暮らす');
       for (const o of near(state, a, 150)) {
-        if (calcAffinity(a.w, o.w) >= 0.7 && o.noise > 10) {
+        if (drawnBy(o.w, a.w) && o.noise > 10) {
           o.noise -= 10;
           rec.acts++;
         }

@@ -23,7 +23,6 @@ import type { WorldAgent } from '../models/WorldAgent';
 import type { Territory } from '../models/TerritoryTypes';
 import { territoryLabel } from '../models/TerritoryTypes';
 import type { Caravan, Quest, SocialTask } from '../models/SocietyTypes';
-import type { LocalEconomy } from './LocalEconomy';
 import type { FoodItemId } from '../data/foodItems';
 import { FOOD_ITEMS } from '../data/foodItems';
 import { metersToNorm } from '../data/worldScale';
@@ -51,10 +50,6 @@ const CARAVAN_LOSS_PER_TICK = 0.05;
 const m = (state: SimulationWorldState, meters: number): number => metersToNorm(state.scale, meters);
 
 const isAdult = (a: WorldAgent): boolean => a.age / Math.max(1, a.maxAge) >= 0.2 && a.workCapacity > 0;
-
-function economyOf(state: SimulationWorldState, t: Territory | undefined): LocalEconomy {
-  return t?.economy ?? state;
-}
 
 function liveTerritory(state: SimulationWorldState, id: number): Territory | undefined {
   const t = state.territories.find((x) => x.id === id);
@@ -163,8 +158,6 @@ function followTasks(state: SimulationWorldState, byId: Map<number, WorldAgent>)
       const arrived = takers.filter((a) => Math.hypot(a.x - q.x, a.y - q.y) < m(state, 60));
       for (const a of arrived) if (a.task!.until > state.tick + GATHER_WORK_TICKS) a.task!.until = state.tick + GATHER_WORK_TICKS;
       if (arrived.length > 0 && arrived.some((a) => a.task!.until <= state.tick)) {
-        const t = liveTerritory(state, q.territoryId);
-        const eco = economyOf(state, t);
         // 一人が持ち帰れる建材は背負える重さまで（建材1単位の重さ＝体積×密度。space/Load）
         let brought = 0;
         for (const a of arrived) {
@@ -172,11 +165,16 @@ function followTasks(state: SimulationWorldState, byId: Map<number, WorldAgent>)
           noteHaul(state, a, 'gather', got * MATERIAL_UNIT_KG);
           brought += got;
         }
-        eco.warehouse.materials += brought;
+        // 採った材は依頼の行き先へ：建築の現場、雇い主の手元、依頼主の手元（倉庫はない）
+        const project = state.buildProjects.find((p) => p.id === q.targetId);
+        const receiver = q.employerId !== undefined ? byId.get(q.employerId) : q.payer.kind === 'person' ? byId.get(q.payer.agentId) : byId.get(q.payer.leaderId);
+        if (project) project.materials += brought;
+        else if (receiver) receiver.larder.materials += brought;
+        else for (const a of arrived) a.larder.materials += brought / arrived.length;
         state.societyStats.materialsGathered += brought;
         completeQuest(state, q, byId, arrived);
-        // 人を雇った採取なら、雇い主が資材を倉庫へ売って利を取る（蓄財の欲：DesireWealth）
-        if (q.employerId !== undefined) onHireDelivered(state, q, byId.get(q.employerId), eco.warehouse);
+        // 人を雇った採取なら、雇い主の手元に材が入る（売って利を取るのは売れた時。DesireWealth）
+        if (q.employerId !== undefined) onHireDelivered(state, q, byId.get(q.employerId));
       }
     } else if (q.kind === 'escort') {
       const c = caravans.get(q.targetId ?? -1);

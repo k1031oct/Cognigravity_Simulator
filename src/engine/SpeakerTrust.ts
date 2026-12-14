@@ -21,7 +21,8 @@ import type { WorldAgent } from '../models/WorldAgent';
 import type { InfoTopic, InformationPacket, KnownMemory } from '../models/InformationTypes';
 import type { CognitionVector } from '../models/types';
 import { TOPIC_DEFINITIONS, infoDistance } from '../data/informationChannels';
-import { calcAffinity, clamp } from '../utils/math';
+import { clamp } from '../utils/math';
+import { wForce } from './WForces';
 import { mechanisms } from './Mechanisms';
 import { bump, checkStoryCap, meterOf } from './EmergenceMeter';
 import { onMemoryDisplaced } from './RecordedMedia';
@@ -91,8 +92,9 @@ function initialConfidence(a: WorldAgent, via: KnownMemory['via'], from: HeardFr
   if (via === 'witness') return 1;
   if (!from) return clamp(0.4 * fidelity + 0.3, CONF_MIN, CONF_HEARD_MAX);
   const trust = trustOf(a, from.speaker);
-  const near = from.speakerW ? calcAffinity(a.w, from.speakerW) : a.contacts.find((x) => x.fromId === from.speaker)?.s ?? 0.5;
-  return clamp(0.4 * from.clarity + 0.4 * trust + 0.2 * near, CONF_MIN, CONF_HEARD_MAX);
+  // 話し手への引力は確信を押し、斥力は別に削る（近似率 S は使わない。WForces）
+  const f = from.speakerW ? wForce(a.w, from.speakerW) : { pull: 0, push: 0 };
+  return clamp(0.4 * from.clarity + 0.4 * trust + 0.2 * (0.5 + 0.5 * f.pull) - 0.1 * f.push, CONF_MIN, CONF_HEARD_MAX);
 }
 
 /** 二説の並べ替え：確信の高い方を今信じている説にする */

@@ -29,6 +29,7 @@ import { careDayInstance, conceptRadius, drawConceptHerbs, useInstance } from '.
 import { experienceConcept } from './ConceptViews';
 import { clamp } from '../utils/math';
 import { economyOf } from './LocalEconomy';
+import { buyRaw } from './OwnedStock';
 import { takeFood } from '../models/EcosystemGrid';
 import { knowsStoryOf, reportDeed } from './Renown';
 import { SALT_CURE_FEE } from './MissionSystem';
@@ -239,11 +240,11 @@ export function processMedicine(state: SimulationWorldState): void {
     noteActivity(state, 'clinic', h, h.x, h.y);
     // 治療は時間と物資を使う（届かなくても使う）。薬草があれば薬草を、なければ食料を使い、どちらもなければ手当てにならない
     h.energy -= 2;
-    const wh = eco.warehouse;
     let source: SupplySource = 'none';
     const reserve = h.learning;
-    if (wh.herbs >= CARE_HERBS) {
-      wh.herbs -= CARE_HERBS;
+    // 薬草は治療者の手元のもの（なければ見える持ち主から買う。倉庫はない。OwnedStock）
+    if (h.larder.herbs >= CARE_HERBS || buyRaw(state, h, 'herbs', CARE_HERBS - h.larder.herbs, 'care') > 0 && h.larder.herbs >= CARE_HERBS) {
+      h.larder.herbs -= CARE_HERBS;
       source = 'herbs';
     } else if (reserve && reserve.herbReserve >= CARE_HERBS) {
       // 自分で集めて蓄えた薬草（学習の対策「薬草を集めて蓄える」）

@@ -20,8 +20,8 @@ import { FACTOR_BINS, meterOf, skillStat } from './EmergenceMeter';
 import { mechanisms } from './Mechanisms';
 import { JOBS, JOB_REVIEW_INTERVAL, getJobDefinition, FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import type { JobDefinition, JobId } from '../data/ecologyAndIndustries';
-import { calcAffinity, clamp } from '../utils/math';
-import { preservedFoodTotal, rawFoodTotal } from '../models/EcosystemGrid';
+import { wForce } from './WForces';
+import { seenJobSignals } from './JobDemand';
 import { activeDesire } from './Desires';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import type { Species } from '../models/types';
@@ -32,8 +32,6 @@ const SKILL_WEIGHT = 2;
 
 /** これを下回る食料値の人は「腹を空かせている」 */
 const HUNGRY_SATIETY = 40;
-/** 暮らしの蓄えとみなす塩貨。これを超えて持つ人が商い・宿・語りの客になる */
-const SPARE_WEALTH = 30;
 
 /** 経済の担い手：人間と、職に就いた海・山の民（3種族の社会形成） */
 export function isWorkingHuman(a: WorldAgent): boolean {
@@ -51,8 +49,7 @@ const SPECIES_ORIGIN_W: Record<Exclude<Species, 'human'>, WorldAgent['w']> = {
 };
 export function nativeWayScore(a: WorldAgent): number {
   if (a.species === 'human') return 0;
-  const s = calcAffinity(a.w, SPECIES_ORIGIN_W[a.species]);
-  return s * s * NATIVE_WAY_WEIGHT;
+  return wayFit(a, SPECIES_ORIGIN_W[a.species]) * NATIVE_WAY_WEIGHT;
 }
 
 /**
@@ -102,77 +99,6 @@ export function countJobLabor(state: SimulationWorldState): Record<JobId, number
   return labor;
 }
 
-/**
- * 市場で誰の目にも見える合図から、職業ごとの「その品・働きを求める量」を求める（性質定義 5）。
- *  - 値段：本人が覚えている値段が上がった品の作り手は稼げると見込む（Trade。値段は人ごとの覚えで、世界の値ではない）
- *  - 不足：手元の品の薄さ、腹を空かせた人・買いたい物を探している人の多さ
- *  - 客の懐：商い・宿・語りは、暮らしに余る塩貨を持つ客がいるだけ求められる
- * 社会が「何人がこの職に就くべきか」を決めることはない。これを就業人数で割った値が、その職に就いた人の見込みの取り分になる
- */
-export function computeJobSignals(state: SimulationWorldState, workers: WorldAgent[]): Record<JobId, number> {
-  const n = Math.max(1, workers.length);
-  const wh = state.warehouse;
-  const fa = state.facilityActive;
-  // 人間の食料を求める腹（海・山の民の空腹は人間の食料の需要にならない）
-  const hungry = workers.filter((a) => a.species === 'human' && a.satiety < HUNGRY_SATIETY).length / n;
-  const foodPressure = clamp(0.8 + hungry * 3, 0.8, 3);
-  // 蓄えの食料は人の手元にある（倉庫はない）。生のまま傷みかけている食料の多さが、塩蔵の手を求める
-  let raw = 0;
-  let preserved = 0;
-  let toolsHeld = 0;
-  for (const a of workers) {
-    raw += rawFoodTotal(a.larder);
-    preserved += preservedFoodTotal(a.larder);
-    toolsHeld += a.larder.tools;
-  }
-  const preserveNeed = clamp(0.4 + (raw / (raw + preserved + 1)) * 2, 0.4, 2.4);
-  const perCapita = (v: number): number => v / n;
-  const materialsNeed = clamp(1.4 - perCapita(wh.materials) * 2, 0.3, 1.4);
-  // 市場で買おうとしている人（ミッション）の数が、作り手への需要として届く
-  const wanting = (kinds: string[]): number =>
-    workers.filter((a) => a.mission && a.mission.route === 'buy' && kinds.includes(a.mission.kind)).length / n;
-  const toolsNeed = clamp(1.3 - perCapita(toolsHeld) * 2 + wanting(['tool', 'gloves', 'gear']) * 3, 0.3, 2);
-  const rebels = state.agents.filter((a) => a.isRebel && inEconomyScope(a)).length;
-  const weaponsNeed = clamp(0.5 + (rebels / n) * 4 + wanting(['weapon']) * 3, 0.5, 2);
-  // 塩貨の不足：人々の懐が空なのが誰の目にも見える（塩貨は持っているだけで溶けて減るので、掘り・鋳る人がいないと消えていく）
-  const avgWealth = workers.reduce((sum, a) => sum + a.wealth, 0) / n;
-  const currencyNeed = clamp(2.5 - avgWealth / 4, 0.3, 2.5) * clamp(1.3 - perCapita(wh.saltCurrency) * 0.4, 0.3, 1.3);
-  const avgNoise = workers.reduce((sum, a) => sum + a.noise, 0) / n;
-  const afflicted = workers.filter((a) => a.saltLevel >= 25).length;
-  // 医療の需要：傷・毒に苦しむ人と身重の人の数をならした値（Medicine）のうち、この経済の人口の分
-  const misted = workers.filter((a) => a.etherealness >= 25).length;
-  const humansAll = Math.max(1, state.agents.filter((a) => a.species === 'human').length);
-  const careNeed = Math.min(8, state.medicalStats.careDemand * (n / humansAll));
-  // 客の懐：暮らしの蓄え（SPARE_WEALTH）を超えて持つ人の割合
-  const spare = clamp(workers.filter((a) => a.wealth > SPARE_WEALTH).length / n * 2, 0, 1.5);
-  // 掲示板がまだない領域では、口伝えで頼まれている依頼の多さが仲介屋の商売の芽になる
-  const openRequests = state.quests.filter((q) => q.status === 'open').length;
-  const plannedBuildings = state.buildProjects.length;
-
-  return {
-    fisher_hunter: 1.0 * foodPressure,
-    farmer: 1.0 * foodPressure,
-    aquaculturist: 0.8 * foodPressure,
-    herder: 0.4 * foodPressure,
-    miner: 0.6 * currencyNeed,
-    forester: 0.3 * materialsNeed + 0.1 * plannedBuildings,
-    food_preserver: 0.35 * preserveNeed,
-    minter: wh.rawShiohaku > 1 ? 0.4 * currencyNeed : 0,
-    artisan: 0.25 * toolsNeed,
-    apothecary: 0.15 * clamp(avgNoise / 35, 0.3, 2) + 0.06 * careNeed,
-    weaponsmith: 0.12 * weaponsNeed,
-    merchant: 0.35 * spare * (fa.market ? 1 : 0.4),
-    banker: 0.08 * spare,
-    salt_scraper: (fa.clinic ? 1 : 0.6) * Math.min(afflicted, 8) * 0.08 + 0.06 * careNeed,
-    bell_warden: (fa.bellpost ? 0.12 : 0) + 0.08 * Math.min(8, misted) + 0.06 * careNeed,
-    innkeeper: fa.tavern ? 0.15 * spare : 0,
-    storyteller: 0.12 * spare * spare,
-    mercenary: 0.08 + 0.1 * (state.threats.length > 0 ? 1 : 0) + 0.05 * weaponsNeed,
-    broker: 0.04 * openRequests,
-    builder: 0.25 * plannedBuildings,
-  };
-}
-
 /** 作る品と、その値段の覚え（作り手の稼ぎの見込みは、本人が覚えている値段で動く） */
 function priceHope(a: WorldAgent, job: JobId): number {
   const ks = JOB_PRODUCT[job];
@@ -213,9 +139,15 @@ export function jobConditionBonus(agent: WorldAgent, job: JobDefinition): number
   }
 }
 
+/** 職の働き方への向き：職の働き方の W への引力が押し、斥力が鈍らせる（近似率 S は使わない。WForces） */
+function wayFit(agent: WorldAgent, w: WorldAgent['w']): number {
+  const f = wForce(agent.w, w);
+  const s = (0.5 + 0.5 * f.pull) * (1 - 0.5 * f.push);
+  return s * s;
+}
+
 function scoreJob(agent: WorldAgent, job: JobDefinition, share: number): number {
-  const s = calcAffinity(agent.w, job.idealW as WorldAgent['w']);
-  return s * s * jobConditionBonus(agent, job) * share;
+  return wayFit(agent, job.idealW as WorldAgent['w']) * jobConditionBonus(agent, job) * share;
 }
 
 /**
@@ -224,11 +156,8 @@ function scoreJob(agent: WorldAgent, job: JobDefinition, share: number): number 
  * 一人が転職するたびに就業人数を数え直す（同じ合図を見た人が一斉に同じ職へ移らないように）
  */
 export function reviewJobs(state: SimulationWorldState): void {
-  if (state.isDormantEra) return;
+  // 静寂期の門は置かない（人間が0でも海・山の民は職を考える。docs/human-emergence-causal-repair-spec-2026-12-14.md）
   const workers = state.agents.filter(isWorkingHuman);
-  if (workers.length === 0) return;
-  const signals = computeJobSignals(state, workers);
-  const counts = countJobs(state);
   const ss = state.speciesSociety;
   // 海・山の民は自分の見直しの日に、潮間帯に居合わせた時だけ職を考える
   const considering = state.agents.filter((a) => (state.tick + a.id) % JOB_REVIEW_INTERVAL === 0 && nativeConsidering(a));
@@ -237,8 +166,10 @@ export function reviewJobs(state: SimulationWorldState): void {
     if (a.player) continue;
     const myDay = (state.tick + a.id) % JOB_REVIEW_INTERVAL === 0;
     if (!myDay && a.job !== null) continue;
+    // 需要は本人の目に入るもの・覚えていることだけ。取り分は見える範囲の同業（競合）と分ける（JobDemand）
+    const { signals, rivals } = seenJobSignals(state, a);
     const shareOf = (id: JobId): number =>
-      shareFor(a, id, expectedShare(signals[id], counts[id] - (a.job === id && countsAsWorker(a, id) ? 1 : 0))) * priceHope(a, id) * selfFeedHope(state, a, id);
+      shareFor(a, id, expectedShare(signals[id], rivals[id])) * priceHope(a, id) * selfFeedHope(state, a, id);
     let best: JobDefinition | null = null;
     let bestScore = 0;
     // 実績の倍率がなかった時に選んでいた職（測定用）
@@ -280,7 +211,6 @@ export function reviewJobs(state: SimulationWorldState): void {
       const committed = a.learning !== null && a.learning.committedUntil > state.tick;
       if ((!best || plain <= way) && !committed) {
         if (a.job !== null) {
-          if (countsAsWorker(a, a.job)) counts[a.job]--;
           a.job = null;
           a.label = null;
           a.role = a.species === 'highlander' ? '山の流動氏族' : '深海結晶民';
@@ -301,8 +231,6 @@ export function reviewJobs(state: SimulationWorldState): void {
     }
     if (a.job !== best.id) {
       if (a.job !== null) skillStat(state, a.job).leftJob++;
-      if (a.job !== null && countsAsWorker(a, a.job)) counts[a.job]--;
-      if (countsAsWorker(a, best.id)) counts[best.id]++;
       if (a.job === null) ss.jobsTaken[a.species]++;
       a.job = best.id;
       // 呼び名は、使った技能と稼ぎから後で付く（Skills）。まだ名のない人だけ、就いた職の名で呼ばれる

@@ -17,6 +17,7 @@ import { notePlayerSale } from './PlayerCharacters';
 import { noteSale } from './Skills';
 import { noteMiss } from './WorkReturns';
 import { JOB_PRODUCT } from '../data/jobProducts';
+import { noteShortage } from './JobDemand';
 import { traceDeal } from './TradeTrace';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -324,6 +325,7 @@ export function buyToLarder(state: SimulationWorldState, b: WorldAgent, want: nu
     if (found === 'none') {
       if (k === 0) {
         state.commerce.noSeller.food++;
+        noteShortage(state, b, 'food');
         lastBuyFail = noOneOrNoSurplus(state, b);
       }
       break;
@@ -357,6 +359,7 @@ export function buyFood(state: SimulationWorldState, b: WorldAgent, want: number
   if (found === 'none') {
     cs.noSeller.food++;
     b.noSellerTick = state.tick;
+    noteShortage(state, b, 'food');
     return 0;
   }
   if (!found) return 0;
@@ -405,6 +408,7 @@ export function buyGood(state: SimulationWorldState, b: WorldAgent, kind: GoodKi
   const found = reachableSeller(state, b, kind, 1);
   if (found === 'none') {
     cs.noSeller[kind]++;
+    noteShortage(state, b, kind);
     return -1;
   }
   if (!found) return -1;

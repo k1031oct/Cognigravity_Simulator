@@ -184,7 +184,7 @@ export function encounterProblem(
   seen: ProblemSeen = {}
 ): void {
   const lw = state.learning;
-  if (!lw.enabled || !isSocialBeing(owner) || state.isDormantEra) return;
+  if (!lw.enabled || !isSocialBeing(owner)) return; // （静寂期は観測ラベル。人間が0でも止めない。docs/human-emergence-causal-repair-spec-2026-12-14.md）
   const L = learningOf(owner);
   // 食料の手当て：当人の蓄え（倉庫はない）
   const ctx: CareContext = { load: seen.load ?? 0, untreated: seen.untreated, noSupply: seen.noSupply, foodPerHead: foodPerHead(subject.larder, 1) };

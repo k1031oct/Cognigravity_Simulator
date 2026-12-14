@@ -12,7 +12,9 @@ import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { Organization } from '../models/OrganizationTypes';
 import type { BeliefMissionKind } from '../models/BeliefTypes';
-import { calcAffinity, clamp } from '../utils/math';
+import { clamp } from '../utils/math';
+import { wForce } from './WForces';
+import { noteCausal } from './EmergenceMeter';
 import { addGrievance } from './Grievance';
 import { reportDeed } from './Renown';
 import { engraveStele } from './OrganizationSystem';
@@ -77,7 +79,6 @@ function chooseKind(state: SimulationWorldState, a: WorldAgent, org: Organizatio
 function advance(state: SimulationWorldState, a: WorldAgent, org: Organization, leader: WorldAgent | undefined, byId: Map<number, WorldAgent>): void {
   const m = a.beliefMission!;
   const near = infoDistance(state.scale, 'deedSee') * 0.6;
-  const center = leader ? leader.w : a.w;
   let done = false;
   switch (m.kind) {
     case 'preach': {
@@ -87,8 +88,13 @@ function advance(state: SimulationWorldState, a: WorldAgent, org: Organization, 
         m.targetId = target?.id ?? null;
       }
       if (!target) break;
-      const aff = calcAffinity(a.w, target.w);
-      // 改宗の圧は説く人の熱量と、二人の考え方の近さで決まる。近くにいるだけで考え方も少し寄る（伝播）
+      // 改宗の圧は説く人の熱量と、聞く側から見た引力で決まる。斥力が引力を上回る相手は耳を貸さない（WForces）
+      const force = wForce(target.w, a.w);
+      if (force.push > force.pull) {
+        noteCausal(state, 'w:説法を斥力で拒んだ');
+        break;
+      }
+      const aff = force.pull;
       target.creedPressure += a.zeal * aff;
       for (let i = 0; i < 4; i++) target.w[i] = clamp(target.w[i] + (a.w[i] - target.w[i]) * PREACH_PULL * a.zeal * aff, -1, 1);
       const s = singularityOfOrg(state, org.id);
@@ -97,7 +103,7 @@ function advance(state: SimulationWorldState, a: WorldAgent, org: Organization, 
       }
       if (target.creedPressure >= 1) {
         target.creedPressure = 0;
-        if (joinOrg(state, org, target, center)) {
+        if (joinOrg(state, org, target, a)) {
           state.beliefStats.converts++;
           noteConvert(state, target, leader ?? a);
           if (s) s.converts++;
@@ -124,7 +130,7 @@ function advance(state: SimulationWorldState, a: WorldAgent, org: Organization, 
       state.beliefStats.bribes++;
       if (target.creedPressure >= 1) {
         target.creedPressure = 0;
-        if (joinOrg(state, org, target, center)) {
+        if (joinOrg(state, org, target, a)) {
           state.beliefStats.converts++;
           noteConvert(state, target, leader ?? a);
         }
@@ -140,8 +146,9 @@ function advance(state: SimulationWorldState, a: WorldAgent, org: Organization, 
         state.infoRecords.splice(i, 1);
         state.beliefStats.recordsBurned++;
         done = true;
-      } else if (state.warehouse.tools >= 1) {
-        state.warehouse.tools -= 1;
+      } else if (a.larder.tools >= 1) {
+        // 記録がなければ自分の道具を壊して誓いを示す（倉庫はない）
+        a.larder.tools -= 1;
         done = true;
       }
       break;

@@ -14,6 +14,9 @@
  * 建ち上がると、建てた人・大工が出来事として語られる。建物はマテリアルの疲労（霧・潮・濁り・高低差・経年・使う人）で傷み、崩れれば建物はなくなる（space/Fatigue）（施設そのものは営みが続く限り残る）。
  */
 
+import { useOwnOrBuy, lostWithoutOwner } from './OwnedStock';
+import { noteDemand } from './JobDemand';
+import { infoDistance } from '../data/informationChannels';
 import { raiseBuilding } from './space/PlacePackets';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import type { SimulationWorldState } from '../models/WorldState';
@@ -68,6 +71,7 @@ function wantsToBuild(state: SimulationWorldState, a: WorldAgent): Venue | null 
 }
 
 /** 毎ティック呼ぶ */
+
 export function processConstruction(state: SimulationWorldState): void {
   if (state.tick % REVIEW_TICKS === 13) reviewConstruction(state);
   // 大工は毎ティック現場で手間を積む
@@ -114,13 +118,9 @@ function reviewConstruction(state: SimulationWorldState): void {
     state.socialStats.projectsStarted++;
   }
   for (const p of state.buildProjects) {
-    // 材を倉庫から集める。足りなければ建てる人が採取の依頼を出す
-    const take = Math.min(state.warehouse.materials, p.materialsNeeded - p.materials);
-    if (take > 0) {
-      state.warehouse.materials -= take;
-      p.materials += take;
-    }
+    // 材は建てる人の手元から運び、足りなければ見える持ち主から買う。それでも足りなければ採取の依頼を出す（倉庫はない）
     const owner = byId.get(p.ownerId);
+    if (owner && p.materials < p.materialsNeeded) p.materials += useOwnOrBuy(state, owner, 'materials', p.materialsNeeded - p.materials, 'build');
     if (p.materials < p.materialsNeeded && owner && owner.territoryId !== null && !state.quests.some((q) => q.kind === 'gather' && q.targetId === p.id)) {
       postPersonalQuest(state, owner, {
         kind: 'gather',
@@ -133,10 +133,14 @@ function reviewConstruction(state: SimulationWorldState): void {
         text: `${PURPOSE_TEXT[p.kind]}：建築の材の採取を依頼`,
       });
     }
-    // 大工を現場へ通わせる
-    if (p.materials < p.materialsNeeded) continue;
+    // 大工は、建てる人が知る（接触の記憶がある・見える範囲にいる）大工だけが依頼を受けて現場へ行く
+    if (p.materials < p.materialsNeeded || !owner) continue;
+    const see = infoDistance(state.scale, 'deedSee');
     for (const a of humans) {
       if (a.job !== 'builder' || (a.task !== null && a.task.kind !== 'build')) continue;
+      const known = owner.contacts.some((c) => c.fromId === a.id) || Math.hypot(a.x - owner.x, a.y - owner.y) <= see;
+      if (!known) continue;
+      if (a.task?.kind !== 'build') noteDemand(state, a, 'builder', 1, '受けた依頼');
       a.task = { kind: 'build', refId: p.id, x: p.x, y: p.y, until: state.tick + REVIEW_TICKS + 1, intent: `${venueLabel(state, p)}を建てる` };
     }
   }
@@ -153,7 +157,12 @@ function complete(state: SimulationWorldState, p: BuildProject): void {
     if (b.task?.kind === 'build') b.task = null;
     satisfyDesire(state, b, 'complete');
   }
-  if (builders.length === 0) state.warehouse.saltCurrency += p.fee;
+  // 手間賃を受け取る大工がいなければ、建てた人へ戻す（倉庫はない）
+  if (builders.length === 0) {
+    const owner = state.agents.find((a) => a.id === p.ownerId);
+    if (owner) owner.wealth += p.fee;
+    else lostWithoutOwner(state, '建築の手間賃', p.fee);
+  }
   state.buildings.push({ id: p.id, kind: p.kind, ownerId: p.ownerId, builderIds: [...p.builderIds], x: p.x, y: p.y, builtTick: state.tick, wear: 0, fatigue: 0, sign: 0, noticedSign: 0, purpose: p.purpose });
   state.socialStats.buildingsBuilt++;
   const label = venue?.name ?? venueLabel(state, p);

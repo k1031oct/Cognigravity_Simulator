@@ -17,6 +17,8 @@ import { FOOD_SOURCES } from '../../src/models/ThreatSocietyTypes';
 
 declare const process: { argv: string[]; stdout: { write(s: string): void }; resourceUsage(): { maxRSS: number } };
 import type { Species } from '../../src/models/types';
+import { wForce } from '../../src/engine/WForces';
+import { calcAffinity } from '../../src/utils/math';
 
 const [seedArg, ticksArg, cond = 'all', gridArg] = process.argv.slice(2);
 const seed = Number(seedArg);
@@ -159,6 +161,51 @@ const judgeTimes = [...m.expectation.judgeTimes.values()];
 const { judgeTimes: _jt, lastJudge: _lj, ...expectationPlain } = m.expectation;
 const judges = { distinct: judgeTimes.length, maxTimes: judgeTimes.length ? Math.max(...judgeTimes) : 0, repeated: judgeTimes.filter((x) => x > 1).length };
 
+// 第1段階（docs/human-emergence-causal-repair-spec-2026-12-14.md）：W の分布、伴侶の軸ごとの差、引力と斥力、旧近似率 S、需要の記憶、手元の在庫
+const humansEnd = species('human');
+const wStats = [0, 1, 2, 3].map((k) => {
+  const xs = humansEnd.map((a) => a.w[k]);
+  const mean = xs.length ? xs.reduce((x, y) => x + y, 0) / xs.length : null;
+  const sd = mean === null ? null : Math.sqrt(xs.reduce((x, y) => x + (y - mean) ** 2, 0) / xs.length);
+  return { mean, sd, neg: xs.filter((x) => x < 0).length, pos: xs.filter((x) => x > 0).length };
+});
+const byIdEnd = new Map(state.agents.map((a) => [a.id, a]));
+const pairs: { d: number[]; s: number; pull: number; push: number; w4: number }[] = [];
+for (const a of state.agents) {
+  if (a.partnerId === null || a.id > a.partnerId) continue;
+  const p = byIdEnd.get(a.partnerId);
+  if (!p) continue;
+  const f = wForce(a.w, p.w);
+  pairs.push({ d: [0, 1, 2, 3].map((k) => Math.abs(a.w[k] - p.w[k])), s: calcAffinity(a.w, p.w), pull: f.pull, push: f.push, w4: (Math.abs(a.w[3]) + Math.abs(p.w[3])) / 2 });
+}
+const avg = (xs: number[]) => (xs.length ? xs.reduce((x, y) => x + y, 0) / xs.length : null);
+let contactPairs = 0;
+let bothHigh = 0;
+let pullOnly = 0;
+let pushOnly = 0;
+const sOfContacts: number[] = [];
+for (const a of state.agents) {
+  for (const c of a.contacts) {
+    const o = byIdEnd.get(c.fromId);
+    if (!o) continue;
+    const f = wForce(a.w, o.w);
+    contactPairs++;
+    sOfContacts.push(calcAffinity(a.w, o.w));
+    if (f.pull >= 0.3 && f.push >= 0.3) bothHigh++;
+    else if (f.pull >= 0.3) pullOnly++;
+    else if (f.push >= 0.3) pushOnly++;
+  }
+}
+const stage1 = {
+  causal: m.causal,
+  wStats,
+  partners: { pairs: pairs.length, axisDiff: [0, 1, 2, 3].map((k) => avg(pairs.map((p) => p.d[k]))), s: avg(pairs.map((p) => p.s)), pull: avg(pairs.map((p) => p.pull)), push: avg(pairs.map((p) => p.push)), w4: avg(pairs.map((p) => p.w4)) },
+  contactForces: { pairs: contactPairs, bothHigh, pullOnly, pushOnly, sMean: avg(sOfContacts) },
+  demandNotes: { holders: state.agents.filter((a) => a.demandNotes.length > 0).length, notes: state.agents.reduce((x, a) => x + a.demandNotes.length, 0) },
+  stockHeld: ['materials', 'rawShiohaku', 'mistMoss', 'herbs', 'reeds', 'coral', 'tools', 'weapons', 'wares', 'mistWater'].reduce<Record<string, number>>((r, k) => ((r[k] = state.agents.reduce((x, a) => x + ((a.larder as unknown as Record<string, number>)[k] ?? 0), 0)), r), {}),
+  warehouseLeft: Object.entries(state.warehouse).filter(([k, v]) => k !== 'food' && typeof v === 'number' && v > 1e-6).length,
+};
+
 const grid = (engine as unknown as { agentGrid: { rebuilds: number; staleRebuilds: number; movedRebuilds: number } }).agentGrid;
 
 const out = {
@@ -210,6 +257,7 @@ const out = {
   license: m.license,
   orgLife,
   concepts: { totals: conceptTotals, top: topConcepts, unlinked: m.conceptUnlinked, routes: m.conceptRoutes, keepersAtEnd: conceptKeepersAtEnd },
+  stage1,
   militiaUnits: { territories: m.militiaTerritories.size, orgs: m.militiaOrgs.size },
   gridStats: { rebuilds: grid.rebuilds, staleRebuilds: grid.staleRebuilds, movedRebuilds: grid.movedRebuilds },
   caps: { ...m.caps, storiesOverAtEnd: storiesOver, contactsMax, expectMax },

@@ -45,8 +45,6 @@ const LOAN_TICKS = 200;
 const MAX_LOANS = 2;
 /** 自立欲がこれ以上の人は借りを断る */
 const REFUSE_AUTONOMY = 0.2;
-/** 雇った採取の資材を倉庫へ売るときの値（払った報酬の何倍か。鋳造庫にある分まで） */
-const HIRE_RESALE = 1.4;
 
 /** 溜めている最中か（不要な出費を控える：HumanBehavior） */
 export function isHoarding(a: WorldAgent): boolean {
@@ -187,13 +185,11 @@ function hire(state: SimulationWorldState, a: WorldAgent, d: AgentDesire): void 
 }
 
 /** 雇われた人が資材を持ち帰ったら、雇い主が倉庫へ売って利を取る（SocietySystem から呼ぶ） */
-export function onHireDelivered(state: SimulationWorldState, q: Quest, employer: WorldAgent | undefined, mint: { saltCurrency: number }): void {
+export function onHireDelivered(state: SimulationWorldState, q: Quest, employer: WorldAgent | undefined): void {
   const st = state.desires.stats;
   st.hiresDone++;
   if (!employer) return;
-  const sale = Math.min(mint.saltCurrency, q.reward * HIRE_RESALE);
-  mint.saltCurrency -= sale;
-  employer.wealth += sale;
-  st.hireProfit += sale - q.reward;
+  // 倉庫へ売って利を取る道はない（docs/human-emergence-causal-repair-spec-2026-12-14.md）。材は雇い主の手元にあり、売れた時に利になる
+  st.hireProfit -= q.reward;
   satisfyDesire(state, employer, 'wealth', 0.3);
 }

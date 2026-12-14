@@ -120,7 +120,7 @@ export function processWorldDecayAndHealing(state: SimulationWorldState): void {
  * 人々が実際にしていることを後から読んで付ける名で、行いを変えない。静寂の後にも消さない（次の文明紀へ名が残る）。
  */
 export function checkCultureAndFaithEmergence(state: SimulationWorldState): void {
-  if (state.isDormantEra || state.tick % 20 !== 17) return;
+  if (state.tick % 20 !== 17) return; // （静寂期は観測ラベル。人間が0でも止めない。docs/human-emergence-causal-repair-spec-2026-12-14.md）
   const humansNow = state.agents.filter((a) => a.species === 'human');
   if (humansNow.length === 0) return;
   const doing = (job: string): boolean => humansNow.some((a) => a.job === job);

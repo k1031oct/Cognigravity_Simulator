@@ -184,7 +184,7 @@ export function feedSelf(state: SimulationWorldState, a: WorldAgent, effort: num
 
 /** 毎ティック：海・山の民の食料値が減り、自分の食料源で補う。飢えれば体が削れる */
 export function processNativeMetabolism(state: SimulationWorldState, mistLevel: number): void {
-  if (state.isDormantEra && !state.agents.some((a) => a.species !== 'human')) return;
+  if (!state.agents.some((a) => a.species !== 'human')) return;
   const phase = state.tick % FEED_INTERVAL;
   const st = state.speciesTraits;
   let byId: Map<number, WorldAgent> | null = null;

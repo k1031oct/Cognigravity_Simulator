@@ -32,7 +32,9 @@ import { infoDistance } from '../data/informationChannels';
 import { addOrgRecord, engraveStele } from './OrganizationSystem';
 import { addGrievance } from './Grievance';
 import { reportDeed } from './Renown';
-import { calcAffinity, clamp } from '../utils/math';
+import { clamp } from '../utils/math';
+import { groupForces, wForce } from './WForces';
+import { lostWithoutOwner } from './OwnedStock';
 
 /* ─────────────────────────── 定数 ─────────────────────────── */
 
@@ -97,12 +99,16 @@ function liveTerritory(state: SimulationWorldState, id: number | null): Territor
   return id === null ? undefined : state.territories.find((t) => t.id === id && t.ruinTick === null);
 }
 
-/** 組織に加わったとき（結成・加入・改宗）に熱量が宿る：長（いなければ構成員の中心）と考え方が近いほど多い */
-export function kindleZeal(a: WorldAgent, center: readonly number[]): void {
-  a.zeal = Math.max(a.zeal, ZEAL_ON_JOIN * calcAffinity(a.w, center as WorldAgent['w']));
+/**
+ * 組織に加わったとき（結成・加入・改宗）に熱量が宿る：実際に接触した構成員から感じる引力が強いほど多い。
+ * 構成員と接触の記憶がなければ、引き入れた本人（via）からの引力。集団の平均 W は使わない（WForces）
+ */
+export function kindleZeal(a: WorldAgent, members: readonly WorldAgent[], via?: WorldAgent | null): void {
+  const f = groupForces(a, members) ?? (via && via !== a ? wForce(a.w, via.w) : null);
+  a.zeal = Math.max(a.zeal, ZEAL_ON_JOIN * (f?.pull ?? 0));
 }
 
-export function joinOrg(state: SimulationWorldState, org: Organization, a: WorldAgent, center: readonly number[]): boolean {
+export function joinOrg(state: SimulationWorldState, org: Organization, a: WorldAgent, via: WorldAgent | null): boolean {
   if (a.orgId === org.id || org.memberIds.length >= ORG_MAX_MEMBERS * 3) return false;
   if (a.orgId !== null) {
     const old = state.organizations.find((o) => o.id === a.orgId);
@@ -114,7 +120,8 @@ export function joinOrg(state: SimulationWorldState, org: Organization, a: World
   a.orgId = org.id;
   org.memberIds = [...org.memberIds, a.id].sort((x, y) => x - y);
   org.peakMembers = Math.max(org.peakMembers, org.memberIds.length);
-  kindleZeal(a, center);
+  const byId = new Map(state.agents.map((x) => [x.id, x]));
+  kindleZeal(a, org.memberIds.map((id) => byId.get(id)).filter((x): x is WorldAgent => x !== undefined), via);
   return true;
 }
 
@@ -287,7 +294,8 @@ function collapse(state: SimulationWorldState, s: BeliefSingularity, org: Organi
     a.beliefMission = null;
     addGrievance(a, 8);
   }
-  if (ms.length === 0) state.warehouse.saltCurrency += org.treasury;
+  // 持ち主のいなくなった金庫は倉庫へ戻さない（OwnedStock）
+  if (ms.length === 0) lostWithoutOwner(state, '教団の金庫', org.treasury);
   org.treasury = 0;
   state.organizations = state.organizations.filter((o) => o !== org);
   for (const t of state.territories) {

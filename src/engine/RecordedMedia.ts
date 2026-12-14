@@ -25,7 +25,6 @@ import { placeClimate } from './space/Climate';
 import { noteAtPlace } from './space/PlacePackets';
 import { waterDepth } from './space/Terrain';
 import { noteContact } from './Relations';
-import { economyOf } from './LocalEconomy';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog } from '../models/WorldState';
 import { langOf, type WorldAgent } from '../models/WorldAgent';
@@ -168,8 +167,9 @@ export function considerWritingRecord(state: SimulationWorldState, a: WorldAgent
 /** 人間が覚えていることを書く（石碑・木札・塩華アシ紙）。書いたら true */
 function writeRecord(state: SimulationWorldState, a: WorldAgent, m: KnownMemory): boolean {
   if (hasNearbyRecord(state, a, m.packet.rootId)) return false;
-  if (m.packet.topic !== 'threat' && a.w[3] > STELE_MIN_W4 && a.w[3] > a.w[2] && economyOf(state, a).warehouse.materials >= 1) {
-    economyOf(state, a).warehouse.materials--;
+  if (m.packet.topic !== 'threat' && a.w[3] > STELE_MIN_W4 && a.w[3] > a.w[2] && a.larder.materials >= 1) {
+    // 石碑の材は刻む本人の手元の材（倉庫はない）
+    a.larder.materials--;
     inscribe(state, a, 'SHIOHAKU_CRYSTAL_OR_SALT_STATUE', '石碑', a.x, a.y, m.packet, m.fidelity);
     logOnce(state, 'stele', `🪨【石碑】#${a.id}が「${TOPIC_DEFINITIONS[m.packet.topic].label}」を後の世まで残そうと石に刻みました。`, 'text-sky-300');
     return true;

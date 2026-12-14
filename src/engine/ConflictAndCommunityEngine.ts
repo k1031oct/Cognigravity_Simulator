@@ -34,7 +34,7 @@ import {
 import type { ConflictType } from "../data/conflictsAndCommunities";
 import { isWorkingHuman } from "./JobAssignment";
 import { isSocialBeing } from "../models/SpeciesSociety";
-import { calcAffinity } from "../utils/math";
+import { pushOverPull } from "./WForces";
 import { processCommunities } from "./CommunityPatterns";
 import { currentEconomyTerritory, forEachEconomy, inEconomyScope } from "./LocalEconomy";
 import { isContractedGuard, isOrganizedPoor, reviewOrganizations } from "./OrganizationSystem";
@@ -57,7 +57,8 @@ export function processConflictsAndCommunities(
   state: SimulationWorldState,
   tideLevel: number,
 ): void {
-  const quiet = state.isDormantEra;
+  // （静寂期は観測ラベル。人間が0でも止めない。docs/human-emergence-causal-repair-spec-2026-12-14.md）
+  const quiet = false;
   // 抗争は経済の担い手（人間と、職に就いた海・山の民）のあいだで、共同体は3種族すべてに開く（3種族の社会形成）
   const humans = quiet ? [] : state.agents.filter(isWorkingHuman);
   const members = quiet ? [] : state.agents.filter((a) => isSocialBeing(a) && inEconomyScope(a));
@@ -206,7 +207,7 @@ function tryFactionStrife(state: SimulationWorldState, humans: WorldAgent[]): vo
       (x) =>
         Math.hypot(x.x - s.x, x.y - s.y) < 0.15 &&
         (proxyWar ||
-          calcAffinity(s.w, x.w) < 0.3 ||
+          pushOverPull(s.w, x.w) ||
           s.heritage * x.heritage < 0),
     );
     if (m) {
@@ -251,8 +252,8 @@ function trySaltRiot(state: SimulationWorldState, humans: WorldAgent[]): void {
     (a) => a.wealth < 8 && a.noise >= (a.satiety < 30 ? 25 : 33) && a.w[0] > 0.22,
   );
   const rich = humans.filter((a) => a.wealth >= Math.max(26, avgWealth * 1.8));
-  const wh = state.warehouse;
-  const hasTargetWealth = rich.length >= 1 || wh.saltCurrency >= 8;
+  // 奪う相手は実在する富裕な人だけ（倉庫はない）
+  const hasTargetWealth = rich.length >= 1;
   if (!fuseLit(state, "salt_riot", hasTargetWealth && poor.length >= 4 ? poor.length / 2.5 : 0) || poor.length < 4 || !hasTargetWealth) {
     return;
   }
@@ -261,8 +262,7 @@ function trySaltRiot(state: SimulationWorldState, humans: WorldAgent[]): void {
   const fury = poor.reduce((s, a) => s + (a.rebellion + a.noise) / 100 + (isOrganizedPoor(state, a) ? 0.5 : 0), 0);
   const success = fury > guards * 2 + 2;
   if (success) {
-    let pool = wh.saltCurrency * 0.5;
-    wh.saltCurrency -= pool;
+    let pool = 0;
     for (const r of rich) {
       const take = r.wealth * 0.3;
       r.wealth -= take;

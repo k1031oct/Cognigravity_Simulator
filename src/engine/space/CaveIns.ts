@@ -18,7 +18,8 @@ import type { SimulationWorldState } from '../../models/WorldState';
 import type { WorldAgent } from '../../models/WorldAgent';
 import { spaceHash, type PlacePacket, type Trapped } from '../../models/SpaceTypes';
 import { metersToNorm } from '../../data/worldScale';
-import { calcAffinity, clamp } from '../../utils/math';
+import { clamp } from '../../utils/math';
+import { drawnBy } from '../WForces';
 import { isSocialBeing } from '../../models/SpeciesSociety';
 import { nearbyAgents } from '../InformationPropagation';
 import { relationTo } from '../Relations';
@@ -48,7 +49,6 @@ const RESCUE_TICKS = 60;
 const RESCUE_ENERGY = 35;
 /** 助けに行く：見知った人はこの関係値から、知らない人の声にはこの近似率から */
 const FRIEND = 0.1;
-const STRANGER_AFFINITY = 0.6;
 /** 深い穴とみなす深さ（洞窟と呼べる深さの半分）・崩れる範囲（縁からの m）・近くにいるとみなす距離・機会を数える間隔（CaveOmens と同じ） */
 const DEEP = 2;
 const DANGER_M = 60;
@@ -232,7 +232,7 @@ function callHelp(state: SimulationWorldState, a: WorldAgent, placeId: number): 
   const r = metersToNorm(state.scale, CALL_M * (1 - 0.6 * a.spatial.mist));
   for (const o of nearbyAgents(state, a.x, a.y, r)) {
     if (o === a || o.workCapacity <= 0 || !isSocialBeing(o) || Math.hypot(o.x - a.x, o.y - a.y) > r) continue;
-    if (isDear(state, o, a.id) || (relationTo(state, o, a.id) >= 0 && calcAffinity(o.w, a.w) >= STRANGER_AFFINITY)) goRescue(state, o, placeId);
+    if (isDear(state, o, a.id) || (relationTo(state, o, a.id) >= 0 && drawnBy(o.w, a.w))) goRescue(state, o, placeId);
   }
 }
 

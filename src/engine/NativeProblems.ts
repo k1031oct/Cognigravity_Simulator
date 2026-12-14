@@ -90,7 +90,7 @@ export function nativeFailureOf(state: SimulationWorldState, a: WorldAgent): Nat
 
 /** 毎ティック呼ぶ（学習の評価の窓の見回りの後）：生理の失敗に直面している海・山の民が、問題として扱う */
 export function processNativeProblems(state: SimulationWorldState): void {
-  if (!state.learning.enabled || state.isDormantEra) return;
+  if (!state.learning.enabled) return; // （静寂期は観測ラベル。人間が0でも止めない。docs/human-emergence-causal-repair-spec-2026-12-14.md）
   const phase = state.tick % NATIVE_REVIEW;
   const st = state.speciesSociety;
   for (const a of state.agents) {

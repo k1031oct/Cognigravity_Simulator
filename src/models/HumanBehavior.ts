@@ -13,6 +13,7 @@ import type { SimulationWorldState } from './WorldState';
 import type { WorldAgent } from './WorldAgent';
 import type { SeededRandom } from '../utils/prng';
 import { clamp } from '../utils/math';
+import { infoDistance } from '../data/informationChannels';
 import { getJobDefinition } from '../data/ecologyAndIndustries';
 import {
   COGNITIVE_GRAVITY_SCALE,
@@ -209,9 +210,14 @@ export function behaveHuman(
         agent.intent = '独自人間周期[昼]：噂の鉱脈を探す';
         if (!checkMisledByRumor(state, agent, rumor.x, rumor.y)) return { x: rumor.x, y: rumor.y };
       }
-      let node = rumor?.node ?? state.shiohakuNodes[agent.id % state.shiohakuNodes.length];
-      // 深い穴に近づかないと決めた人は、その中の鉱脈を避けて、ほかの鉱脈を掘る
-      if (shunsSpot(state, agent, node.x, node.y)) node = state.shiohakuNodes.find((n) => !shunsSpot(state, agent, n.x, n.y)) ?? node;
+      // 掘る鉱脈は、噂で知った鉱脈か、自分の目に入る鉱脈だけ（世界の鉱脈の一覧は知らない。
+      // docs/human-emergence-causal-repair-spec-2026-12-14.md）。見えなければ干潟を歩いて探す
+      const seen = veinsInSight(state, agent).filter((n) => !shunsSpot(state, agent, n.x, n.y));
+      const node = rumor?.node && !shunsSpot(state, agent, rumor.node.x, rumor.node.y) ? rumor.node : seen[0];
+      if (!node) {
+        agent.intent = '独自人間周期[昼]：干潟で鉱脈を探す';
+        return prospectSpot(state, agent);
+      }
       agent.intent = '独自人間周期[昼]：干潟で潮珀採掘';
       if (Math.hypot(agent.x - node.x, agent.y - node.y) < 0.04) {
         if (rumor?.node === node) confirmVeinRumor(state, agent);
@@ -343,4 +349,20 @@ function nearestPatient(state: SimulationWorldState, a: WorldAgent): WorldAgent 
 function boundaryTouch(agent: WorldAgent, base: number): number {
   const gravity = 1 + Math.max(0, agent.effCharge) / COGNITIVE_GRAVITY_SCALE;
   return base * (agent.curiosity / MEAN_CURIOSITY) * gravity;
+}
+
+/** 自分の目に入る鉱脈（見える距離の3倍まで。干潟は見通しがよい）。近い順 */
+function veinsInSight(state: SimulationWorldState, a: WorldAgent): SimulationWorldState['shiohakuNodes'] {
+  const r = infoDistance(state.scale, 'deedSee') * 3;
+  return state.shiohakuNodes
+    .filter((n) => Math.hypot(n.x - a.x, n.y - a.y) <= r)
+    .sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y));
+}
+
+/** 鉱脈を探して歩く干潟の地点：住まいの沖から、日ごとに左右へずらす（乱数は使わない） */
+function prospectSpot(state: SimulationWorldState, a: WorldAgent): { x: number; y: number } {
+  const r = infoDistance(state.scale, 'deedSee') * 3;
+  const day = Math.floor(state.tick / 12);
+  const step = ((day + a.id) % 5) - 2;
+  return { x: clamp(a.homeX + step * r * 1.5, 0.15, 0.85), y: 0.735 };
 }

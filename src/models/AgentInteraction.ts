@@ -14,7 +14,9 @@ import { HUMAN_BOND_THRESHOLD } from '../data/worldConstants';
 import type { SimulationWorldState } from './WorldState';
 import type { WorldAgent } from './WorldAgent';
 import type { SeededRandom } from '../utils/prng';
-import { calcAffinity, clamp } from '../utils/math';
+import { clamp } from '../utils/math';
+import { mateDrive, mateFriction, wForce } from '../engine/WForces';
+import { addBondProgress, bondBias, partnerStrainStep } from '../engine/MateBonds';
 import { canBond } from '../engine/PopulationCarryingCapacity';
 import { applyTurbidityPressure } from '../engine/DecomposerEngine';
 
@@ -79,7 +81,8 @@ export function applyAgentInteractionsAndMovement(
 
     const odist = Math.hypot(odx, ody) || 0.001;
     if (odist >= reach && agent.partnerId !== other.id) continue;
-    const aff = calcAffinity(agent.w, other.w);
+    // W の軸ごとの引力と斥力（近似率 S は行動に使わない。WForces）
+    const force = wForce(agent.w, other.w);
     const isCrossSpecies =
       agent.species !== other.species &&
       ((agent.species === 'highlander' && other.species === 'abyssal') ||
@@ -87,6 +90,8 @@ export function applyAgentInteractionsAndMovement(
 
     // 伴侶との接近維持
     if (agent.partnerId === other.id) {
+      // 伴侶の継続：W4 の絶対値と引力が支え、W4 の差と斥力が摩擦として溜まる（MateBonds）
+      if (agent.species === 'human' && other.species === 'human' && odist < 0.085 * k) partnerStrainStep(state, agent, other, force);
       if (odist > 0.022 * k) {
         agent.vx += (odx / odist) * 0.0032;
         agent.vy += (ody / odist) * 0.0032;
@@ -94,8 +99,8 @@ export function applyAgentInteractionsAndMovement(
       continue;
     }
 
-    // 精神的近似率と w4 斥力に基づくパーソナルスペース反発
-    const minSpace = (0.020 + (1 - aff) * 0.032) * myRepel * k;
+    // 間合い：引力が弱いほど・斥力が強いほど広い（両方高い相手は近づきつつ摩擦も残る。w4 の斥力は myRepel）
+    const minSpace = (0.020 + (1 - force.pull) * 0.016 + force.push * 0.032) * myRepel * k;
     if (odist < minSpace) {
       const push = ((minSpace - odist) / minSpace) * 0.0030 * myRepel;
       agent.vx -= (odx / odist) * push;
@@ -123,14 +128,10 @@ export function applyAgentInteractionsAndMovement(
         other.w[k] = clamp(other.w[k] + (agent.w[k] - other.w[k]) * transferRate, -1, 1);
       }
 
-      // 理不尽の蓄積：低近似（aff < 0.25）× 高w4 で自種族への反逆思想が育つ
-      if ((agent.species === 'highlander' || agent.species === 'abyssal') && aff < 0.25) {
+      // 理不尽の蓄積：斥力（摩擦）× 高w4 で自種族への反逆思想が育つ。引力で打ち消さない
+      if ((agent.species === 'highlander' || agent.species === 'abyssal') && force.push > 0) {
         const w4Factor = 0.4 + 0.6 * Math.max(0, agent.w[3]);
-        agent.rebellion = clamp(
-          (agent.rebellion || 0) + (0.25 - aff) * 1.4 * w4Factor,
-          0,
-          100
-        );
+        agent.rebellion = clamp((agent.rebellion || 0) + force.push * 0.35 * w4Factor, 0, 100);
       }
 
       // 異種間（海×山）の取り残され滞在ボンディング
@@ -148,12 +149,13 @@ export function applyAgentInteractionsAndMovement(
           agent.cooldown === 0 &&
           other.cooldown === 0
         ) {
-          agent.bondTimer += (0.35 + aff * 1.7) * (bothStranded ? 1 : 0.6);
-          if (agent.bondTimer >= 20) {
+          // 伴侶形成の蓄積は相手ごと（MateBonds）。W4 の絶対値が押し、引力で偏り、W4 の差と斥力が鈍らせる
+          const gain = (0.35 + 1.7 * (mateDrive(agent.w, other.w) + force.pull)) * (1 - 0.5 * clamp(mateFriction(agent.w, other.w) + force.push, 0, 1)) * (bothStranded ? 1 : 0.6);
+          if (addBondProgress(state, agent, other.id, gain) >= 20) {
             agent.partnerId = other.id;
             other.partnerId = agent.id;
-            agent.bondTimer = 0;
-            other.bondTimer = 0;
+            agent.bondWith = [];
+            other.bondWith = [];
             agent.gestationTimer = 0;
           }
         }
@@ -166,24 +168,27 @@ export function applyAgentInteractionsAndMovement(
         odist < 0.085 * k
       ) {
         const heritageSim = 1.0 - Math.abs(agent.heritage - other.heritage) * 0.5;
-        const effectiveAff = clamp(aff * 0.65 + heritageSim * 0.35, 0, 1);
 
         if (
           canBond(agent, other) &&
           agent.partnerId === null &&
           other.partnerId === null &&
           agent.canConceiveWith(other) &&
-          agent.w[3] > 0 &&
-          other.w[3] > 0 &&
           agent.cooldown === 0 &&
           other.cooldown === 0
         ) {
-          agent.bondTimer += (0.5 + effectiveAff) * (1.2 + heritageSim * 0.8);
-          if (agent.bondTimer >= HUMAN_BOND_THRESHOLD) {
+          // 伴侶形成（docs/human-emergence-causal-repair-spec-2026-12-14.md 第1段階）：双方の |W4| が押し、
+          // 相手選びは w1〜w3 の引力・言葉・接触の履歴と信頼で偏る。W4 の差と斥力は摩擦として鈍らせる。硬い適合閾値は置かない
+          const gain =
+            (0.5 * mateDrive(agent.w, other.w) + 0.5 * force.pull + 0.2) *
+            (1 - 0.5 * clamp(mateFriction(agent.w, other.w) + force.push, 0, 1)) *
+            (1.2 + heritageSim * 0.8) *
+            bondBias(agent, other) * 2;
+          if (addBondProgress(state, agent, other.id, gain) >= HUMAN_BOND_THRESHOLD) {
             agent.partnerId = other.id;
             other.partnerId = agent.id;
-            agent.bondTimer = 0;
-            other.bondTimer = 0;
+            agent.bondWith = [];
+            other.bondWith = [];
             agent.gestationTimer = 0;
             other.gestationTimer = 0;
           }

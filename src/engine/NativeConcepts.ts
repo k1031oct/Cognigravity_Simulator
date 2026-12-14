@@ -53,9 +53,9 @@ export function runNativeStore(state: SimulationWorldState, inst: ConceptInstanc
   }
   if (!carry || !keeper || keeper.energy <= 30 || inst.stock < CARRY_PER_TRIP) return;
   if (murk) {
-    // 溜まった潮珀を人の倉庫へ：人間にとっては塩貨を鋳る素材になる（種族を越えた物の流れ）
+    // 溜まった潮珀を運ぶ人の手元へ：人間の鋳造師が買えば塩貨の素材になる（種族を越えた物の流れ。倉庫はない）
     inst.stock -= CARRY_PER_TRIP;
-    state.warehouse.rawShiohaku += CARRY_PER_TRIP;
+    keeper.larder.rawShiohaku += CARRY_PER_TRIP;
     keeper.energy -= 1;
     return;
   }

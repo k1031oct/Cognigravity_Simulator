@@ -30,7 +30,11 @@ const mainTicks = Number(opt('ticks-main', 8000));
 const gridTicks = Number(opt('ticks-grid', 3000));
 const seeds = opt('seeds', '1000,1148,1296,1333').split(',').map(Number);
 const PARALLEL = 2;
-const BASE = 'e48e8980e428c2ced05a2c491bb2dc5099864e78';
+// 基準コード（--base で変える。第1段階以降は bfff56d）
+const BASE = execSync(`git rev-parse ${opt('base', 'e48e8980e428c2ced05a2c491bb2dc5099864e78')}`, { encoding: 'utf8' }).trim();
+// レポートの名前（--tag。既定は emergence-fix）と指示書
+const TAG = opt('tag', 'emergence-fix');
+const SPEC = opt('spec', 'docs/emergence-meter-expectation-grid-fix-spec-2026-12-14.md');
 const PREV = { commit: 'b8f31c3', report: 'reports/2026-12-14-0dc0c58-emergence.md' };
 const CONDS = [
   ['none', '三機構すべて無効'],
@@ -41,7 +45,7 @@ const CONDS = [
 ];
 
 const git = (a) => execSync(`git ${a}`, { encoding: 'utf8' }).trim();
-const baseDir = resolve('.base-worktree');
+const baseDir = resolve(`.base-worktree-${BASE.slice(0, 7)}`);
 if (modes.has('base')) {
   // 基準コードの worktree（node_modules は今のものを使う）。baseRun.ts を写して走らせる
   if (!existsSync(baseDir)) git(`worktree add --detach ${baseDir} ${BASE}`);
@@ -122,8 +126,8 @@ try {
   build = `失敗\n\n\`\`\`\n${String(e.stdout ?? '').slice(-2000)}${String(e.stderr ?? e).slice(-2000)}\n\`\`\``;
 }
 
-L.push(`# 創発測定・制度予期・空間索引の修正 測定（${short}）`, '');
-L.push(`- 指示書: docs/emergence-meter-expectation-grid-fix-spec-2026-12-14.md（前指示 docs/emergence-measurement-trust-returns-expectation-spec-2026-12-14.md。表の定義の整理は docs/human-emergence-causal-repair-spec-2026-12-14.md 事前整理）`);
+L.push(`# ${TAG === 'emergence-fix' ? '創発測定・制度予期・空間索引の修正' : TAG} 測定（${short}）`, '');
+L.push(`- 指示書: ${SPEC}（前々指示 docs/emergence-meter-expectation-grid-fix-spec-2026-12-14.md、前指示 docs/emergence-measurement-trust-returns-expectation-spec-2026-12-14.md。表の定義の整理は docs/human-emergence-causal-repair-spec-2026-12-14.md 事前整理）`);
 L.push(`- 実行した条件: ${[...modes].join('、')}`);
 L.push(`- 基準コード: ${BASE}`);
 L.push(`- 対象コミット: ${git('rev-parse HEAD')}（作業ツリーの src・scripts の変更 ${git('status --porcelain -- src scripts') ? 'あり' : 'なし'}）`);
@@ -248,6 +252,35 @@ function sectionMain(title, rs) {
   L.push('');
 
   sectionFix(rs);
+  sectionStage1(rs);
+}
+
+/** 第1段階（docs/human-emergence-causal-repair-spec-2026-12-14.md）：W・所有・仕事の因果の生の値 */
+function sectionStage1(rs) {
+  const withS = rs.filter((r) => r.result.stage1);
+  if (withS.length === 0) return;
+  const kv = (o) => Object.entries(o ?? {}).sort(([a], [b]) => a.localeCompare(b)).map(([a, b]) => `${a} ${typeof b === 'number' ? f(b) : b}`).join('、') || '0';
+  const pick = (o, pre) => Object.fromEntries(Object.entries(o ?? {}).filter(([k]) => k.startsWith(pre)).map(([k, v]) => [k.slice(pre.length), v]));
+  L.push('### 第1段階：所有と仕事の因果（測定器の件数。実行全体）', '');
+  L.push('- stock：持ち主のいる在庫どうしの売り買いと、持ち主なく失われた量・受け手のない支払い・利子なしの件数。work：仕事の結末（原料不足で停止・払えず・客なし・交換相手なしなど）。demand：需要の記憶の出どころ。mate：伴侶の蓄積の押し出しと摩擦による解消。', '');
+  head('シード', '条件', 'stock', 'work', 'demand', 'mate', '倉庫に残った欄', '手元の在庫の合計', '需要の記憶 持つ人/件数');
+  for (const r of withS) {
+    const x = r.result.stage1;
+    row(r.result.seed, r.result.cond, kv(pick(x.causal, 'stock:')), kv(pick(x.causal, 'work:')), kv(pick(x.causal, 'demand:')), kv(pick(x.causal, 'mate:')), x.warehouseLeft, kv(x.stockHeld), `${x.demandNotes.holders}/${x.demandNotes.notes}`);
+  }
+  L.push('');
+  L.push('### 第1段階：W の分布・伴侶・引力と斥力（終了時）', '');
+  head('シード', '条件', '人間の W 平均（w1/w2/w3/w4）', 'W の標準偏差', '負/正の人数（軸ごと）', '伴侶の組', '伴侶の軸ごとの差（w1/w2/w3/w4）', '伴侶の旧近似率S', '伴侶の引力/斥力', '伴侶の|W4|', '接触記憶の組', '引力も斥力も0.3以上', '引力だけ0.3以上', '斥力だけ0.3以上', '接触記憶の旧近似率S');
+  for (const r of withS) {
+    const x = r.result.stage1;
+    const w = x.wStats;
+    const p = x.partners;
+    const c = x.contactForces;
+    row(r.result.seed, r.result.cond, w.map((a) => f(a.mean, 3)).join('/'), w.map((a) => f(a.sd, 3)).join('/'), w.map((a) => `${a.neg}/${a.pos}`).join('、'), p.pairs, p.axisDiff.map((v) => f(v, 3)).join('/'), f(p.s, 3), `${f(p.pull, 3)}/${f(p.push, 3)}`, f(p.w4, 3), c.pairs, c.bothHigh, c.pullOnly, c.pushOnly, f(c.sMean, 3));
+  }
+  L.push('');
+  L.push('- 本人が知り得ない全体状態を判断へ使う経路（第1段階で外したもの）：職の需要の世界の空腹率・平均富・平均濁り・同職者数・世界倉庫・施設の有無、鉱脈の一覧からの採掘先、近似率 S（行動の約25か所）、集団平均 W（共同体・組織の加入と熱量・改宗）、建築の大工の全員招集、三次産業（酒場・語り・傭兵）の全員への効果、静寂期の門6か所。', '');
+  L.push('- 残っている経路（第2・3段階の対象。件数は数えていない）：組織の類型・長の適性（集団の W の平均と広がり）、領域の関係値・火種、統治と税、裁きの受け入れの領域統計（rel）、市と祭りの参加者の選び方、免許、方針ボット、概念・信念の世界の比較、商人の交換で得る食料（相手の手元ではなく自然から）。', '');
 }
 
 /** 2026-12-14 修正指示の値（仲介・裁き・免許・概念・技能別の実収穫・民兵） */
@@ -372,7 +405,7 @@ function readPrev() {
 
 function sectionCompare(mainRs, baseRs) {
   const prev = readPrev();
-  L.push('## 基準・前レポート・今回の主要数字（各シード × 8,000 Tick、三機構すべて有効）', '');
+  L.push(`## 基準・前レポート・今回の主要数字（各シード × ${mainTicks} Tick、三機構すべて有効）`, '');
   L.push(`- 基準: ${BASE}（このスクリプトの base 条件で同じ環境で測った値。測っていなければ n/a）`);
   L.push(`- 前レポート: ${PREV.commit}（${PREV.report}。表から読んだ値。${prev ? '' : 'ファイルなし'}）`);
   L.push(`- 今回: ${short}`, '');
@@ -460,7 +493,7 @@ L.push('');
 L.push(`- 空間索引：正確さは ${gridTicks} Tick までの状態一致で確認。性能改善は未確認（成熟区間の索引なし条件を測っていない）。`, '');
 
 mkdirSync('reports', { recursive: true });
-const path = `reports/${date}-${short}-emergence-fix${modes.size < 4 ? `-${[...modes].join("-")}` : ""}.md`;
+const path = `reports/${date}-${short}-${TAG}${modes.size < 4 ? `-${[...modes].join("-")}` : ""}.md`;
 writeFileSync(path, L.join('\n'));
 writeFileSync('reports/latest.md', [`<!-- 最新の測定：${path} と同じ内容 -->`, '', ...L].join('\n'));
 console.error(`書き出し: ${path}`);

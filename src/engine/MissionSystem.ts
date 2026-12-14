@@ -31,7 +31,9 @@ import type { SeededRandom } from '../utils/prng';
 import type { JobId } from '../data/ecologyAndIndustries';
 import { getJobDefinition } from '../data/ecologyAndIndustries';
 import { FERTILE_START_RATIO } from '../data/worldConstants';
-import { calcAffinity, clamp } from '../utils/math';
+import { clamp } from '../utils/math';
+import { wForce } from './WForces';
+import { useOwnOrBuy } from './OwnedStock';
 import { purchasedFoodShare } from './FoodMarket';
 import type { GoodKind } from '../models/CommerceTypes';
 import { buyGood } from './Trade';
@@ -106,8 +108,6 @@ const GRIEVANCE_EASED_PER_SUCCESS = 4;
 const MAKE_TICKS = 80;
 /** 課題として引き受ける差し迫り具合の下限 */
 const MIN_URGENCY = 0.25;
-/** 助けに応える近似率（声が届く範囲は骨笛の伝達様式で決まる。晴れた空気中で 0.2） */
-const HELP_AFFINITY = 0.65;
 /** 課題の破綻率の移動平均のならし（1回の結末が占める重み） */
 const FAIL_RATE_SMOOTHING = 0.3;
 /** 助けを求めるイベントのログ間隔（ティック） */
@@ -228,8 +228,10 @@ function callForHelp(state: SimulationWorldState, a: WorldAgent, m: Mission): bo
   for (const x of broadcastSos(state, a, m.kind)) {
     if (!isSocialBeing(x)) continue;
     if (x.wealth < need * 2 + 3) continue;
-    const aff = calcAffinity(a.w, x.w);
-    if (aff >= HELP_AFFINITY && aff > best) {
+    // 応える側から見た引力。斥力が引力を上回る相手には応えない（WForces）
+    const force = wForce(x.w, a.w);
+    const aff = force.pull;
+    if (force.pull >= force.push && aff > best) {
       best = aff;
       helper = x;
     }
@@ -314,11 +316,11 @@ function advanceMission(state: SimulationWorldState, a: WorldAgent, m: Mission):
   if (m.route === 'make') {
     m.progress += MISSION_REVIEW_TICKS / MAKE_TICKS;
     if (m.progress < 1) return;
-    if (state.warehouse.materials < 1) {
+    // 材は自分の手元か、見える持ち主から買う。なければ不足で止まる（OwnedStock）
+    if (useOwnOrBuy(state, a, 'materials', 1, 'make') < 1 - 1e-6) {
       finish(false);
       return;
     }
-    state.warehouse.materials--;
     // 聞いた作り方は、欠けていれば試しても成らない（話し手への信頼に返る。SpeakerTrust）
     if (!trialRecipe(state, a)) {
       finish(false);

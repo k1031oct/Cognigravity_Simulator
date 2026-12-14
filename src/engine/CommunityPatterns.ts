@@ -17,10 +17,10 @@ import { MURK_FAILURE_NOISE } from './NativeProblems';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
-import { COMMUNITY_MIN_AFFINITY, getCommunityDefinition } from '../data/conflictsAndCommunities';
+import { getCommunityDefinition } from '../data/conflictsAndCommunities';
 import type { CommunityTypeId } from '../data/conflictsAndCommunities';
 import { infoDistance } from '../data/informationChannels';
-import { calcAffinity } from '../utils/math';
+import { groupForces, presentForces, pushOverPull } from './WForces';
 import { easeGrievance } from './Grievance';
 import { reportDeed } from './Renown';
 
@@ -69,7 +69,6 @@ const BUD_REVIEW_TICKS = 20;
 const GRIEVANCE_PURPOSE = 15;
 /** 誘う人の帰属（w3）の下限と、誘いに応じる考え方の近さ */
 const INVITER_W3 = 0.3;
-const INVITE_AFFINITY = COMMUNITY_MIN_AFFINITY - 0.08;
 /** 構成員の上限 */
 const MAX_MEMBERS = 24;
 /** 近くの仲間1人あたり、見直しごとに和らぐ不満 */
@@ -135,9 +134,6 @@ export function classifyCommunity(purpose: PurposeKind, members: WorldAgent[]): 
   }
 }
 
-function centerW(members: WorldAgent[]): [number, number, number, number] {
-  return [0, 1, 2, 3].map((i) => mean(members.map((a) => a.w[i]))) as [number, number, number, number];
-}
 
 /**
  * 毎ティック呼ぶ。人それぞれ自分の見直しの日に：
@@ -161,7 +157,9 @@ export function processCommunities(state: SimulationWorldState, humans: WorldAge
       const ms = membersOf(mine);
       const cx = mean(ms.map((m) => m.x));
       const cy = mean(ms.map((m) => m.y));
-      const drifted = purpose !== mine.purpose && calcAffinity(a.w, centerW(ms)) < COMMUNITY_MIN_AFFINITY;
+      // 目的が変わり、実際に接した仲間（記憶がなければそばの仲間）からの斥力が引力を上回れば離れる（集団平均 W は使わない）
+      const f = groupForces(a, ms) ?? presentForces(a, ms.filter((m) => Math.hypot(m.x - a.x, m.y - a.y) <= near));
+      const drifted = purpose !== mine.purpose && f !== null && f.push > f.pull;
       if (drifted || Math.hypot(a.x - cx, a.y - cy) > near * 4) {
         mine.memberIds = mine.memberIds.filter((id) => id !== a.id);
         communityOf.delete(a.id);
@@ -174,11 +172,13 @@ export function processCommunities(state: SimulationWorldState, humans: WorldAge
     if (!purpose) continue;
     for (const o of humans) {
       if (o === a || Math.abs(o.x - a.x) > near || Math.abs(o.y - a.y) > near) continue;
-      if (Math.hypot(o.x - a.x, o.y - a.y) > near || calcAffinity(a.w, o.w) < COMMUNITY_MIN_AFFINITY) continue;
+      if (Math.hypot(o.x - a.x, o.y - a.y) > near || pushOverPull(a.w, o.w)) continue;
       const theirs = communityOf.get(o.id);
       if (theirs) {
         if (theirs.purpose !== purpose || theirs.memberIds.length >= MAX_MEMBERS) continue;
-        if (calcAffinity(a.w, centerW(membersOf(theirs))) < COMMUNITY_MIN_AFFINITY) continue;
+        const tm = membersOf(theirs);
+        const tf = groupForces(a, tm) ?? presentForces(a, tm.filter((m) => Math.hypot(m.x - a.x, m.y - a.y) <= near));
+        if (tf && tf.push > tf.pull) continue;
         theirs.memberIds.push(a.id);
         communityOf.set(a.id, theirs);
         break;
@@ -230,7 +230,8 @@ function invite(
 ): void {
   for (const o of humans) {
     if (communityOf.has(o.id) || Math.abs(o.x - a.x) > near || Math.abs(o.y - a.y) > near) continue;
-    if (Math.hypot(o.x - a.x, o.y - a.y) > near || calcAffinity(a.w, o.w) < INVITE_AFFINITY) continue;
+    // 誘われる側から見た引力。斥力が上回れば応じない
+    if (Math.hypot(o.x - a.x, o.y - a.y) > near || pushOverPull(o.w, a.w)) continue;
     const theirs = purposeOf(state, o);
     if (theirs !== null && theirs !== c.purpose && theirs !== 'future_stillness') continue;
     c.memberIds.push(o.id);

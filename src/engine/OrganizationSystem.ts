@@ -35,7 +35,6 @@ import type { CognitionVector } from '../models/types';
 import { getCommunityDefinition, type CommunityTypeId } from '../data/conflictsAndCommunities';
 import {
   ALLIANCE_THRESHOLD,
-  CONVERT_AFFINITY,
   CONVERT_PER_REVIEW,
   GOVERNMENT_MIN_POP,
   GUARD_FEE,
@@ -63,7 +62,9 @@ import {
   type OrgRecordCategory,
 } from '../data/organizations';
 import { COMMUNITY_MIN_MEMBERS } from '../data/conflictsAndCommunities';
-import { calcAffinity, clamp } from '../utils/math';
+import { groupForces } from './WForces';
+import { lostWithoutOwner } from './OwnedStock';
+import { clamp } from '../utils/math';
 import { isResident } from './TerritorySystem';
 import { noteIncidentObstruction, pactBetween, recordObstruction } from './TradeLedger';
 import { territoryLabel } from '../models/TerritoryTypes';
@@ -157,14 +158,14 @@ function kindAptitude(kind: CommunityTypeId, a: WorldAgent): number {
  * 長の資質（性質定義 6-2）。初代は不満と W の傾向（集団の中心に近く、突出した向きを持つ）から立ち、
  * 2代目以降は W ではなく熱量で選ばれる。どちらも働き盛りであることと、行い（越境の蓄積）を少し重んじる
  */
-function leaderScore(kind: CommunityTypeId, center: CognitionVector, stats: { mean: number[]; sd: number[] }, a: WorldAgent, succession: boolean): number {
+function leaderScore(kind: CommunityTypeId, members: readonly WorldAgent[], stats: { mean: number[]; sd: number[] }, a: WorldAgent, succession: boolean): number {
   const ageRatio = a.age / Math.max(1, a.maxAge);
   const prime = ageRatio < 0.18 ? 0 : clamp(1 - Math.abs(ageRatio - 0.4) / 0.35, 0, 1);
   const deeds = clamp(a.effCharge / 60, 0, 1);
   if (succession) return 0.7 * a.zeal + 0.15 * prime + 0.15 * deeds;
   // W の傾向：仲間の中で考え方が際立っているほど（仲間の広がりで測る）、旗を掲げる人になる
   const z = distinctiveAxis(a, stats).z;
-  return 0.3 * clamp(z / 3, 0, 1) + 0.3 * clamp(a.grievance / 50, 0, 1) + 0.1 * calcAffinity(a.w, center) + 0.15 * prime + 0.15 * kindAptitude(kind, a);
+  return 0.3 * clamp(z / 3, 0, 1) + 0.3 * clamp(a.grievance / 50, 0, 1) + 0.1 * (groupForces(a, members)?.pull ?? 0) + 0.15 * prime + 0.15 * kindAptitude(kind, a);
 }
 
 function territoryAt(state: SimulationWorldState, x: number, y: number): Territory | null {
@@ -260,7 +261,7 @@ function absorbCommunities(state: SimulationWorldState, byId: Map<number, WorldA
       free = free.slice(0, Math.max(0, ORG_MAX_MEMBERS - match.memberIds.length));
       for (const a of free) {
         a.orgId = match.id;
-        kindleZeal(a, meanW(membersOf(match, byId)));
+        kindleZeal(a, membersOf(match, byId));
       }
       match.memberIds = [...match.memberIds, ...free.map((a) => a.id)].sort((x, y) => x - y);
       match.peakMembers = Math.max(match.peakMembers, match.memberIds.length);
@@ -279,7 +280,7 @@ function absorbCommunities(state: SimulationWorldState, byId: Map<number, WorldA
       free = free.slice(0, Math.max(0, ORG_MAX_MEMBERS - sibling.memberIds.length));
       for (const a of free) {
         a.orgId = sibling.id;
-        kindleZeal(a, meanW(membersOf(sibling, byId)));
+        kindleZeal(a, membersOf(sibling, byId));
       }
       sibling.memberIds = [...sibling.memberIds, ...free.map((a) => a.id)].sort((x, y) => x - y);
       sibling.peakMembers = Math.max(sibling.peakMembers, sibling.memberIds.length);
@@ -321,9 +322,8 @@ function foundOrganization(
     peakMembers: founders.length,
   };
   for (const a of founders) a.orgId = org.id;
-  // 結成のとき、仲間の中心と考え方が近い人ほど熱量が宿る
-  const center = meanW(founders);
-  for (const a of founders) kindleZeal(a, center);
+  // 結成のとき、実際に接触した仲間から感じる引力が強い人ほど熱量が宿る（集団平均 W は使わない）
+  for (const a of founders) kindleZeal(a, founders);
   state.organizations.push(org);
   state.orgStats.founded++;
   // 再興した領域では、前の文明紀の同じ類型の組織の系譜を継ぐ（CivilizationSystem）
@@ -351,9 +351,9 @@ function dissolveSmallOrganizations(state: SimulationWorldState, byId: Map<numbe
     }
     org.lowReviews++;
     if (org.lowReviews < 2) continue;
-    // 金庫は残った構成員で分け、誰もいなければ街の鋳造庫へ
+    // 金庫は残った構成員で分け、誰もいなければ失われる（倉庫はない。OwnedStock）
     if (ms.length > 0) for (const a of ms) a.wealth += org.treasury / ms.length;
-    else state.warehouse.saltCurrency += org.treasury;
+    else lostWithoutOwner(state, '組織の金庫', org.treasury);
     org.treasury = 0;
     for (const a of ms) a.orgId = null;
     state.organizations = state.organizations.filter((o) => o !== org);
@@ -383,7 +383,7 @@ function ensureLeader(state: SimulationWorldState, org: Organization, byId: Map<
     sd: [0, 1, 2, 3].map((i) => Math.sqrt(ms.reduce((s, a) => s + (a.w[i] - center[i]) ** 2, 0) / ms.length)),
   };
   const ranked = ms
-    .map((a) => ({ a, s: leaderScore(org.kind, center, memberStats, a, org.generations > 0) }))
+    .map((a) => ({ a, s: leaderScore(org.kind, ms, memberStats, a, org.generations > 0) }))
     .sort((x, y) => y.s - x.s || x.a.id - y.a.id);
   const title = LEADER_TITLES[org.kind];
   const first = ranked[0];
@@ -489,8 +489,7 @@ function pursuePurpose(
   }
 
   if (FAITH_KINDS.has(org.kind)) {
-    // 信仰の組織は、本拠の近くで考えの近い人を引き入れる
-    const center = meanW(ms);
+    // 信仰の組織は、本拠の近くで、接触した構成員に引力を感じる（斥力が上回らない）人を引き入れる（集団平均 W は使わない）
     const reach = territoryDistance(state.scale, 'settlementRadius');
     const t = org.territoryId !== null ? state.territories.find((x) => x.id === org.territoryId) : undefined;
     const converts = humans
@@ -498,7 +497,7 @@ function pursuePurpose(
         (a) =>
           a.orgId === null &&
           (t ? a.territoryId === t.id : Math.hypot(a.homeX - org.seatX, a.homeY - org.seatY) <= reach) &&
-          calcAffinity(a.w, center) >= CONVERT_AFFINITY
+          drawnTo(a, ms)
       )
       .slice(0, CONVERT_PER_REVIEW);
     for (const a of converts) {
@@ -540,7 +539,10 @@ function reviewGovernments(state: SimulationWorldState, byId: Map<number, WorldA
     // 廃墟になった領域の統治は終わり、金庫は世界の鋳造庫へ
     if (t.ruinTick !== null || t.memberIds.length < GOVERNMENT_MIN_POP / 2) {
       if (gov) {
-        state.warehouse.saltCurrency += gov.treasury;
+        // 金庫は長の手元へ。長がいなければ失われる（倉庫はない。OwnedStock）
+        const holder = gov.leaderId !== null ? byId.get(gov.leaderId) : undefined;
+        if (holder) holder.wealth += gov.treasury;
+        else lostWithoutOwner(state, '統治の金庫', gov.treasury);
         addOrgRecord(state, 'governance', territoryLabel(t), `『${territoryLabel(t)}』の${govLabel(gov)}は、人が減って絶えました。`);
         if (gov.guardOrgId !== null) {
           const g = state.organizations.find((o) => o.id === gov.guardOrgId);
@@ -952,4 +954,10 @@ function raid(state: SimulationWorldState, rel: PolityRelation, A: Polity, B: Po
   if (rel.raids % 3 === 1) {
     addOrgRecord(state, 'diplomacy', `${A.name}・${B.name}`, `『${winP.name}』の戦い手が『${loseP.name}』を打ち負かし、倉庫の食料を奪いました。`);
   }
+}
+
+/** 実際に接触した構成員から感じる引力が斥力以上で、引力がある（WForces） */
+function drawnTo(a: WorldAgent, ms: readonly WorldAgent[]): boolean {
+  const f = groupForces(a, ms);
+  return f !== null && f.pull > 0 && f.pull >= f.push;
 }

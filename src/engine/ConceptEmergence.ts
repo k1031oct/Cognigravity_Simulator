@@ -424,7 +424,7 @@ export function noteFailureNearConcepts(state: SimulationWorldState, a: WorldAge
 /** 毎ティック呼ぶ（学習の伝播の後） */
 export function processConcepts(state: SimulationWorldState, byId: Map<number, WorldAgent>): void {
   const lw = state.learning;
-  if (!lw.enabled || state.isDormantEra) return;
+  if (!lw.enabled) return; // （静寂期は観測ラベル。人間が0でも止めない。docs/human-emergence-causal-repair-spec-2026-12-14.md）
   if (state.tick % 10 === 0) runEffects(state, byId);
   for (const inst of lw.instances) {
     if (inst.status === 'abandoned') continue;

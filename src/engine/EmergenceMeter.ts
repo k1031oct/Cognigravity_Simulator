@@ -290,6 +290,11 @@ export interface EmergenceMeter {
   caps: CapCounters;
   /** 協定のラベル前に観測された、領域をまたぐ売り買い */
   crossTradesBeforePact: number;
+  /**
+   * 因果を人へ戻す修正の測定（docs/human-emergence-causal-repair-spec-2026-12-14.md）。キーは「分類:中身」。
+   * 例：stock:無主の在庫、work:依頼・受諾・拒否・空振り・不足で停止、mate:形成・解消、demand:需要の記憶の出どころ
+   */
+  causal: Record<string, number>;
   lastIds: Map<number, Species>;
   lastSkillHolders: Partial<Record<SkillId, number>>;
 }
@@ -337,7 +342,7 @@ export function meterOf(state: SimulationWorldState): EmergenceMeter {
         trialWitnesses: 0, trialsWitnessed: 0, judgeFallback: {}, judgeByThirdParty: 0, judgeSame: 0, judgeChanged: 0, judgeTimes: new Map(), lastJudge: new Map(), licenseFlippedComply: 0, licenseFlippedDefy: 0, leaderChanged: 0, orgGone: 0,
       },
       caps: { contactsOver: 0, storiesOver: 0, expectationsOver: 0, skillSummaryOver: 0, checks: 0 },
-      crossTradesBeforePact: 0,
+      crossTradesBeforePact: 0, causal: {},
       lastIds: new Map(),
       lastSkillHolders: {},
     };
@@ -514,7 +519,8 @@ export function sampleMeter(state: SimulationWorldState, tideLevel: number | nul
     pactsBroken: L.pacts.filter((p) => p.broken !== null).length,
     records: state.infoRecords.length,
     food: { raw, preserved },
-    materials: state.warehouse.materials,
+    // 手元の材の合計（倉庫はない。docs/human-emergence-causal-repair-spec-2026-12-14.md）
+    materials: state.agents.reduce((s, a) => s + a.larder.materials, 0),
     tideLevel,
     roads: state.roads.length,
     venues: state.venues.venues.length,
@@ -626,4 +632,9 @@ export function skillStat(state: SimulationWorldState, skill: string): SkillRetu
     tries: 0, ok: 0, food: 0, coin: 0, mat: 0, timedRounds: 0, ticks: 0, harm: 0, miss: 0,
     factorHist: new Array(FACTOR_BINS).fill(0), factorN: 0, atMin: 0, atMax: 0, leftJob: 0,
   });
+}
+
+/** 因果の修正の測定（世界の外。住民の判断には戻さない） */
+export function noteCausal(state: SimulationWorldState, key: string, n = 1): void {
+  bump(meterOf(state).causal, key, n);
 }

@@ -1,0 +1,61 @@
+/**
+ * 伴侶形成と継続（docs/human-emergence-causal-repair-spec-2026-12-14.md 第1段階「Wの軸ごとの引力と斥力」）
+ *
+ *  - 伴侶形成の蓄積は相手ごとに持つ（最大4人。いちばん薄い相手から押し出す）。
+ *  - 双方の W4 の絶対値は伴侶形成と継続を押し、W4 の差は摩擦になる。相手選びは w1〜w3 の引力、言葉、接触の履歴、信頼で偏る。
+ *  - 新しい硬い適合閾値は置かない。乱数は使わない。
+ */
+
+import type { SimulationWorldState } from '../models/WorldState';
+import type { WorldAgent } from '../models/WorldAgent';
+import { langOf } from '../models/WorldAgent';
+import { mateDrive, mateFriction, type WForce } from './WForces';
+import { noteCausal } from './EmergenceMeter';
+
+const BOND_SLOTS = 4;
+const BOND_FADE_TICKS = 1000;
+/** 伴侶の摩擦が溜まる・抜ける速さ（1ティック、近くにいる時）と、別れに至る蓄積 */
+const STRAIN_RATE = 0.004;
+const STRAIN_LIMIT = 1;
+
+/** 相手ごとの蓄積を足し、今の値を返す。会わない相手への蓄積はゆっくり薄れる（約1000Tickで1/e） */
+export function addBondProgress(state: SimulationWorldState, a: WorldAgent, otherId: number, gain: number): number {
+  const live = (x: { v: number; t: number }): number => x.v * Math.exp(-(state.tick - x.t) / BOND_FADE_TICKS);
+  let e = a.bondWith.find((x) => x.id === otherId);
+  if (e) {
+    e.v = live(e) + Math.max(0, gain);
+    e.t = state.tick;
+    return e.v;
+  }
+  e = { id: otherId, v: Math.max(0, gain), t: state.tick };
+  a.bondWith.push(e);
+  if (a.bondWith.length > BOND_SLOTS) {
+    let weakest = 0;
+    for (let i = 1; i < a.bondWith.length; i++) if (live(a.bondWith[i]) < live(a.bondWith[weakest])) weakest = i;
+    a.bondWith.splice(weakest, 1);
+    noteCausal(state, 'mate:蓄積の押し出し');
+  }
+  return e.v;
+}
+
+/** 言葉・接触の履歴・信頼による偏り（0.56〜1.2） */
+export function bondBias(a: WorldAgent, b: WorldAgent): number {
+  const tongue = langOf(a) === langOf(b) ? 1 : 0.7;
+  const c = a.contacts.find((x) => x.fromId === b.id);
+  const known = c ? 0.8 + 0.4 * (c.trust ?? 0.5) : 0.8;
+  return tongue * known;
+}
+
+/** 伴侶のそばにいる1ティック：摩擦（W4 の差・斥力）が溜まり、W4 の絶対値と引力で抜ける。溜まり切ると別れる */
+export function partnerStrainStep(state: SimulationWorldState, a: WorldAgent, p: WorldAgent, force: WForce): void {
+  const strain = mateFriction(a.w, p.w) + force.push;
+  const hold = mateDrive(a.w, p.w) + force.pull;
+  a.partnerStrain = Math.max(0, a.partnerStrain + STRAIN_RATE * strain - STRAIN_RATE * 0.5 * hold);
+  // 身ごもっている間は別れない（胎は伴侶のいる間に育つ仕組みのため。摩擦は溜まり続ける）
+  if (a.partnerStrain < STRAIN_LIMIT || a.gestationTimer > 0 || p.gestationTimer > 0) return;
+  a.partnerId = null;
+  p.partnerId = null;
+  a.partnerStrain = 0;
+  p.partnerStrain = 0;
+  noteCausal(state, 'mate:摩擦で解消');
+}

@@ -17,8 +17,6 @@
 import { noteRound } from './WorkReturns';
 import { personalDailyFoodNeed } from './PopulationCarryingCapacity';
 import { partsTaker } from './Harvesting';
-import { digAt } from './space/PlacePackets';
-import { restsFromDigging } from './space/CaveOmens';
 import { noteEarning } from './Skills';
 import { noteHarvest } from './Trade';
 import { forEachEconomy } from './LocalEconomy';
@@ -43,6 +41,9 @@ import { clamp } from '../utils/math';
 import { TOOL_WORK_BONUS } from '../data/worldConstants';
 import { metersToNorm } from '../data/worldScale';
 import { nearbyAgents } from './InformationPropagation';
+import { infoDistance } from '../data/informationChannels';
+import { useOwnOrBuy } from './OwnedStock';
+import { noteCausal } from './EmergenceMeter';
 import { FIRST_PRICES } from '../models/CommerceTypes';
 import { processDecomposers } from './DecomposerEngine';
 
@@ -145,10 +146,9 @@ export function processEcologyAndSupply(
   forEachEconomy(state, () => {
     const workers = state.agents.filter(isWorkingHuman);
     if (workers.length === 0) return;
-    const jobs = countJobLabor(state);
-    runPrimaryIndustry(state, jobs);
-    runSecondaryIndustry(state, jobs);
-    runTertiaryIndustry(state, jobs, workers);
+    runPrimaryIndustry(state, workers);
+    runSecondaryIndustry(state, workers);
+    runTertiaryIndustry(state, workers);
   });
 }
 
@@ -233,13 +233,23 @@ function deliverWorkerFood(
         // 塩舐めヤギの乳
         addFood(wh, 'milk', (perWorkerDaily.herder ?? 0) * days);
         break;
-      case 'merchant':
-        // 海の民と鮮魚を、山の民と獣肉を交換して持ち帰る
-        if (nativesPresent) {
-          addFood(wh, 'fish', MERCHANT_FOOD_PER_DAY * 0.5 * days);
-          addFood(wh, 'meat', MERCHANT_FOOD_PER_DAY * 0.5 * days);
+      case 'merchant': {
+        // 海の民と鮮魚を、山の民と獣肉を交換して持ち帰る：実際に会えた相手とだけ。相手に塩貨を払う
+        const r = infoDistance(state.scale, 'deedSee');
+        const partner = nativesPresent
+          ? nearbyAgents(state, a.x, a.y, r).find((o) => o.species !== 'human' && Math.hypot(o.x - a.x, o.y - a.y) <= r)
+          : undefined;
+        if (!partner) {
+          noteCausal(state, 'work:商人の交換相手なし');
+          break;
         }
+        const qty = MERCHANT_FOOD_PER_DAY * days;
+        const pay = a.spend(Math.min(a.wealth, qty * 0.5));
+        partner.wealth += pay;
+        addFood(wh, partner.species === 'abyssal' ? 'fish' : 'meat', qty);
+        noteCausal(state, 'work:商人が交換した');
         break;
+      }
     }
     // 観測：獲れた食料の流れ（R_food 用）。遠くの飢えを知る作り手は、その一部を売り置きにする（Trade）
     state.foodInflowThisTick += rawFoodTotal(wh) - stockBefore;
@@ -299,147 +309,135 @@ function updateDevelopment(state: SimulationWorldState, jobs: Record<JobId, numb
   eco.farmlandLevel = step(eco.farmlandLevel, jobs.farmer + jobs.herder);
 }
 
-function runPrimaryIndustry(state: SimulationWorldState, jobs: Record<JobId, number>): void {
+/**
+ * 一次産業（MacroTick）。採った原料は採った本人の手元に入る（倉庫はない。docs/human-emergence-causal-repair-spec-2026-12-14.md）。
+ * 潮珀の採掘は、鉱脈を知って到達した本人が掘る（HumanBehavior）ので、ここでは数えない
+ */
+function runPrimaryIndustry(state: SimulationWorldState, workers: WorldAgent[]): void {
   const eco = state.ecosystem;
-  const wh = state.warehouse;
-
-  // 食料（鮮魚・獣肉・卵・野草・乳・海藻）は deliverWorkerFood で一人ひとりの仕事の周期に納める
-
-  // 養殖師：珊瑚棚で潮珀も育てる
-  wh.rawShiohaku += perMacro(jobs.aquaculturist * 0.15 * eco.aquacultureLevel);
-
-  // 農耕師：段々畑で霧吸い苔・無影シダ・塩華アシも計画栽培
-  wh.mistMoss += perMacro(jobs.farmer * 0.2);
-  wh.herbs += perMacro(jobs.farmer * 0.15);
-  wh.reeds += perMacro(jobs.farmer * 0.1);
-
-  // 伐採管理士：黒木材と可燃アシ茎（野生から）、無影シダ
-  wh.materials += harvestProduct(eco, 'materials', perMacro(jobs.forester * 1.2));
-  wh.reeds += harvestProduct(eco, 'reeds', perMacro(jobs.forester * 0.5));
-  wh.herbs += harvestProduct(eco, 'herbs', perMacro(jobs.forester * 0.2));
-
-  // 漁師は副産物として霧吸い苔・原石珊瑚も少し持ち帰る
-  wh.mistMoss += harvestProduct(eco, 'mistMoss', perMacro(jobs.fisher_hunter * 0.1));
-  wh.coral += harvestProduct(eco, 'coral', perMacro(jobs.fisher_hunter * 0.1));
-
-  // 潮珀採掘師：天然の潮珀鉱脈（shiohakuNodes）を掘る。掘り尽くせば鉱脈は消える
-  // 崩落の予兆から掘るのをやめると決めた採掘師の手は、その間は止まる
-  let resting = 0;
-  for (const a of state.agents) if (a.job === 'miner' && restsFromDigging(state, a) && isWorkingHuman(a)) resting += a.workCapacity;
-  mineShiohaku(state, perMacro(Math.max(0, jobs.miner - resting)));
-}
-
-function mineShiohaku(state: SimulationWorldState, amount: number): void {
-  let remaining = amount;
-  while (remaining > 0 && state.shiohakuNodes.length > 0) {
-    const node = state.shiohakuNodes[0];
-    const take = Math.min(remaining, node.value / 10);
-    node.value -= take * 10;
-    state.warehouse.rawShiohaku += take;
-    remaining -= take;
-    digAt(state, node.x, node.y, take, null, '潮珀採掘師が鉱脈を掘った');
-    state.space.stats.amberMined += take * 10;
-    if (node.value <= 0.5) state.shiohakuNodes.shift();
+  for (const a of workers) {
+    const cap = a.workCapacity;
+    if (cap <= 0 || !a.job) continue;
+    const l = a.larder;
+    switch (a.job) {
+      case 'aquaculturist':
+        // 珊瑚棚で潮珀も育てる
+        l.rawShiohaku += perMacro(cap * 0.15 * eco.aquacultureLevel);
+        break;
+      case 'farmer':
+        // 段々畑で霧吸い苔・無影シダ・塩華アシも計画栽培
+        l.mistMoss += perMacro(cap * 0.2);
+        l.herbs += perMacro(cap * 0.15);
+        l.reeds += perMacro(cap * 0.1);
+        break;
+      case 'forester':
+        // 黒木材と可燃アシ茎（野生から）、無影シダ
+        l.materials += harvestProduct(eco, 'materials', perMacro(cap * 1.2));
+        l.reeds += harvestProduct(eco, 'reeds', perMacro(cap * 0.5));
+        l.herbs += harvestProduct(eco, 'herbs', perMacro(cap * 0.2));
+        break;
+      case 'fisher_hunter':
+        // 副産物として霧吸い苔・原石珊瑚も少し持ち帰る
+        l.mistMoss += harvestProduct(eco, 'mistMoss', perMacro(cap * 0.1));
+        l.coral += harvestProduct(eco, 'coral', perMacro(cap * 0.1));
+        break;
+    }
   }
 }
 
-function runSecondaryIndustry(state: SimulationWorldState, jobs: Record<JobId, number>): void {
-  const wh = state.warehouse;
-
-  // 塩蔵・発酵加工師の保存食づくりは preserveFoodPerTick で毎ティック進める
-
-  // 塩貨鋳造師：原石潮珀を砕いて塩貨を鋳造（1:3）
-  const mint = Math.min(wh.rawShiohaku, perMacro(jobs.minter * MINT_PER_WORKER));
-  wh.rawShiohaku -= mint;
-  wh.saltCurrency += mint * 3;
-
-  // 作った品は作り手の手元に置き、売り買いで渡す（市場はない）。作り手は自分の覚えている値段が下がり、
-  // 手元に売れ残りが溜まっているほど手が鈍る
+/**
+ * 二次産業（MacroTick）。作り手は手元の原料を使い、足りなければ見える持ち主から買う。どちらもなければ止まる（OwnedStock）。
+ * 作った品は作り手の手元に置き、売り買いで渡す
+ */
+function runSecondaryIndustry(state: SimulationWorldState, workers: WorldAgent[]): void {
+  // 作り手は自分の覚えている値段が下がり、手元に売れ残りが溜まっているほど手が鈍る
   const pace = (a: WorldAgent, kind: 'gloves' | 'tool' | 'weapon' | 'mistWater', held: number): number =>
     clamp(a.priceSeen[kind] / FIRST_PRICES[kind], 0.25, 1) * clamp(1.5 - 0.1 * held, 0.2, 1);
-  const workersOf = (job: JobId): WorldAgent[] => state.agents.filter((a) => a.job === job && a.workCapacity > 0 && isWorkingHuman(a));
-
-  // 境界道具職人：資材 → 道具（亜鉛手袋・骨笛・風鈴）と、手袋・防護具の量産品
-  for (const a of workersOf('artisan')) {
-    const craft = Math.min(wh.materials, perMacro(a.workCapacity * CRAFT_PER_WORKER) * pace(a, 'tool', a.larder.tools));
-    wh.materials -= craft;
-    a.larder.tools += craft;
-    a.larder.wares += craft * pace(a, 'gloves', a.larder.wares);
-  }
-
-  // 霧水・薬草調合師：霧吸い苔 → 精製霧水
-  for (const a of workersOf('apothecary')) {
-    const brew = Math.min(wh.mistMoss, perMacro(a.workCapacity * BREW_PER_WORKER) * pace(a, 'mistWater', a.larder.mistWater));
-    wh.mistMoss -= brew;
-    a.larder.mistWater += brew * 2;
-  }
-  // 冷え手の煎じ薬（無影シダ）は、調合師が患者を診るときに使う（Medicine。治るかどうかは習熟と重症度で決まる）
-
-  // 境界武具師：黒木・塩華アシ → 黒木の打撃槍・煙幕筒・潮珀の共鳴鈴
-  for (const a of workersOf('weaponsmith')) {
-    const forge = Math.min(wh.materials, wh.reeds * 2, perMacro(a.workCapacity * CRAFT_PER_WORKER) * pace(a, 'weapon', a.larder.weapons));
-    wh.materials -= forge;
-    wh.reeds = Math.max(0, wh.reeds - forge * 0.5);
-    a.larder.weapons += forge;
+  for (const a of workers) {
+    if (a.workCapacity <= 0) continue;
+    switch (a.job) {
+      case 'minter': {
+        // 塩貨鋳造師：手元の原石潮珀を砕いて塩貨を鋳造（1:3）。鋳た塩貨は鋳造師のもの
+        const mint = useOwnOrBuy(state, a, 'rawShiohaku', perMacro(a.workCapacity * MINT_PER_WORKER), 'mint');
+        a.wealth += mint * 3;
+        noteEarning(state, a, 'minter', mint * 3);
+        break;
+      }
+      case 'artisan': {
+        // 境界道具職人：資材 → 道具（亜鉛手袋・骨笛・風鈴）と、手袋・防護具の量産品
+        const craft = useOwnOrBuy(state, a, 'materials', perMacro(a.workCapacity * CRAFT_PER_WORKER) * pace(a, 'tool', a.larder.tools), 'craft');
+        a.larder.tools += craft;
+        a.larder.wares += craft * pace(a, 'gloves', a.larder.wares);
+        break;
+      }
+      case 'apothecary': {
+        // 霧水・薬草調合師：霧吸い苔 → 精製霧水
+        const brew = useOwnOrBuy(state, a, 'mistMoss', perMacro(a.workCapacity * BREW_PER_WORKER) * pace(a, 'mistWater', a.larder.mistWater), 'brew');
+        a.larder.mistWater += brew * 2;
+        break;
+      }
+      case 'weaponsmith': {
+        // 境界武具師：黒木・塩華アシ → 黒木の打撃槍・煙幕筒・潮珀の共鳴鈴
+        const want = perMacro(a.workCapacity * CRAFT_PER_WORKER) * pace(a, 'weapon', a.larder.weapons);
+        const reeds = useOwnOrBuy(state, a, 'reeds', want * 0.5, 'forge');
+        const forge = useOwnOrBuy(state, a, 'materials', Math.min(want, reeds * 2), 'forge');
+        a.larder.reeds += Math.max(0, reeds - forge * 0.5);
+        a.larder.weapons += forge;
+        break;
+      }
+    }
   }
 }
 
-function runTertiaryIndustry(
-  state: SimulationWorldState,
-  jobs: Record<JobId, number>,
-  workers: WorldAgent[]
-): void {
-  const wh = state.warehouse;
-
-  // 境界商人：海の民・山の民との交換取引で富を都市へ流す（持ち帰る食料は deliverWorkerFood）
-  const natives = state.agents.filter((a) => a.species !== 'human').length;
-  if (jobs.merchant > 0 && natives > 0) {
-    for (const a of workers) if (a.job === 'merchant') a.wealth += perMacro(4);
-  }
-
-  // 鋳造された塩貨を都市の働き手へ賃金・売上として流通させる（無からの発行ではなく鋳造庫からの払い出し）
-  if (wh.saltCurrency > 0.2 && workers.length > 0) {
-    const payout = wh.saltCurrency * 0.28;
-    wh.saltCurrency -= payout;
-    const perWorker = payout / workers.length;
-    for (const a of workers) {
-      a.wealth += a.job === 'minter' ? perWorker * 1.6 : perWorker;
-    }
-  }
-
-  // 氷室銀行の番頭：預かり証で富裕層の塩貨を守り利子を払う（格差が広がる）
-  if (jobs.banker > 0) {
-    for (const a of workers) if (a.wealth >= 60) a.wealth += perMacro(1.5);
-  }
-
-  // 酒場亭主：自分の蓄えの保存食を振る舞い、疲れた者の生命力と思考の濁りを回復させる
-  const tired = [...workers].sort((x, y) => x.energy - y.energy || x.id - y.id);
-  let next = 0;
-  for (const keeper of workers) {
-    if (keeper.job !== 'innkeeper') continue;
-    let meals = Math.min(preservedFoodTotal(keeper.larder), perMacro(keeper.workCapacity * 3));
-    while (meals >= 0.25 && next < tired.length) {
-      const a = tired[next++];
-      a.energy = Math.min(100, a.energy + 12);
-      a.noise = Math.max(0, a.noise - 6);
-      meals -= 0.25;
-      takeFood(keeper.larder, 0.25, 'preserved');
-    }
-  }
-
-  // 語り部・楽師：酒場で『潮待ちの和音』を奏で、聴衆の濁りを晴らす
-  if (jobs.storyteller > 0) {
-    for (const a of workers) a.noise = Math.max(0, a.noise - perMacro(jobs.storyteller * 1.5));
-  }
-
-  // 傭兵・衛兵：反逆思想を鎮め、治安を保つ
-  if (jobs.mercenary > 0) {
-    let patrols = jobs.mercenary * 3;
-    for (const a of workers) {
-      if (patrols <= 0) break;
-      if (a.rebellion > 20) {
-        a.rebellion = Math.max(0, a.rebellion - perMacro(8));
-        patrols--;
+/**
+ * 三次産業（MacroTick）。効果は実際に来た人・聞いた人・遭遇した人にだけ届く（見える範囲の人）。
+ * 世界の鋳造庫からの払い出しと、貸した記録のない利子は置かない
+ */
+function runTertiaryIndustry(state: SimulationWorldState, workers: WorldAgent[]): void {
+  const reach = infoDistance(state.scale, 'deedSee');
+  const around = (a: WorldAgent): WorldAgent[] =>
+    nearbyAgents(state, a.x, a.y, reach).filter((o) => o !== a && isWorkingHuman(o) && Math.hypot(o.x - a.x, o.y - a.y) <= reach) as WorldAgent[];
+  for (const a of workers) {
+    if (a.workCapacity <= 0) continue;
+    switch (a.job) {
+      case 'banker':
+        // 氷室銀行の番頭：預かり手と借り手の記録がないので利子は払わない（docs/human-emergence-causal-repair-spec-2026-12-14.md）
+        noteCausal(state, 'stock:利子なし（貸した記録なし）');
+        break;
+      case 'innkeeper': {
+        // 酒場亭主：自分の蓄えの保存食を、そばに来ている疲れた者に振る舞う
+        const tired = around(a).sort((x, y) => x.energy - y.energy || x.id - y.id);
+        let meals = Math.min(preservedFoodTotal(a.larder), perMacro(a.workCapacity * 3));
+        let served = 0;
+        for (const o of tired) {
+          if (meals < 0.25) break;
+          o.energy = Math.min(100, o.energy + 12);
+          o.noise = Math.max(0, o.noise - 6);
+          meals -= 0.25;
+          takeFood(a.larder, 0.25, 'preserved');
+          served++;
+        }
+        noteCausal(state, served > 0 ? 'work:酒場で振る舞った' : 'work:酒場に客なし');
+        break;
+      }
+      case 'storyteller': {
+        // 語り部・楽師：聞いている人（そばにいる人）の濁りを晴らす
+        const listeners = around(a);
+        for (const o of listeners) o.noise = Math.max(0, o.noise - perMacro(a.workCapacity * 1.5));
+        noteCausal(state, listeners.length > 0 ? 'work:語りを聞かせた' : 'work:語りに聞き手なし');
+        break;
+      }
+      case 'mercenary': {
+        // 傭兵・衛兵：出会った反逆者を鎮める
+        let patrols = 3;
+        for (const o of around(a)) {
+          if (patrols <= 0) break;
+          if (o.rebellion > 20) {
+            o.rebellion = Math.max(0, o.rebellion - perMacro(8));
+            patrols--;
+          }
+        }
+        break;
       }
     }
   }

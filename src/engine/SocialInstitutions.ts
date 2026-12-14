@@ -23,7 +23,8 @@ import type { WorldAgent } from '../models/WorldAgent';
 import type { Territory } from '../models/TerritoryTypes';
 import { territoryLabel } from '../models/TerritoryTypes';
 import { personName } from '../data/organizations';
-import { calcAffinity, clamp } from '../utils/math';
+import { clamp } from '../utils/math';
+import { drawnBy, wForce } from './WForces';
 import { unitStats } from './BeliefSystem';
 import { addGrievance } from './Grievance';
 import { reportDeed } from './Renown';
@@ -40,7 +41,6 @@ const RESOLVE_GRUDGE = 0.3;
 const UNRESOLVED_GRIEVANCE = 5;
 const MILITIA_WILL = 0.3;
 const MASTER_WILL = 0;
-const PUPIL_AFFINITY = 0.6;
 const LICENSE_COMPLY = -1;
 
 type Stats = { mean: number[]; sd: number[] };
@@ -99,7 +99,9 @@ export function holdTrials(state: SimulationWorldState, t: Territory, residents:
   let fines = 0;
   let unresolved = 0;
   for (const a of parties) {
-    const accept = 0.6 * calcAffinity(a.w, judge.w) + 0.4 * unit(rel(a, 2, st));
+    // 裁き手への引力が受け入れを押し、斥力が引力を上回れば受け入れない（WForces）
+    const jf = wForce(a.w, judge.w);
+    const accept = jf.push > jf.pull ? 0 : 0.6 * clamp(0.5 + jf.pull, 0, 1) + 0.4 * unit(rel(a, 2, st));
     if (accept < ACCEPT_TRIAL) {
       observeReaction(state, 'trial', 'refused');
       noteTrialOutcome(state, judge, a, false, false, 0);
@@ -179,7 +181,7 @@ export function guildCrafts(
   });
   for (const m of masters) {
     const p = pupils
-      .filter((x) => calcAffinity(x.w, m.w) >= PUPIL_AFFINITY)
+      .filter((x) => drawnBy(x.w, m.w))
       .sort((x, y) => rel(y, 0, st) - rel(x, 0, st) || x.id - y.id)[0];
     if (!p) continue;
     pupils.splice(pupils.indexOf(p), 1);

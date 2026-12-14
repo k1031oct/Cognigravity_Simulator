@@ -20,6 +20,7 @@ import {
 } from '../models/LearningTypes';
 import { clamp } from '../utils/math';
 import { economyOf } from './LocalEconomy';
+import { noteCausal } from './EmergenceMeter';
 import { harvestProduct, takeFood } from '../models/EcosystemGrid';
 import { MEDICAL_JOBS, careSkillOf, careJobsFor, type CareUnit } from './Medicine';
 import { learnFrom, learnTrade, skillLevel } from './Skills';
@@ -248,8 +249,9 @@ function executeNativeCountermeasure(state: SimulationWorldState, counter: Count
       const bought = buyGood(state, owner, 'mistWater', 0.8);
       if (bought < 0) {
         if (owner.wealth < MIST_WATER_PRICE || state.kirimizuStock < 1) return false;
+        // 供え物は神殿に置かれる（受け手のいない支払い。測定器で数える）
         const paid = owner.spend(MIST_WATER_PRICE);
-        state.warehouse.saltCurrency += paid;
+        noteCausal(state, 'stock:受け手のない支払い:供え物');
         state.kirimizuStock--;
         noteTrade(state.speciesSociety, owner, 'human', paid);
       }

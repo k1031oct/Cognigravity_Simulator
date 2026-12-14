@@ -19,6 +19,9 @@ import type { Quest } from '../models/SocietyTypes';
 import { personName } from '../data/organizations';
 import { infoDistance } from '../data/informationChannels';
 import { clamp } from '../utils/math';
+import { noteDemand } from './JobDemand';
+import { lostWithoutOwner } from './OwnedStock';
+import { noteCausal } from './EmergenceMeter';
 import { addGrievance, easeGrievance } from './Grievance';
 import { purposeOf } from './CommunityPatterns';
 import { reportDeed } from './Renown';
@@ -115,7 +118,7 @@ function refund(state: SimulationWorldState, q: Quest, byId: Map<number, WorldAg
   if (q.payer.kind !== 'person' || q.payer.escrow <= 0) return;
   const poster = byId.get(q.payer.agentId);
   if (poster) poster.wealth += q.payer.escrow;
-  else state.warehouse.saltCurrency += q.payer.escrow;
+  else lostWithoutOwner(state, '依頼の預かり', q.payer.escrow);
   q.payer.escrow = 0;
 }
 
@@ -228,7 +231,8 @@ function reviewBoards(state: SimulationWorldState, byId: Map<number, WorldAgent>
     }
     broker.wealth -= BOARD_UPKEEP;
     broker.dayExemptLoss += BOARD_UPKEEP;
-    state.warehouse.saltCurrency += BOARD_UPKEEP;
+    // 掲示板の手入れの費え（受け手のいない支払い。倉庫へは入れない）
+    noteCausal(state, 'stock:受け手のない支払い:掲示板');
     return true;
   });
   for (const broker of byId.values()) {
@@ -237,7 +241,7 @@ function reviewBoards(state: SimulationWorldState, byId: Map<number, WorldAgent>
     const t = state.territories.find((x) => x.id === broker.territoryId) as Territory;
     broker.wealth -= BOARD_OPEN_COST;
     broker.dayExemptLoss += BOARD_OPEN_COST;
-    state.warehouse.saltCurrency += BOARD_OPEN_COST;
+    noteCausal(state, 'stock:受け手のない支払い:掲示板');
     const board: NoticeBoard = {
       id: state.nextSocialId++,
       brokerId: broker.id,
@@ -289,6 +293,8 @@ function acceptByChoice(state: SimulationWorldState, byId: Map<number, WorldAgen
     if (!best) continue;
     best.takerIds.push(a.id);
     best.status = 'taken';
+    // 引き受けた依頼の種類は、その働き方の需要として本人が覚える（JobDemand）
+    noteDemand(state, a, best.kind === 'gather' ? 'forester' : 'mercenary', 1, '受けた依頼');
     state.socialStats.requestsTaken++;
     assignQuest(a, best);
   }
