@@ -471,6 +471,7 @@ const out = {
   orgLife,
   concepts: { totals: conceptTotals, top: topConcepts, unlinked: m.conceptUnlinked, routes: m.conceptRoutes, keepersAtEnd: conceptKeepersAtEnd },
   stage1,
+  medical: state.medicalStats,
   militiaUnits: { territories: m.militiaTerritories.size, orgs: m.militiaOrgs.size },
   gridStats: { rebuilds: grid.rebuilds, staleRebuilds: grid.staleRebuilds, movedRebuilds: grid.movedRebuilds },
   caps: { ...m.caps, storiesOverAtEnd: storiesOver, contactsMax, expectMax },

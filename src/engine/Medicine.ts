@@ -19,9 +19,11 @@
 
 import { noteCausal } from './EmergenceMeter';
 import { infoDistance } from '../data/informationChannels';
+import { metersToNorm } from '../data/worldScale';
 import { dispose } from './WorkRounds';
 import { noteRound } from './WorkReturns';
-import { noteActivity, venueAt } from './Venues';
+import { AT_VENUE_M, isAt, noteActivity, venueAt } from './Venues';
+import { nearbyAgents } from './InformationPropagation';
 import { buyToLarder, foodHeld } from './Trade';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import type { SimulationWorldState } from '../models/WorldState';
@@ -31,7 +33,6 @@ import type { ProblemUnit } from '../models/LearningTypes';
 import { careDayInstance, conceptRadius, drawConceptHerbs, useInstance } from './ConceptEmergence';
 import { experienceConcept } from './ConceptViews';
 import { clamp } from '../utils/math';
-import { economyOf } from './LocalEconomy';
 import { noteFlow } from './OwnedStock';
 import { takeFood } from '../models/EcosystemGrid';
 import { knowsStoryOf, reportDeed } from './Renown';
@@ -160,29 +161,58 @@ function isAbleHealer(a: WorldAgent, unit: CareUnit): boolean {
   return isSocialBeing(a) && a.energy > 30 && careSkillOf(a, unit) !== null && a.workCapacity > 0;
 }
 
+/** 治療者の選び方（測定の内訳） */
+type HealerPick = 'preferred' | 'known' | 'nearest';
+
 /**
- * 患者が頼る治療者：頼ると決めた治療者（学習の対策「腕の立つ治療者を探して頼る」）が空いていればその人、
- * でなければ治療の評判を覚えている治療者のうち習熟の高い人、いなければ近くの治療者
+ * 患者が頼る治療者（候補は実際にその場にいる、手の空いた治せる人だけ）：頼ると決めた治療者（学習の対策「腕の立つ治療者を探して頼る」）が
+ * その場にいればその人、でなければその場にいる治療の評判を覚えている治療者のうち習熟の高い人、いなければその場でいちばん近い治療者。
+ * 同点は id の小さい人（走査の順に依らない）
  */
-function chooseHealer(patient: WorldAgent, healers: WorldAgent[], unit: CareUnit): WorldAgent | null {
+function chooseHealer(patient: WorldAgent, healers: readonly WorldAgent[], unit: CareUnit): { h: WorldAgent; pick: HealerPick } | null {
   const preferred = patient.learning?.preferredHealerId;
   if (preferred !== null && preferred !== undefined) {
-    const p = healers.find((h) => h.id === preferred);
-    if (p) return p;
+    const p = healers.find((h) => h.id === preferred && h !== patient);
+    if (p) return { h: p, pick: 'preferred' };
   }
   let known: WorldAgent | null = null;
+  let knownLevel = -1;
   let near: WorldAgent | null = null;
   let nearD = Infinity;
   for (const h of healers) {
     if (h === patient) continue;
-    if (knowsStoryOf(patient, 'person', h.id) && (!known || careLevel(h, unit) > careLevel(known, unit))) known = h;
+    if (knowsStoryOf(patient, 'person', h.id)) {
+      const lv = careLevel(h, unit);
+      if (!known || lv > knownLevel || (lv === knownLevel && h.id < known.id)) {
+        known = h;
+        knownLevel = lv;
+      }
+    }
     const d = Math.hypot(h.x - patient.x, h.y - patient.y);
-    if (d < nearD) {
+    if (!near || d < nearD || (d === nearD && h.id < near.id)) {
       nearD = d;
       near = h;
     }
   }
-  return known ?? near;
+  if (known) return { h: known, pick: 'known' };
+  return near ? { h: near, pick: 'nearest' } : null;
+}
+
+/** その場（着いたとみなす距離 AT_VENUE_M の内）にいる、治せる人（本人を除く）。候補は近傍の走査から取り、経済の境界では消さない */
+function presentHealers(state: SimulationWorldState, of: WorldAgent, unit: CareUnit): WorldAgent[] {
+  const r = metersToNorm(state.scale, AT_VENUE_M);
+  const out: WorldAgent[] = [];
+  for (const h of nearbyAgents(state, of.x, of.y, r)) {
+    if (h === of || !isAt(state, h, of) || !isAbleHealer(h, unit)) continue;
+    out.push(h);
+  }
+  return out;
+}
+
+/** 測定のみ：治療者と患者の距離の帯（m） */
+function distBand(state: SimulationWorldState, a: WorldAgent, b: WorldAgent): string {
+  const d = Math.hypot(a.x - b.x, a.y - b.y) * state.scale.sizeM;
+  return d <= 10 ? '0-10m' : d <= 30 ? '10-30m' : d <= AT_VENUE_M ? '30-60m' : '60m超';
 }
 
 function cure(a: WorldAgent, unit: CareUnit): void {
@@ -218,28 +248,44 @@ export function processMedicine(state: SimulationWorldState): void {
   const busy = new Map<number, number>();
   const ms = state.medicalStats;
   for (const p of patients) {
-    const eco = economyOf(state, p.a);
-    const healers = humans.filter((h) => isAbleHealer(h, p.unit) && economyOf(state, h) === eco);
-    // 当番の治療日（概念の実体）：決まった日には、近くの治療者が経済をまたいで集まり、1人多く診る（ConceptEmergence）
+    noteCausal(state, 'med:患者の見直し');
+    // 候補は実際にその場（AT_VENUE_M の内）にいる治せる人だけ。同じ経済の一覧や世界全体は使わない
+    const healers = presentHealers(state, p.a, p.unit);
+    noteCausal(state, healers.length > 0 ? 'med:在場の治せる人がいた' : 'med:在場の治せる人がいなかった');
+    // 当番の治療日（概念の実体）：決まった日に、患者も治療者もその実体の場所（実体の既存の半径 conceptRadius の内）にいれば、1人多く診る
     const day = careDayInstance(state, p.a);
-    if (day) {
-      const r = conceptRadius(state);
-      for (const h of humans) if (!healers.includes(h) && isAbleHealer(h, p.unit) && Math.hypot(h.x - day.x, h.y - day.y) <= r) healers.push(h);
-    }
+    const dayR = conceptRadius(state);
+    const atDay = (h: WorldAgent): boolean => !!day && Math.hypot(h.x - day.x, h.y - day.y) <= dayR && Math.hypot(p.a.x - day.x, p.a.y - day.y) <= dayR;
     // 結晶化した診療所にいる治療者は、1人多く診られる（施設の有無は世界の印ではなく、治療者のいる場所で決まる）
-    const capacityOf = (h: WorldAgent): number => (venueAt(state, 'clinic', h.x, h.y) ? 2 : 1) + (day ? 1 : 0);
+    const capacityOf = (h: WorldAgent): number => (venueAt(state, 'clinic', h.x, h.y) ? 2 : 1) + (atDay(h) ? 1 : 0);
     const free = healers.filter((h) => (busy.get(h.id) ?? 0) < capacityOf(h));
-    const h = chooseHealer(p.a, free, p.unit);
+    const chosen = chooseHealer(p.a, free, p.unit);
     const load = patients.length / (healers.length + 1);
-    if (!h) {
-      // 治せる人がいない：苦しみは不満として溜まる。患者は自分の問題として要因と対策を考える（LearningCycle）
+    if (!chosen) {
+      // その場に治せる人がいない（またはみな手がふさがっている）：苦しみは不満として溜まる。患者は自分の問題として要因と対策を考える（LearningCycle）
+      noteCausal(state, healers.length > 0 ? 'med:未治療:在場の治せる人がみな手いっぱい' : 'med:未治療:その場に治せる人がいない');
       p.a.grievance = Math.min(100, p.a.grievance + 0.4 * p.severity);
       ms.untreated++;
       encounterProblem(state, p.a, p.a, p.unit as ProblemUnit, false, { untreated: true, load });
+      noteCausal(state, 'med:未治療の問題遭遇（患者）');
       continue;
     }
-    busy.set(h.id, (busy.get(h.id) ?? 0) + 1);
-    // 測定のみ：治療者と患者が見える範囲より離れたまま治療した（無接触効果。今回は直さない）
+    const h = chosen.h;
+    noteCausal(state, `med:選び方:${chosen.pick}`);
+    const used = (busy.get(h.id) ?? 0) + 1;
+    busy.set(h.id, used);
+    // 測定のみ：人数の追加が効いた（この患者で1人目を超えた）。その場所にいなかったのに効いた件数も数える（構成上0）
+    if (used > 1) {
+      const clinic = venueAt(state, 'clinic', h.x, h.y);
+      const dayOn = atDay(h);
+      if (clinic) noteCausal(state, 'med:診療所の追加が効いた');
+      if (dayOn) noteCausal(state, 'med:治療日の追加が効いた');
+      if (!clinic && !dayOn) noteCausal(state, 'med:人数の追加が場所なしに効いた');
+    }
+    // 測定のみ：治療者と患者の距離。60m の外で起きた治療（構成上0）と、見える範囲（deedSee）との比較
+    const far = !isAt(state, h, p.a);
+    noteCausal(state, `med:距離:${distBand(state, h, p.a)}`);
+    if (far) noteCausal(state, 'med:60mの外で治療');
     if (Math.hypot(h.x - p.a.x, h.y - p.a.y) > infoDistance(state.scale, 'deedSee')) noteCausal(state, 'nocontact:治療（相手から離れたまま）');
     else noteCausal(state, 'nocontact:治療（そばで）');
     // 治す営みは、治療者のいる場所で起きる（繰り返されれば、その場所が診療所になる。Venues）
@@ -270,6 +316,7 @@ export function processMedicine(state: SimulationWorldState): void {
       source = 'bought';
     }
     ms.supplyFrom[source]++;
+    if (far && source !== 'none') noteCausal(state, 'med:60mの外で物資消費');
     // 手元の薬草が尽きた治療者は、薬草の買い付けを望む（仕事は止めない。Carrying の supply）
     if (source !== 'herbs' && h.larder.herbs < CARE_HERBS && !h.supplyWant) h.supplyWant = { kind: 'herbs', qty: CARE_HERBS * 6, since: state.tick };
     const supplied = source !== 'none';
@@ -292,13 +339,17 @@ export function processMedicine(state: SimulationWorldState): void {
       const P = learningOf(p.a);
       P.lastCuredBy = h.id;
       P.lastCuredTick = state.tick;
-      if (day) {
+      if (day && atDay(h)) {
+        // 概念の使用は、患者と治療者がその実体の場所にいる時だけ
         useInstance(state, day, 'care_day', [p.a, h]);
         experienceConcept(state, p.a, day.conceptId, 1);
         experienceConcept(state, h, day.conceptId, 1);
-      }
+        noteCausal(state, 'med:治療日の概念を使った');
+        if (isAt(state, p.a, day) && isAt(state, h, day)) noteCausal(state, 'med:治療日の概念を使った:双方が実体から60m内');
+      } else if (day) noteCausal(state, 'med:治療日だが治療者が実体の場所にいない');
       ms.curedBySeverity[Math.min(3, Math.floor(p.severity * 4))]++;
       earnFrom(state, h, p.a, care.skill, SALT_CURE_FEE);
+      if (far) noteCausal(state, 'med:60mの外で手間賃');
       if (offJob) state.skills.curedOffJob++;
       if (p.severity >= 0.5) {
         reportDeed(state, h, 'rescue', 2, `#${h.id}が#${p.a.id}の${UNIT_LABEL[p.unit]}を治した`, { alsoAbout: [{ kind: 'person', id: p.a.id }] });
@@ -308,7 +359,10 @@ export function processMedicine(state: SimulationWorldState): void {
       if (!supplied) {
         ms.failedNoSupply++;
         if (care.level >= p.severity) ms.failedOnlySupply++;
-      } else earnFrom(state, h, p.a, care.skill, TRY_FEE);
+      } else {
+        earnFrom(state, h, p.a, care.skill, TRY_FEE);
+        if (far) noteCausal(state, 'med:60mの外で手間賃');
+      }
       p.a.grievance = Math.min(100, p.a.grievance + 0.2 * p.severity);
       // 治せなかった：治療者は提供側の失敗として、患者は自分の身体の問題として、要因と対策を考える（LearningCycle）
       encounterProblem(state, h, p.a, p.unit as ProblemUnit, true, { noSupply: !supplied, load });
@@ -316,18 +370,25 @@ export function processMedicine(state: SimulationWorldState): void {
     }
     practise(state, h, care.skill);
     noteRound(state, h, care.skill, { ok: care.level >= p.severity && supplied, route: 'care' });
+    if (far) {
+      noteCausal(state, 'med:60mの外で技能');
+      noteCausal(state, 'med:60mの外で一巡り');
+    }
   }
 }
 
 /* ─────────────────────── 出産と新生児 ─────────────────────── */
 
-/** そばにいる医療職（同じ経済で、いちばん習熟の高い人） */
+/** その場（着いたとみなす距離 AT_VENUE_M の内）にいる医療職のうち、いちばん習熟の高い人（同点は id の小さい人）。経済の境界では消さない */
 function bestCarer(state: SimulationWorldState, of: WorldAgent, unit: CareUnit): WorldAgent | null {
-  const eco = economyOf(state, of);
   let best: WorldAgent | null = null;
-  for (const h of state.agents) {
-    if (h === of || !isAbleHealer(h, unit) || economyOf(state, h) !== eco) continue;
-    if (!best || careLevel(h, unit) > careLevel(best, unit)) best = h;
+  let bestLevel = -1;
+  for (const h of presentHealers(state, of, unit)) {
+    const lv = careLevel(h, unit);
+    if (!best || lv > bestLevel || (lv === bestLevel && h.id < best.id)) {
+      best = h;
+      bestLevel = lv;
+    }
   }
   return best;
 }
@@ -345,7 +406,10 @@ export function resolveBirth(state: SimulationWorldState, mother: WorldAgent, ne
   const ms = state.medicalStats;
   const group = carer ? ms.birthsWithHealer : ms.birthsWithoutHealer;
   group.births++;
+  noteCausal(state, carer ? 'med:出産:在場の介助者がいた' : 'med:出産:在場の介助者がいなかった');
   if (carer) {
+    if (!isAt(state, carer, mother)) noteCausal(state, 'med:出産:60mの外で介助（帯域・手間賃・技能）');
+    if (effectiveBand(health, carer, 'childbirth') > effectiveBand(health, null, 'childbirth')) noteCausal(state, 'med:出産:帯域を引き上げた');
     noteCausal(state, Math.hypot(carer.x - mother.x, carer.y - mother.y) > infoDistance(state.scale, 'deedSee') ? 'nocontact:出産介助（母から離れたまま）' : 'nocontact:出産介助（そばで）');
     carer.energy -= 2;
     const { skill } = careSkillOf(carer, 'childbirth')!;
@@ -371,6 +435,9 @@ function checkNewborns(state: SimulationWorldState): void {
     if (a.species !== 'human' || a.age !== NEWBORN_FRAGILE_TICKS || a.generation === 0) continue;
     const carer = bestCarer(state, a, 'newborn');
     const group = carer ? state.medicalStats.newbornsWithHealer : state.medicalStats.newbornsWithoutHealer;
+    noteCausal(state, carer ? 'med:新生児:在場のケアする人がいた' : 'med:新生児:在場のケアする人がいなかった');
+    if (carer && !isAt(state, carer, a)) noteCausal(state, 'med:新生児:60mの外で帯域を引き上げうる介助');
+    if (carer && effectiveBand(healthOf(a), carer, 'newborn') > effectiveBand(healthOf(a), null, 'newborn')) noteCausal(state, 'med:新生児:帯域を引き上げた');
     group.checked++;
     if (effectiveBand(healthOf(a), carer, 'newborn') === 0) {
       group.deaths++;

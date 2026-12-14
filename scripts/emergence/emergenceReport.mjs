@@ -368,7 +368,18 @@ function sectionSelfRound(rs) {
   L.push('### 無接触効果（経路別。今回は直さず数えるだけ）', '');
   head('シード', '経路別の件数');
   for (const r of withR) row(r.result.seed, kv(pick(r.result.stage1.causal, 'nocontact:'), 0));
-  L.push('', '- 治療・出産介助：見える範囲（deedSee）より離れたまま効果が届いた件数と、そばで届いた件数。治療者は同じ経済の治療者の一覧から選ばれる（Medicine.processMedicine・bestCarer）。三次産業：その MacroTick に仕事場で働いたティックが0のまま、酒場・語り・傭兵の効果を配った件数（効果はそばの人へ届く）。', '');
+  L.push('', '- 治療・出産介助：見える範囲（deedSee）より離れたまま効果が届いた件数と、そばで届いた件数。治療者・介助者は患者・母・新生児から着いたとみなす距離（Venues.AT_VENUE_M 60m）の内にいる治せる人から選ばれる（Medicine.presentHealers）。三次産業：その MacroTick に仕事場で働いたティックが0のまま、酒場・語り・傭兵の効果を配った件数（効果はそばの人へ届く）。', '');
+  L.push('### 治療・出産介助・新生児ケアの在場（med:。実行全体）', '');
+  head('シード', '件数');
+  for (const r of withR) row(r.result.seed, kv(pick(r.result.stage1.causal, 'med:'), 0));
+  L.push('');
+  head('シード', '治療 計', '回復', '失敗', '物資なしの失敗', '物資なしでなければ治った', '未治療', '物資の出どころ', '出産 介助者あり/なし', '新生児 ケアあり/なし');
+  for (const r of withR) {
+    const m = r.result.medical;
+    if (!m) { row(r.result.seed, 'n/a'); continue; }
+    row(r.result.seed, m.treated, m.cured, m.failed, m.failedNoSupply, m.failedOnlySupply, m.untreated, kv(m.supplyFrom, 0), `${m.birthsWithHealer.births}/${m.birthsWithoutHealer.births}`, `${m.newbornsWithHealer.checked}/${m.newbornsWithoutHealer.checked}`);
+  }
+  L.push('');
   sectionFunnel(withR, kv, pick, g);
 }
 
