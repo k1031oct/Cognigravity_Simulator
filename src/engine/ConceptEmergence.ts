@@ -17,7 +17,9 @@
  * 試行の実行はこのモジュールの実体（ConceptInstance）で行い、既存の建築・職業の仕組みとはまだつないでいない。
  */
 
-import { observeConcept, observeLabel } from './EmergenceMeter';
+import { noteCausal, observeConcept, observeLabel } from './EmergenceMeter';
+import { reachableBands } from './Harvesting';
+import { bandAt } from '../data/biomes';
 import { aliveById } from './InstitutionExpectation';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import { noteFood } from './FoodSources';
@@ -36,7 +38,7 @@ import {
   type ConceptPrimitive,
 } from '../models/LearningTypes';
 import { territoryDistance } from '../data/territories';
-import { harvestProduct } from '../models/EcosystemGrid';
+import { getSpeciesDefinition, harvestProduct } from '../models/EcosystemGrid';
 import { MATCH_THRESHOLD, dominantStruct, learningOf, problemSimilarity } from './LearningVectors';
 import { reportDeed } from './Renown';
 import { experienceConcept, fadeViews } from './ConceptViews';
@@ -176,6 +178,53 @@ export function markGuard(a: WorldAgent, tick: number): number {
   return a.learning && a.learning.markGuardUntil > tick ? MARK_GUARD_FACTOR : 1;
 }
 
+/**
+ * 蓄え場の担い手が野から集める（溜め場×運び物。飢えが動機なら rawFood、傷・毒なら herbs）。
+ * 集める帯域は、担い手 keeper の今いる位置から手の届く帯域（Harvesting.reachableBands。住まい・衣・薬草・道しるべ・修繕・補強・自立欲の採取・SelfProvision・goHarvest と同じ既存の判定。
+ * 新しい半径・閾値・移動や旅・記憶・在庫は置いていない）だけ。手の届く帯域にその産出物の種がなければ、生態系の減少・inst.stock の変化・担い手の体力消費のどれも起こさない。
+ * 手の届く帯域だった場合の既存の扱い（量0でも体力を1使う・inst.stock を CACHE_CAP で切る）と値は変えていない。
+ * 未接続：生態系のパッチは帯域の中の個々のx位置を持たない／担い手が実体 inst の場所自体に在場しているか／CACHE_CAP で切れて蓄えに入らなかった分は生態系から減ったまま行き先がない。
+ * 測定は cacheForage: のキーで数える（判断には戻さない）。
+ */
+function forageForCache(state: SimulationWorldState, inst: ConceptInstance, keeper: WorldAgent, product: 'rawFood' | 'herbs'): void {
+  const mk = `cacheForage:${product}:`;
+  const reach = reachableBands(keeper);
+  const defs = state.ecosystem.species.map((sp) => ({ sp, d: getSpeciesDefinition(sp.speciesId) })).filter(({ d }) => d.product === product);
+  const inReach = defs.some(({ d }) => reach.includes(d.band));
+  const biomass = (inside: boolean): number => defs.reduce((t, { sp, d }) => (reach.includes(d.band) === inside ? t + sp.patches.reduce((v, x) => v + x, 0) : t), 0);
+  const out0 = biomass(false);
+  const stock0 = inst.stock;
+  const energy0 = keeper.energy;
+  noteCausal(state, `${mk}試みた延べ（種族）:${keeper.species}`);
+  noteCausal(state, `${mk}試みた延べ（本人の帯域）:${bandAt(keeper.y)}`);
+  noteCausal(state, `${mk}手の届く帯域に${product}の種が${inReach ? '含まれていた' : '含まれていなかった'}`);
+  if (!inReach) {
+    // 手の届く帯域にその産出物の種がない：何も採らず、蓄えも体力も動かさない
+    noteCausal(state, `${mk}手の届く範囲になく集めなかった`);
+    if (biomass(false) < out0 - 1e-9 || inst.stock !== stock0 || keeper.energy !== energy0) noteCausal(state, `${mk}範囲外で起きた:生態系減少・蓄え・体力`);
+    return;
+  }
+  const got = harvestProduct(
+    state.ecosystem,
+    product,
+    CACHE_EFFORT,
+    (id, amount) => noteCausal(state, `${mk}採れた種の帯域別内訳（本人の帯域:種の帯域）:${bandAt(keeper.y)}:${getSpeciesDefinition(id).band}`, amount),
+    reach
+  );
+  inst.stock = Math.min(CACHE_CAP, inst.stock + got);
+  keeper.energy -= 1;
+  if (biomass(false) < out0 - 1e-9) noteCausal(state, `${mk}範囲外で起きた:生態系減少・蓄え・体力`);
+  if (got <= 0) {
+    noteCausal(state, `${mk}手の届く範囲だったが量0だった`);
+    return;
+  }
+  noteCausal(state, `${mk}採れた件数（種族）:${keeper.species}`);
+  noteCausal(state, `${mk}採れた件数（本人の帯域）:${bandAt(keeper.y)}`);
+  noteCausal(state, `${mk}採れた量（計）`, got);
+  const lost = stock0 + got - inst.stock;
+  if (lost > 1e-9) noteCausal(state, `${mk}上限で切れて蓄えに入らなかった量（計。生態系からは減ったまま）`, lost);
+}
+
 function runEffects(state: SimulationWorldState, byId: Map<number, WorldAgent>): void {
   const r = conceptRadius(state);
   for (const inst of state.learning.instances) {
@@ -192,10 +241,7 @@ function runEffects(state: SimulationWorldState, byId: Map<number, WorldAgent>):
     } else if (has(c, 'store_at_place') && has(c, 'carry_object')) {
       // 溜め場×運び物：担い手が野から集めて溜める（飢えが動機なら食料、傷・毒なら薬草）。飢えた近くの人は溜め場から食べる
       const food = c.motiveUnit === 'hunger';
-      if (keeper && inst.stock < CACHE_CAP && keeper.energy > 30) {
-        inst.stock = Math.min(CACHE_CAP, inst.stock + harvestProduct(state.ecosystem, food ? 'rawFood' : 'herbs', CACHE_EFFORT));
-        keeper.energy -= 1;
-      }
+      if (keeper && inst.stock < CACHE_CAP && keeper.energy > 30) forageForCache(state, inst, keeper, food ? 'rawFood' : 'herbs');
       if (food) {
         for (const a of state.agents) {
           if (inst.stock < CACHE_MEAL) break;
