@@ -107,10 +107,41 @@ function reorder(state: SimulationWorldState, a: WorldAgent, t: BeliefTopic): vo
   }
 }
 
+/* ─── 測定器への記録（世界の外。住民の判断には戻さない。docs/emergence-meter-expectation-grid-fix-spec-2026-12-14.md 1章） ─── */
+
+/** 行動に使った説（説ごとに1回だけ数える。状態には書かない） */
+const actedOn = new WeakSet<KnownMemory>();
+
+const heardBelief = (m: KnownMemory): boolean => m.via !== 'witness' && m.src !== undefined;
+
+/** 聞いた説を新しい説として持った */
+function noteNewHeard(state: SimulationWorldState, m: KnownMemory): void {
+  if (!heardBelief(m)) return;
+  const tr = meterOf(state).trust;
+  bump(tr.heardByTopic, m.packet.topic);
+  // 信念を運ぶ仲介は会話の仲介だけ（売買の仲介は情報を運ばない。経路別の件数は Languages の mediatedTalk / mediatedTrade）
+  if (m.mediator !== undefined) bump(tr.mediatedHeard, 'talk');
+}
+
+/** 聞いた説を行動に使った（脅威を避けた・鉱脈の噂へ向かった・作り方を試した） */
+export function noteActed(state: SimulationWorldState, m: KnownMemory | undefined): void {
+  if (!m || !heardBelief(m) || actedOn.has(m)) return;
+  actedOn.add(m);
+  bump(meterOf(state).trust.actedByTopic, m.packet.topic);
+}
+
+/** 検証へ進まずに手放した説（理由別） */
+function noteUnverified(state: SimulationWorldState, m: KnownMemory | undefined, reason: string): void {
+  if (!m || m.checked || !heardBelief(m)) return;
+  const tr = meterOf(state).trust;
+  bump(tr.unverified, `${m.packet.topic}:${reason}${actedOn.has(m) ? ':acted' : ''}`);
+}
+
 /** もう一つの説を手放した（二説を持っていた期間を数える） */
-function endAlt(state: SimulationWorldState, a: WorldAgent, t: BeliefTopic): void {
+function endAlt(state: SimulationWorldState, a: WorldAgent, t: BeliefTopic, reason: string): void {
   const alt = a.altMemories[t];
   if (!alt) return;
+  noteUnverified(state, alt, reason);
   const tr = meterOf(state).trust;
   tr.twoHeldTicks += state.tick - alt.heardTick;
   tr.twoHeldEnded++;
@@ -182,12 +213,14 @@ export function believe(
   };
   let cur = a.knownMemories[t];
   if (cur && !live(state, cur)) {
+    noteUnverified(state, cur, 'expired');
     delete a.knownMemories[t];
     cur = undefined;
   }
-  if (a.altMemories[t] && !live(state, a.altMemories[t])) endAlt(state, a, t);
+  if (a.altMemories[t] && !live(state, a.altMemories[t])) endAlt(state, a, t, 'expired');
   const alt = a.altMemories[t];
   if (!cur) {
+    noteNewHeard(state, fresh);
     a.knownMemories[t] = fresh;
     if (alt) reorder(state, a, t);
     return true;
@@ -204,6 +237,7 @@ export function believe(
   }
   // 食い違う説：古い説を即座に捨てず、二説まで持つ
   if (!alt) {
+    noteNewHeard(state, fresh);
     a.altMemories[t] = fresh;
     tr.secondHeld++;
     reorder(state, a, t);
@@ -215,7 +249,9 @@ export function believe(
   const dropped = three[2];
   tr.thirdEvicted++;
   if (dropped === fresh) return false;
-  if (dropped === alt) endAlt(state, a, t);
+  noteNewHeard(state, fresh);
+  if (dropped === alt) endAlt(state, a, t, 'evicted');
+  else noteUnverified(state, dropped, 'evicted');
   a.knownMemories[t] = three[0];
   a.altMemories[t] = three[1];
   reorder(state, a, t);
@@ -231,6 +267,8 @@ function moveTrust(state: SimulationWorldState, a: WorldAgent, id: number | unde
   const c = a.contacts.find((x) => x.fromId === id);
   if (!c) {
     tr.noContact++;
+    if (role === 'speaker') tr.speakerNoContact++;
+    else tr.mediatorNoContact++;
     return;
   }
   const t = c.trust ?? TRUST_NEUTRAL;
@@ -247,6 +285,12 @@ function confirm(state: SimulationWorldState, a: WorldAgent | null, m: KnownMemo
   const tr = meterOf(state).trust;
   const topic = m.packet.topic;
   m.checked = true;
+  bump(tr.verifiedByTopic, topic);
+  if (m.mediator !== undefined && m.src !== undefined) {
+    tr.mediatedVerified++;
+    if (a && a.contacts.some((x) => x.fromId === m.mediator)) tr.mediatorContactAtCheck++;
+    else tr.mediatorNoContactAtCheck++;
+  }
   if (ok) {
     bump(tr.confirmed, topic);
     m.support = (m.support ?? 0) + 1;
@@ -278,20 +322,25 @@ export function verifyBelief(state: SimulationWorldState, a: WorldAgent, t: Beli
   else {
     const alt = a.altMemories[t];
     if (alt && (alt.confidence ?? alt.fidelity) < CONF_DROP) {
-      endAlt(state, a, t);
+      endAlt(state, a, t, 'refuted');
       meterOf(state).trust.dropped++;
     }
   }
 }
 
 /** 今信じている説を捨てる。もう一つの説があれば、そちらを信じる */
-export function dropBelief(state: SimulationWorldState, a: WorldAgent, t: BeliefTopic): void {
+export function dropBelief(state: SimulationWorldState, a: WorldAgent, t: BeliefTopic, reason = 'dropped'): void {
+  if (mechanisms.trust) noteUnverified(state, a.knownMemories[t], reason);
   delete a.knownMemories[t];
   if (!mechanisms.trust) return;
   meterOf(state).trust.dropped++;
   const alt = a.altMemories[t];
   if (!alt) return;
-  endAlt(state, a, t);
+  // もう一つの説はそのまま信じ直す（手放したのではないので未検証には数えない）
+  const tr = meterOf(state).trust;
+  tr.twoHeldTicks += state.tick - alt.heardTick;
+  tr.twoHeldEnded++;
+  delete a.altMemories[t];
   if (live(state, alt)) {
     a.knownMemories[t] = alt;
     meterOf(state).trust.switched++;
@@ -307,6 +356,7 @@ export function trialRecipe(state: SimulationWorldState, a: WorldAgent): boolean
   const m = a.knownMemories.recipe;
   if (!m || m.via === 'witness') return true;
   const tr = meterOf(state).trust;
+  noteActed(state, m);
   tr.recipeTried++;
   const ok = hash01(a.id, state.tick) < m.fidelity;
   if (!ok) tr.recipeFailed++;

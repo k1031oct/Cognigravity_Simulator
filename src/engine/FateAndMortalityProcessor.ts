@@ -9,7 +9,7 @@
 import { placeClimate } from './space/Climate';
 import { inheritOnDeath } from './Inheritance';
 import type { SimulationWorldState } from '../models/WorldState';
-import { appendWorldLog } from '../models/WorldState';
+import { agentsChanged, appendWorldLog } from '../models/WorldState';
 import { WorldAgent } from '../models/WorldAgent';
 import type { SeededRandom } from '../utils/prng';
 import { clamp } from '../utils/math';
@@ -126,8 +126,10 @@ export function processLifeCycleAndFates(state: SimulationWorldState, rng: Seede
       if (accumulateRebirth(state, 'highlander')) {
         state.reemergedCount++;
         state.agents.splice(i, 1, new WorldAgent(state.nextId++, 'highlander', rng.range(0.12, 0.88), 0.24, state, rng));
+        agentsChanged(state);
       } else {
         state.agents.splice(i, 1);
+        agentsChanged(state);
       }
       continue;
     }
@@ -149,8 +151,10 @@ export function processLifeCycleAndFates(state: SimulationWorldState, rng: Seede
       if (accumulateRebirth(state, 'abyssal')) {
         state.reemergedCount++;
         state.agents.splice(i, 1, new WorldAgent(state.nextId++, 'abyssal', 0.5 + rng.range(-0.2, 0.2), 0.9, state, rng));
+        agentsChanged(state);
       } else {
         state.agents.splice(i, 1);
+        agentsChanged(state);
       }
       continue;
     }
@@ -185,6 +189,7 @@ export function processLifeCycleAndFates(state: SimulationWorldState, rng: Seede
       releasePartner(state, a);
       lastHumans.push(a);
       state.agents.splice(i, 1);
+      agentsChanged(state);
       continue;
     }
 
@@ -202,6 +207,7 @@ export function processLifeCycleAndFates(state: SimulationWorldState, rng: Seede
       releasePartner(state, a);
       lastHumans.push(a);
       state.agents.splice(i, 1);
+      agentsChanged(state);
     }
   }
   checkCivilizationEnd(state, lastHumans);

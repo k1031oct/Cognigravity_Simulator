@@ -15,7 +15,8 @@
  */
 
 import { bump, meterOf, observe, observeReaction } from './EmergenceMeter';
-import { judgeByExpectation, licenseLean, noteLicense, noteTrialOutcome } from './InstitutionExpectation';
+import { judgeByExpectation, licenseLean, noteLicense, noteTrialOutcome, noteTrialWitnessed, trialWitnesses } from './InstitutionExpectation';
+import { infoDistance } from '../data/informationChannels';
 import { mechanisms } from './Mechanisms';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -73,10 +74,27 @@ export function holdTrials(state: SimulationWorldState, t: Territory, residents:
   const st = unitStats(state, t.id);
   // 裁き手：争う人々の裁きの予期を先に読み、予期がまだなければ W による候補選定を最初の試行に使う（InstitutionExpectation）
   const eligible = residents.filter((a) => a.grudgeUntil <= state.tick && isAdult(a));
-  const expected = judgeByExpectation(state, parties, eligible);
+  // 同じ領域の住人の第三者予期も、この見直しの時に一度だけ集計する（2026-12-14 修正指示 2章）
+  const pick = judgeByExpectation(state, parties, eligible, residents);
+  const expected = pick.judge;
   const judge = expected ?? judgeOf(residents.filter((a) => a.grudgeUntil <= state.tick), st);
   if (!judge) return;
-  if (mechanisms.expectation) bump(expected ? meterOf(state).expectation.pickedByExpectation : meterOf(state).expectation.pickedByW, 'trial');
+  const ex = meterOf(state).expectation;
+  if (mechanisms.expectation) {
+    bump(expected ? ex.pickedByExpectation : ex.pickedByW, 'trial');
+    if (!expected) bump(ex.judgeFallback, pick.reason);
+    if (pick.byThirdParty) ex.judgeByThirdParty++;
+  }
+  {
+    // 担い手の反復と交代（測定器だけ。三機構の有無によらず数える）
+    const last = ex.lastJudge.get(t.id);
+    if (last === judge.id) ex.judgeSame++;
+    else if (last !== undefined) ex.judgeChanged++;
+    ex.lastJudge.set(t.id, judge.id);
+    ex.judgeTimes.set(judge.id, (ex.judgeTimes.get(judge.id) ?? 0) + 1);
+  }
+  // 目撃者：同じ領域の住人から、裁き手のそばの人を決まった順に最大4人（乱数を使わない）
+  const see = infoDistance(state.scale, 'deedSee');
   let n = 0;
   let fines = 0;
   let unresolved = 0;
@@ -85,6 +103,7 @@ export function holdTrials(state: SimulationWorldState, t: Territory, residents:
     if (accept < ACCEPT_TRIAL) {
       observeReaction(state, 'trial', 'refused');
       noteTrialOutcome(state, judge, a, false, false, 0);
+      noteTrialWitnessed(state, judge, trialWitnesses(judge, a, residents, see), false, false, 0);
       continue;
     }
     n++;
@@ -105,6 +124,7 @@ export function holdTrials(state: SimulationWorldState, t: Territory, residents:
     }
     observe(state, 'trial', judge, a, { coin: fine, paid: fine > 0 });
     noteTrialOutcome(state, judge, a, true, resolved, fine);
+    noteTrialWitnessed(state, judge, trialWitnesses(judge, a, residents, see), true, resolved, fine);
   }
   if (n === 0) return;
   state.societyStats.trials += n;
@@ -127,6 +147,7 @@ export function draftMilitia(state: SimulationWorldState, t: Territory, enemy: T
     .filter((a) => a.task === null && isAdult(a) && a.energy >= 50 && a.job !== 'mercenary' && will(a) >= MILITIA_WILL - 0.3)
     .sort((x, y) => will(y) - will(x) || x.id - y.id)
     .slice(0, need);
+  if (recruits.length > 0) meterOf(state).militiaTerritories.add(t.id);
   for (const a of recruits) {
     observe(state, 'militia', null, a);
     a.task = { kind: 'militia', refId: t.id, x: front.x, y: front.y, until: state.tick + 110, intent: `民兵として『${territoryLabel(enemy)}』との国境を守る` };
@@ -145,6 +166,9 @@ export function guildCrafts(
 ): { taught: number; fees: number } {
   const org = state.organizations.find((o) => o.id === orgId);
   if (!org) return { taught: 0, fees: 0 };
+  // 免許の段階を数える（測定器。判断には戻さない。2026-12-14 修正指示 3章）
+  const LF = meterOf(state).license;
+  LF.entered++;
   const st = unitStats(state, org.territoryId);
   // 徒弟：次代への執着（w4）と教える言語（w2）を持つ親方が、W の合う、過程を重んじる（w1）若者を弟子にとる
   let taught = 0;
@@ -166,13 +190,20 @@ export function guildCrafts(
   let fees = 0;
   const leader = members.find((a) => a.id === org.leaderId);
   const guildW3 = members.reduce((s, a) => s + rel(a, 2, st), 0) / Math.max(1, members.length);
+  if (!leader) LF.noLeader++;
+  else if (guildW3 > 0) LF.w3Met++;
+  else LF.w3Unmet++;
   if (leader && guildW3 > 0) {
+    const targets = residents.filter((a) => a.job !== null && CRAFT_JOBS.has(a.job) && a.orgId !== org.id).length;
+    if (targets > 0) LF.withTargets++;
+    LF.outsideCrafters += targets;
     const fee = clamp(0.2 + 0.4 * unit(rel(leader, 2, st)), 0.2, 0.6);
     const where = { id: org.id, leaderId: leader.id, x: leader.homeX, y: leader.homeY, territoryId: org.territoryId };
     for (const a of residents) {
       if (a.job === null || !CRAFT_JOBS.has(a.job) || a.orgId === org.id) continue;
       // 守るかは W に、その組織への正当性と制裁予期を足して決める（予期がなければ W だけ。InstitutionExpectation）
       const byW = rel(a, 2, st) >= LICENSE_COMPLY;
+      if (a.expectations.some((e) => e.role === 'license' && e.holderKind === 'org' && e.holderId === org.id)) LF.withExpectation++;
       const comply = rel(a, 2, st) + licenseLean(state, a, org.id, leader.id) >= LICENSE_COMPLY;
       if (comply !== byW) {
         if (comply) meterOf(state).expectation.licenseFlippedComply++;
@@ -184,11 +215,14 @@ export function guildCrafts(
         a.dayExemptLoss += paid;
         org.treasury += paid;
         fees += paid;
+        if (paid > 0) LF.paid++;
+        else LF.noMoney++;
         observe(state, 'license', leader, a, { coin: paid, paid: paid > 0 });
         noteLicense(state, a, where, true);
       } else {
         observe(state, 'license', leader, a, { coin: 0, paid: false });
         observeReaction(state, 'license', 'unlicensed');
+        LF.unlicensed++;
         noteLicense(state, a, where, false);
         // 無免許：語られ、ギルドの長の不満になり、裁きの対象になる
         state.societyStats.unlicensed++;

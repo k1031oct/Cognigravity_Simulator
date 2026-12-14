@@ -42,8 +42,9 @@ import { rememberEvent } from './Renown';
 import { mistOf, windOf } from './space/Climate';
 import { isInWater } from './space/Terrain';
 import { holdsTongue, noteVoice, someoneBeyond } from './space/SpatialEvents';
-import { mechanisms } from './Mechanisms';
-import { actionLevel, believe, dropBelief, isBeliefTopic, verifyBelief, type HeardFrom } from './SpeakerTrust';
+import { gridAudit, mechanisms } from './Mechanisms';
+import { actionLevel, believe, dropBelief, isBeliefTopic, noteActed, verifyBelief, type HeardFrom } from './SpeakerTrust';
+import { meterOf } from './EmergenceMeter';
 
 /** 届く距離がこの割合より縮む空気を、声の弱まる空気とみなす */
 const WEAKENED_AIR = 0.9;
@@ -66,6 +67,8 @@ const TEXT_LOSS_FIDELITY = 0.6;
 /** 噂の場所に着いたとみなす距離 */
 /** 噂の鉱脈が本物の鉱脈と同じ場所とみなす距離 */
 /** 骨笛の圧縮コード */
+/** 取り持った人を接触記憶に入れる重み（直接の会話の半分） */
+const MEDIATOR_CONTACT = 0.5;
 const FLUTE_CODE: Partial<Record<InfoTopic, string>> = { threat: '危険', sos: '集合' };
 
 /** 情報をやり取りできる個体か（三種族とも同じ精神・思考のシステムで情報をやり取りする） */
@@ -81,7 +84,45 @@ const GRID_MARGIN = 0.05;
  * 距離の判定は呼び出し側が今の位置で行う
  */
 export function nearbyAgents(state: SimulationWorldState, x: number, y: number, r: number): readonly WorldAgent[] {
-  return state.agentGrid ? state.agentGrid.candidates(x, y, r + GRID_MARGIN) : state.agents;
+  if (!state.agentGrid) return state.agents;
+  const got = state.agentGrid.candidates(x, y, r + GRID_MARGIN);
+  if (mechanisms.gridAudit) auditCandidates(state, x, y, r, GRID_MARGIN, got);
+  return got;
+}
+
+/**
+ * 空間の区切りの監査（測定用。返す候補は変えない）：中心から一辺 2r の正方形の中にいる個体を、
+ * 全員を順に調べた結果と、区切りの候補から選んだ結果とで比べる（集合と順序）。食い違えば原因を分けて数える
+ */
+export function auditCandidates(state: SimulationWorldState, x: number, y: number, r: number, margin: number, got: readonly WorldAgent[]): void {
+  const g = state.agentGrid;
+  if (!g) return;
+  const A = gridAudit;
+  A.queries++;
+  A.margin = Math.max(A.margin, margin);
+  const inBox = (o: WorldAgent): boolean => Math.abs(o.x - x) <= r && Math.abs(o.y - y) <= r;
+  const brute = state.agents.filter(inBox);
+  const fromGrid = got.filter(inBox);
+  const src = g.source;
+  for (let i = 0; i < src.length; i++) if (inBox(src[i])) A.maxMoved = Math.max(A.maxMoved, g.movedSince(i));
+  let same = brute.length === fromGrid.length;
+  for (let i = 0; same && i < brute.length; i++) same = brute[i] === fromGrid[i];
+  if (same) return;
+  const have = new Set(fromGrid);
+  const live = new Set(brute);
+  const missing = brute.filter((o) => !have.has(o));
+  const extra = fromGrid.filter((o) => !live.has(o));
+  if (missing.length === 0 && extra.length === 0) {
+    A.orderMismatch++;
+    return;
+  }
+  A.setMismatch++;
+  const known = new Set(src);
+  for (const o of missing) {
+    if (known.has(o)) A.missingMoved++;
+    else A.missingAdded++;
+  }
+  A.extraGone += extra.filter((o) => !state.agents.includes(o)).length;
 }
 
 export function newPacket(
@@ -267,6 +308,12 @@ export function utter(
     stats.deliveries++;
     // 聞いた側の記憶に、話し手と受けた時の近似率・非対称の重みを残す（関係値の正の入口。言葉の理解で弱まる。Relations）
     noteContact(state, l, speaker.id, speaker.w, 'talk', true, clarity);
+    if (viaMediator && mechanisms.trust) {
+      // 取り持った人も接触記憶に入る（docs/emergence-meter-expectation-grid-fix-spec-2026-12-14.md 1章）。
+      // 直接の会話と同じ強さにはせず、話し手の人づての重みと同じく半分にする。上限8人は noteContact が守る
+      noteContact(state, l, viaMediator.id, viaMediator.w, 'talk', true, MEDIATOR_CONTACT * understanding(l, langOf(viaMediator)));
+      meterOf(state).trust.mediatorContactNoted++;
+    }
   }
   if (weakened) {
     const heard = understood.length > 0;
@@ -289,7 +336,9 @@ function actionable(state: SimulationWorldState, m: KnownMemory | undefined): m 
 export function warnedOfThreatNear(state: SimulationWorldState, a: WorldAgent): boolean {
   const m = a.knownMemories.threat;
   if (!actionable(state, m)) return false;
-  return Math.hypot(m.packet.x - a.x, m.packet.y - a.y) < infoDistance(state.scale, 'threatWarn');
+  const near = Math.hypot(m.packet.x - a.x, m.packet.y - a.y) < infoDistance(state.scale, 'threatWarn');
+  if (near) noteActed(state, m);
+  return near;
 }
 
 type ShiohakuNode = SimulationWorldState['shiohakuNodes'][number];
@@ -307,9 +356,10 @@ export function recalledVeinTarget(
   const node = state.shiohakuNodes.find((n) => n.infoPacket?.rootId === m.packet.rootId);
   if (!node) {
     // 掘り尽くされた鉱脈は、噂が外れたのではなく尽きた（信頼は動かさない）
-    dropBelief(state, a, 'vein');
+    dropBelief(state, a, 'vein', 'exhausted');
     return null;
   }
+  noteActed(state, m);
   const exact = Math.hypot(node.x - m.packet.x, node.y - m.packet.y) < infoDistance(state.scale, 'veinMatch');
   return { x: m.packet.x, y: m.packet.y, node: exact ? node : null };
 }

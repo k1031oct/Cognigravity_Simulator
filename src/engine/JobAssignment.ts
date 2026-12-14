@@ -16,7 +16,7 @@ import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import { skillLevel } from './Skills';
 import { FACTOR_MAX, FACTOR_MIN, returnFactor } from './WorkReturns';
-import { meterOf } from './EmergenceMeter';
+import { FACTOR_BINS, meterOf, skillStat } from './EmergenceMeter';
 import { mechanisms } from './Mechanisms';
 import { JOBS, JOB_REVIEW_INTERVAL, getJobDefinition, FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import type { JobDefinition, JobId } from '../data/ecologyAndIndustries';
@@ -257,6 +257,11 @@ export function reviewJobs(state: SimulationWorldState): void {
         rc.factorApplied++;
         if (f <= FACTOR_MIN) rc.factorAtMin++;
         if (f >= FACTOR_MAX) rc.factorAtMax++;
+        const ss = skillStat(state, job.id);
+        ss.factorN++;
+        ss.factorHist[Math.min(FACTOR_BINS - 1, Math.max(0, Math.floor((f - FACTOR_MIN) * 10 + 1e-9)))]++;
+        if (f <= FACTOR_MIN) ss.atMin++;
+        if (f >= FACTOR_MAX) ss.atMax++;
       }
       const sc = base * f;
       if (sc > bestScore) {
@@ -295,6 +300,7 @@ export function reviewJobs(state: SimulationWorldState): void {
       if (bestScore < scoreJob(a, cur, shareOf(cur.id)) * SWITCH_MARGIN * (1 + SKILL_WEIGHT * skillLevel(a, cur.id)) * returnFactor(a, cur.id)) continue;
     }
     if (a.job !== best.id) {
+      if (a.job !== null) skillStat(state, a.job).leftJob++;
       if (a.job !== null && countsAsWorker(a, a.job)) counts[a.job]--;
       if (countsAsWorker(a, best.id)) counts[best.id]++;
       if (a.job === null) ss.jobsTaken[a.species]++;

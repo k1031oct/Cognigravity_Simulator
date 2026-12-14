@@ -17,7 +17,8 @@
  * 試行の実行はこのモジュールの実体（ConceptInstance）で行い、既存の建築・職業の仕組みとはまだつないでいない。
  */
 
-import { observe, observeLabel } from './EmergenceMeter';
+import { observeConcept, observeLabel } from './EmergenceMeter';
+import { aliveById } from './InstitutionExpectation';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import { noteFood } from './FoodSources';
 import { isNativeUnit, isSpatialUnit } from '../models/LearningTypes';
@@ -143,9 +144,11 @@ export function instanceNear(state: SimulationWorldState, x: number, y: number, 
 
 /* ─────────────────────── 効き目（部品の組み合わせ） ─────────────────────── */
 
-export function useInstance(state: SimulationWorldState, inst: ConceptInstance): void {
-  // 測定器：概念の実体が使われた（担い手・利用者は呼び出し側で分からないので数えない。EmergenceMeter）
-  observe(state, 'concept', null, null);
+export function useInstance(state: SimulationWorldState, inst: ConceptInstance, route: string, users: readonly WorldAgent[]): void {
+  // 測定器：概念の実体が使われた。利用者は呼び出し側で確定している個体だけ、担い手は実体の担い手（生きていれば）。
+  // どちらも分からなければ経路名で未接続に数える（EmergenceMeter。2026-12-14 修正指示 4章）
+  const carrier = inst.keeperId >= 0 ? aliveById(state).get(inst.keeperId) ?? null : null;
+  observeConcept(state, inst.conceptId, conceptOf(state, inst.conceptId)?.named ?? false, route, users, carrier);
   inst.uses++;
   inst.lastUseTick = state.tick;
 }
@@ -157,7 +160,7 @@ export function drawConceptHerbs(state: SimulationWorldState, healer: WorldAgent
   const motive = conceptOf(state, inst?.conceptId ?? -1)?.motiveUnit;
   if (!inst || inst.stock < amount || motive === 'hunger' || motive === 'exposure' || (motive !== undefined && (isNativeUnit(motive) || isSpatialUnit(motive)))) return false;
   inst.stock -= amount;
-  useInstance(state, inst);
+  useInstance(state, inst, 'herb_store', [healer]);
   experienceConcept(state, healer, inst.conceptId, 1);
   return true;
 }
@@ -201,7 +204,7 @@ function runEffects(state: SimulationWorldState, byId: Map<number, WorldAgent>):
           inst.stock -= CACHE_MEAL;
           noteFood(state, a, 'cache', CACHE_MEAL);
           a.satiety = Math.min(100, a.satiety + 50 * CACHE_MEAL);
-          useInstance(state, inst);
+          useInstance(state, inst, 'food_cache', [a]);
           experienceConcept(state, a, c.id, 1);
         }
       }
@@ -213,7 +216,7 @@ function runEffects(state: SimulationWorldState, byId: Map<number, WorldAgent>):
         const v = a.learning?.conceptViews.get(c.id);
         if (a !== keeper && (!v || v.value <= 0)) continue;
         learningOf(a).markGuardUntil = state.tick + MARK_GUARD_TICKS;
-        useInstance(state, inst);
+        useInstance(state, inst, 'mark', [a]);
         if (a.saltLevel < 25 && a.etherealness < 25) experienceConcept(state, a, c.id, 0.5);
       }
     }

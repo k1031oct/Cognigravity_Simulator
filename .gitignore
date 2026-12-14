@@ -7,3 +7,4 @@ CSV/
 .env.*
 *.local
 Screenshots/
+.base-worktree/

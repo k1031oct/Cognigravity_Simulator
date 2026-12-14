@@ -100,6 +100,24 @@ export interface TrustCounters {
   mediatorUp: number;
   mediatorDown: number;
   noContact: number;
+  /** 検証の時、話し手・仲介者が接触記憶にいなかった（noContact の内訳） */
+  speakerNoContact: number;
+  mediatorNoContact: number;
+  /**
+   * 仲介を経た信念（docs/emergence-meter-expectation-grid-fix-spec-2026-12-14.md 1章）：
+   * 受けた（経路別。会話の仲介だけが信念を運ぶ）・検証まで進んだ・検証の時に仲介者の接触記憶があった／なかった
+   */
+  mediatedHeard: Record<string, number>;
+  mediatedVerified: number;
+  mediatorContactAtCheck: number;
+  mediatorNoContactAtCheck: number;
+  /** 仲介者を接触記憶に入れた回数（話し手より弱い重み） */
+  mediatorContactNoted: number;
+  /** 話題ごと：聞いて新しい説として持った・行動に使った（説ごとに1回）・検証した・検証へ進まずに手放した理由 */
+  heardByTopic: Record<string, number>;
+  actedByTopic: Record<string, number>;
+  verifiedByTopic: Record<string, number>;
+  unverified: Record<string, number>;
   /** 二説：持ち始めた・切り替えた・三つ目で押し出した・確信が尽きて捨てた、二説を持っていた期間の合計と件数 */
   secondHeld: number;
   switched: number;
@@ -122,6 +140,32 @@ export interface ReturnCounters {
   factorAtMax: number;
   /** 実績の倍率がなければ別の職を選んでいた回数 */
   choiceChanged: number;
+  /** 技能ごとの実行全体のカウンタ（2026-12-14 修正指示 5章。終了時に生きている人の要約とは混ぜない） */
+  bySkill: Record<string, SkillReturnStat>;
+}
+
+/** 倍率の分布の区分：0.6 から 1.5 を 0.1 刻みの9区分（最後は 1.5 ちょうどを含む） */
+export const FACTOR_BINS = 9;
+
+export interface SkillReturnStat {
+  tries: number;
+  ok: number;
+  /** 一巡りごとの実収穫の合計（食料は本人の1日分を1、塩貨、素材） */
+  food: number;
+  coin: number;
+  mat: number;
+  /** 時間の分かった一巡りの数とその合計ティック */
+  timedRounds: number;
+  ticks: number;
+  harm: number;
+  miss: number;
+  /** 仕事選びで読まれた倍率（1から離れたもの）の分布・下限・上限 */
+  factorHist: number[];
+  factorN: number;
+  atMin: number;
+  atMax: number;
+  /** その職から別の職へ替わった回数 */
+  leftJob: number;
 }
 
 export interface ExpectationCounters {
@@ -140,6 +184,15 @@ export interface ExpectationCounters {
   pickedByExpectation: Record<string, number>;
   pickedByW: Record<string, number>;
   /** 免許：予期で守った・予期で守らなかった（W だけなら逆だった）・長の交代・組織の消滅 */
+  /** 裁き（2026-12-14 修正指示 2章）：目撃者の延べ数・目撃者のいた裁き・W へ戻した理由・第三者予期を含む選定・担い手の反復と交代 */
+  trialWitnesses: number;
+  trialsWitnessed: number;
+  judgeFallback: Record<string, number>;
+  judgeByThirdParty: number;
+  judgeSame: number;
+  judgeChanged: number;
+  judgeTimes: Map<number, number>;
+  lastJudge: Map<number, number>;
   licenseFlippedComply: number;
   licenseFlippedDefy: number;
   leaderChanged: number;
@@ -155,7 +208,74 @@ export interface CapCounters {
   checks: number;
 }
 
+/**
+ * 免許が出ない理由（docs/emergence-meter-expectation-grid-fix-spec-2026-12-14.md 3章）。
+ * 組織の見直しごとの段階の数。住民・組織の判断には戻さない
+ */
+export interface LicenseFunnel {
+  /** 組織の見直しの回数と、その時の組織の数（種類別の延べ）・長のいる組織・職人（工房の職）の構成員がいる組織 */
+  reviews: number;
+  orgsByKind: Record<string, number>;
+  orgsWithLeader: number;
+  orgsWithCrafter: number;
+  /** 潮汐ギルドのうち領域を持つもの（guildCrafts の呼び出し条件） */
+  guildsWithTerritory: number;
+  /** guildCrafts へ入った・長がいなかった・w3 の条件を満たした／満たさなかった */
+  entered: number;
+  noLeader: number;
+  w3Met: number;
+  w3Unmet: number;
+  /** w3 を満たした時に、組織外の職人がいた回数と、その延べ人数 */
+  withTargets: number;
+  outsideCrafters: number;
+  /** 払った・無免許だった・守るつもりでも持ち合わせがなかった */
+  paid: number;
+  unlicensed: number;
+  noMoney: number;
+  /** 判断の時にその組織への免許の予期を持っていた延べ人数 */
+  withExpectation: number;
+}
+
+/** 組織と長の持続（見直しごとに見た組織の記録） */
+export interface OrgLife {
+  kind: string;
+  first: number;
+  last: number;
+  leaderId: number | null;
+  leaderSince: number;
+  leaderChanges: number;
+  gone: boolean;
+}
+
+/** 概念の実体ごとの利用者・担い手（2026-12-14 修正指示 4章） */
+export interface ConceptTrack {
+  repeats: number;
+  users: Set<number>;
+  carriers: Set<number>;
+  /** 利用者も担い手も分からなかった反復 */
+  unknown: number;
+  firstTick: number;
+  lastTick: number;
+  /** 最初の観測期間に関わった個体の世代の最大と、それを越えた世代の関わり（個体の分かる反復だけ） */
+  baseGen: number;
+  baseUntil: number;
+  afterGen: number;
+  /** 概念に名が付く前の反復 */
+  beforeLabel: number;
+}
+
 export interface EmergenceMeter {
+  license: LicenseFunnel;
+  orgLives: Map<number, OrgLife>;
+  /** 長の在任（交代・組織の消滅で閉じた在任の長さ） */
+  leaderTenures: number[];
+  /** 概念ごとの反復（conceptId ごと）と、個体の分からない経路の件数 */
+  concepts: Map<number, ConceptTrack>;
+  conceptUnlinked: Record<string, number>;
+  conceptRoutes: Record<string, number>;
+  /** 民兵：個体の担い手のいない制度として、招集した領域と組織の数を別に数える */
+  militiaTerritories: Set<number>;
+  militiaOrgs: Set<number>;
   institutions: Record<InstitutionKind, InstitutionTrack>;
   samples: CollapseSample[];
   trust: TrustCounters;
@@ -184,17 +304,31 @@ export function meterOf(state: SimulationWorldState): EmergenceMeter {
   let m = meters.get(state);
   if (!m) {
     m = {
+      license: {
+        reviews: 0, orgsByKind: {}, orgsWithLeader: 0, orgsWithCrafter: 0, guildsWithTerritory: 0, entered: 0, noLeader: 0, w3Met: 0, w3Unmet: 0,
+        withTargets: 0, outsideCrafters: 0, paid: 0, unlicensed: 0, noMoney: 0, withExpectation: 0,
+      },
+      orgLives: new Map(),
+      leaderTenures: [],
+      concepts: new Map(),
+      conceptUnlinked: {},
+      conceptRoutes: {},
+      militiaTerritories: new Set(),
+      militiaOrgs: new Set(),
       institutions: Object.fromEntries(INSTITUTION_KINDS.map((k) => [k, track()])) as Record<InstitutionKind, InstitutionTrack>,
       samples: [],
       trust: {
         heard: 0, witnessed: 0, fromRecord: 0, independentSupport: 0, sameSourceRepeat: 0, witnessRepeat: 0, confirmed: {}, refuted: {},
-        speakerUp: 0, speakerDown: 0, mediatorUp: 0, mediatorDown: 0, noContact: 0,
+        speakerUp: 0, speakerDown: 0, mediatorUp: 0, mediatorDown: 0, noContact: 0, speakerNoContact: 0, mediatorNoContact: 0,
+        mediatedHeard: {}, mediatedVerified: 0, mediatorContactAtCheck: 0, mediatorNoContactAtCheck: 0, mediatorContactNoted: 0,
+        heardByTopic: {}, actedByTopic: {}, verifiedByTopic: {}, unverified: {},
         secondHeld: 0, switched: 0, thirdEvicted: 0, dropped: 0, twoHeldTicks: 0, twoHeldEnded: 0, recipeTried: 0, recipeFailed: 0,
       },
-      returns: { rounds: 0, byRoute: {}, factorApplied: 0, factorAtMin: 0, factorAtMax: 0, choiceChanged: 0 },
+      returns: { rounds: 0, byRoute: {}, factorApplied: 0, factorAtMin: 0, factorAtMax: 0, choiceChanged: 0, bySkill: {} },
       expectation: {
         formed: 0, strengthened: 0, evicted: 0, used: {}, watched: {}, legitUp: {}, legitDown: {}, sanctionUp: {}, holderGone: {},
-        outOfReach: 0, pickedByExpectation: {}, pickedByW: {}, licenseFlippedComply: 0, licenseFlippedDefy: 0, leaderChanged: 0, orgGone: 0,
+        outOfReach: 0, pickedByExpectation: {}, pickedByW: {},
+        trialWitnesses: 0, trialsWitnessed: 0, judgeFallback: {}, judgeByThirdParty: 0, judgeSame: 0, judgeChanged: 0, judgeTimes: new Map(), lastJudge: new Map(), licenseFlippedComply: 0, licenseFlippedDefy: 0, leaderChanged: 0, orgGone: 0,
       },
       caps: { contactsOver: 0, storiesOver: 0, expectationsOver: 0, skillSummaryOver: 0, checks: 0 },
       crossTradesBeforePact: 0,
@@ -397,4 +531,93 @@ export function sampleMeter(state: SimulationWorldState, tideLevel: number | nul
 /** 説の上限の確認（二説の保持を書き換えた時に呼ぶ） */
 export function checkStoryCap(state: SimulationWorldState, held: number): void {
   if (held > CAPS.stories) meterOf(state).caps.storiesOver++;
+}
+
+/* ─────────────── 免許の段階・組織の持続（2026-12-14 修正指示 3章） ─────────────── */
+
+const CRAFT_JOB_IDS = new Set(['artisan', 'weaponsmith', 'apothecary', 'builder']);
+
+/** 組織の見直しの終わりに、組織の数・長・職人と、組織と長の持続を数える（読むだけ） */
+export function sampleOrganizations(state: SimulationWorldState, byId: Map<number, WorldAgent>): void {
+  const m = meterOf(state);
+  const L = m.license;
+  L.reviews++;
+  const tick = state.tick;
+  const present = new Set<number>();
+  for (const org of state.organizations) {
+    present.add(org.id);
+    bump(L.orgsByKind, org.kind);
+    if (org.leaderId !== null && byId.has(org.leaderId)) L.orgsWithLeader++;
+    if (org.memberIds.some((id) => CRAFT_JOB_IDS.has(byId.get(id)?.job ?? ''))) L.orgsWithCrafter++;
+    if (org.kind === 'tidal_guild' && org.territoryId !== null) L.guildsWithTerritory++;
+    let life = m.orgLives.get(org.id);
+    if (!life) {
+      life = { kind: org.kind, first: tick, last: tick, leaderId: org.leaderId, leaderSince: tick, leaderChanges: 0, gone: false };
+      m.orgLives.set(org.id, life);
+    }
+    life.last = tick;
+    if (life.leaderId !== org.leaderId) {
+      if (life.leaderId !== null) {
+        m.leaderTenures.push(tick - life.leaderSince);
+        life.leaderChanges++;
+      }
+      life.leaderId = org.leaderId;
+      life.leaderSince = tick;
+    }
+  }
+  for (const [id, life] of m.orgLives) {
+    if (life.gone || present.has(id)) continue;
+    life.gone = true;
+    if (life.leaderId !== null) m.leaderTenures.push(life.last - life.leaderSince);
+  }
+}
+
+/* ─────────────── 概念の利用者・担い手（2026-12-14 修正指示 4章） ─────────────── */
+
+/**
+ * 概念の実体の一回の利用。users は呼び出し側で確定している利用者（治療者・患者・経験した人）、
+ * carrier は実体の担い手（生きていれば）。どちらも分からない経路は経路名で未接続に数える
+ */
+export function observeConcept(
+  state: SimulationWorldState,
+  conceptId: number,
+  named: boolean,
+  route: string,
+  users: readonly WorldAgent[],
+  carrier: WorldAgent | null
+): void {
+  const m = meterOf(state);
+  bump(m.conceptRoutes, route);
+  const user = users[0] ?? null;
+  observe(state, 'concept', carrier, user);
+  for (let i = 1; i < users.length; i++) meterOf(state).institutions.concept.users.add(users[i].id);
+  let c = m.concepts.get(conceptId);
+  const tick = state.tick;
+  if (!c) {
+    c = { repeats: 0, users: new Set(), carriers: new Set(), unknown: 0, firstTick: tick, lastTick: tick, baseGen: -1, baseUntil: tick + BASE_WINDOW, afterGen: 0, beforeLabel: 0 };
+    m.concepts.set(conceptId, c);
+  }
+  c.repeats++;
+  c.lastTick = tick;
+  if (!named) c.beforeLabel++;
+  if (users.length === 0 && !carrier) {
+    c.unknown++;
+    bump(m.conceptUnlinked, route);
+    return;
+  }
+  for (const u of users) c.users.add(u.id);
+  if (carrier) c.carriers.add(carrier.id);
+  let gen = carrier?.generation ?? -1;
+  for (const u of users) gen = Math.max(gen, u.generation);
+  if (tick <= c.baseUntil) c.baseGen = Math.max(c.baseGen, gen);
+  else if (c.baseGen >= 0 && gen > c.baseGen) c.afterGen++;
+}
+
+/* ─────────────── 技能別の実収穫（2026-12-14 修正指示 5章） ─────────────── */
+
+export function skillStat(state: SimulationWorldState, skill: string): SkillReturnStat {
+  return (meterOf(state).returns.bySkill[skill] ??= {
+    tries: 0, ok: 0, food: 0, coin: 0, mat: 0, timedRounds: 0, ticks: 0, harm: 0, miss: 0,
+    factorHist: new Array(FACTOR_BINS).fill(0), factorN: 0, atMin: 0, atMax: 0, leftJob: 0,
+  });
 }

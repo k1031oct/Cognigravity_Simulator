@@ -502,3 +502,11 @@ export function appendWorldLog(
     state.logs.pop();
   }
 }
+
+/**
+ * 個体の配列を書き換えた（追加・削除・置き換え）後に呼ぶ。近くの相手を探す空間の区切りは、次の問い合わせの前に
+ * その時の配列と位置で区切り直す（docs/emergence-meter-expectation-grid-fix-spec-2026-12-14.md 6章）
+ */
+export function agentsChanged(state: SimulationWorldState): void {
+  state.agentGrid?.invalidate();
+}

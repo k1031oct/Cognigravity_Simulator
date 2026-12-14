@@ -2,6 +2,8 @@
  * 創発の測定の1本（1シード×1条件）。結果を JSON で標準出力へ出す（emergenceReport.mjs から起動される）
  *
  * 使い方: npx tsx scripts/emergence/runOne.ts <シード> <Tick数> <条件> [空間索引の人数の下限]
+ * 2026-12-14 修正指示（docs/emergence-meter-expectation-grid-fix-spec-2026-12-14.md）の値も出す：
+ * 仲介を経た信念と検証、裁きの目撃者と選定理由、免許の段階、概念ごとの利用者・担い手、技能別の実収穫（実行全体）
  *   条件: none（三機構すべて無効）/ trust / returns / expectation / all
  * docs/emergence-measurement-trust-returns-expectation-spec-2026-12-14.md 6章
  */
@@ -77,8 +79,8 @@ const institutions = Object.fromEntries(
     return [k, { ...t, users: t.users.size, carriers: t.carriers.size }];
   })
 );
-// 概念の担い手は実体の担い手から（使われた時に担い手が分からないため）
-institutions.concept.carriers = new Set(state.learning.instances.filter((i) => i.keeperId >= 0).map((i) => i.keeperId)).size;
+// 終了時に担い手のいる概念の実体（実行全体の「異なる担い手」とは別の欄）
+const conceptKeepersAtEnd = new Set(state.learning.instances.filter((i) => i.keeperId >= 0).map((i) => i.keeperId)).size;
 institutions.pact.carriers = new Set(state.commerce.ledger.pacts.map((p) => p.negotiatorId)).size;
 
 // 技能ごとの実績（終了時に生きている人の要約の合計・平均）
@@ -116,6 +118,48 @@ for (const a of state.agents) if (a.job) jobs[a.job] = (jobs[a.job] ?? 0) + 1;
 const abyssal = species('abyssal');
 let denRaids = 0;
 for (const p of state.space.places) for (const h of p.history) if (h.kind === 'raided') denRaids++;
+
+// 概念ごとの反復・利用者・担い手・個体不明・ラベル前・持続・世代越え
+const conceptRows = [...m.concepts.entries()].map(([id, c]) => {
+  const def = state.learning.concepts.find((x) => x.id === id);
+  return {
+    id,
+    named: def?.named ?? false,
+    repeats: c.repeats,
+    users: c.users.size,
+    carriers: c.carriers.size,
+    unknown: c.unknown,
+    beforeLabel: c.beforeLabel,
+    span: c.lastTick - c.firstTick,
+    afterGen: c.afterGen,
+  };
+});
+const conceptTotals = conceptRows.reduce(
+  (r, c) => ({ concepts: r.concepts + 1, repeats: r.repeats + c.repeats, unknown: r.unknown + c.unknown, beforeLabel: r.beforeLabel + c.beforeLabel, afterGen: r.afterGen + c.afterGen, withUsers: r.withUsers + (c.users > 0 ? 1 : 0), withCarriers: r.withCarriers + (c.carriers > 0 ? 1 : 0), crossGen: r.crossGen + (c.afterGen > 0 ? 1 : 0) }),
+  { concepts: 0, repeats: 0, unknown: 0, beforeLabel: 0, afterGen: 0, withUsers: 0, withCarriers: 0, crossGen: 0 }
+);
+const topConcepts = conceptRows.sort((a, b) => b.repeats - a.repeats || a.id - b.id).slice(0, 12);
+
+// 組織と長の持続
+const lives = [...m.orgLives.values()];
+const med = (xs: number[]) => (xs.length ? xs.slice().sort((a, b) => a - b)[Math.floor(xs.length / 2)] : null);
+const orgLife = {
+  seen: lives.length,
+  gone: lives.filter((l) => l.gone).length,
+  spanMedian: med(lives.map((l) => l.last - l.first)),
+  guildSeen: lives.filter((l) => l.kind === 'tidal_guild').length,
+  guildSpanMedian: med(lives.filter((l) => l.kind === 'tidal_guild').map((l) => l.last - l.first)),
+  leaderChanges: lives.reduce((s, l) => s + l.leaderChanges, 0),
+  tenureMedian: med(m.leaderTenures),
+  tenures: m.leaderTenures.length,
+};
+
+// 裁き手の反復
+const judgeTimes = [...m.expectation.judgeTimes.values()];
+const { judgeTimes: _jt, lastJudge: _lj, ...expectationPlain } = m.expectation;
+const judges = { distinct: judgeTimes.length, maxTimes: judgeTimes.length ? Math.max(...judgeTimes) : 0, repeated: judgeTimes.filter((x) => x > 1).length };
+
+const grid = (engine as unknown as { agentGrid: { rebuilds: number; staleRebuilds: number; movedRebuilds: number } }).agentGrid;
 
 const out = {
   seed,
@@ -161,7 +205,13 @@ const out = {
   trust: m.trust,
   returns: m.returns,
   skills,
-  expectation: m.expectation,
+  expectation: expectationPlain,
+  judges,
+  license: m.license,
+  orgLife,
+  concepts: { totals: conceptTotals, top: topConcepts, unlinked: m.conceptUnlinked, routes: m.conceptRoutes, keepersAtEnd: conceptKeepersAtEnd },
+  militiaUnits: { territories: m.militiaTerritories.size, orgs: m.militiaOrgs.size },
+  gridStats: { rebuilds: grid.rebuilds, staleRebuilds: grid.staleRebuilds, movedRebuilds: grid.movedRebuilds },
   caps: { ...m.caps, storiesOverAtEnd: storiesOver, contactsMax, expectMax },
   samples: m.samples.filter((s) => s.tick % 500 === 0 || s === m.samples[m.samples.length - 1]),
   skillsLost: m.samples.reduce<Record<string, number>>((r, s) => {

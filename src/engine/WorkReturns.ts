@@ -25,7 +25,7 @@ import type { WorldAgent } from '../models/WorldAgent';
 import type { SkillId, WorkReturn } from '../models/SkillTypes';
 import { clamp } from '../utils/math';
 import { mechanisms } from './Mechanisms';
-import { bump, meterOf } from './EmergenceMeter';
+import { bump, meterOf, skillStat } from './EmergenceMeter';
 
 /** 指数移動平均の重み（新しい一巡りが占める割合） */
 const ALPHA = 0.2;
@@ -67,6 +67,19 @@ export function noteRound(state: SimulationWorldState, a: WorldAgent, s: SkillId
   const hurt = state.tick - Math.max(a.lastWoundTick, a.lastThreatHitTick) <= span ? 1 : 0;
   const coin = (r.coin ?? 0) + k.pendingCoin;
   const missed = r.miss || k.pendingMiss > 0 ? 1 : 0;
+  // 測定器：技能ごとの実行全体のカウンタ（判断には戻さない）
+  const ss = skillStat(state, s);
+  ss.tries++;
+  if (r.ok) ss.ok++;
+  ss.food += r.food ?? 0;
+  ss.coin += coin;
+  ss.mat += r.mat ?? 0;
+  if (r.ticks !== undefined) {
+    ss.timedRounds++;
+    ss.ticks += r.ticks;
+  }
+  ss.harm += hurt;
+  ss.miss += missed;
   k.ok = ema(k.ok, r.ok ? 1 : 0, first);
   k.food = ema(k.food, r.food ?? 0, first);
   k.coin = ema(k.coin, coin, first);
@@ -108,10 +121,15 @@ function rates(k: WorkReturn): [number, number, number] {
   return [k.food / t, k.coin / t, k.mat / t];
 }
 
+/** どの単位でも収穫のない技能の収穫の比（比の下限と同じ。収穫なしとして不利になる） */
+const NO_YIELD_RATIO = 0.25;
+
 /**
  * 本人の実績から見た、その職の見込みの倍率（上下限あり）。未経験なら 1。
- * 収穫は単位を一つの価値へ換算せず、単位ごとに「本人の他の技能での収穫」と比べた比の平均で読む
- * （比べる相手のない単位は比べない）。成功・未払い・被害は割合のまま掛ける
+ * 収穫は単位を一つの価値へ換算せず、その技能が実際に得た単位だけを、本人の他の技能の同じ単位と比べた比の平均で読む。
+ * 関係のない単位（その技能では得ていない単位）の0では罰しない。比べる相手のない単位は比べない。
+ * どの単位でも収穫がない技能は、収穫なしとして比の下限で読む（docs/emergence-meter-expectation-grid-fix-spec-2026-12-14.md 5章）。
+ * 成功・未払い・被害は割合のまま掛ける
  */
 export function returnFactor(a: WorldAgent, s: SkillId): number {
   if (!mechanisms.returns) return 1;
@@ -121,6 +139,7 @@ export function returnFactor(a: WorldAgent, s: SkillId): number {
   const sums = [0, 0, 0];
   const counts = [0, 0, 0];
   for (const id in a.skills) {
+    if (id === s) continue;
     const o = a.skills[id as SkillId]?.ret;
     if (!o || o.tries < 1) continue;
     const r = rates(o);
@@ -132,13 +151,16 @@ export function returnFactor(a: WorldAgent, s: SkillId): number {
   }
   let rel = 0;
   let n = 0;
+  let got = false;
   for (let i = 0; i < 3; i++) {
-    if (counts[i] < 2) continue;
+    if (mine[i] <= 0) continue;
+    got = true;
+    if (counts[i] < 1) continue;
     const mean = sums[i] / counts[i];
-    rel += clamp(mine[i] / mean, 0.25, 4);
+    rel += clamp(mine[i] / mean, NO_YIELD_RATIO, 4);
     n++;
   }
-  const yieldRatio = n > 0 ? Math.sqrt(rel / n) : 1;
+  const yieldRatio = !got ? Math.sqrt(NO_YIELD_RATIO) : n > 0 ? Math.sqrt(rel / n) : 1;
   const quality = (0.4 + 0.6 * k.ok) * (1 - 0.5 * k.miss) * (1 - 0.5 * k.harm);
   const w = Math.min(1, k.tries / FULL_TRIES);
   return clamp(1 + (quality * yieldRatio - 1) * w, FACTOR_MIN, FACTOR_MAX);

@@ -41,13 +41,13 @@ export function runNativeStore(state: SimulationWorldState, inst: ConceptInstanc
     if (murk && a.species === 'abyssal' && a.noise >= ABYSSAL_SHED_NOISE) {
       a.noise -= MURK_DEPOSIT;
       inst.stock = Math.min(CACHE_CAP, inst.stock + MURK_TO_STOCK);
-      useInstance(state, inst);
+      useInstance(state, inst, 'murk_store', [a]);
       experienceConcept(state, a, c.id, 1);
     } else if (vow && a.species === 'highlander' && a.wealth >= COIN_DEPOSIT_MIN) {
       inst.stock = Math.min(CACHE_CAP * 10, inst.stock + a.wealth);
       a.dayExemptLoss += a.wealth;
       a.wealth = 0;
-      useInstance(state, inst);
+      useInstance(state, inst, 'vow_store', [a]);
       experienceConcept(state, a, c.id, 1);
     }
   }
@@ -77,7 +77,7 @@ export function runStrandedGathering(state: SimulationWorldState, inst: ConceptI
   for (const a of state.agents) {
     if (a.species === 'human' || a.strandedCycles <= 0 || Math.hypot(a.x - inst.x, a.y - inst.y) > r) continue;
     a.energy = Math.min(100, a.energy + GATHER_REST);
-    useInstance(state, inst);
+    useInstance(state, inst, 'stranded_gathering', [a]);
     experienceConcept(state, a, c.id, 1);
   }
 }

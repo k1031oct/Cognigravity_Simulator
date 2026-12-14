@@ -18,7 +18,7 @@
  */
 
 import type { SimulationWorldState } from '../models/WorldState';
-import { appendWorldLog } from '../models/WorldState';
+import { agentsChanged, appendWorldLog } from '../models/WorldState';
 import { WorldAgent } from '../models/WorldAgent';
 import { SeededRandom } from '../utils/prng';
 import { calcAffinity, clamp } from '../utils/math';
@@ -67,6 +67,7 @@ export function insertPlayer(state: SimulationWorldState, policy: PlayerPolicy, 
   if (policy === 'mediator') for (const l of [1, 2, 3]) a.langSkill[l] = 1;
   if (policy === 'merchant') a.carrier = true;
   state.agents.push(a);
+  agentsChanged(state);
   const rec: PlayerRecord = {
     agentId: a.id,
     policy,

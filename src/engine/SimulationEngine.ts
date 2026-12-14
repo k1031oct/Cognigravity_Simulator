@@ -165,7 +165,8 @@ export class SimulationEngine {
 
     // 個体が多い規模では、近くの相手を探す空間の区切りをこのティックの初めの位置で作る
     if (state.agents.length >= (mechanisms.gridMinAgents ?? state.scale.spatialIndexMinAgents)) {
-      this.agentGrid.rebuild(state.agents.slice());
+      // 生きている配列そのものを区切る。誕生・死・場所の生成で配列が書き換わると invalidate され、次の問い合わせで区切り直す
+      this.agentGrid.rebuild(state.agents);
       state.agentGrid = this.agentGrid;
     } else {
       state.agentGrid = null;

@@ -282,7 +282,7 @@ export function processMedicine(state: SimulationWorldState): void {
       P.lastCuredBy = h.id;
       P.lastCuredTick = state.tick;
       if (day) {
-        useInstance(state, day);
+        useInstance(state, day, 'care_day', [p.a, h]);
         experienceConcept(state, p.a, day.conceptId, 1);
         experienceConcept(state, h, day.conceptId, 1);
       }

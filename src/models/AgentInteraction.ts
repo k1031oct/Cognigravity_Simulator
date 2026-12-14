@@ -7,6 +7,8 @@ import { spatialStep } from '../engine/space/SpatialMovement';
 import { mistOf } from '../engine/space/Climate';
 import { isInWater } from '../engine/space/Terrain';
 import { markGuard } from '../engine/ConceptEmergence';
+import { mechanisms } from '../engine/Mechanisms';
+import { auditCandidates } from '../engine/InformationPropagation';
 import type { EnvClocks, Point2D } from './types';
 import { HUMAN_BOND_THRESHOLD } from '../data/worldConstants';
 import type { SimulationWorldState } from './WorldState';
@@ -66,6 +68,7 @@ export function applyAgentInteractionsAndMovement(
 
   // 個体が多い規模では、空間の区切りで近くの候補だけを調べる（順番は全員を調べるときと同じ）
   const candidates = state.agentGrid ? state.agentGrid.candidates(agent.x, agent.y, maxCheckBox + 0.05 * k) : allAgents;
+  if (state.agentGrid && mechanisms.gridAudit) auditCandidates(state, agent.x, agent.y, maxCheckBox, 0.05 * k, candidates);
   for (let i = 0; i < candidates.length; i++) {
     const other = candidates[i];
     if (other.id === agent.id) continue;

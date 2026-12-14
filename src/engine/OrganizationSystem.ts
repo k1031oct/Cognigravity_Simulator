@@ -24,6 +24,7 @@
  * 出来事は state.orgRecords に記録され、統治の成立・協定・開戦・講和は石碑にも刻まれる（RecordedMedia）。
  */
 
+import { sampleOrganizations } from './EmergenceMeter';
 import { memoryDrift } from './Relations';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog } from '../models/WorldState';
@@ -205,6 +206,8 @@ export function reviewOrganizations(state: SimulationWorldState): void {
   reviewGovernments(state, byId);
   reviewBeliefs(state);
   reviewRelations(state, byId);
+  // 測定器：組織の数・長・職人と、組織と長の持続（読むだけ。EmergenceMeter）
+  sampleOrganizations(state, byId);
 
   state.orgStats.peakOrganizations = Math.max(state.orgStats.peakOrganizations, state.organizations.length);
 }

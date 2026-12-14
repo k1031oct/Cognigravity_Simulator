@@ -5,7 +5,7 @@
 import { clamp } from '../utils/math';
 import type { Species } from '../models/types';
 import type { SimulationWorldState } from '../models/WorldState';
-import { appendWorldLog } from '../models/WorldState';
+import { agentsChanged, appendWorldLog } from '../models/WorldState';
 import { WorldAgent } from '../models/WorldAgent';
 import type { WorldConfigRepository } from '../repositories/WorldConfigRepository';
 import type { SeededRandom } from '../utils/prng';
@@ -82,8 +82,10 @@ export function processPlaceGeneration(
         h.genesis = 'prototype';
         h.role = '山の民の原型（霧と潮珀）';
         state.agents.push(h);
+        agentsChanged(state);
       } else {
         state.agents.push(new WorldAgent(state.nextId++, sp, rng.range(0.12, 0.88), rng.range(0.80, 0.92), state, rng));
+        agentsChanged(state);
       }
       state.placeGenCount++;
     }

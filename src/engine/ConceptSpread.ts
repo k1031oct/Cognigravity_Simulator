@@ -105,7 +105,7 @@ function useBox(state: SimulationWorldState, a: WorldAgent, byId: Map<number, Wo
   if (L && L.verdicts.length > 0 && inst.box.length < BOX_CAP) {
     for (const v of L.verdicts) if (!inst.box.some((x) => x.evalId === v.evalId)) inst.box.push({ ...v });
     L.verdicts = [];
-    useInstance(state, inst);
+    useInstance(state, inst, 'box_submit', [a]);
     experienceConcept(state, a, inst.conceptId, 0.5);
   }
   if (inst.box.length === 0 || !L) return;
@@ -114,7 +114,7 @@ function useBox(state: SimulationWorldState, a: WorldAgent, byId: Map<number, Wo
     const healer = byId.get(v.healerId);
     const mine = healer ? v.healerId === a.id : L.hypotheses.some((h) => h.lineage === v.lineage);
     if (mine && deliverVerdict(state, a, v.ok, v.evalId, v.lineage, byId)) {
-      useInstance(state, inst);
+      useInstance(state, inst, 'box_read', [a]);
       experienceConcept(state, a, inst.conceptId, 1);
       continue;
     }

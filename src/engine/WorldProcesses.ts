@@ -13,7 +13,7 @@ import {
 } from '../data/worldConstants';
 import { addFood } from '../models/EcosystemGrid';
 import type { SimulationWorldState } from '../models/WorldState';
-import { appendWorldLog } from '../models/WorldState';
+import { agentsChanged, appendWorldLog } from '../models/WorldState';
 import { WorldAgent } from '../models/WorldAgent';
 import { resolveBirth } from './Medicine';
 import type { SeededRandom } from '../utils/prng';
@@ -159,6 +159,7 @@ export function processReproduction(state: SimulationWorldState, rng: SeededRand
   }
 
   state.agents.push(...newBorns);
+  agentsChanged(state);
   return newCivilizationStarted;
 }
 

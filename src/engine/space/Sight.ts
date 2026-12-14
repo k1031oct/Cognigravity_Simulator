@@ -255,7 +255,8 @@ function look(state: SimulationWorldState, a: WorldAgent): void {
   const groups = new Map<number, { n: number; x: number; y: number }>();
   const reach = metersToNorm(state.scale, Math.max(senses.eyeM * SEEN_SIZE.crowd.eye * vantage, senses.earM * SEEN_SIZE.crowd.ear));
   for (const o of nearbyAgents(state, a.x, a.y, reach)) {
-    if (o === a) continue;
+    // 集まりに数えるのも見える範囲の中の人だけ（空間の区切りの有無で候補の顔ぶれが変わらないよう、今の位置で距離を判定する）
+    if (o === a || Math.hypot(o.x - a.x, o.y - a.y) > reach) continue;
     const selling = o.trip !== null && o.trip.kind !== 'fetch' && o.trip.phase !== 'back' && o.trip.carried > 0;
     notice({ key: o.id, kind: 'person', x: o.x, y: o.y }, selling, o.clothing > 0);
     const cell = groundIndex(o.x, o.y);

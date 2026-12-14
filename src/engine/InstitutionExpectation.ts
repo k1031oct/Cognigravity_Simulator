@@ -179,17 +179,55 @@ export function noteInterpreterOutOfReach(state: SimulationWorldState, a: WorldA
 
 /* ─────────────── 裁き ─────────────── */
 
+/** 第三者（争っていない住人）の予期の重み。当人の予期より軽く読む */
+const THIRD_PARTY_WEIGHT = 0.5;
+/** これより弱い予期の合計では裁き手を選ばない（W の選定へ戻す） */
+const WEAK_VOTE = 0.05;
+
+/** 予期による裁き手の選定の結果。judge が null なら W の選定へ戻した理由 */
+export interface JudgePick {
+  judge: WorldAgent | null;
+  reason: 'expectation' | 'no_expectation' | 'holder_gone' | 'not_eligible' | 'weak';
+  /** 選んだ裁き手の票のうち、第三者の予期から来た分があったか */
+  byThirdParty: boolean;
+}
+
 /**
- * 争う人々の持つ裁きの予期から裁き手を選ぶ（候補は領域の住人の中だけ）。予期がなければ null（W の選定を使う）
+ * 裁き手を予期から選ぶ（docs/emergence-meter-expectation-grid-fix-spec-2026-12-14.md 2章）。
+ * 争う人々本人の予期と、同じ領域の住人（争っていない人）の第三者予期を、裁きの見直しの時に一度だけ集計する。
+ * 候補は領域の住人の中で裁き手になれる人だけ（一人の裁き手に世界全体の権限は与えない）。
+ * 予期が弱い・担い手がいない・候補条件を満たさない時は null と理由を返す（W の選定へ戻す）
  */
-export function judgeByExpectation(state: SimulationWorldState, parties: readonly WorldAgent[], eligible: readonly WorldAgent[]): WorldAgent | null {
-  if (!mechanisms.expectation) return null;
+export function judgeByExpectation(
+  state: SimulationWorldState,
+  parties: readonly WorldAgent[],
+  eligible: readonly WorldAgent[],
+  residents: readonly WorldAgent[]
+): JudgePick {
+  if (!mechanisms.expectation) return { judge: null, reason: 'no_expectation', byThirdParty: false };
   const ok = new Map(eligible.map((x) => [x.id, x]));
+  const partyIds = new Set(parties.map((p) => p.id));
+  const alive = aliveById(state);
   const votes = new Map<number, number>();
-  for (const p of parties) {
+  const third = new Set<number>();
+  let seen = 0;
+  let gone = 0;
+  let notEligible = 0;
+  for (const p of residents) {
+    const w = partyIds.has(p.id) ? 1 : THIRD_PARTY_WEIGHT;
     for (const e of p.expectations) {
-      if (e.role !== 'trial' || e.holderKind !== 'person' || !ok.has(e.holderId)) continue;
-      votes.set(e.holderId, (votes.get(e.holderId) ?? 0) + liveStrength(state, e) * e.legitimacy);
+      if (e.role !== 'trial' || e.holderKind !== 'person') continue;
+      seen++;
+      if (!alive.has(e.holderId)) {
+        gone++;
+        continue;
+      }
+      if (!ok.has(e.holderId)) {
+        notEligible++;
+        continue;
+      }
+      votes.set(e.holderId, (votes.get(e.holderId) ?? 0) + w * liveStrength(state, e) * e.legitimacy);
+      if (w < 1) third.add(e.holderId);
     }
   }
   let best: WorldAgent | null = null;
@@ -201,7 +239,9 @@ export function judgeByExpectation(state: SimulationWorldState, parties: readonl
       bestVote = v;
     }
   }
-  return best;
+  if (best && bestVote >= WEAK_VOTE) return { judge: best, reason: 'expectation', byThirdParty: third.has(best.id) };
+  const reason = best ? 'weak' : seen === 0 ? 'no_expectation' : gone >= notEligible ? 'holder_gone' : 'not_eligible';
+  return { judge: null, reason, byThirdParty: false };
 }
 
 /** 裁きの一件の結果を、当人の裁き手への予期に返す */
@@ -213,6 +253,37 @@ export function noteTrialOutcome(state: SimulationWorldState, judge: WorldAgent,
     return;
   }
   noteExpectation(state, party, 'trial', h, 'used', resolved ? 0.08 : -0.08, fine > 0 ? 0.1 : 0);
+}
+
+/**
+ * 裁きを近くで見ていた人（目撃者）を選ぶ：同じ領域の住人のうち、裁き手と当人を除き、
+ * 裁き手から出来事を目撃する距離（deedSee）の中にいる人を、近い順（同じ距離なら id 順）に WITNESS_CAP 人まで。
+ * 乱数は使わない
+ */
+export function trialWitnesses(judge: WorldAgent, party: WorldAgent, residents: readonly WorldAgent[], see: number): WorldAgent[] {
+  if (!mechanisms.expectation) return [];
+  const out: { o: WorldAgent; d: number }[] = [];
+  for (const o of residents) {
+    if (o === judge || o === party || o.age < 1) continue;
+    const d = Math.hypot(o.x - judge.x, o.y - judge.y);
+    if (d <= see) out.push({ o, d });
+  }
+  return out.sort((p, q) => p.d - q.d || p.o.id - q.o.id).slice(0, WITNESS_CAP).map((x) => x.o);
+}
+
+/**
+ * 目撃者は第三者として、裁き手への予期を正当性と制裁予期に分けて受け取る。
+ * 拒否された裁き・恨みの解けなかった裁きは正当性を下げ、科料を取った裁きは制裁予期を上げる
+ */
+export function noteTrialWitnessed(state: SimulationWorldState, judge: WorldAgent, witnesses: readonly WorldAgent[], accepted: boolean, resolved: boolean, fine: number): void {
+  if (!mechanisms.expectation || witnesses.length === 0) return;
+  const h = personHolder(judge);
+  const legit = accepted && resolved ? 0.04 : -0.04;
+  const sanction = accepted && fine > 0 ? 0.05 : 0;
+  for (const w of witnesses) noteExpectation(state, w, 'trial', h, 'watched', legit, sanction);
+  const ex = meterOf(state).expectation;
+  ex.trialWitnesses += witnesses.length;
+  ex.trialsWitnessed++;
 }
 
 /* ─────────────── 免許 ─────────────── */
