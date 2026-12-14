@@ -111,10 +111,46 @@ export function computeDailyFoodNeed(state: SimulationWorldState): number {
   return sum;
 }
 
-/** 出産時に育児の糧を母の蓄え、足りなければ父の蓄えから取る（傷みやすいものから使う。ある分だけ） */
-export function payBirthFood(mother: WorldAgent, father: WorldAgent | null): boolean {
+/**
+ * 出産時に育児の糧を母の蓄え、足りなければ父の蓄えから取る（傷みやすいものから使う。ある分だけ。足りなくても出産は進む）。
+ * 胎は一度始まれば父が離れて働いていても育つが、父の手元の食料は運ぶ人も時間もなく出産時の糧になることはないので、
+ * 母の蓄えで足りない残りを父から取れるのは、父 father が母 mother から AT_VENUE_M（Venues.isAt）以内にいる時だけ。
+ * 父が不在の時は、父の蓄えのどの品目も動かさず、母の蓄えにある分だけで出産は進む。新しい半径・閾値・優先順位・移動・配達・記憶・在庫・所要時間は置かない
+ */
+export function payBirthFood(state: SimulationWorldState, mother: WorldAgent, father: WorldAgent | null): boolean {
+  // 以下の noteCausal・snapshot は測定のためだけで、判断には戻さない
+  const sp = mother.species;
+  const fatherFood = (): number => (father ? Object.values(father.larder.food).reduce((t, v) => t + v, 0) : 0);
+  const f0 = fatherFood();
+  let fatherAbsent = false;
+  noteCausal(state, 'birthF:payBirthFood に届いた延べ');
+  noteCausal(state, `birthF:payBirthFood に届いた延べ（種族）:${sp}`);
   const got = takeFood(mother.larder, BIRTH_FOOD_COST);
-  if (father && got < BIRTH_FOOD_COST) takeFood(father.larder, BIRTH_FOOD_COST - got);
+  noteCausal(state, 'birthF:母の蓄えから取れた量', got);
+  let fromFather = 0;
+  if (got >= BIRTH_FOOD_COST) noteCausal(state, 'birthF:母の蓄えだけで足りた延べ');
+  else if (!father) {
+    noteCausal(state, 'birthF:母の蓄えで足りず父の判定に届いた延べ');
+    noteCausal(state, 'birthF:父がいなかった延べ');
+  } else {
+    noteCausal(state, 'birthF:母の蓄えで足りず父の判定に届いた延べ');
+    noteCausal(state, `birthF:母の蓄えで足りず父の判定に届いた延べ（種族）:${sp}`);
+    if (isAt(state, father, mother)) {
+      noteCausal(state, 'birthF:父が在場していた延べ');
+      fromFather = takeFood(father.larder, BIRTH_FOOD_COST - got);
+      if (fromFather > 0) {
+        noteCausal(state, 'birthF:在場する父の蓄えから取れた件数');
+        noteCausal(state, 'birthF:在場する父の蓄えから取れた量', fromFather);
+      }
+    } else {
+      noteCausal(state, 'birthF:父が在場していなかった延べ');
+      noteCausal(state, `birthF:父が在場していなかった延べ（種族）:${sp}`);
+      fatherAbsent = true;
+    }
+  }
+  // 見送りでは父の蓄えに何も触れない。関数の入りから出までに動いていれば数える（構造上0。経路を通らなければ未検証）
+  if (fatherAbsent && Math.abs(fatherFood() - f0) > 1e-12) noteCausal(state, 'birthF:不在なのに父の蓄えが動いた件数');
+  if (got + fromFather < BIRTH_FOOD_COST - 1e-9) noteCausal(state, 'birthF:合計が BIRTH_FOOD_COST に足りなかった延べ');
   return true;
 }
 

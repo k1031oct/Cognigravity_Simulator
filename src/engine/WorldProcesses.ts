@@ -126,7 +126,7 @@ export function processReproduction(state: SimulationWorldState, rng: SeededRand
 
         // 人口に固定の上限はない。食料充足率が下がると懐胎が止まり、人口は糧の釣り合いで自然に収束する
         const birthFoodBefore = isCross ? 0 : foodHeld(mother) + foodHeld(mother === a ? p : a);
-        if (mother.gestationTimer >= reqTime && (isCross || payBirthFood(mother, mother === a ? p : a))) {
+        if (mother.gestationTimer >= reqTime && (isCross || payBirthFood(state, mother, mother === a ? p : a))) {
           if (!isCross) {
             const paid = birthFoodBefore - foodHeld(mother) - foodHeld(mother === a ? p : a);
             noteCausal(state, `${pre}:出産時の食料支払い`, paid);
