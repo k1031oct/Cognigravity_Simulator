@@ -261,7 +261,7 @@ function sectionMain(title, rs) {
   sectionFix(rs);
   sectionStage1(rs);
   sectionStage1Fix(rs);
-  sectionAttention(rs, { L, f, row, head });
+  sectionAttention(rs, { L, f, row, head, baseDir: modes.has('base') ? baseDirOf(BASE) : null });
   sectionSelfRound(rs);
 }
 

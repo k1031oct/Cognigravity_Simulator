@@ -130,6 +130,9 @@ export function awakeningSummary(state: SimulationWorldState): {
   simultaneous: number;
   simultaneousKinds: Record<string, number>;
   simDiffM: ReturnType<typeof dist>;
+  /** 同時接触かどうかによらず、最寄りの結節と最寄りの海の民までの距離の差（結節−海の民。負なら結節のほうが近い）m */
+  diffSignedM: ReturnType<typeof dist>;
+  diffAbsM: ReturnType<typeof dist>;
   dNodeM: ReturnType<typeof dist>;
   dAbM: ReturnType<typeof dist>;
   origins: Record<string, number>;
@@ -158,6 +161,8 @@ export function awakeningSummary(state: SimulationWorldState): {
     kinds: tally(rows.map((r) => r.kind)),
     simultaneous: sim.length,
     simultaneousKinds: tally(sim.map((r) => r.kind)),
+    diffSignedM: dist(rows.map((r) => (r.dNodeM !== null && r.dAbM !== null ? r.dNodeM - r.dAbM : null))),
+    diffAbsM: dist(rows.map((r) => (r.dNodeM !== null && r.dAbM !== null ? Math.abs(r.dNodeM - r.dAbM) : null))),
     simDiffM: dist(sim.map((r) => (r.dNodeM !== null && r.dAbM !== null ? Math.abs(r.dNodeM - r.dAbM) : null))),
     dNodeM: dist(rows.map((r) => r.dNodeM)),
     dAbM: dist(rows.map((r) => r.dAbM)),

@@ -4,8 +4,9 @@
  * 評価・合否・完了判定は書かない。
  */
 import { execSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 
-export function sectionAttention(rs, { L, f, row, head }) {
+export function sectionAttention(rs, { L, f, row, head, baseDir }) {
   const withA = rs.filter((r) => r.result.attention);
   if (withA.length === 0) return;
   const kv = (o, d = 0) => Object.entries(o ?? {}).sort(([a], [b]) => a.localeCompare(b)).map(([a, b]) => `${a} ${typeof b === 'number' ? f(b, d) : b}`).join('、') || '0';
@@ -34,10 +35,10 @@ export function sectionAttention(rs, { L, f, row, head }) {
     }
   }
   L.push('');
-  head('シード', '意識が満ちたTickに結節と海の民の両方へ触れていた（記憶対象の内訳）', '同時接触の時の距離差（結節−海の民の絶対値 m）', '最寄りの結節までの距離 m', '最寄りの海の民までの距離 m', '対象結節の由来（場所を覚えた人の）', '対象結節に吐き手がいた時：吐き手の生死', '生きている吐き手との距離 m', '最も長く触れた相手と記憶対象');
+  head('シード', '意識が満ちたTickに結節と海の民の両方へ触れていた（記憶対象の内訳）', '同時接触の時の距離差（結節−海の民の絶対値 m）', '最寄りの結節までの距離 m', '最寄りの海の民までの距離 m', '距離差（結節−海の民 m。負は結節が近い／絶対値）', '対象結節の由来（場所を覚えた人の）', '対象結節に吐き手がいた時：吐き手の生死', '生きている吐き手との距離 m', '最も長く触れた相手と記憶対象');
   for (const r of withA) {
     const a = r.result.attention.awakening;
-    row(r.result.seed, `${a.simultaneous}（${kv(a.simultaneousKinds)}）`, dist(a.simDiffM), dist(a.dNodeM), dist(a.dAbM), kv(a.origins), kv(a.shedders), dist(a.shedderDistM), kv(a.longest));
+    row(r.result.seed, `${a.simultaneous}（${kv(a.simultaneousKinds)}）`, dist(a.simDiffM), dist(a.dNodeM), dist(a.dAbM), `${dist(a.diffSignedM)}／${dist(a.diffAbsM)}`, kv(a.origins), kv(a.shedders), dist(a.shedderDistM), kv(a.longest));
   }
   L.push('', '- 吐き手の生死は意識が満ちた時点の世界の記録（測定のみ）。吐き手が亡くなっていれば距離は出さない。「由来なし」の結節は無い（initial＝創世の時から、crystal＝深海結晶から浮かんだ、shed＝海の民が吐いた）。', '');
   head('シード', '終了時に残る結節（由来別）', '吐き出した（累計）', '深海結晶から浮かんだ（累計）');
@@ -88,6 +89,35 @@ export function sectionAttention(rs, { L, f, row, head }) {
   }
   L.push('', '- 注意対象がいたTickは、本人ごとに1Tick1回（注意対象の候補＝bondWith に相手がいる、または主を覚えた山の民）。海の民の越境先は、帰還中でなく越境中・残留中のTickだけ数える（帰還中は「帰還・生理で注意を抑えた」へ）。W接近の「抑えた」は、注意対象が接近の候補だったのに既存の抑え（帰還中・採食の往復中・伴侶あり・生理の線以下）で動かなかった Tick。', '');
 
+  if (baseDir && existsSync(`${baseDir}/scripts/emergence/runOne.ts`)) {
+    // 基準コードの runOne.ts を同じ環境・同じシード・同じ Tick で走らせ、同じ測定器の件数を並べる（基準に無い欄は n/a）
+    L.push('### 基準との比較（同じ環境・シード1000・3000 Tick・三機構すべて有効。基準は基準コードの runOne.ts で測った生の件数）', '');
+    let b = null;
+    try {
+      const out = execSync('npx tsx scripts/emergence/runOne.ts 1000 3000 all', { cwd: baseDir, encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'] });
+      b = JSON.parse(out.slice(out.indexOf('@@RESULT@@') + 10));
+    } catch (e) {
+      L.push(`- 基準の実行に失敗：${String(e).slice(0, 300)}`, '');
+    }
+    const n = withA[0].result;
+    if (b) {
+      head('項目', '基準', '今回');
+      const bc = b.stage1.causal;
+      const nc = n.stage1.causal;
+      const keys = ['ign:人型になった', 'ign:意識を得た', 'ign:意識を得た時:主（海の民）を覚えた', 'ign:意識を得た時:場所（潮珀の結節）を覚えた', 'ign:意識:伴侶なく佇み終えた', 'ign:意識:伴侶なく登り終えた', 'ign:意識直後:距離内:延べTick', 'ign:意識直後:覚えた主:延べTick', 'ign:意識直後:覚えた場所で触れた海の民:延べTick', 'ign:意識直後:蓄積:延べTick', 'ign:意識直後:伴侶成立:延べTick', 'ign:意識直後:伴侶の組:延べTick', 'ign:意識直後:懐胎:延べTick', 'ign:混血出生', 'amber:吐き出し:海の民', 'amber:深海結晶から浮かんだ', 'mate:蓄積の押し出し', 'exc:越境に出た', 'home:帰ろうとした:潮が引いた'];
+      for (const k of keys) row(k, bc[k] ?? 0, nc[k] ?? 0);
+      for (const k of [...new Set([...Object.keys(bc), ...Object.keys(nc)])].filter((x) => x.startsWith('wbias:')).sort()) row(k, bc[k] ?? 0, nc[k] ?? 0);
+      const sp = (x, k) => x.stage1.funnel?.stagePairs?.[k] ?? 0;
+      for (const k of ['ign:意識直後:距離内', 'ign:意識直後:蓄積', 'ign:意識直後:伴侶成立', 'ign:意識直後:伴侶の組']) row(`${k}（異なる組）`, sp(b, k), sp(n, k));
+      const ct = (x) => x.stage1.funnel?.contacts?.['意識直後の異種'];
+      row('意識直後の異種の影響圏内の接触（延べTick/異なる組/組ごとの延べの最大/連続の最大）', ct(b) ? `${ct(b).ticks}/${ct(b).pairs}/${ct(b).maxTotal}/${ct(b).maxRun}` : 'n/a', ct(n) ? `${ct(n).ticks}/${ct(n).pairs}/${ct(n).maxTotal}/${ct(n).maxRun}` : 'n/a');
+      row('異種の蓄積の最大の分布（<1/1〜5/5〜10/10〜15/15〜20/≥20）', b.stage1.funnel.bondCross.join('/'), n.stage1.funnel.bondCross.join('/'));
+      row('結ばれた組', b.stage1.bonded.pairs, n.stage1.bonded.pairs);
+      row('人口 人間/山/海', `${b.pop.human}/${b.pop.highlander}/${b.pop.abyssal}`, `${n.pop.human}/${n.pop.highlander}/${n.pop.abyssal}`);
+      L.push('', '- 基準は 2720fec で、関係記憶の最後に見た場所・注意・越境先の置き換えが無い。今回との差は、この変更（と、その後の世界の歩みの違い）から来る。差の良し悪しはここでは評価しない。', '');
+    }
+  }
+
   L.push('### 構造確認（強制した状態。実走の事例ではない）', '');
   try {
     const out = execSync('npx tsx scripts/emergence/attentionStructureCheck.ts', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
@@ -96,4 +126,18 @@ export function sectionAttention(rs, { L, f, row, head }) {
     L.push(`- 構造確認の実行に失敗：${String(e.stderr ?? e).slice(-1500)}`, '');
   }
   L.push('- 構造確認 scripts/emergence/attentionStructureCheck.ts は、シード1000 の Tick5 の個体を借り、位置・W・関係の記録を強制して直接呼ぶ。実走の事例ではない。実走で通った経路は上の表の件数（0 の欄は実走で通っていない＝未検証）。', '');
+
+  L.push('### 未接続・未検証（今回の追加修正）', '');
+  const none = withA.every((r) => r.result.pop.human === 0);
+  L.push(
+    `- 経路を通らなかった：${none ? '人間（このシード・この Tick では人間が0人）の注意・W接近は実走で通っていない。構造確認でも人間は使っていない（海の民を借りて同じ接近の経路を確認）。人間の蓄積（HUMAN_BOND_THRESHOLD）への注意の効きは未検証' : '（人間がいるので、人間の件数は上の表を参照）'}。`,
+    '- 注意は bondWith に残っている間だけ続く。蓄積は約1000 Tickで1/eに薄れるだけで0にはならず、押し出されるまで記録は残るので、越境先の基準になった蓄積の今の値が小さい場合も数える（上の「行き先の基準になった蓄積の今の値」）。相手のいる所に着いて相手がいなくても、記録は捨てない（新しい閾値・台本の段階を置かないため。選択肢：着いて見えなければ記録を弱める等は、ユーザー判断）。',
+    '- 見えていない相手の死は本人に分からないので、亡くなった相手の最後に見た場所へも向かう（全知で死を知らない）。実走の件数は上の「見えていない時：…相手が世界にいない」。',
+    '- 山の民の越境・残留先、務め・仕事・故郷・反抗者の行き先、人間の行き先は注意に使っていない（指示どおり）。W接近は引力が0以下の相手を候補にしない既存のままなので、注意対象が見えていても引力が0なら接近は動かない（上の件数）。',
+    '- 注意対象が接近の候補になるのは、既存の影響圏（約120m×√scaleFactor）の内で見える距離の内にいる時だけ。影響圏の外 150m までは、山の民の佇む行き先（場所を覚えた者）と海の民の越境先でだけ見える相手へ向く。',
+    '- 今回入れていない（未接続）：成立後の拠点候補への移動、拠点候補や建てる者の決め方、懐胎時の近接距離の換算、moveIn、子の出生位置。取引台帳の継承、familyNeed・childHungry、gestationRate、buyFood・receiveCharity 自体の TRADE_REACH_M=2000m、実体への在場、MacroTick の runPrimaryIndustry、養殖・農耕・牧畜、霧のパッチごとの量、生態系パッチのx位置、上限で切れた分の行き先、第2段階・第3段階の経路。',
+    '- 意識の主の決め方（意識が満ちたティックに最も近い結節か海の民）は変えていない。原型が海の民を覚えるか、不在の吐き手を主にするか、同時接触で人を優先するか、最も長く触れた相手を主にするかは、上の測定を見たユーザー判断（今回どれも実装していない）。',
+    '- 接触の一続きは1Tickの途切れでも別とする（再接触の空きの分布は上の表。1〜5 Tick の空きは範囲の境目の出入りを含む）。終了理由は終了のTickに観測できる状態の順の判定で、複数当てはまっても最初の一つだけに数える。',
+    '',
+  );
 }
