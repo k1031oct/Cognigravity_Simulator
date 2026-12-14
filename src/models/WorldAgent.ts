@@ -327,6 +327,18 @@ export class WorldAgent {
   /** 原型からの時間・潮珀に触れて満ちていく意識（0〜1） */
   public genesisTimer = 0;
   public awareness = 0;
+  /**
+   * 意識の主（性質定義 9-2）：意識が満ちたティックに触れていた海の民（id）か潮珀の結節（場所）。
+   * 意識を得たばかりの山の民は、この主（場所）のそばに佇む。主の居場所は最後に見た場所（awareX/Y・awareSeen）として持ち、
+   * 見える範囲（deedSee）で実際に見えた時だけ更新する。伴侶ができた後は、伴侶の最後に見た場所（mateX/Y）を同じように持つ
+   */
+  public awareOf: { kind: 'abyssal'; id: number } | { kind: 'node' } | null = null;
+  public awareX = 0;
+  public awareY = 0;
+  public awareSeen = -1;
+  public mateX = 0;
+  public mateY = 0;
+  public mateSeen = -1;
   /** 越境の衝動（潮の変わり目ごとに溜まり、1 で越境に出る） */
   public excursionUrge = 0;
   /** 工房での量産の進み（1 で量産品が1つできる） */

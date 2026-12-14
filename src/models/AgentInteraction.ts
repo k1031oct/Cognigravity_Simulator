@@ -160,16 +160,26 @@ export function applyAgentInteractionsAndMovement(
           !other.formerHuman &&
           agent.partnerId === null &&
           other.partnerId === null &&
-          agent.canConceiveWith(other) &&
+          agent.sex !== other.sex &&
+          nascentMayBond(agent, other) &&
           agent.cooldown === 0 &&
           other.cooldown === 0
         ) {
-          // 伴侶形成の蓄積は相手ごと（MateBonds）。W4 の絶対値が押し、引力で偏り、W4 の差と斥力が鈍らせる
+          // 伴侶形成の蓄積は相手ごと（MateBonds）。W4 の絶対値が押し、引力で偏り、W4 の差と斥力が鈍らせる。
+          // 関係の蓄積は子を持てる年齢の前から進む（年齢は新しく身ごもる時だけ見る。WorldProcesses）。
+          // 意識の主（海の民）を覚えた山の民は、その主との実際の接触でだけ蓄積する
           const gain = (0.35 + 1.7 * (mateDrive(agent.w, other.w) + force.pull)) * (1 - 0.5 * clamp(mateFriction(agent.w, other.w) + force.push, 0, 1)) * (bothStranded ? 1 : 0.6);
           const bond = addBondProgress(state, agent, other.id, gain);
           notePairBond(state, 'ign:意識直後', agent, other, bond);
           if (bond >= 20) {
             notePairStage(state, 'ign:意識直後', '伴侶成立', 7, agent, other);
+            if (!agent.canConceiveWith(other)) notePairStage(state, 'ign:意識直後', '伴侶成立:年齢前', 7.5, agent, other);
+            // 結ばれた時に相手がそばにいる：山の民は伴侶の居場所をここから覚える
+            const hl = agent.species === 'highlander' ? agent : other;
+            const ab = hl === agent ? other : agent;
+            hl.mateX = ab.x;
+            hl.mateY = ab.y;
+            hl.mateSeen = state.tick;
             agent.partnerId = other.id;
             other.partnerId = agent.id;
             agent.bondWith = [];
@@ -268,6 +278,28 @@ export function applyAgentInteractionsAndMovement(
 function crossFunnel(state: SimulationWorldState, a: WorldAgent, b: WorldAgent, nascent: boolean, tidal: boolean): void {
   const pre = nascent ? 'ign:意識直後' : tidal ? 'ign:越境・残留' : 'ign:その他の異種';
   notePairStage(state, pre, '距離内', 0, a, b);
+  if (nascent) {
+    // 意識直後の組：蓄積の条件の順（覚えた主か → 無伴侶 → 異性 → 冷却 → 元人間）。年齢は蓄積の条件から外したので別欄
+    if (a.awareOf?.kind === 'abyssal') {
+      if (a.awareOf.id !== b.id) return void noteIgnition(state, '意識直後:覚えた主でない海の民と距離内Tick');
+      notePairStage(state, pre, '覚えた主', 0.5, a, b);
+    } else if (a.awareOf?.kind === 'node') notePairStage(state, pre, '覚えた場所で触れた海の民', 0.5, a, b);
+    if (a.partnerId !== null || b.partnerId !== null) return;
+    notePairStage(state, pre, '双方無伴侶', 1, a, b);
+    if (a.sex === b.sex) return;
+    notePairStage(state, pre, '異性', 2, a, b);
+    if (a.cooldown > 0 || b.cooldown > 0) return;
+    notePairStage(state, pre, '冷却なし', 4, a, b);
+    if (a.formerHuman || b.formerHuman) return;
+    notePairStage(state, pre, '元人間でない', 5, a, b);
+    notePairStage(state, pre, '蓄積', 6, a, b);
+    if (a.isFertile && b.isFertile) notePairStage(state, pre, '双方子を持てる年齢', 3, a, b);
+    else {
+      notePairStage(state, pre, '蓄積:年齢前', 6.5, a, b);
+      noteIgnition(state, `意識直後:蓄積中に年齢前:${!a.isFertile && !b.isFertile ? '双方' : !a.isFertile ? '山の民' : '海の民'}`);
+    }
+    return;
+  }
   if (a.partnerId !== null || b.partnerId !== null) return;
   notePairStage(state, pre, '双方無伴侶', 1, a, b);
   if (a.sex === b.sex) return;
@@ -281,7 +313,13 @@ function crossFunnel(state: SimulationWorldState, a: WorldAgent, b: WorldAgent, 
   notePairStage(state, pre, '冷却なし', 4, a, b);
   if (a.formerHuman || b.formerHuman) return;
   notePairStage(state, pre, '元人間でない', 5, a, b);
-  if (nascent) notePairStage(state, pre, '蓄積', 6, a, b);
+}
+
+/** 意識直後の山の民と海の民が伴侶形成の蓄積に進める相手か：主（海の民）を覚えていればその主だけ。場所を覚えていれば、そこで触れた海の民 */
+function nascentMayBond(x: WorldAgent, y: WorldAgent): boolean {
+  const hl = x.species === 'highlander' ? x : y;
+  const ab = hl === x ? y : x;
+  return hl.awareOf?.kind !== 'abyssal' || hl.awareOf.id === ab.id;
 }
 
 /** 測定のみ（IgnitionFunnel）：人間同士が伴侶形成の距離内・影響圏内にいる1ティック（id の小さい側から数える） */

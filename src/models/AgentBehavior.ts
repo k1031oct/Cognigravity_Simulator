@@ -18,6 +18,9 @@ import { nativePurposeTarget } from './NativeSocialLife';
 import { markGuard } from '../engine/ConceptEmergence';
 import { feltClimate } from '../engine/space/Perception';
 import { noteIgnition, noteLingerDistance } from '../engine/IgnitionFunnel';
+import { infoDistance } from '../data/informationChannels';
+import { nearbyAgents } from '../engine/InformationPropagation';
+import { TARGET_PUSH_STOP } from './AgentInteraction';
 import { FERTILE_START_RATIO } from '../data/worldConstants';
 
 /** 山の民：霧の濃い稜線に居続けると体が霧へ寄っていく速さ（霧の濃さ1あたり）と、霧の薄い時に戻る速さ */
@@ -286,6 +289,7 @@ function behaveNascentHighlander(agent: WorldAgent, state: SimulationWorldState)
   if (agent.genesis === 'humanoid') {
     agent.intent = '潮珀に触れ、意識を得ようとしている';
     let target: { x: number; y: number } | null = null;
+    let targetAgent: WorldAgent | null = null;
     let best = Infinity;
     for (const n of state.shiohakuNodes) {
       const d = Math.hypot(n.x - agent.x, n.y - agent.y);
@@ -300,6 +304,7 @@ function behaveNascentHighlander(agent: WorldAgent, state: SimulationWorldState)
       if (d < best) {
         best = d;
         target = o;
+        targetAgent = o;
       }
     }
     if (best <= AWARENESS_TOUCH) agent.awareness = Math.min(1, agent.awareness + AWARENESS_RATE);
@@ -311,40 +316,60 @@ function behaveNascentHighlander(agent: WorldAgent, state: SimulationWorldState)
       noteIgnition(state, '意識を得た');
       noteIgnition(state, agent.isFertile ? '意識を得た時:子を持てる年齢' : agent.age < agent.maxAge * FERTILE_START_RATIO ? '意識を得た時:子を持てる年齢の前' : '意識を得た時:子を持てる年齢の後');
       noteIgnition(state, '意識を得た時の年齢比の和', agent.age / Math.max(1, agent.maxAge));
+      // 意識が満ちたティックに触れていた対象を、意識の主として覚える（海の民ならその個体、潮珀の結節ならその場所）
+      if (target) {
+        agent.awareOf = targetAgent ? { kind: 'abyssal', id: targetAgent.id } : { kind: 'node' };
+        agent.awareX = target.x;
+        agent.awareY = target.y;
+        agent.awareSeen = state.tick;
+        noteAwareOf(state, agent, targetAgent);
+      } else noteIgnition(state, '意識を得た時:主も場所もない');
     }
     return target ? { x: target.x, y: target.y } : { x: agent.x, y: 0.5 };
   }
-  // conscious：伴侶がいれば潮間帯に留まり、いなければ山を登る
+  // conscious：伴侶がいれば潮間帯に留まり、いなければ山を登る。伴侶の居場所は見える範囲で見えた時だけ覚え直す（全知で追わない）
+  const see = infoDistance(state.scale, 'deedSee');
   if (agent.partnerId !== null) {
     noteIgnition(state, '意識:伴侶と留まるTick');
     agent.intent = '登る前に結ばれた海の民のそばに留まる';
-    const p = state.agents.find((o) => o.id === agent.partnerId);
-    return p ? { x: p.x, y: p.y } : { x: agent.x, y: agent.y };
+    const p = seenById(state, agent, agent.partnerId, see);
+    if (p) {
+      agent.mateX = p.x;
+      agent.mateY = p.y;
+      agent.mateSeen = state.tick;
+      noteIgnition(state, '意識:伴侶と留まるTick:伴侶が見えた');
+    } else if (agent.mateSeen < 0) return { x: agent.x, y: agent.y };
+    else noteIgnition(state, '意識:伴侶と留まるTick:最後に見た場所へ');
+    return { x: agent.mateX, y: agent.mateY };
   }
-  // 意識を得たばかりの間は、意識を与えた潮珀の主（海の民）のそばに佇む。その間に結ばれなければ山を登る
+  // 意識を得たばかりの間は、意識の主（覚えた海の民か潮珀の場所）のそばに佇む。別の相手へは乗り換えない。その間に結ばれなければ山を登る
   agent.genesisTimer++;
-  if (agent.genesisTimer === CONSCIOUS_LINGER) noteIgnition(state, '意識:伴侶なく佇み終えた');
-  if (agent.genesisTimer < CONSCIOUS_LINGER) {
+  if (agent.genesisTimer === CONSCIOUS_LINGER) {
+    noteIgnition(state, '意識:伴侶なく佇み終えた');
+    noteLingerEnd(state, agent);
+  }
+  if (agent.genesisTimer < CONSCIOUS_LINGER && agent.awareOf) {
     noteIgnition(state, '意識:佇むTick');
     if (agent.isFertile) noteIgnition(state, '意識:佇むTick:本人が子を持てる年齢');
-    let near: WorldAgent | null = null;
-    let best = Infinity;
-    for (const o of state.agents) {
-      if (o.species !== 'abyssal' || o.partnerId !== null) continue;
-      const d = Math.hypot(o.x - agent.x, o.y - agent.y);
-      if (d < best) {
-        best = d;
-        near = o;
-      }
+    const aw = agent.awareOf;
+    if (aw.kind === 'abyssal') {
+      const o = seenById(state, agent, aw.id, see);
+      if (o) {
+        agent.awareX = o.x;
+        agent.awareY = o.y;
+        agent.awareSeen = state.tick;
+        noteIgnition(state, '意識:佇むTick:主が見えた');
+      } else if (Math.hypot(agent.x - agent.awareX, agent.y - agent.awareY) <= TARGET_PUSH_STOP) noteIgnition(state, '意識:佇むTick:主が見えず最後に見た場所にいた');
+      else noteIgnition(state, '意識:佇むTick:主が見えず最後に見た場所へ向かっていた');
+      // 測定のみ：主との実際の距離（判断には使わない）
+      const truth = state.agents.find((x) => x.id === aw.id);
+      if (truth) noteLingerDistance(state, agent, Math.hypot(truth.x - agent.x, truth.y - agent.y) * state.scale.sizeM);
+      agent.intent = '意識を得たばかり、意識の主（海の民）のそばに佇む';
+    } else {
+      noteIgnition(state, Math.hypot(agent.x - agent.awareX, agent.y - agent.awareY) <= TARGET_PUSH_STOP ? '意識:佇むTick:覚えた場所にいた' : '意識:佇むTick:覚えた場所へ向かっていた');
+      agent.intent = '意識を得たばかり、意識の満ちた潮珀のそばに佇む';
     }
-    if (near) {
-      noteIgnition(state, '意識:佇むTick:無伴侶の海の民へ向かった');
-      if (near.sex !== agent.sex) noteIgnition(state, '意識:佇むTick:向かった相手が異性');
-      if (near.isFertile) noteIgnition(state, '意識:佇むTick:向かった相手が子を持てる年齢');
-      noteLingerDistance(state, agent, best * state.scale.sizeM);
-      agent.intent = '意識を得たばかり、海の民のそばに佇む';
-      return { x: near.x, y: near.y };
-    }
+    return { x: agent.awareX, y: agent.awareY };
   }
   if (agent.y <= CLIMBED_Y) {
     noteIgnition(state, '意識:伴侶なく登り終えた');
@@ -354,4 +379,43 @@ function behaveNascentHighlander(agent: WorldAgent, state: SimulationWorldState)
   }
   agent.intent = '意識を得て、風化を望み山を登る';
   return { x: agent.x, y: 0.15 };
+}
+
+/** 見える範囲（r）の内にいる、その id の個体（索引の近くの候補から。見えなければ null） */
+function seenById(state: SimulationWorldState, a: WorldAgent, id: number, r: number): WorldAgent | null {
+  for (const o of nearbyAgents(state, a.x, a.y, r)) if (o.id === id && Math.hypot(o.x - a.x, o.y - a.y) <= r) return o;
+  return null;
+}
+
+/** 測定のみ：意識の主を覚えた時の内訳（判断には戻さない） */
+function noteAwareOf(state: SimulationWorldState, h: WorldAgent, o: WorldAgent | null): void {
+  if (!o) {
+    noteIgnition(state, '意識を得た時:場所（潮珀の結節）を覚えた');
+    return;
+  }
+  noteIgnition(state, '意識を得た時:主（海の民）を覚えた');
+  noteIgnition(state, '意識を得た時:主の年齢比の和', o.age / Math.max(1, o.maxAge));
+  noteIgnition(state, '意識を得た時:主の濁りの和', o.noise);
+  noteIgnition(state, `意識を得た時:主が${o.sex !== h.sex ? '異性' : '同性'}`);
+  if (o.partnerId !== null) noteIgnition(state, '意識を得た時:主に既に伴侶あり');
+  noteIgnition(state, `意識を得た時:主が${o.isFertile ? '子を持てる年齢' : o.age < o.maxAge * FERTILE_START_RATIO ? '子を持てる年齢の前' : '子を持てる年齢の後'}`);
+  if (o.cooldown > 0) noteIgnition(state, '意識を得た時:主が出産後の冷却中');
+  if (o.formerHuman) noteIgnition(state, '意識を得た時:主が元人間');
+  if (o.sex !== h.sex && o.partnerId === null && o.cooldown === 0 && !o.formerHuman) noteIgnition(state, '意識を得た時:主と結ばれうる（異性・無伴侶・冷却なし・元人間でない）');
+}
+
+/** 測定のみ：伴侶なく佇み終えた理由（覚えた主の今の状態。判断には戻さない） */
+function noteLingerEnd(state: SimulationWorldState, h: WorldAgent): void {
+  const aw = h.awareOf;
+  const why = (r: string): void => noteIgnition(state, `意識:伴侶なく佇み終えた理由:${r}`);
+  if (!aw) return why('主も場所もない');
+  if (aw.kind === 'node') return why('場所を覚えた（その場で結ばれなかった）');
+  const o = state.agents.find((x) => x.id === aw.id);
+  if (!o) return why('主が亡くなった');
+  if (o.sex === h.sex) return why('主が同性');
+  if (o.partnerId !== null) return why('主に伴侶がいる');
+  if (o.formerHuman) return why('主が元人間');
+  if (o.cooldown > 0 || h.cooldown > 0) return why('出産後の冷却');
+  if (state.tick - h.awareSeen > 1) return why('主が見える範囲にいなかった');
+  return why('主と結ばれうるが蓄積が届かなかった');
 }

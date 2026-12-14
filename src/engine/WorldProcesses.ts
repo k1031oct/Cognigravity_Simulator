@@ -89,8 +89,13 @@ export function processReproduction(state: SimulationWorldState, rng: SeededRand
       notePairStage(state, pre, '伴侶の組', 10, a, p);
       if (near) notePairStage(state, pre, '伴侶:そばにいる', 11, a, p);
       if (near && mother.isFertile) notePairStage(state, pre, '伴侶:母が子を持てる年齢', 12, a, p);
+      // 新しく身ごもるのは、そばにいて子を持てる年齢の時だけ。異種の組（意識直後の山の民と海の民）は伴侶が年齢前に成り立つので、
+      // 双方が子を持てる年齢になるのを待つ（canConceiveWith 相当）。人間同士はこれまでどおり母の年齢だけを見る。始まった胎の育ちは止めない
+      const ageOk = mother.isFertile && (!isCross || father.isFertile);
+      if (near && ageOk && isCross) notePairStage(state, pre, '伴侶:双方子を持てる年齢', 12.5, a, p);
+      if (near && isCross && mother.gestationTimer <= 0 && !ageOk) noteCausal(state, `${pre}:伴侶:そばにいるが年齢前で懐胎を待つTick`);
       let conceiving = false;
-      if (near && mother.isFertile) {
+      if (near && ageOk) {
         if (mother.gestationTimer > 0 || a.sex === p.sex || !(isCross || a.species === 'human')) conceiving = true;
         else {
           conceiving = ensureBase(state, mother, father);
