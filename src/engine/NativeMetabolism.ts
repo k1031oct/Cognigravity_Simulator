@@ -110,9 +110,17 @@ function feedFromSociety(state: SimulationWorldState, a: WorldAgent, want: numbe
   return want - got;
 }
 
-/** 自然の食料源が手の届く所にあるか（海の民は珊瑚棚より深く、山の民は稜線） */
-function naturalFoodAtHand(a: WorldAgent): boolean {
+/**
+ * 自然の食料源が手の届く所にあるか（海の民は珊瑚棚より深く、山の民は稜線）。
+ * 故郷の帯（海の食料帯・稜線）の定義そのもので、故郷での体力回復もこれを使う（AgentBehavior）
+ */
+export function naturalFoodAtHand(a: WorldAgent): boolean {
   return a.species === 'abyssal' ? a.y >= SEA_FEED_Y : a.y < RIDGE_Y;
+}
+
+/** 既存の身体の代謝（processNativeMetabolism）の対象か：海・山の民のうち、山を登り終えた個体（原型・人型・意識直後は対象外） */
+export function inNativeMetabolism(a: WorldAgent): boolean {
+  return a.species !== 'human' && a.genesis === 'climbed';
 }
 
 /** 腹を満たすのに欲しい量（1回の食事は1日の半分まで） */
@@ -190,9 +198,8 @@ export function processNativeMetabolism(state: SimulationWorldState, mistLevel: 
   let byId: Map<number, WorldAgent> | null = null;
   const sample = state.tick % 20 === 0;
   for (const a of state.agents) {
-    if (a.species === 'human') continue;
     // 霧の中で形を成している途中の原型は、まだ食べない（潮珀と霧そのものに支えられている）
-    if (a.genesis !== 'climbed') continue;
+    if (!inNativeMetabolism(a)) continue;
     a.satiety = Math.max(0, a.satiety - NATIVE_SATIETY_PER_DAY / FOOD_DAY_TICKS);
     if (a.id % FEED_INTERVAL === phase && a.satiety < APPETITE_SATIETY) {
       byId ??= new Map(state.agents.map((x) => [x.id, x]));

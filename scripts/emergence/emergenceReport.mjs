@@ -426,12 +426,24 @@ function sectionFunnel(withR, kv, pick, g) {
     const fo = pick(c, 'forage:');
     head('シード', '食べに出た（回/異なる個体）', '食べられる深さに着いた', '食料値が食欲の線まで戻った', '結ばれた場所か拠点へ戻った', '戻れなかった（理由別）', '実行終了時に往復の途中', '往路Tick計/海にいたTick計/往復Tick計', '懐胎中に食べに出た/往復中の懐胎Tick');
     row(r.result.seed, `${g(fo, '食べに出た')}/${b.foragers}`, g(fo, '食べられる深さに着いた'), g(fo, '食料値が食欲の線まで戻った'), g(fo, '結ばれた場所か拠点へ戻った'), kv(pick(c, 'forage:戻れなかった:'), 0), b.foragingAtEnd, `${g(fo, '往路Tick')}/${g(fo, '海にいたTick')}/${g(fo, '往復Tick')}`, `${g(fo, '懐胎中に食べに出た')}/${g(fo, '採食の往復中Tick:本人が懐胎中')}`);
+    row(r.result.seed, `往復中の故郷での体力回復：${g(fo, '往復中の体力回復Tick')} Tick・${f(g(fo, '往復中の体力回復量'), 2)}`);
+    L.push('');
+    const hr = pick(c, 'homeRest:');
+    head('シード', '種族・伴侶', '故郷の帯にいたTick（代謝の対象）', '故郷の帯にいたTick（代謝の対象外）', '回復を受けたTick', '回復量', '上限（100）で切り捨てた量');
+    for (const sp of ['abyssal', 'highlander']) for (const pt of ['伴侶あり', '伴侶なし']) {
+      const w = `${sp}:${pt}`;
+      row(r.result.seed, w, g(hr, `故郷の帯にいたTick:${w}`), g(hr, `故郷の帯にいたTick:${w}:代謝の対象外`), g(hr, `回復を受けたTick:${w}`), f(g(hr, `回復量:${w}`), 2), f(g(hr, `上限で切り捨てた量:${w}`), 2));
+    }
+    L.push('');
+    head('シード', '判断の中で体力が増えたTick（帯の外/帯の内）', '旧台本の分岐に入ったTick（場所別）');
+    row(r.result.seed, `${g(hr, '判断の中で体力が増えたTick:帯の外')}/${g(hr, '判断の中で体力が増えたTick:帯の内')}`, kv(pick(c, 'homeRest:旧台本の分岐に入ったTick:'), 0));
     L.push('');
     const m = b.masterDeaths;
     head('シード', '亡くなった意識の主（うち山の民がまだ佇んでいた/既に伴侶）', '死因', 'cycleState', '食料値 平均（15未満の数）', '体力 平均', '年齢比 平均', '濁り 平均', '主になってからのTick 中央', '佇み中の主の死：死因／cycleState');
     row(r.result.seed, `${m.n}（${m.lingering}/${m.bonded}）`, kv(m.cause, 0), kv(m.cycleState, 0), `${f(m.satietyMean, 1)}（${m.satietyLow}）`, f(m.energyMean, 1), f(m.ageMean), f(m.noiseMean, 1), m.sinceMasterMedian ?? 'n/a', kv(m.lingeringCause, 0));
     L.push('');
   }
+  L.push('- 故郷での体力回復（今回）：既存の +0.18 を、本人が実際に故郷の帯（海の民は SEA_FEED_Y 以上、山の民は稜線 RIDGE_Y 未満。NativeMetabolism.naturalFoodAtHand）にいる Tick だけ受ける。対象は既存の身体の代謝の対象（海・山の民で genesis が climbed。原型・人型・意識直後の山の民は対象外）。「故郷の帯の外で回復した Tick」は回復がこの1か所だけなので構成上 0。確認として、判断（台本の分岐を含む）の中で体力が毎 Tick の減り 0.10 より多く戻った Tick を帯の内外で数える（判断の外の既存の回復、例：集い・治療・羊歯は対象外）。「旧台本の分岐に入った Tick」は、これまで回復を与えていた分岐に入った時の場所（測定のみ。今は回復しない）。上限の切り捨ては 100 までの分のみで、その後の body.energyCap の切り捨ては数えない。', '');
   L.push('- 死因は測定器の分け方（海・山の民の終わりの条件の順）：濁り（沈殿、海の民の濁り98以上）・霧化・寿命・傷（20 Tick 以内の傷・脅威）・飢え（体力が尽き、食料値15未満）・体力が尽きた（食料値15以上）。結末「伴侶でなくなった」は死・出生以外で伴侶の記録が外れたもの。', '');
 
   L.push('## 需要の記憶：接触経路（第1段階の追加修正 2章）', '');

@@ -23,7 +23,7 @@ import { nearbyAgents } from '../engine/InformationPropagation';
 import { TARGET_PUSH_STOP } from './AgentInteraction';
 import { noteForager, noteMaster } from '../engine/IgnitionFunnel';
 import { noteCausal } from '../engine/EmergenceMeter';
-import { SEA_FEED_Y } from '../engine/NativeMetabolism';
+import { SEA_FEED_Y, inNativeMetabolism, naturalFoodAtHand } from '../engine/NativeMetabolism';
 import { APPETITE_SATIETY } from '../engine/PopulationCarryingCapacity';
 import { HUNGRY_NATIVE } from './NativeSocialLife';
 import { FERTILE_START_RATIO } from '../data/worldConstants';
@@ -44,6 +44,54 @@ export function decideAgentTarget(
   state: SimulationWorldState,
   rng: SeededRandom
 ): Point2D {
+  const before = agent.energy;
+  const target = decideTarget(agent, env, state, rng);
+  // 測定のみ：判断の中（台本の分岐を含む）で体力が減り（0.10）より多く戻っていないか（故郷の帯の外で回復する経路が残っていないことの確認）
+  if (inNativeMetabolism(agent) && agent.energy > before - 0.10 + 1e-9) {
+    noteCausal(state, `homeRest:判断の中で体力が増えたTick:${naturalFoodAtHand(agent) ? '帯の内' : '帯の外'}`);
+  }
+  restOnHomeGround(agent, state);
+  return target;
+}
+
+/** 故郷で休む体力の回復（1 Tick あたり。これまで故郷の台本の分岐の中にあった量そのまま） */
+const HOME_REST_ENERGY = 0.18;
+
+/**
+ * 故郷での体力回復：本人が実際に故郷の帯（海の民は NativeMetabolism.SEA_FEED_Y 以上の海の食料帯、山の民は稜線）にいる
+ * Tick だけ、1 Tick に1回受ける。伴侶の有無・cycleState・台本の分岐では分けない。対象は既存の身体の代謝の対象
+ * （NativeMetabolism.inNativeMetabolism：海・山の民のうち山を登り終えた個体。原型・人型・意識直後は対象外）。
+ * 上限は既存どおり 100（その後 NativeMetabolism が body.energyCap で切る）
+ */
+function restOnHomeGround(agent: WorldAgent, state: SimulationWorldState): void {
+  if (!inNativeMetabolism(agent) || !naturalFoodAtHand(agent)) return;
+  const who = `${agent.species}:${agent.partnerId !== null ? '伴侶あり' : '伴侶なし'}`;
+  const e0 = agent.energy;
+  agent.energy = Math.min(100, agent.energy + HOME_REST_ENERGY);
+  const gain = Math.max(0, agent.energy - e0);
+  // 測定のみ（判断には戻さない）
+  noteCausal(state, `homeRest:回復を受けたTick:${who}`);
+  noteCausal(state, `homeRest:回復量:${who}`, gain);
+  noteCausal(state, `homeRest:上限で切り捨てた量:${who}`, HOME_REST_ENERGY - gain);
+  if (agent.forage) {
+    noteCausal(state, 'forage:往復中の体力回復Tick');
+    noteCausal(state, 'forage:往復中の体力回復量', gain);
+  }
+}
+
+/** 測定のみ：故郷の帯にいたTick（種族・伴侶の有無別。回復の対象かどうかも分ける） */
+function noteHomeBand(agent: WorldAgent, state: SimulationWorldState): void {
+  if (agent.species === 'human' || !naturalFoodAtHand(agent)) return;
+  noteCausal(state, `homeRest:故郷の帯にいたTick:${agent.species}:${agent.partnerId !== null ? '伴侶あり' : '伴侶なし'}${inNativeMetabolism(agent) ? '' : ':代謝の対象外'}`);
+}
+
+function decideTarget(
+  agent: WorldAgent,
+  env: EnvClocks,
+  state: SimulationWorldState,
+  rng: SeededRandom
+): Point2D {
+  noteHomeBand(agent, state);
   // Step 2b: 基本代謝・体温溶解・反逆判定
   // 判断には空間の生の数字ではなく、本人が感じた段を使う（space/Perception）。
   // 体と物質への作用（霧化の進み・霧水の蓄え）は、これまでどおり生の値を使う（docs/3d-perception-and-inspection-fix-2026-12-13.md）
@@ -187,7 +235,8 @@ function behaveHighlander(
     inscribeSandMandala(state, agent, art);
     agent.energy -= 25;
   }
-  agent.energy = Math.min(100, agent.energy + 0.18);
+  // 体力の回復は台本の分岐ではなく、本人がいた場所（稜線）で受ける（restOnHomeGround）。測定のみ：この分岐に入った時の場所
+  noteCausal(state, `homeRest:旧台本の分岐に入ったTick:highlander:${naturalFoodAtHand(agent) ? '帯の内' : '帯の外'}`);
   agent.intent = '無言の稜線で言語外共鳴';
   return {
     x: clamp(agent.x + Math.sin(state.tick * 0.02 + agent.id) * 0.08, 0.08, 0.92),
@@ -263,7 +312,8 @@ function behaveAbyssal(
     };
   }
 
-  agent.energy = Math.min(100, agent.energy + 0.18);
+  // 体力の回復は台本の分岐ではなく、本人がいた場所（海の食料帯）で受ける（restOnHomeGround）。測定のみ：この分岐に入った時の場所
+  noteCausal(state, `homeRest:旧台本の分岐に入ったTick:abyssal:${naturalFoodAtHand(agent) ? '帯の内' : '帯の外'}`);
   agent.noise += 0.14;
   agent.intent = '深海大結晶と記憶振動を同期';
   return { x: 0.5 + Math.cos(state.tick * 0.02 + agent.id) * 0.28, y: 0.88 + Math.sin(agent.id) * 0.05 };
