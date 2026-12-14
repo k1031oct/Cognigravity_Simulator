@@ -427,6 +427,20 @@ function sectionSelfRound(rs) {
   }
   L.push('', '- stock_herbs（学習の対策。LearningCountermeasures）は、本人の今いる位置から手の届く帯域（Harvesting.reachableBands。goHarvest・SelfProvision と同じ既存の判定。新しい半径・閾値は置いていない）の薬草だけを harvestProduct へ渡して集める。薬草の種は shadowless_fern（無影シダ、帯2）だけ。手の届く帯域に薬草がなければ蓄え・パーツ・生態系の減少・体力消費のどれも起こさず、対策は成立しなかった（false）。「手の届く範囲になく集めなかった」と「手の届く範囲だったが量0だった」は集められなかった時の内訳（後者は枯渇など）。「範囲外で…起きた」は、手の届く帯域に薬草がないのに蓄え・生態系の減少・体力消費のどれかが起きた件数（構造上0。経路を通らなければ未検証）。試みた延べが0なら経路を通らなかったので未検証。FORAGE_EFFORT（0.6）・FORAGE_ENERGY（6）は変えていない。', '');
   L.push('- 未接続：(1) 生態系のパッチは帯域の中の個々のx位置を持たない（パッチ番号はあるが本人のxとは結びつかない）。同じ帯域に入っていれば、帯域の中のどこにいても集められる。新しい場所の仕組みは作っていない。(2) 他の harvestProduct の呼び出し先（Desires の rawFood、ConceptEmergence・NecessityConcepts の蓄え、IndustrySupplyChainEngine のマクロ産業、SpatialCountermeasures など）は今回広げていない。', '');
+  L.push('### 衣の材を採る（cloth:<経路>:。実行全体。processClothingCare の繕い／makeClothing の自分の衣・子の衣）', '');
+  for (const [route, label] of [['mend', '繕い（processClothingCare）'], ['self', '自分の衣（makeClothing。本人が着る）'], ['child', '子の衣（makeClothing。親が採って子に作る）']]) {
+    L.push(`#### ${label}`, '');
+    head('シード', '試みた延べ（種族別）', '試みた延べ（本人の帯域別）', '手の届く帯域に材の帯が含まれていた', '手の届く帯域に材の帯が含まれていなかった', '採れた件数（種族別）', '採れた件数（本人の帯域別）', '採れた量（計）', '衣が動いた件数', '手の届く範囲になく採らなかった', '手の届く範囲だったが最低量に足りなかった', '範囲外で生態系減少・衣の変化・技能・体力消費が起きた');
+    for (const r of withR) {
+      const c = r.result.stage1.causal;
+      const k = `cloth:${route}:`;
+      row(r.result.seed, kv(pick(c, `${k}試みた延べ（種族）:`), 0), kv(pick(c, `${k}試みた延べ（本人の帯域）:`), 0), g(c, `${k}手の届く帯域に材の帯が含まれていた`), g(c, `${k}手の届く帯域に材の帯が含まれていなかった`), kv(pick(c, `${k}採れた件数（種族）:`), 0), kv(pick(c, `${k}採れた件数（本人の帯域）:`), 0), f(g(c, `${k}採れた量（計）`), 3), g(c, `${k}衣が動いた件数`), g(c, `${k}手の届く範囲になく採らなかった`), g(c, `${k}手の届く範囲だったが最低量に足りなかった`), g(c, `${k}範囲外で起きた:生態系減少・衣の変化・技能・体力消費`));
+    }
+    L.push('');
+  }
+  L.push('- 衣の繕い（processClothingCare）と衣作り（makeClothing）は、採る本人 a の今いる位置から手の届く帯域（Harvesting.reachableBands。goHarvest・SelfProvision・stock_herbs と同じ既存の判定。新しい半径・閾値は置いていない）の材だけを harvestProduct へ渡して採る。材は人間 reeds（帯4）・海の民 coral（帯5）・山の民 mistMoss（帯1・2）。手の届く帯域にその種族の材の帯がなければ、生態系の減少・衣の変化・sew技能・体力消費のどれも起こさず、その試みは成立しなかった。MEND_EFFORT・MEND_MIN・CLOTHING_EFFORT・CLOTHING_MIN・体力消費（繕い2・作る4）・衣の回復量は変えていない。', '');
+  L.push('- 試みた延べは、材を採る手前（繕う・作ると決めた時点）に届いた試みの数。「範囲外」は手の届く帯域に材の帯がなかった件数。「範囲外で…起きた」は、範囲外の試みのあと生態系・衣・sew技能・体力のどれかが動いた件数（構造上0。経路を通らなければ未検証）。試みた延べが0なら、その経路を通らなかったので未検証。state.necessities.cloth の既存の欄のうち tries は、範囲外の試みも含めた「繕う・作ると決めた数」のまま（範囲外では noMaterial・materialShort を増やさない。このレポートには出していない）。', '');
+  L.push('- 未接続：(1) 子に作る場合、子が本人のそばにいるかは広げていない（採るのは本人で、できた衣は子に付く。子の場所は問わない）。(2) 住まい（buildDwellingAt の harvestProduct）は今回広げていない。(3) 生態系のパッチは帯域の中の個々のx位置を持たない（同じ帯域に入っていれば帯域の中のどこにいても採れる）。(4) 他の harvestProduct の呼び出し先（Desires の rawFood、ConceptEmergence・NecessityConcepts の蓄え、IndustrySupplyChainEngine のマクロ産業、SpatialCountermeasures・Fatigue・CaveOmens など）は今回広げていない。', '');
   L.push('### 治療・出産介助・新生児ケアの在場（med:。実行全体）', '');
   head('シード', '件数');
   for (const r of withR) row(r.result.seed, kv(pick(r.result.stage1.causal, 'med:'), 0));

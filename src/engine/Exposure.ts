@@ -19,13 +19,16 @@ import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { EnvClocks, Species } from '../models/types';
 import type { EcoProduct } from '../data/ecologyAndIndustries';
-import { harvestProduct } from '../models/EcosystemGrid';
+import { getSpeciesDefinition, harvestProduct } from '../models/EcosystemGrid';
+import { bandAt } from '../data/biomes';
 import { turbidityAt } from '../models/DecomposerLayer';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import { clamp } from '../utils/math';
 import { encounterProblem } from './LearningCycle';
 import { chillOf, mistOf } from './space/Climate';
 import { practise } from './Skills';
+import { reachableBands } from './Harvesting';
+import { noteCausal } from './EmergenceMeter';
 
 const EXPOSURE_INTERVAL = 4;
 /** 身体がそのまま耐えられる曝露（これを越えた分が削る） */
@@ -130,6 +133,55 @@ export function processExposure(state: SimulationWorldState, env: EnvClocks): vo
   }
 }
 
+/**
+ * 衣の材を、採る本人 a の今いる位置から手の届く帯域（Harvesting.reachableBands。SelfProvision・goHarvest・stock_herbs と同じ既存の判定。
+ * 新しい半径・閾値は置いていない）の材だけから採る。手の届く帯域にその種族の衣の材の帯がなければ、生態系・衣・sew技能・体力のどれも動かさず、
+ * 採らなかった（reached=false。その試みは成立しなかった）。生態系のパッチは帯域の中の個々のx位置を持たない（未接続）。
+ * route：mend（繕い）／self（自分の衣）／child（子の衣）。測定は cloth:<route>: のキーで経路ごとに数える（判断には戻さない）
+ */
+function gatherClothingMaterial(
+  state: SimulationWorldState,
+  a: WorldAgent,
+  wearer: WorldAgent,
+  effort: number,
+  min: number,
+  route: 'mend' | 'self' | 'child'
+): { reached: boolean; got: number } {
+  const mk = `cloth:${route}:`;
+  const material = CLOTHING_MATERIAL[a.species];
+  const reach = reachableBands(a);
+  const inReach = state.ecosystem.species.some((sp) => {
+    const d = getSpeciesDefinition(sp.speciesId);
+    return d.product === material && reach.includes(d.band);
+  });
+  const biomass = (): number =>
+    state.ecosystem.species.reduce((t, sp) => (getSpeciesDefinition(sp.speciesId).product === material ? t + sp.patches.reduce((x, v) => x + v, 0) : t), 0);
+  const eco0 = biomass();
+  const energy0 = a.energy;
+  const sew0 = a.skills.sew?.uses ?? 0;
+  const cloth0 = wearer.clothing;
+  const clothSp0 = wearer.clothingSpecies;
+  noteCausal(state, `${mk}試みた延べ（種族）:${a.species}`);
+  noteCausal(state, `${mk}試みた延べ（本人の帯域）:${bandAt(a.y)}`);
+  noteCausal(state, `${mk}手の届く帯域に材の帯が${inReach ? '含まれていた' : '含まれていなかった'}`);
+  if (!inReach) {
+    noteCausal(state, `${mk}手の届く範囲になく採らなかった`);
+    // 範囲外では何も動かさない。動いていれば数える（構造上0。測定のためだけで判断には戻さない）
+    if (biomass() < eco0 - 1e-9 || a.energy < energy0 || (a.skills.sew?.uses ?? 0) > sew0 || wearer.clothing !== cloth0 || wearer.clothingSpecies !== clothSp0) {
+      noteCausal(state, `${mk}範囲外で起きた:生態系減少・衣の変化・技能・体力消費`);
+    }
+    return { reached: false, got: 0 };
+  }
+  const got = harvestProduct(state.ecosystem, material, effort, undefined, reach);
+  if (got > 0) {
+    noteCausal(state, `${mk}採れた件数（種族）:${a.species}`);
+    noteCausal(state, `${mk}採れた件数（本人の帯域）:${bandAt(a.y)}`);
+    noteCausal(state, `${mk}採れた量（計）`, got);
+  }
+  if (got < min) noteCausal(state, `${mk}手の届く範囲だったが最低量に足りなかった`);
+  return { reached: true, got };
+}
+
 /** 繕う・子に作るのを考える間隔（1生活日に1度、id で位相をずらす）と、繕う目安・繕いに要る材 */
 const CARE_INTERVAL = 40;
 const MEND_BELOW = 0.35;
@@ -160,16 +212,20 @@ export function processClothingCare(state: SimulationWorldState): void {
     }
     if (a.clothingSpecies !== a.species || a.energy < 30) continue;
     if (a.clothing > 0 && a.clothing < MEND_BELOW) {
-      const got = harvestProduct(state.ecosystem, CLOTHING_MATERIAL[a.species], MEND_EFFORT);
-      a.energy -= 2;
+      // 材は本人の今いる位置から手の届く帯域のものだけ。手の届く帯域に材の帯がなければ採らず、体力も使わず、繕いは成立しなかった
+      const gathered = gatherClothingMaterial(state, a, a, MEND_EFFORT, MEND_MIN, 'mend');
       ns.cloth.tries.mend++;
-      if (got >= MEND_MIN) {
-        a.clothing = Math.min(1, a.clothing + 0.5);
-        ns.clothingRepaired++;
-        ns.cloth.made.mend++;
-      } else {
-        ns.materialShort++;
-        ns.cloth.noMaterial.mend++;
+      if (gathered.reached) {
+        a.energy -= 2;
+        if (gathered.got >= MEND_MIN) {
+          a.clothing = Math.min(1, a.clothing + 0.5);
+          ns.clothingRepaired++;
+          ns.cloth.made.mend++;
+          noteCausal(state, 'cloth:mend:衣が動いた件数');
+        } else {
+          ns.materialShort++;
+          ns.cloth.noMaterial.mend++;
+        }
       }
     }
     if (!children) {
@@ -218,7 +274,11 @@ export function makeClothing(state: SimulationWorldState, a: WorldAgent, wearer:
     cs.tired[work]++;
     return false;
   }
-  const got = harvestProduct(state.ecosystem, CLOTHING_MATERIAL[a.species], CLOTHING_EFFORT);
+  // 材は作る本人 a の今いる位置から手の届く帯域のものだけ（子に作る時も採るのは本人。子が本人のそばにいるかは未接続）。
+  // 手の届く帯域に材の帯がなければ採らず、体力も使わず、衣も技能も動かさない（作れなかった）
+  const gathered = gatherClothingMaterial(state, a, wearer, CLOTHING_EFFORT, CLOTHING_MIN, work);
+  if (!gathered.reached) return false;
+  const got = gathered.got;
   a.energy -= 4;
   if (got < CLOTHING_MIN) {
     cs.noMaterial[work]++;
@@ -231,6 +291,7 @@ export function makeClothing(state: SimulationWorldState, a: WorldAgent, wearer:
   practise(state, a, 'sew');
   cs.made[work]++;
   state.necessities.clothingMade[a.species]++;
+  noteCausal(state, `cloth:${work}:衣が動いた件数`);
   return true;
 }
 
