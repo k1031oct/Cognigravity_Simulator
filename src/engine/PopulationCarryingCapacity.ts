@@ -23,7 +23,8 @@ import { preservedFoodTotal, rawFoodTotal, takeFood } from '../models/EcosystemG
 import { purchasedFoodShare, isSavingsDayBoundary, settleSavingsDay } from './FoodMarket';
 import { barterForFood, buyFood, buyToLarder, receiveCharity, CHILD_CHARITY_SHARE } from './Trade';
 import { dispose } from './WorkRounds';
-import { noteCausal } from './EmergenceMeter';
+import { noteCausal, meterOf } from './EmergenceMeter';
+import { isAt } from './Venues';
 import { eatFromLarder, noteFood } from './FoodSources';
 
 /** 人間1人が1日に食べる食料ユニット */
@@ -218,16 +219,45 @@ export function processFoodConsumptionAndRegime(state: SimulationWorldState): vo
       cs.foodOwn += got;
       // 自分の獲った食料を自分で食べた（一巡りの結末：自己消費。WorkRounds）
       dispose(state, a, 'food', got, 'self');
-      for (const id of [a.partnerId ?? -1, a.motherId, a.fatherId]) {
+      // 家族の蓄えは持ち主 kin の手元の物なので、持ち主が本人 a から AT_VENUE_M（Venues.isAt）以内にいる時だけ食べられる。
+      // 不在の家族は、その家族の larder・食料源泉・cs.foodFromParent・仕事の一巡りの given・扶養の測定・本人の食料値のどれも動かさずに見送り、
+      // 残りの家族を既存の順（伴侶・母・父。人間の家族だけ）と条件のまま続けて見る。新しい半径・閾値・優先順位・移動・記憶・在庫・所要時間は置かない
+      let skippedAbsent = 0;
+      // 以下の noteCausal・snapshot は測定のためだけで、判断には戻さない
+      if (got < want - 1e-9) {
+        noteCausal(state, 'kinAtH:自分の蓄えのあとも不足があって家族の列へ入った延べ');
+        if (![a.partnerId ?? -1, a.motherId, a.fatherId].some((id) => { const k = family(id); return !!k && k.species === 'human'; })) noteCausal(state, 'kinAtH:家族の列へ入ったが判定に届く家族が1人もいなかった延べ');
+      }
+      for (const [rel, id] of [['伴侶', a.partnerId ?? -1], ['母', a.motherId], ['父', a.fatherId]] as const) {
         if (got >= want - 1e-9) break;
         const kin = family(id);
         if (!kin || kin.species !== 'human') continue;
+        noteCausal(state, 'kinAtH:不足があって家族の判定に届いた延べ');
+        noteCausal(state, `kinAtH:不足があって家族の判定に届いた延べ（関係）:${rel}`);
+        if (!isAt(state, kin, a)) {
+          noteCausal(state, `kinAtH:家族が在場していなかった延べ（関係）:${rel}`);
+          const sum = (): number =>
+            Object.values(kin.larder.food).reduce((t, v) => t + v, 0) + Object.values(state.foodSources.human).reduce((t, v) => t + v, 0) + cs.foodFromParent +
+            kin.workLots.reduce((t, l) => t + l.left + l.given, 0) + Number((meterOf(state).causal as Record<string, number>)['self:家族への扶養（手元の食料を分けた）'] ?? 0);
+          const s0 = sum();
+          skippedAbsent++;
+          noteCausal(state, 'kinAtH:不在の家族を見送って残りの家族へ進んだ延べ');
+          // 見送りでは何も呼ばない。動いていれば数える（構造上0。経路を通らなければ未検証）
+          if (Math.abs(sum() - s0) > 1e-12) noteCausal(state, 'kinAtH:不在なのに家族の蓄え・食料源泉・foodFromParent・given・扶養の測定が動いた');
+          continue;
+        }
+        noteCausal(state, `kinAtH:家族が在場していた延べ（関係）:${rel}`);
         const k = eatFromLarder(state, a, kin.larder, want - got, 'kin');
         got += k;
         cs.foodFromParent += k;
         // 家族への扶養：家族の手元の食料を分けた（docs/self-provisioning-work-round-fix-spec-2026-12-14.md 1章）
         dispose(state, kin, 'food', k, 'given');
-        if (k > 0) noteCausal(state, 'self:家族への扶養（手元の食料を分けた）', k);
+        if (k > 0) {
+          noteCausal(state, 'self:家族への扶養（手元の食料を分けた）', k);
+          noteCausal(state, `kinAtH:在場する家族から食べられた件数（関係）:${rel}`);
+          noteCausal(state, `kinAtH:在場する家族から食べられた量（関係）:${rel}`, k);
+          if (skippedAbsent > 0) noteCausal(state, 'kinAtH:不在の家族の見送りの後、在場する家族から食べられた延べ');
+        }
       }
       if (got < want - 1e-9) {
         const urgency = 1 - a.satiety / APPETITE_SATIETY;
