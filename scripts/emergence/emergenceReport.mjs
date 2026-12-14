@@ -440,7 +440,21 @@ function sectionSelfRound(rs) {
   }
   L.push('- 衣の繕い（processClothingCare）と衣作り（makeClothing）は、採る本人 a の今いる位置から手の届く帯域（Harvesting.reachableBands。goHarvest・SelfProvision・stock_herbs と同じ既存の判定。新しい半径・閾値は置いていない）の材だけを harvestProduct へ渡して採る。材は人間 reeds（帯4）・海の民 coral（帯5）・山の民 mistMoss（帯1・2）。手の届く帯域にその種族の材の帯がなければ、生態系の減少・衣の変化・sew技能・体力消費のどれも起こさず、その試みは成立しなかった。MEND_EFFORT・MEND_MIN・CLOTHING_EFFORT・CLOTHING_MIN・体力消費（繕い2・作る4）・衣の回復量は変えていない。', '');
   L.push('- 試みた延べは、材を採る手前（繕う・作ると決めた時点）に届いた試みの数。「範囲外」は手の届く帯域に材の帯がなかった件数。「範囲外で…起きた」は、範囲外の試みのあと生態系・衣・sew技能・体力のどれかが動いた件数（構造上0。経路を通らなければ未検証）。試みた延べが0なら、その経路を通らなかったので未検証。state.necessities.cloth の既存の欄のうち tries は、範囲外の試みも含めた「繕う・作ると決めた数」のまま（範囲外では noMaterial・materialShort を増やさない。このレポートには出していない）。', '');
-  L.push('- 未接続：(1) 子に作る場合、子が本人のそばにいるかは広げていない（採るのは本人で、できた衣は子に付く。子の場所は問わない）。(2) 住まい（buildDwellingAt の harvestProduct）は今回広げていない。(3) 生態系のパッチは帯域の中の個々のx位置を持たない（同じ帯域に入っていれば帯域の中のどこにいても採れる）。(4) 他の harvestProduct の呼び出し先（Desires の rawFood、ConceptEmergence・NecessityConcepts の蓄え、IndustrySupplyChainEngine のマクロ産業、SpatialCountermeasures・Fatigue・CaveOmens など）は今回広げていない。', '');
+  L.push('- 未接続：(1) 子に作る場合、子が本人のそばにいるかは広げていない（採るのは本人で、できた衣は子に付く。子の場所は問わない）。(2) 住まい（buildDwellingAt の harvestProduct）はこの欄では扱わず、直後の「住まいの材を採る」で別に測る。(3) 生態系のパッチは帯域の中の個々のx位置を持たない（同じ帯域に入っていれば帯域の中のどこにいても採れる）。(4) 他の harvestProduct の呼び出し先（Desires の rawFood、ConceptEmergence・NecessityConcepts の蓄え、IndustrySupplyChainEngine のマクロ産業、SpatialCountermeasures・Fatigue・CaveOmens など）は今回広げていない。', '');
+  L.push('### 住まいの材を採る（dwell:<経路>:。実行全体。buildDwellingAt）', '');
+  for (const [route, label] of [['normal', '通常の住まい（buildDwelling。学習の対策から。建てる場所は本人の故郷 homeX/homeY）'], ['family', 'Family の拠点づくり（ensureBase。建てる場所は二人のあいだ）']]) {
+    L.push(`#### ${label}`, '');
+    head('シード', '試みた延べ（種族別）', '試みた延べ（本人の帯域別）', '手の届く帯域に材の帯が含まれていた（種族別）', '手の届く帯域に材の帯が含まれていなかった（種族別）', '手の届く帯域に材の帯が含まれていた', '手の届く帯域に材の帯が含まれていなかった', '採れた件数（種族別）', '採れた件数（本人の帯域別）', '採れた量（計）', '住まいが建った件数（種族別）', '住まいが建った件数（本人の帯域別）', '手の届く範囲になく採らなかった', '手の届く範囲だったが最低量に足りなかった', '範囲外で生態系減少・住まいの変化・体力消費が起きた');
+    for (const r of withR) {
+      const c = r.result.stage1.causal;
+      const k = `dwell:${route}:`;
+      row(r.result.seed, kv(pick(c, `${k}試みた延べ（種族）:`), 0), kv(pick(c, `${k}試みた延べ（本人の帯域）:`), 0), kv(pick(c, `${k}手の届く帯域に材の帯が含まれていた（種族）:`), 0), kv(pick(c, `${k}手の届く帯域に材の帯が含まれていなかった（種族）:`), 0), g(c, `${k}手の届く帯域に材の帯が含まれていた`), g(c, `${k}手の届く帯域に材の帯が含まれていなかった`), kv(pick(c, `${k}採れた件数（種族）:`), 0), kv(pick(c, `${k}採れた件数（本人の帯域）:`), 0), f(g(c, `${k}採れた量（計）`), 3), kv(pick(c, `${k}住まいが建った件数（種族）:`), 0), kv(pick(c, `${k}住まいが建った件数（本人の帯域）:`), 0), g(c, `${k}手の届く範囲になく採らなかった`), g(c, `${k}手の届く範囲だったが最低量に足りなかった`), g(c, `${k}範囲外で起きた:生態系減少・住まいの変化・体力消費`));
+    }
+    L.push('');
+  }
+  L.push('- 住まいの材（buildDwellingAt）は、建てる本人 a の今いる位置から手の届く帯域（Harvesting.reachableBands。衣・薬草・goHarvest・SelfProvision と同じ既存の判定。新しい半径・閾値・移動や旅・記憶・在庫は置いていない）の材だけを harvestProduct へ渡して採る。材は人間 materials（帯4）・海の民 coral（帯5）・山の民 mistMoss（帯1・2）。手の届く帯域にその種族の住まいの材の帯がなければ、生態系の減少・住まいの変化・体力消費（12）・materialShort のどれも起こさず、建てられなかった（null）。手の届く範囲だったが量が DWELLING_MIN に足りない時の扱い（体力12を使い materialShort を増やして null）と、DWELLING_EFFORT（3）・DWELLING_MIN（2.5）・体力消費12は変えていない。', '');
+  L.push('- 試みた延べは、材を採る手前（buildDwellingAt に届いた試みの数）。「範囲外で…起きた」は、範囲外の試みのあと材の種の生態系・体力・住まい（差し替えや耐久）・dwellingsBuilt・materialShort のどれかが動いた件数（構造上0。経路を通らなければ未検証）。試みた延べが0ならその経路を通らなかったので未検証。Family 側は、null が返ると baseBuildFailed と conceptionDeferred を数える既存の扱いのまま（範囲外の試みもこの失敗に数えられる。このレポートの「拠点」欄はその既存の欄）。', '');
+  L.push('- 未接続：(1) 建てる場所（homeX/homeY や Family が決めた x/y）に本人が在場しているかは広げていない（材を採るのは本人の今いる帯域で、建つのは決めた場所）。(2) 生態系のパッチは帯域の中の個々のx位置を持たない（同じ帯域に入っていれば帯域の中のどこにいても採れる）。(3) 他の harvestProduct の呼び出し先（Desires の rawFood、ConceptEmergence・NecessityConcepts の蓄え、IndustrySupplyChainEngine のマクロ産業、SpatialCountermeasures・Fatigue（修繕の材）・CaveOmens など）は今回広げていない。(4) 子に衣を作る場合の子の在場は広げていない（衣の欄の未接続のまま）。', '');
   L.push('### 治療・出産介助・新生児ケアの在場（med:。実行全体）', '');
   head('シード', '件数');
   for (const r of withR) row(r.result.seed, kv(pick(r.result.stage1.causal, 'med:'), 0));

@@ -1,28 +1,28 @@
-<!-- 最新の測定：reports/2026-12-14-8f77de3-clothing-reachable-bands-main-base.md と同じ内容 -->
+<!-- 最新の測定：reports/2026-12-14-ece5323-dwelling-reachable-bands-main-base.md と同じ内容 -->
 
-# clothing-reachable-bands 測定（8f77de3）
+# dwelling-reachable-bands 測定（ece5323）
 
-- 指示書: docs/human-emergence-causal-repair-spec-2026-12-14.md（前々指示 docs/emergence-meter-expectation-grid-fix-spec-2026-12-14.md、前指示 docs/emergence-measurement-trust-returns-expectation-spec-2026-12-14.md。表の定義の整理は docs/human-emergence-causal-repair-spec-2026-12-14.md 事前整理）
+- 指示書: docs/emergence-meter-expectation-grid-fix-spec-2026-12-14.md（前々指示 docs/emergence-meter-expectation-grid-fix-spec-2026-12-14.md、前指示 docs/emergence-measurement-trust-returns-expectation-spec-2026-12-14.md。表の定義の整理は docs/human-emergence-causal-repair-spec-2026-12-14.md 事前整理）
 - 実行した条件: main、base
 - 基準コード: bfff56d3f143c7d9ceaf0fd752f3d7040f51e4a9
-- 対象コミット: 8f77de3ce170d5a80ae690b64090d2796272332b（作業ツリーの src・scripts の変更 あり）
-- 変更ファイル（基準から）: scripts/commerceReport.ts、scripts/emergence/baseRun.ts、scripts/emergence/emergenceReport.mjs、scripts/emergence/runOne.ts、scripts/loadReport.ts、src/data/jobProducts.ts、src/engine/BeliefMissions.ts、src/engine/BeliefSystem.ts、src/engine/Carrying.ts、src/engine/CommunityPatterns.ts、src/engine/ConceptEmergence.ts、src/engine/ConflictAndCommunityEngine.ts、src/engine/Construction.ts、src/engine/DesireWealth.ts、src/engine/EmergenceMeter.ts、src/engine/FateAndMortalityProcessor.ts、src/engine/Gatherings.ts、src/engine/Harvesting.ts、src/engine/IgnitionFunnel.ts、src/engine/IndustrySupplyChainEngine.ts、src/engine/InformationPropagation.ts、src/engine/Inheritance.ts、src/engine/JobAssignment.ts、src/engine/JobDemand.ts、src/engine/LearningCountermeasures.ts、src/engine/LearningCycle.ts、src/engine/MateBonds.ts、src/engine/Medicine.ts、src/engine/MissionSystem.ts、src/engine/NativeConcepts.ts、src/engine/NativeMetabolism.ts、src/engine/NativeProblems.ts、src/engine/OrganizationSystem.ts、src/engine/OwnedStock.ts、src/engine/PlayerCharacters.ts、src/engine/PopulationCarryingCapacity.ts、src/engine/QuestBoard.ts、src/engine/RecordedMedia.ts、src/engine/Relations.ts、src/engine/Renown.ts、src/engine/SelfProvision.ts、src/engine/SimulationEngine.ts、src/engine/Skills.ts、src/engine/SocialInstitutions.ts、src/engine/SocietySystem.ts、src/engine/SpeakerTrust.ts、src/engine/Trade.ts、src/engine/WForces.ts、src/engine/WorkReturns.ts、src/engine/WorkRounds.ts、src/engine/WorldLifecycleProcesses.ts、src/engine/WorldProcesses.ts、src/engine/space/CaveIns.ts、src/engine/space/SpaceSystem.ts、src/models/AgentBehavior.ts、src/models/AgentInteraction.ts、src/models/CommerceTypes.ts、src/models/HumanBehavior.ts、src/models/LoadTypes.ts、src/models/NativeImpulses.ts、src/models/NativeSocialLife.ts、src/models/RelationTypes.ts、src/models/SkillTypes.ts、src/models/SocietyTypes.ts、src/models/WorldAgent.ts、src/models/WorldState.ts
+- 対象コミット: ece53231b46b4e64b74a006fec48c4a624b84fee（作業ツリーの src・scripts の変更 あり）
+- 変更ファイル（基準から）: scripts/commerceReport.ts、scripts/emergence/baseRun.ts、scripts/emergence/emergenceReport.mjs、scripts/emergence/runOne.ts、scripts/loadReport.ts、src/data/jobProducts.ts、src/engine/BeliefMissions.ts、src/engine/BeliefSystem.ts、src/engine/Carrying.ts、src/engine/CommunityPatterns.ts、src/engine/ConceptEmergence.ts、src/engine/ConflictAndCommunityEngine.ts、src/engine/Construction.ts、src/engine/DesireWealth.ts、src/engine/EmergenceMeter.ts、src/engine/Exposure.ts、src/engine/FateAndMortalityProcessor.ts、src/engine/Gatherings.ts、src/engine/Harvesting.ts、src/engine/IgnitionFunnel.ts、src/engine/IndustrySupplyChainEngine.ts、src/engine/InformationPropagation.ts、src/engine/Inheritance.ts、src/engine/JobAssignment.ts、src/engine/JobDemand.ts、src/engine/LearningCountermeasures.ts、src/engine/LearningCycle.ts、src/engine/MateBonds.ts、src/engine/Medicine.ts、src/engine/MissionSystem.ts、src/engine/NativeConcepts.ts、src/engine/NativeMetabolism.ts、src/engine/NativeProblems.ts、src/engine/OrganizationSystem.ts、src/engine/OwnedStock.ts、src/engine/PlayerCharacters.ts、src/engine/PopulationCarryingCapacity.ts、src/engine/QuestBoard.ts、src/engine/RecordedMedia.ts、src/engine/Relations.ts、src/engine/Renown.ts、src/engine/SelfProvision.ts、src/engine/SimulationEngine.ts、src/engine/Skills.ts、src/engine/SocialInstitutions.ts、src/engine/SocietySystem.ts、src/engine/SpeakerTrust.ts、src/engine/Trade.ts、src/engine/WForces.ts、src/engine/WorkReturns.ts、src/engine/WorkRounds.ts、src/engine/WorldLifecycleProcesses.ts、src/engine/WorldProcesses.ts、src/engine/space/CaveIns.ts、src/engine/space/SpaceSystem.ts、src/models/AgentBehavior.ts、src/models/AgentInteraction.ts、src/models/CommerceTypes.ts、src/models/HumanBehavior.ts、src/models/LoadTypes.ts、src/models/NativeImpulses.ts、src/models/NativeSocialLife.ts、src/models/RelationTypes.ts、src/models/SkillTypes.ts、src/models/SocietyTypes.ts、src/models/WorldAgent.ts、src/models/WorldState.ts
 - 型チェック: 成功
-- ビルド: 成功（npx vite build：dist/index.html 29.14 kB │ gzip: 7.75 kB、dist/assets/index-DaIoPuaf.css 55.34 kB │ gzip: 10.60 kB、dist/assets/index-CjpfTPc3.js 1,320.73 kB │ gzip: 428.50 kB）
+- ビルド: 成功（npx vite build：dist/index.html 29.14 kB │ gzip: 7.75 kB、dist/assets/index-DaIoPuaf.css 55.34 kB │ gzip: 10.60 kB、dist/assets/index-CSQaf27G.js 1,322.35 kB │ gzip: 428.87 kB）
 - 実行環境: Node v22.23.5、CPU 4（Intel(R) Xeon(R) Processor @ 2.10GHz）、メモリ 15.7GB、並列度 2
-- 所要時間（全体）: 82秒
+- 所要時間（全体）: 85秒
 
 ## 基準・前レポート・今回の主要数字（各シード × 3000 Tick、三機構すべて有効）
 
-- 基準: bfff56d3f143c7d9ceaf0fd752f3d7040f51e4a9、8f77de3ce170d5a80ae690b64090d2796272332b（このスクリプトの base 条件で同じ環境で測った値。測っていなければ n/a）
+- 基準: bfff56d3f143c7d9ceaf0fd752f3d7040f51e4a9、ece53231b46b4e64b74a006fec48c4a624b84fee（このスクリプトの base 条件で同じ環境で測った値。測っていなければ n/a）
 - 前レポート: b8f31c3（reports/2026-12-14-0dc0c58-emergence.md。表から読んだ値。8,000 Tick の値なので 3000 Tick の表には並べない）
-- 今回: 8f77de3
+- 今回: ece5323
 
 | シード | 出所 | 人間 | 山の民 | 海の民 | 人間の最多 | 世界の終わり | 混血出生 | 人間同士の出生 | 「混血の誕生（累計）」の欄 | 施設 | 住まい | 概念 試み/命名 | 協定 成立/破棄 | 通訳 | 仲介 会話/売買 | 裁き | 免許料 | 無免許 | 民兵 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1000 | 基準 bfff56d | 159 | 35 | 87 | 260 | 0 | 50 | 895 | 945 | 15 | 174 | 645/10 | 3/1 | 3 | 0/56 | 23 | 0 | 0 | 0 |
-| 1000 | 基準 8f77de3 | 0 | 34 | 85 | 0 | 0 | 0 | 0 | 0 | 9 | 0 | 445/13 | 0/0 | 0 | 0/0 | 3 | 0 | 0 | 0 |
-| 1000 | 今回 8f77de3 | 0 | 37 | 90 | 0 | 0 | 0 | 0 | 0 | 7 | 0 | 466/16 | 0/0 | 0 | 0/0 | 6 | 0 | 0 | 0 |
+| 1000 | 基準 ece5323 | 0 | 37 | 90 | 0 | 0 | 0 | 0 | 0 | 7 | 0 | 466/16 | 0/0 | 0 | 0/0 | 6 | 0 | 0 | 0 |
+| 1000 | 今回 ece5323 | 0 | 37 | 90 | 0 | 0 | 0 | 0 | 0 | 7 | 0 | 466/16 | 0/0 | 0 | 0/0 | 6 | 0 | 0 | 0 |
 
 - 混血出生・人間同士の出生は Family の出生の内訳（birthsHybrid / birthsPure。お産で子が亡くなった分は入らない）。「混血の誕生（累計）」の欄（state.totalHybridsBorn）は人間同士の出生でも増える、これまでの欄。
 
@@ -30,9 +30,9 @@
 
 | シード | 出所 | 区間 | 中央値ms | 95%ms | 最大ms | 人口 最小/平均/最大 | 所要秒 | メモリMB |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | 基準 bfff56d | busiest1000（1815〜2814） | 40.35 | 90.22 | 171.48 | 241/305/387 | 81 | 228 |
-| 1000 | 基準 8f77de3 | busiest1000（1〜1000） | 9.16 | 27.77 | 56.71 | 74/172/256 | 23 | 258 |
-| 1000 | 今回 8f77de3 | busiest1000（1〜1000） | 12.93 | 40.96 | 106.51 | 75/173/257 | 28 | 268 |
+| 1000 | 基準 bfff56d | busiest1000（1815〜2814） | 43.47 | 100.53 | 199.64 | 241/305/387 | 84 | 221 |
+| 1000 | 基準 ece5323 | busiest1000（1〜1000） | 9.83 | 27.19 | 79.80 | 75/173/257 | 24 | 277 |
+| 1000 | 今回 ece5323 | busiest1000（1〜1000） | 11.69 | 40.49 | 84.59 | 75/173/257 | 28 | 281 |
 
 - 基準と今回は世界の歩みが違うので、同じ区間でも人口が違う。人口の欄を並べて出す。
 
@@ -40,7 +40,7 @@
 
 | シード | 条件 | Tick | 人間 | 山の民 | 海の民 | 人間の最多 | 世界の終わり | 施設 | 住まい | 概念 試み/命名 | 協定 成立/破棄 | 通訳 | 仲介 会話/売買 | 裁き | 科料 | 免許料 | 無免許 | 民兵 | 所要秒 | メモリMB |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | 三機構すべて有効 | 3000 | 0 | 37 | 90 | 0 | 0 | 7 | 0 | 466/16 | 0/0 | 0 | 0/0 | 6 | 0.07 | 0 | 0 | 0 | 28 | 268 |
+| 1000 | 三機構すべて有効 | 3000 | 0 | 37 | 90 | 0 | 0 | 7 | 0 | 466/16 | 0/0 | 0 | 0/0 | 6 | 0.07 | 0 | 0 | 0 | 28 | 281 |
 
 ### 創発測定器（制度別）
 
@@ -123,8 +123,8 @@
 
 | シード | 条件 | 区間 | 中央値ms | 95%ms | 最大ms | 人口 最小/平均/最大 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | all | busiest1000（1〜1000） | 12.93 | 40.96 | 106.51 | 75/173/257 |
-| 1000 | all | all（1〜3000） | 5.75 | 28.10 | 106.51 | 75/141/257 |
+| 1000 | all | busiest1000（1〜1000） | 11.69 | 40.49 | 84.59 | 75/173/257 |
+| 1000 | all | all（1〜3000） | 6.17 | 27.88 | 84.59 | 75/141/257 |
 
 ### 上限の確認
 
@@ -413,7 +413,27 @@
 
 - 試みた延べは、材を採る手前（繕う・作ると決めた時点）に届いた試みの数。「範囲外」は手の届く帯域に材の帯がなかった件数。「範囲外で…起きた」は、範囲外の試みのあと生態系・衣・sew技能・体力のどれかが動いた件数（構造上0。経路を通らなければ未検証）。試みた延べが0なら、その経路を通らなかったので未検証。state.necessities.cloth の既存の欄のうち tries は、範囲外の試みも含めた「繕う・作ると決めた数」のまま（範囲外では noMaterial・materialShort を増やさない。このレポートには出していない）。
 
-- 未接続：(1) 子に作る場合、子が本人のそばにいるかは広げていない（採るのは本人で、できた衣は子に付く。子の場所は問わない）。(2) 住まい（buildDwellingAt の harvestProduct）は今回広げていない。(3) 生態系のパッチは帯域の中の個々のx位置を持たない（同じ帯域に入っていれば帯域の中のどこにいても採れる）。(4) 他の harvestProduct の呼び出し先（Desires の rawFood、ConceptEmergence・NecessityConcepts の蓄え、IndustrySupplyChainEngine のマクロ産業、SpatialCountermeasures・Fatigue・CaveOmens など）は今回広げていない。
+- 未接続：(1) 子に作る場合、子が本人のそばにいるかは広げていない（採るのは本人で、できた衣は子に付く。子の場所は問わない）。(2) 住まい（buildDwellingAt の harvestProduct）はこの欄では扱わず、直後の「住まいの材を採る」で別に測る。(3) 生態系のパッチは帯域の中の個々のx位置を持たない（同じ帯域に入っていれば帯域の中のどこにいても採れる）。(4) 他の harvestProduct の呼び出し先（Desires の rawFood、ConceptEmergence・NecessityConcepts の蓄え、IndustrySupplyChainEngine のマクロ産業、SpatialCountermeasures・Fatigue・CaveOmens など）は今回広げていない。
+
+### 住まいの材を採る（dwell:<経路>:。実行全体。buildDwellingAt）
+
+#### 通常の住まい（buildDwelling。学習の対策から。建てる場所は本人の故郷 homeX/homeY）
+
+| シード | 試みた延べ（種族別） | 試みた延べ（本人の帯域別） | 手の届く帯域に材の帯が含まれていた（種族別） | 手の届く帯域に材の帯が含まれていなかった（種族別） | 手の届く帯域に材の帯が含まれていた | 手の届く帯域に材の帯が含まれていなかった | 採れた件数（種族別） | 採れた件数（本人の帯域別） | 採れた量（計） | 住まいが建った件数（種族別） | 住まいが建った件数（本人の帯域別） | 手の届く範囲になく採らなかった | 手の届く範囲だったが最低量に足りなかった | 範囲外で生態系減少・住まいの変化・体力消費が起きた |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1000 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+#### Family の拠点づくり（ensureBase。建てる場所は二人のあいだ）
+
+| シード | 試みた延べ（種族別） | 試みた延べ（本人の帯域別） | 手の届く帯域に材の帯が含まれていた（種族別） | 手の届く帯域に材の帯が含まれていなかった（種族別） | 手の届く帯域に材の帯が含まれていた | 手の届く帯域に材の帯が含まれていなかった | 採れた件数（種族別） | 採れた件数（本人の帯域別） | 採れた量（計） | 住まいが建った件数（種族別） | 住まいが建った件数（本人の帯域別） | 手の届く範囲になく採らなかった | 手の届く範囲だったが最低量に足りなかった | 範囲外で生態系減少・住まいの変化・体力消費が起きた |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1000 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+- 住まいの材（buildDwellingAt）は、建てる本人 a の今いる位置から手の届く帯域（Harvesting.reachableBands。衣・薬草・goHarvest・SelfProvision と同じ既存の判定。新しい半径・閾値・移動や旅・記憶・在庫は置いていない）の材だけを harvestProduct へ渡して採る。材は人間 materials（帯4）・海の民 coral（帯5）・山の民 mistMoss（帯1・2）。手の届く帯域にその種族の住まいの材の帯がなければ、生態系の減少・住まいの変化・体力消費（12）・materialShort のどれも起こさず、建てられなかった（null）。手の届く範囲だったが量が DWELLING_MIN に足りない時の扱い（体力12を使い materialShort を増やして null）と、DWELLING_EFFORT（3）・DWELLING_MIN（2.5）・体力消費12は変えていない。
+
+- 試みた延べは、材を採る手前（buildDwellingAt に届いた試みの数）。「範囲外で…起きた」は、範囲外の試みのあと材の種の生態系・体力・住まい（差し替えや耐久）・dwellingsBuilt・materialShort のどれかが動いた件数（構造上0。経路を通らなければ未検証）。試みた延べが0ならその経路を通らなかったので未検証。Family 側は、null が返ると baseBuildFailed と conceptionDeferred を数える既存の扱いのまま（範囲外の試みもこの失敗に数えられる。このレポートの「拠点」欄はその既存の欄）。
+
+- 未接続：(1) 建てる場所（homeX/homeY や Family が決めた x/y）に本人が在場しているかは広げていない（材を採るのは本人の今いる帯域で、建つのは決めた場所）。(2) 生態系のパッチは帯域の中の個々のx位置を持たない（同じ帯域に入っていれば帯域の中のどこにいても採れる）。(3) 他の harvestProduct の呼び出し先（Desires の rawFood、ConceptEmergence・NecessityConcepts の蓄え、IndustrySupplyChainEngine のマクロ産業、SpatialCountermeasures・Fatigue（修繕の材）・CaveOmens など）は今回広げていない。(4) 子に衣を作る場合の子の在場は広げていない（衣の欄の未接続のまま）。
 
 ### 治療・出産介助・新生児ケアの在場（med:。実行全体）
 
@@ -587,3 +607,18 @@
 - 概念：利用者は呼び出し側で確定している個体（経験した人・治療者と患者・意見箱を使った人）。担い手は実体の担い手が生きている時だけ。
 
 - 空間索引：正確さは 3000 Tick までの状態一致で確認。性能改善は未確認（成熟区間の索引なし条件を測っていない）。
+
+## 構造確認（実走の測定とは別。scratchpad の1回限りのスクリプトで、シード1000の0 Tick 時点の住民に buildDwellingAt を直接呼んだ。判断・世界の状態には戻さない）
+
+実走（上の本測定）では住まいの材を採る試みが通常・Family とも0件のため、実走としては未検証。配線そのものだけを、0 Tick 時点の住民の y を材の帯の中／外へ置いて確かめた（体力80、住まいなし、route=normal）。
+
+| 種族 | 本人の y（帯域） | 建った | 生態系の減少（その材の合計） | 体力 | materialShort | dwellingsBuilt |
+| --- | --- | --- | --- | --- | --- | --- |
+| 海の民 | 0.82（帯5。coral の帯） | true | 3.000 | 80→68 | +0 | +1 |
+| 海の民 | 0.1（帯1） | false | 0.000 | 80→80 | +0 | +0 |
+| 山の民 | 0.1（帯1。mistMoss の帯） | true | 3.000 | 80→68 | +0 | +1 |
+| 山の民 | 0.9（帯6） | false | 0.000 | 80→80 | +0 | +0 |
+
+- 人間：0 Tick 時点で人間の住民がおらず（実走でも人間0人）、構造確認もできていない＝未検証。
+- Family 経路（route=family）：構造確認もしていない＝未検証。
+- 量が DWELLING_MIN に足りない側（手の届く範囲だったが最低量不足）：実走・構造確認とも0件＝未検証。

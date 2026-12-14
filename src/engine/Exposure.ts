@@ -295,22 +295,80 @@ export function makeClothing(state: SimulationWorldState, a: WorldAgent, wearer:
   return true;
 }
 
+/**
+ * 住まいの材を、建てる本人 a の今いる位置から手の届く帯域（Harvesting.reachableBands。衣・薬草・SelfProvision・goHarvest と同じ既存の判定。
+ * 新しい半径・閾値・移動や旅・記憶・在庫は置いていない）の材だけから採る。手の届く帯域にその種族の住まいの材の帯がなければ、
+ * 生態系・住まい・体力のどれも動かさず、採らなかった（reached=false。建てられなかった）。生態系のパッチは帯域の中の個々のx位置を持たない（未接続）。
+ * 建てる場所（x,y）に本人が在場しているかは今回は広げていない（未接続）。
+ * route：normal（通常の住まい。buildDwelling）／family（Family の拠点づくり）。測定は dwell:<route>: のキーで経路ごとに数える（判断には戻さない）
+ */
+function gatherDwellingMaterial(state: SimulationWorldState, a: WorldAgent, route: DwellingRoute): { reached: boolean; got: number } {
+  const mk = `dwell:${route}:`;
+  const material = DWELLING_MATERIAL[a.species];
+  const reach = reachableBands(a);
+  const inReach = state.ecosystem.species.some((sp) => {
+    const d = getSpeciesDefinition(sp.speciesId);
+    return d.product === material && reach.includes(d.band);
+  });
+  noteCausal(state, `${mk}試みた延べ（種族）:${a.species}`);
+  noteCausal(state, `${mk}試みた延べ（本人の帯域）:${bandAt(a.y)}`);
+  noteCausal(state, `${mk}手の届く帯域に材の帯が${inReach ? '含まれていた' : '含まれていなかった'}`);
+  noteCausal(state, `${mk}${inReach ? '手の届く帯域に材の帯が含まれていた' : '手の届く帯域に材の帯が含まれていなかった'}（種族）:${a.species}`);
+  if (!inReach) {
+    noteCausal(state, `${mk}手の届く範囲になく採らなかった`);
+    return { reached: false, got: 0 };
+  }
+  const got = harvestProduct(state.ecosystem, material, DWELLING_EFFORT, undefined, reach);
+  if (got > 0) {
+    noteCausal(state, `${mk}採れた件数（種族）:${a.species}`);
+    noteCausal(state, `${mk}採れた件数（本人の帯域）:${bandAt(a.y)}`);
+    noteCausal(state, `${mk}採れた量（計）`, got);
+  }
+  if (got < DWELLING_MIN) noteCausal(state, `${mk}手の届く範囲だったが最低量に足りなかった`);
+  return { reached: true, got };
+}
+
+type DwellingRoute = 'normal' | 'family';
+
 /** 対策：住まいを建てる（故郷に、種族の材で） */
 export function buildDwelling(state: SimulationWorldState, a: WorldAgent): boolean {
   if (a.energy < 35 || (a.dwelling && a.dwelling.integrity > 0.6)) return false;
-  return buildDwellingAt(state, a, a.homeX, a.homeY) !== null;
+  return buildDwellingAt(state, a, a.homeX, a.homeY, 'normal') !== null;
 }
 
-/** 決めた場所に、種族の材で住まいを建てる（子を成す前の拠点づくりにも使う。Family）。建てられなければ null */
-export function buildDwellingAt(state: SimulationWorldState, a: WorldAgent, x: number, y: number): Dwelling | null {
-  const got = harvestProduct(state.ecosystem, DWELLING_MATERIAL[a.species], DWELLING_EFFORT);
+/** 決めた場所に、種族の材で住まいを建てる（子を成す前の拠点づくりにも使う。Family）。建てられなければ null。
+ * 材は建てる本人 a の今いる位置から手の届く帯域のものだけ。手の届く帯域に材の帯がなければ、採らず、体力も使わず、住まいも変えず、建てられなかった（null） */
+export function buildDwellingAt(state: SimulationWorldState, a: WorldAgent, x: number, y: number, route: DwellingRoute = 'normal'): Dwelling | null {
+  const mk = `dwell:${route}:`;
+  const material = DWELLING_MATERIAL[a.species];
+  const biomass = (): number =>
+    state.ecosystem.species.reduce((t, sp) => (getSpeciesDefinition(sp.speciesId).product === material ? t + sp.patches.reduce((v, p) => v + p, 0) : t), 0);
+  const eco0 = biomass();
+  const energy0 = a.energy;
+  const dwelling0 = a.dwelling;
+  const dwelling0Integrity = a.dwelling?.integrity;
+  const built0 = state.necessities.dwellingsBuilt[a.species];
+  const short0 = state.necessities.materialShort;
+  const gathered = gatherDwellingMaterial(state, a, route);
+  if (!gathered.reached) {
+    // 範囲外では何も動かさない。動いていれば数える（構造上0。測定のためだけで判断には戻さない）
+    if (
+      biomass() < eco0 - 1e-9 || a.energy < energy0 || a.dwelling !== dwelling0 || a.dwelling?.integrity !== dwelling0Integrity ||
+      state.necessities.dwellingsBuilt[a.species] !== built0 || state.necessities.materialShort !== short0
+    ) {
+      noteCausal(state, `${mk}範囲外で起きた:生態系減少・住まいの変化・体力消費`);
+    }
+    return null;
+  }
   a.energy -= 12;
-  if (got < DWELLING_MIN) {
+  if (gathered.got < DWELLING_MIN) {
     state.necessities.materialShort++;
     return null;
   }
   a.dwelling = { x, y, integrity: 1, species: a.species, builtTick: state.tick, fatigue: 0, sign: 0, noticedSign: 0 };
   state.necessities.dwellingsBuilt[a.species]++;
+  noteCausal(state, `${mk}住まいが建った件数（種族）:${a.species}`);
+  noteCausal(state, `${mk}住まいが建った件数（本人の帯域）:${bandAt(a.y)}`);
   return a.dwelling;
 }
 

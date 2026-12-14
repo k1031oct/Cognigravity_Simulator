@@ -96,7 +96,7 @@ export function ensureBase(state: SimulationWorldState, mother: WorldAgent, fath
   }
   x = clamp(x, 0.05, 0.95);
   y = clamp(y, CHILD_DOMAIN[0] + 0.01, CHILD_DOMAIN[1] - 0.01);
-  const d = buildDwellingAt(state, builder, x, y);
+  const d = buildDwellingAt(state, builder, x, y, 'family');
   if (!d) {
     fs.baseBuildFailed++;
     fs.conceptionDeferred++;
