@@ -32,6 +32,7 @@ import { kindStats } from './ThreatSystem';
 import { classifyDeath } from './Medicine';
 import { noteHumanKill } from './WildPredators';
 import { addMoment } from '../models/SpeciesEndowment';
+import { noteFunnelDeath } from './IgnitionFunnel';
 
 /** 海・山の民が死んだ時、空きに応じて生まれ直す力を溜め、満ちていれば1体が生まれ直す */
 function accumulateRebirth(state: SimulationWorldState, species: 'highlander' | 'abyssal'): boolean {
@@ -117,6 +118,7 @@ export function processLifeCycleAndFates(state: SimulationWorldState, rng: Seede
     if (!a) continue;
 
     if (a.species === 'highlander' && (a.etherealness >= 100 || a.age >= a.maxAge || a.energy <= 0)) {
+      noteFunnelDeath(state, a);
       noteNativeDeath(state, a);
       // 手元の物は相続・住まいへの残留で追う（世界から消さない。Inheritance）
       inheritOnDeath(state, a);
@@ -137,6 +139,7 @@ export function processLifeCycleAndFates(state: SimulationWorldState, rng: Seede
     }
 
     if (a.species === 'abyssal' && (a.noise >= 98 || a.age >= a.maxAge || a.energy <= 0)) {
+      noteFunnelDeath(state, a);
       noteNativeDeath(state, a);
       inheritOnDeath(state, a);
       state.sedimentCount++;

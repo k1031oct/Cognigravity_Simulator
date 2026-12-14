@@ -411,6 +411,29 @@ function sectionFunnel(withR, kv, pick, g) {
   }
   L.push('', '- 異種の伴侶成立は蓄積20、人間同士は14（HUMAN_BOND_THRESHOLD）。蓄積は相手ごとに4件まで、会わない相手の分は約1000 Tick で 1/e に薄れる（MateBonds）。', '');
 
+  L.push('## 結ばれた異種の組の行き先・採食の往復・意識の主の死（測定のみ）', '');
+  for (const r of withR) {
+    const b = r.result.stage1.bonded;
+    if (!b) continue;
+    const c = r.result.stage1.causal;
+    head('シード', '結ばれた組', '成立時に双方が子を持てる年齢', '懐胎した組', '出生した組', '組ごとの結末', '懐胎したのに出生しなかった理由');
+    row(r.result.seed, b.pairs, b.fertileAtStart, b.conceived, b.born, kv(b.ends, 0), kv(b.conceivedNotBorn, 0));
+    L.push('');
+    head('シード', '片方が亡くなった組：種族・死因・cycleState・食料値・体力・採食の往復中・懐胎中・成立からのTick');
+    for (const d of b.deaths) row(r.result.seed, `${d.species}・${d.cause}・${d.cycleState}・${f(d.satiety, 1)}・${f(d.energy, 1)}・${d.foraging ? '往復中' : '-'}・${d.gestating ? '懐胎中' : '-'}・${d.afterBond}`);
+    if (b.deaths.length === 0) row(r.result.seed, 'なし');
+    L.push('');
+    const fo = pick(c, 'forage:');
+    head('シード', '食べに出た（回/異なる個体）', '食べられる深さに着いた', '食料値が食欲の線まで戻った', '結ばれた場所か拠点へ戻った', '戻れなかった（理由別）', '実行終了時に往復の途中', '往路Tick計/海にいたTick計/往復Tick計', '懐胎中に食べに出た/往復中の懐胎Tick');
+    row(r.result.seed, `${g(fo, '食べに出た')}/${b.foragers}`, g(fo, '食べられる深さに着いた'), g(fo, '食料値が食欲の線まで戻った'), g(fo, '結ばれた場所か拠点へ戻った'), kv(pick(c, 'forage:戻れなかった:'), 0), b.foragingAtEnd, `${g(fo, '往路Tick')}/${g(fo, '海にいたTick')}/${g(fo, '往復Tick')}`, `${g(fo, '懐胎中に食べに出た')}/${g(fo, '採食の往復中Tick:本人が懐胎中')}`);
+    L.push('');
+    const m = b.masterDeaths;
+    head('シード', '亡くなった意識の主（うち山の民がまだ佇んでいた/既に伴侶）', '死因', 'cycleState', '食料値 平均（15未満の数）', '体力 平均', '年齢比 平均', '濁り 平均', '主になってからのTick 中央', '佇み中の主の死：死因／cycleState');
+    row(r.result.seed, `${m.n}（${m.lingering}/${m.bonded}）`, kv(m.cause, 0), kv(m.cycleState, 0), `${f(m.satietyMean, 1)}（${m.satietyLow}）`, f(m.energyMean, 1), f(m.ageMean), f(m.noiseMean, 1), m.sinceMasterMedian ?? 'n/a', kv(m.lingeringCause, 0));
+    L.push('');
+  }
+  L.push('- 死因は測定器の分け方（海・山の民の終わりの条件の順）：濁り（沈殿、海の民の濁り98以上）・霧化・寿命・傷（20 Tick 以内の傷・脅威）・飢え（体力が尽き、食料値15未満）・体力が尽きた（食料値15以上）。結末「伴侶でなくなった」は死・出生以外で伴侶の記録が外れたもの。', '');
+
   L.push('## 需要の記憶：接触経路（第1段階の追加修正 2章）', '');
   head('シード', '作成・更新（接触経路別）', '伝えなかった・欠けた（理由別）', '重複更新/重複を抑えた/押し出し', '失効（理由別）', '仕事・売上・交換への接続（全体）', '接続（記憶の出どころ別）', '記憶の相手と一致');
   for (const r of withR) {

@@ -19,7 +19,7 @@ import { mateDrive, mateFriction, wForce } from '../engine/WForces';
 import { addBondProgress, bondBias, partnerStrainStep } from '../engine/MateBonds';
 import { canBond } from '../engine/PopulationCarryingCapacity';
 import { applyTurbidityPressure } from '../engine/DecomposerEngine';
-import { noteIgnition, notePairBond, notePairStage } from '../engine/IgnitionFunnel';
+import { noteBonded, noteIgnition, notePairBond, notePairStage } from '../engine/IgnitionFunnel';
 import { noteCausal } from '../engine/EmergenceMeter';
 import { AT_VENUE_M } from '../engine/Venues';
 
@@ -180,6 +180,16 @@ export function applyAgentInteractionsAndMovement(
             hl.mateX = ab.x;
             hl.mateY = ab.y;
             hl.mateSeen = state.tick;
+            ab.mateX = hl.x;
+            ab.mateY = hl.y;
+            ab.mateSeen = state.tick;
+            // 結ばれた場所：双方がその時に実際にいた場所を戻る場所として覚える（拠点が整えば拠点に置き換わる）
+            for (const x of [hl, ab]) {
+              x.bondX = x.x;
+              x.bondY = x.y;
+              x.bondSet = true;
+            }
+            noteBonded(state, hl, ab);
             agent.partnerId = other.id;
             other.partnerId = agent.id;
             agent.bondWith = [];

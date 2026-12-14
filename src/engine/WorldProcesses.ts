@@ -24,7 +24,7 @@ import { reportDeed } from './Renown';
 import { noteCrossIncident } from './OrganizationSystem';
 import { satisfyDesire } from './Desires';
 import { ensureBase, settleNewborn } from './Family';
-import { notePairStage } from './IgnitionFunnel';
+import { noteBondedEvent, notePairStage } from './IgnitionFunnel';
 import { noteCausal } from './EmergenceMeter';
 import { foodHeld } from './Trade';
 import { BIRTH_FOOD_COST } from './PopulationCarryingCapacity';
@@ -99,6 +99,14 @@ export function processReproduction(state: SimulationWorldState, rng: SeededRand
         if (mother.gestationTimer > 0 || a.sex === p.sex || !(isCross || a.species === 'human')) conceiving = true;
         else {
           conceiving = ensureBase(state, mother, father);
+          // 異種の組：拠点が整えば、その拠点が二人の戻る場所になる
+          if (conceiving && isCross && mother.dwelling) {
+            for (const x of [mother, father]) {
+              x.bondX = mother.dwelling.x;
+              x.bondY = mother.dwelling.y;
+              x.bondSet = true;
+            }
+          }
           noteCausal(state, `${pre}:${conceiving ? '拠点が整った' : '拠点不足で懐胎が延びた'}`);
           if (conceiving) notePairStage(state, pre, '伴侶:拠点', 13, a, p);
         }
@@ -107,7 +115,10 @@ export function processReproduction(state: SimulationWorldState, rng: SeededRand
         // 胎の子は母本人の食料値で育つ（海・山の民の母は自然から糧を得るので、食料値は満ちたまま）
         const gestation = mother.species === 'human' ? gestationRate(state, mother, mother === a ? p : a) : 1;
         if (mother.gestationTimer <= 0) {
-          if (gestation > 0) notePairStage(state, pre, '懐胎', 14, a, p);
+          if (gestation > 0) {
+            notePairStage(state, pre, '懐胎', 14, a, p);
+            if (isCross) noteBondedEvent(state, a, p, 'conceived');
+          }
           else noteCausal(state, `${pre}:食料・子の飢えで懐胎が進まないTick`);
         }
         mother.gestationTimer += isCross ? Math.min(1, gestation) : gestation;
@@ -136,6 +147,7 @@ export function processReproduction(state: SimulationWorldState, rng: SeededRand
             addFood(mother.larder, 'greens', 2.2);
             state.totalHybridsBorn++;
             noteCausal(state, 'ign:混血出生');
+            noteBondedEvent(state, a, p, 'born');
             reportDeed(state, hybrid, 'birth', 2, `山の民と海の民の間に#${hybrid.id}が産まれた`, {
               alsoAbout: [{ kind: 'person', id: a.id }, { kind: 'person', id: p.id }],
             });

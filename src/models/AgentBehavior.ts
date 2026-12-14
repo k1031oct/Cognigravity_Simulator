@@ -21,6 +21,11 @@ import { noteIgnition, noteLingerDistance } from '../engine/IgnitionFunnel';
 import { infoDistance } from '../data/informationChannels';
 import { nearbyAgents } from '../engine/InformationPropagation';
 import { TARGET_PUSH_STOP } from './AgentInteraction';
+import { noteForager, noteMaster } from '../engine/IgnitionFunnel';
+import { noteCausal } from '../engine/EmergenceMeter';
+import { SEA_FEED_Y } from '../engine/NativeMetabolism';
+import { APPETITE_SATIETY } from '../engine/PopulationCarryingCapacity';
+import { HUNGRY_NATIVE } from './NativeSocialLife';
 import { FERTILE_START_RATIO } from '../data/worldConstants';
 
 /** 山の民：霧の濃い稜線に居続けると体が霧へ寄っていく速さ（霧の濃さ1あたり）と、霧の薄い時に戻る速さ */
@@ -229,10 +234,13 @@ function behaveAbyssal(
     }
   }
 
-  if (agent.partnerId !== null) {
-    agent.intent = 'タイダルゾーンで山の伴侶と寄り添う';
-    return { x: 0.32 + (Math.min(agent.id, agent.partnerId) % 5) * 0.09, y: 0.50 };
+  if (agent.forage && agent.partnerId === null) {
+    // 食べに出ている間に伴侶がいなくなった（相手の死・出産後の別れ）：往復は戻らずに終わる
+    noteCausal(state, 'forage:戻れなかった:往復の途中で伴侶がいなくなった');
+    agent.forage = null;
   }
+  if (agent.partnerId === null) agent.bondSet = false;
+  if (agent.partnerId !== null) return partneredAbyssal(agent, state);
 
   if (agent.cycleState === 'excursion' || agent.cycleState === 'stranded') {
     // 濁りの溜まった海の民は、越境先の浅瀬でそれを潮珀として吐き出す（濁りが深いほど鉱脈は大きい）
@@ -323,6 +331,7 @@ function behaveNascentHighlander(agent: WorldAgent, state: SimulationWorldState)
         agent.awareY = target.y;
         agent.awareSeen = state.tick;
         noteAwareOf(state, agent, targetAgent);
+        if (targetAgent) noteMaster(state, targetAgent.id, agent);
       } else noteIgnition(state, '意識を得た時:主も場所もない');
     }
     return target ? { x: target.x, y: target.y } : { x: agent.x, y: 0.5 };
@@ -331,16 +340,18 @@ function behaveNascentHighlander(agent: WorldAgent, state: SimulationWorldState)
   const see = infoDistance(state.scale, 'deedSee');
   if (agent.partnerId !== null) {
     noteIgnition(state, '意識:伴侶と留まるTick');
-    agent.intent = '登る前に結ばれた海の民のそばに留まる';
+    agent.intent = '登る前に結ばれた海の民と、結ばれた場所（拠点）に留まる';
+    // 伴侶が見えれば居場所の記憶は覚え直すが、戻る場所（結ばれた場所・拠点）は伴侶の採食先へ引きずらない
     const p = seenById(state, agent, agent.partnerId, see);
     if (p) {
       agent.mateX = p.x;
       agent.mateY = p.y;
       agent.mateSeen = state.tick;
       noteIgnition(state, '意識:伴侶と留まるTick:伴侶が見えた');
-    } else if (agent.mateSeen < 0) return { x: agent.x, y: agent.y };
-    else noteIgnition(state, '意識:伴侶と留まるTick:最後に見た場所へ');
-    return { x: agent.mateX, y: agent.mateY };
+    } else noteIgnition(state, '意識:伴侶と留まるTick:伴侶が見えない');
+    if (agent.bondSet) return { x: agent.bondX, y: agent.bondY };
+    noteIgnition(state, '意識:伴侶と留まるTick:戻る場所がない（最後に見た伴侶の場所へ）');
+    return agent.mateSeen < 0 ? { x: agent.x, y: agent.y } : { x: agent.mateX, y: agent.mateY };
   }
   // 意識を得たばかりの間は、意識の主（覚えた海の民か潮珀の場所）のそばに佇む。別の相手へは乗り換えない。その間に結ばれなければ山を登る
   agent.genesisTimer++;
@@ -418,4 +429,55 @@ function noteLingerEnd(state: SimulationWorldState, h: WorldAgent): void {
   if (o.cooldown > 0 || h.cooldown > 0) return why('出産後の冷却');
   if (state.tick - h.awareSeen > 1) return why('主が見える範囲にいなかった');
   return why('主と結ばれうるが蓄積が届かなかった');
+}
+
+/**
+ * 伴侶のいる海の民（結ばれた異種の組）：結ばれた場所・拠点に戻る。伴侶は見える範囲で見えた時だけ居場所を覚え直す。
+ * 腹が空けば（NativeSocialLife.HUNGRY_NATIVE を下回る）、故郷の海の食べられる深さ（NativeMetabolism.SEA_FEED_Y より深い、
+ * 故郷の台本と同じ深さ）へ真下に下りて、既存の食事（NativeMetabolism）で食べる。食欲の線（APPETITE_SATIETY）まで戻れば、
+ * 結ばれた場所・拠点へ戻る。食料は保証しない（食べられなければ海に留まったまま）。懐胎中も同じ
+ */
+function partneredAbyssal(agent: WorldAgent, state: SimulationWorldState): Point2D {
+  if (!agent.forage && agent.satiety < HUNGRY_NATIVE) {
+    agent.forage = { start: state.tick, reached: -1, fed: -1 };
+    noteForager(state, agent);
+    noteCausal(state, 'forage:食べに出た');
+    if (agent.gestationTimer > 0) noteCausal(state, 'forage:懐胎中に食べに出た');
+  }
+  const f = agent.forage;
+  if (f) {
+    if (agent.gestationTimer > 0) noteCausal(state, 'forage:採食の往復中Tick:本人が懐胎中');
+    if (f.fed < 0) {
+      if (agent.y >= SEA_FEED_Y && f.reached < 0) {
+        f.reached = state.tick;
+        noteCausal(state, 'forage:食べられる深さに着いた');
+        noteCausal(state, 'forage:往路Tick', state.tick - f.start);
+      }
+      if (agent.satiety >= APPETITE_SATIETY) {
+        f.fed = state.tick;
+        noteCausal(state, 'forage:食料値が食欲の線まで戻った');
+        if (f.reached >= 0) noteCausal(state, 'forage:海にいたTick', state.tick - f.reached);
+      } else {
+        agent.intent = '伴侶のもとを離れ、海の深みへ食べに戻る';
+        return { x: agent.x, y: 0.88 + Math.sin(agent.id) * 0.05 };
+      }
+    }
+    if (agent.bondSet && Math.hypot(agent.x - agent.bondX, agent.y - agent.bondY) > TARGET_PUSH_STOP) {
+      agent.intent = '食べ終え、結ばれた場所（拠点）へ戻る';
+      return { x: agent.bondX, y: agent.bondY };
+    }
+    noteCausal(state, agent.bondSet ? 'forage:結ばれた場所か拠点へ戻った' : 'forage:戻る場所がなく往復を終えた');
+    noteCausal(state, 'forage:往復Tick', state.tick - f.start);
+    agent.forage = null;
+  }
+  agent.intent = 'タイダルゾーンで山の伴侶と寄り添う';
+  const p = seenById(state, agent, agent.partnerId!, infoDistance(state.scale, 'deedSee'));
+  if (p) {
+    agent.mateX = p.x;
+    agent.mateY = p.y;
+    agent.mateSeen = state.tick;
+    return { x: p.x, y: p.y };
+  }
+  if (agent.bondSet) return { x: agent.bondX, y: agent.bondY };
+  return agent.mateSeen < 0 ? { x: agent.x, y: agent.y } : { x: agent.mateX, y: agent.mateY };
 }

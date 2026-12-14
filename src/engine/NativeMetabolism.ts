@@ -41,7 +41,7 @@ const FEED_INTERVAL = 4;
 /** 海の民が食べる帯（珊瑚棚・発光藻場、深淵海溝・外洋） */
 export const SEA_BANDS: readonly BandId[] = [5, 6];
 /** 海の民が食べられる深さ（珊瑚棚より下） */
-const SEA_FEED_Y = 0.68;
+export const SEA_FEED_Y = 0.68;
 /** 山の民が霧を吸える高さ（稜線＝結晶峰・古岩帯と霧樹林・渓谷帯）と、鉱物を吸える高さ（結晶峰・古岩帯） */
 const RIDGE_Y = 0.28;
 const PEAK_Y = 0.16;

@@ -92,3 +92,103 @@ export function noteLingerDistance(state: SimulationWorldState, a: WorldAgent, m
   const old = r.lingerMin.get(a.id);
   if (old === undefined || meters < old) r.lingerMin.set(a.id, meters);
 }
+
+/* ───────────── 結ばれた異種の組の行き先・意識の主の死（測定のみ。判断には戻さない） ───────────── */
+
+/** 亡くなった個体の状態（死因は測定器の分け方：濁り・霧化・寿命・傷・飢え・体力が尽きた） */
+export interface DeathInfo {
+  species: string;
+  cause: string;
+  cycleState: string;
+  satiety: number;
+  energy: number;
+  ageRatio: number;
+  noise: number;
+  foraging: boolean;
+  tick: number;
+}
+
+export interface BondedPair {
+  hl: number;
+  ab: number;
+  start: number;
+  /** 成立時に双方が子を持てる年齢だったか */
+  fertileAtStart: boolean;
+  conceived: number;
+  born: number;
+  /** 結末（未決なら null）：出生・片方の死など */
+  end: string | null;
+  death: DeathInfo | null;
+  /** 片方が亡くなった時に懐胎していたか */
+  gestatingAtDeath: boolean;
+}
+
+interface PairBook {
+  pairs: Map<string, BondedPair>;
+  /** 意識の主（海の民 id → 主になったティックと山の民 id） */
+  masters: Map<number, { tick: number; hl: number }>;
+  masterDeaths: (DeathInfo & { sinceMaster: number; hlLingering: boolean; bonded: boolean })[];
+  foragers: Set<number>;
+}
+const books = new WeakMap<SimulationWorldState, PairBook>();
+export function pairBookOf(state: SimulationWorldState): PairBook {
+  let b = books.get(state);
+  if (!b) books.set(state, (b = { pairs: new Map(), masters: new Map(), masterDeaths: [], foragers: new Set() }));
+  return b;
+}
+
+/** 測定器の死因の分け方（海・山の民の終わりの条件と同じ順） */
+export function deathInfoOf(state: SimulationWorldState, a: WorldAgent): DeathInfo {
+  let cause = 'その他';
+  if (a.species === 'abyssal' && a.noise >= 98) cause = '濁り（沈殿）';
+  else if (a.etherealness >= 100) cause = '霧化';
+  else if (a.age >= a.maxAge) cause = '寿命';
+  else if (a.energy <= 0 && state.tick - Math.max(a.lastWoundTick, a.lastThreatHitTick) <= 20) cause = '傷';
+  else if (a.energy <= 0 && a.satiety < 15) cause = '飢え（食料値15未満で体力が尽きた）';
+  else if (a.energy <= 0) cause = '体力が尽きた（食料値15以上）';
+  return { species: a.species, cause, cycleState: a.cycleState, satiety: a.satiety, energy: a.energy, ageRatio: a.age / Math.max(1, a.maxAge), noise: a.noise, foraging: a.forage !== null, tick: state.tick };
+}
+
+export function noteBonded(state: SimulationWorldState, hl: WorldAgent, ab: WorldAgent): void {
+  pairBookOf(state).pairs.set(pairKey(hl, ab), { hl: hl.id, ab: ab.id, start: state.tick, fertileAtStart: hl.canConceiveWith(ab), conceived: -1, born: -1, end: null, death: null, gestatingAtDeath: false });
+}
+
+export function noteBondedEvent(state: SimulationWorldState, a: WorldAgent, b: WorldAgent, ev: 'conceived' | 'born'): void {
+  const p = pairBookOf(state).pairs.get(pairKey(a, b));
+  if (!p || p.end) return;
+  if (ev === 'conceived' && p.conceived < 0) p.conceived = state.tick;
+  if (ev === 'born') {
+    p.born = state.tick;
+    p.end = '出生';
+  }
+}
+
+export function noteMaster(state: SimulationWorldState, abyssalId: number, hl: WorldAgent): void {
+  const m = pairBookOf(state).masters;
+  if (!m.has(abyssalId)) m.set(abyssalId, { tick: state.tick, hl: hl.id });
+}
+
+/** 海・山の民が亡くなる直前（FateAndMortalityProcessor から）：結ばれた組の結末と、意識の主の死を記録する */
+export function noteFunnelDeath(state: SimulationWorldState, a: WorldAgent): void {
+  const book = pairBookOf(state);
+  if (a.forage) noteCausal(state, 'forage:戻れなかった:採食の往復の途中で亡くなった');
+  if (a.partnerId !== null) {
+    for (const p of book.pairs.values()) {
+      if (p.end || (p.hl !== a.id && p.ab !== a.id) || (p.hl !== a.partnerId && p.ab !== a.partnerId)) continue;
+      p.end = `${a.species === 'highlander' ? '山の民' : '海の民'}が亡くなった`;
+      p.death = deathInfoOf(state, a);
+      const partner = state.agents.find((x) => x.id === a.partnerId);
+      p.gestatingAtDeath = a.gestationTimer > 0 || (partner?.gestationTimer ?? 0) > 0;
+    }
+  }
+  const m = book.masters.get(a.id);
+  if (m) {
+    const hl = state.agents.find((x) => x.id === m.hl);
+    book.masterDeaths.push({ ...deathInfoOf(state, a), sinceMaster: state.tick - m.tick, hlLingering: !!hl && hl.genesis === 'conscious' && hl.partnerId === null, bonded: !!hl && hl.partnerId === a.id });
+    book.masters.delete(a.id);
+  }
+}
+
+export function noteForager(state: SimulationWorldState, a: WorldAgent): void {
+  pairBookOf(state).foragers.add(a.id);
+}

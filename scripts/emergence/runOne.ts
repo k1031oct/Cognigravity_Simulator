@@ -22,7 +22,7 @@ import { calcAffinity } from '../../src/utils/math';
 import { estateTotals } from '../../src/engine/Inheritance';
 import { heldOf } from '../../src/engine/WorkRounds';
 import { personalDailyFoodNeed } from '../../src/engine/PopulationCarryingCapacity';
-import { stagePairCounts, bondMaxDistribution, ignitionOf } from '../../src/engine/IgnitionFunnel';
+import { stagePairCounts, bondMaxDistribution, ignitionOf, pairBookOf } from '../../src/engine/IgnitionFunnel';
 
 const [seedArg, ticksArg, cond = 'all', gridArg] = process.argv.slice(2);
 const seed = Number(seedArg);
@@ -347,7 +347,55 @@ const funnel = {
   lingerMin: { n: lingerMins.length, p10: q(lingerMins, 0.1), p50: q(lingerMins, 0.5), p90: q(lingerMins, 0.9) },
   family: { births: state.family.births, birthsHybrid: state.family.birthsHybrid, birthsPure: state.family.birthsPure },
 };
+// 結ばれた異種の組の行き先・採食の往復・意識の主の死（IgnitionFunnel の記録。測定のみ）
+const book = pairBookOf(state);
+const byIdNow = new Map(state.agents.map((a) => [a.id, a]));
+const pairRows = [...book.pairs.values()].map((p) => {
+  let end = p.end;
+  const hl = byIdNow.get(p.hl);
+  const ab = byIdNow.get(p.ab);
+  if (!end) {
+    const together = hl && ab && hl.partnerId === ab.id;
+    const mother = hl && ab ? (hl.sex === 'female' ? hl : ab) : null;
+    if (!together) end = '伴侶でなくなった（死・出生以外）';
+    else if (mother && mother.gestationTimer > 0) end = '実行終了時に継続：懐胎中';
+    else if (mother && !mother.isFertile && mother.age >= mother.maxAge * 0.2) end = '実行終了時に継続：母が子を持てる年齢を過ぎた';
+    else if (hl && ab && !hl.canConceiveWith(ab)) end = '実行終了時に継続：年齢前';
+    else end = '実行終了時に継続：子を持てる年齢で懐胎なし';
+  }
+  return { ...p, end };
+});
+const tally = (xs: string[]): Record<string, number> => xs.reduce<Record<string, number>>((r, k) => ((r[k] = (r[k] ?? 0) + 1), r), {});
+const medianOf = (xs: number[]): number | null => (xs.length ? xs.slice().sort((x, y) => x - y)[Math.floor(xs.length / 2)] : null);
+const meanOf = (xs: number[]): number | null => (xs.length ? xs.reduce((x, y) => x + y, 0) / xs.length : null);
+const md = book.masterDeaths;
+const bonded = {
+  pairs: pairRows.length,
+  fertileAtStart: pairRows.filter((p) => p.fertileAtStart).length,
+  conceived: pairRows.filter((p) => p.conceived >= 0).length,
+  born: pairRows.filter((p) => p.born >= 0).length,
+  ends: tally(pairRows.map((p) => p.end!)),
+  deaths: pairRows.filter((p) => p.death).map((p) => ({ ...p.death!, gestating: p.gestatingAtDeath, afterBond: p.death!.tick - p.start })),
+  conceivedNotBorn: tally(pairRows.filter((p) => p.conceived >= 0 && p.born < 0).map((p) => (p.death ? `${p.end}（懐胎中だった：${p.gestatingAtDeath ? 'はい' : 'いいえ'}）` : p.end!))),
+  foragers: book.foragers.size,
+  foragingAtEnd: state.agents.filter((a) => a.forage).length,
+  masterDeaths: {
+    n: md.length,
+    lingering: md.filter((d) => d.hlLingering).length,
+    bonded: md.filter((d) => d.bonded).length,
+    cause: tally(md.map((d) => d.cause)),
+    cycleState: tally(md.map((d) => d.cycleState)),
+    satietyMean: meanOf(md.map((d) => d.satiety)),
+    satietyLow: md.filter((d) => d.satiety < 15).length,
+    energyMean: meanOf(md.map((d) => d.energy)),
+    ageMean: meanOf(md.map((d) => d.ageRatio)),
+    noiseMean: meanOf(md.map((d) => d.noise)),
+    sinceMasterMedian: medianOf(md.map((d) => d.sinceMaster)),
+    lingeringCause: tally(md.filter((d) => d.hlLingering).map((d) => `${d.cause}／${d.cycleState}`)),
+  },
+};
 const stage1 = {
+  bonded,
   funnel,
   causal: m.causal,
   selfRound,

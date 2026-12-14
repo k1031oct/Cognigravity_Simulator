@@ -339,6 +339,14 @@ export class WorldAgent {
   public mateX = 0;
   public mateY = 0;
   public mateSeen = -1;
+  /**
+   * 結ばれた異種の組の戻る場所：伴侶が成り立った時に本人が実際にいた場所。拠点が整った後はその拠点（Family.ensureBase）。
+   * 伴侶のいる海の民が食べに海へ出ている間の記録（forage）：出た・食べられる深さに着いた・腹が戻ったティック
+   */
+  public bondX = 0;
+  public bondY = 0;
+  public bondSet = false;
+  public forage: { start: number; reached: number; fed: number } | null = null;
   /** 越境の衝動（潮の変わり目ごとに溜まり、1 で越境に出る） */
   public excursionUrge = 0;
   /** 工房での量産の進み（1 で量産品が1つできる） */

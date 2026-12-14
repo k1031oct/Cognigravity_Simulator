@@ -19,7 +19,7 @@ import { noteCausal } from '../engine/EmergenceMeter';
 /** 故郷を離れて務めに出られる体力の下限（これを下回ると故郷へ戻って休む） */
 const AWAY_MIN_ENERGY = 40;
 /** これより腹が減ると、務めより食べることを選ぶ */
-const HUNGRY_NATIVE = 30;
+export const HUNGRY_NATIVE = 30;
 /** 風化欲求がこれ以上なら稜線へ帰る（WeatheringDesire.WEATHER_PULL と同じ値） */
 const WEATHER_PULL = 0.5;
 /** 昼（職に出る時間）の範囲：人間の周期と同じ */
