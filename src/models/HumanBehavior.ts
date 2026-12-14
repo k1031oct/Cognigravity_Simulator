@@ -396,18 +396,18 @@ function nearestSeen(
       unseenCandidate = true; // 測定のみ。判断へは戻さない
     }
   }
-  noteCausal(state, `seek:${route}:探した延べ`);
-  noteCausal(state, `seek:${route}:探した延べ（種族）:${a.species}`);
+  noteCausal(state, `sight:${route}:探した延べ`);
+  noteCausal(state, `sight:${route}:探した延べ（種族）:${a.species}`);
   if (best) {
     const m = bd / metersToNorm(state.scale, 1);
     const band = SEEK_BANDS_M.findIndex((b) => m <= b);
-    noteCausal(state, `seek:${route}:見える範囲の相手を選んだ`);
-    noteCausal(state, `seek:${route}:見える範囲の相手を選んだ（距離）:${SEEK_BAND_LABELS[band]}`);
+    noteCausal(state, `sight:${route}:見える範囲の相手を選んだ`);
+    noteCausal(state, `sight:${route}:見える範囲の相手を選んだ（距離）:${SEEK_BAND_LABELS[band]}`);
     // 見える範囲の外の相手を選んだ件数：配線上 0 のはずの確認欄
-    if (bd > sight) noteCausal(state, `seek:${route}:見える範囲の外の相手を選んだ`);
+    if (bd > sight) noteCausal(state, `sight:${route}:見える範囲の外の相手を選んだ`);
   } else {
-    noteCausal(state, `seek:${route}:見える範囲に相手がいなかった`);
-    if (unseenCandidate) noteCausal(state, `seek:${route}:（測定のみ）見える範囲の外に候補がいた（選ばず）`);
+    noteCausal(state, `sight:${route}:見える範囲に相手がいなかった`);
+    if (unseenCandidate) noteCausal(state, `sight:${route}:（測定のみ）見える範囲の外に候補がいた（選ばず）`);
   }
   return best;
 }
