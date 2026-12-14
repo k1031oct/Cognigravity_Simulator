@@ -558,6 +558,17 @@ function sectionSelfRound(rs) {
   L.push('- 海のバイオマスを食べる経路（NativeMetabolism.eatSeaBiomass）は、本人 a の今いる位置から手の届く帯域（Harvesting.reachableBands。住まい・衣・薬草・道しるべ・修繕・補強・自立欲の採取・蓄え場・漁師・猟師の野生食料・goHarvest・SelfProvision と同じ既存の判定。新しい半径・閾値・移動や旅・記憶・在庫・働いた帯域の台帳は置いていない）と既存の SEA_BANDS=[5,6] の共通部分だけを harvestProduct へ渡す。共通部分が空なら0を返し、生態系の減少・食料値・seaEaten・パーツ・食事の記録（eaten・noteFood）のどれも起こさない。共通部分があった場合の既存の扱いと値（量0でも seaEaten に0を足す）と呼び出し側の条件（feedAbyssal／feedSelf の SEA_FEED_Y=0.68、食事の番と量、仕事の周期・atWorkNow・WILD_HARVEST_PER_WORKER・days・nativeDailyNeed・noteRound・ownFoodByJob、partsTaker）は変えていない。仕事場の workY（fisher_hunter 0.64・aquaculturist 0.66）も動かしていない。', '');
   L.push('- 試みた延べは、eatSeaBiomass が呼ばれた数（呼び出し側の既存条件を満たした分だけ。経路名 meal／autonomy／work は測定専用で判断には使わない）。「範囲外で…動いた」は、試みのあと手の届く帯域の外の SEA_BANDS の rawFood の生態系・その種の personalTaken（パーツの台帳）が動いた件数。「共通部分が空なのに…動いた」は、共通部分が空だった時に生態系・食料値・seaEaten・eaten・パーツが動いた件数（構造上0）。試みた延べが0ならその経路を通らなかったので未検証。', '');
   L.push('- 未接続：(1) 生態系のパッチは帯域の中の個々のx位置を持たない（同じ帯域に入っていれば帯域の中のどこにいても食べられる）。(2) 周期の途中で仕事場や職が変わった分を帯域別に配ることはしていない（呼ばれた時の現在位置だけで決める）。(3) MacroTick で workedTicks を集計する runPrimaryIndustry の harvestProduct、養殖・農耕・牧畜の栽培生産は広げていない。(4) 山の民の霧・鉱物・潮珀は広げていない。(5) 家族の蓄え（feedFromSociety の kin）への在場、本人が補強する穴自体・住まい自体・施設自体に在場しているか、道しるべを立てる場所（at）への在場、建てる場所への在場、子に衣を作る場合の子の在場、担い手が実体の場所自体に在場しているかは広げていない。(6) 上限で切れて入らなかった分の行き先は広げていない。', '');
+  L.push('### 山の民が鉱物（帯1の分解者層の栄養塩）を吸う（mineral:。実行全体。NativeMetabolism の feedHighlander の y<PEAK_Y の経路）', '');
+  head('シード', '試みた延べ（本人のパッチ別）', '吸えた件数（本人のパッチ別）', '吸えた量（栄養塩の計）', '足元のセルが量0だった', '足元以外のパッチの栄養塩が動いた');
+  for (const r of withR) {
+    const c = r.result.stage1.causal;
+    const k = 'mineral:';
+    row(r.result.seed, kv(pick(c, `${k}試みた延べ（本人のパッチ）:`), 0), kv(pick(c, `${k}吸えた件数（本人のパッチ）:`), 0), f(g(c, `${k}吸えた量（栄養塩の計）`), 4), g(c, `${k}足元のセルが量0だった`), g(c, `${k}足元以外のパッチの栄養塩が動いた`));
+  }
+  L.push('');
+  L.push('- 山の民の鉱物の経路（feedHighlander の y<PEAK_Y=0.16 で霧を吸った後も want が残る時）は、帯1の行のうち本人のx位置にあるパッチ（DecomposerLayer.patchAt(a.x, row.length)。濁りなど分解者層の他の読みと同じ既存の位置の引き方）のセルだけから吸う。従来の個体IDでセルを選ぶ引き方（row[a.id % row.length]）はやめた。足元のセルの栄養塩が0なら他のパッチに残っていても何も吸わず、食料値・mineralsTaken も動かない（量0の既存の扱い）。新しい半径・閾値・移動や旅・記憶・在庫は置いていない。RIDGE_Y=0.28・PEAK_Y・霧の条件と量・MINERAL_TAKE・MINERAL_NUTRITION・want・mineralsTaken・eat・潮珀の経路は変えていない。', '');
+  L.push('- 試みた延べは、山の民が霧を吸ってもなお want が残り、かつ y<PEAK_Y で鉱物を吸う手前まで届いた数。「足元以外のパッチの栄養塩が動いた」は、吸った前後で本人のパッチ以外の帯1の栄養塩の合計が動いた件数（構造上0。他の処理は同じ呼び出しの中では動かさない）。試みた延べが0ならその経路を通らなかったので未検証。', '');
+  L.push('- 未接続：(1) 霧そのものはパッチごとの量を持たない（濃さは世界で1つ）。(2) 潮珀ノードの既存の距離判定（SHIOHAKU_REACH）は今回変えていない。(3) MacroTick の runPrimaryIndustry、養殖・農耕・牧畜の栽培生産は広げていない。(4) 家族の蓄えへの在場、本人が補強する穴自体・住まい自体・施設自体に在場しているか、道しるべを立てる場所への在場、建てる場所への在場、子に衣を作る場合の子の在場、担い手が実体の場所自体に在場しているかは広げていない。(5) 生態系のパッチの帯域内のx位置は広げていない。(6) 上限で切れて入らなかった分の行き先は広げていない。', '');
   L.push('### 治療・出産介助・新生児ケアの在場（med:。実行全体）', '');
   head('シード', '件数');
   for (const r of withR) row(r.result.seed, kv(pick(r.result.stage1.causal, 'med:'), 0));

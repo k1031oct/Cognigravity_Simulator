@@ -21,6 +21,7 @@ import type { WorldAgent } from '../models/WorldAgent';
 import type { BandId } from '../data/biomes';
 import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import { harvestProduct } from '../models/EcosystemGrid';
+import { patchAt } from '../models/DecomposerLayer';
 import { addMoment } from '../models/SpeciesEndowment';
 import { spendWeatherUrge } from './WeatheringDesire';
 import { eatFromLarder, eatMeatFirst, noteFood } from './FoodSources';
@@ -198,6 +199,36 @@ function feedAbyssal(state: SimulationWorldState, a: WorldAgent, byId: Map<numbe
   eatSeaBiomass(state, a, want, 'meal');
 }
 
+/**
+ * 山の民が結晶峰・古岩帯の鉱物（分解者層の栄養塩）を吸う。吸うセルは、帯1の行のうち本人のx位置にあるパッチ
+ * （DecomposerLayer.patchAt(a.x, row.length)。濁りなど他の分解者層の読みと同じ既存の位置の引き方）のセルだけ。個体IDでセルを選ばない。
+ * 足元のセルの栄養塩が0なら、他のパッチに残っていても何も吸わない（量0の既存の扱い）。新しい半径・閾値・移動や旅・記憶・在庫は置いていない。
+ * 吸える高さ（PEAK_Y）・want・MINERAL_TAKE・MINERAL_NUTRITION・mineralsTaken・eat の既存の値と扱いは変えていない。
+ * 未接続：霧そのものはパッチごとの量を持たない／潮珀ノードの既存の距離判定／生態系のパッチのx位置／MacroTick の runPrimaryIndustry／養殖・農耕・牧畜／家族の蓄えへの在場／上限で切れた分の行き先。
+ * 測定は mineral: のキーで数える（判断には戻さない）。
+ */
+export function suckMineral(state: SimulationWorldState, a: WorldAgent, want: number): void {
+  const st = state.speciesTraits;
+  const row = state.ecosystem.decomposer.cells[1];
+  const own = patchAt(a.x, row.length);
+  const cell = row[own];
+  const othersSum = (): number => row.reduce((t, c, i) => (i === own ? t : t + c.nutrients), 0);
+  const o0 = othersSum();
+  const mk = 'mineral:';
+  noteCausal(state, `${mk}試みた延べ（本人のパッチ）:${own}`);
+  const take = Math.min(MINERAL_TAKE, Math.max(0, cell.nutrients), want / MINERAL_NUTRITION);
+  cell.nutrients -= take;
+  st.mineralsTaken += take;
+  eat(state, a, take * MINERAL_NUTRITION);
+  if (Math.abs(othersSum() - o0) > 1e-12) noteCausal(state, `${mk}足元以外のパッチの栄養塩が動いた`);
+  if (take <= 0) {
+    noteCausal(state, `${mk}足元のセルが量0だった`);
+    return;
+  }
+  noteCausal(state, `${mk}吸えた件数（本人のパッチ）:${own}`);
+  noteCausal(state, `${mk}吸えた量（栄養塩の計）`, take);
+}
+
 function feedHighlander(state: SimulationWorldState, a: WorldAgent, mistLevel: number, byId: Map<number, WorldAgent> | null = null): void {
   const st = state.speciesTraits;
   let want = feedFromSociety(state, a, wantedFood(a), byId);
@@ -213,12 +244,7 @@ function feedHighlander(state: SimulationWorldState, a: WorldAgent, mistLevel: n
     spendWeatherUrge(a, mist / Math.max(0.01, nativeDailyNeed(a)));
     if (want > 0 && a.y < PEAK_Y) {
       // 結晶峰・古岩帯の鉱物（分解者層の栄養塩）を吸う
-      const row = state.ecosystem.decomposer.cells[1];
-      const cell = row[a.id % row.length];
-      const take = Math.min(MINERAL_TAKE, Math.max(0, cell.nutrients), want / MINERAL_NUTRITION);
-      cell.nutrients -= take;
-      st.mineralsTaken += take;
-      eat(state, a, take * MINERAL_NUTRITION);
+      suckMineral(state, a, want);
     }
     return;
   }
