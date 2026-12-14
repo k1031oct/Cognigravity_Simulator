@@ -136,7 +136,7 @@ export function gainThreatParts(state: SimulationWorldState, slayer: WorldAgent,
 /* ─────────────────────── その場の採取・狩り ─────────────────────── */
 
 /** いる場所から手の届く帯域（境目の前後なら隣の帯域も） */
-function reachableBands(a: WorldAgent): BandId[] {
+export function reachableBands(a: WorldAgent): BandId[] {
   const out = new Set<BandId>([bandAt(a.y), bandAt(Math.max(0, a.y - 0.03)), bandAt(Math.min(1, a.y + 0.03))]);
   return [...out];
 }

@@ -6,7 +6,7 @@
  * 対策は既存の仕組みに実際に効く行動で、成否は確率で振らず、窓の終わりの問題ベクトルの前後比較で決まる。
  */
 
-import { partsTaker } from './Harvesting';
+import { partsTaker, reachableBands } from './Harvesting';
 import { isAt, notePrayer, venueAt } from './Venues';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -23,7 +23,8 @@ import { economyOf } from './LocalEconomy';
 import { noteCausal } from './EmergenceMeter';
 import { departOnExcursion, excursionHeldBack } from '../models/AgentBehavior';
 import { noteSnapshot } from './IgnitionFunnel';
-import { harvestProduct, takeFood } from '../models/EcosystemGrid';
+import { getSpeciesDefinition, harvestProduct, takeFood } from '../models/EcosystemGrid';
+import { bandAt } from '../data/biomes';
 import { MEDICAL_JOBS, careSkillOf, careJobsFor, type CareUnit } from './Medicine';
 import { learnFrom, learnTrade, skillLevel } from './Skills';
 import type { JobId } from '../data/ecologyAndIndustries';
@@ -410,10 +411,34 @@ export function executeCountermeasure(
       return true;
     }
     case 'stock_herbs': {
-      const got = harvestProduct(state.ecosystem, 'herbs', FORAGE_EFFORT, partsTaker(state, owner, 'forage'));
-      if (got <= 0) return false;
+      // 薬草は、本人の今いる位置から手の届く帯域（Harvesting.reachableBands。SelfProvision・goHarvest と同じ判定）の薬草だけを集める。
+      // 手の届く帯域に薬草がなければ harvestProduct は何も取らず（生態系・パーツ・蓄えは動かない）、体力も使わず、対策は成立しなかった。
+      // パッチの帯域の中の個々のx位置は生態系が持たない（未接続）
+      const mk = 'forage:薬草:';
+      const reach = reachableBands(owner);
+      const inReach = state.ecosystem.species.some((sp) => {
+        const d = getSpeciesDefinition(sp.speciesId);
+        return d.product === 'herbs' && reach.includes(d.band);
+      });
+      const herbBiomass = (): number => state.ecosystem.species.reduce((s, sp) => (getSpeciesDefinition(sp.speciesId).product === 'herbs' ? s + sp.patches.reduce((x, v) => x + v, 0) : s), 0);
+      const eco0 = herbBiomass();
+      const reserve0 = learningOf(owner).herbReserve;
+      const energy0 = owner.energy;
+      noteCausal(state, `${mk}試みた延べ（種族）:${owner.species}`);
+      noteCausal(state, `${mk}試みた延べ（本人の帯域）:${bandAt(owner.y)}`);
+      noteCausal(state, `${mk}手の届く帯域に薬草の帯が${inReach ? '含まれていた' : '含まれていなかった'}`);
+      const got = harvestProduct(state.ecosystem, 'herbs', FORAGE_EFFORT, partsTaker(state, owner, 'forage'), reach);
+      if (got <= 0) {
+        noteCausal(state, `${mk}${inReach ? '手の届く範囲だったが量0だった' : '手の届く範囲になく集めなかった'}`);
+        if (!inReach && (herbBiomass() < eco0 - 1e-9 || learningOf(owner).herbReserve > reserve0 || owner.energy < energy0)) noteCausal(state, `${mk}範囲外で起きた:蓄え・生態系減少・体力消費`);
+        return false;
+      }
       learningOf(owner).herbReserve += got;
       owner.energy -= FORAGE_ENERGY;
+      noteCausal(state, `${mk}集められた件数（種族）:${owner.species}`);
+      noteCausal(state, `${mk}集められた量（計）`, got);
+      noteCausal(state, `${mk}集められた件数（本人の帯域）:${bandAt(owner.y)}`);
+      if (!inReach) noteCausal(state, `${mk}範囲外で起きた:蓄え・生態系減少・体力消費`);
       return true;
     }
     case 'nourish_patient':
