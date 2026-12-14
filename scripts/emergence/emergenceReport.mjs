@@ -440,6 +440,6 @@ L.push('- 概念：利用者は呼び出し側で確定している個体（経�
 L.push('');
 
 mkdirSync('reports', { recursive: true });
-const path = `reports/${date}-${short}-emergence-fix.md`;
+const path = `reports/${date}-${short}-emergence-fix${modes.size < 4 ? `-${[...modes].join("-")}` : ""}.md`;
 writeFileSync(path, L.join('\n'));
 console.error(`書き出し: ${path}`);
