@@ -1,27 +1,27 @@
-<!-- 最新の測定：reports/2026-12-14-228427c-dwelling-venue-check-main-base.md と同じ内容 -->
+<!-- 最新の測定：reports/2026-12-14-12ca5ca-cloth-child-venue-check-main-base.md と同じ内容 -->
 
-# dwelling-venue-check 測定（228427c）
+# cloth-child-venue-check 測定（12ca5ca）
 
 - 指示書: docs/emergence-meter-expectation-grid-fix-spec-2026-12-14.md（前々指示 docs/emergence-meter-expectation-grid-fix-spec-2026-12-14.md、前指示 docs/emergence-measurement-trust-returns-expectation-spec-2026-12-14.md。表の定義の整理は docs/human-emergence-causal-repair-spec-2026-12-14.md 事前整理）
 - 実行した条件: main、base
-- 基準コード: 152142dcc0ebe4b49856b9bfcace142c7ab85693
-- 対象コミット: 228427c351ea7d94961dcc56ebf638a235161d55（作業ツリーの src・scripts の変更 なし）
-- 変更ファイル（基準から）: scripts/emergence/dwellAtStructureCheck.ts、scripts/emergence/emergenceReport.mjs、src/engine/Exposure.ts
+- 基準コード: 1e1f168038ab7f2ab03baf980d88308d0726a247
+- 対象コミット: 12ca5ca22d1ce10c7072d6b3fe352b0e2feef19f（作業ツリーの src・scripts の変更 なし）
+- 変更ファイル（基準から）: scripts/emergence/clothAtStructureCheck.ts、scripts/emergence/emergenceReport.mjs、src/engine/Exposure.ts
 - 型チェック: 成功
-- ビルド: 成功（npx vite build：dist/index.html 29.14 kB │ gzip: 7.76 kB、dist/assets/index-DaIoPuaf.css 55.34 kB │ gzip: 10.60 kB、dist/assets/index-CJWQvAts.js 1,337.02 kB │ gzip: 432.94 kB）
+- ビルド: 成功（npx vite build：dist/index.html 29.14 kB │ gzip: 7.75 kB、dist/assets/index-DaIoPuaf.css 55.34 kB │ gzip: 10.60 kB、dist/assets/index-DopxEXS1.js 1,337.96 kB │ gzip: 433.17 kB）
 - 実行環境: Node v22.23.5、CPU 4（Intel(R) Xeon(R) Processor @ 2.10GHz）、メモリ 15.7GB、並列度 2
-- 所要時間（全体）: 28秒
+- 所要時間（全体）: 29秒
 
 ## 基準・前レポート・今回の主要数字（各シード × 3000 Tick、三機構すべて有効）
 
-- 基準: 152142dcc0ebe4b49856b9bfcace142c7ab85693（このスクリプトの base 条件で同じ環境で測った値。測っていなければ n/a）
+- 基準: 1e1f168038ab7f2ab03baf980d88308d0726a247（このスクリプトの base 条件で同じ環境で測った値。測っていなければ n/a）
 - 前レポート: b8f31c3（reports/2026-12-14-0dc0c58-emergence.md。表から読んだ値。8,000 Tick の値なので 3000 Tick の表には並べない）
-- 今回: 228427c
+- 今回: 12ca5ca
 
 | シード | 出所 | 人間 | 山の民 | 海の民 | 人間の最多 | 世界の終わり | 混血出生 | 人間同士の出生 | 「混血の誕生（累計）」の欄 | 施設 | 住まい | 概念 試み/命名 | 協定 成立/破棄 | 通訳 | 仲介 会話/売買 | 裁き | 免許料 | 無免許 | 民兵 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | 基準 152142d | 0 | 35 | 86 | 0 | 0 | 0 | 0 | 0 | 4 | 0 | 424/15 | 0/0 | 0 | 0/0 | 2 | 0.15 | 0 | 0 |
-| 1000 | 今回 228427c | 0 | 35 | 86 | 0 | 0 | 0 | 0 | 0 | 4 | 0 | 424/15 | 0/0 | 0 | 0/0 | 2 | 0.15 | 0 | 0 |
+| 1000 | 基準 1e1f168 | 0 | 35 | 86 | 0 | 0 | 0 | 0 | 0 | 4 | 0 | 424/15 | 0/0 | 0 | 0/0 | 2 | 0.15 | 0 | 0 |
+| 1000 | 今回 12ca5ca | 0 | 35 | 86 | 0 | 0 | 0 | 0 | 0 | 4 | 0 | 424/15 | 0/0 | 0 | 0/0 | 2 | 0.15 | 0 | 0 |
 
 - 混血出生・人間同士の出生は Family の出生の内訳（birthsHybrid / birthsPure。お産で子が亡くなった分は入らない）。「混血の誕生（累計）」の欄（state.totalHybridsBorn）は人間同士の出生でも増える、これまでの欄。
 
@@ -29,8 +29,8 @@
 
 | シード | 出所 | 区間 | 中央値ms | 95%ms | 最大ms | 人口 最小/平均/最大 | 所要秒 | メモリMB |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | 基準 152142d | busiest1000（1〜1000） | 11.08 | 35.51 | 102.04 | 79/173/253 | 26 | 237 |
-| 1000 | 今回 228427c | busiest1000（1〜1000） | 11.03 | 34.06 | 76.23 | 79/173/253 | 26 | 260 |
+| 1000 | 基準 1e1f168 | busiest1000（1〜1000） | 11.04 | 39.57 | 81.61 | 79/173/253 | 27 | 217 |
+| 1000 | 今回 12ca5ca | busiest1000（1〜1000） | 11.38 | 41.22 | 86.32 | 79/173/253 | 28 | 236 |
 
 - 基準と今回は世界の歩みが違うので、同じ区間でも人口が違う。人口の欄を並べて出す。
 
@@ -38,7 +38,7 @@
 
 | シード | 条件 | Tick | 人間 | 山の民 | 海の民 | 人間の最多 | 世界の終わり | 施設 | 住まい | 概念 試み/命名 | 協定 成立/破棄 | 通訳 | 仲介 会話/売買 | 裁き | 科料 | 免許料 | 無免許 | 民兵 | 所要秒 | メモリMB |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | 三機構すべて有効 | 3000 | 0 | 35 | 86 | 0 | 0 | 4 | 0 | 424/15 | 0/0 | 0 | 0/0 | 2 | 0 | 0.15 | 0 | 0 | 26 | 260 |
+| 1000 | 三機構すべて有効 | 3000 | 0 | 35 | 86 | 0 | 0 | 4 | 0 | 424/15 | 0/0 | 0 | 0/0 | 2 | 0 | 0.15 | 0 | 0 | 28 | 236 |
 
 ### 創発測定器（制度別）
 
@@ -121,8 +121,8 @@
 
 | シード | 条件 | 区間 | 中央値ms | 95%ms | 最大ms | 人口 最小/平均/最大 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | all | busiest1000（1〜1000） | 11.03 | 34.06 | 76.23 | 79/173/253 |
-| 1000 | all | all（1〜3000） | 5.89 | 23.39 | 76.23 | 79/139/253 |
+| 1000 | all | busiest1000（1〜1000） | 11.38 | 41.22 | 86.32 | 79/173/253 |
+| 1000 | all | all（1〜3000） | 6.58 | 26.32 | 86.32 | 79/139/253 |
 
 ### 上限の確認
 
@@ -411,7 +411,19 @@
 
 - 試みた延べは、材を採る手前（繕う・作ると決めた時点）に届いた試みの数。「範囲外」は手の届く帯域に材の帯がなかった件数。「範囲外で…起きた」は、範囲外の試みのあと生態系・衣・sew技能・体力のどれかが動いた件数（構造上0。経路を通らなければ未検証）。試みた延べが0なら、その経路を通らなかったので未検証。state.necessities.cloth の既存の欄のうち tries は、範囲外の試みも含めた「繕う・作ると決めた数」のまま（範囲外では noMaterial・materialShort を増やさない。このレポートには出していない）。
 
-- 未接続：(1) 子に作る場合、子が本人のそばにいるかは広げていない（採るのは本人で、できた衣は子に付く。子の場所は問わない）。(2) 住まい（buildDwellingAt の harvestProduct）はこの欄では扱わず、直後の「住まいの材を採る」で別に測る。(3) 生態系のパッチは帯域の中の個々のx位置を持たない（同じ帯域に入っていれば帯域の中のどこにいても採れる）。(4) 他の harvestProduct の呼び出し先（Desires の rawFood（人間の自立欲の採取は接続済み）、IndustrySupplyChainEngine のマクロ産業、Fatigue・CaveOmens など）は今回広げていない。
+- 未接続：(1) 子に作る場合、子が本人のそばにいるかは今回接続した（直後の clothAt。cloth:child: の延べは子が在場していた試みだけになった。繕い・自分の衣は従来どおり）。(2) 住まい（buildDwellingAt の harvestProduct）はこの欄では扱わず、直後の「住まいの材を採る」で別に測る。(3) 生態系のパッチは帯域の中の個々のx位置を持たない（同じ帯域に入っていれば帯域の中のどこにいても採れる）。(4) 他の harvestProduct の呼び出し先（Desires の rawFood（人間の自立欲の採取は接続済み）、IndustrySupplyChainEngine のマクロ産業、Fatigue・CaveOmens など）は今回広げていない。
+
+### 子の衣を作る時の子の在場（clothAt:child:。実行全体。Exposure の makeClothing の子の衣。子が親から AT_VENUE_M=60m 以内にいる時だけ材の採取と衣作りへ進む）
+
+| シード | 体力条件を満たして子が在場していた延べ（種族別） | 体力条件を満たして子が在場していなかった延べ（種族別） | 在場していないのに生態系・子の衣・親の体力・技能・回数が動いた | state.necessities.cloth の tries child（作ると決めた数。在場を問わず従来の意味） |
+| --- | --- | --- | --- | --- |
+| 1000 | 0 | 0 | 0 | n/a（下の cloth:child: の試みた延べは在場していた分だけ） |
+
+- 子の衣（makeClothing の wearer が本人でない場合。processClothingCare から）は、呼び出し条件・子の選び方（衣のない／身をさらす子・親の体力30以上）・体力20未満で作れない扱い・reachableBands・CLOTHING_EFFORT・CLOTHING_MIN・体力消費4・最低量に足りない時の扱い（体力4を使い noMaterial と materialShort を増やして false）・衣の回復量を従来のままにして、子が親 a から既存の Venues.AT_VENUE_M（60m。Venues.isAt）以内にいる時だけ、既存の材の採取と衣作りへ進む。子が在場していなければ、生態系・子の衣と clothingSpecies・親の体力・sew技能・made・clothingMade・materialShort・noMaterial のどれも動かさず、作れなかった（false）。新しい半径・閾値・移動や旅・記憶・在庫・所要時間は置いていない。自分の衣は従来どおり。
+
+- 延べは、makeClothing が体力20以上で子の在場の判定に届いた1回ごとの数（体力20未満で先に false になる分は含まない）。「在場していないのに動いた」は、在場していなかった試みのあとに材の生態系・親の体力・sew技能・子の衣と clothingSpecies・made・clothingMade・materialShort・noMaterial のどれかが動いた件数（構造上0。経路を通らなければ未検証）。上の cloth:child: の試みた延べ以下は、在場の判定が材を採る手前に入ったため、子が在場していた試みだけを数える（前回までの延べは在場の判定なしの数で意味が違う）。state.necessities.cloth の tries は従来どおり「作ると決めた数」で、在場していない試みも数える（tired も従来どおり）。呼び出し側（processClothingCare）は、false が返ると、その親のそれ以降の子の衣作りをやめる従来の扱いのまま（在場していない子が先にいると、そのあとの在場している子にも作らない。この呼び出し側の扱いは変えていない）。
+
+- 未接続：拠点が整った後の moveIn や既存拠点への移り、実体への在場、家族の蓄えへの在場、亡くなった人の衣の受け渡し（passOnClothing）、MacroTick の runPrimaryIndustry、養殖・農耕・牧畜、霧のパッチごとの量、潮珀ノードの距離判定、生態系パッチのx位置、上限で切れた分の行き先、第2・第3段階の経路は広げていない。
 
 ### 住まいの材を採る（dwell:<経路>:。実行全体。buildDwellingAt）
 
@@ -431,7 +443,7 @@
 
 - 試みた延べは、材を採る手前（buildDwellingAt に届いた試みの数）。「範囲外で…起きた」は、範囲外の試みのあと材の種の生態系・体力・住まい（差し替えや耐久）・dwellingsBuilt・materialShort のどれかが動いた件数（構造上0。経路を通らなければ未検証）。試みた延べが0ならその経路を通らなかったので未検証。Family 側は、null が返ると baseBuildFailed と conceptionDeferred を数える既存の扱いのまま（範囲外の試みもこの失敗に数えられる。このレポートの「拠点」欄はその既存の欄）。
 
-- 未接続：(1) 建てる場所（homeX/homeY や Family が決めた x/y）への在場は今回接続した（直後の dwellAt。dwell: の延べは在場していた本人の試みだけになった）。(2) 生態系のパッチは帯域の中の個々のx位置を持たない（同じ帯域に入っていれば帯域の中のどこにいても採れる）。(3) 他の harvestProduct の呼び出し先（Desires の rawFood（人間の自立欲の採取は接続済み）、IndustrySupplyChainEngine のマクロ産業、Fatigue（修繕の材）・CaveOmens など）は今回広げていない。(4) 子に衣を作る場合の子の在場は広げていない（衣の欄の未接続のまま）。
+- 未接続：(1) 建てる場所（homeX/homeY や Family が決めた x/y）への在場は今回接続した（直後の dwellAt。dwell: の延べは在場していた本人の試みだけになった）。(2) 生態系のパッチは帯域の中の個々のx位置を持たない（同じ帯域に入っていれば帯域の中のどこにいても採れる）。(3) 他の harvestProduct の呼び出し先（Desires の rawFood（人間の自立欲の採取は接続済み）、IndustrySupplyChainEngine のマクロ産業、Fatigue（修繕の材）・CaveOmens など）は今回広げていない。(4) 子に衣を作る場合の子の在場は今回接続した（clothAt）。
 
 ### 住まいを建てる場所への在場（dwellAt:<経路>:。実行全体。Exposure の buildDwellingAt。建てる場所（x,y）から AT_VENUE_M=60m 以内に本人がいる時だけ材の採取と建築へ進む）
 
@@ -481,7 +493,7 @@
 
 - 試みた延べは、材を採る手前に届いた数（道しるべは体力25未満で材を採る前に false になる分を含まない。従来から同じ順序）。「範囲外で…起きた」は、範囲外の試みのあと材の種の生態系・体力・道しるべ（既存の摩耗・数・landmarks・waymarksSet）・荷縛り（bindUntil・loadsBound）のどれかが動いた件数（構造上0。経路を通らなければ未検証）。試みた延べが0ならその経路を通らなかったので未検証。
 
-- 未接続：(1) 道しるべを立てる場所（at）・手入れする道しるべへの在場は今回接続した（上の waymarkAt）。(2) 建てる場所（住まいの homeX/homeY・Family の x/y）への在場は今回接続した（上の dwellAt）。(3) 子に衣を作る場合の子の在場は広げていない。(4) 生態系のパッチは帯域の中の個々のx位置を持たない（同じ帯域に入っていれば帯域の中のどこにいても採れる）。(5) 他の harvestProduct の呼び出し先（Desires の rawFood（人間の自立欲の採取は接続済み）、IndustrySupplyChainEngine のマクロ産業、Fatigue（修繕の材）・CaveOmens など）は今回広げていない。
+- 未接続：(1) 道しるべを立てる場所（at）・手入れする道しるべへの在場は今回接続した（上の waymarkAt）。(2) 建てる場所（住まいの homeX/homeY・Family の x/y）への在場は今回接続した（上の dwellAt）。(3) 子に衣を作る場合の子の在場は今回接続した（clothAt）。(4) 生態系のパッチは帯域の中の個々のx位置を持たない（同じ帯域に入っていれば帯域の中のどこにいても採れる）。(5) 他の harvestProduct の呼び出し先（Desires の rawFood（人間の自立欲の採取は接続済み）、IndustrySupplyChainEngine のマクロ産業、Fatigue（修繕の材）・CaveOmens など）は今回広げていない。
 
 ### 修繕の住まい・施設への在場（mendAt:<対象>:。実行全体。Fatigue の mendThing。住まいは DWELLING_REACH の内、施設は400m内のうち AT_VENUE_M=60m の内にいる時だけ候補）
 
@@ -520,7 +532,7 @@
 
 - 試みた延べは、材を採る手前（直す対象があり、体力が MEND_MIN_ENERGY 以上）に届いた数。対象がない・体力不足で材を採る前に false になる分は含まない（従来から同じ順序）。「範囲外で…起きた」は、範囲外の試みのあと材の種の生態系・本人の体力・直す対象（疲労・兆し・耐久）・mended・mendNoMaterial のどれかが動いた件数（構造上0。経路を通らなければ未検証）。試みた延べが0ならその対象の経路を通らなかったので未検証。洞窟の補強（CaveOmens の shoreUp）はこの欄に含まれない。
 
-- 未接続：(1) 本人が直す住まい・施設に在場しているかは今回接続した（上の mendAt）。(2) 子に衣を作る場合の子の在場は広げていない。(3) 生態系のパッチは帯域の中の個々のx位置を持たない（同じ帯域に入っていれば帯域の中のどこにいても採れる）。(4) 他の harvestProduct の呼び出し先（CaveOmens の shoreUp、Desires の rawFood（人間の自立欲の採取は接続済み）、IndustrySupplyChainEngine のマクロ産業など）は今回広げていない。
+- 未接続：(1) 本人が直す住まい・施設に在場しているかは今回接続した（上の mendAt）。(2) 子に衣を作る場合の子の在場は今回接続した（clothAt）。(3) 生態系のパッチは帯域の中の個々のx位置を持たない（同じ帯域に入っていれば帯域の中のどこにいても採れる）。(4) 他の harvestProduct の呼び出し先（CaveOmens の shoreUp、Desires の rawFood（人間の自立欲の採取は接続済み）、IndustrySupplyChainEngine のマクロ産業など）は今回広げていない。
 
 ### 洞窟の補強の穴への在場（shoreAt:<対象>:。実行全体。CaveOmens の shoreUp。穴の縁から AT_VENUE_M=60m 以内にいる時だけ材の採取と補強へ進む）
 
@@ -553,7 +565,7 @@
 
 - 試みた延べは、材を採る手前（補強する穴が見つかり、体力が25以上）に届いた数。穴がない・体力不足で材を採る前に false になる分は含まない（従来から同じ順序）。「予兆」は気づいた予兆のある穴が選ばれた分、「深い穴」は気づいた予兆がなく、落盤を経験した本人が近くの深い穴を選んだ分。「範囲外で…起きた」は、範囲外の試みのあと材の種の生態系・本人の体力・穴の丈夫さ・shoredUntil・履歴・shored・mended.cave のどれかが動いた件数（構造上0。経路を通らなければ未検証）。試みた延べが0ならその経路を通らなかったので未検証。
 
-- 未接続：(1) 補強する穴そのものへの在場は今回接続した（上の shoreAt）。(2) 住まい自体・施設自体への在場、道しるべを立てる場所（at）への在場、子に衣を作る場合の子の在場は広げていない。(3) 生態系のパッチは帯域の中の個々のx位置を持たない（同じ帯域に入っていれば帯域の中のどこにいても採れる）。(4) 他の harvestProduct の呼び出し先（Desires の rawFood（人間の自立欲の採取は接続済み）、IndustrySupplyChainEngine のマクロ産業など）は今回広げていない。
+- 未接続：(1) 補強する穴そのものへの在場は今回接続した（上の shoreAt）。(2) 住まい自体・施設自体への在場、道しるべを立てる場所（at）への在場、子に衣を作る場合の子の在場は今回接続した（clothAt）。(3) 生態系のパッチは帯域の中の個々のx位置を持たない（同じ帯域に入っていれば帯域の中のどこにいても採れる）。(4) 他の harvestProduct の呼び出し先（Desires の rawFood（人間の自立欲の採取は接続済み）、IndustrySupplyChainEngine のマクロ産業など）は今回広げていない。
 
 ### 人間の自立欲の採取（forageMat:。実行全体。Desires の forageForSelf の人間の経路。rawFood は帯1〜6に種がある）
 
@@ -565,7 +577,7 @@
 
 - 試みた延べは、体力25以上の人間が自立欲で採取に届いた数（体力不足で最初に戻る分は含まない。従来から同じ順序）。「範囲外で…起きた」は、試みのあと手の届く帯域の外の rawFood の生態系・その種の personalTaken（パーツの付与の台帳）が動いた件数、または何も採れなかったのに満腹・体力・forages が動いた件数（構造上0）。試みた延べが0ならその経路を通らなかったので未検証。rawFood は帯1〜6のすべてに種があるので、どの位置の本人にも rawFood の帯が1つ以上は手の届く帯域に含まれる（含まれなかった件数は構造上0に近い）。
 
-- 未接続：(1) 本人が補強する穴自体・住まい自体・施設自体に在場しているか、道しるべを立てる場所（at）への在場、子に衣を作る場合の子の在場は広げていない。(2) 生態系のパッチは帯域の中の個々のx位置を持たない（同じ帯域に入っていれば帯域の中のどこにいても採れる）。(3) 他の harvestProduct の呼び出し先（ConceptEmergence の蓄え場・NecessityConcepts の衣の材の溜め場の担い手は接続済み。残りは IndustrySupplyChainEngine のマクロ産業など）は今回広げていない。
+- 未接続：(1) 本人が補強する穴自体・住まい自体・施設自体に在場しているか、道しるべを立てる場所（at）への在場、子に衣を作る場合の子の在場は今回接続した（clothAt）。(2) 生態系のパッチは帯域の中の個々のx位置を持たない（同じ帯域に入っていれば帯域の中のどこにいても採れる）。(3) 他の harvestProduct の呼び出し先（ConceptEmergence の蓄え場・NecessityConcepts の衣の材の溜め場の担い手は接続済み。残りは IndustrySupplyChainEngine のマクロ産業など）は今回広げていない。
 
 ### 蓄え場の担い手の採取（cacheForage:rawFood:。実行全体。ConceptEmergence の溜め場×運び物。飢えが動機）
 
@@ -583,7 +595,7 @@
 
 - 試みた延べは、担い手がいて inst.stock < CACHE_CAP かつ体力30超の時に集める手前まで届いた数（これらを満たさない分は含まない。従来から同じ条件）。herbs は無影シダの帯2だけに種がある（rawFood は帯1〜6）。「範囲外で…起きた」は、試みのあと手の届く帯域の外のその産出物の生態系が減った件数、または手の届く帯域になかったのに蓄え・体力が動いた件数（構造上0。経路を通らなければ未検証）。試みた延べが0ならその経路を通らなかったので未検証。
 
-- 未接続：(1) 生態系のパッチは帯域の中の個々のx位置を持たない（同じ帯域に入っていれば帯域の中のどこにいても採れる）。(2) 担い手が実体 inst の場所自体に在場しているかは広げていない（担い手の位置と inst.x/y の距離は問わない）。(3) CACHE_CAP で切れて蓄えに入らなかった分は、生態系から減ったまま行き先がない（従来から同じ。上の「上限で切れて蓄えに入らなかった量」に生の量を出すだけ）。(4) 本人が補強する穴自体・住まい自体・施設自体に在場しているか、道しるべを立てる場所（at）への在場、子に衣を作る場合の子の在場は広げていない。(5) 他の harvestProduct の呼び出し先（IndustrySupplyChainEngine のマクロ産業など）は今回広げていない。概念の発明・存続・後継者など第3段階の仕組み自体も広げていない。
+- 未接続：(1) 生態系のパッチは帯域の中の個々のx位置を持たない（同じ帯域に入っていれば帯域の中のどこにいても採れる）。(2) 担い手が実体 inst の場所自体に在場しているかは広げていない（担い手の位置と inst.x/y の距離は問わない）。(3) CACHE_CAP で切れて蓄えに入らなかった分は、生態系から減ったまま行き先がない（従来から同じ。上の「上限で切れて蓄えに入らなかった量」に生の量を出すだけ）。(4) 本人が補強する穴自体・住まい自体・施設自体に在場しているか、道しるべを立てる場所（at）への在場、子に衣を作る場合の子の在場は今回接続した（clothAt）。(5) 他の harvestProduct の呼び出し先（IndustrySupplyChainEngine のマクロ産業など）は今回広げていない。概念の発明・存続・後継者など第3段階の仕組み自体も広げていない。
 
 ### 衣の材の溜め場の担い手の採取（storeForage:reeds:。実行全体。NecessityConcepts の溜め場×運び物×曝露。担い手が人間の材）
 
@@ -607,7 +619,7 @@
 
 - 試みた延べは、担い手がいて inst.stock < STORE_CAP かつ体力30超の時に集める手前まで届いた数（これらを満たさない分は含まない。従来から同じ条件）。「範囲外で…起きた」は、試みのあと手の届く帯域の外のその材の生態系が減った件数、または手の届く帯域になかったのに蓄え・体力が動いた件数（構造上0。経路を通らなければ未検証）。試みた延べが0ならその経路を通らなかったので未検証。
 
-- 未接続：(1) 生態系のパッチは帯域の中の個々のx位置を持たない（同じ帯域に入っていれば帯域の中のどこにいても採れる）。(2) 担い手が実体 inst の場所自体に在場しているかは広げていない（担い手の位置と inst.x/y の距離は問わない）。(3) STORE_CAP で切れて蓄えに入らなかった分は、生態系から減ったまま行き先がない（従来から同じ。上の「上限で切れて蓄えに入らなかった量」に生の量を出すだけ）。(4) 本人が補強する穴自体・住まい自体・施設自体に在場しているか、道しるべを立てる場所（at）への在場、子に衣を作る場合の子の在場は広げていない。(5) 他の harvestProduct の呼び出し先（IndustrySupplyChainEngine のマクロ産業など）は今回広げていない。概念の発明・存続・後継者など第3段階の仕組み自体も広げていない。
+- 未接続：(1) 生態系のパッチは帯域の中の個々のx位置を持たない（同じ帯域に入っていれば帯域の中のどこにいても採れる）。(2) 担い手が実体 inst の場所自体に在場しているかは広げていない（担い手の位置と inst.x/y の距離は問わない）。(3) STORE_CAP で切れて蓄えに入らなかった分は、生態系から減ったまま行き先がない（従来から同じ。上の「上限で切れて蓄えに入らなかった量」に生の量を出すだけ）。(4) 本人が補強する穴自体・住まい自体・施設自体に在場しているか、道しるべを立てる場所（at）への在場、子に衣を作る場合の子の在場は今回接続した（clothAt）。(5) 他の harvestProduct の呼び出し先（IndustrySupplyChainEngine のマクロ産業など）は今回広げていない。概念の発明・存続・後継者など第3段階の仕組み自体も広げていない。
 
 ### 漁師・猟師の野生の食料の採取（fishWild:。実行全体。IndustrySupplyChainEngine の deliverWorkerFood の fisher_hunter。人間）
 
@@ -826,47 +838,44 @@
 
 - 空間索引：正確さは 3000 Tick までの状態一致で確認。性能改善は未確認（成熟区間の索引なし条件を測っていない）。
 
-## 追記：住まいを建てる経路（buildDwellingAt）を、建てる場所に実際にいる本人だけに（実走と構造確認）
+## 追記：子の衣（makeClothing の wearer が本人でない場合）を、実際に子が親のそばにいる時だけに（実走と構造確認）
 
-- 指示：2026-12-15 確認の評価基準の範囲内。値・条件・場所の選び方は変えていない。合否評価・完了判定はしていない。基準 152142dcc0ebe4b49856b9bfcace142c7ab85693 から作業（origin/main の fetch 後、HEAD = origin/main = 基準、未コミット変更・競合なし）。
-- 実走（シード1000×3000 Tick）：buildDwellingAt に届いた試みは **通常0・Family 0**（dwellAt:の在場していた延べ0・在場していなかった延べ0・在場していないのに動いた0。dwell: の試みた延べ0）。**住まい経路は実走では未検証**。人間0人・最多0人、山の民35人、海の民86人、住まい0、施設4で、基準 152142d と今回 228427c の主要数字は同じ（上の表）。dwell: の延べは在場判定が材を採る手前に入ったため在場していた本人の試みだけを数える（意味が変わった。今回は両方0なので数字の差はない）。
-- 変更：src/engine/Exposure.ts の buildDwellingAt だけ（isAt の import 追加）。dwellAt: キーと scripts/emergence/emergenceReport.mjs の欄・scripts/emergence/dwellAtStructureCheck.ts は測定用で判断へ戻していない。
+- 指示：2026-12-15 確認の評価基準の範囲内。値・条件・子の選び方は変えていない。合否評価・完了判定はしていない。基準 1e1f168038ab7f2ab03baf980d88308d0726a247 から作業（origin/main の fetch 後、HEAD = origin/main = 基準、未コミット変更・競合なし）。
+- 実走（シード1000×3000 Tick）：makeClothing の子の衣に届いた試みは **0**（clothAt:child: の在場していた延べ0・在場していなかった延べ0・在場していないのに動いた0。cloth:child: の試みた延べ0）。人間0人のため親になる人間がおらず、**子の衣の経路は実走では未検証**。自分の衣は海の民の試み111（手の届く帯域に材の帯が含まれていなかった111・採れた0）で、基準 1e1f168 と今回 12ca5ca の主要数字は同じ（人間0・山の民35・海の民86・住まい0・施設4）。繕いも試み0。
+- cloth:child: の延べ（試みた延べ・採れた件数など）は、在場判定が材を採る手前に入ったため、子が在場していた試みだけを数える（意味が変わった。今回は0なので数字の差はない）。state.necessities.cloth の tries・tired は従来どおり（在場していない試みも数える）。cloth:self:・cloth:mend: は変えていない。
+- 変更：src/engine/Exposure.ts の makeClothing だけ。clothAt: キー、emergenceReport.mjs の欄、scripts/emergence/clothAtStructureCheck.ts は測定用で判断へ戻していない。
+- 呼び出し側の既存の扱い（変えていない）：processClothingCare は makeClothing が false を返すとその親の以降の子の衣作りをやめる（break）。そのため、子の衣が親から60m超の子が先にいると、そのあとの在場している子にも作られない。これは在場判定を入れた結果として起こり得る既存の呼び出し側の挙動で、実走では試み0のため件数は未測定。
 
-### 構造確認（実走とは別。scripts/emergence/dwellAtStructureCheck.ts の出力。Tick5 の状態の山の民・海の民各1人。人間は強制していない＝未検証。buildDwellingAt を直接呼び、建てる場所を本人から 0／59／61／300m に置いた。測定のための全体状態は判断へ戻していない）
+### 構造確認（実走とは別。scripts/emergence/clothAtStructureCheck.ts の出力。Tick5 の状態の山の民・海の民から親と子の2個体を借り、位置・体力・衣を強制。人間は未検証。測定のための全体状態は判断へ戻していない）
 
 ```
-highlander: 材 mistMoss
-highlander/normal/通常の量（建てる場所は本人から0m。本人y=0.00）: 戻り値住まい 生態系変化-3.0000 体力変化-12 dwellingsBuilt増1 materialShort増0 a.dwellingあり
-highlander/normal/通常の量（建てる場所は本人から59m。本人y=0.00）: 戻り値住まい 生態系変化-3.0000 体力変化-12 dwellingsBuilt増1 materialShort増0 a.dwellingあり
-highlander/normal/通常の量（建てる場所は本人から61m。本人y=0.00）: 戻り値null 生態系変化0.0000 体力変化0 dwellingsBuilt増0 materialShort増0 a.dwellingなし
-highlander/normal/通常の量（建てる場所は本人から300m。本人y=0.00）: 戻り値null 生態系変化0.0000 体力変化0 dwellingsBuilt増0 materialShort増0 a.dwellingなし
-highlander/normal/在場・量0（最低量に足りない）（建てる場所は本人から0m。本人y=0.00）: 戻り値null 生態系変化0.0000 体力変化-12 dwellingsBuilt増0 materialShort増1 a.dwellingなし
-highlander/normal/不在61m・量0（建てる場所は本人から61m。本人y=0.00）: 戻り値null 生態系変化0.0000 体力変化0 dwellingsBuilt増0 materialShort増0 a.dwellingなし
-highlander/normal/在場・材の帯が手の届く帯域外（建てる場所は本人から0m。本人y=0.31）: 戻り値null 生態系変化0.0000 体力変化0 dwellingsBuilt増0 materialShort増0 a.dwellingなし
-highlander/family/通常の量（建てる場所は本人から0m。本人y=0.00）: 戻り値住まい 生態系変化-3.0000 体力変化-12 dwellingsBuilt増1 materialShort増0 a.dwellingあり
-highlander/family/通常の量（建てる場所は本人から59m。本人y=0.00）: 戻り値住まい 生態系変化-3.0000 体力変化-12 dwellingsBuilt増1 materialShort増0 a.dwellingあり
-highlander/family/通常の量（建てる場所は本人から61m。本人y=0.00）: 戻り値null 生態系変化0.0000 体力変化0 dwellingsBuilt増0 materialShort増0 a.dwellingなし
-highlander/family/通常の量（建てる場所は本人から300m。本人y=0.00）: 戻り値null 生態系変化0.0000 体力変化0 dwellingsBuilt増0 materialShort増0 a.dwellingなし
-highlander/family/在場・量0（最低量に足りない）（建てる場所は本人から0m。本人y=0.00）: 戻り値null 生態系変化0.0000 体力変化-12 dwellingsBuilt増0 materialShort増1 a.dwellingなし
-highlander/family/不在61m・量0（建てる場所は本人から61m。本人y=0.00）: 戻り値null 生態系変化0.0000 体力変化0 dwellingsBuilt増0 materialShort増0 a.dwellingなし
-highlander/family/在場・材の帯が手の届く帯域外（建てる場所は本人から0m。本人y=0.31）: 戻り値null 生態系変化0.0000 体力変化0 dwellingsBuilt増0 materialShort増0 a.dwellingなし
-abyssal: 材 coral
-abyssal/normal/通常の量（建てる場所は本人から0m。本人y=0.65）: 戻り値住まい 生態系変化-3.0000 体力変化-12 dwellingsBuilt増1 materialShort増0 a.dwellingあり
-abyssal/normal/通常の量（建てる場所は本人から59m。本人y=0.65）: 戻り値住まい 生態系変化-3.0000 体力変化-12 dwellingsBuilt増1 materialShort増0 a.dwellingあり
-abyssal/normal/通常の量（建てる場所は本人から61m。本人y=0.65）: 戻り値null 生態系変化0.0000 体力変化0 dwellingsBuilt増0 materialShort増0 a.dwellingなし
-abyssal/normal/通常の量（建てる場所は本人から300m。本人y=0.65）: 戻り値null 生態系変化0.0000 体力変化0 dwellingsBuilt増0 materialShort増0 a.dwellingなし
-abyssal/normal/在場・量0（最低量に足りない）（建てる場所は本人から0m。本人y=0.65）: 戻り値null 生態系変化0.0000 体力変化-12 dwellingsBuilt増0 materialShort増1 a.dwellingなし
-abyssal/normal/不在61m・量0（建てる場所は本人から61m。本人y=0.65）: 戻り値null 生態系変化0.0000 体力変化0 dwellingsBuilt増0 materialShort増0 a.dwellingなし
-abyssal/normal/在場・材の帯が手の届く帯域外（建てる場所は本人から0m。本人y=0.00）: 戻り値null 生態系変化0.0000 体力変化0 dwellingsBuilt増0 materialShort増0 a.dwellingなし
-abyssal/family/通常の量（建てる場所は本人から0m。本人y=0.65）: 戻り値住まい 生態系変化-3.0000 体力変化-12 dwellingsBuilt増1 materialShort増0 a.dwellingあり
-abyssal/family/通常の量（建てる場所は本人から59m。本人y=0.65）: 戻り値住まい 生態系変化-3.0000 体力変化-12 dwellingsBuilt増1 materialShort増0 a.dwellingあり
-abyssal/family/通常の量（建てる場所は本人から61m。本人y=0.65）: 戻り値null 生態系変化0.0000 体力変化0 dwellingsBuilt増0 materialShort増0 a.dwellingなし
-abyssal/family/通常の量（建てる場所は本人から300m。本人y=0.65）: 戻り値null 生態系変化0.0000 体力変化0 dwellingsBuilt増0 materialShort増0 a.dwellingなし
-abyssal/family/在場・量0（最低量に足りない）（建てる場所は本人から0m。本人y=0.65）: 戻り値null 生態系変化0.0000 体力変化-12 dwellingsBuilt増0 materialShort増1 a.dwellingなし
-abyssal/family/不在61m・量0（建てる場所は本人から61m。本人y=0.65）: 戻り値null 生態系変化0.0000 体力変化0 dwellingsBuilt増0 materialShort増0 a.dwellingなし
-abyssal/family/在場・材の帯が手の届く帯域外（建てる場所は本人から0m。本人y=0.00）: 戻り値null 生態系変化0.0000 体力変化0 dwellingsBuilt増0 materialShort増0 a.dwellingなし
+highlander: 材の帯 [1,2]
+highlander/自分の衣/従来どおり（本人。親y=0.00）: 戻り値true 生態系変化-1.2000 親体力変化-4 sew+1 衣=1.000 衣の種族highlander tries+1 tired+0 made+1 noMaterial+0 clothingMade+1 materialShort+0
+highlander/子の衣/通常の量（子は親から0m。親y=0.00）: 戻り値true 生態系変化-1.2000 親体力変化-4 sew+1 衣=1.000 衣の種族highlander tries+1 tired+0 made+1 noMaterial+0 clothingMade+1 materialShort+0
+highlander/子の衣/通常の量（子は親から59m。親y=0.00）: 戻り値true 生態系変化-1.2000 親体力変化-4 sew+1 衣=1.000 衣の種族highlander tries+1 tired+0 made+1 noMaterial+0 clothingMade+1 materialShort+0
+highlander/子の衣/通常の量（子は親から61m。親y=0.00）: 戻り値false 生態系変化0.0000 親体力変化0 sew+0 衣=0.000 衣の種族なし tries+1 tired+0 made+0 noMaterial+0 clothingMade+0 materialShort+0
+highlander/子の衣/通常の量（子は親から300m。親y=0.00）: 戻り値false 生態系変化0.0000 親体力変化0 sew+0 衣=0.000 衣の種族なし tries+1 tired+0 made+0 noMaterial+0 clothingMade+0 materialShort+0
+highlander/子の衣/在場・量0（最低量に足りない）（子は親から0m。親y=0.00）: 戻り値false 生態系変化0.0000 親体力変化-4 sew+0 衣=0.000 衣の種族なし tries+1 tired+0 made+0 noMaterial+1 clothingMade+0 materialShort+1
+highlander/子の衣/不在61m・量0（子は親から61m。親y=0.00）: 戻り値false 生態系変化0.0000 親体力変化0 sew+0 衣=0.000 衣の種族なし tries+1 tired+0 made+0 noMaterial+0 clothingMade+0 materialShort+0
+highlander/自分の衣/自分・量0（本人。親y=0.00）: 戻り値false 生態系変化0.0000 親体力変化-4 sew+0 衣=0.000 衣の種族なし tries+1 tired+0 made+0 noMaterial+1 clothingMade+0 materialShort+1
+highlander/子の衣/在場・体力19（20未満）（子は親から0m。親y=0.00）: 戻り値false 生態系変化0.0000 親体力変化0 sew+0 衣=0.000 衣の種族なし tries+1 tired+1 made+0 noMaterial+0 clothingMade+0 materialShort+0
+highlander/子の衣/不在61m・体力19（20未満）（子は親から61m。親y=0.00）: 戻り値false 生態系変化0.0000 親体力変化0 sew+0 衣=0.000 衣の種族なし tries+1 tired+1 made+0 noMaterial+0 clothingMade+0 materialShort+0
+highlander/子の衣/在場・材の帯が手の届く帯域外（子は親から0m。親y=0.31）: 戻り値false 生態系変化0.0000 親体力変化0 sew+0 衣=0.000 衣の種族なし tries+1 tired+0 made+0 noMaterial+0 clothingMade+0 materialShort+0
+highlander/自分の衣/自分・材の帯が手の届く帯域外（本人。親y=0.31）: 戻り値false 生態系変化0.0000 親体力変化0 sew+0 衣=0.000 衣の種族なし tries+1 tired+0 made+0 noMaterial+0 clothingMade+0 materialShort+0
+abyssal: 材の帯 [5]
+abyssal/自分の衣/従来どおり（本人。親y=0.65）: 戻り値true 生態系変化-1.2000 親体力変化-4 sew+1 衣=1.000 衣の種族abyssal tries+1 tired+0 made+1 noMaterial+0 clothingMade+1 materialShort+0
+abyssal/子の衣/通常の量（子は親から0m。親y=0.65）: 戻り値true 生態系変化-1.2000 親体力変化-4 sew+1 衣=1.000 衣の種族abyssal tries+1 tired+0 made+1 noMaterial+0 clothingMade+1 materialShort+0
+abyssal/子の衣/通常の量（子は親から59m。親y=0.65）: 戻り値true 生態系変化-1.2000 親体力変化-4 sew+1 衣=1.000 衣の種族abyssal tries+1 tired+0 made+1 noMaterial+0 clothingMade+1 materialShort+0
+abyssal/子の衣/通常の量（子は親から61m。親y=0.65）: 戻り値false 生態系変化0.0000 親体力変化0 sew+0 衣=0.000 衣の種族なし tries+1 tired+0 made+0 noMaterial+0 clothingMade+0 materialShort+0
+abyssal/子の衣/通常の量（子は親から300m。親y=0.65）: 戻り値false 生態系変化0.0000 親体力変化0 sew+0 衣=0.000 衣の種族なし tries+1 tired+0 made+0 noMaterial+0 clothingMade+0 materialShort+0
+abyssal/子の衣/在場・量0（最低量に足りない）（子は親から0m。親y=0.65）: 戻り値false 生態系変化0.0000 親体力変化-4 sew+0 衣=0.000 衣の種族なし tries+1 tired+0 made+0 noMaterial+1 clothingMade+0 materialShort+1
+abyssal/子の衣/不在61m・量0（子は親から61m。親y=0.65）: 戻り値false 生態系変化0.0000 親体力変化0 sew+0 衣=0.000 衣の種族なし tries+1 tired+0 made+0 noMaterial+0 clothingMade+0 materialShort+0
+abyssal/自分の衣/自分・量0（本人。親y=0.65）: 戻り値false 生態系変化0.0000 親体力変化-4 sew+0 衣=0.000 衣の種族なし tries+1 tired+0 made+0 noMaterial+1 clothingMade+0 materialShort+1
+abyssal/子の衣/在場・体力19（20未満）（子は親から0m。親y=0.65）: 戻り値false 生態系変化0.0000 親体力変化0 sew+0 衣=0.000 衣の種族なし tries+1 tired+1 made+0 noMaterial+0 clothingMade+0 materialShort+0
+abyssal/子の衣/不在61m・体力19（20未満）（子は親から61m。親y=0.65）: 戻り値false 生態系変化0.0000 親体力変化0 sew+0 衣=0.000 衣の種族なし tries+1 tired+1 made+0 noMaterial+0 clothingMade+0 materialShort+0
+abyssal/子の衣/在場・材の帯が手の届く帯域外（子は親から0m。親y=0.00）: 戻り値false 生態系変化0.0000 親体力変化0 sew+0 衣=0.000 衣の種族なし tries+1 tired+0 made+0 noMaterial+0 clothingMade+0 materialShort+0
+abyssal/自分の衣/自分・材の帯が手の届く帯域外（本人。親y=0.00）: 戻り値false 生態系変化0.0000 親体力変化0 sew+0 衣=0.000 衣の種族なし tries+1 tired+0 made+0 noMaterial+0 clothingMade+0 materialShort+0
 ```
 
-- 読み方：両経路・両種族とも、建てる場所が59mまでは既存どおり建つ（生態系-3、体力-12、dwellingsBuilt+1。DWELLING_EFFORT 3・体力12のまま）。61m・300mでは null で、生態系・体力・dwellingsBuilt・materialShort・a.dwelling が動かない。在場していて量0なら既存どおり体力12を使い materialShort+1 で null。不在61mで量0なら何も動かない（materialShort も増えない）。在場していても材の帯が手の届く帯域外なら既存どおり何も動かず null。
-- 未接続（今回広げていない）：拠点が整った後の moveIn や既存拠点への移り、子・実体への在場、家族の蓄えへの在場、MacroTick の runPrimaryIndustry、養殖・農耕・牧畜、霧のパッチごとの量、潮珀ノードの距離判定、生態系パッチのx位置、上限で切れた分の行き先、第2・第3段階の経路。人間による住まいの経路、通常・Family の実走での在場は未検証。
-- 呼び出し側の既存の扱い：Family は null で baseBuildFailed・conceptionDeferred を数える従来のまま（在場していなかった試みも数えられる）。Family の x/y は二人のあいだ（既存住まいがあればそちらへ寄せる）で、builder が二人のあいだから60m超にいれば建てられなかったと数えられ得る。これは場所の選び方を変えずに在場判定だけ入れた結果で、実走では試み0のため件数は未測定。
+- 読み方：両種族とも、子が親から59mまでは既存どおり作られる（生態系-1.2、親体力-4、sew+1、衣1.000、made+1、clothingMade+1）。61m・300mでは false で、生態系・親の体力・sew・子の衣と clothingSpecies・made・clothingMade・materialShort・noMaterial が動かない（tries+1 は従来どおりの「作ると決めた数」）。在場・量0なら既存どおり親体力-4・noMaterial+1・materialShort+1 で false。不在61m・量0は何も動かない。体力19は在場でも不在でも従来どおり tired+1 で false。在場でも材の帯が手の届く帯域外なら何も動かず false。自分の衣は従来どおり（通常・量0・帯域外とも）。
+- 未接続（今回広げていない）：拠点が整った後の moveIn や既存拠点への移り、実体への在場、家族の蓄えへの在場、亡くなった人の衣の受け渡し（passOnClothing）、MacroTick の runPrimaryIndustry、養殖・農耕・牧畜、霧のパッチごとの量、潮珀ノードの距離判定、生態系パッチのx位置、上限で切れた分の行き先、第2・第3段階の経路。人間の親による子の衣の実走は未検証。
