@@ -231,18 +231,28 @@ export function harvestProduct(
   return taken;
 }
 
-/** 野生から食料を獲り、獲れた種ごとの品目（鮮魚・獣肉・卵・野草・乳・海藻）で倉庫へ入れる。戻り値は採取量 */
+/**
+ * 野生から食料を獲り、獲れた種ごとの品目（鮮魚・獣肉・卵・野草・乳・海藻）で倉庫へ入れる。戻り値は採取量。
+ * 帯域 bands を渡せばその帯域の群れだけから採る（渡さなければ従来どおり全帯域）。bands の中に rawFood の種がなければ、生態系も倉庫も動かず0を返す
+ */
 export function harvestWildFood(
   eco: EcosystemState,
   wh: WarehouseInventory,
   effort: number,
-  onTake?: (speciesId: EcoSpeciesId, amount: number) => void
+  onTake?: (speciesId: EcoSpeciesId, amount: number) => void,
+  bands: readonly number[] | null = null
 ): number {
-  return harvestProduct(eco, 'rawFood', effort, (speciesId, amount) => {
-    const item: RawFoodId = SPECIES_FOOD_ITEM[speciesId] ?? 'greens';
-    wh.food[item] += amount;
-    onTake?.(speciesId, amount);
-  });
+  return harvestProduct(
+    eco,
+    'rawFood',
+    effort,
+    (speciesId, amount) => {
+      const item: RawFoodId = SPECIES_FOOD_ITEM[speciesId] ?? 'greens';
+      wh.food[item] += amount;
+      onTake?.(speciesId, amount);
+    },
+    bands
+  );
 }
 
 /** 決まった種（同じ種の群れ違いを含む）だけから採る（個人がその場で採る。素材採取定義）。帯域を渡せばその帯域の群れだけ */

@@ -17,7 +17,7 @@
 import { noteRound } from './WorkReturns';
 import { addMade, finishProduction, producedLot, startRound } from './WorkRounds';
 import { personalDailyFoodNeed } from './PopulationCarryingCapacity';
-import { partsTaker } from './Harvesting';
+import { partsTaker, reachableBands } from './Harvesting';
 import { noteEarning, practise } from './Skills';
 import { noteHarvest } from './Trade';
 import { forEachEconomy } from './LocalEconomy';
@@ -26,6 +26,7 @@ import type { WorldAgent } from '../models/WorldAgent';
 import {
   addFood,
   decayFoodPerTick,
+  getSpeciesDefinition,
   growEcosystem,
   harvestProduct,
   harvestWildFood,
@@ -49,6 +50,7 @@ import { atWorkNow, noteFlow, useOwn, waitingForSupply, workShare } from './Owne
 import { noteCausal } from './EmergenceMeter';
 import { FIRST_PRICES } from '../models/CommerceTypes';
 import { processDecomposers } from './DecomposerEngine';
+import { bandAt } from '../data/biomes';
 
 const MACRO_PER_DAY = FOOD_DAY_TICKS / ECOLOGY_MACRO_TICK;
 
@@ -163,6 +165,52 @@ function workEffort(a: WorldAgent): number {
 }
 
 /**
+ * 漁師・猟師が仕事の周期の一巡で野生の食料を獲る（人間。海・山の民の食料職は手前で分かれる）。
+ * 獲る帯域は、一巡した時の本人 a の今いる位置から手の届く帯域（Harvesting.reachableBands。住まい・衣・薬草・道しるべ・修繕・補強・自立欲の採取・蓄え場・SelfProvision・goHarvest と同じ既存の判定。
+ * 新しい半径・閾値・移動や旅・記憶・在庫・働いた帯域の台帳は置いていない）の rawFood だけを harvestWildFood → harvestProduct へ渡す。
+ * 手の届く帯域に rawFood の種がなければ、生態系の減少・a.larder の品目・partsTaker のパーツのどれも動かない。手の届く帯域だった場合の既存の扱いと値は変えていない。
+ * 未接続：生態系のパッチは帯域の中の個々のx位置を持たない／周期の途中で仕事場や職が変わった分の帯域別の配分／MacroTick の runPrimaryIndustry（workedTicks 集計）の harvestProduct／養殖・農耕・牧畜／eatSeaBiomass の SEA_BANDS。
+ * 測定は fishWild: のキーで数える（判断には戻さない）。
+ */
+export function huntWildForFisher(state: SimulationWorldState, a: WorldAgent, effort: number): void {
+  const mk = 'fishWild:';
+  const eco = state.ecosystem;
+  const reach = reachableBands(a);
+  const defs = eco.species.map((sp) => ({ sp, d: getSpeciesDefinition(sp.speciesId) })).filter(({ d }) => d.product === 'rawFood');
+  const inReach = defs.some(({ d }) => reach.includes(d.band));
+  const outBiomass = (): number => defs.reduce((t, { sp, d }) => (reach.includes(d.band) ? t : t + sp.patches.reduce((v, x) => v + x, 0)), 0);
+  const outTaken = (): number => defs.reduce((t, { sp, d }) => (reach.includes(d.band) ? t : t + (state.harvest.stats.personalTaken[sp.speciesId] ?? 0)), 0);
+  const out0 = outBiomass();
+  const outTaken0 = outTaken();
+  const larder0 = rawFoodTotal(a.larder);
+  const pouch0 = pouchTotal(a);
+  noteCausal(state, `${mk}試みた延べ（種族）:${a.species}`);
+  noteCausal(state, `${mk}試みた延べ（本人の帯域）:${bandAt(a.y)}`);
+  noteCausal(state, `${mk}手の届く帯域に rawFood の種が${inReach ? '含まれていた' : '含まれていなかった'}`);
+  const take = partsTaker(state, a, 'work');
+  const got = harvestWildFood(
+    eco,
+    a.larder,
+    effort,
+    (id, amount) => {
+      noteCausal(state, `${mk}採れた種の帯域別内訳（本人の帯域:種の帯域）:${bandAt(a.y)}:${getSpeciesDefinition(id).band}`, amount);
+      take(id, amount);
+    },
+    reach
+  );
+  // 手の届く帯域の外で、生態系の減少・パーツの台帳が動いた件数／手の届く帯域に種がなかったのに蓄えの品目・パーツが動いた件数（構造上0。測定のためだけで判断には戻さない）
+  if (outBiomass() < out0 - 1e-9 || outTaken() > outTaken0 + 1e-9) noteCausal(state, `${mk}範囲外で生態系の減少・パーツの台帳が動いた`);
+  if (!inReach && (rawFoodTotal(a.larder) !== larder0 || pouchTotal(a) !== pouch0)) noteCausal(state, `${mk}範囲外なのに蓄えの品目・パーツが動いた`);
+  if (got <= 0) {
+    noteCausal(state, `${mk}${inReach ? '手の届く範囲だったが量0だった' : '手の届く範囲になく獲らなかった'}`);
+    return;
+  }
+  noteCausal(state, `${mk}採れた件数（種族）:${a.species}`);
+  noteCausal(state, `${mk}採れた件数（本人の帯域）:${bandAt(a.y)}`);
+  noteCausal(state, `${mk}採れた量（計）`, got);
+}
+
+/**
  * 働き手一人ひとりの仕事の周期で食料を納める。周期が一巡するたびに、1生活日の分け前 × 周期の長さ を品目別に倉庫へ入れる。
  * 栽培・牧畜・養殖は土地の上限に向かって逓減するため、分け前は同じ職の労働力（年齢で重み付けした人数）で割った値になる。
  */
@@ -228,7 +276,7 @@ function deliverWorkerFood(
     switch (a.job) {
       case 'fisher_hunter':
         // 野生の鮮魚・獣肉・卵・野草を獲る（乱獲すると枯渇する）
-        harvestWildFood(eco, wh, (WILD_HARVEST_PER_WORKER * days) / (1 + (perWorkerDaily.fisher_hunter ?? 0) / FISHING_GROUNDS), partsTaker(state, a, 'work'));
+        huntWildForFisher(state, a, (WILD_HARVEST_PER_WORKER * days) / (1 + (perWorkerDaily.fisher_hunter ?? 0) / FISHING_GROUNDS));
         break;
       case 'aquaculturist':
         // 珊瑚棚の灯籠海藻（野生を減らさない）
