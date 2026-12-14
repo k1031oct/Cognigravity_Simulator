@@ -15,6 +15,7 @@
  */
 
 import { noteRound } from './WorkReturns';
+import { addMade, finishProduction, producedLot, startRound } from './WorkRounds';
 import { personalDailyFoodNeed } from './PopulationCarryingCapacity';
 import { partsTaker } from './Harvesting';
 import { noteEarning, practise } from './Skills';
@@ -269,9 +270,21 @@ function deliverWorkerFood(
     // 観測：獲れた食料の流れ（R_food 用）。遠くの飢えを知る作り手は、その一部を売り置きにする（Trade）
     state.foodInflowThisTick += rawFoodTotal(wh) - stockBefore;
     noteHarvest(state, a, rawFoodTotal(wh) - stockBefore);
-    // 本人が実際に得た収穫（本人の1日分の食料で割る）と、獲物から取れた素材（WorkReturns）
+    // 獲れた食料は一巡りの品になり、食べる・売る・交換・渡す・傷むまで巡りを閉じない（WorkRounds。
+    // docs/self-provisioning-work-round-fix-spec-2026-12-14.md 2章）。何も獲れなかった周期は諦めとして閉じる
     const gotFood = rawFoodTotal(wh) - stockBefore;
-    noteRound(state, a, a.job, { ok: gotFood > 1e-9, food: gotFood / Math.max(1e-6, personalDailyFoodNeed(a)), mat: pouchTotal(a) - pouchBefore, ticks: cycle, route: 'food_work' });
+    void pouchBefore;
+    if (!a.workRound || a.workRound.kind !== 'food') {
+      startRound(state, a, a.job, 'food_work', 'food');
+      a.workRound!.start = state.tick - cycle;
+    }
+    addMade(a, gotFood);
+    finishProduction(state, a);
+    // 自給分と売りに出せる余りを分けて数える（本人と養う家族の1日分までが自給分。1章）
+    const own = Math.max(0, personalDailyFoodNeed(a) + a.familyNeed - stockBefore);
+    const selfPart = Math.min(gotFood, own);
+    noteCausal(state, 'self:食料職の自給分', selfPart);
+    noteCausal(state, 'self:食料職の余り', Math.max(0, gotFood - selfPart));
   }
 }
 
@@ -389,14 +402,12 @@ function runPrimaryIndustry(state: SimulationWorldState, workers: WorldAgent[]):
         l.coral += harvestProduct(eco, 'coral', perMacro(cap * 0.1));
         break;
     }
-    let made = 0;
     for (const k of Object.keys(before) as (keyof typeof before)[]) {
       const d = l[k] - before[k];
       noteFlow(state, k, 'produced', Math.max(0, d));
-      made += Math.max(0, d);
+      // 原料の仕事も一巡りの品にする：使う・売る・交換するまで閉じない（WorkRounds）
+      producedLot(state, a, a.job, 'raw_work', k, Math.max(0, d), state.tick - ECOLOGY_MACRO_TICK, a.workedTicks);
     }
-    // 原料の仕事も技能の一巡りにつなぐ（得た原料の量。WorkReturns）
-    if (made > 1e-9 && a.species === 'human') noteRound(state, a, a.job, { ok: true, mat: made, route: 'raw_work' });
   }
 }
 
@@ -421,7 +432,8 @@ function runSecondaryIndustry(state: SimulationWorldState, workers: WorldAgent[]
         noteFlow(state, 'rawShiohaku', 'minted_coin', mint * 3);
         noteEarning(state, a, 'minter', mint * 3);
         practise(state, a, 'minter');
-        noteRound(state, a, 'minter', { ok: true, coin: mint * 3, route: 'mint' });
+        // 鋳た塩貨は鋳造師の手元に入る（この巡りは鋳た時に閉じる。長さは MacroTick の間に工房で働いた時間）
+        noteRound(state, a, 'minter', { ok: true, coin: mint * 3, ticks: Math.max(1, a.workedTicks), route: 'mint' });
         break;
       }
       case 'artisan': {
@@ -429,7 +441,10 @@ function runSecondaryIndustry(state: SimulationWorldState, workers: WorldAgent[]
         const craft = useOwn(state, a, 'materials', perMacro(cap * CRAFT_PER_WORKER) * pace(a, 'tool', a.larder.tools), 'craft');
         if (craft <= 1e-9) break;
         a.larder.tools += craft;
-        a.larder.wares += craft * pace(a, 'gloves', a.larder.wares);
+        const wares = craft * pace(a, 'gloves', a.larder.wares);
+        a.larder.wares += wares;
+        producedLot(state, a, 'artisan', 'craft', 'tools', craft, state.tick - ECOLOGY_MACRO_TICK, a.workedTicks);
+        producedLot(state, a, 'artisan', 'craft', 'wares', wares, state.tick - ECOLOGY_MACRO_TICK, a.workedTicks);
         practise(state, a, 'artisan');
         break;
       }
@@ -438,6 +453,7 @@ function runSecondaryIndustry(state: SimulationWorldState, workers: WorldAgent[]
         const brew = useOwn(state, a, 'mistMoss', perMacro(cap * BREW_PER_WORKER) * pace(a, 'mistWater', a.larder.mistWater), 'brew');
         if (brew <= 1e-9) break;
         a.larder.mistWater += brew * 2;
+        producedLot(state, a, 'apothecary', 'brew', 'mistWater', brew * 2, state.tick - ECOLOGY_MACRO_TICK, a.workedTicks);
         practise(state, a, 'apothecary');
         break;
       }
@@ -452,6 +468,7 @@ function runSecondaryIndustry(state: SimulationWorldState, workers: WorldAgent[]
         noteFlow(state, 'reeds', 'consumed', -back);
         if (forge <= 1e-9) break;
         a.larder.weapons += forge;
+        producedLot(state, a, 'weaponsmith', 'forge', 'weapons', forge, state.tick - ECOLOGY_MACRO_TICK, a.workedTicks);
         practise(state, a, 'weaponsmith');
         break;
       }

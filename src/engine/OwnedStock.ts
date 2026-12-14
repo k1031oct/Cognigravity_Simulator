@@ -12,6 +12,7 @@ import type { WorldAgent } from '../models/WorldAgent';
 import type { RawKind } from '../models/CommerceTypes';
 import { noteCausal } from './EmergenceMeter';
 import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
+import { dispose } from './WorkRounds';
 
 export type RawField = RawKind;
 
@@ -31,6 +32,8 @@ export function useOwn(state: SimulationWorldState, a: WorldAgent, field: RawFie
   const use = Math.min(a.larder[field], want);
   a.larder[field] -= use;
   noteFlow(state, field, 'consumed', use);
+  // 自分で採った・掘った原料を自分の仕事で使った（一巡りの結末：自己消費。WorkRounds）
+  dispose(state, a, field, use, 'self');
   if (use < want - 1e-6) {
     noteCausal(state, `work:${route}:原料不足で停止`);
     a.workWaitUntil = state.tick + WAIT_TICKS;

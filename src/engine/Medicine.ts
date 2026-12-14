@@ -17,6 +17,7 @@
  * - 老化・風化は治らない（医療は不自然な死を減らすもの）
  */
 
+import { dispose } from './WorkRounds';
 import { noteRound } from './WorkReturns';
 import { noteActivity, venueAt } from './Venues';
 import { buyToLarder, foodHeld } from './Trade';
@@ -246,6 +247,7 @@ export function processMedicine(state: SimulationWorldState): void {
     if (h.larder.herbs >= CARE_HERBS) {
       h.larder.herbs -= CARE_HERBS;
       noteFlow(state, 'herbs', 'consumed', CARE_HERBS);
+      dispose(state, h, 'herbs', CARE_HERBS, 'self');
       source = 'herbs';
     } else if (reserve && reserve.herbReserve >= CARE_HERBS) {
       // 自分で集めて蓄えた薬草（学習の対策「薬草を集めて蓄える」）

@@ -2,6 +2,7 @@
  * 空間の1ティック（DATA_FLOW.md 7章）：粗い層 → 中区画 → 個体の足元、と、社会の後の後始末
  */
 
+import { finishProduction } from '../WorkRounds';
 import { AMBER_KG, noteHaul, noteHeavyHaul } from './Load';
 import type { SimulationWorldState } from '../../models/WorldState';
 import type { EnvClocks } from '../../models/types';
@@ -72,6 +73,8 @@ export function beginSpace(state: SimulationWorldState, env: EnvClocks): void {
       a.larder.rawShiohaku += s.amber;
       st.amberCarried += s.amber;
       s.amber = 0;
+      // 持ち帰った：掘る一巡りの作り終え（売る・交換・使うまで結末は出ない。WorkRounds）
+      if (a.workRound?.kind === 'rawShiohaku') finishProduction(state, a);
     }
     if (a.species === 'human') {
       st.samples++;

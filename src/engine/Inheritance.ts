@@ -1,58 +1,196 @@
 /**
- * 貨幣相続（docs/necessities-commerce-spec-2026-12-11.md 7章）
+ * 亡くなった人の物（docs/necessities-commerce-spec-2026-12-11.md 7章、
+ * docs/self-provisioning-work-round-fix-spec-2026-12-14.md 4章）
  *
- * 人間が死んだとき、残った個人の塩貨を、生きている人間の子（motherId・fatherId で特定）へ均等に分ける。
- * 生きている子がいなければ、残った塩貨は消える。再分化は死ではないので相続しない。
- * 倉庫と市場をなくしたため（2章）、手元の蓄え（食料・品物・材）も同じく子へ均等に渡る（子がいなければ失われる）。
- * 相続で富が塩像化のしきい値を超えた子には、既存の規則（次の見直しで塩の像になる）がそのまま働く。
+ * 亡くなった人の塩貨・手元の蓄え（食料・原料・道具・品）・掘って運んでいた潮珀は、世界から消さない。
+ *  1. 相続：生きている子（motherId・fatherId）へ均等に。子がいなければ伴侶へ、伴侶もいなければ同居者（住まいがすぐそばの人）へ
+ *  2. 住まいへの残留（遺物）：受け継ぐ人がいなければ、物は亡くなった人の住まいの場所に残る（Estate）。
+ *     誰も知らない物は市場へ出ない。そばを通りかかった人が見つけた時に、見つけた人の物になる（発見）
+ *  3. 劣化：残った食料は傷み、原料（潮珀と塩貨以外）は少しずつ朽ちる
+ * 再分化は死ではないので相続しない。相続で富が塩像化のしきい値を超えた子には、既存の規則がそのまま働く。
+ * 測定は EmergenceMeter の causal（estate:…）へ量を数えるだけ。
  */
 
 import { isSocialBeing } from '../models/SpeciesSociety';
 import { inheritLedger } from './TradeLedger';
 import { passOnClothing } from './Exposure';
+import { closeRoundsOnDeath } from './WorkRounds';
+import { noteCausal } from './EmergenceMeter';
+import { nearbyAgents } from './InformationPropagation';
+import { infoDistance } from '../data/informationChannels';
+import { metersToNorm } from '../data/worldScale';
+import { createInitialWarehouse, decayFoodPerTick, preservedFoodTotal, rawFoodTotal } from '../models/EcosystemGrid';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { WarehouseInventory } from '../models/EcosystemGrid';
 
-function splitLarder(from: WarehouseInventory, heirs: WorldAgent[]): boolean {
-  let moved = false;
-  const share = 1 / heirs.length;
-  for (const [k, v] of Object.entries(from) as [keyof WarehouseInventory, unknown][]) {
-    if (typeof v === 'number') {
-      if (v <= 0) continue;
-      moved = true;
-      for (const h of heirs) (h.larder[k] as number) += v * share;
-      (from[k] as number) = 0;
-    } else if (v && typeof v === 'object') {
-      const rec = v as Record<string, number>;
-      for (const id of Object.keys(rec)) {
-        if (rec[id] <= 0) continue;
-        moved = true;
-        for (const h of heirs) (h.larder[k] as unknown as Record<string, number>)[id] += rec[id] * share;
-        rec[id] = 0;
-      }
-    }
-  }
-  return moved;
+/** 受け継ぐ人のいない物：亡くなった人の住まいの場所に残る */
+export interface Estate {
+  ownerId: number;
+  x: number;
+  y: number;
+  since: number;
+  coin: number;
+  larder: WarehouseInventory;
 }
 
-/** 人間の死の直前に呼ぶ（a はまだ state.agents にいてよい） */
+/** 同居者とみなす住まいの近さ（m） */
+const COHABIT_M = 60;
+/** 原料（潮珀以外）が1生活日に朽ちる割合 */
+const RAW_DECAY_PER_TICK = 0.002 / 40;
+/** 残った物を見回す間隔（ティック） */
+const ESTATE_SCAN_TICKS = 5;
+
+const c = (state: SimulationWorldState, key: string, n = 1): void => {
+  if (n > 1e-9) noteCausal(state, `estate:${key}`, n);
+};
+
+/** 蓄えの欄ごとの量（食料は一つにまとめる） */
+function amounts(l: WarehouseInventory): Record<string, number> {
+  const out: Record<string, number> = { food: rawFoodTotal(l) + preservedFoodTotal(l) };
+  for (const [k, v] of Object.entries(l)) if (typeof v === 'number' && v > 1e-9) out[k] = v;
+  return out;
+}
+
+function moveLarder(from: WarehouseInventory, to: WarehouseInventory, share: number): void {
+  for (const [k, v] of Object.entries(from) as [keyof WarehouseInventory, unknown][]) {
+    if (typeof v === 'number') {
+      if (v > 0) (to[k] as number) += v * share;
+    } else if (v && typeof v === 'object') {
+      const rec = v as Record<string, number>;
+      for (const id of Object.keys(rec)) if (rec[id] > 0) (to[k] as unknown as Record<string, number>)[id] += rec[id] * share;
+    }
+  }
+}
+
+function clearLarder(l: WarehouseInventory): void {
+  for (const [k, v] of Object.entries(l) as [keyof WarehouseInventory, unknown][]) {
+    if (typeof v === 'number') (l[k] as number) = 0;
+    else if (v && typeof v === 'object') {
+      const rec = v as Record<string, number>;
+      for (const id of Object.keys(rec)) rec[id] = 0;
+    }
+  }
+}
+
+/** 受け継ぐ人：生きている子、いなければ伴侶、いなければ同居者 */
+function heirsOf(state: SimulationWorldState, a: WorldAgent): { heirs: WorldAgent[]; how: string } {
+  const alive = (x: WorldAgent): boolean => x !== a && isSocialBeing(x) && x.energy > 0;
+  const kids = state.agents.filter((x) => alive(x) && (x.motherId === a.id || x.fatherId === a.id));
+  if (kids.length > 0) return { heirs: kids, how: '子' };
+  const partner = a.partnerId !== null ? state.agents.find((x) => x.id === a.partnerId && alive(x)) : undefined;
+  if (partner) return { heirs: [partner], how: '伴侶' };
+  const r = metersToNorm(state.scale, COHABIT_M);
+  const mates = state.agents.filter((x) => alive(x) && x.species === a.species && Math.hypot(x.homeX - a.homeX, x.homeY - a.homeY) <= r);
+  if (mates.length > 0) return { heirs: mates, how: '同居者' };
+  return { heirs: [], how: '' };
+}
+
+/** 死の直前に呼ぶ（a はまだ state.agents にいてよい）。人間も、海・山の民も */
 export function inheritOnDeath(state: SimulationWorldState, a: WorldAgent): void {
   const cs = state.commerce;
-  const heirs = state.agents.filter((c) => c !== a && isSocialBeing(c) && c.energy > 0 && (c.motherId === a.id || c.fatherId === a.id));
+  // 仕事の一巡りは持ち主の死で閉じる（品そのものはここで相続・遺物として追う。WorkRounds）
+  closeRoundsOnDeath(state, a);
+  // 掘って運んでいた潮珀も手元の物に数える
+  if (a.spatial.amber > 0) {
+    a.larder.rawShiohaku += a.spatial.amber;
+    a.spatial.amber = 0;
+  }
+  const { heirs, how } = heirsOf(state, a);
   const coin = Math.max(0, a.wealth);
   a.wealth = 0;
-  // 取引の覚え（台帳）は、書いた言葉の理解に応じて子へ受け継がれる（TradeLedger）
-  inheritLedger(state, a, heirs);
-  if (a.clothing > 0.1 && !passOnClothing(state, a, heirs)) state.necessities.clothingLostAtDeath++;
+  if (a.species === 'human') {
+    // 取引の覚え（台帳）は、書いた言葉の理解に応じて子へ受け継がれる（TradeLedger）
+    inheritLedger(state, a, heirs);
+    if (a.clothing > 0.1 && !passOnClothing(state, a, heirs)) state.necessities.clothingLostAtDeath++;
+  }
+  const goods = amounts(a.larder);
   if (heirs.length === 0) {
-    cs.vanishedCoin += coin;
+    // 受け継ぐ人がいない：住まいの場所に残る（誰かが見つけるまで市場へ出ない）
+    const total = coin + Object.values(goods).reduce((s, v) => s + v, 0);
+    if (total > 1e-6) {
+      const larder = createInitialWarehouse();
+      clearLarder(larder);
+      moveLarder(a.larder, larder, 1);
+      clearLarder(a.larder);
+      state.estates.push({ ownerId: a.id, x: a.homeX, y: a.homeY, since: state.tick, coin, larder });
+      c(state, '住まいに残った:件');
+      c(state, '住まいに残った:coin', coin);
+      for (const [k, v] of Object.entries(goods)) c(state, `住まいに残った:${k}`, v);
+    }
     return;
   }
+  c(state, `相続:件:${how}`);
+  c(state, '相続:coin', coin);
+  for (const [k, v] of Object.entries(goods)) c(state, `相続:${k}`, v);
   if (coin > 0) {
     cs.inheritances++;
     cs.inheritedCoin += coin;
     for (const h of heirs) h.wealth += coin / heirs.length;
   }
-  if (splitLarder(a.larder, heirs)) cs.larderPassed++;
+  if (Object.values(goods).some((v) => v > 1e-9)) {
+    for (const h of heirs) moveLarder(a.larder, h.larder, 1 / heirs.length);
+    clearLarder(a.larder);
+    cs.larderPassed++;
+  }
+}
+
+/**
+ * 毎ティック：残った物の劣化と発見。食料は傷み、原料（潮珀以外）は少しずつ朽ちる。
+ * ESTATE_SCAN_TICKS ごとに、見える範囲にいる社会の一員が、そばにある残った物を見つけて持ち帰る
+ */
+export function processEstates(state: SimulationWorldState): void {
+  if (state.estates.length === 0) return;
+  for (const e of state.estates) {
+    const l = e.larder;
+    const before = rawFoodTotal(l) + preservedFoodTotal(l);
+    if (before > 0) {
+      decayFoodPerTick(l, 1);
+      c(state, '劣化:food', before - (rawFoodTotal(l) + preservedFoodTotal(l)));
+    }
+    for (const k of ['materials', 'mistMoss', 'herbs', 'reeds'] as const) {
+      if (l[k] <= 0) continue;
+      const d = l[k] * RAW_DECAY_PER_TICK;
+      l[k] -= d;
+      c(state, `劣化:${k}`, d);
+    }
+  }
+  if (state.tick % ESTATE_SCAN_TICKS === 0) {
+    const r = infoDistance(state.scale, 'deedSee');
+    const found: Estate[] = [];
+    for (const e of state.estates) {
+      let finder: WorldAgent | null = null;
+      let fd = Infinity;
+      for (const o of nearbyAgents(state, e.x, e.y, r)) {
+        if (!isSocialBeing(o) || o.energy <= 0) continue;
+        const d = Math.hypot(o.x - e.x, o.y - e.y);
+        if (d <= r && (d < fd || (d === fd && finder !== null && o.id < finder.id))) {
+          finder = o;
+          fd = d;
+        }
+      }
+      if (!finder) continue;
+      const goods = amounts(e.larder);
+      c(state, '発見:件');
+      c(state, '発見:coin', e.coin);
+      for (const [k, v] of Object.entries(goods)) c(state, `発見:${k}`, v);
+      c(state, '発見までのティック', state.tick - e.since);
+      finder.wealth += e.coin;
+      moveLarder(e.larder, finder.larder, 1);
+      found.push(e);
+    }
+    if (found.length > 0) state.estates = state.estates.filter((e) => !found.includes(e));
+  }
+  // 中身の尽きた物（傷み切った食料だけだった）は場所から消える
+  state.estates = state.estates.filter((e) => e.coin > 1e-6 || Object.values(amounts(e.larder)).some((v) => v > 1e-6));
+}
+
+/** 残った物の今の量（測定用） */
+export function estateTotals(state: SimulationWorldState): Record<string, number> {
+  const out: Record<string, number> = { count: state.estates.length, coin: 0 };
+  for (const e of state.estates) {
+    out.coin += e.coin;
+    for (const [k, v] of Object.entries(amounts(e.larder))) out[k] = (out[k] ?? 0) + v;
+  }
+  return out;
 }

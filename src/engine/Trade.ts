@@ -16,6 +16,8 @@ import { crossDealBlocked, recordTrade } from './TradeLedger';
 import { notePlayerSale } from './PlayerCharacters';
 import { noteSale } from './Skills';
 import { noteMiss } from './WorkReturns';
+import { dispose, noteOutlet, outKindOf, freshOutlets } from './WorkRounds';
+import { noteCausal } from './EmergenceMeter';
 import { JOB_PRODUCT } from '../data/jobProducts';
 import { noteFlow } from './OwnedStock';
 import { noteDemandLink, noteShortage } from './JobDemand';
@@ -290,7 +292,7 @@ function noteDeal(state: SimulationWorldState, b: WorldAgent, s: WorldAgent, kin
   traceDeal(state, b, s, coin, bulk ? 'bulk' : lastPick);
   cs.trades[kind]++;
   cs.volume[kind] += qty;
-  if (s.job) noteDemandLink(state, s, s.job, 'sale', kind);
+  if (s.job) noteDemandLink(state, s, s.job, 'sale', kind, b.id);
   cs.coin[kind] += coin;
   notePrice(cs.prices[kind], price, FIRST_PRICES[kind]);
   if (b.species !== s.species) cs.crossSpecies++;
@@ -301,6 +303,9 @@ function noteDeal(state: SimulationWorldState, b: WorldAgent, s: WorldAgent, kin
   recordTrade(state, b, s, 'ok', kind, coin);
   recordTrade(state, s, b, 'ok', kind, coin, '', false);
   noteSale(state, s, kind, coin);
+  // 売り手の仕事の一巡りの品が売れた（売れた代金は noteSale が次に閉じる巡りへ渡す。WorkRounds）
+  dispose(state, s, outKindOf(kind), qty, 'sold', coin);
+  if (isRawKind(kind)) noteOutlet(state, s, kind, b);
   if (kind === 'food') notePlayerSale(state, s, qty);
   // 測定器：市場（と工房）の反復・利用者・担い手・対価（EmergenceMeter。判断には戻さない）
   observe(state, 'market', s, b, { coin, paid: coin > 0 });
@@ -403,6 +408,7 @@ export function buyFood(state: SimulationWorldState, b: WorldAgent, want: number
     cs.noMoney.food++;
     const gift = takeFood(s.larder, (qty - paidQty) * CHARITY_SHARE);
     if (gift > 0) {
+      dispose(state, s, 'food', gift, 'given');
       cs.foodCharity += gift;
       cs.charityGifts++;
       got += gift;
@@ -417,6 +423,7 @@ export function receiveCharity(state: SimulationWorldState, b: WorldAgent, want:
   if (!found) return 0;
   const gift = takeFood(found.s.larder, Math.min(want, found.stock) * share);
   if (gift > 0) {
+    dispose(state, found.s, 'food', gift, 'given');
     state.commerce.foodCharity += gift;
     state.commerce.charityGifts++;
   }
@@ -561,6 +568,7 @@ export function buyFeast(state: SimulationWorldState, x: number, y: number, coin
     const got = takeFood(s.larder, qty);
     const paid = got * price;
     s.wealth += paid;
+    dispose(state, s, 'food', got, 'sold', paid);
     left -= paid;
     const cs = state.commerce;
     cs.trades.food++;
@@ -570,4 +578,137 @@ export function buyFeast(state: SimulationWorldState, x: number, y: number, coin
     s.lastSoldTick = state.tick;
   }
   return coin - left;
+}
+
+/** 原料を買い取ってもらう相手が持っていてほしい量（これを超えて買わない） */
+const RAW_BUY_UPTO = 6;
+
+/** 食料1ユニットに対する品1ユニットの値打ち（双方の覚えている値段の比の平均） */
+function barterRate(s: WorldAgent, b: WorldAgent, kind: TradeKind): number {
+  const r = (x: WorldAgent): number => x.priceSeen[kind] / Math.max(1e-6, x.priceSeen.food);
+  return (r(s) + r(b)) / 2;
+}
+
+/** 交換の記録（測定器）と、双方の一巡りの品の行き先 */
+function noteBarter(state: SimulationWorldState, giver: WorldAgent, taker: WorldAgent, kind: TradeKind, qty: number, food: number, why: string): void {
+  dispose(state, giver, outKindOf(kind), qty, 'traded');
+  dispose(state, taker, 'food', food, 'traded');
+  noteCausal(state, `barter:${why}`);
+  noteCausal(state, `barter:${kind}と食料:件`);
+  noteCausal(state, `barter:${kind}の量`, qty);
+  noteCausal(state, 'barter:食料の量', food);
+  if (isRawKind(kind)) noteFlow(state, kind, 'sold', qty);
+  observe(state, 'market', giver, taker, { coin: 0, paid: false });
+  noteActivity(state, 'market', giver, giver.x, giver.y);
+}
+
+/** その品を受け取ってくれるか：自分の仕事で使う原料、売り先を知っている原料、持っていない道具・手袋 */
+function accepts(state: SimulationWorldState, o: WorldAgent, kind: TradeKind): boolean {
+  if (isRawKind(kind)) return usesRaw(o, kind) || freshOutlets(state, o, kind) > 0;
+  if (kind === 'tool') return !o.hasTool && o.larder.tools < 1;
+  if (kind === 'gloves') return !o.hasGloves && o.larder.wares < 1;
+  return false;
+}
+
+/**
+ * 手元の原料を、その原料を使う人へ売り込む（docs/self-provisioning-work-round-fix-spec-2026-12-14.md 2章）。
+ * 相手は売り手のそば（売り買いの届く範囲）にいて、その原料を仕事で使う人だけ。塩貨で折り合えば売り、相手に塩貨がなく
+ * 売り手が食料を要るなら、相手の余りの食料と交換する。売れた・交換した量を返す
+ */
+export function offerHeldRaw(state: SimulationWorldState, s: WorldAgent): number {
+  if (s.spatial.trapped) return 0;
+  const r = tradeReach(state);
+  let moved = 0;
+  for (const kind of RAW_KINDS) {
+    let stock = sellable(s, kind);
+    if (stock < 0.5) continue;
+    const buyers: WorldAgent[] = [];
+    for (const o of nearbyAgents(state, s.x, s.y, r)) {
+      if (o === s || !isSocialBeing(o) || o.spatial.trapped || !usesRaw(o, kind) || Math.hypot(o.x - s.x, o.y - s.y) > r) continue;
+      buyers.push(o);
+    }
+    buyers.sort((x, y) => Math.hypot(x.x - s.x, x.y - s.y) - Math.hypot(y.x - s.x, y.y - s.y) || x.id - y.id);
+    if (buyers.length === 0) noteCausal(state, `barter:${kind}:売り込む相手なし`);
+    for (const b of buyers.slice(0, SELLER_TRIES)) {
+      if (stock < 0.1) break;
+      noteOutlet(state, s, kind, b);
+      const want = Math.max(0, RAW_BUY_UPTO - b.larder[kind]);
+      if (want <= 0.1) {
+        noteCausal(state, `barter:${kind}:相手が足りている`);
+        continue;
+      }
+      if (!negotiable(state, b, s, kind)) continue;
+      const qty0 = Math.min(stock, want);
+      if (b.wealth > 0.05) {
+        const price = settlePrice(state, b, s, kind, bidPrice(b, kind, clamp(1 - b.larder[kind] / RAW_BUY_UPTO, 0, 1)), askPrice(s, kind, stock));
+        if (price !== null) {
+          const qty = Math.min(qty0, b.wealth / Math.max(1e-6, price));
+          if (qty > 0.05) {
+            const paid = b.spend(qty * price);
+            s.wealth += paid;
+            takeGood(s.larder, kind, qty);
+            b.larder[kind] += qty;
+            noteDeal(state, b, s, kind, qty, price, paid);
+            noteFlow(state, kind, 'sold', qty);
+            noteFlow(state, kind, 'traded_coin', paid);
+            noteCausal(state, `barter:${kind}:売り込んで売れた`);
+            stock -= qty;
+            moved += qty;
+            continue;
+          }
+        }
+      }
+      // 塩貨で折り合わない：売り手が食料を要り、相手が食料を余らせていれば交換する
+      const spare = sellable(b, 'food');
+      if (spare > 0.05 && foodHeld(s) < 2 * (dailyNeedOf(s) + s.familyNeed)) {
+        const rate = barterRate(s, b, kind);
+        const qty = Math.min(qty0, spare / Math.max(1e-6, rate));
+        if (qty > 0.05) {
+          const food = moveFood(b.larder, s.larder, qty * rate);
+          takeGood(s.larder, kind, qty);
+          b.larder[kind] += qty;
+          noteBarter(state, s, b, kind, qty, food, '原料を食料と交換した');
+          stock -= qty;
+          moved += qty;
+          continue;
+        }
+      }
+      noteCausal(state, `barter:${kind}:折り合わなかった`);
+    }
+  }
+  return moved;
+}
+
+/**
+ * 塩貨で食料を買えなかった人が、手元の品（原料・道具・手袋）と食料を交換する。
+ * 相手は近くで食料を余らせ、その品を受け取ってくれる人（accepts）。得た食料は手元に入る。得た量を返す
+ */
+export function barterForFood(state: SimulationWorldState, b: WorldAgent, want: number): number {
+  if (b.spatial.trapped || want <= 1e-6) return 0;
+  const goods: TradeKind[] = [...RAW_KINDS.filter((k) => sellable(b, k) >= 0.1), ...(sellable(b, 'tool') >= 1 ? (['tool'] as const) : []), ...(sellable(b, 'gloves') >= 1 ? (['gloves'] as const) : [])];
+  if (goods.length === 0) return 0;
+  const offers = findSellers(state, b, 'food', 0.05, SELLER_TRIES);
+  let got = 0;
+  for (const o of offers) {
+    if (got >= want - 1e-6) break;
+    for (const kind of goods) {
+      if (!accepts(state, o.s, kind) || !negotiable(state, b, o.s, kind)) continue;
+      const rate = barterRate(b, o.s, kind);
+      const have = sellable(b, kind);
+      const unit = isRawKind(kind) ? 0.1 : 1;
+      let qty = Math.min(have, (want - got) / Math.max(1e-6, rate), sellable(o.s, 'food') / Math.max(1e-6, rate));
+      if (!isRawKind(kind)) qty = Math.floor(qty + 0.5) >= 1 ? 1 : 0;
+      if (qty < unit) continue;
+      const food = moveFood(o.s.larder, b.larder, Math.min(qty * rate, sellable(o.s, 'food')));
+      takeGood(b.larder, kind as GoodKind | RawKind, qty);
+      if (kind === 'tool') o.s.larder.tools += qty;
+      else if (kind === 'gloves') o.s.larder.wares += qty;
+      else o.s.larder[kind as RawKind] += qty;
+      noteBarter(state, b, o.s, kind, qty, food, '食料が要って品と交換した');
+      got += food;
+      break;
+    }
+  }
+  if (got <= 1e-6) noteCausal(state, 'barter:食料との交換が成らなかった');
+  return got;
 }

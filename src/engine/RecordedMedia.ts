@@ -20,6 +20,8 @@
  *   潮珀結晶・塩像・石碑は触れると記憶残響（シルエット＋翻訳字幕）を再生するので翻訳率に +0.3。
  */
 
+import { dispose } from './WorkRounds';
+import { noteFlow } from './OwnedStock';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import { placeClimate } from './space/Climate';
 import { noteAtPlace } from './space/PlacePackets';
@@ -170,6 +172,8 @@ function writeRecord(state: SimulationWorldState, a: WorldAgent, m: KnownMemory)
   if (m.packet.topic !== 'threat' && a.w[3] > STELE_MIN_W4 && a.w[3] > a.w[2] && a.larder.materials >= 1) {
     // 石碑の材は刻む本人の手元の材（倉庫はない）
     a.larder.materials--;
+    noteFlow(state, 'materials', 'consumed', 1);
+    dispose(state, a, 'materials', 1, 'self');
     inscribe(state, a, 'SHIOHAKU_CRYSTAL_OR_SALT_STATUE', '石碑', a.x, a.y, m.packet, m.fidelity);
     logOnce(state, 'stele', `🪨【石碑】#${a.id}が「${TOPIC_DEFINITIONS[m.packet.topic].label}」を後の世まで残そうと石に刻みました。`, 'text-sky-300');
     return true;

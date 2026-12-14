@@ -7,6 +7,7 @@
  * 成功すれば熱量が増し、期限までに果たせなければ熱量が減って不満が残る（特異点の長にも不満が届く）。
  */
 
+import { dispose } from './WorkRounds';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -149,6 +150,7 @@ function advance(state: SimulationWorldState, a: WorldAgent, org: Organization, 
       } else if (a.larder.tools >= 1) {
         // 記録がなければ自分の道具を壊して誓いを示す（倉庫はない）
         a.larder.tools -= 1;
+        dispose(state, a, 'tools', 1, 'self');
         done = true;
       }
       break;

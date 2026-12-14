@@ -15,7 +15,6 @@ import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import { JOBS } from '../data/ecologyAndIndustries';
 import type { JobId } from '../data/ecologyAndIndustries';
-import { JOB_PRODUCT } from '../data/jobProducts';
 import type { TradeKind } from '../models/CommerceTypes';
 import { infoDistance } from '../data/informationChannels';
 import { nearbyAgents } from './InformationPropagation';
@@ -24,6 +23,10 @@ import { venueFor } from './Venues';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import { noteCausal } from './EmergenceMeter';
 import { clamp } from '../utils/math';
+import { metersToNorm } from '../data/worldScale';
+import { RAW_KINDS } from '../models/CommerceTypes';
+import { usesRaw } from './Trade';
+import { freshOutlets, noteOutlet } from './WorkRounds';
 
 /**
  * 需要の記憶1件（docs/human-emergence-stage1-fix-spec-2026-12-14.md 4章）：
@@ -76,6 +79,11 @@ const SEEN_CAP = 40;
  */
 export function noteDemand(state: SimulationWorldState, a: WorldAgent, job: JobId, v: number, src: string, ctx: DemandContext = {}): void {
   if (v <= 0) return;
+  // 相手も場所もない不足は記憶に積まない（docs/self-provisioning-work-round-fix-spec-2026-12-14.md 3章）
+  if (ctx.partner === undefined && ctx.x === undefined) {
+    noteCausal(state, 'demand:相手も場所もない不足を積まなかった');
+    return;
+  }
   const w = v * (SRC_WEIGHT[src] ?? 1);
   const live = (n: DemandNote): number => n.v * Math.exp(-(state.tick - n.t) / NOTE_FADE_TICKS);
   const kind = ctx.kind ?? null;
@@ -84,12 +92,14 @@ export function noteDemand(state: SimulationWorldState, a: WorldAgent, job: JobI
   const partner = ctx.partner ?? null;
   const short = ctx.short ?? 1;
   const near = infoDistance(state.scale, 'deedSee');
+  // 同じ働き方・品で、同じ相手か同じ場所の不足は一つの記憶を更新する（器から押し出して入れ直さない）
   const n = a.demandNotes.find(
     (o) => o.job === job && o.kind === kind && (partner !== null ? o.partner === partner : o.partner === null && Math.hypot(o.x - x, o.y - y) <= near)
   );
   if (n) {
     const changed = Math.abs(short - n.short) > SHORT_CHANGE * Math.max(short, n.short, 1e-6);
     if (state.tick - n.t < DEDUPE_TICKS && !changed) {
+      n.t = state.tick;
       noteCausal(state, 'demand:重複を抑えた');
       return;
     }
@@ -98,6 +108,7 @@ export function noteDemand(state: SimulationWorldState, a: WorldAgent, job: JobI
     n.short = short;
     n.x = x;
     n.y = y;
+    noteCausal(state, 'demand:重複更新');
   } else {
     a.demandNotes.push({ job, kind, x, y, partner, short, v: Math.min(5, w), t: state.tick, src });
     if (a.demandNotes.length > NOTE_CAP) {
@@ -110,11 +121,45 @@ export function noteDemand(state: SimulationWorldState, a: WorldAgent, job: JobI
   noteCausal(state, `demand:${src}`);
 }
 
-/** 品が手に入らなかった（売り手がいなかった）：その品を作る職の需要として本人が覚える（自分の不足は軽い） */
+/**
+ * 品が手に入らなかった（売り手がいなかった）：自分の不足として本人が覚える（品ごとに1件を更新）。
+ * 自分の不足は、他人へ売れる需要（職の需要の記憶）には数えない（3章）
+ */
 export function noteShortage(state: SimulationWorldState, a: WorldAgent, kind: TradeKind, short = 1): void {
-  for (const [job, ks] of Object.entries(JOB_PRODUCT) as [JobId, readonly TradeKind[]][]) {
-    if (ks.includes(kind)) noteDemand(state, a, job, 0.5, '見た不足', { kind, short });
+  const w = a.ownWants.find((x) => x.kind === kind);
+  if (w) {
+    w.short = short;
+    w.x = a.x;
+    w.y = a.y;
+    w.t = state.tick;
+    w.n++;
+    noteCausal(state, 'demand:自分の不足を更新（需要に数えない）');
+    return;
   }
+  a.ownWants.push({ kind, short, x: a.x, y: a.y, t: state.tick, n: 1 });
+  noteCausal(state, 'demand:自分の不足を覚えた（需要に数えない）');
+}
+
+/** 需要の記憶が薄れる下限、遠すぎるとみなす距離（住まいから。売り買いの届く範囲の3倍） */
+const NOTE_EXPIRE_V = 0.05;
+const NOTE_FAR_M = 6000;
+
+/** 見直しの日：古い・遠すぎる・相手のいない・支払う見込みのない需要の記憶を捨てる。自分の不足も古ければ忘れる */
+function pruneDemand(state: SimulationWorldState, a: WorldAgent): void {
+  const far = metersToNorm(state.scale, NOTE_FAR_M);
+  a.demandNotes = a.demandNotes.filter((n) => {
+    let why: string | null = null;
+    if (n.v * Math.exp(-(state.tick - n.t) / NOTE_FADE_TICKS) < NOTE_EXPIRE_V) why = '薄れた';
+    else if (Math.hypot(n.x - a.homeX, n.y - a.homeY) > far) why = '遠すぎる';
+    else if (n.partner !== null) {
+      const p = state.agents.find((o) => o.id === n.partner);
+      if (!p) why = '相手がいない';
+      else if (p.wealth < 0.05 && rawFoodTotal(p.larder) + preservedFoodTotal(p.larder) < 0.05) why = '支払いの見込みなし';
+    }
+    if (why) noteCausal(state, `demand:失効:${why}`);
+    return why === null;
+  });
+  a.ownWants = a.ownWants.filter((w) => state.tick - w.t <= NOTE_FADE_TICKS);
 }
 
 /** 需要の記憶の今の強さ（同じ働き方の記憶の和） */
@@ -124,11 +169,12 @@ function demandMemory(state: SimulationWorldState, a: WorldAgent, job: JobId): n
   return Math.min(5, v);
 }
 
-/** 就いた職・売れた品が、本人の需要の記憶にあったか（測定：需要の記憶が仕事・売上につながった数） */
-export function noteDemandLink(state: SimulationWorldState, a: WorldAgent, job: JobId, what: 'job' | 'sale', kind?: TradeKind): void {
-  if (a.demandNotes.some((n) => n.job === job && (kind === undefined || n.kind === null || n.kind === kind))) {
-    noteCausal(state, what === 'job' ? 'demand:記憶が職につながった' : 'demand:記憶が売上につながった');
-  }
+/** 就いた職・売れた品が、本人の需要の記憶にあったか（測定：需要の記憶が仕事・売上につながった数。売上は相手まで一致したかも分ける） */
+export function noteDemandLink(state: SimulationWorldState, a: WorldAgent, job: JobId, what: 'job' | 'sale', kind?: TradeKind, buyer?: number): void {
+  const hits = a.demandNotes.filter((n) => n.job === job && (kind === undefined || n.kind === null || n.kind === kind));
+  if (hits.length === 0) return;
+  noteCausal(state, what === 'job' ? 'demand:記憶が職につながった' : 'demand:記憶が売上につながった');
+  if (what === 'sale' && buyer !== undefined && hits.some((n) => n.partner === buyer)) noteCausal(state, 'demand:記憶の相手に売れた');
 }
 
 /** 見た目の暮らし向き：見える持ち物（道具・手袋・武器・防具・履物）と住まいの具合。正確な塩貨は見えない */
@@ -153,8 +199,13 @@ export function seenJobSignals(state: SimulationWorldState, a: WorldAgent): Seen
     seen.push(o);
     if (seen.length >= SEEN_CAP) break;
   }
+  pruneDemand(state, a);
   const rivals = Object.fromEntries(JOBS.map((j) => [j.id, 0])) as Record<JobId, number>;
-  for (const o of seen) if (o.job) rivals[o.job]++;
+  for (const o of seen) {
+    if (o.job) rivals[o.job]++;
+    // 原料を仕事で使う人を見た：その原料の売り先として覚える（WorkRounds）
+    for (const k of RAW_KINDS) if (usesRaw(o, k)) noteOutlet(state, a, k, o);
+  }
   const n = seen.length + 1;
   const humansSeen = seen.filter((o) => o.species === 'human');
   const share = (f: (o: WorldAgent) => boolean): number => humansSeen.filter(f).length / n;
@@ -186,7 +237,9 @@ export function seenJobSignals(state: SimulationWorldState, a: WorldAgent): Seen
     farmer: 1.0 * foodPressure + mem('farmer'),
     aquaculturist: 0.8 * foodPressure + mem('aquaculturist'),
     herder: 0.4 * foodPressure + mem('herder'),
-    miner: 0.6 * currencyNeed + mem('miner'),
+    // 採掘の見込みは、知る買い手（売れた相手・潮珀を使う人を見た）・依頼・過去の売上から読み、手元の売れ残りで下がる。
+    // 懐の薄さ（貨幣の不足）そのものは採掘の需要にしない（docs/self-provisioning-work-round-fix-spec-2026-12-14.md 2章）
+    miner: 0.6 * Math.min(2, 0.5 * freshOutlets(state, a, 'rawShiohaku') + (a.skills.miner?.ret?.coin ?? 0) / 2) * clamp(1 - (a.larder.rawShiohaku + a.spatial.amber) / 24, 0, 1) + mem('miner'),
     forester: 0.3 * materialsNeed + mem('forester'),
     food_preserver: 0.35 * preserveNeed + mem('food_preserver'),
     minter: a.larder.rawShiohaku > 1 ? 0.4 * currencyNeed + mem('minter') : mem('minter') * 0.5,

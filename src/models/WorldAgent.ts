@@ -299,6 +299,18 @@ export class WorldAgent {
   public workedTicks = 0;
   /** 原料を買えた相手の覚え（最大6件）：相手・品・会った場所・時刻 */
   public suppliers: { id: number; kind: import('./CommerceTypes').RawKind; x: number; y: number; t: number }[] = [];
+  /** 仕事の一巡り：今まさに働いている巡り（始め・場所・働いた時間・作った量。WorkRounds） */
+  public workRound: import('../engine/WorkRounds').OpenRound | null = null;
+  /** 作り終えて、まだ結末（売る・交換・自分で使う・渡す・売れ残り・失う）の出ていない一巡りの品（最大6件。WorkRounds） */
+  public workLots: import('../engine/WorkRounds').WorkLot[] = [];
+  /** 原料の売り先の覚え（最大4件）：品・相手・場所・時刻。売れた・使う人を見た時に書く（WorkRounds） */
+  public rawOutlets: { kind: import('./CommerceTypes').RawKind; id: number; x: number; y: number; t: number }[] = [];
+  /** 自給の道中（職とは別の、本人と家族の食料を得る営み。SelfProvision） */
+  public provision: import('../engine/SelfProvision').ProvisionTrip | null = null;
+  /** 食料を得られる場所の覚え（最大4件）：自分で採れた・見た・家族から聞いた（SelfProvision） */
+  public foodSpots: import('../engine/SelfProvision').FoodSpot[] = [];
+  /** 自分の不足（自分が欲しい物。他人へ売れる需要には数えない。品ごとに1件。JobDemand） */
+  public ownWants: { kind: import('./CommerceTypes').TradeKind; short: number; x: number; y: number; t: number; n: number }[] = [];
   public gestationTimer = 0;
   public cooldown = 0;
   public intent = '環境適応中';

@@ -21,7 +21,9 @@ import type { WorldAgent } from '../models/WorldAgent';
 import { getJobDefinition } from '../data/ecologyAndIndustries';
 import { preservedFoodTotal, rawFoodTotal, takeFood } from '../models/EcosystemGrid';
 import { purchasedFoodShare, isSavingsDayBoundary, settleSavingsDay } from './FoodMarket';
-import { buyFood, buyToLarder, receiveCharity, CHILD_CHARITY_SHARE } from './Trade';
+import { barterForFood, buyFood, buyToLarder, receiveCharity, CHILD_CHARITY_SHARE } from './Trade';
+import { dispose } from './WorkRounds';
+import { noteCausal } from './EmergenceMeter';
 import { eatFromLarder, noteFood } from './FoodSources';
 
 /** 人間1人が1日に食べる食料ユニット */
@@ -214,6 +216,8 @@ export function processFoodConsumptionAndRegime(state: SimulationWorldState): vo
       const keepForChildren = a.familyNeed > 0 && a.satiety >= PARENT_SELF_FIRST ? a.familyNeed * 0.5 : 0;
       let got = eatFromLarder(state, a, a.larder, Math.min(want, Math.max(0, foodHeldOf(a) - keepForChildren)), 'stores');
       cs.foodOwn += got;
+      // 自分の獲った食料を自分で食べた（一巡りの結末：自己消費。WorkRounds）
+      dispose(state, a, 'food', got, 'self');
       for (const id of [a.partnerId ?? -1, a.motherId, a.fatherId]) {
         if (got >= want - 1e-9) break;
         const kin = family(id);
@@ -221,6 +225,9 @@ export function processFoodConsumptionAndRegime(state: SimulationWorldState): vo
         const k = eatFromLarder(state, a, kin.larder, want - got, 'kin');
         got += k;
         cs.foodFromParent += k;
+        // 家族への扶養：家族の手元の食料を分けた（docs/self-provisioning-work-round-fix-spec-2026-12-14.md 1章）
+        dispose(state, kin, 'food', k, 'given');
+        if (k > 0) noteCausal(state, 'self:家族への扶養（手元の食料を分けた）', k);
       }
       if (got < want - 1e-9) {
         const urgency = 1 - a.satiety / APPETITE_SATIETY;
@@ -228,6 +235,15 @@ export function processFoodConsumptionAndRegime(state: SimulationWorldState): vo
           const b = buyFood(state, a, want - got, urgency);
           got += b;
           noteFood(state, a, 'bought', b);
+          // 塩貨で買えなければ、手元の品（原料・道具・手袋）と食料を交換する（Trade.barterForFood）
+          if (got < want - 1e-9 && a.wealth < a.priceSeen.food * (want - got)) {
+            const bartered = barterForFood(state, a, want - got);
+            if (bartered > 0) {
+              const ate = eatFromLarder(state, a, a.larder, Math.min(bartered, want - got), 'stores');
+              got += ate;
+              noteCausal(state, 'self:交換で得て食べた', ate);
+            }
+          }
           // 子を養う親は、買えるうちに子の分（半日分）も持ち帰る
           const short = a.familyNeed * 0.5 - foodHeldOf(a);
           if (short > 0.05 && a.wealth > 0) cs.carry.childBought += buyToLarder(state, a, short);
@@ -242,6 +258,7 @@ export function processFoodConsumptionAndRegime(state: SimulationWorldState): vo
             got += bought;
             noteFood(state, a, 'bought', bought);
             cs.carry.childBought += bought;
+            if (bought > 0) noteCausal(state, 'self:家族への扶養（親が買って食べさせた）', bought);
           }
           if (got < want - 1e-9) {
             const gift = receiveCharity(state, a, want - got, CHILD_CHARITY_SHARE);

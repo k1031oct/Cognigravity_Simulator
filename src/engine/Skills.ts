@@ -22,7 +22,7 @@ import { isSocialBeing } from '../models/SpeciesSociety';
 import { metersToNorm } from '../data/worldScale';
 import { nearbyAgents } from './InformationPropagation';
 import { GROW_TEACH, growIntellect } from './LearningVectors';
-import { noteIncome, noteRound, noteUnpaid } from './WorkReturns';
+import { noteIncome, noteUnpaid } from './WorkReturns';
 
 /** 昼の仕事の習熟が溜まる時定数（働き盛りが1ティック働くと、残りの 1/τ だけ近づく） */
 const WORK_TAU = 50;
@@ -103,9 +103,9 @@ export function noteSale(state: SimulationWorldState, s: WorldAgent, kind: Trade
   } else if (kind === 'rawShiohaku' && s.job === 'aquaculturist') by = 'aquaculturist';
   else if (s.job === GOODS_SKILL[kind] || skillLevel(s, GOODS_SKILL[kind]) > 0) by = GOODS_SKILL[kind];
   else if (kind === 'gloves' && s.job !== null && getJobDefinition(s.job).behavior === 'workshop') by = s.job;
+  // 売れた代金は、次に閉じるその技能の一巡りへ足す。品の一巡りは売れた時に WorkRounds が閉じる
+  // （docs/self-provisioning-work-round-fix-spec-2026-12-14.md 2章。売れた時点だけで別の巡りを立てない）
   if (by) noteEarning(state, s, by, coin);
-  // 作り手の品が売れた：その技能の一巡り（食料の売り上げは、獲る仕事の一巡りに足す。WorkReturns）
-  if (by && kind !== 'food') noteRound(state, s, by, { ok: true, route: 'goods_sale' });
 }
 
 /* ─────────────── 毎ティック ─────────────── */

@@ -19,6 +19,9 @@ declare const process: { argv: string[]; stdout: { write(s: string): void }; res
 import type { Species } from '../../src/models/types';
 import { wForce } from '../../src/engine/WForces';
 import { calcAffinity } from '../../src/utils/math';
+import { estateTotals } from '../../src/engine/Inheritance';
+import { heldOf } from '../../src/engine/WorkRounds';
+import { personalDailyFoodNeed } from '../../src/engine/PopulationCarryingCapacity';
 
 const [seedArg, ticksArg, cond = 'all', gridArg] = process.argv.slice(2);
 const seed = Number(seedArg);
@@ -48,6 +51,7 @@ const rawHeld = (): Record<Raw, number> => {
 const rawStart = rawHeld();
 const rawDiscard = Object.fromEntries(RAWS.map((k) => [k, 0])) as Record<Raw, number>;
 const birthW: number[][] = [];
+const humanDeathCauses: Record<string, number> = {};
 const deathW: number[][] = [];
 let alive = new Map(state.agents.map((a) => [a.id, a]));
 const t0 = performance.now();
@@ -61,7 +65,12 @@ for (let i = 0; i < ticks; i++) {
     if (now.has(id)) continue;
     for (const k of RAWS) rawDiscard[k] += a.larder[k];
     rawDiscard.rawShiohaku += a.spatial.amber;
-    if (a.species === 'human') deathW.push([...a.w]);
+    if (a.species === 'human') {
+      deathW.push([...a.w]);
+      // 亡くなった人間の死因（測定のみ）：本人の記録の死因・毒・傷・寿命・飢え（食料値15未満）・その他
+      const cause = a.deathCause ?? (a.saltLevel >= 100 || a.etherealness >= 100 ? 'poison' : a.wealth > 135 ? 'salt_statue_wealth' : a.energy <= 0 && i + 1 - Math.max(a.lastWoundTick, a.lastThreatHitTick) <= 20 ? 'wound' : a.age >= a.maxAge ? 'age' : a.satiety < 15 ? 'hunger' : 'other');
+      humanDeathCauses[cause] = (humanDeathCauses[cause] ?? 0) + 1;
+    }
   }
   for (const [id, a] of now) if (!alive.has(id) && a.species === 'human') birthW.push([...a.w]);
   alive = now;
@@ -140,6 +149,11 @@ for (const a of state.agents) {
 }
 
 const species = (sp: Species) => state.agents.filter((a) => a.species === sp);
+const rawFoodTotalOf = (a: (typeof state.agents)[number]): number => {
+  let n = 0;
+  for (const v of Object.values(a.larder.food)) n += v;
+  return n;
+};
 const jobs: Record<string, number> = {};
 for (const a of state.agents) if (a.job) jobs[a.job] = (jobs[a.job] ?? 0) + 1;
 const abyssal = species('abyssal');
@@ -223,6 +237,7 @@ for (const a of state.agents) {
 }
 // 原料の流れ・保存則・持ち手の偏り
 const rawEnd = rawHeld();
+const estateEnd = estateTotals(state);
 const flow = (k: string, what: string): number => m.causal[`flow:${k}:${what}`] ?? 0;
 const rawFlows = Object.fromEntries(
   RAWS.map((k) => {
@@ -241,8 +256,11 @@ const rawFlows = Object.fromEntries(
         mintedCoin: flow(k, 'minted_coin'),
         discarded: rawDiscard[k],
         end: rawEnd[k],
+        // 亡くなった人の住まいに残った量（終了時）と、残った物の劣化（docs/self-provisioning-work-round-fix-spec-2026-12-14.md 4章）
+        atPlaces: estateEnd[k] ?? 0,
+        decayed: m.causal[`estate:劣化:${k}`] ?? 0,
         // 説明のつかない増減（正なら流れに数えない入り、負なら数えない出）
-        unexplained: rawEnd[k] - rawStart[k] - produced + consumed + rawDiscard[k],
+        unexplained: rawEnd[k] + (estateEnd[k] ?? 0) - rawStart[k] - produced + consumed + rawDiscard[k] + (m.causal[`estate:劣化:${k}`] ?? 0),
         holders: holders.length,
         topShare: total > 0 ? holders[0] / total : null,
       },
@@ -268,6 +286,8 @@ for (const a of humansEnd) jobsEnd[a.job ?? '-'] = (jobsEnd[a.job ?? '-'] ?? 0) 
 const stage1fix = {
   rawFlows,
   births: { n: birthW.length, w: wDist(birthW) },
+  humanDeathCauses,
+  hybridsBorn: state.totalHybridsBorn,
   deaths: { n: deathW.length, w: wDist(deathW) },
   wByTongue: groupW((a) => String(a.tongue)),
   wByTerritory: groupW((a) => (a.territoryId === null ? '-' : String(a.territoryId))),
@@ -276,8 +296,47 @@ const stage1fix = {
   supplyWanting: state.agents.filter((a) => a.supplyWant).length,
   waitingWork: state.agents.filter((a) => state.tick < a.workWaitUntil).length,
 };
+// 自給と仕事の一巡り（docs/self-provisioning-work-round-fix-spec-2026-12-14.md）：終了時の状態
+const lotsEnd: Record<string, { lots: number; left: number; oldest: number }> = {};
+for (const a of state.agents) {
+  for (const l of a.workLots) {
+    const e = (lotsEnd[`${l.job}:${l.kind}`] ??= { lots: 0, left: 0, oldest: 0 });
+    e.lots++;
+    e.left += l.left;
+    e.oldest = Math.max(e.oldest, state.tick - l.done);
+  }
+}
+let lotShortOfHeld = 0;
+for (const a of state.agents) {
+  const by = new Map<string, number>();
+  for (const l of a.workLots) by.set(l.kind, (by.get(l.kind) ?? 0) + l.left);
+  for (const [k, v] of by) if (v > heldOf(a, k as Parameters<typeof heldOf>[1]) + 1e-6) lotShortOfHeld++;
+}
+const humansNow = species('human');
+const selfRound = {
+  openRounds: state.agents.filter((a) => a.workRound).length,
+  openRoundsByJob: state.agents.reduce<Record<string, number>>((r, a) => (a.workRound ? ((r[a.workRound.job] = (r[a.workRound.job] ?? 0) + 1), r) : r), {}),
+  lotsEnd,
+  lotShortOfHeld,
+  provisioningNow: humansNow.filter((a) => a.provision).length,
+  foodSpots: { holders: humansNow.filter((a) => a.foodSpots.length > 0).length, spots: humansNow.reduce((x, a) => x + a.foodSpots.length, 0) },
+  humanFoodShort: humansNow.filter((a) => a.workCapacity > 0 && rawFoodTotalOf(a) < personalDailyFoodNeed(a)).length,
+  humanSatietyMean: humansNow.length ? humansNow.reduce((x, a) => x + a.satiety, 0) / humansNow.length : null,
+  ownWants: { holders: state.agents.filter((a) => a.ownWants.length > 0).length, wants: state.agents.reduce((x, a) => x + a.ownWants.length, 0) },
+  rawOutlets: { holders: state.agents.filter((a) => a.rawOutlets.length > 0).length, outlets: state.agents.reduce((x, a) => x + a.rawOutlets.length, 0) },
+  demandWithPartner: state.agents.reduce((x, a) => x + a.demandNotes.filter((n) => n.partner !== null).length, 0),
+  demandBySrc: state.agents.reduce<Record<string, number>>((r, a) => {
+    for (const n of a.demandNotes) r[n.src] = (r[n.src] ?? 0) + 1;
+    return r;
+  }, {}),
+  estatesEnd: estateEnd,
+  amberHeldByHumans: humansNow.reduce((x, a) => x + a.larder.rawShiohaku + a.spatial.amber, 0),
+  amberHeldByAll: state.agents.reduce((x, a) => x + a.larder.rawShiohaku + a.spatial.amber, 0),
+  foodUnmet: state.commerce.foodUnmet,
+};
 const stage1 = {
   causal: m.causal,
+  selfRound,
   fix: stage1fix,
   wStats,
   partners: { pairs: pairs.length, axisDiff: [0, 1, 2, 3].map((k) => avg(pairs.map((p) => p.d[k]))), s: avg(pairs.map((p) => p.s)), pull: avg(pairs.map((p) => p.pull)), push: avg(pairs.map((p) => p.push)), w4: avg(pairs.map((p) => p.w4)) },

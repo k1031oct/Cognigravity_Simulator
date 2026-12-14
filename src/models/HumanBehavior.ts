@@ -2,7 +2,12 @@
  * 人間（Human）の昼夜生活周期・施設利用・職能別行動ロジック（DATA_FLOW.md Step 2d 準拠）
  */
 
-import { noteRound } from '../engine/WorkReturns';
+import { addMade, finishProduction, freshOutlets, producedLot, startRound, workTick } from '../engine/WorkRounds';
+import { provisionStep } from '../engine/SelfProvision';
+import { FOOD_JOBS } from '../engine/JobAssignment';
+import { skillLevel } from '../engine/Skills';
+import { noteCausal } from '../engine/EmergenceMeter';
+import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import { digAt } from '../engine/space/PlacePackets';
 import { restsFromDigging } from '../engine/space/CaveOmens';
 import { shunsSpot } from '../engine/space/CaveIns';
@@ -27,7 +32,7 @@ import {
 import { applyLifestyleDay } from './LifestyleFeedback';
 import { isSavingForMission } from '../engine/MissionSystem';
 import { FIRST_PRICES } from './CommerceTypes';
-import { buyFood } from '../engine/Trade';
+import { buyFood, offerHeldRaw } from '../engine/Trade';
 import { checkMisledByRumor, confirmVeinRumor, recalledVeinTarget } from '../engine/InformationPropagation';
 import { TOOL_WORK_BONUS } from '../data/worldConstants';
 import { seenGathering } from '../engine/space/SightChoices';
@@ -54,6 +59,16 @@ export function behaveHuman(
     // 民兵は持ち場に立って見張る（見守りの営み。同じ持ち場で重なれば詰所になる）
     if (agent.task.kind === 'militia' && (state.tick + agent.id) % 4 === 0 && isAt(state, agent, agent.task)) noteWatch(state, agent);
     return { x: agent.task.x, y: agent.task.y };
+  }
+
+  // 自給：本人と養う家族の当面の食料が手元に足りなければ、職や伴侶との暮らしより先に、知る場所へ食べ物を採りに行く
+  // （docs/self-provisioning-work-round-fix-spec-2026-12-14.md 1章。夜は、ひどく飢えているか出かけている途中だけ）
+  if (agent.species === 'human') {
+    const night = agent.humanAutonomy >= 0.72 && (rhythmProgress < 0.22 || rhythmProgress > 0.82);
+    if (!night || agent.provision !== null || agent.satiety < 30) {
+      const p = provisionStep(state, agent, tideLevel, mistLevel);
+      if (p) return p;
+    }
   }
 
   if (agent.partnerId !== null) {
@@ -208,7 +223,13 @@ export function behaveHuman(
       }
     }
     const tideLimit = agent.w[2] > 0.45 ? 0.72 : 0.55;
-    if (tideLevel < tideLimit && state.shiohakuNodes.length > 0 && !restsFromDigging(state, agent) && !agent.spatial.trapped) {
+    // 掘るのは、掘った潮珀の行き先（自分で使う・知っている買い手・依頼）の見込みがある間だけ。
+    // 貨幣の不足そのものは掘る理由にしない（docs/self-provisioning-work-round-fix-spec-2026-12-14.md 2章）
+    const digRoom = digAllowance(state, agent) - (agent.larder.rawShiohaku + agent.spatial.amber);
+    const canDig = tideLevel < tideLimit && state.shiohakuNodes.length > 0 && !restsFromDigging(state, agent) && !agent.spatial.trapped && !waitingForSupply(state, agent);
+    if (canDig && digRoom <= 1e-6) noteCausal(state, 'round:採掘を見送ったティック（売り先の見込みを超える在庫）');
+    if (canDig && digRoom > 1e-6) {
+      startRound(state, agent, 'miner', 'dig', 'rawShiohaku');
       // 鉱脈の噂を聞いていれば、噂の場所へ向かう。欠けた噂で場所がずれていれば、着いても何もない（InformationPropagation）
       const rumor = recalledVeinTarget(state, agent);
       if (rumor && !rumor.node) {
@@ -226,14 +247,16 @@ export function behaveHuman(
       agent.intent = '独自人間周期[昼]：干潟で潮珀採掘';
       if (Math.hypot(agent.x - node.x, agent.y - node.y) < 0.04) {
         if (rumor?.node === node) confirmVeinRumor(state, agent);
-        // 持ち帰れる分だけ掘り出す。持ちきれない残りは鉱脈に残り、また掘りに来る（重さ＝体積×密度。space/Load）
-        const take = fitLoad(state, agent, 'amber', node.value, AMBER_KG, 1);
+        // 掘れる量は、現場で働いたティックごとに、体（体力・働ける力）・道具・技能と鉱脈の残りで決まり、
+        // 背負える分と売り先の見込みの分を超えない（着いたティックに持ちきれる量を即時に得ない。2章）
+        const pace = DIG_PER_TICK * (0.55 + 0.6 * clamp(agent.energy / 100, 0, 1)) * agent.workCapacity * (agent.hasTool ? TOOL_WORK_BONUS : 1) * (1 + skillLevel(agent, 'miner'));
+        const take = fitLoad(state, agent, 'amber', Math.min(pace, node.value, digRoom), AMBER_KG, 0.01);
         if (take > 0) {
           applyLifestyleDay(agent, 'commerce', state.tick);
           // 掘ったのは塩貨ではなく潮珀（持ち主と重さと場所のある物）。収入は売れた時だけ（docs/human-emergence-stage1-fix-spec-2026-12-14.md 1章）
           markWork(state, agent);
           practise(state, agent, 'miner');
-          noteRound(state, agent, 'miner', { ok: true, mat: take, route: 'dig' });
+          addMade(agent, take);
           noteFlow(state, 'rawShiohaku', 'produced', take);
           // 掘った跡は穴になって残り、潮珀は掘った人とともに住まいへ動く（engine/space）
           digAt(state, node.x, node.y, take / 20, agent, '干潟の潮珀を掘った');
@@ -242,21 +265,27 @@ export function behaveHuman(
           agent.spatial.amberY = node.y;
           state.space.stats.amberMined += take;
           agent.noise += 10 * (take / node.value);
-          agent.w[2] = clamp(agent.w[2] + 0.025, -1, 1);
-          agent.gainTransgression(rng.range(3.5, 8.5), state);
+          agent.w[2] = clamp(agent.w[2] + 0.025 * (take / Math.max(take, pace)), -1, 1);
+          agent.gainTransgression(rng.range(3.5, 8.5) * Math.min(1, take / Math.max(1e-6, pace)), state);
           node.value -= take;
           if (node.value < 1) {
             const idx = state.shiohakuNodes.indexOf(node);
             if (idx !== -1) state.shiohakuNodes.splice(idx, 1);
           }
         } else {
-          // 背負いきれず掘れない：住まいへ持ち帰ってからまた来る
+          // 背負いきれず掘れない：住まいへ持ち帰ってからまた来る（持ち帰った時に作り終えとする。SpaceSystem）
           agent.intent = '独自人間周期[昼]：掘った潮珀が重く、住まいへ持ち帰る';
           return { x: agent.homeX, y: agent.homeY };
         }
       }
       return { x: node.x, y: node.y };
     }
+    // 掘り出した潮珀を持っていれば、まず住まいへ持ち帰る（作り終え）
+    if (agent.spatial.amber > 1e-6 && agent.workRound?.kind === 'rawShiohaku') {
+      agent.intent = '独自人間周期[昼]：掘った潮珀を住まいへ持ち帰る';
+      return { x: agent.homeX, y: agent.homeY };
+    }
+    if (agent.workRound?.kind === 'rawShiohaku') finishProduction(state, agent);
     // 亜鉛手袋は「手袋を手に入れる」課題として市場で買う（MissionSystem）
     agent.noise += 0.12;
     applyLifestyleDay(agent, 'commerce', state.tick);
@@ -264,7 +293,11 @@ export function behaveHuman(
     const market = venueFor(state, agent, 'market');
     const at = market ?? gatherPlace(state, agent);
     agent.intent = market ? `独自人間周期[昼]：${market.name}で塩貨取引` : '独自人間周期[昼]：集まり場で塩貨取引';
-    if (isAt(state, agent, at)) markWork(state, agent);
+    if (isAt(state, agent, at)) {
+      markWork(state, agent);
+      // 手元の原料（掘った潮珀など）を、そこで使う人へ売り込む・食料と交換する（Trade.offerHeldRaw）
+      if ((state.tick + agent.id) % 3 === 0) offerHeldRaw(state, agent);
+    }
     return at;
   }
 
@@ -286,7 +319,7 @@ export function behaveHuman(
       // 作った品は自分の手元に置き、買い手に売る（材 0.5 を使う）
       if (useOwn(state, agent, 'materials', 0.5, 'wares') < 0.5 - 1e-6) return bench;
       agent.larder.wares++;
-      noteRound(state, agent, 'artisan', { ok: true, mat: 1, route: 'wares' });
+      producedLot(state, agent, 'artisan', 'wares', 'wares', 1, state.tick - FOOD_DAY_TICKS / 2, 0);
       noteActivity(state, 'workshop', agent, agent.x, agent.y);
       agent.noise += 2;
       agent.w[1] = clamp(agent.w[1] + 0.02, -1, 1);
@@ -303,6 +336,8 @@ export function behaveHuman(
     agent.gainTransgression(boundaryTouch(agent, FIELD_TRANSGRESSION), state);
     // 働き手は住まいの近くの浜・畑で働く（高さは仕事の場所のまま）。着いている間だけ仕事が進む（IndustrySupplyChainEngine）
     const spot = { x: clamp(agent.homeX + ((agent.id % 7) - 3) * metersToNorm(state.scale, 120), 0.02, 0.98), y };
+    // 食料を獲る仕事の一巡りは、仕事場へ向かう時に始まる（WorkRounds）
+    if (FOOD_JOBS.has(agent.job) && agent.job !== 'food_preserver') startRound(state, agent, agent.job, 'food_work', 'food');
     if (isAt(state, agent, spot) || Math.hypot(agent.x - spot.x, agent.y - spot.y) < metersToNorm(state.scale, 80)) markWork(state, agent);
     return spot;
   }
@@ -393,4 +428,23 @@ function markWork(state: SimulationWorldState, a: WorldAgent): void {
   if (waitingForSupply(state, a)) return;
   a.atWorkTick = state.tick;
   a.workedTicks++;
+  workTick(state, a);
+}
+
+/** 1ティックに掘れる潮珀（一人前・道具なし・技能なし・体力の真ん中で約 0.85 単位） */
+const DIG_PER_TICK = 1;
+/** 売り先を知らない人が試しに掘って持っておく量、売り先1つあたり持っておける量、自分で鋳る人の手元の量 */
+const DIG_TRIAL_UNITS = 4;
+const DIG_PER_OUTLET = 12;
+const DIG_OWN_USE = 6;
+
+/**
+ * 掘った潮珀を手元に持っておける量：自分で使う（鋳造師）分、知っている売り先（売れた相手・使う人を見た）と
+ * 受けた依頼の分、未経験・売り先なしでも試しに掘る分。売れ残った巡りが多いほど試しの分は減る（WorkReturns の要約）
+ */
+function digAllowance(state: SimulationWorldState, a: WorldAgent): number {
+  if (a.job === 'minter') return DIG_OWN_USE;
+  const outlets = freshOutlets(state, a, 'rawShiohaku') + a.demandNotes.filter((n) => n.job === 'miner' && n.partner !== null).length;
+  const miss = a.skills.miner?.ret?.miss ?? 0;
+  return DIG_TRIAL_UNITS * (1 - miss) + DIG_PER_OUTLET * outlets;
 }

@@ -50,6 +50,8 @@ export interface WorkReturn {
   harm: number;
   /** 支払われなかった・売れ残った・相手が見つからなかった割合の要約 */
   miss: number;
+  /** 最後に一巡りを閉じたティック（時間の分からない経路の巡りの長さを、前の巡りからの間で読む。WorkReturns） */
+  lastEnd?: number;
   /** 次の一巡りに足す、まだ閉じていない塩貨と未払い（品の代金・手間賃は、仕事の一巡りと別の時に入る） */
   pendingCoin: number;
   pendingMiss: number;

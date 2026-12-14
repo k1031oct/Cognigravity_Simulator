@@ -129,6 +129,8 @@ export interface SimulationWorldState {
   ecosystem: EcosystemState;
   /** 都市倉庫の資源在庫（v3_5.md 2.2） */
   warehouse: WarehouseInventory;
+  /** 受け継ぐ人のいない亡くなった人の物：住まいの場所に残り、見つけた人が使う（Inheritance） */
+  estates: import('../engine/Inheritance').Estate[];
   /** 食料充足率 R_food（v3_5.md 第4節） */
   foodSufficiency: number;
   /**
@@ -345,6 +347,7 @@ export function createInitialWorldState(worldSeed: number, scale: WorldScale = W
     scale,
     agentGrid: null,
     warehouse: createInitialWarehouse(),
+    estates: [],
     foodSufficiency: 0,
     foodSufficiencyFelt: 0,
     foodInflowDaily: 0,

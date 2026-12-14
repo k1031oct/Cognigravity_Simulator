@@ -1,0 +1,226 @@
+/**
+ * 自給（docs/self-provisioning-work-round-fix-spec-2026-12-14.md 1章）
+ *
+ * 職業は生活のすべてではない。本人と養う家族の食料が手元に足りなければ、職にかかわらず、
+ * 知る場所・見た場所・家族から聞いた場所へ行き、その場所の帯域の野生の食料を自分の手で採る（狩る）。
+ *  - 場所は本人の覚え（foodSpots）か、いま見える範囲で食料を獲っている人の仕事場か、伴侶・親の覚えだけ。
+ *    どれもなければ住まいの近くを歩いて探す（世界の資源の一覧は使わない）。
+ *  - 保証された配給ではない：移動にかかる時間、場所の帯域の枯渇（台帳）、潮（干潟は干いている時だけ採りやすい）、
+ *    霧（山の帯域）、脅威（傷を負った・覚えている脅威が近い）、道具、技能、運べる重さで採れる量が変わり、失敗もある。
+ *  - 買う・交換する・分けてもらうは、食事の時（PopulationCarryingCapacity・Trade.barterForFood）に起きる。
+ *  - 食料を獲る職（漁・農・養殖・牧畜）の人は、仕事そのものが自給を含むので、ここでは出かけない（食料職は余りを生む働き方。
+ *    自給分と売りに出せる余りは IndustrySupplyChainEngine で分けて数える）。
+ * 海・山の民は人間と同じ細かさにしていない（種族の食料は NativeMetabolism のまま）。
+ */
+
+import type { SimulationWorldState } from '../models/WorldState';
+import type { WorldAgent } from '../models/WorldAgent';
+import { harvestProduct } from '../models/EcosystemGrid';
+import { SPECIES_FOOD_ITEM } from '../data/foodItems';
+import { FOOD_UNIT_KG } from '../data/materials';
+import { bandAt } from '../data/biomes';
+import type { BandId } from '../data/biomes';
+import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
+import { infoDistance } from '../data/informationChannels';
+import { metersToNorm } from '../data/worldScale';
+import { TOOL_WORK_BONUS } from '../data/worldConstants';
+import { clamp } from '../utils/math';
+import { partsTaker } from './Harvesting';
+import { nearbyAgents } from './InformationPropagation';
+import { personalDailyFoodNeed } from './PopulationCarryingCapacity';
+import { carryCapKg, loadKg } from './space/Load';
+import { skillLevel } from './Skills';
+import { noteCausal } from './EmergenceMeter';
+import { FOOD_JOBS } from './JobAssignment';
+import { foodHeld } from './Trade';
+
+export interface FoodSpot {
+  x: number;
+  y: number;
+  t: number;
+  src: 'own' | 'seen' | 'rumor' | 'search';
+  ok: number;
+  fail: number;
+}
+
+export interface ProvisionTrip {
+  start: number;
+  x: number;
+  y: number;
+  src: FoodSpot['src'];
+  /** 持ち帰りたい量（本人と養う家族の分） */
+  target: number;
+  got: number;
+  /** 着いて採った（試みた）ティック */
+  worked: number;
+}
+
+/** 手元に本人と家族の何日分あれば出かけないか */
+const HOLD_DAYS = 1;
+/** これより食料値が高ければ、子が飢えていない限り出かけない */
+const PROVISION_SATIETY = 65;
+/** 1ティックに採れる手間（台帳のユニット。一人前・道具なし・技能なし） */
+const GATHER_EFFORT = 0.09;
+/** 着いてから採り続けられるティック、道中を含めた一巡りの上限 */
+const GATHER_TICKS = 10;
+const TRIP_TICKS = FOOD_DAY_TICKS / 2;
+/** 着いたとみなす距離（m） */
+const ARRIVE_M = 80;
+/** 出かける体力の下限 */
+const MIN_ENERGY = 30;
+/** 覚えている脅威を避ける距離（見える範囲の何倍か） */
+const THREAT_AVOID = 1.5;
+
+const c = (state: SimulationWorldState, key: string, n = 1): void => noteCausal(state, `self:${key}`, n);
+
+/** 本人と養う家族の当面の食料が足りないか */
+export function needsProvision(_state: SimulationWorldState, a: WorldAgent): boolean {
+  if (a.species !== 'human' || a.workCapacity <= 0 || a.energy < MIN_ENERGY || a.spatial.trapped) return false;
+  if (a.job && FOOD_JOBS.has(a.job) && a.job !== 'food_preserver') return false;
+  if (a.satiety >= PROVISION_SATIETY && !a.childHungry) return false;
+  return foodHeld(a) < (personalDailyFoodNeed(a) + a.familyNeed) * HOLD_DAYS;
+}
+
+function pickSpot(state: SimulationWorldState, a: WorldAgent): { x: number; y: number; src: FoodSpot['src'] } {
+  // 1. 自分の覚え：うまくいった回数が多く、近い場所
+  let best: FoodSpot | null = null;
+  let bestScore = -Infinity;
+  for (const s of a.foodSpots) {
+    const score = s.ok - 2 * s.fail - Math.hypot(s.x - a.homeX, s.y - a.homeY) * 20;
+    if (score > bestScore) {
+      bestScore = score;
+      best = s;
+    }
+  }
+  if (best && best.ok >= best.fail) return { x: best.x, y: best.y, src: best.src === 'search' ? 'own' : best.src };
+  // 2. いま見える範囲で食料を獲っている人（漁・猟・畑で働いている人、自給で採っている人）の場所
+  const r = infoDistance(state.scale, 'deedSee');
+  let seen: WorldAgent | null = null;
+  let sd = Infinity;
+  for (const o of nearbyAgents(state, a.x, a.y, r)) {
+    if (o === a || o.species !== 'human') continue;
+    const d = Math.hypot(o.x - a.x, o.y - a.y);
+    if (d > r || d >= sd) continue;
+    const working = o.job !== null && FOOD_JOBS.has(o.job) && o.job !== 'food_preserver' && state.tick - o.atWorkTick <= 1;
+    const gathering = o.provision !== null && Math.hypot(o.x - o.provision.x, o.y - o.provision.y) < metersToNorm(state.scale, ARRIVE_M);
+    if (!working && !gathering) continue;
+    seen = o;
+    sd = d;
+  }
+  if (seen) return { x: seen.x, y: seen.y, src: 'seen' };
+  // 3. 伴侶・親の覚え（家族から聞いた場所）
+  for (const id of [a.partnerId ?? -1, a.motherId, a.fatherId]) {
+    if (id < 0) continue;
+    const kin = state.agents.find((x) => x.id === id);
+    const s = kin?.foodSpots.find((x) => x.ok > x.fail);
+    if (s) return { x: s.x, y: s.y, src: 'rumor' };
+  }
+  // 4. 覚えがなければ、住まいの近くの浜（海側）を、日ごとにずらして歩いて探す
+  const day = Math.floor(state.tick / FOOD_DAY_TICKS);
+  const step = ((day + a.id) % 5) - 2;
+  return { x: clamp(a.homeX + step * r * 1.2, 0.04, 0.96), y: clamp(a.homeY + 0.06, 0.3, 0.8), src: 'search' };
+}
+
+function rememberSpot(state: SimulationWorldState, a: WorldAgent, t: ProvisionTrip, ok: boolean): void {
+  const near = metersToNorm(state.scale, 200);
+  let s = a.foodSpots.find((x) => Math.hypot(x.x - t.x, x.y - t.y) <= near);
+  if (!s) {
+    if (!ok) return;
+    s = { x: t.x, y: t.y, t: state.tick, src: t.src === 'search' ? 'own' : t.src, ok: 0, fail: 0 };
+    a.foodSpots.push(s);
+    if (a.foodSpots.length > 4) {
+      let worst = 0;
+      for (let i = 1; i < a.foodSpots.length; i++) if (a.foodSpots[i].ok - a.foodSpots[i].fail < a.foodSpots[worst].ok - a.foodSpots[worst].fail) worst = i;
+      a.foodSpots.splice(worst, 1);
+    }
+  }
+  s.t = state.tick;
+  if (ok) s.ok++;
+  else s.fail++;
+  // 二度続けて空振った場所は忘れる（同じ失敗を繰り返さない）
+  if (s.fail >= 2 && s.fail > s.ok) a.foodSpots.splice(a.foodSpots.indexOf(s), 1);
+}
+
+function endTrip(state: SimulationWorldState, a: WorldAgent, why: string): void {
+  const t = a.provision!;
+  a.provision = null;
+  const ok = t.got > 1e-6;
+  const ticks = Math.max(1, state.tick - t.start);
+  c(state, ok ? '成功' : '失敗');
+  c(state, `結末:${why}`);
+  c(state, '時間', ticks);
+  c(state, `場所の出どころ:${t.src}`);
+  if (ok) c(state, '食料', t.got);
+  rememberSpot(state, a, t, ok);
+}
+
+/** 覚えている脅威が場所の近くにあるか（本人の覚えだけ） */
+function threatNear(state: SimulationWorldState, a: WorldAgent, x: number, y: number): boolean {
+  const m = a.knownMemories.threat;
+  if (!m) return false;
+  return Math.hypot(m.packet.x - x, m.packet.y - y) <= infoDistance(state.scale, 'deedSee') * THREAT_AVOID;
+}
+
+/**
+ * 自給の一歩（HumanBehavior から呼ぶ）。出かけていれば行き先を返す。出かけないなら null
+ */
+export function provisionStep(state: SimulationWorldState, a: WorldAgent, tideLevel: number, mistLevel: number): { x: number; y: number } | null {
+  let t = a.provision;
+  if (!t) {
+    if (!needsProvision(state, a)) return null;
+    const spot = pickSpot(state, a);
+    if (threatNear(state, a, spot.x, spot.y)) {
+      c(state, '見送り:覚えている脅威が近い');
+      return null;
+    }
+    t = a.provision = { start: state.tick, x: spot.x, y: spot.y, src: spot.src, target: (personalDailyFoodNeed(a) + a.familyNeed) * HOLD_DAYS * 1.5, got: 0, worked: 0 };
+    c(state, '試行');
+    if (a.familyNeed > 0) c(state, '家族の分も採りに出た');
+  }
+  if (state.tick - t.start > TRIP_TICKS) {
+    endTrip(state, a, '時間切れ');
+    return null;
+  }
+  if (a.energy < MIN_ENERGY * 0.7) {
+    endTrip(state, a, '疲れて引き返した');
+    return null;
+  }
+  if (state.tick - Math.max(a.lastWoundTick, a.lastThreatHitTick) <= 2) {
+    endTrip(state, a, '傷を負って引き返した');
+    return null;
+  }
+  a.intent = t.src === 'search' ? '自給：住まいの近くで食べ物を探す' : '自給：知っている場所へ食べ物を採りに行く';
+  if (Math.hypot(a.x - t.x, a.y - t.y) > metersToNorm(state.scale, ARRIVE_M)) return { x: t.x, y: t.y };
+  // 着いた：その場所の帯域の野生の食料を、体・道具・技能・潮・霧に応じて採る（台帳の枯渇に従う）
+  t.worked++;
+  const band = bandAt(t.y) as BandId;
+  const tide = band === 4 || band === 5 ? clamp(1.3 - tideLevel, 0.3, 1.2) : 1;
+  const mist = band <= 2 ? clamp(1 - 0.6 * mistLevel, 0.3, 1) : 1;
+  const effort = GATHER_EFFORT * (0.55 + 0.6 * clamp(a.energy / 100, 0, 1)) * (a.hasTool ? TOOL_WORK_BONUS : 1) * (1 + skillLevel(a, 'fisher_hunter')) * tide * mist * a.workCapacity;
+  // 運べる重さ：ほかに背負っている荷を除いた分だけ
+  const free = Math.max(0, carryCapKg(a) - loadKg(state, a) - foodHeld(a) * FOOD_UNIT_KG.fish);
+  const want = Math.min(effort, t.target - t.got, free / Math.max(1e-6, FOOD_UNIT_KG.fish));
+  let got = 0;
+  if (want > 1e-6) {
+    const take = partsTaker(state, a, 'forage');
+    got = harvestProduct(state.ecosystem, 'rawFood', want, (id, amount) => {
+      a.larder.food[SPECIES_FOOD_ITEM[id] ?? 'greens'] += amount;
+      take(id, amount);
+    }, [band]);
+  }
+  t.got += got;
+  a.energy = Math.max(0, a.energy - 0.25);
+  if (t.got >= t.target - 1e-6) {
+    endTrip(state, a, '持ち帰れる分を採った');
+    return null;
+  }
+  if (want <= 1e-6) {
+    endTrip(state, a, t.got > 0 ? '背負いきれない' : '運べない');
+    return null;
+  }
+  if (t.worked >= GATHER_TICKS) {
+    endTrip(state, a, t.got > 1e-6 ? '採れた分で引き上げた' : '何も採れなかった');
+    return null;
+  }
+  return { x: t.x, y: t.y };
+}

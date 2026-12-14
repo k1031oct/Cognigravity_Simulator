@@ -118,6 +118,8 @@ export function processLifeCycleAndFates(state: SimulationWorldState, rng: Seede
 
     if (a.species === 'highlander' && (a.etherealness >= 100 || a.age >= a.maxAge || a.energy <= 0)) {
       noteNativeDeath(state, a);
+      // 手元の物は相続・住まいへの残留で追う（世界から消さない。Inheritance）
+      inheritOnDeath(state, a);
       state.dispersedCount++;
       state.naturalDeaths++;
       noteSpeciesDeath(state, a);
@@ -136,6 +138,7 @@ export function processLifeCycleAndFates(state: SimulationWorldState, rng: Seede
 
     if (a.species === 'abyssal' && (a.noise >= 98 || a.age >= a.maxAge || a.energy <= 0)) {
       noteNativeDeath(state, a);
+      inheritOnDeath(state, a);
       state.sedimentCount++;
       state.naturalDeaths++;
       noteSpeciesDeath(state, a);

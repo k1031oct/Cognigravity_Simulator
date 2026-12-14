@@ -45,6 +45,7 @@ import { nearbyAgents } from './InformationPropagation';
 import { metersToNorm } from '../data/worldScale';
 import { severityOf } from './Medicine';
 import { clamp } from '../utils/math';
+import { producedLot } from './WorkRounds';
 
 /** 見直しの間隔（生態系の MacroTick と同じ。ずらして重ならないようにする） */
 const HARVEST_PHASE = 5;
@@ -327,8 +328,14 @@ function make(state: SimulationWorldState, a: WorldAgent, r: CraftRecipe, mats: 
     equip(a, r.kind);
     return;
   }
-  if (r.kind === 'weapon') a.larder.weapons += 1;
-  else if (r.kind === 'tool') a.larder.tools += 1;
+  // 作り手の品は一巡りの品になり、売れる・交換・使うまで閉じない（WorkRounds）
+  if (r.kind === 'weapon') {
+    a.larder.weapons += 1;
+    if (a.job) producedLot(state, a, a.job, 'craft_recipe', 'weapons', 1, state.tick - ECOLOGY_MACRO_TICK, 0);
+  } else if (r.kind === 'tool') {
+    a.larder.tools += 1;
+    if (a.job) producedLot(state, a, a.job, 'craft_recipe', 'tools', 1, state.tick - ECOLOGY_MACRO_TICK, 0);
+  }
   else a.crafted[r.kind] = (a.crafted[r.kind] ?? 0) + 1;
 }
 

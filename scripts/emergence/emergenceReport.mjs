@@ -136,7 +136,8 @@ L.push(`- 指示書: ${SPEC}（前々指示 docs/emergence-meter-expectation-gri
 L.push(`- 実行した条件: ${[...modes].join('、')}`);
 L.push(`- 基準コード: ${BASE}`);
 L.push(`- 対象コミット: ${git('rev-parse HEAD')}（作業ツリーの src・scripts の変更 ${git('status --porcelain -- src scripts') ? 'あり' : 'なし'}）`);
-L.push(`- 変更ファイル（基準から）: ${git(`diff --name-only ${BASE} HEAD -- src scripts`).split('\n').filter(Boolean).join('、')}`);
+const DIFF_FROM = opt('diff-from', BASE);
+L.push(`- 変更ファイル（${DIFF_FROM === BASE ? '基準から' : `${DIFF_FROM.slice(0, 7)} から`}）: ${git(`diff --name-only ${DIFF_FROM} HEAD -- src scripts`).split('\n').filter(Boolean).join('、')}`);
 L.push(`- 型チェック: ${tsc}`);
 L.push(`- ビルド: ${build}`);
 L.push(`- 実行環境: Node ${process.version}、CPU ${cpus().length}（${cpus()[0]?.model ?? '?'}）、メモリ ${(totalmem() / 2 ** 30).toFixed(1)}GB、並列度 ${PARALLEL}`);
@@ -259,6 +260,111 @@ function sectionMain(title, rs) {
   sectionFix(rs);
   sectionStage1(rs);
   sectionStage1Fix(rs);
+  sectionSelfRound(rs);
+}
+
+/** 自給と仕事の一巡り（docs/self-provisioning-work-round-fix-spec-2026-12-14.md）の値。測定器の件数と終了時の状態 */
+function sectionSelfRound(rs) {
+  const withR = rs.filter((r) => r.result.stage1?.selfRound);
+  if (withR.length === 0) return;
+  const kv = (o, d = 2) => Object.entries(o ?? {}).sort(([a], [b]) => a.localeCompare(b)).map(([a, b]) => `${a} ${typeof b === 'number' ? f(b, d) : b}`).join('、') || '0';
+  const pick = (o, pre) => Object.fromEntries(Object.entries(o ?? {}).filter(([k]) => k.startsWith(pre)).map(([k, v]) => [k.slice(pre.length), v]));
+  const g = (c, k) => c[k] ?? 0;
+  L.push('## 自給と仕事の一巡り（docs/self-provisioning-work-round-fix-spec-2026-12-14.md。実行全体の測定器の値と終了時の状態）', '');
+
+  L.push('### 人口・出生・死因・施設（終了時と実行全体）', '');
+  head('シード', '人間/山/海', '人間の最多', '世界の終わり', '混血の誕生（累計）', '生まれた人間', '亡くなった人間', '人間の死因', '食べられなかった食事', '施設（種類別）', '住まい', '概念 試み/命名', '通訳', '協定 成立/破棄');
+  for (const r of withR) {
+    const d = r.result;
+    const fx = d.stage1.fix;
+    row(d.seed, `${d.pop.human}/${d.pop.highlander}/${d.pop.abyssal}`, d.maxHumanPop, d.endings, fx.hybridsBorn ?? 'n/a', fx.births.n, fx.deaths.n, kv(fx.humanDeathCauses, 0), d.stage1.selfRound.foodUnmet ?? 'n/a', kv(d.venuesByKind, 0), d.dwellings, `${d.conceptsTried}/${d.conceptsNamed}`, d.interpreters, `${d.pactsFormed}/${d.pactsBroken}`);
+  }
+  L.push('', '- 人間の死因：本人の記録の死因（お産・新生児）、毒（塩化・霧化）、塩の像（富）、傷（20 Tick 以内の傷・脅威）、寿命、飢え（亡くなった時の食料値15未満）、その他。測定スクリプトが亡くなった人の最後の状態から分けた値。', '');
+
+  L.push('### 自給（職とは別の、本人と家族の食料を得る営み）', '');
+  head('シード', '試行', '成功', '失敗', '結末', '採れた食料', '時間（Tick計）', '場所の出どころ', '見送り', '家族の分も採りに出た', '家族への扶養（手元を分けた）', '家族への扶養（親が買って食べさせた）', '交換で得て食べた', '食料職の自給分', '食料職の余り（売りに出せる分）', '終了時：出かけている人/食べ物の場所を覚えた人・件数/手元の食料が1日分未満の働ける人間/人間の食料値の平均');
+  for (const r of withR) {
+    const c = r.result.stage1.causal;
+    const x = r.result.stage1.selfRound;
+    const self = pick(c, 'self:');
+    row(r.result.seed, g(self, '試行'), g(self, '成功'), g(self, '失敗'), kv(pick(c, 'self:結末:'), 0), f(g(self, '食料')), f(g(self, '時間'), 0), kv(pick(c, 'self:場所の出どころ:'), 0), kv(pick(c, 'self:見送り:'), 0), g(self, '家族の分も採りに出た'), f(g(self, '家族への扶養（手元を分けた）')), f(g(self, '家族への扶養（親が買って食べさせた）')), f(g(self, '交換で得て食べた')), f(g(self, '食料職の自給分')), f(g(self, '食料職の余り')), `${x.provisioningNow}/${x.foodSpots.holders}・${x.foodSpots.spots}/${x.humanFoodShort}/${f(x.humanSatietyMean, 1)}`);
+  }
+  L.push('');
+
+  L.push('### 仕事の一巡り（職ごと。開始から結末まで）', '');
+  L.push('- 結末：自己消費・売却・交換・渡した（家族・施し）は品の行き先のうち最も多かったもの。売れ残り＝作り終えてから3生活日（120 Tick）売れも使われもしない残りがあった、または結末待ちの器（6件）からあふれた。諦め＝何も得ずにやめた（鉱脈が見つからない・獲れない）。失った＝傷み・壊された・盗られた・持ち主の死。時間＝始めから結末までのTickの合計。在庫を抱えた期間＝作り終えから結末までのTickの合計。量の単位は品の単位（食料はユニット）。', '');
+  head('シード', '職', '開始', '結末（件）', '時間計', '在庫を抱えた期間計', '収入（売れた代金）', '売却量', '交換量', '自己消費量', '渡した量', '売れ残り量', '失った量（うち持ち主の死）', '終了時 開いている巡り/結末待ちの残り');
+  for (const r of withR) {
+    const c = r.result.stage1.causal;
+    const x = r.result.stage1.selfRound;
+    const jobs = new Set();
+    for (const k of Object.keys(c)) {
+      const m = /^round:(?:開始|結末|時間|在庫を抱えた期間|収入|売却量|交換量|自己消費量|渡した量|売れ残り量|失った量|持ち主の死で閉じた量):([a-z_]+)/.exec(k);
+      if (m) jobs.add(m[1]);
+    }
+    for (const j of Object.keys(x.openRoundsByJob)) jobs.add(j);
+    for (const j of [...jobs].sort()) {
+      const left = Object.entries(x.lotsEnd).filter(([k]) => k.startsWith(`${j}:`)).map(([k, v]) => `${k.split(':')[1]} ${f(v.left)}`).join('、') || '0';
+      row(r.result.seed, j, g(c, `round:開始:${j}`), kv(pick(c, `round:結末:${j}:`), 0), f(g(c, `round:時間:${j}`), 0), f(g(c, `round:在庫を抱えた期間:${j}`), 0), f(g(c, `round:収入:${j}`)), f(g(c, `round:売却量:${j}`)), f(g(c, `round:交換量:${j}`)), f(g(c, `round:自己消費量:${j}`)), f(g(c, `round:渡した量:${j}`)), f(g(c, `round:売れ残り量:${j}`)), `${f(g(c, `round:失った量:${j}`))}（${f(g(c, `round:持ち主の死で閉じた量:${j}`))}）`, `${x.openRoundsByJob[j] ?? 0}/${left}`);
+    }
+  }
+  L.push('');
+  head('シード', '職の人数（全種族、終了時）', '人間の職（終了時）', '採掘を見送ったTick（売り先の見込みを超える在庫）', '原料の売り込み・交換（件）', '交換の量', '原料の売り先を覚えた人/件数');
+  for (const r of withR) {
+    const c = r.result.stage1.causal;
+    const x = r.result.stage1.selfRound;
+    const barter = pick(c, 'barter:');
+    const counts = Object.fromEntries(Object.entries(barter).filter(([k]) => !k.endsWith('の量')));
+    const qty = Object.fromEntries(Object.entries(barter).filter(([k]) => k.endsWith('の量')));
+    row(r.result.seed, kv(r.result.jobs, 0), kv(r.result.stage1.fix.jobsEnd, 0), g(c, 'round:採掘を見送ったティック（売り先の見込みを超える在庫）'), kv(counts, 0), kv(qty), `${x.rawOutlets.holders}/${x.rawOutlets.outlets}`);
+  }
+  L.push('');
+
+  L.push('### 潮珀の行き先', '');
+  head('シード', '採掘', '売却（塩貨）', '売却の塩貨', '交換（物々）', '鋳造で使った', '鋳た塩貨', '採掘の一巡り 売れ残り量', '相続', '住まいに残った', '残った物から見つかった', '終了時 住まいに残っている', '劣化', '終了時 手元（全員/人間）');
+  for (const r of withR) {
+    const c = r.result.stage1.causal;
+    const x = r.result.stage1.selfRound;
+    const rf = r.result.stage1.fix.rawFlows.rawShiohaku;
+    row(r.result.seed, f(rf.produced), f(g(c, 'flow:rawShiohaku:sold') - g(c, 'barter:rawShiohakuの量')), f(rf.tradedCoin), f(g(c, 'barter:rawShiohakuの量')), f(rf.consumed), f(rf.mintedCoin), f(g(c, 'round:売れ残り量:miner')), f(g(c, 'estate:相続:rawShiohaku')), f(g(c, 'estate:住まいに残った:rawShiohaku')), f(g(c, 'estate:発見:rawShiohaku')), f(x.estatesEnd.rawShiohaku ?? 0), '0（潮珀は朽ちない）', `${f(x.amberHeldByAll)}/${f(x.amberHeldByHumans)}`);
+  }
+  L.push('');
+
+  L.push('### 亡くなった人の物（相続・住まいへの残留・発見・劣化）', '');
+  head('シード', '相続（件、受け手別）', '相続した量', '住まいに残った（件）', '住まいに残った量', '見つかった（件）', '見つかった量', '見つかるまでのTick（平均）', '劣化', '終了時に場所に残っている', '持ち主なく失われた（第2段階対象。件）');
+  for (const r of withR) {
+    const c = r.result.stage1.causal;
+    const x = r.result.stage1.selfRound;
+    const inh = pick(c, 'estate:相続:');
+    const inhN = Object.fromEntries(Object.entries(inh).filter(([k]) => k.startsWith('件:')).map(([k, v]) => [k.slice(2), v]));
+    const inhQ = Object.fromEntries(Object.entries(inh).filter(([k]) => !k.startsWith('件')));
+    const left = pick(c, 'estate:住まいに残った:');
+    const found = pick(c, 'estate:発見:');
+    const { 件: leftN, ...leftQ } = left;
+    const { 件: foundN, ...foundQ } = found;
+    const { count, ...endQ } = x.estatesEnd;
+    row(r.result.seed, kv(inhN, 0), kv(inhQ), leftN ?? 0, kv(leftQ), foundN ?? 0, kv(foundQ), foundN ? f(g(c, 'estate:発見までのティック') / foundN, 1) : 'n/a', kv(pick(c, 'estate:劣化:')), `${count}件：${kv(endQ)}`, kv(pick(c, 'stock:持ち主なく失われた:'), 0));
+  }
+  L.push('');
+
+  L.push('### 需要の記憶', '');
+  head('シード', '持つ人/件数（終了時）', '相手のある記憶（終了時）', '出どころ（終了時）', '器（8件）いっぱいの人', '押し出し', '重複更新', '重複を抑えた', '失効（理由別）', '相手も場所もない不足を積まなかった', '自分の不足（覚えた/更新。需要に数えない）', '自分の不足 持つ人/件数（終了時）', '記憶が職につながった', '記憶が仕事につながった', '記憶が売上につながった（うち記憶の相手に売れた）');
+  for (const r of withR) {
+    const c = r.result.stage1.causal;
+    const x = r.result.stage1.selfRound;
+    const s1 = r.result.stage1;
+    row(r.result.seed, `${s1.demandNotes.holders}/${s1.demandNotes.notes}`, x.demandWithPartner, kv(x.demandBySrc, 0), s1.fix.demandAtCap, g(c, 'demand:器からあふれて押し出し'), g(c, 'demand:重複更新'), g(c, 'demand:重複を抑えた'), kv(pick(c, 'demand:失効:'), 0), g(c, 'demand:相手も場所もない不足を積まなかった'), `${g(c, 'demand:自分の不足を覚えた（需要に数えない）')}/${g(c, 'demand:自分の不足を更新（需要に数えない）')}`, `${x.ownWants.holders}/${x.ownWants.wants}`, g(c, 'demand:記憶が職につながった'), g(c, 'demand:記憶が仕事につながった'), `${g(c, 'demand:記憶が売上につながった')}（${g(c, 'demand:記憶の相手に売れた')}）`);
+  }
+  L.push('');
+
+  L.push('### 所有者・場所・時間の欠け', '');
+  head('シード', '倉庫（持ち主のない置き場）に残った欄', '結末待ちの量が手元より多い人（終了時）', '持ち主なく失われた（件）', '時間を経路が渡さず、前の巡りからの間で読んだ一巡り（経路別）', '最初の巡りで既定の長さ（12 Tick）を使った一巡り（経路別）', '時間の付いていない一巡り');
+  for (const r of withR) {
+    const c = r.result.stage1.causal;
+    const x = r.result.stage1.selfRound;
+    row(r.result.seed, r.result.stage1.warehouseLeft, x.lotShortOfHeld, kv(pick(c, 'stock:持ち主なく失われた:'), 0), kv(pick(c, 'round:長さを前の巡りからの間で読んだ:'), 0), kv(pick(c, 'round:最初の巡りで既定の長さ:'), 0), '0（noteRound は必ず長さを付ける）');
+  }
+  L.push('', '- 無接触の消費・賃金・効果：今回は数える測定を足していない（未測定）。', '');
 }
 
 /** 第1段階（docs/human-emergence-causal-repair-spec-2026-12-14.md）：W・所有・仕事の因果の生の値 */
@@ -297,9 +403,10 @@ function sectionStage1Fix(rs) {
   const pick = (o, pre) => Object.fromEntries(Object.entries(o ?? {}).filter(([k]) => k.startsWith(pre)).map(([k, v]) => [k.slice(pre.length), v]));
   L.push('### 第1段階の追加指示：原料の流れと保存則（実行全体）', '');
   L.push('- 持ち手の在庫＝全員の手元（larder）＋掘って運んでいる潮珀。説明のつかない増減＝終わり−始め−生産＋消費＋亡くなった人の手元。正なら流れに数えていない入り（依頼の採取・獲物の素材など）、負なら数えていない出。', '');
-  head('シード', '原料', '始め', '生産', '消費', '売買の量', '売買の塩貨', '鋳た塩貨', '亡くなった人の手元', '終わり', '説明のつかない増減', '持ち手の数', '最多の持ち手の割合');
+  L.push('- 自給と仕事の一巡りの修正（docs/self-provisioning-work-round-fix-spec-2026-12-14.md 4章）以降：亡くなった人の物は相続・住まいへの残留で追う。「住まいに残った（終わり）」は終了時に場所に残っている量、「残った物の劣化」は場所で朽ちた量。説明のつかない増減＝終わり（手元）＋住まいに残った（終わり）−始め−生産＋消費＋亡くなった人の手元＋残った物の劣化。売買の量には物々交換で渡った量を含む。', '');
+  head('シード', '原料', '始め', '生産', '消費', '売買の量', '売買の塩貨', '鋳た塩貨', '亡くなった人の手元', '終わり（手元）', '住まいに残った（終わり）', '残った物の劣化', '説明のつかない増減', '持ち手の数', '最多の持ち手の割合');
   for (const r of withF) {
-    for (const [k, x] of Object.entries(r.result.stage1.fix.rawFlows)) row(r.result.seed, k, f(x.start), f(x.produced), f(x.consumed), f(x.sold), f(x.tradedCoin), f(x.mintedCoin), f(x.discarded), f(x.end), f(x.unexplained), x.holders, f(x.topShare, 3));
+    for (const [k, x] of Object.entries(r.result.stage1.fix.rawFlows)) row(r.result.seed, k, f(x.start), f(x.produced), f(x.consumed), f(x.sold), f(x.tradedCoin), f(x.mintedCoin), f(x.discarded), f(x.end), x.atPlaces === undefined ? 'n/a' : f(x.atPlaces), x.decayed === undefined ? 'n/a' : f(x.decayed), f(x.unexplained), x.holders, f(x.topShare, 3));
   }
   L.push('');
   L.push('### 第1段階の追加指示：原料の買い付け・仕事・保存・商人・需要の記憶（測定器の件数）', '');
@@ -531,6 +638,7 @@ if (modes.has('grid')) sectionGrid(results.filter((r) => r.set === 'gridcheck'),
 for (const r of results.filter((x) => x.error && (x.set === 'gridcheck' || x.set === 'base'))) L.push(`- 失敗: ${r.set} シード${r.seed}`, '', '```', r.error, '```', '');
 
 L.push('## 未接続・取れなかった値', '');
+L.push('- 自給と仕事の一巡り（docs/self-provisioning-work-round-fix-spec-2026-12-14.md）で残した近似：海・山の民の自給は人間と同じ細かさにしていない（種族の食料は NativeMetabolism のまま。職に就いた海・山の民はこれまでどおり仕事場にいるものとして数える）。労働との交換は置いていない（交換は原料・道具・手袋と食料だけ）。自給で「買う」は食事の時の買い物のままで、自給の道中に買いに行く経路はない。一巡りの品の行き先は持ち主の手元の古い巡りから順に割り当て、買った食料と自分で獲った食料は区別しない。食料の仕事で得た獲物の素材（pouch）は一巡りの収穫に入れていない。治療・お産・仲介の一巡りの長さは経路が渡さず、前の巡りからの間で読む。');
 L.push('- 実収穫：個人の採取（職でない採取の旅）、伐採・鋳造・保存（領域の合計で動く経路）、牧畜の素材、運搬の買い出し（自分の買い物）は一巡りに接続していない。');
 L.push('- 実収穫の被害：毒（塩化・霧化）と道具の破損は数えていない（傷を負ったティックだけ）。');
 L.push('- 制度予期：治療はつないでいない。民兵は測定器で数えるだけで、個体の担い手は置かない。');

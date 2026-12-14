@@ -49,6 +49,8 @@ import { processFoodConsumptionAndRegime } from './PopulationCarryingCapacity';
 import { processNativeMetabolism } from './NativeMetabolism';
 import { processClothingCare, processExposure } from './Exposure';
 import { processUnsold } from './Trade';
+import { processWorkRounds } from './WorkRounds';
+import { processEstates } from './Inheritance';
 import { processGreatCrystal } from './GreatCrystal';
 import { processMissions } from './MissionSystem';
 import { processThreats } from './ThreatSystem';
@@ -186,6 +188,9 @@ export class SimulationEngine {
     forEachEconomy(state, () => processFoodConsumptionAndRegime(state));
     // 売れ残った売り手は言い値を下げる（値段は人ごとの覚え。Trade）
     processUnsold(state);
+    // 仕事の一巡りの結末待ちの突き合わせ・売れ残り（WorkRounds）と、亡くなった人の残した物の劣化と発見（Inheritance）
+    processWorkRounds(state);
+    processEstates(state);
     // 海・山の民は自分の食料源（海のバイオマス・霧と鉱物）で食べる。食料は種族ごとに閉じる（NativeMetabolism）
     processNativeMetabolism(state, env.mistLevel);
     // 寒さ・濃霧・濁りへの曝露が体を削る。衣・住まいが守る（Exposure）
