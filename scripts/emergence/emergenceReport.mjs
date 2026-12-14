@@ -369,6 +369,13 @@ function sectionSelfRound(rs) {
   head('シード', '経路別の件数');
   for (const r of withR) row(r.result.seed, kv(pick(r.result.stage1.causal, 'nocontact:'), 0));
   L.push('', '- 治療・出産介助：見える範囲（deedSee）より離れたまま効果が届いた件数と、そばで届いた件数。治療者・介助者は患者・母・新生児から着いたとみなす距離（Venues.AT_VENUE_M 60m）の内にいる治せる人から選ばれる（Medicine.presentHealers）。三次産業：その MacroTick に仕事場で働いたティックが0のまま、酒場・語り・傭兵の効果を配った件数（効果はそばの人へ届く）。', '');
+  L.push('### 三次産業（tert:。実行全体。職ごと）', '');
+  head('シード', '職', '働いたティックあり（延べ）', '効果を配った', '受け手（延べ）', '客・聞き手・対象なし', 'workedTicks 0 で見送った', '働かずに配った', '保存食の消費');
+  for (const r of withR) {
+    const c = r.result.stage1.causal;
+    for (const j of ['innkeeper', 'storyteller', 'mercenary']) row(r.result.seed, j, g(c, `tert:働いたティックあり:${j}`), g(c, `tert:効果を配った:${j}`), g(c, `tert:受け手:${j}`), g(c, `tert:相手なし:${j}`), g(c, `tert:workedTicks0で見送った:${j}`), g(c, `nocontact:三次産業の効果を働かずに配った:${j}`), f(c[`tert:保存食の消費:${j}`] ?? 0, 2));
+  }
+  L.push('', '- その MacroTick に仕事場で働いたティック（workedTicks、MacroTick の終わりに数え直す）が0の酒場・語り・傭兵は、効果も保存食の消費も置かず見送る。受け手は見える範囲（deedSee）の人のまま。', '');
   L.push('### 治療・出産介助・新生児ケアの在場（med:。実行全体）', '');
   head('シード', '件数');
   for (const r of withR) row(r.result.seed, kv(pick(r.result.stage1.causal, 'med:'), 0));
