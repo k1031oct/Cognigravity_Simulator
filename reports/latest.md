@@ -1,26 +1,26 @@
-# ignition-memory-healer-local-load 測定（68e437e）
+# ignition-tertiary-worked-only 測定（3097c3a）
 
 - 指示書: docs/human-emergence-causal-repair-spec-2026-12-14.md（前々指示 docs/emergence-meter-expectation-grid-fix-spec-2026-12-14.md、前指示 docs/emergence-measurement-trust-returns-expectation-spec-2026-12-14.md。表の定義の整理は docs/human-emergence-causal-repair-spec-2026-12-14.md 事前整理）
 - 実行した条件: main、base
 - 基準コード: bfff56d3f143c7d9ceaf0fd752f3d7040f51e4a9
-- 対象コミット: 68e437e523014173742c0e97ca908f24c61eae60（作業ツリーの src・scripts の変更 なし）
+- 対象コミット: 3097c3a0f82c3c01978d788e322d683d7e9d0123（作業ツリーの src・scripts の変更 なし）
 - 変更ファイル（基準から）: scripts/commerceReport.ts、scripts/emergence/baseRun.ts、scripts/emergence/emergenceReport.mjs、scripts/emergence/runOne.ts、scripts/loadReport.ts、src/data/jobProducts.ts、src/engine/BeliefMissions.ts、src/engine/BeliefSystem.ts、src/engine/Carrying.ts、src/engine/CommunityPatterns.ts、src/engine/ConceptEmergence.ts、src/engine/ConflictAndCommunityEngine.ts、src/engine/Construction.ts、src/engine/DesireWealth.ts、src/engine/EmergenceMeter.ts、src/engine/FateAndMortalityProcessor.ts、src/engine/Gatherings.ts、src/engine/Harvesting.ts、src/engine/IgnitionFunnel.ts、src/engine/IndustrySupplyChainEngine.ts、src/engine/InformationPropagation.ts、src/engine/Inheritance.ts、src/engine/JobAssignment.ts、src/engine/JobDemand.ts、src/engine/LearningCountermeasures.ts、src/engine/LearningCycle.ts、src/engine/MateBonds.ts、src/engine/Medicine.ts、src/engine/MissionSystem.ts、src/engine/NativeConcepts.ts、src/engine/NativeMetabolism.ts、src/engine/NativeProblems.ts、src/engine/OrganizationSystem.ts、src/engine/OwnedStock.ts、src/engine/PlayerCharacters.ts、src/engine/PopulationCarryingCapacity.ts、src/engine/QuestBoard.ts、src/engine/RecordedMedia.ts、src/engine/Relations.ts、src/engine/Renown.ts、src/engine/SelfProvision.ts、src/engine/SimulationEngine.ts、src/engine/Skills.ts、src/engine/SocialInstitutions.ts、src/engine/SocietySystem.ts、src/engine/SpeakerTrust.ts、src/engine/Trade.ts、src/engine/WForces.ts、src/engine/WorkReturns.ts、src/engine/WorkRounds.ts、src/engine/WorldLifecycleProcesses.ts、src/engine/WorldProcesses.ts、src/engine/space/CaveIns.ts、src/engine/space/SpaceSystem.ts、src/models/AgentBehavior.ts、src/models/AgentInteraction.ts、src/models/CommerceTypes.ts、src/models/HumanBehavior.ts、src/models/LoadTypes.ts、src/models/NativeImpulses.ts、src/models/NativeSocialLife.ts、src/models/RelationTypes.ts、src/models/SkillTypes.ts、src/models/SocietyTypes.ts、src/models/WorldAgent.ts、src/models/WorldState.ts
 - 型チェック: 成功
-- ビルド: 成功（npx vite build：dist/index.html 29.14 kB │ gzip: 7.75 kB、dist/assets/index-DaIoPuaf.css 55.34 kB │ gzip: 10.60 kB、dist/assets/index-B2WomNrf.js 1,315.64 kB │ gzip: 426.61 kB）
-- 実行環境: Node v22.23.5、CPU 4（Intel(R) Xeon(R) Processor @ 2.30GHz）、メモリ 15.7GB、並列度 2
-- 所要時間（全体）: 86秒
+- ビルド: 成功（npx vite build：dist/index.html 29.14 kB │ gzip: 7.75 kB、dist/assets/index-DaIoPuaf.css 55.34 kB │ gzip: 10.60 kB、dist/assets/index-ByvvoscY.js 1,316.04 kB │ gzip: 426.73 kB）
+- 実行環境: Node v22.23.5、CPU 4（Intel(R) Xeon(R) Processor @ 2.10GHz）、メモリ 15.7GB、並列度 2
+- 所要時間（全体）: 70秒
 
 ## 基準・前レポート・今回の主要数字（各シード × 3000 Tick、三機構すべて有効）
 
-- 基準: bfff56d3f143c7d9ceaf0fd752f3d7040f51e4a9、70b7e0980306ba5000f3e9ebd9c4e281d7b91d9b（このスクリプトの base 条件で同じ環境で測った値。測っていなければ n/a）
+- 基準: bfff56d3f143c7d9ceaf0fd752f3d7040f51e4a9、68e437e523014173742c0e97ca908f24c61eae60（このスクリプトの base 条件で同じ環境で測った値。測っていなければ n/a）
 - 前レポート: b8f31c3（reports/2026-12-14-0dc0c58-emergence.md。表から読んだ値。8,000 Tick の値なので 3000 Tick の表には並べない）
-- 今回: 68e437e
+- 今回: 3097c3a
 
 | シード | 出所 | 人間 | 山の民 | 海の民 | 人間の最多 | 世界の終わり | 混血出生 | 人間同士の出生 | 「混血の誕生（累計）」の欄 | 施設 | 住まい | 概念 試み/命名 | 協定 成立/破棄 | 通訳 | 仲介 会話/売買 | 裁き | 免許料 | 無免許 | 民兵 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1000 | 基準 bfff56d | 159 | 35 | 87 | 260 | 0 | 50 | 895 | 945 | 15 | 174 | 645/10 | 3/1 | 3 | 0/56 | 23 | 0 | 0 | 0 |
-| 1000 | 基準 70b7e09 | 0 | 35 | 87 | 0 | 0 | 0 | 0 | 0 | 5 | 0 | 451/13 | 0/0 | 0 | 0/0 | 3 | 0 | 1 | 0 |
-| 1000 | 今回 68e437e | 0 | 31 | 87 | 0 | 0 | 0 | 0 | 0 | 7 | 0 | 439/17 | 0/0 | 0 | 0/0 | 3 | 0 | 2 | 0 |
+| 1000 | 基準 68e437e | 0 | 31 | 87 | 0 | 0 | 0 | 0 | 0 | 7 | 0 | 439/17 | 0/0 | 0 | 0/0 | 3 | 0 | 2 | 0 |
+| 1000 | 今回 3097c3a | 0 | 31 | 87 | 0 | 0 | 0 | 0 | 0 | 7 | 0 | 439/17 | 0/0 | 0 | 0/0 | 3 | 0 | 2 | 0 |
 
 - 混血出生・人間同士の出生は Family の出生の内訳（birthsHybrid / birthsPure。お産で子が亡くなった分は入らない）。「混血の誕生（累計）」の欄（state.totalHybridsBorn）は人間同士の出生でも増える、これまでの欄。
 
@@ -28,9 +28,9 @@
 
 | シード | 出所 | 区間 | 中央値ms | 95%ms | 最大ms | 人口 最小/平均/最大 | 所要秒 | メモリMB |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | 基準 bfff56d | busiest1000（1815〜2814） | 45.16 | 100.87 | 226.65 | 241/305/387 | 86 | 190 |
-| 1000 | 基準 70b7e09 | busiest1000（1〜1000） | 10.28 | 28.70 | 68.04 | 73/170/255 | 24 | 236 |
-| 1000 | 今回 68e437e | busiest1000（1〜1000） | 12.41 | 42.02 | 81.86 | 78/172/255 | 28 | 264 |
+| 1000 | 基準 bfff56d | busiest1000（1815〜2814） | 34.90 | 72.16 | 113.01 | 241/305/387 | 69 | 271 |
+| 1000 | 基準 68e437e | busiest1000（1〜1000） | 8.33 | 22.77 | 61.99 | 78/172/255 | 20 | 251 |
+| 1000 | 今回 3097c3a | busiest1000（1〜1000） | 11.18 | 40.29 | 106.69 | 78/172/255 | 25 | 263 |
 
 - 基準と今回は世界の歩みが違うので、同じ区間でも人口が違う。人口の欄を並べて出す。
 
@@ -38,7 +38,7 @@
 
 | シード | 条件 | Tick | 人間 | 山の民 | 海の民 | 人間の最多 | 世界の終わり | 施設 | 住まい | 概念 試み/命名 | 協定 成立/破棄 | 通訳 | 仲介 会話/売買 | 裁き | 科料 | 免許料 | 無免許 | 民兵 | 所要秒 | メモリMB |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | 三機構すべて有効 | 3000 | 0 | 31 | 87 | 0 | 0 | 7 | 0 | 439/17 | 0/0 | 0 | 0/0 | 3 | 0 | 0 | 2 | 0 | 28 | 264 |
+| 1000 | 三機構すべて有効 | 3000 | 0 | 31 | 87 | 0 | 0 | 7 | 0 | 439/17 | 0/0 | 0 | 0/0 | 3 | 0 | 0 | 2 | 0 | 25 | 263 |
 
 ### 創発測定器（制度別）
 
@@ -121,8 +121,8 @@
 
 | シード | 条件 | 区間 | 中央値ms | 95%ms | 最大ms | 人口 最小/平均/最大 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | all | busiest1000（1〜1000） | 12.41 | 42.02 | 81.86 | 78/172/255 |
-| 1000 | all | all（1〜3000） | 6.01 | 29.90 | 81.86 | 78/139/255 |
+| 1000 | all | busiest1000（1〜1000） | 11.18 | 40.29 | 106.69 | 78/172/255 |
+| 1000 | all | all（1〜3000） | 5.19 | 25.94 | 106.69 | 78/139/255 |
 
 ### 上限の確認
 
@@ -322,9 +322,19 @@
 
 | シード | 経路別の件数 |
 | --- | --- |
-| 1000 | 三次産業の効果を働かずに配った:mercenary 2、治療（そばで） 823 |
+| 1000 | 治療（そばで） 823 |
 
 - 治療・出産介助：見える範囲（deedSee）より離れたまま効果が届いた件数と、そばで届いた件数。治療者・介助者は患者・母・新生児から着いたとみなす距離（Venues.AT_VENUE_M 60m）の内にいる治せる人から選ばれる（Medicine.presentHealers）。三次産業：その MacroTick に仕事場で働いたティックが0のまま、酒場・語り・傭兵の効果を配った件数（効果はそばの人へ届く）。
+
+### 三次産業（tert:。実行全体。職ごと）
+
+| シード | 職 | 働いたティックあり（延べ） | 効果を配った | 受け手（延べ） | 客・聞き手・対象なし | workedTicks 0 で見送った | 働かずに配った | 保存食の消費 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1000 | innkeeper | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 1000 | storyteller | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 1000 | mercenary | 0 | 0 | 0 | 0 | 2 | 0 | 0 |
+
+- その MacroTick に仕事場で働いたティック（workedTicks、MacroTick の終わりに数え直す）が0の酒場・語り・傭兵は、効果も保存食の消費も置かず見送る。受け手は見える範囲（deedSee）の人のまま。
 
 ### 治療・出産介助・新生児ケアの在場（med:。実行全体）
 
@@ -498,78 +508,70 @@
 
 - 空間索引：正確さは 3000 Tick までの状態一致で確認。性能改善は未確認（成熟区間の索引なし条件を測っていない）。
 
-## 補足（実行条件・前回 70b7e09 との比較・未接続／失敗。手で追記、生の数字のみ）
+## 補足（実行条件・前回 68e437e との比較・未接続／失敗。手で追記、生の数字のみ）
 
 ### 実行条件
 
-- 基準コミット（指示）: 21b013ef7db22ecd7f2f32d08b30429f65f7cc34（作業開始時の main・origin/main と一致。未コミット変更なし）
-- 実装コミット: 68e437e523014173742c0e97ca908f24c61eae60（main）
-- 実行: `node scripts/emergence/emergenceReport.mjs main base --seeds 1000 --ticks-main 3000 --base bfff56d,70b7e09 --tag ignition-memory-healer-local-load --spec docs/human-emergence-causal-repair-spec-2026-12-14.md`（シード1000 × 3,000 Tick のみ）
-- 前回 70b7e09 の seek_skilled_healer の内訳は、70b7e09 の worktree で数える行だけを一時的に足して同じシード・Tick を走らせて読んだ（コミットしていない。治療 944・未治療 19,049・選び方は前回レポートと一致）
+- 基準コミット（指示）: 80876bf33c3c06074e5ee3499f16034e5cbf222e（作業開始時の origin/main と一致。作業ツリーに未コミット変更なし。セッションの既定のチェックアウトは claude/happy-cerf-6d03ng（ccf2a6c、main の祖先）だったため、指示どおり main＝origin/main（80876bf）へ切り替えて作業した）
+- 実装コミット: 3097c3a0f82c3c01978d788e322d683d7e9d0123（main）
+- 実行: `node scripts/emergence/emergenceReport.mjs main base --seeds 1000 --ticks-main 3000 --base bfff56d,68e437e --tag ignition-tertiary-worked-only --spec docs/human-emergence-causal-repair-spec-2026-12-14.md`（シード1000 × 3,000 Tick のみ）
 - 型チェック `npx tsc --noEmit` 終了コード 0。ビルド `npx vite build` 成功（チャンクサイズの警告のみ）
 
-### 変更ファイル（21b013e から）
+### 変更ファイル（80876bf から）
 
-- src/engine/Renown.ts：`rememberedPersonIds`（本人が覚えている出来事のうち fidelity 0.3 以上のものに出てくる人の id。knowsStoryOf と同じ扱い）
-- src/engine/LearningCountermeasures.ts：seek_skilled_healer の候補を上の id だけにし、生きている個体の引き（aliveById）で解決。測定 `seek:`
-- src/engine/Medicine.ts：学習へ渡す load をその場の数に。測定 `load:`。careDemand のコメントを事実（観測用、読み手なし）に合わせた
-- scripts/emergence/emergenceReport.mjs：`seek:`・`load:` の表
+- src/engine/IndustrySupplyChainEngine.ts：runTertiaryIndustry の innkeeper／storyteller／mercenary は workedTicks > 0 の本人だけが効果を配る。0 なら受け手の体力・濁り・反逆の書き換え、保存食の消費、work: の記録を行わず見送る。測定 `tert:`（noteTertiary）
+- scripts/emergence/emergenceReport.mjs：三次産業（tert:）の表
 
 ### 配線（値は変えていない）
 
-- seek_skilled_healer：候補は本人の出来事の記憶（fidelity ≥ 0.3）に出てくる人の id だけ。本人・既にいない人（生きている個体の引きにない）・社会の個体でない人・その問題を治す技能のない人（careSkillOf が null）は除く。候補の中で習熟の高い人、同点は id の小さい人。経済の境界は条件にしない。候補がなければ false（成立しない）で、preferredHealerId は変えない。前は「評判を覚えている人を優先、いなければ同じ経済でいちばん習熟の高い人」。覚えている人の中の偏り（習熟の高い人・同点は id）は同じ。
-- load：患者の見直しの中で、患者本人から AT_VENUE_M（60m）内にいる患者（本人を含む。nearbyAgents と isAt）÷（在場の治せる人＋1）。渡す分岐（未治療の患者、失敗した治療者、失敗した患者）と学習側の式は変えていない。
-- careDemand：src と scripts を検索して、Medicine.ts の書き込み（processMedicine）と初期化（createMedicalStats）以外に読み手はなかった。値・式は変えず、コメントの「職の見直しが見る」を「観測用。判断の読み手はない」に直した。レポート生成（scripts）に careDemand の記述はなかった。前回レポートの補足の記述（職の見直しが見る）は現在のコードとは合わない。
-- 在場治療（候補・選び方・診療所・治療日の conceptRadius・物資の経路・時間の付いていない一巡り）は変えていない。
+- コード上の事実：processEcologyAndSupply の MacroTick の境目で、経済ごとに runPrimaryIndustry → runSecondaryIndustry → runTertiaryIndustry の後に `a.workedTicks = 0` で数え直す。workedTicks を増やすのは HumanBehavior.ts の仕事場で働いたティック（`a.workedTicks++`）。runTertiaryIndustry の時点では数え直し前で、その MacroTick に働いたティック数を保っている。指示の配線は新しい時間窓なしでそのまま実現できた。
+- 見送りの判定は workCapacity <= 0 の既存の見送りの後、職の分岐の前。banker（利子なし）はこの判定の対象外でそのまま。
+- 受け手（deedSee の内の働ける人間、酒場は疲れた順と本人の保存食、語りはそばの全員、傭兵は反逆 20 超を 3 人まで）、効果量（体力 +12・濁り −6・語り perMacro(workCapacity×1.5)・反逆 perMacro(8)）、消費量（0.25／人、上限 perMacro(workCapacity×3)）、workedTicks の意味と数え直しは変えていない。workedTicks を倍率・按分には使っていない。
+- 測定の定義の変更：「nocontact:三次産業の効果を働かずに配った」は前回まで「workedTicks 0 の酒場・語り・傭兵の延べ（受け手の有無を問わない）」だった。今回から「workedTicks 0 のまま受け手へ効果を配った件数」で、上の配線により構造上 0。前回の意味の件数は `tert:workedTicks0で見送った` に相当する。
+- 生成されたレポートの見出し「無接触効果（経路別。今回は直さず数えるだけ）」は生成スクリプトの既存の文言のまま（三次産業については今回配線した）。
 
-### 今回の数字（シード1000 × 3,000 Tick。前回 70b7e09 → 今回 68e437e）
+### 今回の数字（シード1000 × 3,000 Tick。前回 68e437e → 今回 3097c3a）
 
-- seek_skilled_healer
-  - 実行を試みた 322 → 258
-  - 前回：覚えている相手を置いた 113、覚えていない相手（同じ経済の一覧）を置いた 209、候補なし 0
-  - 今回：覚えている候補がいた 82、いなかった（成立しなかった）176、preferredHealerId を置いた 82、覚えていない相手・同じ経済の一覧から置いた 0
-  - その後に頼る相手が在場して選ばれた（選び方:preferred）7 → 5
-- load
-  - 学習へ渡した：未治療 20,240、失敗の治療者 823、失敗の患者 823（計 21,886）
-  - その場の患者数（本人を含む）：1 18,889、2 1,896、3〜5 275、6〜10 3、最大 6
-  - 在場の治せる人数：0 20,204、1 773、2 67、3〜5 19、最大 5
-  - 世界全体の患者数を使った件数 0（前回は全件で世界全体の患者数）
-  - careDemand の読み手：なし（上記）
+- 世界の歩み：本測定・制度・信念・実収穫・崩壊と継承・所有・W・潮珀・治療・着火・需要の表は、Tick 時間と所要秒を除き 68e437e の生成レポートと行ごとに一致した（diff で確認）。
+- 三次産業（職ごと：働いたティックあり延べ／配った／受け手延べ／相手なし／workedTicks 0 で見送った／働かずに配った／保存食の消費）
+  - innkeeper：0／0／0／0／0／0／0
+  - storyteller：0／0／0／0／0／0／0
+  - mercenary：0／0／0／0／2／0／0
+  - 前回の「働かずに配った:mercenary 2」は今回、見送り 2・配った 0。前回その 2 件で反逆者へ効果が届いたかは前回数えていない（世界の表が一致したことだけを記す）。
+  - 酒場・語りの働き手は実行全体で MacroTick の境目に一度も数えられなかった（work: の酒場・語りの記録も 0）。
+- 無接触効果の残り：mercenary 0（前回 2）、治療（離れたまま）0、治療（そばで）823
+- 所有者・場所・時間の欠け：倉庫に残った欄 0、結末待ちの量が手元より多い人 0、持ち主なく失われた 組織の金庫 3、前の巡りからの間・既定の長さ 0、時間の付いていない一巡り care 823
 - 治療
-  - 患者の見直し 19,993 → 21,063。在場の治せる人がいた 989 → 859、いなかった 19,004 → 20,204
-  - 治療 944 → 823、回復 0 → 0、失敗 944 → 823（物資なし 527 → 449、習熟が届かなかった 417 → 374）
-  - 未治療 19,049 → 20,240（その場に治せる人がいない 20,204、みな手いっぱい 36）
-  - 距離：0〜10m 20、10〜30m 188、30〜60m 615。60m の外の治療・物資消費・手間賃・技能・一巡り 各 0。見える範囲より離れた治療 0
-  - 選び方：頼ると決めた治療者 5、評判 70、最も近い 748
-  - 人数の追加：診療所 15、治療日 1、その場所にいなかったのに効いた 0。治療日の概念の使用 0（回復 0）
+  - seek_skilled_healer：試み 258、覚えている候補がいた 82・いなかった 176、preferredHealerId を置いた 82、覚えていない相手・同じ経済の一覧から置いた 0、その後に在場して選ばれた（選び方:preferred）5
+  - load：学習へ渡した 未治療 20,240・失敗の治療者 823・失敗の患者 823（計 21,886）。その場の患者数 1 18,889、2 1,896、3〜5 275、6〜10 3、最大 6。在場の治せる人数 0 20,204、1 773、2 67、3〜5 19、最大 5。世界全体の患者数を使った件数 0
+  - 患者の見直し 21,063。在場の治せる人がいた 859、いなかった 20,204
+  - 治療 823、回復 0、失敗 823（物資なし 449）、物資なしでなければ治った 0、未治療 20,240（その場に治せる人がいない 20,204、みな手いっぱい 36）
+  - 距離：0〜10m 20、10〜30m 188、30〜60m 615。60m の外の効果 0
+  - 選び方：preferred 5、known 70、nearest 748。診療所の追加 15、治療日の追加 1
   - 物資の出どころ：herbs 0、reserve 149、concept 3、healerFood 128、patientFood 85、bought 9、none 449
-  - 時間の付いていない care の一巡り 944 → 823
-- 出産介助・新生児ケア：出産 0、新生児の判定 0（人間 0 人のため実行で未検証）
-- 無接触効果の残り：mercenary 16 → 2、治療（離れたまま）0、治療（そばで）823
-- 所有者・場所・時間の欠け：持ち主なく失われた 組織の金庫 4・統治の金庫 1 → 組織の金庫 3。倉庫に残った欄 0
-- 需要の記憶 → 職 105 → 55、仕事開始 0、売上 0、交換 0
-- W の局所的な偏り：接近が効いた 海→海 75,603、海→山 3,127、山→海 1,312、山→山 25,568（引力の計 85,379.03）。抑えた 帰還中 58,228、生理の線以下 71,290、伴侶あり 16、採食の往復中 50。影響圏内だが見える距離の外 208,829
+  - 出産介助・新生児ケア：出産 0、新生児の判定 0（人間 0 人のため実行で未検証）
+- W の局所的な偏り：接近が効いた 海→海 75,603、海→山 3,127、山→海 1,312、山→山 25,568（引力の計 85,379.03）。抑えた 帰還中 58,228、生理の線以下 71,290、伴侶あり 16、採食の往復中 50。影響圏内だが見える距離の外 208,829（前回と同じ表から）
 - 接触の持続：海×海 489,748延べTick／28,276組、海×山 26,433／5,084、山×山 93,164／6,217、意識直後の異種 3,049／795（連続の最大 193／47／150／34）
-- 潮珀：海の民の吐き出し 363（tidal、距離 合計・最大 0、excursion 252、うち帰還中 111）、深海結晶から浮かんだ 105、上限で吐き出せなかった 2,428、濁りは線以上だが浅瀬にいない umi 2,750
+- 潮珀：海の民の吐き出し 363（tidal、excursion 252、うち帰還中 111）、深海結晶から浮かんだ 105、上限で吐き出せなかった 2,428、濁りは線以上だが浅瀬にいない umi 2,750
 - shed_at_tide：選ばれた 6,182、生理の線で見送った 5,633（体力低下 5,631、帰還の回復の途中 2）、故郷にいない 336、越境に出た 213
 - 越境：出発 715、見送り 701（体力低下）、出発後に線で反転 365（体力低下 357、空腹 8）、うち1 Tick 以内 3
-- 帰還（通常・伴侶なし）：試み 920（潮が引いた 555、体力低下 357、空腹 8）、食料帯に着いた 915、着いて食べられた 410、線まで回復 387＋着いた時に既に 177、元の暮らしへ 564。途中の死 着く前 4・着いて線まで戻る前 234
-- 帰還（反抗者・伴侶なし）：試み 28、着いた 28。途中の死 着いて線まで戻る前 78（寿命 57、濁り 19、傷 2）。死亡時区分のうち開始時反抗者 25、開始時通常 53
+- 帰還（通常・伴侶なし）：試み 920、食料帯に着いた 915、着いて食べられた 410、線まで回復 387＋着いた時に既に 177、元の暮らしへ 564。途中の死 着く前 4・着いて線まで戻る前 234
+- 帰還（反抗者・伴侶なし）：試み 28、着いた 28。途中の死 着いて線まで戻る前 78（寿命 57、濁り 19、傷 2）
 - 着火
-  - 原型・人型・意識を得た：各 210 → 各 212
-  - 意識の主：海の民 13 → 7、場所 197 → 205
-  - 佇む Tick 計 14,490 → 14,628、覚えた場所にいた 11,604 → 11,594、向かっていた 1,989 → 2,551、主が見えた 36 → 22
-  - 意識直後の蓄積：1,073延べTick／325組 → 891／288（双方子を持てる年齢 557延べTick、年齢前 334）
-  - 蓄積の最大：<1 147、1〜5 124、5〜10 13、10〜15 2、15〜20 1、≥20 1
-  - 伴侶成立 1 組（年齢前の組）。結末：海の民が寿命で死亡（excursion、採食の往復中、食料値 80.1・体力 34.2、成立から 189 Tick）。拠点 0、懐胎 0、混血出生 0、人間同士の出生 0、人間 0人・最多 0人、世界の終わり 0
-  - 終了時 人/山/海：0/35/87 → 0/31/87
+  - 原型・人型・意識を得た：各 212（原型が生まれなかった：霧が立たず 398、潮間帯に海の民がいない 2）
+  - 意識を得た時の主：海の民 7、場所 205
+  - 佇む Tick 計 14,628（覚えた場所にいた 11,594、向かっていた 2,551、主が見えた 22、本人が子を持てる年齢 7,686）
+  - 意識直後の蓄積：891延べTick／288組（双方子を持てる年齢 557／180、年齢前 334／123）
+  - 蓄積の最大：<1 147、1〜5 124、5〜10 13、10〜15 2、15〜20 1、≥20 1。押し出し 44
+  - 伴侶成立 1 組（年齢前の組）。結末：海の民が寿命で死亡（excursion、採食の往復中、食料値 80.1・体力 34.2、成立から 189 Tick）
+  - 拠点 0、懐胎 0、混血出生 0、人間同士の出生 0、人間 0人・最多 0人、世界の終わり 0
+  - 終了時 人/山/海：0/31/87
+- 接触需要：持つ人/件数 43/59（接触:会話 33、接触:市で居合わせた 26）→ 職 55、仕事開始 0、売上 0（記憶の相手 0）、交換 0
 
 ### 未接続・失敗（そのまま）
 
-- 覚えた治療者を探しに行く移動はない。頼ると決めた治療者は、その場に居合わせた時だけ選ばれる（今回 5 件）。
-- 記憶にある相手の「習熟」は、本人が知る値ではなく相手の現在の技能（careSkillOf）を読んでいる（前と同じ偏りを保った）。記憶の内容からの見積もりにはしていない。
-- careDemand は観測用のまま（世界全体の数）。判断へは接続していない。
-- 薬草の蓄え場（conceptRadius の内）・買った食料（既存の売り手の範囲）は 60m とは別の既存経路のまま。治療日の場所は conceptRadius のまま（60m での判定は測定だけ、回復 0 で件数 0）。
-- 出産介助・新生児ケアは人間 0 人のため未検証。care の一巡りは時間の付いていない一巡りのまま。
-- 今回広げていないもの：警備・酒場・語りなど治療以外の無接触効果（mercenary 2）、stranded の既存の倍率と台本、山の民の越境・残留、sink_to_crystal／climb_home、Sight の遮蔽・霧、間合いの外での斥力回避。
+- 酒場・語りの働き手が実行中に MacroTick の境目で一度も現れず、今回の配線（働いた本人だけが配る）で効果が実際に届く経路は、この条件では一度も通らなかった（酒場の保存食の消費・語りの濁り・傭兵の反逆とも 0 件）。働いた傭兵も 0 人。
+- 今回広げていないもの：覚えた治療者を探しに行く移動、記憶にある相手の習熟の見積もり（相手の現在の技能を読む）、care の時間の付いていない一巡り、stranded の既存の倍率と台本、山の民の越境・残留、sink_to_crystal／climb_home、Sight の遮蔽・霧、間合いの外での斥力回避、組織・統治・抗争など第2段階の経路。
+- 出産介助・新生児ケアは人間 0 人のため未検証。
+- 4シード×8,000 Tick、第2段階、バイオームの整列解消、見た目、手動確認、Node/Chromium 差の調査は行っていない。
 - 合否・完了の判定はしていない。
