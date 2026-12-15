@@ -344,8 +344,10 @@ export function processThreats(state: SimulationWorldState, rng: SeededRandom, t
     }
 
     // 群れは先頭に寄り添いながら、近くの人間を狙う
+    // 先頭へ寄り添うのは、先頭がこの個体自身の知覚（def.sense）の内にいる時だけ。知覚の外の先頭の位置・退却の状態は目的地の判断に使わない
     const leader = t.leaderId !== null ? byId.get(t.leaderId) : undefined;
-    const anchor = leader && !leader.retreating ? leader : t;
+    const leaderSeen = leader !== undefined && Math.hypot(leader.x - t.x, leader.y - t.y) < def.sense;
+    const anchor = leaderSeen && !leader.retreating ? leader : t;
     // 向かう先は、この個体が実際に知覚している人（既存の感知 def.sense の内。空間の区切りで絞る）だけ。世界全体の人・蓄え・集まり場は使わない
     const sensed = preyWithin(state, t.x, t.y, def.sense, isPrey);
     const target = nearestWithin(t.x, t.y, sensed, def.sense);
@@ -360,7 +362,7 @@ export function processThreats(state: SimulationWorldState, rng: SeededRandom, t
       goal = { x: t.x + Math.sin(state.tick * 0.05 + t.id) * 0.05, y: villageY };
     }
     const from = { x: t.x, y: t.y };
-    if (state.threats.length > 0) noteThreatGoal(state, t, def, source, goal, from, sensed.length, anchor);
+    if (state.threats.length > 0) noteThreatGoal(state, t, def, source, goal, from, sensed.length, anchor, leader);
     moveToward(t, goal.x, goal.y, def.speed);
     t.y = clamp(t.y, def.rangeY[0], def.rangeY[1]);
     noteThreatStep(state, t, def, source, from);

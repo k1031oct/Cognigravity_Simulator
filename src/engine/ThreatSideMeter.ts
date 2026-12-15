@@ -56,7 +56,7 @@ function omniscientGathering(t: Threat, def: ThreatDefinition, prey: readonly Wo
 /** 向かう先を決めた（行動の根拠別）。goal＝実際に向かう先、sensed＝知覚している人の数、anchor＝群れの先頭（自分なら自分） */
 export function noteThreatGoal(
   state: SimulationWorldState, t: Threat, def: ThreatDefinition, source: ThreatGoalSource, goal: { x: number; y: number }, from: { x: number; y: number },
-  sensed: number, anchor: { x: number; y: number }
+  sensed: number, anchor: { x: number; y: number }, leader?: { x: number; y: number; retreating: boolean }
 ): void {
   const P = `脅威知覚:${def.label}:`;
   const m = M(state);
@@ -76,8 +76,20 @@ export function noteThreatGoal(
     const dl = Math.hypot(anchor.x - from.x, anchor.y - from.y) * m;
     bumpFamily(state, `${P}群れの先頭までの実際の距離:${bin(dl, [100, 300, 600, 900])}`);
     maxOf(state, `${P}群れの先頭までの距離の最大（m）`, dl);
-    if (dl > def.sense * m) bumpFamily(state, `${P}群れの先頭が感知の距離より遠かった（先頭の位置は群れの関係として持つ）`);
-  } else bumpFamily(state, `${P}対象種別:なし（既存の徘徊。向きは棲み家の帯域の縁）`);
+    // 追従の先頭は知覚の内のものだけ（判断側で絞る）。外の先頭へ追従した件があれば検知する
+    if (dl >= def.sense * m) bumpFamily(state, `${P}追従のうち先頭が知覚の外だった（検知。判断側で絞るので 0 のはず）`);
+  } else {
+    bumpFamily(state, `${P}対象種別:なし（既存の徘徊。向きは棲み家の帯域の縁）`);
+    // 測定のみ：先頭（退いていない）はいるが知覚の外で、追従せず徘徊した件（先頭の現在位置は判断に使っていない）
+    if (leader && !leader.retreating) {
+      const dl = Math.hypot(leader.x - from.x, leader.y - from.y) * m;
+      if (dl >= def.sense * m) {
+        bumpFamily(state, `${P}先頭はいるが知覚の外で追従せず徘徊`);
+        bumpFamily(state, `${P}先頭はいるが知覚の外で追従せず徘徊:先頭までの実際の距離:${bin(dl, [300, 600, 900, 1500])}`);
+        maxOf(state, `${P}先頭はいるが知覚の外で追従せず徘徊:先頭までの距離の最大（m）`, dl);
+      }
+    }
+  }
   // これまでの全知の判定なら向かっていた先（比較のためだけ。判断には使わない）
   if (sensed > 0) return;
   let old: { x: number; y: number } | null = null;

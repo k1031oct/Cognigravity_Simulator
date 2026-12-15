@@ -7,7 +7,7 @@
  *  4. 二息ガニは知覚している人のうち蓄えのいちばん多い人からだけ取る（知覚の外の、より多い蓄えは減らない）
  *  5. 帰る時は、保持している巣へ（巣がなければ棲み家の側の縁へ）。そばの人へは向かわない
  *  6. 既存の生理・環境の優先（満腹・居座りの限り・潮）は、近くの人がいても保たれる
- *  7. 群れの先頭への追従（個体どうしの関係）は、知覚している人がいなければ従来どおり
+ *  7. 群れの先頭への追従：先頭が知覚の内の時だけ（既存の寄り添い位置）。知覚の外の先頭（退却の状態も含め）は先頭がいない場合と同じ動き。知覚の内でも退いている先頭は追わない。知覚している人は先頭より優先
  *  8. 接触して襲うのは CONTACT の内の人だけ
  *  9. 空間の区切り（agentGrid）を使っても使わなくても、同じ動き
  */
@@ -170,16 +170,44 @@ const ex = 0.4, ey = 0.7; // 塩食いウツボ（rangeY 0.58〜0.82）
   step();
   out.push(`6c. 居座りの限りを過ぎた脅威：近くの人がいても退く（retreating=${e.retreating}） ${ok(e.retreating)}`);
 }
-// 7. 群れの先頭への追従（個体どうしの関係）は、知覚している人がいなければ従来どおり
+// 7. 群れの先頭への追従：先頭がその個体自身の知覚（sense）の内にいる時だけ。外の先頭の位置・退却の状態は判断に使わない
 {
-  world([]);
-  const lead = threat('salt_eel', ex + 900 / M, ey);
-  const f = threat('salt_eel', ex, ey, { leaderId: lead.id });
-  const fy0 = f.y;
-  step();
-  // 先頭も 900m 先（知覚 854m の外）。先頭は人がいなければ徘徊する。追従の向きは、先頭の「今の位置」への既存の関係
-  const toward = f.x > ex;
-  out.push(`7. 群れの先頭（900m先＝知覚の外）への追従：知覚している人がいない時は先頭へ（既存の個体どうしの関係。x が先頭の側へ=${toward}、動き ${mOf(f, ex, fy0).toFixed(1)}m） ${ok(toward && mOf(f, ex, fy0) <= speedM('salt_eel') * 1.0001)}`);
+  const s = senseM('salt_eel');
+  const sp = THREAT_DEFINITIONS.salt_eel.speed;
+  /** 追従する個体（先頭より先に処理される＝先頭がまだ動く前）の動いた後の位置。先頭の置き方・状態・人の有無だけを変える */
+  const follow = (leaderAt: { x: number; y: number } | null, o: { retreating?: boolean; people?: Array<{ i: number; x: number; y: number }> } = {}): { x: number; y: number; retreating: boolean } => {
+    world(o.people ?? []);
+    tid = 100;
+    const f = threat('salt_eel', ex, ey);
+    if (leaderAt) {
+      const l = threat('salt_eel', leaderAt.x, leaderAt.y, { retreating: o.retreating });
+      f.leaderId = l.id;
+    }
+    step();
+    return { x: f.x, y: f.y, retreating: f.retreating };
+  };
+  const ctl = follow(null);
+  // 7a. 知覚の内（0.6×sense）の先頭：既存の寄り添い位置（id に依るずらし）へ向かう。歩幅の内
+  const lx = ex + (s * 0.6) / M;
+  const a = follow({ x: lx, y: ey });
+  const gx = lx + ((101 % 5) - 2) * 0.012, gy = ey;
+  const d = Math.hypot(gx - ex, gy - ey);
+  const ex1 = ex + ((gx - ex) / d) * Math.min(sp, d), ey1 = ey + ((gy - ey) / d) * Math.min(sp, d);
+  out.push(`7a. 群れの先頭が知覚の内（${(s * 0.6).toFixed(0)}m）：既存の寄り添い位置（ずらし ${(((101 % 5) - 2) * 0.012 * M).toFixed(0)}m）の方へ動く（予想との差 ${(Math.hypot(a.x - ex1, a.y - ey1) * M).toExponential(1)}m、動き ${mOf(a, ex, ey).toFixed(1)}m、人がいない場合と違う=${!same(a, ctl)}） ${ok(Math.hypot(a.x - ex1, a.y - ey1) < 1e-12 && !same(a, ctl))}`);
+  // 7b. 知覚の外の先頭：先頭がいない場合と同じ動き（先頭の位置・向き・退却の状態を使わない）
+  const farA = follow({ x: ex + (s * 1.05) / M, y: ey });
+  const farB = follow({ x: ex - (s * 1.5) / M, y: ey - 0.05 });
+  const farC = follow({ x: ex + (s * 1.05) / M, y: ey }, { retreating: true });
+  const farD = follow({ x: ex + 0.3, y: ey }, { retreating: true });
+  out.push(`7b. 知覚の外の先頭（${(s * 1.05).toFixed(0)}m／反対側 ${(s * 1.5).toFixed(0)}m・別の高さ／退却中／遠方 ${(0.3 * M).toFixed(0)}m 退却中）：先頭がいない場合と同じ動き=${same(farA, ctl)}／${same(farB, ctl)}／${same(farC, ctl)}／${same(farD, ctl)} ${ok(same(farA, ctl) && same(farB, ctl) && same(farC, ctl) && same(farD, ctl))}`);
+  // 7c. 知覚の内でも退いている先頭は追わない（既存の条件）
+  const ret = follow({ x: lx, y: ey }, { retreating: true });
+  out.push(`7c. 知覚の内（${(s * 0.6).toFixed(0)}m）でも退いている先頭：追わない（先頭がいない場合と同じ動き=${same(ret, ctl)}） ${ok(same(ret, ctl))}`);
+  // 7d. 知覚している獲物は先頭より優先（先頭と人が同時に知覚の内）
+  const px = ex - (s * 0.5) / M;
+  const withPrey = follow(null, { people: [{ i: 0, x: px, y: ey }] });
+  const both = follow({ x: lx, y: ey }, { people: [{ i: 0, x: px, y: ey }] });
+  out.push(`7d. 先頭（右 ${(s * 0.6).toFixed(0)}m）と人（左 ${(s * 0.5).toFixed(0)}m）が同時に知覚の内：人へ向かう（人だけの場合と同じ動き=${same(both, withPrey)}、左へ=${both.x < ex}） ${ok(same(both, withPrey) && both.x < ex)}`);
 }
 // 8. 接触して襲うのは CONTACT の内の人だけ
 {
