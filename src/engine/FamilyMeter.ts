@@ -5,6 +5,7 @@ import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { BirthRecord, PairTrack } from '../models/FamilyMeterTypes';
 import { preservedFoodTotal, rawFoodTotal } from '../models/EcosystemGrid';
+import { AT_BASE, CHILD_STRAY } from './Family';
 
 export const foodOf = (a: WorldAgent): number => rawFoodTotal(a.larder) + preservedFoodTotal(a.larder);
 export const bumpFamily = (state: SimulationWorldState, k: string, n = 1): void => {
@@ -62,19 +63,22 @@ export function noteBirth(
     t = { a: Math.min(mother.id, father.id), b: Math.max(mother.id, father.id), kind, firstBirthTick: state.tick, lastBirthTick: -1, births: 0, conceptionsAfter: 0, gaps: [], cooldownDeferred: 0, keptTicks: 0, strandedTicks: 0, endTick: -1, endReason: '' };
     fm.pairs.push(t);
   }
+  if (base.d !== null && !base.at) fm.outsideKids.push({ id: child.id, born: state.tick, d0: base.d * state.scale.sizeM, reached: -1, end: '' });
   t.births++;
   t.lastBirthTick = state.tick;
   fm.children.push({ id: child.id, born: state.tick, prevSat: child.satiety, prevOwnFood: foodOf(child), prevParentFood: foodOf(mother) + foodOf(father) });
 }
 
 /** 毎ティック（processFamilies）：人間の最多・出産した組が続いているか（終わりの理由）・子が食べた経路 */
-export function trackFamilyTick(state: SimulationWorldState): void {
+export function trackFamilyTick(state: SimulationWorldState, night: boolean): void {
   const fm = state.familyMeter;
   const humans = state.agents.reduce((n, a) => n + (a.species === 'human' ? 1 : 0), 0);
   if (humans > fm.humanPeak) {
     fm.humanPeak = humans;
     fm.humanPeakTick = state.tick;
   }
+  trackReturns(state, night);
+  trackKids(state);
   if (fm.pairs.length === 0) return;
   const byId = new Map(state.agents.map((x) => [x.id, x]));
   for (const t of fm.pairs) {
@@ -120,5 +124,79 @@ export function familyMeterSummary(state: SimulationWorldState): unknown {
     births: fm.births, conceptions: fm.conceptions, pairs: fm.pairs, counts: fm.counts,
     humanPeakRun: fm.humanPeak, humanPeakTick: fm.humanPeakTick, humanPeakEra: state.maxHumanPop,
     pairKeyExample: key(0, 1),
+    returnPeople: Object.values(fm.returnPeople).reduce<Record<string, number>>((r, k) => ((r[k] = (r[k] ?? 0) + 1), r), {}),
+    tripEnds: fm.tripEnds, openTrips: Object.keys(fm.trips).length, outsideKids: fm.outsideKids, kidDistSamples: fm.kidDistSamples,
   };
+}
+
+
+const M = (state: SimulationWorldState, d: number): number => d * state.scale.sizeM;
+
+/** 夜の帰還の往路：選ばれたTickに通常移動で実際に近づいた距離・AT_BASE 以内へ着いたか・往路の終わりの理由（processFamilies の末尾＝移動の後） */
+function trackReturns(state: SimulationWorldState, night: boolean): void {
+  const fm = state.familyMeter;
+  const ids = Object.keys(fm.trips);
+  if (ids.length === 0) return;
+  const byId = new Map(state.agents.map((x) => [x.id, x]));
+  for (const k of ids) {
+    const id = Number(k);
+    const t = fm.trips[id];
+    const a = byId.get(id);
+    const end = (arrived: boolean, why: string, dEnd: number): void => {
+      if (arrived) {
+        bumpFamily(state, `夜帰還:AT_BASE 以内へ着いた往路:${t.species}`);
+        state.family.parentReturns++;
+      } else bumpFamily(state, `夜帰還:着かずに終わった往路:${t.species}`);
+      bumpFamily(state, `夜帰還:往路の終わり:${arrived ? '着いた' : why}:${t.species}`);
+      if (fm.tripEnds.length < 200) fm.tripEnds.push({ id, species: t.species, start: t.start, ticks: t.ticks, d0: t.d0, dEnd, arrived, why: arrived ? '着いた' : why });
+      delete fm.trips[id];
+    };
+    if (!a) {
+      end(false, '本人が亡くなった', t.dDecide);
+      continue;
+    }
+    const d = M(state, Math.hypot(a.x - t.baseX, a.y - t.baseY));
+    if (t.last === state.tick) {
+      // このTickに目標に選ばれた：判断の時の距離と、通常移動の後の距離（m）
+      const gain = t.dDecide - d;
+      bumpFamily(state, `夜帰還:通常移動で実際に近づいた距離（m・正味）:${t.species}`, gain);
+      if (gain > 0) bumpFamily(state, `夜帰還:通常移動で近づいたTick:${t.species}`);
+      else bumpFamily(state, `夜帰還:通常移動で近づけなかった（同じか遠ざかった）Tick:${t.species}`);
+      if (gain <= 0) bumpFamily(state, `夜帰還:通常移動で遠ざかった距離（m）:${t.species}`, -gain);
+      if (d <= M(state, AT_BASE)) end(true, '', d);
+      continue;
+    }
+    // 選ばれなかった：判断の中の理由があればそれ、なければ夜が明けた・子の独り立ち等で対象でなくなった
+    end(false, t.broke || (night ? '対象でなくなった（子の独り立ち・死・住まいの変更・夜の前に）' : '夜が明けた'), d);
+  }
+}
+
+/** 独り立ち前の幼い子：拠点からの距離・その日の目標の種類・拠点の外で生まれた子の到着（毎Tick。通常行動の観測のみ） */
+function trackKids(state: SimulationWorldState): void {
+  const fm = state.familyMeter;
+  const sample = state.tick % 50 === 0;
+  const open = new Map<number, (typeof fm.outsideKids)[number]>();
+  for (const o of fm.outsideKids) if (!o.end) open.set(o.id, o);
+  const seen = new Set<number>();
+  for (const c of state.agents) {
+    if (c.independent || !c.dwelling) {
+      if (open.has(c.id) && c.independent) { open.get(c.id)!.end = '独り立ち'; seen.add(c.id); }
+      continue;
+    }
+    seen.add(c.id);
+    const d = M(state, Math.hypot(c.x - c.dwelling.x, c.y - c.dwelling.y));
+    const bucket = d <= M(state, AT_BASE) ? 'AT_BASE以内' : d <= M(state, CHILD_STRAY) ? 'AT_BASE超〜CHILD_STRAY以内' : d <= 1000 ? 'CHILD_STRAY超〜1km' : d <= 2000 ? '1〜2km' : '2km超';
+    bumpFamily(state, `幼い子の拠点からの距離:${bucket}（延べTick）`);
+    if (sample && fm.kidDistSamples.length < 4000) fm.kidDistSamples.push(d);
+    // 通常行動で選ばれた目標の種類（本人の intent の文言を数字・括弧を除いてまとめる）。大人の職・務めを持っているか
+    const kind = (c.intent || '（なし）').replace(/#\d+/g, '#').replace(/[（(].*?[）)]/g, '').replace(/\d+/g, 'N').slice(0, 24);
+    bumpFamily(state, `幼い子の目標:${kind}`);
+    if (c.workCapacity > 0) bumpFamily(state, '幼い子（独り立ち前）:働ける力ありのTick');
+    if (c.job !== null) bumpFamily(state, '幼い子（独り立ち前）:職を持つTick');
+    if (c.task) bumpFamily(state, '幼い子（独り立ち前）:務めを持つTick');
+    bumpFamily(state, '幼い子（独り立ち前）:延べTick');
+    const o = open.get(c.id);
+    if (o && o.reached < 0 && d <= M(state, AT_BASE)) o.reached = state.tick;
+  }
+  for (const [id, o] of open) if (!seen.has(id) && !o.end) o.end = o.reached >= 0 ? '着いた後に亡くなった' : '着かずに亡くなった';
 }

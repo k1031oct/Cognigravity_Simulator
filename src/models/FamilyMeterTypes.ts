@@ -65,6 +65,41 @@ export interface TrackedChild {
   prevParentFood: number;
 }
 
+/** 夜に拠点へ戻ろうとした親の一続きの往路（家族の拠点が連続して通常の目標に選ばれたTick） */
+export interface ReturnTrip {
+  species: string;
+  start: number;
+  last: number;
+  /** 往路の最初の距離（m）・今の Tick の判断時の距離（m） */
+  d0: number;
+  dDecide: number;
+  /** 往路が途切れた理由（このTickに目標に選ばれなかった時に判断の中で入れる）。空なら選ばれたまま */
+  broke: string;
+  ticks: number;
+  baseX: number;
+  baseY: number;
+}
+
+export interface ReturnTripEnd {
+  id: number;
+  species: string;
+  start: number;
+  ticks: number;
+  d0: number;
+  dEnd: number;
+  arrived: boolean;
+  why: string;
+}
+
+/** 拠点の外で生まれた子が、その後拠点（AT_BASE 以内）に着いたか */
+export interface OutsideChild {
+  id: number;
+  born: number;
+  d0: number;
+  reached: number;
+  end: string;
+}
+
 export interface FamilyMeterState {
   births: BirthRecord[];
   conceptions: ConceptionRecord[];
@@ -74,8 +109,16 @@ export interface FamilyMeterState {
   /** 実行全体の人間の最多（state.maxHumanPop は文明紀の始まりで1へ戻る。世界の振る舞いに使わない測定だけの値） */
   humanPeak: number;
   humanPeakTick: number;
+  /** 夜の帰還：対象になった親（id→種族）・開いている往路・終わった往路 */
+  returnPeople: Record<number, string>;
+  trips: Record<number, ReturnTrip>;
+  tripEnds: ReturnTripEnd[];
+  /** 拠点の外で生まれた子の追跡 */
+  outsideKids: OutsideChild[];
+  /** 幼い子（独り立ち前・拠点あり）の拠点からの距離の標本（m。毎50Tick）と、見えた最大 */
+  kidDistSamples: number[];
 }
 
 export const createFamilyMeterState = (): FamilyMeterState => ({
-  births: [], conceptions: [], pairs: [], children: [], counts: {}, humanPeak: 0, humanPeakTick: -1,
+  births: [], conceptions: [], pairs: [], children: [], counts: {}, humanPeak: 0, humanPeakTick: -1, returnPeople: {}, trips: {}, tripEnds: [], outsideKids: [], kidDistSamples: [],
 });

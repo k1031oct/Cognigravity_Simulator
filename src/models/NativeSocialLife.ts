@@ -41,6 +41,19 @@ function physiologyPulls(agent: WorldAgent, env: EnvClocks): boolean {
 }
 
 /**
+ * 生理の差し迫った引きのうち、身体の理由だけ（伴侶・原型・周期の越境は含めない）。あれば理由、なければ null。
+ * 家族の夜の帰還（FamilyReturn）が、身体の引きに先を譲るために読む。physiologyPulls の身体の線と同じ値
+ */
+export function nativeBodyReason(agent: WorldAgent, env: EnvClocks): string | null {
+  if (agent.energy < AWAY_MIN_ENERGY) return '体力が生理の線を下回る';
+  if (agent.age > agent.maxAge * NATIVE_LATE_LIFE) return '老い・葬送';
+  if (agent.satiety < HUNGRY_NATIVE) return '食料値が生理の線を下回る（空腹）';
+  if (agent.species === 'abyssal') return agent.noise >= ABYSSAL_SHED_NOISE + 10 ? '濁りが排出の線を越えた' : null;
+  if (agent.weatherUrge >= WEATHER_PULL) return '風化欲求が稜線へ引く';
+  return agent.etherealness > 85 || feltMist(agent, env) > 0.65 ? '霧化・濃霧' : null;
+}
+
+/**
  * 海・山の民が目的駆動で向かう先（なければ null で生理の台本に従う）。
  * 務め（SocialTask）は昼夜を問わず、職は昼の間だけ、人間と同じ振る舞い（HumanBehavior）で働く
  */

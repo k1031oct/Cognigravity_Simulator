@@ -31,6 +31,7 @@ import { APPETITE_SATIETY } from '../engine/PopulationCarryingCapacity';
 import { AWAY_MIN_ENERGY, HUNGRY_NATIVE } from './NativeSocialLife';
 import { FERTILE_START_RATIO } from '../data/worldConstants';
 import { advanceBasePlan } from '../engine/BaseBuilding';
+import { familyNightTarget } from '../engine/FamilyReturn';
 
 /** 山の民：霧の濃い稜線に居続けると体が霧へ寄っていく速さ（霧の濃さ1あたり）と、霧の薄い時に戻る速さ */
 const HIGHLANDER_MIST_DRIFT = 0.1;
@@ -132,6 +133,10 @@ function decideTarget(
       agent.triggerRebellion(state);
     }
   }
+
+  // 夜、独り立ち前の子のいる家族の拠点へ戻る判断（Family の直接座標ステップの代わり）。身体・既に始まった往復が先で、務め・職・社交・固定式の行き先より前
+  const home = familyNightTarget(agent, env, state);
+  if (home) return home;
 
   // Step 2d: 種族別行動ディスパッチ
   if (agent.species !== 'human') {

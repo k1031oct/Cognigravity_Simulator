@@ -31,7 +31,7 @@ const BASE_INTEGRITY = 0.3;
 const BUILD_ENERGY = 30;
 /** 拠点にいるとみなす距離・子が離れすぎとみなす距離 */
 export const AT_BASE = 0.02;
-const CHILD_STRAY = 0.06;
+export const CHILD_STRAY = 0.06;
 /** 親が拠点へ戻る夜（社会のリズムの位置） */
 const NIGHT_FROM = 0.85;
 const NIGHT_TO = 0.12;
@@ -147,13 +147,29 @@ export function settleNewborn(state: SimulationWorldState, child: WorldAgent, mo
   if (Math.hypot(mother.x - base.x, mother.y - base.y) <= AT_BASE) fs.birthsAtBase++;
 }
 
-/** 毎ティック：子は拠点の近くで育ち、親は夜に拠点へ戻る。独り立ちを見直し、拠点共有を数える */
+/** 夜か（親が拠点へ戻る夜。社会のリズムの位置） */
+export const isFamilyNight = (env: EnvClocks): boolean => env.rhythmProgress >= NIGHT_FROM || env.rhythmProgress < NIGHT_TO;
+
+/** 親が子のために拠点へ戻る気持ち（W・子への関係値・食料値。式はこれまでのまま）。24 Tickごとの既存のハッシュで決まる */
+export function parentReturnsForChild(state: SimulationWorldState, p: WorldAgent, c: WorldAgent): { care: number; yes: boolean } {
+  const care = clamp(0.35 + 0.35 * Math.max(0, p.w[3]) + 0.3 * relationTo(state, p, c.id) + (p.satiety > 40 ? 0.1 : -0.2), 0, 1);
+  return { care, yes: spaceHash(p.id * 17 + c.id, Math.floor(state.tick / 24)) < care };
+}
+
+/**
+ * 毎ティック：独り立ちを見直し、拠点共有を数える。座標は動かさない
+ * （子の居場所・親の夜の帰還は、通常の目標の決定と通常の移動を通る：FamilyReturn → AgentBehavior.decideTarget → AgentInteraction の移動）。
+ * 測定のみ：この処理の前後で座標の変わった個体の数
+ */
 export function processFamilies(state: SimulationWorldState, env: EnvClocks): void {
   const fs = state.family;
+  const before = new Float64Array(state.agents.length * 2);
+  for (let i = 0; i < state.agents.length; i++) {
+    before[2 * i] = state.agents[i].x;
+    before[2 * i + 1] = state.agents[i].y;
+  }
   maintainBasePlans(state);
-  trackFamilyTick(state);
   let byId: Map<number, WorldAgent> | null = null;
-  const night = env.rhythmProgress >= NIGHT_FROM || env.rhythmProgress < NIGHT_TO;
   const sample = state.tick % SAMPLE_TICKS === 0;
   for (const c of state.agents) {
     if (c.independent || c.energy <= 0) continue;
@@ -171,34 +187,12 @@ export function processFamilies(state: SimulationWorldState, env: EnvClocks): vo
       fs.childSamples++;
       if (base && parents.some((p) => p.dwelling === base)) fs.sharedSamples++;
     }
-    if (!base) continue;
-    // 幼い子は拠点から離れすぎない（親がそばで見る）
-    const dc = Math.hypot(c.x - base.x, c.y - base.y);
-    if (c.workCapacity <= 0 && dc > CHILD_STRAY) {
-      const step = Math.min(0.004, dc - CHILD_STRAY);
-      // 測定のみ：既存の直接座標ステップ（移動系の未接続）。幼い子が拠点へ寄せられたTickと距離（m）
-      bumpFamily(state, '移動:幼い子が拠点へ直接座標で寄せられたTick');
-      bumpFamily(state, '移動:幼い子が拠点へ直接座標で寄せられた距離（m）', step * state.scale.sizeM);
-      c.x += ((base.x - c.x) / dc) * step;
-      c.y += ((base.y - c.y) / dc) * step;
-    }
-    if (!night) continue;
-    // 親は働き・採食へ出ながら、夜には拠点へ戻る（戻る気持ちは W と子への関係値と食料で決まる）
-    for (const p of parents) {
-      if (p.dwelling !== base || p.spatial.trapped) continue;
-      const d = Math.hypot(p.x - base.x, p.y - base.y);
-      if (d <= AT_BASE) continue;
-      const care = clamp(0.35 + 0.35 * Math.max(0, p.w[3]) + 0.3 * relationTo(state, p, c.id) + (p.satiety > 40 ? 0.1 : -0.2), 0, 1);
-      if (spaceHash(p.id * 17 + c.id, Math.floor(state.tick / 24)) >= care) continue;
-      const step = Math.min(0.008, d);
-      // 測定のみ：既存の直接座標ステップ（移動系の未接続）。夜に親が拠点へ寄せられたTickと距離（m）
-      bumpFamily(state, '移動:夜に親が拠点へ直接座標で寄せられたTick');
-      bumpFamily(state, '移動:夜に親が拠点へ直接座標で寄せられた距離（m）', step * state.scale.sizeM);
-      p.x += ((base.x - p.x) / d) * step;
-      p.y += ((base.y - p.y) / d) * step;
-      if (Math.hypot(p.x - base.x, p.y - base.y) <= AT_BASE) fs.parentReturns++;
-    }
   }
+  let moved = 0;
+  for (let i = 0; i < state.agents.length; i++) if (state.agents[i].x !== before[2 * i] || state.agents[i].y !== before[2 * i + 1]) moved++;
+  bumpFamily(state, '移動:家族処理（processFamilies）の前後で座標が変わった個体（延べ）', moved);
+  bumpFamily(state, '移動:家族処理の呼び出し');
+  trackFamilyTick(state, isFamilyNight(env));
 }
 
 /**

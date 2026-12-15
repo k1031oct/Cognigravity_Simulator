@@ -122,6 +122,9 @@ export function dropBaseLoadOnDeath(state: SimulationWorldState, a: WorldAgent):
   endPlan(state, a, '死');
 }
 
+/** 拠点づくりの往復の途中か（家族の夜の帰還が、進行中の往復に先を譲るために読む。読むだけ） */
+export const hasBaseTrip = (a: WorldAgent): boolean => !!a.basePlan?.trip;
+
 /** 毎ティック（processFamilies）：伴侶を失った・既存の拠点ができた記憶を終え、往復の途中で届かなかったTickの理由を数える */
 export function maintainBasePlans(state: SimulationWorldState): void {
   let byId: Map<number, WorldAgent> | null = null;
