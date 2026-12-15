@@ -100,8 +100,7 @@ export function sectionThreat(rs, { L, f, row, head }) {
     const z = (o) => ['human', 'highlander', 'abyssal'].map((k) => o?.[k] ?? 0).join('/');
     row(r.result.seed, t.stats.appeared, t.stats.slain, t.stats.repelled, t.stats.humanDeaths, Object.entries(t.stats.byKind).map(([k, v]) => `${k} ${v.appeared}/${v.slain}/${v.repelled ?? 0}/${v.humanDeaths}`).join('、') || '0', z(t.enc.hitsOn), z(t.enc.hunts), z(t.enc.slainBy), z(t.enc.repelledBy), z(t.enc.deaths), z(t.enc.deathsByThreat), `${t.enc.talkTried.highlander}/${t.enc.talkFailed.highlander}/${t.enc.guided}`, `${t.quests.posted}/${t.quests.failed}/${t.quests.threatsHunted}`);
   }
-  L.push('', '- 人間の死因は下の「自給と仕事の一巡り」の「人口・出生・死因・施設」。
-- 獲物が既存の欄にあるもの：仕留めた脅威の肉（meat）は仕留めた人の蓄えへ入る既存の処理で、肉の量の欄はこの測定にはない。狩りの成立は「仕留められた」と「仕留めた者」の生の数字。人間・脅威・人口の件数は合否にしていない。', '');
+  L.push('', '- 人間の死因は下の「自給と仕事の一巡り」の「人口・出生・死因・施設」。', '- 獲物が既存の欄にあるもの：仕留めた脅威の肉（meat）は仕留めた人の蓄えへ入る既存の処理で、肉の量の欄はこの測定にはない。狩りの成立は「仕留められた」と「仕留めた者」の生の数字。人間・脅威・人口の件数は合否にしていない。', '');
 
   L.push('### 未接続のまま残したもの・コードの事実（今回の脅威の知覚）', '');
   L.push('- 脅威を見る既存の定義：INFO_DISTANCES.threatSee＝80m（InformationSituations.perceiveThreats が脅威の目撃を記憶へ入れる距離。QuestBoard の討伐依頼を出す目撃者・SpeakerTrust の噂の検証も同じ距離）。deedSee＝150m は「人の行い・出来事を目撃する距離」で、脅威の目撃には使われていない（指示の「見える範囲 150m」は deedSee を指していたが、脅威そのものを見る既存の定義は threatSee）。そのため見えている脅威＝threatSee の内。Sight（space/Sight.ts）が見るのは場所・人・集まりで、脅威は SeenKind にない。遮蔽・霧・高さ（Occlusion・Terrain・Climate の vantage）は Sight の対象にだけ掛かり、脅威の目撃（perceiveThreats）には既に掛かっていない。脅威に新しい見える距離・霧や遮蔽の条件は作っていない（未接続）。');
