@@ -100,6 +100,15 @@ export interface OutsideChild {
   end: string;
 }
 
+/** 独り立ち前の子が職に就いた記録（既存の見直しの経路で。働ける力が0より大きくなった後） */
+export interface KidJob {
+  id: number;
+  tick: number;
+  ageRatio: number;
+  workCapacity: number;
+  job: string;
+}
+
 export interface FamilyMeterState {
   births: BirthRecord[];
   conceptions: ConceptionRecord[];
@@ -117,8 +126,11 @@ export interface FamilyMeterState {
   outsideKids: OutsideChild[];
   /** 幼い子（独り立ち前・拠点あり）の拠点からの距離の標本（m。毎50Tick）と、見えた最大 */
   kidDistSamples: number[];
+  /** 独り立ち前の子が職に就いた記録・働けない子の仕事の進み（workedTicks の前回値） */
+  kidJobs: KidJob[];
+  kidWorked: Record<number, number>;
 }
 
 export const createFamilyMeterState = (): FamilyMeterState => ({
-  births: [], conceptions: [], pairs: [], children: [], counts: {}, humanPeak: 0, humanPeakTick: -1, returnPeople: {}, trips: {}, tripEnds: [], outsideKids: [], kidDistSamples: [],
+  births: [], conceptions: [], pairs: [], children: [], counts: {}, humanPeak: 0, humanPeakTick: -1, returnPeople: {}, trips: {}, tripEnds: [], outsideKids: [], kidDistSamples: [], kidJobs: [], kidWorked: {},
 });

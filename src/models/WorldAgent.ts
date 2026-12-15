@@ -574,11 +574,21 @@ export class WorldAgent {
   public get workCapacity(): number {
     // 崩れた穴に閉じ込められている間は働けない（engine/space/CaveIns）
     if (this.spatial.trapped) return 0;
+    return this.ageWorkCapacity;
+  }
+
+  /** 年齢だけで決まる働ける力（閉じ込めを見ない。workCapacity の年齢の線そのもの） */
+  public get ageWorkCapacity(): number {
     const r = this.age / Math.max(1, this.maxAge);
     if (r < 0.08) return 0;
     if (r < 0.2) return 0.3 + 0.7 * ((r - 0.08) / 0.12);
     if (r < 0.7) return 1;
     return Math.max(0.4, 1 - 0.6 * ((r - 0.7) / 0.3));
+  }
+
+  /** 独り立ち前で、年齢だけの理由でまだ働けない（寿命の8%まで）。閉じ込めによる働けなさとは分ける。職の入口・出口が読む */
+  public get tooYoungToWork(): boolean {
+    return !this.independent && this.ageWorkCapacity <= 0;
   }
 
   /**

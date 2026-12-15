@@ -23,6 +23,8 @@ import type { JobDefinition, JobId } from '../data/ecologyAndIndustries';
 import { wForce } from './WForces';
 import { noteDemandLink, seenJobSignals } from './JobDemand';
 import { activeDesire } from './Desires';
+import { holdsBackFromJobs } from './ChildWork';
+import { noteKidJob } from './FamilyMeter';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import type { Species } from '../models/types';
 
@@ -164,6 +166,8 @@ export function reviewJobs(state: SimulationWorldState): void {
   for (const a of workers.concat(considering)) {
     // 投入されたプレイヤーキャラクターは方針の職を変えない（PlayerCharacters）
     if (a.player) continue;
+    // 年齢由来でまだ働けない独り立ち前の子は、職を選ばない・乗り換えない（ChildWork）
+    if (holdsBackFromJobs(state, a)) continue;
     const myDay = (state.tick + a.id) % JOB_REVIEW_INTERVAL === 0;
     if (!myDay && a.job !== null) continue;
     // 需要は本人の目に入るもの・覚えていることだけ。取り分は見える範囲の同業（競合）と分ける（JobDemand）
@@ -234,6 +238,7 @@ export function reviewJobs(state: SimulationWorldState): void {
       if (a.job === null) ss.jobsTaken[a.species]++;
       a.job = best.id;
       noteDemandLink(state, a, best.id, 'job');
+      if (!a.independent) noteKidJob(state, a, best.id);
       // 呼び名は、使った技能と稼ぎから後で付く（Skills）。まだ名のない人だけ、就いた職の名で呼ばれる
       if (a.label === null) a.role = best.label;
     }

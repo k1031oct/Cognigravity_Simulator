@@ -32,6 +32,7 @@ import { AWAY_MIN_ENERGY, HUNGRY_NATIVE } from './NativeSocialLife';
 import { FERTILE_START_RATIO } from '../data/worldConstants';
 import { advanceBasePlan } from '../engine/BaseBuilding';
 import { familyNightTarget } from '../engine/FamilyReturn';
+import { shedWorkFromChild } from '../engine/ChildWork';
 
 /** 山の民：霧の濃い稜線に居続けると体が霧へ寄っていく速さ（霧の濃さ1あたり）と、霧の薄い時に戻る速さ */
 const HIGHLANDER_MIST_DRIFT = 0.1;
@@ -97,6 +98,8 @@ function decideTarget(
   rng: SeededRandom
 ): Point2D {
   noteHomeBand(agent, state);
+  // 年齢由来でまだ働けない独り立ち前の子は、目標を決める前に、職に由来する状態だけを外す（ChildWork）
+  shedWorkFromChild(state, agent);
   // Step 2b: 基本代謝・体温溶解・反逆判定
   // 判断には空間の生の数字ではなく、本人が感じた段を使う（space/Perception）。
   // 体と物質への作用（霧化の進み・霧水の蓄え）は、これまでどおり生の値を使う（docs/3d-perception-and-inspection-fix-2026-12-13.md）

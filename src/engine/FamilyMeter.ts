@@ -125,10 +125,17 @@ export function familyMeterSummary(state: SimulationWorldState): unknown {
     humanPeakRun: fm.humanPeak, humanPeakTick: fm.humanPeakTick, humanPeakEra: state.maxHumanPop,
     pairKeyExample: key(0, 1),
     returnPeople: Object.values(fm.returnPeople).reduce<Record<string, number>>((r, k) => ((r[k] = (r[k] ?? 0) + 1), r), {}),
-    tripEnds: fm.tripEnds, openTrips: Object.keys(fm.trips).length, outsideKids: fm.outsideKids, kidDistSamples: fm.kidDistSamples,
+    tripEnds: fm.tripEnds, openTrips: Object.keys(fm.trips).length, outsideKids: fm.outsideKids, kidDistSamples: fm.kidDistSamples, kidJobs: fm.kidJobs,
   };
 }
 
+
+/** 独り立ち前の子が既存の見直しの経路で職に就いた（測定のみ） */
+export function noteKidJob(state: SimulationWorldState, a: WorldAgent, job: string): void {
+  const fm = state.familyMeter;
+  bumpFamily(state, '子の職:独り立ち前の子が既存の経路で職に就いた');
+  if (fm.kidJobs.length < 200) fm.kidJobs.push({ id: a.id, tick: state.tick, ageRatio: a.age / Math.max(1, a.maxAge), workCapacity: a.workCapacity, job });
+}
 
 const M = (state: SimulationWorldState, d: number): number => d * state.scale.sizeM;
 
@@ -171,30 +178,53 @@ function trackReturns(state: SimulationWorldState, night: boolean): void {
   }
 }
 
-/** 独り立ち前の幼い子：拠点からの距離・その日の目標の種類・拠点の外で生まれた子の到着（毎Tick。通常行動の観測のみ） */
+/** 家族がそばにいるとみなす距離（既存の見える範囲 deedSee＝150m。新しい半径ではない） */
+const SIGHT_M = 150;
+
+/** 独り立ち前の幼い子：年齢由来で働けない子／働ける力ありの子に分けて、職・目標・拠点からの距離・親のそば・拠点外出生の子の到着（毎Tick。観測のみ） */
 function trackKids(state: SimulationWorldState): void {
   const fm = state.familyMeter;
   const sample = state.tick % 50 === 0;
   const open = new Map<number, (typeof fm.outsideKids)[number]>();
   for (const o of fm.outsideKids) if (!o.end) open.set(o.id, o);
   const seen = new Set<number>();
+  let byId: Map<number, WorldAgent> | null = null;
   for (const c of state.agents) {
     if (c.independent || !c.dwelling) {
       if (open.has(c.id) && c.independent) { open.get(c.id)!.end = '独り立ち'; seen.add(c.id); }
       continue;
     }
     seen.add(c.id);
+    byId ??= new Map(state.agents.map((x) => [x.id, x]));
+    const young = c.tooYoungToWork;
+    const g = young ? '年齢由来で働けない子' : '働ける力ありの子';
     const d = M(state, Math.hypot(c.x - c.dwelling.x, c.y - c.dwelling.y));
     const bucket = d <= M(state, AT_BASE) ? 'AT_BASE以内' : d <= M(state, CHILD_STRAY) ? 'AT_BASE超〜CHILD_STRAY以内' : d <= 1000 ? 'CHILD_STRAY超〜1km' : d <= 2000 ? '1〜2km' : '2km超';
     bumpFamily(state, `幼い子の拠点からの距離:${bucket}（延べTick）`);
-    if (sample && fm.kidDistSamples.length < 4000) fm.kidDistSamples.push(d);
-    // 通常行動で選ばれた目標の種類（本人の intent の文言を数字・括弧を除いてまとめる）。大人の職・務めを持っているか
+    bumpFamily(state, `${g}の拠点からの距離:${bucket}（延べTick）`);
+    if (sample && !young && fm.kidDistSamples.length < 4000) fm.kidDistSamples.push(d);
+    // 通常行動で選ばれた目標の種類（本人の intent の文言を数字・括弧を除いてまとめる）
     const kind = (c.intent || '（なし）').replace(/#\d+/g, '#').replace(/[（(].*?[）)]/g, '').replace(/\d+/g, 'N').slice(0, 24);
     bumpFamily(state, `幼い子の目標:${kind}`);
-    if (c.workCapacity > 0) bumpFamily(state, '幼い子（独り立ち前）:働ける力ありのTick');
-    if (c.job !== null) bumpFamily(state, '幼い子（独り立ち前）:職を持つTick');
-    if (c.task) bumpFamily(state, '幼い子（独り立ち前）:務めを持つTick');
+    bumpFamily(state, `${g}の目標:${kind}`);
+    bumpFamily(state, `${g}:延べTick`);
     bumpFamily(state, '幼い子（独り立ち前）:延べTick');
+    if (c.workCapacity > 0) bumpFamily(state, '幼い子（独り立ち前）:働ける力ありのTick');
+    if (c.job !== null) { bumpFamily(state, '幼い子（独り立ち前）:職を持つTick'); bumpFamily(state, `${g}:職を持つTick`); }
+    if (c.task) bumpFamily(state, '幼い子（独り立ち前）:務めを持つTick');
+    // 職由来の状態：職・職由来の務め（建築）・開いている仕事の一巡り・職の目標（intent に「として働く」）・仕事を進めた（workedTicks の増加）
+    if (c.task?.kind === 'build') bumpFamily(state, `${g}:職由来の務め（建築）を持つTick`);
+    if (c.workRound) bumpFamily(state, `${g}:仕事の一巡りを持つTick`);
+    if (/として働く|診療|工房|見張る|鉱脈|治療|救助/.test(c.intent ?? '')) bumpFamily(state, `${g}:職由来の目標のTick`);
+    const pw = fm.kidWorked[c.id];
+    if (pw !== undefined && c.workedTicks > pw) bumpFamily(state, `${g}:仕事を実際に進めたTick`);
+    fm.kidWorked[c.id] = c.workedTicks;
+    // 親のそば（既存の見える範囲 150m 以内に、生きている親がいたTick）
+    const near = [c.motherId, c.fatherId].some((pid) => {
+      const p = byId!.get(pid);
+      return !!p && p.energy > 0 && M(state, Math.hypot(p.x - c.x, p.y - c.y)) <= SIGHT_M;
+    });
+    if (near) bumpFamily(state, `${g}:親が150m以内にいたTick`);
     const o = open.get(c.id);
     if (o && o.reached < 0 && d <= M(state, AT_BASE)) o.reached = state.tick;
   }
