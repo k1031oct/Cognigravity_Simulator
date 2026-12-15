@@ -465,7 +465,7 @@ const out = {
   denRaids,
   hunts: state.threatEncounters.hunts,
   // 脅威による被害・傷・死・狩りの成立（既存の累計。測定のみ）
-  threatSummary: { stats: state.threatStats, enc: state.threatEncounters, speciesDeaths: state.threatEncounters.deaths },
+  threatSummary: { stats: state.threatStats, enc: state.threatEncounters, quests: { posted: state.societyStats.questsPosted, failed: state.societyStats.questsFailed, threatsHunted: state.societyStats.threatsHunted } },
   institutions,
   crossTradesBeforePact: m.crossTradesBeforePact,
   trust: m.trust,

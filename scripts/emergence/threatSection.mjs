@@ -90,17 +90,18 @@ export function sectionThreat(rs, { L, f, row, head }) {
       row(r.result.seed, g, kd, n, pickBy(c, `${P}行動:`), pickBy(c, `${P}根拠:`), f(c[`${P}実際の変位の最大（m）`] ?? 0, 1), ['歩幅以下', '歩幅の2倍まで', '歩幅の5倍まで', '歩幅の5倍超'].map((x) => c[`${P}変位の分布:${x}`] ?? 0).join('/'), `${c[`${P}歩幅を越えたTick`] ?? 0}／${f(c[`${P}歩幅を越えた超過距離の計（m）`] ?? 0, 0)}`, c[`${P}通常移動の外の直接座標ステップ（Tick）`] ?? 0, `${c[`${P}逃走前の高さ:帯内（0.3〜0.7）`] ?? 0}／${c[`${P}逃走前の高さ:帯外`] ?? 0}`, kd === '逃げる一歩' ? c[`${Q}帯の中から帯の外へ越えたTick`] ?? 0 : '—', kd === '逃げる一歩' ? c[`${Q}帯の外から帯の外へ逃げたTick`] ?? 0 : '—', kd === '逃げる一歩' ? c[`${Q}世界の物理境界で切れたTick`] ?? 0 : '—', kd === '逃げる一歩' ? c[`${Q}通常移動の境界（0.04〜0.96）の外へ出たTick`] ?? 0 : '—');
     }
   }
-  L.push('', '- 0 件の行（帯の中から外へ越えた・世界の物理境界で切れた等）は、この実行では通らなかった経路で未検証。構造確認 threatPerceptionStructureCheck.ts は強制した状態での確認で、実走の事例ではない。', '- 防衛・狩りの「向かう一歩」は、脅威が CONTACT（0.025＝約152m）の内なら動かずその場で打ち合う（既存）。見える距離（80m）は CONTACT より小さいので、見えている脅威へは向かう一歩を踏まず打ち合う。向かう一歩は記憶の場所へ向かう時にだけ踏まれる。', '');
+  L.push('', '- 「反応の条件の半径」（上の既存の表）の 0.04918… は threatWarn 300m（300÷6100）で、記録の場所へ逃げる時の条件。0.08＝逃げる、0.3＝防衛。', '- 0 件の行（帯の中から外へ越えた・世界の物理境界で切れた等）は、この実行では通らなかった経路で未検証。構造確認 threatPerceptionStructureCheck.ts は強制した状態での確認で、実走の事例ではない。', '- 防衛・狩りの「向かう一歩」は、脅威が CONTACT（0.025＝約152m）の内なら動かずその場で打ち合う（既存）。見える距離（80m）は CONTACT より小さいので、見えている脅威へは向かう一歩を踏まず打ち合う。向かう一歩は記憶の場所へ向かう時にだけ踏まれる。', '');
 
   L.push('### 脅威による被害・傷・死・狩りの成立（既存の累計の生の数字）', '');
-  head('シード', '現れた脅威', '仕留められた', '撃退された（傷ついて退いた）', '脅威による人間の死', '種類別（現れた/仕留め/撃退/人間の死）', '傷を負わされた回数（人間/山の民/海の民）', '狩りに向かった試み（人間/山の民/海の民）', '仕留めた者（人間/山の民/海の民）', '撃退した者', '種族別の死（人間/山の民/海の民）', 'うち脅威の傷で（人間/山の民/海の民）', '人間の死因');
+  head('シード', '現れた脅威', '仕留められた', '撃退された（傷ついて退いた）', '脅威による人間の死', '種類別（現れた/仕留め/撃退/人間の死）', '傷を負わされた回数（人間/山の民/海の民）', '狩りに向かった試み（人間/山の民/海の民）', '仕留めた者（人間/山の民/海の民）', '撃退した者', '種族別の死（人間/山の民/海の民）', 'うち脅威の傷で（人間/山の民/海の民）', '山の民の語りかけ 試み/失敗/脅威が帰った（全体）', '討伐依頼 掲示/失敗/果たした');
   for (const r of withF) {
     const t = r.result.threatSummary;
     if (!t) continue;
     const z = (o) => ['human', 'highlander', 'abyssal'].map((k) => o?.[k] ?? 0).join('/');
-    row(r.result.seed, t.stats.appeared, t.stats.slain, t.stats.repelled, t.stats.humanDeaths, Object.entries(t.stats.byKind).map(([k, v]) => `${k} ${v.appeared}/${v.slain}/${v.repelled ?? 0}/${v.humanDeaths}`).join('、') || '0', z(t.enc.hitsOn), z(t.enc.hunts), z(t.enc.slainBy), z(t.enc.repelledBy), z(t.enc.deaths), z(t.enc.deathsByThreat), Object.entries(r.result.humanDeathCauses ?? {}).map(([k, v]) => `${k} ${v}`).join('、') || '0');
+    row(r.result.seed, t.stats.appeared, t.stats.slain, t.stats.repelled, t.stats.humanDeaths, Object.entries(t.stats.byKind).map(([k, v]) => `${k} ${v.appeared}/${v.slain}/${v.repelled ?? 0}/${v.humanDeaths}`).join('、') || '0', z(t.enc.hitsOn), z(t.enc.hunts), z(t.enc.slainBy), z(t.enc.repelledBy), z(t.enc.deaths), z(t.enc.deathsByThreat), `${t.enc.talkTried.highlander}/${t.enc.talkFailed.highlander}/${t.enc.guided}`, `${t.quests.posted}/${t.quests.failed}/${t.quests.threatsHunted}`);
   }
-  L.push('', '- 獲物が既存の欄にあるもの：仕留めた脅威の肉（meat）は仕留めた人の蓄えへ入る既存の処理で、肉の量の欄はこの測定にはない。狩りの成立は「仕留められた」と「仕留めた者」の生の数字。人間・脅威・人口の件数は合否にしていない。', '');
+  L.push('', '- 人間の死因は下の「自給と仕事の一巡り」の「人口・出生・死因・施設」。
+- 獲物が既存の欄にあるもの：仕留めた脅威の肉（meat）は仕留めた人の蓄えへ入る既存の処理で、肉の量の欄はこの測定にはない。狩りの成立は「仕留められた」と「仕留めた者」の生の数字。人間・脅威・人口の件数は合否にしていない。', '');
 
   L.push('### 未接続のまま残したもの・コードの事実（今回の脅威の知覚）', '');
   L.push('- 脅威を見る既存の定義：INFO_DISTANCES.threatSee＝80m（InformationSituations.perceiveThreats が脅威の目撃を記憶へ入れる距離。QuestBoard の討伐依頼を出す目撃者・SpeakerTrust の噂の検証も同じ距離）。deedSee＝150m は「人の行い・出来事を目撃する距離」で、脅威の目撃には使われていない（指示の「見える範囲 150m」は deedSee を指していたが、脅威そのものを見る既存の定義は threatSee）。そのため見えている脅威＝threatSee の内。Sight（space/Sight.ts）が見るのは場所・人・集まりで、脅威は SeenKind にない。遮蔽・霧・高さ（Occlusion・Terrain・Climate の vantage）は Sight の対象にだけ掛かり、脅威の目撃（perceiveThreats）には既に掛かっていない。脅威に新しい見える距離・霧や遮蔽の条件は作っていない（未接続）。');
