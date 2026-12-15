@@ -109,6 +109,27 @@ export interface KidJob {
   job: string;
 }
 
+/** 独り立ち前の子の関係記憶の観測（本人の既存の記憶 contacts／bondWith を読むだけ。全個体対の表は持たない） */
+export interface KidRelation {
+  id: number;
+  born: number;
+  mother: number;
+  father: number;
+  /** 年齢由来で働けなかった間に記憶に入った相手（id→最初に見えたTick・分類） */
+  young: Record<number, { tick: number; cls: string }>;
+  ableTick: number;
+  indepTick: number;
+  /** 働けるようになった時・独り立ちした時に記憶に残っていた young の相手の数（分類別） */
+  keptAble: Record<string, number>;
+  keptIndep: Record<string, number>;
+  /** 働けるようになった後・独り立ちした後に、young の相手の記憶が新しく更新された（再接触）の相手（id→分類） */
+  reAble: Record<number, string>;
+  reIndep: Record<number, string>;
+  /** 働けるようになった後に新しく記憶に入った young 以外の相手（id→分類） */
+  late: Record<number, string>;
+  end: string;
+}
+
 export interface FamilyMeterState {
   births: BirthRecord[];
   conceptions: ConceptionRecord[];
@@ -129,8 +150,11 @@ export interface FamilyMeterState {
   /** 独り立ち前の子が職に就いた記録・働けない子の仕事の進み（workedTicks の前回値） */
   kidJobs: KidJob[];
   kidWorked: Record<number, number>;
+  /** 幼い子の前Tickの位置（実際に動いた距離の測定） */
+  kidPos: Record<number, [number, number]>;
+  kidRel: KidRelation[];
 }
 
 export const createFamilyMeterState = (): FamilyMeterState => ({
-  births: [], conceptions: [], pairs: [], children: [], counts: {}, humanPeak: 0, humanPeakTick: -1, returnPeople: {}, trips: {}, tripEnds: [], outsideKids: [], kidDistSamples: [], kidJobs: [], kidWorked: {},
+  births: [], conceptions: [], pairs: [], children: [], counts: {}, humanPeak: 0, humanPeakTick: -1, returnPeople: {}, trips: {}, tripEnds: [], outsideKids: [], kidDistSamples: [], kidJobs: [], kidWorked: {}, kidPos: {}, kidRel: [],
 });

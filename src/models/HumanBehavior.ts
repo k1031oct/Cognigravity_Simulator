@@ -40,6 +40,7 @@ import { gatherPlace, isAt, noteActivity, noteWatch, venueFor } from '../engine/
 import { metersToNorm } from '../data/worldScale';
 import { isHoarding } from '../engine/DesireWealth';
 import { AMBER_KG, fitLoad } from '../engine/space/Load';
+import { stayIfTooYoung } from '../engine/ChildWork';
 
 /**
  * 人間個体の次の目標座標および施設利用・採掘・クラフト効果を計算する
@@ -171,7 +172,7 @@ export function behaveHuman(
     if (rhythmProgress < 0.22 || rhythmProgress > 0.82) {
       agent.intent = '独自人間周期[夜]：高床の自宅で休息';
       agent.energy = Math.min(100, agent.energy + 0.35 * agent.body.energyRecovery);
-      return { x: agent.homeX, y: agent.homeY };
+      return stayIfTooYoung(state, agent, { x: agent.homeX, y: agent.homeY }, '夜の自宅');
     }
     if (rhythmProgress >= 0.62 && rhythmProgress <= 0.82) {
       // 夕べは、酒場が結晶化していればそこで、なければ集まり場（住む領域の中心・近所の空き地）で過ごす
@@ -188,7 +189,7 @@ export function behaveHuman(
         if (tavern) applyLifestyleDay(agent, 'tavern', state.tick);
         noteActivity(state, 'tavern', agent, agent.x, agent.y);
       }
-      return seat;
+      return stayIfTooYoung(state, agent, seat, '夕べの集まり場');
     }
   }
 
@@ -383,7 +384,7 @@ export function behaveHuman(
   const spotC = { x: c.x + ((agent.id % 5) - 2) * metersToNorm(state.scale, 40), y: c.y };
   // 酒場・語り・番頭の仕事場は集まり場（着いている間だけ働いたことになる）
   if (behavior === 'tavern' && isAt(state, agent, spotC)) markWork(state, agent);
-  return spotC;
+  return stayIfTooYoung(state, agent, spotC, '昼の集まり場');
 }
 
 const BELL_ROUTE = '鈴守りが迷子を探す';

@@ -159,7 +159,7 @@ export function sectionFamily(rs, { L, f, row, head }) {
   for (const r of withF) {
     const c = r.result.family.counts;
     const dd = (g) => ['AT_BASE以内', 'AT_BASE超〜CHILD_STRAY以内', 'CHILD_STRAY超〜1km', '1〜2km', '2km超'].map((b) => c[`${g}の拠点からの距離:${b}（延べTick）`] ?? 0).join('/');
-    row(r.result.seed, dd(G[0]), dd(G[1]), G.map((g) => c[`${g}:親が150m以内にいたTick`] ?? 0).join('/'));
+    row(r.result.seed, dd(G[0]), dd(G[1]), G.map((g) => `${c[`${g}:親が150m以内にいたTick`] ?? 0}(60m:${c[`${g}:親が60m以内にいたTick`] ?? 0})`).join('/'));
   }
   L.push('');
   for (const g of G) {
@@ -167,10 +167,37 @@ export function sectionFamily(rs, { L, f, row, head }) {
     for (const r of withF) row(r.result.seed, pick(r.result.family.counts, `${g}の目標:`).sort(([, x], [, y]) => y - x).slice(0, 14).map(([k, v]) => `${k.slice(g.length + 4)} ${v}`).join('、') || '0');
     L.push('');
   }
+  L.push('### 年齢由来で働けない子の留まり（大人の通常周期の受け皿へ自力で向かわない）', '');
+  head('シード', '置き換えた大人の周期の目標（昼の集まり場/夕べの集まり場/夜の自宅）', 'うち置き換えた目標が150mより遠かった', '置き換えた目標までの距離（m・計）', '留まる目標のTick：拠点/拠点の外', '拠点にいた/拠点の外にいたTick', '動いたTick', '実際に動いた距離（m・計）', '目標の種類ごとの実際の移動距離（m）');
+  for (const r of withF) {
+    const c = r.result.family.counts;
+    const R = ['昼の集まり場', '夕べの集まり場', '夜の自宅'];
+    const g = G[0];
+    row(r.result.seed, R.map((x) => c[`子の留まり:大人の周期の目標を置き換えた:${x}`] ?? 0).join('/'), R.map((x) => c[`子の留まり:置き換えた目標が150mより遠かった:${x}`] ?? 0).join('/'), R.map((x) => f(c[`子の留まり:置き換えた目標までの距離（m・計）:${x}`] ?? 0, 0)).join('/'), `${c[`${g}:留まる目標のTick:拠点`] ?? 0}/${c[`${g}:留まる目標のTick:拠点の外`] ?? 0}`, `${c[`${g}:拠点にいたTick`] ?? 0}/${c[`${g}:拠点の外にいたTick`] ?? 0}`, c[`${g}:動いたTick`] ?? 0, f(c[`${g}:実際に動いた距離（m・計）`] ?? 0, 0), pick(c, `${g}の移動距離（m）:`).map(([k, v]) => `${k.slice(`${g}の移動距離（m）:`.length)} ${f(v, 0)}`).join('、') || '0');
+  }
+  L.push('', '- 留まる目標＝そのTickの本人の実際の位置（座標を固定・代入しない。目標が位置と同じなので「押す力」は止まる）。それでも動いた距離は、既存の通常移動の側（慣性・W の接近・間合いの押し返し・風や流体・避ける動き）の結果で、どれがどれだけかはこの測定では分けていない（推測で断定しない）。空腹・体力・塩化・環境適応の周期の経路は書き換えていないので、その経路を通った Tick は上の「目標の種類」に別の文言で残る。', '');
+
+  L.push('### 子だった頃の関係記憶（本人の既存の記憶 contacts／bondWith だけを読む。親子・きょうだい／それ以外）', '');
+  const ks = (r) => r.result.family.kidRel ?? [];
+  const tallyBy = (xs, fn) => xs.reduce((o, x) => { const k = fn(x); o[k] = (o[k] ?? 0) + 1; return o; }, {});
+  const fmt = (o) => Object.entries(o).map(([k, v]) => `${k} ${v}`).join('、') || '0';
+  head('シード', '追跡した子', '働けなかった間に記憶へ入った相手（延べ・分類別）', '働けるようになった時に残っていた', '独り立ちした時に残っていた', '働けるようになった後に、その相手の記憶が更新された（再接触・分類別）', '独り立ちした後に更新された（再接触・分類別）', '働けるようになった後に新しく記憶へ入った相手（分類別）');
+  for (const r of withF) {
+    const K = ks(r);
+    const ys = K.flatMap((k) => Object.values(k.young).map((y) => y.cls));
+    const sum = (key) => { const o = {}; for (const k of K) for (const [c, n] of Object.entries(k[key])) o[c] = (o[c] ?? 0) + n; return o; };
+    const re = (key) => fmt(tallyBy(K.flatMap((k) => Object.values(k[key])), (x) => x));
+    row(r.result.seed, K.length, fmt(tallyBy(ys, (x) => x)), fmt(sum('keptAble')), fmt(sum('keptIndep')), re('reAble'), re('reIndep'), fmt(tallyBy(K.flatMap((k) => Object.values(k.late)), (x) => x)));
+  }
+  L.push('');
+  head('シード', '子', '生まれたTick', '働けるようになったTick', '独り立ちしたTick', '働けなかった間の記憶の相手', '働けるようになった後の再接触', '独り立ち後の再接触', '終わり');
+  for (const r of withF) for (const k of ks(r)) row(r.result.seed, `#${k.id}`, k.born, k.ableTick < 0 ? '—' : k.ableTick, k.indepTick < 0 ? '—' : k.indepTick, Object.entries(k.young).map(([id, y]) => `#${id}（${y.cls}）`).join('、') || 'なし', Object.entries(k.reAble).map(([id, c]) => `#${id}（${c}）`).join('、') || 'なし', Object.entries(k.reIndep).map(([id, c]) => `#${id}（${c}）`).join('、') || 'なし', k.end || '実行終了時も続いていた');
+  L.push('', '- 観測できるのは、本人の記憶に残る範囲だけ：contacts＝会話・記録で受けた送り手の記憶（8人の器。押し出されれば消える）、bondWith＝実際に接触して蓄積した相手（最大4件。海・山の民の絆が中心）。同じ場所に居合わせただけで会話も蓄積も起きなかった相手は、人間の記憶には残らないため観測できない（居合わせた Tick の全個体対の表は持たない）。再接触＝子の頃に記憶へ入った相手の記憶が、働けるようになった後・独り立ち後に更新されたこと（更新のTick＝contacts の refreshed／bondWith の seen）。相手が既にいなければ親族の分類は「不明」になる。旧友などの型・ラベル・関係補正・再会台本は置いていない。関係値・信頼の値は変えていない。', '');
+
   head('シード', '拠点の外で生まれた子', '出生時の拠点との距離（m）', '拠点（AT_BASE 以内）に着いたTick', '終わり');
   for (const r of withF) for (const o of r.result.family.outsideKids ?? []) row(r.result.seed, `#${o.id}（Tick ${o.born}）`, f(o.d0, 0), o.reached < 0 ? '着かなかった' : o.reached, o.end || '実行終了時も続いていた');
   L.push('', '- 子は直接ステップで寄せられなくなったので、拠点外で生まれた子・離れた子は、既存の通常行動（職・自宅・環境適応等の目標を与える既存の経路）のまま動く。幼い子に大人の職の目標が与えられている件数を上に出した（今回は行動系全体を書き換えていない＝未接続）。観測できない理由は断定しない。', '');
 
   L.push('### 未接続のまま残したもの・コードの事実（今回の家族の移動）', '');
-  L.push('- 子の職：年齢由来で働けない独り立ち前の子（WorldAgent.tooYoungToWork）は、職選択（JobAssignment.reviewJobs）の対象から外し、目標決定前に職・職由来の務め（建築）・仕事の一巡りだけを外す（ChildWork）。技能・持ち物・W・関係値・住まい・家族・需要の記憶は触らない。職の入口の監査：reviewJobs（需要記憶からの割り当て・乗り換えもここ）・LearningCountermeasures の take_up_healing（既存の workCapacity>0 の条件）・PlayerCharacters（投入されたキャラの方針の職。子ではない）・出生時（WorldAgent は職を持たず生まれる）。職由来の務めの入口：Construction の建築（job が builder のみ）。他の務め（依頼・隊商・民兵・祭り・欲求）は既存の isAdult（workCapacity>0）の条件。自給（SelfProvision）は既存の workCapacity>0 の条件で職とは別の経路。閉じ込め中の大人は年齢由来ではないので外さない（workCapacity=0 は閉じ込めでも起きるため ageWorkCapacity で分けた）。', '- 幼い子の移動：Family.processFamilies の「拠点へ寄せる」直接ステップは削除した。子は既存の通常行動（HumanBehavior の職・自宅・環境適応等）で動くか留まる。上の表のとおり、幼い子にも既存の経路が職（延べTick の大半）や昼の仕事の目標を与えている。今回は行動系全体を書き換えていない（抱っこ・同行・護送・子だけが全知で拠点へ歩く台本も置いていない）＝未接続。', '- 夜の親の帰還の配線位置：AgentBehavior.decideTarget の種族別ディスパッチの直前（FamilyReturn.familyNightTarget）。身体・往復の先譲り：閉じ込め（目標を作らない）、老い・葬送・体力と食料値の生理の線・濁り・風化欲求・霧化／濃霧（NativeSocialLife.nativeBodyReason。physiologyPulls の身体の線と同じ値）、潮・生理の帰還中（homeward）、採食の往復（forage）、拠点づくりの往復（basePlan.trip）、人間の自給の往復（provision）・空腹（satiety<30）・塩化の診療、伴侶のいない山の民・海の民の潮の相の切り替わりTick（既存の周期の判断が先）、伴侶のいない山の民の霧の稜線（霧>0.38）。', '- 山の民の原型・人型（genesis が climbed でない親）は、既存の振る舞い（behaveNascentHighlander）が別なので、家族の夜帰還は繋いでいない（先譲りの理由として件数を出している）＝未接続。', '- 伴侶のいない山の民・海の民が、潮の相が切り替わらず身体の線にも掛からない夜に家族の拠点を目標にした時、その Tick は種族の既存の分岐（海の民の濁りの蓄積 noise+=0.14・山の民の霧の漂い・砂絵）を通らない。', '- 子の拠点が親の住まいと異なる子は対象にしない（親の住まいが子の拠点と同じ子だけ。従来の p.dwelling === base と同じ）。同じ親の子が拠点の異なる状態は件数で上に出した。', '- 親の目標は親本人の住まい（＝子の拠点）の座標。子の現在位置は読まない。親から子へ向かう全世界の走査・見えない子の追跡は置いていない。', '- 乱数の流れ：この修正は乱数を引かないが、動きが変わるので、同じシードでも直前の基準（bfe3699）と同じ世界にはならない。基準との数の差は、この変更の寄与とその後の歩みの違いを分けていない。', '- そのほか今回も広げていないもの：台帳の継承、familyNeed／childHungry、gestationRate、buyFood／receiveCharity の TRADE_REACH_M=2000m、実体への在場、MacroTick の runPrimaryIndustry、養殖・農耕・牧畜、霧のパッチ量、生態系のパッチ x 位置、あふれの行き先、固定の仕事場（漁師 workY=0.64）、新生児の初期満腹70、懐胎近接距離 0.085、黒木材の住まいの傷み・Dwelling の建てた材の記録、moveIn、第2・第3段階の経路。', '');
+  L.push('- 子の留まり：年齢由来で働けない独り立ち前の子は、昼の集まり場・夕べの集まり場・夜の遠い自宅の3つの大人の周期の受け皿（HumanBehavior の昼の既定・夕べ・夜の分岐）で、目標を本人の今の位置にする（ChildWork.stayIfTooYoung）。空腹・体力（energy<35 の食事／自宅休息）・塩化の診療・環境適応（humanAutonomy<0.72 の混血周期）・務めは書き換えていない。拠点にいる子の目標は今いる拠点、拠点外の子は今いる場所。', '- 子の職：年齢由来で働けない独り立ち前の子（WorldAgent.tooYoungToWork）は、職選択（JobAssignment.reviewJobs）の対象から外し、目標決定前に職・職由来の務め（建築）・仕事の一巡りだけを外す（ChildWork）。技能・持ち物・W・関係値・住まい・家族・需要の記憶は触らない。職の入口の監査：reviewJobs（需要記憶からの割り当て・乗り換えもここ）・LearningCountermeasures の take_up_healing（既存の workCapacity>0 の条件）・PlayerCharacters（投入されたキャラの方針の職。子ではない）・出生時（WorldAgent は職を持たず生まれる）。職由来の務めの入口：Construction の建築（job が builder のみ）。他の務め（依頼・隊商・民兵・祭り・欲求）は既存の isAdult（workCapacity>0）の条件。自給（SelfProvision）は既存の workCapacity>0 の条件で職とは別の経路。閉じ込め中の大人は年齢由来ではないので外さない（workCapacity=0 は閉じ込めでも起きるため ageWorkCapacity で分けた）。', '- 幼い子の移動：Family.processFamilies の「拠点へ寄せる」直接ステップは削除した。子は既存の通常行動（HumanBehavior の職・自宅・環境適応等）で動くか留まる。働けない子の職は外し（子の職）、大人の周期の受け皿へは向かわない（子の留まり）。働ける力ありの子は既存の職・昼の仕事の目標のまま。今回は行動系全体を書き換えていない（抱っこ・同行・護送・子だけが全知で拠点へ歩く台本も置いていない）＝未接続。', '- 夜の親の帰還の配線位置：AgentBehavior.decideTarget の種族別ディスパッチの直前（FamilyReturn.familyNightTarget）。身体・往復の先譲り：閉じ込め（目標を作らない）、老い・葬送・体力と食料値の生理の線・濁り・風化欲求・霧化／濃霧（NativeSocialLife.nativeBodyReason。physiologyPulls の身体の線と同じ値）、潮・生理の帰還中（homeward）、採食の往復（forage）、拠点づくりの往復（basePlan.trip）、人間の自給の往復（provision）・空腹（satiety<30）・塩化の診療、伴侶のいない山の民・海の民の潮の相の切り替わりTick（既存の周期の判断が先）、伴侶のいない山の民の霧の稜線（霧>0.38）。', '- 山の民の原型・人型（genesis が climbed でない親）は、既存の振る舞い（behaveNascentHighlander）が別なので、家族の夜帰還は繋いでいない（先譲りの理由として件数を出している）＝未接続。', '- 伴侶のいない山の民・海の民が、潮の相が切り替わらず身体の線にも掛からない夜に家族の拠点を目標にした時、その Tick は種族の既存の分岐（海の民の濁りの蓄積 noise+=0.14・山の民の霧の漂い・砂絵）を通らない。', '- 子の拠点が親の住まいと異なる子は対象にしない（親の住まいが子の拠点と同じ子だけ。従来の p.dwelling === base と同じ）。同じ親の子が拠点の異なる状態は件数で上に出した。', '- 親の目標は親本人の住まい（＝子の拠点）の座標。子の現在位置は読まない。親から子へ向かう全世界の走査・見えない子の追跡は置いていない。', '- 乱数の流れ：この修正は乱数を引かないが、動きが変わるので、同じシードでも直前の基準（bfe3699）と同じ世界にはならない。基準との数の差は、この変更の寄与とその後の歩みの違いを分けていない。', '- そのほか今回も広げていないもの：台帳の継承、familyNeed／childHungry、gestationRate、buyFood／receiveCharity の TRADE_REACH_M=2000m、実体への在場、MacroTick の runPrimaryIndustry、養殖・農耕・牧畜、霧のパッチ量、生態系のパッチ x 位置、あふれの行き先、固定の仕事場（漁師 workY=0.64）、新生児の初期満腹70、懐胎近接距離 0.085、黒木材の住まいの傷み・Dwelling の建てた材の記録、moveIn、第2・第3段階の経路。', '');
 }

@@ -6,6 +6,7 @@
  * 働けるようになった後は、既存の見直し（接触・需要・記憶）で職に就ける。年齢の線・値は変えない。
  */
 import type { SimulationWorldState } from '../models/WorldState';
+import type { Point2D } from '../models/types';
 import type { WorldAgent } from '../models/WorldAgent';
 import { finishProduction } from './WorkRounds';
 import { bumpFamily } from './FamilyMeter';
@@ -36,4 +37,20 @@ export function shedWorkFromChild(state: SimulationWorldState, a: WorldAgent): v
     if (a.workRound.made > 1e-9) finishProduction(state, a);
     else a.workRound = null;
   }
+}
+
+/**
+ * 年齢由来でまだ働けない独り立ち前の子は、大人の通常周期の受け皿（昼の集まり場の日常活動・夕べの集まり場の社交・夜の遠い自宅への帰り）へ
+ * 自力で向かわず、そのTickの本人の実際の位置を目標にして留まる（拠点にいれば拠点、拠点外なら今いる場所。座標は固定・代入しない）。
+ * 通常の目標決定と通常の移動の中で表す。身体・環境が先に決める経路（空腹・体力・塩化・環境適応の周期）は呼ばない。
+ * 周囲の人が実際にそばへ来た時の接触・関係・食料・治療の処理は止めない。対象でなければ dest をそのまま返す
+ */
+export function stayIfTooYoung(state: SimulationWorldState, a: WorldAgent, dest: Point2D, route: '昼の集まり場' | '夕べの集まり場' | '夜の自宅'): Point2D {
+  if (!a.tooYoungToWork) return dest;
+  const away = Math.hypot(dest.x - a.x, dest.y - a.y) * state.scale.sizeM;
+  bumpFamily(state, `子の留まり:大人の周期の目標を置き換えた:${route}`);
+  bumpFamily(state, `子の留まり:置き換えた目標までの距離（m・計）:${route}`, away);
+  if (away > 150) bumpFamily(state, `子の留まり:置き換えた目標が150mより遠かった:${route}`);
+  a.intent = '年齢でまだ働けない：今いる場所に留まる';
+  return { x: a.x, y: a.y };
 }

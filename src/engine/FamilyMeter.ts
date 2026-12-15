@@ -79,6 +79,7 @@ export function trackFamilyTick(state: SimulationWorldState, night: boolean): vo
   }
   trackReturns(state, night);
   trackKids(state);
+  trackKidRelations(state);
   if (fm.pairs.length === 0) return;
   const byId = new Map(state.agents.map((x) => [x.id, x]));
   for (const t of fm.pairs) {
@@ -125,7 +126,7 @@ export function familyMeterSummary(state: SimulationWorldState): unknown {
     humanPeakRun: fm.humanPeak, humanPeakTick: fm.humanPeakTick, humanPeakEra: state.maxHumanPop,
     pairKeyExample: key(0, 1),
     returnPeople: Object.values(fm.returnPeople).reduce<Record<string, number>>((r, k) => ((r[k] = (r[k] ?? 0) + 1), r), {}),
-    tripEnds: fm.tripEnds, openTrips: Object.keys(fm.trips).length, outsideKids: fm.outsideKids, kidDistSamples: fm.kidDistSamples, kidJobs: fm.kidJobs,
+    tripEnds: fm.tripEnds, openTrips: Object.keys(fm.trips).length, outsideKids: fm.outsideKids, kidDistSamples: fm.kidDistSamples, kidJobs: fm.kidJobs, kidRel: fm.kidRel,
   };
 }
 
@@ -219,14 +220,81 @@ function trackKids(state: SimulationWorldState): void {
     const pw = fm.kidWorked[c.id];
     if (pw !== undefined && c.workedTicks > pw) bumpFamily(state, `${g}:仕事を実際に進めたTick`);
     fm.kidWorked[c.id] = c.workedTicks;
+    // 実際に動いた距離（前Tickの位置との差。通常移動・既存の経路の結果）：目標の種類ごと
+    const pp = fm.kidPos[c.id];
+    if (pp) {
+      const mv = M(state, Math.hypot(c.x - pp[0], c.y - pp[1]));
+      bumpFamily(state, `${g}:実際に動いた距離（m・計）`, mv);
+      if (mv > 1e-6) bumpFamily(state, `${g}:動いたTick`);
+      bumpFamily(state, `${g}の移動距離（m）:${kind}`, mv);
+      if (young) bumpFamily(state, `${g}:${d <= M(state, AT_BASE) ? '拠点にいた' : '拠点の外にいた'}Tick`);
+      if (young && c.intent.startsWith('年齢でまだ働けない：今いる場所に留まる')) bumpFamily(state, `${g}:留まる目標のTick:${d <= M(state, AT_BASE) ? '拠点' : '拠点の外'}`);
+    }
+    fm.kidPos[c.id] = [c.x, c.y];
+    if (!fm.kidRel.some((k) => k.id === c.id)) fm.kidRel.push({ id: c.id, born: state.tick, mother: c.motherId, father: c.fatherId, young: {}, ableTick: -1, indepTick: -1, keptAble: {}, keptIndep: {}, reAble: {}, reIndep: {}, late: {}, end: '' });
     // 親のそば（既存の見える範囲 150m 以内に、生きている親がいたTick）
     const near = [c.motherId, c.fatherId].some((pid) => {
       const p = byId!.get(pid);
       return !!p && p.energy > 0 && M(state, Math.hypot(p.x - c.x, p.y - c.y)) <= SIGHT_M;
     });
     if (near) bumpFamily(state, `${g}:親が150m以内にいたTick`);
+    const near60 = [c.motherId, c.fatherId].some((pid) => {
+      const p = byId!.get(pid);
+      return !!p && p.energy > 0 && M(state, Math.hypot(p.x - c.x, p.y - c.y)) <= 60;
+    });
+    if (near60) bumpFamily(state, `${g}:親が60m以内にいたTick`);
     const o = open.get(c.id);
     if (o && o.reached < 0 && d <= M(state, AT_BASE)) o.reached = state.tick;
   }
   for (const [id, o] of open) if (!seen.has(id) && !o.end) o.end = o.reached >= 0 ? '着いた後に亡くなった' : '着かずに亡くなった';
+}
+
+/** 本人の既存の関係記憶：会話・記録で受けた記憶（contacts。8人の器）と、実際に接触して蓄積した相手（bondWith。海・山の民が中心）。(id, 最後に更新されたTick) */
+function memoryOf(c: WorldAgent): [number, number][] {
+  const out: [number, number][] = c.contacts.map((x) => [x.fromId, x.refreshed]);
+  for (const b of c.bondWith) out.push([b.id, b.seen]);
+  return out;
+}
+
+/**
+ * 子の頃に記憶に入った相手が、働けるようになった時・独り立ちした時に残っていたか、その後に記憶が更新されたか（再接触）。
+ * 本人の記憶（最大 8＋4 件）だけを読む。全個体対の表・全体走査は持たない。親子・きょうだいとそれ以外は、記憶の相手の motherId／fatherId で分ける
+ */
+function trackKidRelations(state: SimulationWorldState): void {
+  const fm = state.familyMeter;
+  if (fm.kidRel.length === 0) return;
+  const byId = new Map(state.agents.map((x) => [x.id, x]));
+  for (const k of fm.kidRel) {
+    if (k.end) continue;
+    const c = byId.get(k.id);
+    if (!c) {
+      k.end = '亡くなった';
+      continue;
+    }
+    const cls = (id: number): string => {
+      if (id === k.mother || id === k.father) return '親';
+      const o = byId.get(id);
+      if (!o) return '不明（記憶の相手が既にいない）';
+      return (k.mother >= 0 && o.motherId === k.mother) || (k.father >= 0 && o.fatherId === k.father) ? 'きょうだい' : 'それ以外';
+    };
+    const mem = memoryOf(c);
+    if (c.tooYoungToWork) {
+      for (const [id] of mem) if (!(id in k.young)) k.young[id] = { tick: state.tick, cls: cls(id) };
+      continue;
+    }
+    if (k.ableTick < 0) {
+      k.ableTick = state.tick;
+      for (const [id] of mem) if (id in k.young) k.keptAble[k.young[id].cls] = (k.keptAble[k.young[id].cls] ?? 0) + 1;
+    }
+    if (c.independent && k.indepTick < 0) {
+      k.indepTick = state.tick;
+      for (const [id] of mem) if (id in k.young) k.keptIndep[k.young[id].cls] = (k.keptIndep[k.young[id].cls] ?? 0) + 1;
+    }
+    for (const [id, at] of mem) {
+      if (id in k.young) {
+        if (at > k.ableTick && !(id in k.reAble)) k.reAble[id] = k.young[id].cls;
+        if (k.indepTick >= 0 && at > k.indepTick && !(id in k.reIndep)) k.reIndep[id] = k.young[id].cls;
+      } else if (at > k.ableTick && !(id in k.late)) k.late[id] = cls(id);
+    }
+  }
 }
