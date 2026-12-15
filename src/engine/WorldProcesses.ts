@@ -11,7 +11,6 @@ import {
   HUMAN_BIRTH_COOLDOWN,
   HUMAN_GESTATION_TICKS,
 } from '../data/worldConstants';
-import { addFood } from '../models/EcosystemGrid';
 import type { SimulationWorldState } from '../models/WorldState';
 import { agentsChanged, appendWorldLog } from '../models/WorldState';
 import { WorldAgent } from '../models/WorldAgent';
@@ -23,7 +22,8 @@ import { carryRelicsIntoNewWorld } from './WorldObjects';
 import { reportDeed } from './Renown';
 import { noteCrossIncident } from './OrganizationSystem';
 import { satisfyDesire } from './Desires';
-import { ensureBase, settleNewborn } from './Family';
+import { birthBaseOf, ensureBase, settleNewborn } from './Family';
+import { birthPre, noteBirth, noteConception, noteCooldownDeferred } from './FamilyMeter';
 import { noteBondedEvent, notePairStage } from './IgnitionFunnel';
 import { noteCausal } from './EmergenceMeter';
 import { foodHeld } from './Trade';
@@ -57,6 +57,12 @@ function activateNewCivilizationFromBirth(state: SimulationWorldState): void {
 const NEWBORN_SATIETY = 40;
 /** 難産で母の体力が落ちる量 */
 const HARD_BIRTH_ENERGY = 35;
+
+/** 子は出産した母の実際の位置にいる。WorldAgent の生成は座標を世界の端（0.05〜0.95）で丸めるので、母の位置そのものへ置く（住まいの記録 homeX/homeY は触らない） */
+function placeAtMother(child: WorldAgent, mother: WorldAgent): void {
+  child.x = mother.x;
+  child.y = mother.y;
+}
 
 /** Step 3: 異種および人間同士の繁殖処理（休眠明けの新文明着火トリガーを兼ねる） */
 export function processReproduction(state: SimulationWorldState, rng: SeededRandom): boolean {
@@ -97,7 +103,12 @@ export function processReproduction(state: SimulationWorldState, rng: SeededRand
       let conceiving = false;
       if (near && ageOk) {
         if (mother.gestationTimer > 0 || a.sex === p.sex || !(isCross || a.species === 'human')) conceiving = true;
-        else {
+        else if (mother.cooldown > 0) {
+          // 母本人の出産後の間隔（cooldown。HUMAN_BIRTH_COOLDOWN／異種出生後70）が終わるまで、新しい懐胎は始まらない（始まっている胎は上の分岐で止めない）。
+          // 父の cooldown は見ない：胎を担い出産で身体が変わるのは母であり、cooldown の他の消費者（新しい伴侶の関係蓄積）は新しい相手との成立の条件だったため
+          conceiving = false;
+          noteCooldownDeferred(state, mother, father);
+        } else {
           conceiving = ensureBase(state, mother, father);
           // 異種の組：拠点が整えば、その拠点が二人の戻る場所になる
           if (conceiving && isCross && mother.dwelling) {
@@ -117,6 +128,7 @@ export function processReproduction(state: SimulationWorldState, rng: SeededRand
         if (mother.gestationTimer <= 0) {
           if (gestation > 0) {
             notePairStage(state, pre, '懐胎', 14, a, p);
+            noteConception(state, isCross ? 'hybrid' : 'pure', mother, father, birthBaseOf(mother, father).d);
             if (isCross) noteBondedEvent(state, a, p, 'conceived');
           }
           else noteCausal(state, `${pre}:食料・子の飢えで懐胎が進まないTick`);
@@ -126,25 +138,25 @@ export function processReproduction(state: SimulationWorldState, rng: SeededRand
 
         // 人口に固定の上限はない。食料充足率が下がると懐胎が止まり、人口は糧の釣り合いで自然に収束する
         const birthFoodBefore = isCross ? 0 : foodHeld(mother) + foodHeld(mother === a ? p : a);
+        const metered = birthPre(mother, father);
         if (mother.gestationTimer >= reqTime && (isCross || payBirthFood(state, mother, mother === a ? p : a))) {
           if (!isCross) {
             const paid = birthFoodBefore - foodHeld(mother) - foodHeld(mother === a ? p : a);
             noteCausal(state, `${pre}:出産時の食料支払い`, paid);
             noteCausal(state, `${pre}:${paid >= BIRTH_FOOD_COST - 1e-6 ? '出産時の食料を払えた' : '出産時の食料が足りなかった（出産は進む）'}`);
           }
-          const childX = clamp((a.x + p.x) / 2 + rng.range(-0.02, 0.02), 0.12, 0.88);
-          const childY = clamp((a.y + p.y) / 2 + rng.range(-0.02, 0.02), 0.34, 0.60);
 
           if (isCross) {
             if (state.isDormantEra) {
               activateNewCivilizationFromBirth(state);
               newCivilizationStarted = true;
             }
-            const hybrid = new WorldAgent(state.nextId++, 'human', childX, childY, state, rng, a, p);
+            // 子は出産した母の実際の位置で生まれる（両親の中点・乱数・子の領域への丸め・拠点への置き直しで動かさない）
+            const hybrid = new WorldAgent(state.nextId++, 'human', mother.x, mother.y, state, rng, a, p);
+            placeAtMother(hybrid, mother);
             newBorns.push(hybrid);
             settleNewborn(state, hybrid, mother, father, true);
-            // 海と山の親が我が子の揺りかごに境界の自然から摘んだ生の糧だけを添える（人工保存食は0のまま）
-            addFood(mother.larder, 'greens', 2.2);
+            // 出生で食料は増やさない（保証食料・無からの糧を置かない）。新生児の食料値は WorldAgent の既定のまま
             state.totalHybridsBorn++;
             noteCausal(state, 'ign:混血出生');
             noteBondedEvent(state, a, p, 'born');
@@ -159,12 +171,11 @@ export function processReproduction(state: SimulationWorldState, rng: SeededRand
                 'text-pink-400'
               );
             }
-            a.partnerId = null;
-            p.partnerId = null;
-            a.cycleState = 'stranded';
-            p.cycleState = 'stranded';
+            // 伴侶関係と周期（cycleState）は出産の台本で切らない。残留は帰ろうとして届かなかった結果としてだけ起きる。
+            // 出産後の間隔（70）は値のまま、母本人の次の懐胎の条件として働く（上）
             a.cooldown = 70;
             p.cooldown = 70;
+            noteBirth(state, 'hybrid', mother, father, hybrid, metered, birthBaseOf(mother, father));
           } else if (a.species === 'human') {
             // お産は母体の健康度で決まる（医療職の介助者の習熟が帯域を引き上げる。Medicine）
             const outcome = resolveBirth(state, mother, NEWBORN_SATIETY);
@@ -175,7 +186,8 @@ export function processReproduction(state: SimulationWorldState, rng: SeededRand
             }
             if (outcome === 'hard') mother.energy -= HARD_BIRTH_ENERGY;
             if (outcome !== 'child_dies' && outcome !== 'both_die') {
-              const child = new WorldAgent(state.nextId++, 'human', childX, childY, state, rng, a, p);
+              const child = new WorldAgent(state.nextId++, 'human', mother.x, mother.y, state, rng, a, p);
+              placeAtMother(child, mother);
               settleNewborn(state, child, mother, father, false);
               // 子の最初の糧は母の体から：母の食料値が子へ分けられる（食べられていない母の子は、生まれてすぐ腹を空かせる）。
               // 難産では母の体が子に分けられるものが半分になる
@@ -195,6 +207,7 @@ export function processReproduction(state: SimulationWorldState, rng: SeededRand
               state.totalHybridsBorn++;
               noteCausal(state, a.species === 'human' && p.species === 'human' ? 'hum:出生' : 'ign:その他の組の出生');
               state.cycleHybridsBorn++;
+              noteBirth(state, 'pure', mother, father, child, metered, birthBaseOf(mother, father));
             } else {
               state.medicalStats.deathsByCause.childbirth++;
             }

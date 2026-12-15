@@ -1,3 +1,4 @@
+import { createFamilyMeterState, type FamilyMeterState } from './FamilyMeterTypes';
 /**
  * シミュレーション世界全体の状態モデル（DATA_FLOW.md 準拠）
  */
@@ -173,6 +174,8 @@ export interface SimulationWorldState {
   family: FamilyStats;
   /** 異種の組の拠点づくり：建築地と置かれた材（BaseBuilding） */
   baseBuild: BaseBuildState;
+  /** 家族の測定（出生位置・出生時の食料・出生後の親の関係・懐胎の距離。FamilyMeter） */
+  familyMeter: FamilyMeterState;
   /** 医療の累計（治療・出産・新生児・死因。Medicine） */
   medicalStats: MedicalStats;
   /** 失敗と改善のサイクル：開いている評価の台帳・概念とその実体・失敗の記録・累計（LearningCycle） */
@@ -366,6 +369,7 @@ export function createInitialWorldState(worldSeed: number, scale: WorldScale = W
     harvest: createHarvestWorld(),
     family: createFamilyStats(),
     baseBuild: createBaseBuildState(),
+    familyMeter: createFamilyMeterState(),
     medicalStats: createMedicalStats(),
     learning: createLearningWorld(),
     desires: createDesireWorld(),

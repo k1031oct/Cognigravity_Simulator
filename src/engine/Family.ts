@@ -21,6 +21,7 @@ import { clamp } from '../utils/math';
 import { relationTo } from './Relations';
 import { buildDwellingAt } from './Exposure';
 import { beginCrossBase, hasBasePlan, maintainBasePlans } from './BaseBuilding';
+import { bumpFamily, trackFamilyTick } from './FamilyMeter';
 
 /** 子の領域（人間・混血の子は潮間帯で育つ） */
 const CHILD_DOMAIN: [number, number] = [0.34, 0.6];
@@ -29,7 +30,7 @@ const BASE_INTEGRITY = 0.3;
 /** 拠点づくりを考えるのに要る体力 */
 const BUILD_ENERGY = 30;
 /** 拠点にいるとみなす距離・子が離れすぎとみなす距離 */
-const AT_BASE = 0.02;
+export const AT_BASE = 0.02;
 const CHILD_STRAY = 0.06;
 /** 親が拠点へ戻る夜（社会のリズムの位置） */
 const NIGHT_FROM = 0.85;
@@ -122,7 +123,18 @@ export function ensureBase(state: SimulationWorldState, mother: WorldAgent, fath
   return true;
 }
 
-/** 生まれた子を拠点に置く（拠点で生まれ、拠点を親と共にする） */
+/** 出産時の母と、子の住まいになる拠点の実際の距離（拠点がなければ d は null）。AT_BASE 以内なら実際に拠点で生まれた（測定） */
+export function birthBaseOf(mother: WorldAgent, father: WorldAgent): { d: number | null; at: boolean } {
+  const base = baseOf(mother) ?? baseOf(father);
+  if (!base) return { d: null, at: false };
+  const d = Math.hypot(mother.x - base.x, mother.y - base.y);
+  return { d, at: d <= AT_BASE };
+}
+
+/**
+ * 生まれた子の住まい（拠点）を記録する。子の物理的な座標は出産した母の実際の位置のまま（呼び出し側が置く）で、ここでは動かさない。
+ * 拠点で生まれたか（birthsAtBase）は、住まいの記録ではなく、出産時の母と拠点の実際の距離（AT_BASE 以内）で数える
+ */
 export function settleNewborn(state: SimulationWorldState, child: WorldAgent, mother: WorldAgent, father: WorldAgent, hybrid: boolean): void {
   const fs = state.family;
   fs.births++;
@@ -131,16 +143,15 @@ export function settleNewborn(state: SimulationWorldState, child: WorldAgent, mo
   child.independent = false;
   const base = baseOf(mother) ?? baseOf(father);
   if (!base) return;
-  child.x = clamp(base.x + (spaceHash(child.id, 1) - 0.5) * 0.01, 0.02, 0.98);
-  child.y = clamp(base.y + (spaceHash(child.id, 2) - 0.5) * 0.01, 0.02, 0.98);
   moveIn(child, base);
-  fs.birthsAtBase++;
+  if (Math.hypot(mother.x - base.x, mother.y - base.y) <= AT_BASE) fs.birthsAtBase++;
 }
 
 /** 毎ティック：子は拠点の近くで育ち、親は夜に拠点へ戻る。独り立ちを見直し、拠点共有を数える */
 export function processFamilies(state: SimulationWorldState, env: EnvClocks): void {
   const fs = state.family;
   maintainBasePlans(state);
+  trackFamilyTick(state);
   let byId: Map<number, WorldAgent> | null = null;
   const night = env.rhythmProgress >= NIGHT_FROM || env.rhythmProgress < NIGHT_TO;
   const sample = state.tick % SAMPLE_TICKS === 0;
@@ -165,6 +176,9 @@ export function processFamilies(state: SimulationWorldState, env: EnvClocks): vo
     const dc = Math.hypot(c.x - base.x, c.y - base.y);
     if (c.workCapacity <= 0 && dc > CHILD_STRAY) {
       const step = Math.min(0.004, dc - CHILD_STRAY);
+      // 測定のみ：既存の直接座標ステップ（移動系の未接続）。幼い子が拠点へ寄せられたTickと距離（m）
+      bumpFamily(state, '移動:幼い子が拠点へ直接座標で寄せられたTick');
+      bumpFamily(state, '移動:幼い子が拠点へ直接座標で寄せられた距離（m）', step * state.scale.sizeM);
       c.x += ((base.x - c.x) / dc) * step;
       c.y += ((base.y - c.y) / dc) * step;
     }
@@ -177,6 +191,9 @@ export function processFamilies(state: SimulationWorldState, env: EnvClocks): vo
       const care = clamp(0.35 + 0.35 * Math.max(0, p.w[3]) + 0.3 * relationTo(state, p, c.id) + (p.satiety > 40 ? 0.1 : -0.2), 0, 1);
       if (spaceHash(p.id * 17 + c.id, Math.floor(state.tick / 24)) >= care) continue;
       const step = Math.min(0.008, d);
+      // 測定のみ：既存の直接座標ステップ（移動系の未接続）。夜に親が拠点へ寄せられたTickと距離（m）
+      bumpFamily(state, '移動:夜に親が拠点へ直接座標で寄せられたTick');
+      bumpFamily(state, '移動:夜に親が拠点へ直接座標で寄せられた距離（m）', step * state.scale.sizeM);
       p.x += ((base.x - p.x) / d) * step;
       p.y += ((base.y - p.y) / d) * step;
       if (Math.hypot(p.x - base.x, p.y - base.y) <= AT_BASE) fs.parentReturns++;

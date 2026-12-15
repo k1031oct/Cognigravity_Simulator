@@ -19,6 +19,7 @@ import { cpus, totalmem } from 'node:os';
 import { resolve } from 'node:path';
 import { sectionAttention } from './attentionSection.mjs';
 import { sectionBaseBuild } from './baseBuildSection.mjs';
+import { sectionFamily } from './familySection.mjs';
 
 const args = process.argv.slice(2);
 const modes = new Set(args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--'))));
@@ -264,6 +265,7 @@ function sectionMain(title, rs) {
   sectionStage1Fix(rs);
   sectionAttention(rs, { L, f, row, head, baseDir: modes.has('base') ? baseDirOf(BASE) : null });
   sectionBaseBuild(rs, { L, f, row, head });
+  sectionFamily(rs, { L, f, row, head });
   sectionSelfRound(rs);
 }
 

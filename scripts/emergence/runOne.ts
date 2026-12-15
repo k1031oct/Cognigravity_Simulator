@@ -26,6 +26,7 @@ import { stagePairCounts, bondMaxDistribution, ignitionOf, pairBookOf, contactSu
 import { relationSummary } from '../../src/engine/AttentionMeter';
 import { awakeningSummary } from '../../src/engine/AwakeningMeter';
 import { baseBuildSummary } from '../../src/engine/BaseBuildMeter';
+import { familyMeterSummary } from '../../src/engine/FamilyMeter';
 
 const [seedArg, ticksArg, cond = 'all', gridArg] = process.argv.slice(2);
 const seed = Number(seedArg);
@@ -478,6 +479,8 @@ const out = {
   attention: { relation: relationSummary(state), awakening: awakeningSummary(state) },
   // 異種の組の拠点づくり：決める→歩く→採る→運ぶ→置く→建てる（測定のみ。BaseBuilding）
   baseBuild: baseBuildSummary(state),
+  // 家族の因果：出生位置・出生時の食料・出産後の関係と周期・懐胎の距離（測定のみ。FamilyMeter）
+  family: familyMeterSummary(state),
   medical: state.medicalStats,
   militiaUnits: { territories: m.militiaTerritories.size, orgs: m.militiaOrgs.size },
   gridStats: { rebuilds: grid.rebuilds, staleRebuilds: grid.staleRebuilds, movedRebuilds: grid.movedRebuilds },
