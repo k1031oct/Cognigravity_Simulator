@@ -464,6 +464,8 @@ const out = {
   abyssalArmed: { weapon: abyssal.filter((a) => a.hasWeapon).length, armor: abyssal.filter((a) => a.hasArmor).length, of: abyssal.length },
   denRaids,
   hunts: state.threatEncounters.hunts,
+  // 脅威による被害・傷・死・狩りの成立（既存の累計。測定のみ）
+  threatSummary: { stats: state.threatStats, enc: state.threatEncounters, speciesDeaths: state.threatEncounters.deaths },
   institutions,
   crossTradesBeforePact: m.crossTradesBeforePact,
   trust: m.trust,

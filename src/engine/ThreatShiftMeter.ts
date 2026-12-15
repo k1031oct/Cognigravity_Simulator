@@ -1,7 +1,7 @@
 /**
  * 測定のみ：脅威への反応（ThreatSystem.processThreats の、通常移動の外で座標を直接動かす一歩）の変位を、対象別に数える。
  * 判断・移動へは戻さない。反応した個体だけを数える（全個体の走査はしない）。
- * 対象は WorldAgent の状態から：人間（働けない子／働ける力ありの独り立ち前の子／独り立ちした大人）・山の民・海の民
+ * 向かう・逃げる先は、見えている脅威、または記憶に残る場所（nearest にその座標を渡す。基準の差は action／basis で分ける）。対象は WorldAgent の状態から：人間（働けない子／働ける力ありの独り立ち前の子／独り立ちした大人）・山の民・海の民
  */
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -19,7 +19,8 @@ export function threatGroup(a: WorldAgent): string {
  * 一歩を動かした後に呼ぶ。from＝動かす前の座標、nearest＝反応した脅威、step＝既存の歩幅、radius＝その反応半径
  */
 export function noteThreatShift(
-  state: SimulationWorldState, a: WorldAgent, kind: ThreatStep, step: number, from: { x: number; y: number }, nearest: { x: number; y: number }, radius: number
+  state: SimulationWorldState, a: WorldAgent, kind: ThreatStep, step: number, from: { x: number; y: number }, nearest: { x: number; y: number }, radius: number,
+  action: string, basis: string
 ): void {
   const m = state.scale.sizeM;
   const g = `脅威:${threatGroup(a)}:${kind}`;
@@ -39,6 +40,8 @@ export function noteThreatShift(
   }
   bumpFamily(state, `${g}:逃走前の高さ:${from.y >= 0.3 && from.y <= 0.7 ? '帯内（0.3〜0.7）' : '帯外'}`);
   bumpFamily(state, `${g}:反応半径:${radius}`);
+  bumpFamily(state, `${g}:行動:${action}`);
+  bumpFamily(state, `${g}:根拠:${basis}`);
   bumpFamily(state, `${g}:脅威までの距離の計（m）`, before * m);
   c[`${g}:脅威までの距離の最大（m）`] = Math.max(c[`${g}:脅威までの距離の最大（m）`] ?? 0, before * m);
   bumpFamily(state, `${g}:脅威との距離が${kind === '逃げる一歩' ? (after > before ? '開いた' : '開かなかった') : (after < before ? '縮まった' : '縮まらなかった')}Tick`);

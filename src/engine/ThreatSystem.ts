@@ -19,7 +19,7 @@
 
 import { ARMOR_DAMAGE_FACTOR, gainThreatParts } from './Harvesting';
 import { shelterDamageFactor } from './Exposure';
-import { isHunter } from './SocietySystem';
+import { CONTACT, reactToThreats } from './ThreatReaction';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { InformationPacket } from '../models/InformationTypes';
 import { appendWorldLog } from '../models/WorldState';
@@ -28,8 +28,6 @@ import type { SeededRandom } from '../utils/prng';
 import type { EcoSpeciesId } from '../data/ecologyAndIndustries';
 import { ECOLOGY_MACRO_TICK } from '../data/ecologyAndIndustries';
 import { getSpeciesDefinition, addFood, rawFoodTotal, preservedFoodTotal, takeFood } from '../models/EcosystemGrid';
-import { noteKidShift } from './ChildMoveMeter';
-import { noteThreatShift } from './ThreatShiftMeter';
 import {
   CRAB_GRAB_PER_TICK,
   DENSITY_BRAKE,
@@ -54,14 +52,12 @@ import {
 } from './WildPredators';
 import { clamp } from '../utils/math';
 import { scaleCount } from '../data/worldScale';
-import { warnedOfThreatNear } from './InformationPropagation';
 import { reportDeed } from './Renown';
 import { depositThreatRemains } from './DecomposerEngine';
 import type { WildIndividual } from './WildPredators';
 import type { PlacePacket } from '../models/SpaceTypes';
 import { denPlace, noteDenAttack } from './space/ThreatDens';
 import { isSocialBeing } from '../models/SpeciesSociety';
-import { GUIDE_RADIUS, tryGuide } from './BeastTalk';
 
 export type { ThreatKind } from '../data/threats';
 export { THREAT_DEFINITIONS } from '../data/threats';
@@ -102,14 +98,6 @@ const damageOf = (t: Threat): number => THREAT_DEFINITIONS[t.kind].damage * size
 
 /** 脅威が居座れる最長ティック（これを過ぎると帰る） */
 const THREAT_MAX_STAY = 240;
-/** 接触の距離 */
-const CONTACT = 0.025;
-/** 人間が脅威に気づいて逃げる距離 */
-const FLEE_RADIUS = 0.08;
-/** 脅威の噂を聞いていた者が逃げ始める距離（InformationPropagation） */
-const FLEE_RADIUS_WARNED = 0.14;
-/** 傭兵・武具を持つ者が脅威に向かう距離 */
-const DEFEND_RADIUS = 0.3;
 /** 倉庫（カニの目当て）の位置 */
 const WAREHOUSE = { x: 0.5, y: 0.5 };
 /** 脅威のログの間隔（種類ごと、ティック） */
@@ -364,18 +352,6 @@ function nearestPrey(t: Threat, humans: WorldAgent[], radius: number): WorldAgen
   return best;
 }
 
-/** 飢えた海の民の大人は、脅威を狩りに向かう（体が強く、狩りが食料の中心。docs/threat-society-spec-2026-12-13.md） */
-const HUNT_SATIETY = 70;
-const HUNT_RADIUS = 0.35;
-function hunts(a: WorldAgent): boolean {
-  return a.species === 'abyssal' && a.workCapacity > 0 && a.satiety < HUNT_SATIETY && a.energy > 30;
-}
-
-/** 脅威に向かって戦う側か（傭兵・武具を持つ大人） */
-function isDefender(a: WorldAgent): boolean {
-  return a.workCapacity > 0 && (a.job === 'mercenary' || a.hasWeapon || isHunter(a));
-}
-
 /** 毎ティック呼ぶ。脅威の出現・移動・襲撃・人間の逃走と反撃を処理する */
 export function processThreats(state: SimulationWorldState, rng: SeededRandom, tideLevel: number, mistLevel = 0): void {
   const humans = state.agents.filter(isPrey);
@@ -388,7 +364,7 @@ export function processThreats(state: SimulationWorldState, rng: SeededRandom, t
       if (m > 0 && rng.next() < THREAT_DEFINITIONS[kind].spawnChance * m * brake) spawnPack(state, kind, rng);
     }
   }
-  if (state.threats.length === 0) return;
+  // 脅威がひとつもいなくても、人は記憶に残る場所へは応じる（世界に脅威がいるかどうかは本人には分からない）。脅威側の処理は脅威がいなければ何もしない
 
   const byId = new Map(state.threats.map((t) => [t.id, t]));
   for (const t of state.threats) {
@@ -455,55 +431,8 @@ export function processThreats(state: SimulationWorldState, rng: SeededRandom, t
     }
   }
 
-  // 人の応じ方：戦う者・飢えて狩る海の民は向かって行って傷を与え、山の民は言葉で巣へ帰そうとし、それ以外は逃げる
-  for (const a of humans) {
-    let nearest: Threat | null = null;
-    const chaser = hunts(a) || isDefender(a);
-    let nd = hunts(a) ? HUNT_RADIUS : DEFEND_RADIUS;
-    for (const t of state.threats) {
-      // 退く脅威は追わない。ただし狩る者・戦う者は、傷ついて退く獲物を追って仕留めにかかる
-      if (t.retreating && !(chaser && t.wounded)) continue;
-      const d = Math.hypot(a.x - t.x, a.y - t.y);
-      if (d < nd) {
-        nd = d;
-        nearest = t;
-      }
-    }
-    if (!nearest) continue;
-    let radius = FLEE_RADIUS;
-    const hunting = hunts(a) && !isDefender(a);
-    if (hunting && nearest.kind !== 'memory_jelly' && THREAT_DEFINITIONS[nearest.kind].meat > 0 && (a.id + state.tick) % 24 === 0) state.threatEncounters.hunts[a.species]++;
-    if (nd < GUIDE_RADIUS && tryGuide(state, a, nearest)) continue;
-    if (isDefender(a) || a.spatial.raidUntil > state.tick || (hunting && THREAT_DEFINITIONS[nearest.kind].meat > 0)) {
-      if (nd > CONTACT) {
-        // 海の民は泳ぎも足も速く、手負いの獲物に追いつける
-        const step = Math.min(a.species === 'abyssal' ? 0.01 : 0.006, nd - CONTACT * 0.5);
-        const from = { x: a.x, y: a.y };
-        a.x += ((nearest.x - a.x) / nd) * step;
-        a.y += ((nearest.y - a.y) / nd) * step;
-        noteKidShift(state, a, '脅威へ向かった', step);
-        noteThreatShift(state, a, '向かう一歩', step, from, nearest, DEFEND_RADIUS);
-      } else {
-        nearest.hp -= 0.6 * a.combatPower * (a.job === 'mercenary' ? 1.5 : 1) * (a.hasWeapon ? 1.5 : 1);
-        nearest.lastHitBy = a.id;
-      }
-    } else if (nd < (radius = warnedOfThreatNear(state, a) || a.spatial.avoidBeastUntil > state.tick ? FLEE_RADIUS_WARNED : FLEE_RADIUS)) {
-      const step = 0.005;
-      const fx = a.x;
-      const fy = a.y;
-      a.x = clamp(a.x - ((nearest.x - a.x) / Math.max(nd, 1e-6)) * step, 0.02, 0.98);
-      // 人間は潮間帯の中で逃げ、海・山の民は自分の領域の中で逃げる
-      // 帯の外にいる人の座標を帯の中へ飛ばさない：逃げる一歩の範囲は、今いる高さを含めて切る（帯の中の人は従来どおり帯の中で逃げる）。
-      // 帯の端の値（0.3・0.7・0.02・0.98）は従来のまま。年齢・種族に関わらず同じ身体因果
-      const [lo0, hi0] = a.species === 'human' ? [0.3, 0.7] : [0.02, 0.98];
-      const [lo, hi] = [Math.min(lo0, a.y), Math.max(hi0, a.y)];
-      a.y = clamp(a.y - ((nearest.y - a.y) / Math.max(nd, 1e-6)) * step, lo, hi);
-      noteKidShift(state, a, '脅威から逃げた', step, Math.hypot(a.x - fx, a.y - fy));
-      noteThreatShift(state, a, '逃げる一歩', step, { x: fx, y: fy }, nearest, radius);
-      // 逃げきれずに捕まった大人は、素手でも抗う
-      if (nd < CONTACT && a.workCapacity > 0) nearest.hp -= 0.15 * a.combatPower;
-    }
-  }
+  // 人の応じ方：見えている脅威、または本人の記憶に残る場所だけへ、戦う者・飢えて狩る海の民は向かい、それ以外は逃げ、山の民は言葉で巣へ帰そうとする（ThreatReaction）
+  reactToThreats(state, humans, isPrey);
 
   // 傷ついた脅威は、仕留められる前に退く（1対1でも撃退できる脅威がいる）
   for (const t of state.threats) {

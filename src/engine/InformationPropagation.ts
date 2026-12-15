@@ -342,10 +342,19 @@ function actionable(state: SimulationWorldState, m: KnownMemory | undefined): m 
   return !!m && isPacketCurrent(state, m.packet) && actionLevel(m) >= ACTIONABLE_FIDELITY;
 }
 
-/** 近くの脅威の噂を聞いているか（噂の場所で判断するので、誤伝ならずれた場所を警戒する） */
-export function warnedOfThreatNear(state: SimulationWorldState, a: WorldAgent): boolean {
+/**
+ * 本人の記憶に実際に残っている脅威の場所（古びておらず、本人の確信が足りるものだけ。目撃・噂・記録のどれで知ったかは via に残る）。
+ * 場所は記録された場所そのもので、脅威が今もそこにいるかは分からない。判断に使うだけで、使ったことは数えない
+ */
+export function recalledThreatMemory(state: SimulationWorldState, a: WorldAgent): KnownMemory | null {
   const m = a.knownMemories.threat;
-  if (!actionable(state, m)) return false;
+  return actionable(state, m) ? m : null;
+}
+
+/** 近くの脅威の噂を聞いているか（噂の場所で判断するので、誤伝ならずれた場所を警戒する）。聞いた説を行動に使ったと数える */
+export function warnedOfThreatNear(state: SimulationWorldState, a: WorldAgent): boolean {
+  const m = recalledThreatMemory(state, a);
+  if (!m) return false;
   const near = Math.hypot(m.packet.x - a.x, m.packet.y - a.y) < infoDistance(state.scale, 'threatWarn');
   if (near) noteActed(state, m);
   return near;

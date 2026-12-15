@@ -141,35 +141,35 @@ for (const [label, her, mist, tide] of [['山寄り混血周期（heritage<-0.25
   out.push(`3. 夜、遠くの大人の目標は自宅（今いる場所ではない＝向かっている）：目標 (${t.x.toFixed(2)}, ${t.y.toFixed(2)}) で、受けるのは着いてから（上の「遠く 受けなかった」） ${ok(!same(far, t))}`);
 }
 
-// 4. 実際の危険への即時反応（帯の外の座標が帯の中へ飛ばない。逃げる一歩は既存の歩幅の内）
+// 4. 実際の危険への即時反応は残る（見えている脅威。帯の外の座標が帯の中へ飛ばない。逃げる一歩は既存の歩幅の内）
+// 脅威は見える距離（threatSee 80m）の内にいる時だけ見える。知覚の全体は threatPerceptionStructureCheck.ts
 const STEP_M = 0.005 * M;
-for (const [who, label, sp, y0, ty] of [['kid', '働けない子（帯の外 y=0.76）', 'human', 0.76, 0.80], ['adult', '大人（帯の外 y=0.76）', 'human', 0.76, 0.80], ['adult', '山の民の大人（y=0.60）', 'highlander', 0.60, 0.64], ['adult', '大人（帯の中 y=0.5）', 'human', 0.50, 0.54]] as const) {
+for (const [who, label, sp, y0, ty] of [['kid', '働けない子（帯の外 y=0.76）', 'human', 0.76, 0.76 + 70 / M], ['adult', '大人（帯の外 y=0.76）', 'human', 0.76, 0.76 + 70 / M], ['adult', '山の民の大人（y=0.60）', 'highlander', 0.60, 0.60 + 70 / M], ['adult', '大人（帯の中 y=0.6）', 'human', 0.60, 0.60 + 70 / M]] as const) {
   const a = place(who, 0.4, y0);
   a.species = sp;
   state.threats = [{ id: 1, kind: 'salt_eel', x: 0.4, y: ty, hp: 30, leaderId: null, fed: 0, retreating: false, bornTick: state.tick, homeY: ty }];
   const y1 = a.y, x1 = a.x;
   processThreats(state, rng, 0.5, 0);
   const moved = Math.hypot(a.x - x1, a.y - y1) * M;
-  const fled = Math.abs(a.y - ty) > Math.abs(y1 - ty);
-  out.push(`4. ${label}の近く（約 ${(Math.abs(ty - y0) * M).toFixed(0)}m）に脅威：離れる向きへ動いた=${fled}、動いた距離 ${moved.toFixed(1)}m（既存の歩幅 ${STEP_M.toFixed(1)}m）${moved > STEP_M * 1.0001 ? '＝歩幅を越えた' : ''} ${ok(fled && moved <= STEP_M * 1.0001)}`);
+  const fled = a.y < y1;
+  out.push(`4. ${label}の近く（約 ${(Math.abs(ty - y0) * M).toFixed(0)}m。見える距離の内）に脅威：離れる向きへ動いた=${fled}、動いた距離 ${moved.toFixed(1)}m（既存の歩幅 ${STEP_M.toFixed(1)}m）${moved > STEP_M * 1.0001 ? '＝歩幅を越えた' : ''} ${ok(fled && moved <= STEP_M * 1.0001)}`);
 }
 {
-  // 帯の中の大人は、帯の端を越えて逃げない（既存：人間は潮間帯の中で逃げる）
+  // 帯の端の大人は、帯の端を越えて逃げられる（以前は帯の中で切っていた）。歩幅の内
   const a = place('adult', 0.4, 0.699);
-  state.threats = [{ id: 1, kind: 'salt_eel', x: 0.4, y: 0.66, hp: 30, leaderId: null, fed: 0, retreating: false, bornTick: state.tick, homeY: 0.66 }];
+  state.threats = [{ id: 1, kind: 'salt_eel', x: 0.4, y: 0.699 - 60 / M, hp: 30, leaderId: null, fed: 0, retreating: false, bornTick: state.tick, homeY: 0.66 }];
   a.energy = 80;
-  processThreats(state, rng, 0.5, 0);
-  out.push(`4. 帯の端（y=0.699）の大人が帯の外へ向かって逃げる向き：y ${a.y.toFixed(4)}（0.7 を越えない＝既存の「帯の中で逃げる」が残る） ${ok(a.y <= 0.7 + 1e-12)}`);
-}
-{
-  // 脅威へ向かう一歩（傭兵・武具を持つ大人）は座標を飛ばさず既存の歩幅の内
-  const a = place('adult', 0.4, 0.76);
-  a.job = 'mercenary';
-  state.threats = [{ id: 1, kind: 'salt_eel', x: 0.4, y: 0.80, hp: 30, leaderId: null, fed: 0, retreating: false, bornTick: state.tick, homeY: 0.8 }];
   const y1 = a.y;
   processThreats(state, rng, 0.5, 0);
-  const moved = Math.abs(a.y - y1) * M;
-  out.push(`4. 傭兵の大人が脅威（約 ${(0.04 * M).toFixed(0)}m 先）へ向かう一歩：${moved.toFixed(1)}m（既存の歩幅 0.006＝${(0.006 * M).toFixed(1)}m 以内）${ok(moved <= 0.006 * M * 1.0001 && a.y > y1)}`);
+  out.push(`4. 帯の端（y=0.699）の大人が帯の外へ向かって逃げる：y ${y1.toFixed(4)}→${a.y.toFixed(4)}（0.7 を越えられる。動いた距離 ${(Math.abs(a.y - y1) * M).toFixed(1)}m は歩幅 ${STEP_M.toFixed(1)}m の内） ${ok(a.y > 0.7 && Math.abs(a.y - y1) * M <= STEP_M * 1.0001)}`);
+}
+{
+  // 傭兵が見えている脅威と打ち合う（脅威が 152m（CONTACT）の内なら、その場で向かい合って戦う）
+  const a = place('adult', 0.4, 0.76);
+  a.job = 'mercenary';
+  state.threats = [{ id: 1, kind: 'salt_eel', x: 0.4, y: 0.76 + 70 / M, hp: 30, leaderId: null, fed: 0, retreating: false, bornTick: state.tick, homeY: 0.8 }];
+  processThreats(state, rng, 0.5, 0);
+  out.push(`4. 傭兵の大人が見える距離の内（約 70m）の脅威と打ち合う：脅威の体力 30→${state.threats[0].hp.toFixed(1)} ${ok(state.threats[0].hp < 30)}`);
 }
 
 // 5. 見えない人

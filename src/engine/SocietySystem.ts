@@ -124,7 +124,7 @@ function completeQuest(state: SimulationWorldState, q: Quest, byId: Map<number, 
   addOrgRecord(state, 'society', q.poster, `『${q.poster}』の依頼で、${who}が${what}、報酬${paid.toFixed(1)}を受け取りました。`);
 }
 
-/** 依頼を引き受けた者の行き先を、脅威・隊商の今の位置に合わせ、果たしたかを確かめる */
+/** 依頼を引き受けた者の行き先を、隊商の今の位置に合わせ（討伐は依頼に記された場所のまま）、果たしたかを確かめる */
 function followTasks(state: SimulationWorldState, byId: Map<number, WorldAgent>): void {
   if (state.quests.length === 0) return;
   const threats = new Map(state.threats.map((th) => [th.id, th]));
@@ -148,12 +148,8 @@ function followTasks(state: SimulationWorldState, byId: Map<number, WorldAgent>)
         }
         continue;
       }
-      q.x = th.x;
-      q.y = th.y;
-      for (const a of takers) {
-        a.task!.x = th.x;
-        a.task!.y = th.y;
-      }
+      // 依頼の場所は依頼に記された場所のまま：引き受け手は脅威の今の位置を知らない（見えれば ThreatReaction が応じる。
+      // 以前はここで毎ティック、依頼の場所と引き受け手の行き先を脅威の今の位置へ書き換えていた）
     } else if (q.kind === 'gather') {
       const arrived = takers.filter((a) => Math.hypot(a.x - q.x, a.y - q.y) < m(state, 60));
       for (const a of arrived) if (a.task!.until > state.tick + GATHER_WORK_TICKS) a.task!.until = state.tick + GATHER_WORK_TICKS;
