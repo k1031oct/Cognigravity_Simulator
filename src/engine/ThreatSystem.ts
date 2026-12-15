@@ -20,6 +20,8 @@
 import { ARMOR_DAMAGE_FACTOR, gainThreatParts } from './Harvesting';
 import { shelterDamageFactor } from './Exposure';
 import { CONTACT, reactToThreats } from './ThreatReaction';
+import { nearestWithin, preyWithin } from './ThreatSense';
+import { noteThreatGoal, noteThreatStep, type ThreatGoalSource } from './ThreatSideMeter';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { InformationPacket } from '../models/InformationTypes';
 import { appendWorldLog } from '../models/WorldState';
@@ -98,8 +100,6 @@ const damageOf = (t: Threat): number => THREAT_DEFINITIONS[t.kind].damage * size
 
 /** 脅威が居座れる最長ティック（これを過ぎると帰る） */
 const THREAT_MAX_STAY = 240;
-/** 倉庫（カニの目当て）の位置 */
-const WAREHOUSE = { x: 0.5, y: 0.5 };
 /** 脅威のログの間隔（種類ごと、ティック） */
 const LOG_INTERVAL = 200;
 
@@ -128,38 +128,6 @@ function shareInWater(state: SimulationWorldState, minY: number): number {
   return state.agents.filter((a) => isPrey(a) && a.y > minY).length / people;
 }
 
-/** 集まりを数える升目の数（一辺） */
-const GATHER_GRID = 12;
-/**
- * 集まり：社会の者がいちばん多く集まっている所（その脅威が入ってこられる高さの範囲の中、近いほど寄りやすい）。
- * 獲物が見えない飢えた脅威は、ここへ向かう
- */
-function gatheringFor(t: Threat, prey: readonly WorldAgent[]): { x: number; y: number } | null {
-  const def = THREAT_DEFINITIONS[t.kind];
-  const counts = new Map<number, { n: number; sx: number; sy: number }>();
-  for (const a of prey) {
-    if (a.y < def.rangeY[0] || a.y > def.rangeY[1]) continue;
-    const key = Math.min(GATHER_GRID - 1, Math.floor(a.x * GATHER_GRID)) * GATHER_GRID + Math.min(GATHER_GRID - 1, Math.floor(a.y * GATHER_GRID));
-    const c = counts.get(key) ?? { n: 0, sx: 0, sy: 0 };
-    c.n++;
-    c.sx += a.x;
-    c.sy += a.y;
-    counts.set(key, c);
-  }
-  let best: { x: number; y: number } | null = null;
-  let bs = 0;
-  for (const c of counts.values()) {
-    const x = c.sx / c.n;
-    const y = c.sy / c.n;
-    const score = c.n / (1 + 6 * Math.hypot(x - t.x, y - t.y));
-    if (score > bs) {
-      bs = score;
-      best = { x, y };
-    }
-  }
-  return best;
-}
-
 const heldFood = (a: WorldAgent): number => rawFoodTotal(a.larder) + preservedFoodTotal(a.larder);
 
 /** 人の蓄えの食料の匂い（1人あたりの蓄え。倉庫はない） */
@@ -170,11 +138,11 @@ function foodSmell(state: SimulationWorldState): number {
   return clamp(held / people / 3, 0, 1);
 }
 
-/** いちばん食料の匂いが強い人（蓄えのいちばん多い人間。同じなら id の小さい人） */
-function richestLarder(state: SimulationWorldState): WorldAgent | null {
+/** 知覚している人のうち、いちばん蓄えの多い人（同じなら配列で先の人）。世界全体からは選ばない */
+function richestAmong(list: readonly WorldAgent[]): WorldAgent | null {
   let best: WorldAgent | null = null;
-  for (const a of state.agents) {
-    if (!isPrey(a) || heldFood(a) <= 0.5) continue;
+  for (const a of list) {
+    if (heldFood(a) <= 0.5) continue;
     if (!best || heldFood(a) > heldFood(best)) best = a;
   }
   return best;
@@ -339,19 +307,6 @@ function moveToward(t: Threat, x: number, y: number, speed: number): void {
   t.y += (dy / d) * step;
 }
 
-function nearestPrey(t: Threat, humans: WorldAgent[], radius: number): WorldAgent | null {
-  let best: WorldAgent | null = null;
-  let bestD = radius;
-  for (const a of humans) {
-    const d = Math.hypot(a.x - t.x, a.y - t.y);
-    if (d < bestD) {
-      bestD = d;
-      best = a;
-    }
-  }
-  return best;
-}
-
 /** 毎ティック呼ぶ。脅威の出現・移動・襲撃・人間の逃走と反撃を処理する */
 export function processThreats(state: SimulationWorldState, rng: SeededRandom, tideLevel: number, mistLevel = 0): void {
   const humans = state.agents.filter(isPrey);
@@ -376,32 +331,39 @@ export function processThreats(state: SimulationWorldState, rng: SeededRandom, t
       if (t.kind === 'memory_jelly' && tideLevel < 0.45) t.retreating = true;
     }
     if (t.retreating) {
+      // 帰る先は、この個体が保持している巣（denId）か、棲み家の側の縁（種類の既存の定義）。人の位置は使わない
       const den = denPlace(state, t.denId);
+      const home = { x: t.x, y: t.y };
       if (den) moveToward(t, den.x, den.y, def.speed * 1.2);
       else {
         const edge = homeEdge(def);
         moveToward(t, t.x, edge.up ? edge.y - 0.01 : edge.y + 0.01, def.speed * 1.2);
       }
+      noteThreatStep(state, t, def, den ? 'home-den' : 'home-edge', home, 1.2);
       continue;
     }
 
     // 群れは先頭に寄り添いながら、近くの人間を狙う
     const leader = t.leaderId !== null ? byId.get(t.leaderId) : undefined;
     const anchor = leader && !leader.retreating ? leader : t;
-    let goal: { x: number; y: number } | null = nearestPrey(t, humans, def.sense);
-    // 二息ガニは食料の匂いのいちばん強い蓄えへ向かう
-    const larder = t.kind === 'twobreath_crab' ? richestLarder(state) : null;
-    if (!goal && t.kind === 'twobreath_crab') goal = larder ?? WAREHOUSE;
+    // 向かう先は、この個体が実際に知覚している人（既存の感知 def.sense の内。空間の区切りで絞る）だけ。世界全体の人・蓄え・集まり場は使わない
+    const sensed = preyWithin(state, t.x, t.y, def.sense, isPrey);
+    const target = nearestWithin(t.x, t.y, sensed, def.sense);
+    let goal: { x: number; y: number } | null = target;
+    // 二息ガニは、知覚している人のうち食料の匂いのいちばん強い蓄えを狙う（かすめ取る）
+    const larder = t.kind === 'twobreath_crab' ? richestAmong(sensed) : null;
     if (!goal && anchor !== t) goal = { x: anchor.x + (t.id % 5 - 2) * 0.012, y: anchor.y };
-    // 獲物が見えなければ、社会の者の集まりへ向かう（飢えて出てきた脅威は食べ物のある所へ）
-    if (!goal && t.kind !== 'twobreath_crab' && t.kind !== 'memory_jelly') goal = gatheringFor(t, humans);
+    const source: ThreatGoalSource = target ? 'prey' : goal ? 'leader' : 'wander';
     if (!goal) {
-      // 獲物が見えなければ人里の方へうろつく（山の生き物は下へ、海の生き物は上へ）
+      // 知覚している獲物がなければ、人里の方へうろつく（山の生き物は下へ、海の生き物は上へ）
       const villageY = homeEdge(def).up ? def.rangeY[1] - 0.05 : def.rangeY[0] + 0.05;
       goal = { x: t.x + Math.sin(state.tick * 0.05 + t.id) * 0.05, y: villageY };
     }
+    const from = { x: t.x, y: t.y };
+    if (state.threats.length > 0) noteThreatGoal(state, t, def, source, goal, from, sensed.length, anchor);
     moveToward(t, goal.x, goal.y, def.speed);
     t.y = clamp(t.y, def.rangeY[0], def.rangeY[1]);
+    noteThreatStep(state, t, def, source, from);
 
     // 二息ガニは蓄えの持ち主にたどり着くと、その食料を抱えて帰る
     if (t.kind === 'twobreath_crab' && larder && Math.hypot(t.x - larder.x, t.y - larder.y) < 0.05) {
@@ -412,8 +374,7 @@ export function processThreats(state: SimulationWorldState, rng: SeededRandom, t
     }
 
     // 接触した人間を襲う
-    for (const a of humans) {
-      if (Math.hypot(a.x - t.x, a.y - t.y) > CONTACT) continue;
+    for (const a of preyWithin(state, t.x, t.y, CONTACT, isPrey)) {
       // 住まいの中にいれば傷は和らぐ（Exposure）
       a.sufferCombatAttrition(damageOf(t) * shelterDamageFactor(a) * (a.hasArmor ? ARMOR_DAMAGE_FACTOR : 1));
       state.threatEncounters.hitsOn[a.species]++;
