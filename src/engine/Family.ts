@@ -20,6 +20,7 @@ import { preservedFoodTotal, rawFoodTotal } from '../models/EcosystemGrid';
 import { clamp } from '../utils/math';
 import { relationTo } from './Relations';
 import { buildDwellingAt } from './Exposure';
+import { beginCrossBase, hasBasePlan, maintainBasePlans } from './BaseBuilding';
 
 /** 子の領域（人間・混血の子は潮間帯で育つ） */
 const CHILD_DOMAIN: [number, number] = [0.34, 0.6];
@@ -47,7 +48,7 @@ export function baseOf(a: WorldAgent): Dwelling | null {
   return usable(a.dwelling) && inDomain(a.dwelling.y) ? a.dwelling : null;
 }
 
-function moveIn(a: WorldAgent, d: Dwelling): void {
+export function moveIn(a: WorldAgent, d: Dwelling): void {
   a.dwelling = d;
   a.homeX = d.x;
   a.homeY = d.y;
@@ -75,6 +76,12 @@ export function ensureBase(state: SimulationWorldState, mother: WorldAgent, fath
     fs.conceptionDeferred++;
     return false;
   }
+  // 山の民と海の民の組：建てると決めたら、その拠点づくりは本人の記憶として続く（BaseBuilding）。drive は毎Tick引き直さない
+  const cross = mother.species !== father.species;
+  if (cross && hasBasePlan(mother, father)) {
+    fs.conceptionDeferred++;
+    return false;
+  }
   // 拠点を建てるかどうか・速さ：継承第一（w4）・関係値・体力・食料の見込み・既存の住まい（子の領域の外の住まいを移すのは腰が重い）
   const builder = mother.energy >= father.energy ? mother : father;
   const w4 = (Math.max(0, mother.w[3]) + Math.max(0, father.w[3])) / 2;
@@ -96,6 +103,12 @@ export function ensureBase(state: SimulationWorldState, mother: WorldAgent, fath
   }
   x = clamp(x, 0.05, 0.95);
   y = clamp(y, CHILD_DOMAIN[0] + 0.01, CHILD_DOMAIN[1] - 0.01);
+  if (cross) {
+    // 異種の組：現地の既存建材を歩いて採り、運び、置き、建てる往復へ（BaseBuilding）。建築地は上の式のまま。この場では建てない
+    beginCrossBase(state, mother, father, x, y, !!old);
+    fs.conceptionDeferred++;
+    return false;
+  }
   const d = buildDwellingAt(state, builder, x, y, 'family');
   if (!d) {
     fs.baseBuildFailed++;
@@ -127,6 +140,7 @@ export function settleNewborn(state: SimulationWorldState, child: WorldAgent, mo
 /** 毎ティック：子は拠点の近くで育ち、親は夜に拠点へ戻る。独り立ちを見直し、拠点共有を数える */
 export function processFamilies(state: SimulationWorldState, env: EnvClocks): void {
   const fs = state.family;
+  maintainBasePlans(state);
   let byId: Map<number, WorldAgent> | null = null;
   const night = env.rhythmProgress >= NIGHT_FROM || env.rhythmProgress < NIGHT_TO;
   const sample = state.tick % SAMPLE_TICKS === 0;

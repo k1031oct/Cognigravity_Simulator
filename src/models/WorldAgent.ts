@@ -3,6 +3,7 @@
  * 属性初期化・非遺伝w4計算・文化反抗・偉人昇格を担当する。
  */
 
+import type { BasePlan } from './BaseBuildTypes';
 import { createInitialWarehouse, type WarehouseInventory } from './EcosystemGrid';
 import { createPriceMemory, type CarryTrip, type TradeKind } from './CommerceTypes';
 import { createAgentSpatial, type AgentSpatial } from './SpaceTypes';
@@ -349,6 +350,8 @@ export class WorldAgent {
   public bondX = 0;
   public bondY = 0;
   public bondSet = false;
+  /** 異種の組の拠点づくり：決めた建築地と、その往復の進み（本人の記憶。BaseBuilding） */
+  public basePlan: BasePlan | null = null;
   public forage: { start: number; reached: number; fed: number; ate: number; energyLine: boolean } | null = null;
   /**
    * 伴侶のいない海の民が、越境先から故郷の海の食料帯へ帰ろうとしている間の記録（homeward）。

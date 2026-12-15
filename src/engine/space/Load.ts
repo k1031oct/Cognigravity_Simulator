@@ -67,6 +67,8 @@ export function loadKg(state: SimulationWorldState, a: WorldAgent): number {
   let kg = a.spatial.amber * AMBER_KG;
   const t = a.trip;
   if (t && t.phase !== 'stay' && t.carried > 0) kg += t.carried * (t.unitKg ?? foodUnitKg(a));
+  // 異種の組の拠点の材（BaseBuilding）：建築地へ運んでいる間の背負い荷
+  if (a.basePlan && a.basePlan.carry > 0) kg += a.basePlan.carry * MATERIAL_UNIT_KG;
   if (a.task?.kind === 'caravan') {
     const c = state.caravans.find((x) => x.id === a.task!.refId && x.leaderId === a.id);
     if (c) kg += foodMixKg(c.cargo);
@@ -79,7 +81,7 @@ export const loadDragAt = (ratio: number): number => 1 + LOAD_DRAG * Math.pow(Ma
 
 /** いまの荷による歩みの重さ（SpatialMovement が足元の重さに掛ける） */
 export function loadDrag(state: SimulationWorldState, a: WorldAgent): number {
-  if (a.spatial.amber <= 0 && !a.trip && a.task?.kind !== 'caravan') return 1;
+  if (a.spatial.amber <= 0 && !a.trip && a.task?.kind !== 'caravan' && !(a.basePlan && a.basePlan.carry > 0)) return 1;
   const kg = loadKg(state, a);
   return kg > 0 ? loadDragAt(kg / Math.max(1, carryCapKg(a))) : 1;
 }

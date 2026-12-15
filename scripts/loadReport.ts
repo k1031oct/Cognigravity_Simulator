@@ -13,7 +13,7 @@ import { FOOD_UNIT_KG } from '../src/data/materials';
 import { AMBER_KG, MATERIAL_UNIT_KG } from '../src/engine/space/Load';
 
 const NAME: Record<Species, string> = { human: '人間', highlander: '山の民', abyssal: '海の民' };
-const HAUL_NAME: Record<HaulKind, string> = { fetch: '買い出し', carry: '運び売り', market: '集まり場へ', amber: '潮珀を持ち帰る', caravan: '隊商', gather: '建材の採取', supply: '原料の買い付け' };
+const HAUL_NAME: Record<HaulKind, string> = { fetch: '買い出し', carry: '運び売り', market: '集まり場へ', amber: '潮珀を持ち帰る', caravan: '隊商', gather: '建材の採取', supply: '原料の買い付け', base: '異種の拠点の材' };
 
 export interface LoadAgg {
   seeds: { seed: number; stats: LoadStats }[];

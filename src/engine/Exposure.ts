@@ -48,8 +48,10 @@ const CLOTHING_WEAR = 0.0006;
 /** 作る・建てるのに要る材（採取の手間）と、要る量 */
 const CLOTHING_EFFORT = 1.2;
 const CLOTHING_MIN = 0.5;
-const DWELLING_EFFORT = 3;
-const DWELLING_MIN = 2.5;
+export const DWELLING_EFFORT = 3;
+export const DWELLING_MIN = 2.5;
+/** 住まいを建てる体力の費え（採取の手間 DWELLING_EFFORT に対する分。異種の拠点は往復に分けても、この総量を採った手間に比例して払う） */
+export const DWELLING_ENERGY = 12;
 
 /** 種族ごとの耐え方（成分ごとの倍率）：高みの寒さ・深みの冷たさ・夜・濃霧・濁り */
 const TOLERANCE: Record<Species, [number, number, number, number, number]> = {
@@ -426,6 +428,11 @@ function gatherDwellingMaterial(state: SimulationWorldState, a: WorldAgent, rout
 
 type DwellingRoute = 'normal' | 'family';
 
+/** 建てたばかりの住まい（建てる本人の種族の形。buildDwellingAt と異種の拠点づくりで同じ） */
+export function newDwelling(state: SimulationWorldState, a: WorldAgent, x: number, y: number): Dwelling {
+  return { x, y, integrity: 1, species: a.species, builtTick: state.tick, fatigue: 0, sign: 0, noticedSign: 0 };
+}
+
 /** 対策：住まいを建てる（故郷に、種族の材で） */
 export function buildDwelling(state: SimulationWorldState, a: WorldAgent): boolean {
   if (a.energy < 35 || (a.dwelling && a.dwelling.integrity > 0.6)) return false;
@@ -470,12 +477,12 @@ export function buildDwellingAt(state: SimulationWorldState, a: WorldAgent, x: n
     }
     return null;
   }
-  a.energy -= 12;
+  a.energy -= DWELLING_ENERGY;
   if (gathered.got < DWELLING_MIN) {
     state.necessities.materialShort++;
     return null;
   }
-  a.dwelling = { x, y, integrity: 1, species: a.species, builtTick: state.tick, fatigue: 0, sign: 0, noticedSign: 0 };
+  a.dwelling = newDwelling(state, a, x, y);
   state.necessities.dwellingsBuilt[a.species]++;
   noteCausal(state, `${mk}住まいが建った件数（種族）:${a.species}`);
   noteCausal(state, `${mk}住まいが建った件数（本人の帯域）:${bandAt(a.y)}`);

@@ -30,6 +30,7 @@ import { SEA_FEED_Y, inNativeMetabolism, naturalFoodAtHand } from '../engine/Nat
 import { APPETITE_SATIETY } from '../engine/PopulationCarryingCapacity';
 import { AWAY_MIN_ENERGY, HUNGRY_NATIVE } from './NativeSocialLife';
 import { FERTILE_START_RATIO } from '../data/worldConstants';
+import { advanceBasePlan } from '../engine/BaseBuilding';
 
 /** 山の民：霧の濃い稜線に居続けると体が霧へ寄っていく速さ（霧の濃さ1あたり）と、霧の薄い時に戻る速さ */
 const HIGHLANDER_MIST_DRIFT = 0.1;
@@ -195,6 +196,8 @@ function behaveHighlander(
   }
 
   if (agent.partnerId !== null) {
+    const haul = advanceBasePlan(state, agent);
+    if (haul) return haul;
     agent.intent = 'タイダルゾーンで海の伴侶と寄り添う';
     return { x: 0.32 + (Math.min(agent.id, agent.partnerId) % 5) * 0.09, y: 0.48 };
   }
@@ -610,6 +613,9 @@ function behaveNascentHighlander(agent: WorldAgent, state: SimulationWorldState)
       agent.mateSeen = state.tick;
       noteIgnition(state, '意識:伴侶と留まるTick:伴侶が見えた');
     } else noteIgnition(state, '意識:伴侶と留まるTick:伴侶が見えない');
+    // 決めた拠点づくりの往復の間だけ、その往復の行き先（材の帯・建築地）を差し込む（BaseBuilding）
+    const haul = advanceBasePlan(state, agent);
+    if (haul) return haul;
     if (agent.bondSet) return { x: agent.bondX, y: agent.bondY };
     noteIgnition(state, '意識:伴侶と留まるTick:戻る場所がない（最後に見た伴侶の場所へ）');
     return agent.mateSeen < 0 ? { x: agent.x, y: agent.y } : { x: agent.mateX, y: agent.mateY };
@@ -746,6 +752,9 @@ function partneredAbyssal(agent: WorldAgent, state: SimulationWorldState): Point
     noteCausal(state, 'forage:往復Tick', state.tick - f.start);
     agent.forage = null;
   }
+  // 決めた拠点づくりの往復の間だけ、その往復の行き先を差し込む。採食の往復（上）が先で、その間は往復は進まない（BaseBuilding）
+  const haul = advanceBasePlan(state, agent);
+  if (haul) return haul;
   agent.intent = agent.isRebel ? '文化反抗のまま、結ばれた場所で山の伴侶と寄り添う' : 'タイダルゾーンで山の伴侶と寄り添う';
   const p = seenById(state, agent, agent.partnerId!, infoDistance(state.scale, 'deedSee'));
   if (p) {

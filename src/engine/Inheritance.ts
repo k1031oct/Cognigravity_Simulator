@@ -13,6 +13,7 @@
  * 測定は EmergenceMeter の causal（estate:…）へ量を数えるだけ。
  */
 
+import { dropBaseLoadOnDeath } from './BaseBuilding';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import { inheritLedger } from './TradeLedger';
 import { passOnClothing } from './Exposure';
@@ -94,6 +95,8 @@ export function inheritOnDeath(state: SimulationWorldState, a: WorldAgent): void
   const cs = state.commerce;
   // 仕事の一巡りは持ち主の死で閉じる（品そのものはここで相続・遺物として追う。WorkRounds）
   closeRoundsOnDeath(state, a);
+  // 異種の組の拠点づくりで背負っていた材は、その場に落ちた分として建築地の記録に残す（BaseBuilding）
+  dropBaseLoadOnDeath(state, a);
   // 掘って運んでいた潮珀も手元の物に数える
   if (a.spatial.amber > 0) {
     a.larder.rawShiohaku += a.spatial.amber;

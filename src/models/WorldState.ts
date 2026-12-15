@@ -2,6 +2,7 @@
  * シミュレーション世界全体の状態モデル（DATA_FLOW.md 準拠）
  */
 
+import { createBaseBuildState, type BaseBuildState } from './BaseBuildTypes';
 import { createHarvestWorld, type HarvestWorld } from './HarvestTypes';
 import { createSpaceState, type SpaceState } from './SpaceTypes';
 import { seedNaturalCaves } from '../engine/space/NaturalCaves';
@@ -170,6 +171,8 @@ export interface SimulationWorldState {
   /** 素材採取（個人の採取・狩り、素材と品の時価、開発。docs/harvest-definition-spec-2026-12-13.md） */
   harvest: HarvestWorld;
   family: FamilyStats;
+  /** 異種の組の拠点づくり：建築地と置かれた材（BaseBuilding） */
+  baseBuild: BaseBuildState;
   /** 医療の累計（治療・出産・新生児・死因。Medicine） */
   medicalStats: MedicalStats;
   /** 失敗と改善のサイクル：開いている評価の台帳・概念とその実体・失敗の記録・累計（LearningCycle） */
@@ -362,6 +365,7 @@ export function createInitialWorldState(worldSeed: number, scale: WorldScale = W
     foodSources: createFoodSourceStats(),
     harvest: createHarvestWorld(),
     family: createFamilyStats(),
+    baseBuild: createBaseBuildState(),
     medicalStats: createMedicalStats(),
     learning: createLearningWorld(),
     desires: createDesireWorld(),
