@@ -27,6 +27,7 @@ import { inNativeMetabolism } from '../engine/NativeMetabolism';
 import { AWAY_MIN_ENERGY, HUNGRY_NATIVE } from './NativeSocialLife';
 import { noteContact } from '../engine/IgnitionFunnel';
 import { attentionOf } from '../engine/Attention';
+import { KidTrace } from '../engine/ChildMoveMeter';
 import { noteApproachHeld, noteApproachUsed } from '../engine/AttentionMeter';
 
 /** 個体どうしの力の場の半径を決めた基準の広さ（m）。ワールドの広さとの比で縮める */
@@ -72,6 +73,8 @@ export function applyAgentInteractionsAndMovement(
   rng: SeededRandom
 ): void {
   const allAgents = state.agents;
+  // 測定のみ：年齢由来で働けない子の座標の動きを力ごとに分ける（ChildMoveMeter）
+  const kt = agent.species === 'human' && agent.tooYoungToWork ? new KidTrace(agent) : null;
 
   const dx = target.x - agent.x;
   const dy = target.y - agent.y;
@@ -89,6 +92,7 @@ export function applyAgentInteractionsAndMovement(
     agent.vx += step.ux * speed * step.mul;
     agent.vy += step.uy * speed * step.mul;
   }
+  kt?.mark('目標へ押す力（避ける・救助の向きを含む）');
 
   const myRepel = agent.getRepulsion();
   // 人と人の距離（影響圏・間合い・伴侶との距離）は、基準の1辺1600m で決めた値と同じメートルに揃える
@@ -282,6 +286,7 @@ export function applyAgentInteractionsAndMovement(
     }
   }
 
+  kt?.mark('間合いの押し返し');
   // 一般の最強引力の相手（従来の選び方）と、注意対象が見えていればその相手のどちらを使うか
   const plainApproach = approach as Approach | null;
   if (attApproach) approach = attApproach;
@@ -296,6 +301,7 @@ export function applyAgentInteractionsAndMovement(
       // 引力の強さ（0〜1）× 伴侶への接近維持の強さ。止まる距離は伴侶の距離と、その相手との間合いの大きいほう
       agent.vx += (approach.dx / approach.d) * PARTNER_HOLD_PULL * approach.pull;
       agent.vy += (approach.dy / approach.d) * PARTNER_HOLD_PULL * approach.pull;
+      if (kt) kt.approachTo = approach.o;
       noteCausal(state, `wbias:接近が効いたTick:${pair}`);
       noteCausal(state, 'wbias:接近の引力（計）', approach.pull);
       if (approach.push > 0) noteCausal(state, `wbias:引力と斥力がともにある相手へ接近したTick:${pair}`);
@@ -306,11 +312,13 @@ export function applyAgentInteractionsAndMovement(
     }
   }
 
+  kt?.mark('Wの接近');
   // 速度減衰と座標クランプ
   agent.vx *= 0.84;
   agent.vy *= 0.84;
   agent.x = clamp(agent.x + agent.vx, 0.04, 0.96);
   agent.y = clamp(agent.y + agent.vy, 0.04, 0.96);
+  kt?.finish(state, agent.intent.startsWith('年齢でまだ働けない'), !!step.leave);
 
   // Step 2f: 領域越境カウントと境界事故（半塩化・白霧失語）
   const currentZone = agent.getZone();

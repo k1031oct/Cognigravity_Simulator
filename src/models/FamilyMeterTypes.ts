@@ -152,9 +152,13 @@ export interface FamilyMeterState {
   kidWorked: Record<number, number>;
   /** 幼い子の前Tickの位置（実際に動いた距離の測定） */
   kidPos: Record<number, [number, number]>;
+  /** 測定のみ：働けない子が、そのTickに大人・身体の経路の目標を「今いる場所」に置き換えた時の経路名（trackKids が読んで消す） */
+  kidRoute: Record<number, string>;
+  /** 測定のみ：通常移動の直前・直後の位置（通常移動の外で座標が動いた量を出す） */
+  kidMove: Record<number, [number, number, number, number]>;
   kidRel: KidRelation[];
 }
 
 export const createFamilyMeterState = (): FamilyMeterState => ({
-  births: [], conceptions: [], pairs: [], children: [], counts: {}, humanPeak: 0, humanPeakTick: -1, returnPeople: {}, trips: {}, tripEnds: [], outsideKids: [], kidDistSamples: [], kidJobs: [], kidWorked: {}, kidPos: {}, kidRel: [],
+  births: [], conceptions: [], pairs: [], children: [], counts: {}, humanPeak: 0, humanPeakTick: -1, returnPeople: {}, trips: {}, tripEnds: [], outsideKids: [], kidDistSamples: [], kidJobs: [], kidWorked: {}, kidPos: {}, kidRoute: {}, kidMove: {}, kidRel: [],
 });

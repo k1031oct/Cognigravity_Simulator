@@ -70,7 +70,7 @@ export function noteBirth(
 }
 
 /** 毎ティック（processFamilies）：人間の最多・出産した組が続いているか（終わりの理由）・子が食べた経路 */
-export function trackFamilyTick(state: SimulationWorldState, night: boolean): void {
+export function trackFamilyTick(state: SimulationWorldState, night: boolean, rhythm = 0): void {
   const fm = state.familyMeter;
   const humans = state.agents.reduce((n, a) => n + (a.species === 'human' ? 1 : 0), 0);
   if (humans > fm.humanPeak) {
@@ -78,7 +78,7 @@ export function trackFamilyTick(state: SimulationWorldState, night: boolean): vo
     fm.humanPeakTick = state.tick;
   }
   trackReturns(state, night);
-  trackKids(state);
+  trackKids(state, rhythm);
   trackKidRelations(state);
   if (fm.pairs.length === 0) return;
   const byId = new Map(state.agents.map((x) => [x.id, x]));
@@ -183,7 +183,7 @@ function trackReturns(state: SimulationWorldState, night: boolean): void {
 const SIGHT_M = 150;
 
 /** 独り立ち前の幼い子：年齢由来で働けない子／働ける力ありの子に分けて、職・目標・拠点からの距離・親のそば・拠点外出生の子の到着（毎Tick。観測のみ） */
-function trackKids(state: SimulationWorldState): void {
+function trackKids(state: SimulationWorldState, rhythm: number): void {
   const fm = state.familyMeter;
   const sample = state.tick % 50 === 0;
   const open = new Map<number, (typeof fm.outsideKids)[number]>();
@@ -211,6 +211,11 @@ function trackKids(state: SimulationWorldState): void {
     bumpFamily(state, `${g}:延べTick`);
     bumpFamily(state, '幼い子（独り立ち前）:延べTick');
     if (c.workCapacity > 0) bumpFamily(state, '幼い子（独り立ち前）:働ける力ありのTick');
+    // 時間帯（既存の線：夜 <0.22・>0.82、夕べ 0.62〜0.82）と、本人の humanAutonomy（0.72 未満は混血の環境周期・昼の既定の分岐、以上は夜・夕べの分岐を通る）
+    if (young) {
+      bumpFamily(state, `働けない子:時間帯:${rhythm < 0.22 || rhythm > 0.82 ? '夜' : rhythm >= 0.62 ? '夕べ' : '昼'}`);
+      bumpFamily(state, `働けない子:humanAutonomy:${c.humanAutonomy >= 0.72 ? '0.72以上（夜・夕べの分岐を通る）' : '0.72未満（混血の環境周期か昼の既定の分岐）'}`);
+    }
     if (c.job !== null) { bumpFamily(state, '幼い子（独り立ち前）:職を持つTick'); bumpFamily(state, `${g}:職を持つTick`); }
     if (c.task) bumpFamily(state, '幼い子（独り立ち前）:務めを持つTick');
     // 職由来の状態：職・職由来の務め（建築）・開いている仕事の一巡り・職の目標（intent に「として働く」）・仕事を進めた（workedTicks の増加）
@@ -228,9 +233,24 @@ function trackKids(state: SimulationWorldState): void {
       if (mv > 1e-6) bumpFamily(state, `${g}:動いたTick`);
       bumpFamily(state, `${g}の移動距離（m）:${kind}`, mv);
       if (young) bumpFamily(state, `${g}:${d <= M(state, AT_BASE) ? '拠点にいた' : '拠点の外にいた'}Tick`);
+      // 置き換えた経路ごとの実移動（働けない子。経路は ChildWork.stayIfTooYoung が残す）
+      if (young) {
+        const rt = fm.kidRoute[c.id] ?? '（置き換えなし）';
+        bumpFamily(state, `働けない子の経路別:${rt}:延べTick`);
+        bumpFamily(state, `働けない子の経路別:${rt}:実際に動いたTick`, mv > 1e-6 ? 1 : 0);
+        bumpFamily(state, `働けない子の経路別:${rt}:実際に動いた距離（m・計）`, mv);
+        bumpFamily(state, `働けない子の経路別:${rt}:${d <= M(state, AT_BASE) ? '拠点' : '拠点の外'}のTick`);
+      }
       if (young && c.intent.startsWith('年齢でまだ働けない：今いる場所に留まる')) bumpFamily(state, `${g}:留まる目標のTick:${d <= M(state, AT_BASE) ? '拠点' : '拠点の外'}`);
     }
     fm.kidPos[c.id] = [c.x, c.y];
+    delete fm.kidRoute[c.id];
+    // 通常移動の外で座標が動いた量（前のTickの終わり→通常移動の直前、通常移動の直後→このTickの終わり）。経路は分けていない
+    const mv2 = fm.kidMove[c.id];
+    if (young && mv2 && pp) {
+      const outside = M(state, Math.hypot(mv2[0] - pp[0], mv2[1] - pp[1])) + M(state, Math.hypot(c.x - mv2[2], c.y - mv2[3]));
+      if (outside > 1e-6) { bumpFamily(state, `${g}:通常移動の外で座標が動いたTick`); bumpFamily(state, `${g}:通常移動の外で座標が動いた距離（m・計）`, outside); }
+    }
     if (!fm.kidRel.some((k) => k.id === c.id)) fm.kidRel.push({ id: c.id, born: state.tick, mother: c.motherId, father: c.fatherId, young: {}, ableTick: -1, indepTick: -1, keptAble: {}, keptIndep: {}, reAble: {}, reIndep: {}, late: {}, end: '' });
     // 親のそば（既存の見える範囲 150m 以内に、生きている親がいたTick）
     const near = [c.motherId, c.fatherId].some((pid) => {

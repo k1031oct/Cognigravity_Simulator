@@ -18,6 +18,7 @@ import { spaceHash } from '../models/SpaceTypes';
 import { metersToNorm } from '../data/worldScale';
 import { clamp } from '../utils/math';
 import { isSocialBeing } from '../models/SpeciesSociety';
+import { noteKidShift } from './ChildMoveMeter';
 import { nearbyAgents } from './InformationPropagation';
 import { wildIndividual } from './WildPredators';
 import { noteChance, spatialFailure } from './space/SpatialEvents';
@@ -136,5 +137,6 @@ export function followInterpreters(state: SimulationWorldState): void {
     const step = Math.min(0.004, d - INTERPRETER_NEAR * 0.5);
     a.x += ((o.x - a.x) / d) * step;
     a.y += ((o.y - a.y) / d) * step;
+    noteKidShift(state, a, '通訳のそばへ寄った', step);
   }
 }

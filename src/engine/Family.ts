@@ -192,7 +192,7 @@ export function processFamilies(state: SimulationWorldState, env: EnvClocks): vo
   for (let i = 0; i < state.agents.length; i++) if (state.agents[i].x !== before[2 * i] || state.agents[i].y !== before[2 * i + 1]) moved++;
   bumpFamily(state, '移動:家族処理（processFamilies）の前後で座標が変わった個体（延べ）', moved);
   bumpFamily(state, '移動:家族処理の呼び出し');
-  trackFamilyTick(state, isFamilyNight(env));
+  trackFamilyTick(state, isFamilyNight(env), env.rhythmProgress);
 }
 
 /**

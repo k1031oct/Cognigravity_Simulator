@@ -36,11 +36,14 @@ import { buyFood, offerHeldRaw } from '../engine/Trade';
 import { checkMisledByRumor, confirmVeinRumor, recalledVeinTarget } from '../engine/InformationPropagation';
 import { TOOL_WORK_BONUS } from '../data/worldConstants';
 import { seenGathering } from '../engine/space/SightChoices';
-import { gatherPlace, isAt, noteActivity, noteWatch, venueFor } from '../engine/Venues';
+import { AT_VENUE_M, gatherPlace, isAt, noteActivity, noteWatch, venueFor } from '../engine/Venues';
 import { metersToNorm } from '../data/worldScale';
 import { isHoarding } from '../engine/DesireWealth';
 import { AMBER_KG, fitLoad } from '../engine/space/Load';
-import { stayIfTooYoung } from '../engine/ChildWork';
+import { effectHere, stayIfTooYoung } from '../engine/ChildWork';
+
+/** 自宅で休んで体力を戻せる近さ（既存の値。体力35未満の自宅休息と夜の休息で同じ） */
+const HOME_REST_NEAR = 0.05;
 
 /**
  * 人間個体の次の目標座標および施設利用・採掘・クラフト効果を計算する
@@ -98,13 +101,13 @@ export function behaveHuman(
           noteActivity(state, 'tavern', agent, agent.x, agent.y);
         }
       }
-      return place;
+      return stayIfTooYoung(state, agent, place, '体力35未満:集まり場・酒場へ食事に');
     }
     agent.intent = '高床の自宅で睡眠回復';
-    if (Math.hypot(agent.x - agent.homeX, agent.y - agent.homeY) < 0.05) {
+    if (Math.hypot(agent.x - agent.homeX, agent.y - agent.homeY) < HOME_REST_NEAR) {
       agent.energy = Math.min(100, agent.energy + 0.55 * agent.body.energyRecovery);
     }
-    return { x: agent.homeX, y: agent.homeY };
+    return stayIfTooYoung(state, agent, { x: agent.homeX, y: agent.homeY }, '体力35未満:自宅へ休息に');
   }
 
   const behavior = agent.job ? getJobDefinition(agent.job).behavior : null;
@@ -115,11 +118,11 @@ export function behaveHuman(
     const clinic = venueFor(state, agent, 'clinic');
     if (clinic) {
       agent.intent = `${clinic.name}で結晶除去を待つ`;
-      return { x: clinic.x, y: clinic.y };
+      return stayIfTooYoung(state, agent, { x: clinic.x, y: clinic.y }, '塩化25以上:診療所へ');
     }
     const healer = nearestJob(state, agent, 'salt_scraper');
     agent.intent = healer ? `塩剥ぎ師(#${healer.id})のもとで結晶除去を待つ` : '住まいで塩化に耐える';
-    return healer ? { x: healer.x, y: healer.y } : { x: agent.homeX, y: agent.homeY };
+    return stayIfTooYoung(state, agent, healer ? { x: healer.x, y: healer.y } : { x: agent.homeX, y: agent.homeY }, '塩化25以上:塩剥ぎ師のもと・自宅へ');
   }
 
   // 霧水は「濁りを晴らす」課題として市場で買う（MissionSystem）。耐えがたい濁りのときだけ神殿へ駆け込む。
@@ -148,7 +151,7 @@ export function behaveHuman(
       // 着く前に効果（支払い・在庫減少・濁り低下）が起きていないかの確認（構造上は0）
       if (agent.wealth < wealth0 || agent.noise < noise0 || state.kirimizuStock < stock0) noteCausal(state, 'shrine:到着前に効果が起きた');
     }
-    return { x: shrine.x, y: shrine.y };
+    return stayIfTooYoung(state, agent, { x: shrine.x, y: shrine.y }, '濁り85以上:神殿へ');
   }
 
   if (agent.humanAutonomy < 0.72) {
@@ -160,18 +163,19 @@ export function behaveHuman(
       if (Math.hypot(agent.x - spot.x, agent.y - spot.y) < 0.06) {
         applyLifestyleDay(agent, 'mist_bath', state.tick);
       }
-      return spot;
+      return stayIfTooYoung(state, agent, spot, '山寄り混血周期:山麓へ');
     }
     if (agent.heritage > 0.25 && tideLevel > 0.50) {
       agent.intent = '海寄り混血周期：満潮の水辺へ引き寄せ';
       agent.w[1] = clamp(agent.w[1] + 0.003, -1, 1);
       agent.w[2] = clamp(agent.w[2] + 0.005, -1, 1);
-      return { x: 0.3 + (agent.id % 5) * 0.1, y: 0.67 };
+      return stayIfTooYoung(state, agent, { x: 0.3 + (agent.id % 5) * 0.1, y: 0.67 }, '海寄り混血周期:水辺へ');
     }
   } else {
     if (rhythmProgress < 0.22 || rhythmProgress > 0.82) {
       agent.intent = '独自人間周期[夜]：高床の自宅で休息';
-      agent.energy = Math.min(100, agent.energy + 0.35 * agent.body.energyRecovery);
+      // 体力の回復は、本人が実際に自宅の近くにいる時だけ（働けない子。大人は従来どおり）
+      if (effectHere(state, agent, { x: agent.homeX, y: agent.homeY }, HOME_REST_NEAR, '夜の体力回復')) agent.energy = Math.min(100, agent.energy + 0.35 * agent.body.energyRecovery);
       return stayIfTooYoung(state, agent, { x: agent.homeX, y: agent.homeY }, '夜の自宅');
     }
     if (rhythmProgress >= 0.62 && rhythmProgress <= 0.82) {
@@ -180,10 +184,13 @@ export function behaveHuman(
       // 酒場がなければ、近くに見えた人の集まりのほうへ行くこともある
       const center = tavern ?? seenGathering(state, agent, gatherPlace(state, agent), 1500);
       agent.intent = tavern ? `独自人間周期[夕]：${tavern.name}で社交` : '独自人間周期[夕]：集まり場で社交';
-      agent.noise = Math.max(0, agent.noise - 0.12);
-      agent.w[1] = clamp(agent.w[1] + 0.005, -1, 1);
       const r = metersToNorm(state.scale, 30);
       const seat = { x: center.x + Math.cos(agent.id * 1.3) * r, y: center.y + Math.sin(agent.id) * r };
+      // 濁りの低下とWの動きは、本人が実際にその席の近くにいる時だけ（働けない子。大人は従来どおり）
+      if (effectHere(state, agent, seat, metersToNorm(state.scale, AT_VENUE_M), '夕べの濁り・W')) {
+        agent.noise = Math.max(0, agent.noise - 0.12);
+        agent.w[1] = clamp(agent.w[1] + 0.005, -1, 1);
+      }
       // 食事と語りを共にする（食料を持ち寄れなくても語りは共にする）。繰り返されれば、その場所が酒場になる
       if (isAt(state, agent, seat) && (state.tick + agent.id) % 4 === 0) {
         if (tavern) applyLifestyleDay(agent, 'tavern', state.tick);

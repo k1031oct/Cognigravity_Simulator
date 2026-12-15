@@ -28,6 +28,7 @@ import type { SeededRandom } from '../utils/prng';
 import type { EcoSpeciesId } from '../data/ecologyAndIndustries';
 import { ECOLOGY_MACRO_TICK } from '../data/ecologyAndIndustries';
 import { getSpeciesDefinition, addFood, rawFoodTotal, preservedFoodTotal, takeFood } from '../models/EcosystemGrid';
+import { noteKidShift } from './ChildMoveMeter';
 import {
   CRAB_GRAB_PER_TICK,
   DENSITY_BRAKE,
@@ -477,16 +478,21 @@ export function processThreats(state: SimulationWorldState, rng: SeededRandom, t
         const step = Math.min(a.species === 'abyssal' ? 0.01 : 0.006, nd - CONTACT * 0.5);
         a.x += ((nearest.x - a.x) / nd) * step;
         a.y += ((nearest.y - a.y) / nd) * step;
+        noteKidShift(state, a, '脅威へ向かった', step);
       } else {
         nearest.hp -= 0.6 * a.combatPower * (a.job === 'mercenary' ? 1.5 : 1) * (a.hasWeapon ? 1.5 : 1);
         nearest.lastHitBy = a.id;
       }
     } else if (nd < (warnedOfThreatNear(state, a) || a.spatial.avoidBeastUntil > state.tick ? FLEE_RADIUS_WARNED : FLEE_RADIUS)) {
       const step = 0.005;
+      const fx = a.x;
+      const fy = a.y;
       a.x = clamp(a.x - ((nearest.x - a.x) / Math.max(nd, 1e-6)) * step, 0.02, 0.98);
       // 人間は潮間帯の中で逃げ、海・山の民は自分の領域の中で逃げる
-      const [lo, hi] = a.species === 'human' ? [0.3, 0.7] : [0.02, 0.98];
+      // 年齢由来で働けない子は、帯の外にいる時に座標を帯の中へ飛ばさない（逃げる一歩の範囲を、今いる高さを含めて切る）。大人は従来どおり
+      const [lo, hi] = a.species === 'human' ? (a.tooYoungToWork ? [Math.min(0.3, a.y), Math.max(0.7, a.y)] : [0.3, 0.7]) : [0.02, 0.98];
       a.y = clamp(a.y - ((nearest.y - a.y) / Math.max(nd, 1e-6)) * step, lo, hi);
+      noteKidShift(state, a, '脅威から逃げた', step, Math.hypot(a.x - fx, a.y - fy));
       // 逃げきれずに捕まった大人は、素手でも抗う
       if (nd < CONTACT && a.workCapacity > 0) nearest.hp -= 0.15 * a.combatPower;
     }

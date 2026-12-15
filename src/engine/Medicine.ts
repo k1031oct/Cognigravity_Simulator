@@ -349,6 +349,7 @@ export function processMedicine(state: SimulationWorldState): void {
     if (offJob) state.skills.treatedOffJob++;
     if (care.level >= p.severity && supplied) {
       cure(p.a, p.unit);
+      if (p.a.tooYoungToWork) noteCausal(state, `med:働けない子が近くの人から治療を受けた:${p.unit}`);
       ms.cured++;
       ss.healerCured[h.species]++;
       ss.patientCured[p.a.species]++;
