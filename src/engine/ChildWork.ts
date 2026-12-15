@@ -62,16 +62,3 @@ export function stayIfTooYoung(state: SimulationWorldState, a: WorldAgent, dest:
   a.intent = '年齢でまだ働けない：今いる場所に留まる';
   return { x: a.x, y: a.y };
 }
-
-/**
- * 夕べ・夜の効果（体力の回復・濁りの低下・W の動き）が、そのTickの本人の実際の場所で受けられるか。
- * 年齢由来で働けない子は、実際にその場所（place から radius の内）にいる時だけ受ける。大人は従来どおり常に受ける（周期の効果は変えない）。
- * 測定：子が受けた／場所にいなくて受けなかった
- */
-export function effectHere(state: SimulationWorldState, a: WorldAgent, place: Point2D, radius: number, kind: '夜の体力回復' | '夕べの濁り・W'): boolean {
-  if (!a.tooYoungToWork) return true;
-  const here = Math.hypot(a.x - place.x, a.y - place.y) <= radius;
-  bumpFamily(state, `子の夕べ夜:${kind}:${here ? '本人がその場所にいて受けた' : '本人がその場所にいなかったので受けなかった'}`);
-  if (here) bumpFamily(state, `子の夕べ夜:${kind}:受けた時の体力${a.energy < 35 ? '35未満' : '35以上'}`);
-  return here;
-}

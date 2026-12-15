@@ -40,7 +40,8 @@ import { AT_VENUE_M, gatherPlace, isAt, noteActivity, noteWatch, venueFor } from
 import { metersToNorm } from '../data/worldScale';
 import { isHoarding } from '../engine/DesireWealth';
 import { AMBER_KG, fitLoad } from '../engine/space/Load';
-import { effectHere, stayIfTooYoung } from '../engine/ChildWork';
+import { stayIfTooYoung } from '../engine/ChildWork';
+import { effectHere, noteAutonomyBranch } from '../engine/PlaceEffect';
 
 /** 自宅で休んで体力を戻せる近さ（既存の値。体力35未満の自宅休息と夜の休息で同じ） */
 const HOME_REST_NEAR = 0.05;
@@ -56,6 +57,7 @@ export function behaveHuman(
   state: SimulationWorldState,
   rng: SeededRandom
 ): Point2D {
+  noteAutonomyBranch(state, agent, rhythmProgress, '入口');
   // 引き受けた務め（依頼・隊商・市・祭り・民兵）があれば、倒れそうでない限りその場所へ向かう（SocietySystem）
   if (agent.task && agent.energy >= 35) {
     agent.intent = agent.task.intent;
@@ -154,6 +156,7 @@ export function behaveHuman(
     return stayIfTooYoung(state, agent, { x: shrine.x, y: shrine.y }, '濁り85以上:神殿へ');
   }
 
+  noteAutonomyBranch(state, agent, rhythmProgress, '分岐の手前');
   if (agent.humanAutonomy < 0.72) {
     if (agent.heritage < -0.25 && mistLevel > 0.32) {
       agent.intent = '山寄り混血周期：白霧に引かれ山麓へ';
@@ -174,7 +177,7 @@ export function behaveHuman(
   } else {
     if (rhythmProgress < 0.22 || rhythmProgress > 0.82) {
       agent.intent = '独自人間周期[夜]：高床の自宅で休息';
-      // 体力の回復は、本人が実際に自宅の近くにいる時だけ（働けない子。大人は従来どおり）
+      // 体力の回復は、本人が実際に自宅の近くにいる時だけ（目標が自宅でも、着くまでは受けない）
       if (effectHere(state, agent, { x: agent.homeX, y: agent.homeY }, HOME_REST_NEAR, '夜の体力回復')) agent.energy = Math.min(100, agent.energy + 0.35 * agent.body.energyRecovery);
       return stayIfTooYoung(state, agent, { x: agent.homeX, y: agent.homeY }, '夜の自宅');
     }
@@ -186,7 +189,7 @@ export function behaveHuman(
       agent.intent = tavern ? `独自人間周期[夕]：${tavern.name}で社交` : '独自人間周期[夕]：集まり場で社交';
       const r = metersToNorm(state.scale, 30);
       const seat = { x: center.x + Math.cos(agent.id * 1.3) * r, y: center.y + Math.sin(agent.id) * r };
-      // 濁りの低下とWの動きは、本人が実際にその席の近くにいる時だけ（働けない子。大人は従来どおり）
+      // 濁りの低下とWの動きは、本人が実際にその席の近くにいる時だけ（目標が席でも、着くまでは受けない）
       if (effectHere(state, agent, seat, metersToNorm(state.scale, AT_VENUE_M), '夕べの濁り・W')) {
         agent.noise = Math.max(0, agent.noise - 0.12);
         agent.w[1] = clamp(agent.w[1] + 0.005, -1, 1);

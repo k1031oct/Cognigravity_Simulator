@@ -4,8 +4,8 @@
  * 使い方: npx tsx scripts/emergence/childBodyStayStructureCheck.ts
  *  1. 身体・環境経路（体力35未満の食事・自宅休息／塩化の診療所・塩剥ぎ師・自宅／神殿／山寄り・海寄りの混血周期）：働けない子の目標は今いる場所。同じ状態の独り立ち済みの大人と、働ける力が出た子は既存の遠い行き先のまま
  *  2. 場所に結びつく処理は残る：体力35未満で自宅の近くなら休息で体力が戻る（遠ければ戻らない）／自宅の近くで神殿・診療所に着いていれば既存の処理が起きる
- *  3. 夕べ・夜の効果：働けない子は実際にその場所（夜は自宅の近く、夕べは席の近く）にいる時だけ受け、遠ければ受けない。大人は場所に関わらず従来どおり受ける
- *  4. 実際の危険への即時反応は残る：脅威が近ければ働けない子も逃げる。帯（y 0.3〜0.7）の外にいても座標が帯の中へ飛ばない（大人は従来どおり）
+ *  3. 夕べ・夜の効果：大人も働けない子も、実際にその場所（夜は自宅の近く、夕べは席の近く）にいる時だけ受け、遠ければ受けない（目標へ向かっているだけでは受けない）
+ *  4. 実際の危険への即時反応は残る：脅威が近ければ子も大人も（山の民も）既存の歩幅の内で離れる向きへ逃げ、帯（y 0.3〜0.7）の外にいても座標が帯の中へ飛ばない。帯の中の人は帯の端を越えて逃げない。傭兵が脅威へ向かう一歩も既存の歩幅の内
  *  5. 見えない人（見える範囲の外）は、留まる子を動かさない
  */
 import { WorldConfigRepository } from '../../src/repositories/WorldConfigRepository';
@@ -118,50 +118,58 @@ for (const [label, her, mist, tide] of [['山寄り混血周期（heritage<-0.25
   out.push(`2. 濁り85以上の働けない子が神殿にいる：濁り ${n0}→${sh.noise.toFixed(1)}、塩貨 ${w0}→${sh.wealth}（着いていれば既存の処理が起きる） ${ok(sh.noise < n0 - 40 && sh.wealth < w0)}`);
 }
 
-// 3. 夕べ・夜の効果
-for (const [label, r, tag] of [['夜（体力の回復）', NIGHT, 'night'], ['夕べ（濁りの低下・W）', EVE, 'eve']] as const) {
-  const res: string[] = [];
-  let okAll = true;
-  for (const [who, where, x, y] of [['kid', '自宅の近く', base.x + 0.005, base.y], ['kid', '遠く', FAR.x, FAR.y], ['adult', '遠く', FAR.x, FAR.y]] as const) {
-    const a = place(who, x, y);
-    if (tag === 'night') { a.energy = 50; } else { a.noise = 30; }
-    const e0 = a.energy, n0 = a.noise, w0 = a.w[1];
-    decideAgentTarget(a, env(r), state, rng);
-    const dE = a.energy - (e0 - 0.10), dN = a.noise - n0, dW = a.w[1] - w0;
-    const effect = tag === 'night' ? dE > 0.2 : dN < -0.05 && dW > 0.004;
-    const expect = who === 'adult' || (tag === 'night' && where === '自宅の近く');
-    // 夕べの席は集まり場の近く。強制した自宅の近くは席の外なので、夕べは働けない子が受けない
-    okAll = okAll && effect === expect;
-    res.push(`${who === 'kid' ? '働けない子' : '大人'}・${where}：${effect ? '受けた' : '受けなかった'}`);
-  }
-  out.push(`3. ${label}：${res.join('／')} ${ok(okAll)}`);
-}
+// 3. 夕べ・夜の効果：大人も働けない子も、実際にその場所にいる時だけ受ける
 {
-  // 夕べ：働けない子を実際に席の近くへ置くと受ける
-  const a = place('kid', FAR.x, FAR.y);
-  a.noise = 30;
-  const probe = decideAgentTarget(a, env(EVE), state, rng);
-  void probe;
-  // 席は集まり場の近く：目標を今いる場所に置き換える前の席の位置を、同じ状態の大人の目標から取る
+  const effectOf = (tag: 'night' | 'eve', who: 'kid' | 'adult', x: number, y: number): boolean => {
+    const a = place(who, x, y);
+    if (tag === 'night') a.energy = 50; else a.noise = 30;
+    const e0 = a.energy, n0 = a.noise, w0 = a.w[1];
+    decideAgentTarget(a, env(tag === 'night' ? NIGHT : EVE), state, rng);
+    return tag === 'night' ? a.energy - (e0 - 0.10) > 0.2 : a.noise < n0 - 0.05 && a.w[1] - w0 > 0.004;
+  };
+  const homeNear = { x: base.x + 0.005, y: base.y };
+  const nightRes = (['kid', 'adult'] as const).map((who) => [who, effectOf('night', who, homeNear.x, homeNear.y), effectOf('night', who, FAR.x, FAR.y)] as const);
+  out.push(`3. 夜の体力回復：${nightRes.map(([w, n, f]) => `${w === 'kid' ? '働けない子' : '大人'} 自宅の近く ${n ? '受けた' : '受けなかった'}・遠く ${f ? '受けた' : '受けなかった'}`).join('／')} ${ok(nightRes.every(([, n, f]) => n && !f))}`);
+  // 夕べの席は、同じ状態の大人（実際の席へ向かう目標）から取る
   const ad = place('adult', FAR.x, FAR.y);
   const seat = decideAgentTarget(ad, env(EVE), state, rng);
-  const k = place('kid', seat.x, seat.y);
-  k.noise = 30; const n0 = k.noise, w0 = k.w[1];
-  decideAgentTarget(k, env(EVE), state, rng);
-  out.push(`3. 夕べ：働けない子が大人の目標の席の位置にいる時：濁り ${n0}→${k.noise.toFixed(2)}、W[1] ${w0.toFixed(3)}→${k.w[1].toFixed(3)} ${ok(k.noise < n0 && k.w[1] > w0)}`);
+  const eveRes = (['kid', 'adult'] as const).map((who) => [who, effectOf('eve', who, seat.x, seat.y), effectOf('eve', who, FAR.x, FAR.y)] as const);
+  out.push(`3. 夕べの濁り・W：${eveRes.map(([w, n, f]) => `${w === 'kid' ? '働けない子' : '大人'} 席の位置 ${n ? '受けた' : '受けなかった'}・遠く ${f ? '受けた' : '受けなかった'}`).join('／')} ${ok(eveRes.every(([, n, f]) => n && !f))}`);
+  // 目標へ向かっているだけでは受けない：大人は遠くにいても目標は席・自宅（働けない子と違い今いる場所ではない）
+  const far = place('adult', FAR.x, FAR.y);
+  const t = decideAgentTarget(far, env(NIGHT), state, rng);
+  out.push(`3. 夜、遠くの大人の目標は自宅（今いる場所ではない＝向かっている）：目標 (${t.x.toFixed(2)}, ${t.y.toFixed(2)}) で、受けるのは着いてから（上の「遠く 受けなかった」） ${ok(!same(far, t))}`);
 }
 
-// 4. 実際の危険への即時反応
-for (const [who, label] of [['kid', '働けない子'], ['adult', '大人']] as const) {
-  const a = place(who, 0.4, 0.76);
-  state.threats = [{ id: 1, kind: 'salt_eel', x: 0.4, y: 0.8, hp: 30, leaderId: null, fed: 0, retreating: false, bornTick: state.tick, homeY: 0.8 }];
-  const y0 = a.y, x0 = a.x;
+// 4. 実際の危険への即時反応（帯の外の座標が帯の中へ飛ばない。逃げる一歩は既存の歩幅の内）
+const STEP_M = 0.005 * M;
+for (const [who, label, sp, y0, ty] of [['kid', '働けない子（帯の外 y=0.76）', 'human', 0.76, 0.80], ['adult', '大人（帯の外 y=0.76）', 'human', 0.76, 0.80], ['adult', '山の民の大人（y=0.60）', 'highlander', 0.60, 0.64], ['adult', '大人（帯の中 y=0.5）', 'human', 0.50, 0.54]] as const) {
+  const a = place(who, 0.4, y0);
+  a.species = sp;
+  state.threats = [{ id: 1, kind: 'salt_eel', x: 0.4, y: ty, hp: 30, leaderId: null, fed: 0, retreating: false, bornTick: state.tick, homeY: ty }];
+  const y1 = a.y, x1 = a.x;
   processThreats(state, rng, 0.5, 0);
-  const dy = (a.y - y0) * M, dx = (a.x - x0) * M;
-  const moved = Math.hypot(dx, dy);
-  const fled = a.y < y0;
-  const jumped = moved > 0.005 * M * 1.5;
-  out.push(`4. ${label}（帯の外 y=0.76）の近く（約 ${(0.04 * M).toFixed(0)}m）に脅威：逃げた=${fled}、動いた距離 ${moved.toFixed(0)}m（歩幅 ${(0.005 * M).toFixed(0)}m）${jumped ? '＝帯の中へ座標が飛んだ' : ''} ${ok(who === 'kid' ? fled && !jumped : fled)}`);
+  const moved = Math.hypot(a.x - x1, a.y - y1) * M;
+  const fled = Math.abs(a.y - ty) > Math.abs(y1 - ty);
+  out.push(`4. ${label}の近く（約 ${(Math.abs(ty - y0) * M).toFixed(0)}m）に脅威：離れる向きへ動いた=${fled}、動いた距離 ${moved.toFixed(1)}m（既存の歩幅 ${STEP_M.toFixed(1)}m）${moved > STEP_M * 1.0001 ? '＝歩幅を越えた' : ''} ${ok(fled && moved <= STEP_M * 1.0001)}`);
+}
+{
+  // 帯の中の大人は、帯の端を越えて逃げない（既存：人間は潮間帯の中で逃げる）
+  const a = place('adult', 0.4, 0.699);
+  state.threats = [{ id: 1, kind: 'salt_eel', x: 0.4, y: 0.66, hp: 30, leaderId: null, fed: 0, retreating: false, bornTick: state.tick, homeY: 0.66 }];
+  a.energy = 80;
+  processThreats(state, rng, 0.5, 0);
+  out.push(`4. 帯の端（y=0.699）の大人が帯の外へ向かって逃げる向き：y ${a.y.toFixed(4)}（0.7 を越えない＝既存の「帯の中で逃げる」が残る） ${ok(a.y <= 0.7 + 1e-12)}`);
+}
+{
+  // 脅威へ向かう一歩（傭兵・武具を持つ大人）は座標を飛ばさず既存の歩幅の内
+  const a = place('adult', 0.4, 0.76);
+  a.job = 'mercenary';
+  state.threats = [{ id: 1, kind: 'salt_eel', x: 0.4, y: 0.80, hp: 30, leaderId: null, fed: 0, retreating: false, bornTick: state.tick, homeY: 0.8 }];
+  const y1 = a.y;
+  processThreats(state, rng, 0.5, 0);
+  const moved = Math.abs(a.y - y1) * M;
+  out.push(`4. 傭兵の大人が脅威（約 ${(0.04 * M).toFixed(0)}m 先）へ向かう一歩：${moved.toFixed(1)}m（既存の歩幅 0.006＝${(0.006 * M).toFixed(1)}m 以内）${ok(moved <= 0.006 * M * 1.0001 && a.y > y1)}`);
 }
 
 // 5. 見えない人
