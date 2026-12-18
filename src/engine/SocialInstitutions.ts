@@ -105,7 +105,7 @@ export function holdTrials(state: SimulationWorldState, t: Territory, residents:
     if (accept < ACCEPT_TRIAL) {
       observeReaction(state, 'trial', 'refused');
       noteTrialOutcome(state, judge, a, false, false, 0);
-      noteTrialWitnessed(state, judge, trialWitnesses(judge, a, residents, see), false, false, 0);
+      noteTrialWitnessed(state, judge, trialWitnesses(state, judge, a, see), false, false, 0);
       continue;
     }
     n++;
@@ -126,7 +126,7 @@ export function holdTrials(state: SimulationWorldState, t: Territory, residents:
     }
     observe(state, 'trial', judge, a, { coin: fine, paid: fine > 0 });
     noteTrialOutcome(state, judge, a, true, resolved, fine);
-    noteTrialWitnessed(state, judge, trialWitnesses(judge, a, residents, see), true, resolved, fine);
+    noteTrialWitnessed(state, judge, trialWitnesses(state, judge, a, see), true, resolved, fine);
   }
   if (n === 0) return;
   state.societyStats.trials += n;

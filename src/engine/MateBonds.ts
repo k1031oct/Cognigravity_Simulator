@@ -13,6 +13,8 @@ import { mateDrive, mateFriction, type WForce, mateAversion } from './WForces';
 import { noteCausal } from './EmergenceMeter';
 import { infoDistance } from '../data/informationChannels';
 import { noteBondUpdate } from './AttentionMeter';
+import { perceivesPerson } from './InterpreterSense';
+import { noteSeenUpdate } from './CopresenceMeter';
 
 const BOND_SLOTS = 4;
 export const BOND_FADE_TICKS = 1000;
@@ -22,12 +24,15 @@ const STRAIN_LIMIT = 1;
 
 /**
  * 相手ごとの蓄積を足し、今の値を返す。会わない相手への蓄積はゆっくり薄れる（約1000Tickで1/e）。
- * その相手を最後に実際に見た場所とティックも持つ：更新するのは、見える距離（deedSee）以内にいて実際に見えた時だけ。
+ * その相手を最後に実際に見た場所とティックも持つ：更新するのは、見える距離（deedSee）以内にいて実際に知覚できた時だけ（InterpreterSense.perceivesPerson）。
  * 蓄積は接触の中で足すので、ふつうは見えているが、見えない距離なら最後に見た場所を更新せず前の記録のままにする
  */
 export function addBondProgress(state: SimulationWorldState, a: WorldAgent, o: WorldAgent, gain: number): number {
   const live = (x: { v: number; t: number }): number => x.v * Math.exp(-(state.tick - x.t) / BOND_FADE_TICKS);
-  const seen = Math.hypot(o.x - a.x, o.y - a.y) <= infoDistance(state.scale, 'deedSee');
+  // 見えた：見える距離（deedSee）の内で、既存の視界の定義で知覚できた時だけ（霧・遮蔽で知覚できなければ最後に見た場所は前のまま）
+  const inDistance = Math.hypot(o.x - a.x, o.y - a.y) <= infoDistance(state.scale, 'deedSee');
+  const seen = inDistance && perceivesPerson(state, a, o);
+  noteSeenUpdate(state, seen, inDistance);
   let e = a.bondWith.find((x) => x.id === o.id);
   let pushedOut = false;
   if (e) {

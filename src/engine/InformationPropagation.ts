@@ -18,6 +18,7 @@
  *   - 助けを求める声は骨笛で発し、聞き取れた者だけが応えられる（MissionSystem の callForHelp）
  */
 
+import { noteContactSource } from './CopresenceMeter';
 import { tellWant } from './JobDemand';
 import { understanding } from '../models/LanguageTypes';
 import { langOf } from '../models/WorldAgent';
@@ -312,6 +313,7 @@ export function utter(
     stats.deliveries++;
     // 聞いた側の記憶に、話し手と受けた時の近似率・非対称の重みを残す（関係値の正の入口。言葉の理解で弱まる。Relations）
     noteContact(state, l, speaker.id, speaker.w, 'talk', true, clarity);
+    noteContactSource(state, '会話で聞き取れた話し手（声の届く範囲）');
     // 話し手の今の不足（いちばん新しい1件）も、言葉で聞き取れた分だけ聞き手に伝わる（JobDemand.tellWant）
     if (spoken && speaker.ownWants.length > 0) {
       let w = speaker.ownWants[0];
@@ -322,6 +324,7 @@ export function utter(
       // 取り持った人も接触記憶に入る（docs/emergence-meter-expectation-grid-fix-spec-2026-12-14.md 1章）。
       // 直接の会話と同じ強さにはせず、話し手の人づての重みと同じく半分にする。上限8人は noteContact が守る
       noteContact(state, l, viaMediator.id, viaMediator.w, 'talk', true, MEDIATOR_CONTACT * understanding(l, langOf(viaMediator)));
+      noteContactSource(state, '会話を取り持った人（そばの仲介者）');
       meterOf(state).trust.mediatorContactNoted++;
     }
   }

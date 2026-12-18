@@ -6,7 +6,7 @@
  *  (b) それ以外は、bondWith（実際に接触して蓄積した相手。最大4件）のうち、今の蓄積（古いほど薄れる）が最も大きい一人。
  *      同値の時だけ、最後に見たティックが新しい方、それでも同じなら既存の W の引力が大きい方。
  *
- * 注意対象が見える距離（deedSee）以内で実際に見えていれば、その相手の今の位置を移動の材料にする。見えていなければ
+ * 注意対象が見える距離（deedSee）以内で実際に知覚できていれば（既存の視界の定義。霧・遮蔽で見えなければ見えていない）、その相手の今の位置を移動の材料にする。見えていなければ
  * 現在位置は使わず、最後に実際に見た場所（bondWith の x・y・seen。主を覚えた山の民は主の最後に見た場所 awareX/Y）を使う。
  * 全個体どうしの表や全人口の走査は持たない（見えているかの確認は注意対象の一人だけ）。乱数は使わない。
  *
@@ -21,6 +21,8 @@ import { nearbyAgents } from './InformationPropagation';
 import { wForce } from './WForces';
 import { BOND_FADE_TICKS, markSeen } from './MateBonds';
 import { noteAttention } from './AttentionMeter';
+import { perceivesPerson } from './InterpreterSense';
+import { noteSeenById } from './CopresenceMeter';
 
 export interface Attention {
   id: number;
@@ -37,9 +39,20 @@ export interface Attention {
   seen: number;
 }
 
-/** 見える範囲（r）の内にいる、その id の個体（索引の近くの候補から。見えなければ null） */
+/**
+ * 見える範囲（r）の内にいて、いま実際に知覚できている、その id の個体（索引の近くの候補から。見えなければ null）。
+ * 知覚は既存の視界の定義（InterpreterSense.perceivesPerson：見晴らし・霧・間の地面と建物の遮蔽・種族の目と耳）。
+ * 距離の内でも霧・遮蔽で知覚できない相手の今の位置は返さない（呼ぶ側は最後に見た場所を使う）
+ */
 export function seenById(state: SimulationWorldState, a: WorldAgent, id: number, r: number): WorldAgent | null {
-  for (const o of nearbyAgents(state, a.x, a.y, r)) if (o.id === id && Math.hypot(o.x - a.x, o.y - a.y) <= r) return o;
+  for (const o of nearbyAgents(state, a.x, a.y, r)) {
+    if (o.id !== id) continue;
+    if (Math.hypot(o.x - a.x, o.y - a.y) > r) break;
+    const perceived = perceivesPerson(state, a, o);
+    noteSeenById(state, a, true, perceived);
+    return perceived ? o : null;
+  }
+  noteSeenById(state, a, false, false);
   return null;
 }
 

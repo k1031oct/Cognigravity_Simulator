@@ -2,6 +2,8 @@
  * 自律意思決定ディスパッチおよび山の民・海の民の行動ロジック（DATA_FLOW.md Step 2a〜2d 準拠）
  */
 
+import { perceivesPerson } from '../engine/InterpreterSense';
+import { noteHumanoidGlobalTarget } from '../engine/CopresenceMeter';
 import type { EnvClocks, Point2D } from './types';
 import type { SimulationWorldState } from './WorldState';
 import type { WorldAgent } from './WorldAgent';
@@ -585,6 +587,8 @@ function behaveNascentHighlander(agent: WorldAgent, state: SimulationWorldState)
     }
     const near = { node: nearNode, dNode, ab: nearAb, dAb };
     noteHumanoidTick(state, agent, near, AWARENESS_TOUCH);
+    // 測定のみ（今回は経路を変えていない）：全個体の走査で選んだ最寄りの海の民が、本人に知覚できていたか
+    if (targetAgent) noteHumanoidGlobalTarget(state, perceivesPerson(state, agent, targetAgent), best <= AWARENESS_TOUCH, false);
     if (best <= AWARENESS_TOUCH) agent.awareness = Math.min(1, agent.awareness + AWARENESS_RATE);
     noteIgnition(state, best <= AWARENESS_TOUCH ? '人型:潮珀か海の民に触れたTick' : '人型:触れていないTick');
     if (agent.awareness >= 1) {
@@ -604,6 +608,7 @@ function behaveNascentHighlander(agent: WorldAgent, state: SimulationWorldState)
         agent.awareSeen = state.tick;
         noteAwareOf(state, agent, targetAgent);
         if (targetAgent) noteMaster(state, targetAgent.id, agent);
+        if (targetAgent) noteHumanoidGlobalTarget(state, perceivesPerson(state, agent, targetAgent), best <= AWARENESS_TOUCH, true);
       } else noteIgnition(state, '意識を得た時:主も場所もない');
     }
     return target ? { x: target.x, y: target.y } : { x: agent.x, y: 0.5 };

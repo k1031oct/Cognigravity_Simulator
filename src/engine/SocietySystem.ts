@@ -14,6 +14,7 @@
  * 食料は隊商の積荷として道中にある間も数え、脅威に奪われた分だけ減る。
  */
 
+import { followCaravan } from './CaravanCompany';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import { MATERIAL_UNIT_KG, carryCapKg, fitLoad, foodMixKg, foodUnitKg, loadDragAt, noteHaul } from './space/Load';
 import { askPrice, foodHeld, noteBulkTrade, sellable, sellableFar } from './Trade';
@@ -173,12 +174,9 @@ function followTasks(state: SimulationWorldState, byId: Map<number, WorldAgent>)
         if (q.employerId !== undefined) onHireDelivered(state, q, byId.get(q.employerId));
       }
     } else if (q.kind === 'escort') {
-      const c = caravans.get(q.targetId ?? -1);
-      if (!c) continue;
-      for (const a of takers) {
-        a.task!.x = c.x;
-        a.task!.y = c.y;
-      }
+      // 護衛の依頼を引き受けた者の行き先は、隊商が進んだ時に moveCaravans → CaravanCompany.followCaravan が決める
+      // （隊商をいま知覚できていればその位置、できなければ保持している場所のまま。以前はここで毎ティック隊商の今の位置へ書き換えていた）
+      if (!caravans.has(q.targetId ?? -1)) continue;
     }
   }
 }
@@ -327,13 +325,10 @@ function moveCaravans(state: SimulationWorldState, byId: Map<number, WorldAgent>
     }
     c.x += (dx / d) * speed;
     c.y += (dy / d) * speed;
-    // 隊の者は隊商について歩く
+    // 隊の者は隊商について歩く：隊商をいま知覚できている者だけが行き先をその位置にする（CaravanCompany）
     for (const id of [c.leaderId, ...c.escortIds]) {
       const a = id !== null ? byId.get(id) : undefined;
-      if (a?.task && (a.task.kind === 'caravan' || a.task.kind === 'quest') && (a.task.refId === c.id || a.task.kind === 'quest')) {
-        a.task.x = c.x;
-        a.task.y = c.y;
-      }
+      if (a?.task && (a.task.kind === 'caravan' || a.task.kind === 'quest') && (a.task.refId === c.id || a.task.kind === 'quest')) followCaravan(state, a, c);
     }
     // 道中の脅威：近くに護衛がいれば追い払い、いなければ積荷を奪われる
     const danger = m(state, 120);

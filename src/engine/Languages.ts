@@ -14,6 +14,8 @@
  * 乱数は使わない（交渉の通じ方は id とティックの決定的なハッシュ）。CSV の35列は不変
  */
 
+import { perceivesPerson } from './InterpreterSense';
+import { noteExpectationCopresence } from './CopresenceMeter';
 import { bump, meterOf, observe, observeLabel, observeReaction } from './EmergenceMeter';
 import { interpretTrust, noteInterpretation, noteInterpreterOutOfReach, WITNESS_CAP } from './InstitutionExpectation';
 import { mechanisms } from './Mechanisms';
@@ -270,7 +272,11 @@ function witnessesOf(state: SimulationWorldState, m: WorldAgent, a: WorldAgent, 
   for (const o of nearbyAgents(state, m.x, m.y, r)) {
     if (o === m || o === a || o === b || o.age < 1) continue;
     const d = Math.hypot(o.x - m.x, o.y - m.y);
-    if (d <= r) out.push({ o, d });
+    if (d > r) continue;
+    // 見ていた＝そばにいて、取り持った人をいま実際に知覚できた人だけ（既存の視界の定義。InterpreterSense.perceivesPerson）
+    const seen = perceivesPerson(state, o, m);
+    noteExpectationCopresence(state, 'interpret', '目撃者', seen);
+    if (seen) out.push({ o, d });
   }
   return out.sort((p, q) => p.d - q.d || p.o.id - q.o.id).slice(0, WITNESS_CAP).map((x) => x.o);
 }

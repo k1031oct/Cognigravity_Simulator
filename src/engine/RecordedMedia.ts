@@ -20,6 +20,7 @@
  *   潮珀結晶・塩像・石碑は触れると記憶残響（シルエット＋翻訳字幕）を再生するので翻訳率に +0.3。
  */
 
+import { noteContactSource, noteRecordLiveAuthor } from './CopresenceMeter';
 import { dispose } from './WorkRounds';
 import { noteFlow } from './OwnedStock';
 import { isSocialBeing } from '../models/SpeciesSociety';
@@ -334,7 +335,12 @@ function readRecords(state: SimulationWorldState): void {
       byId ??= new Map(state.agents.map((x) => [x.id, x]));
       const author = byId.get(r.authorId);
       const tone = author?.w ?? r.packet.tone;
-      if (tone) noteContact(state, a, r.authorId, tone, 'record', author !== undefined, clarity);
+      if (tone) {
+        noteContact(state, a, r.authorId, tone, 'record', author !== undefined, clarity);
+        noteContactSource(state, '記録の書き手（記録を読んだ）');
+        // 測定のみ：生きている書き手は、記録の語り口ではなく書き手の今の W を全個体の索引から読んでいる（今回は変えていない）
+        if (author) noteRecordLiveAuthor(state);
+      }
       if (r.cycle < state.cycleCount) {
         state.infoStats.ancientReads++;
         logOnce(

@@ -14,6 +14,9 @@
  * 制度論の考え方（担い手への予期と正当性）を参照した独自実装で、他者のコード・数値は使っていない。
  */
 
+import { perceivesPerson } from './InterpreterSense';
+import { nearbyAgents } from './InformationPropagation';
+import { noteExpectationCopresence, noteLicenseMembership } from './CopresenceMeter';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import { EXPECTATION_CAP, type ExpectRole, type InstitutionExpectation } from '../models/ExpectationTypes';
@@ -157,8 +160,9 @@ export function interpretTrust(state: SimulationWorldState, a: WorldAgent, m: Wo
 export function noteInterpretation(state: SimulationWorldState, m: WorldAgent, a: WorldAgent, b: WorldAgent, paidA: number, paidB: number, witnesses: readonly WorldAgent[]): void {
   if (!mechanisms.expectation) return;
   const h = personHolder(m);
-  noteExpectation(state, a, 'interpret', h, 'used', paidA > 0 ? 0.04 : -0.06);
-  noteExpectation(state, b, 'interpret', h, 'used', paidB > 0 ? 0.04 : -0.06);
+  // 利用者の予期は、取り持った人をいま実際に知覚できた当人だけに積む（遠くから取り持たれた売買・協定の当人には積まない）
+  if (copresentWith(state, a, m, 'interpret', '利用者')) noteExpectation(state, a, 'interpret', h, 'used', paidA > 0 ? 0.04 : -0.06);
+  if (copresentWith(state, b, m, 'interpret', '利用者')) noteExpectation(state, b, 'interpret', h, 'used', paidB > 0 ? 0.04 : -0.06);
   for (const w of witnesses) noteExpectation(state, w, 'interpret', h, 'watched', 0.02);
 }
 
@@ -248,6 +252,8 @@ export function judgeByExpectation(
 export function noteTrialOutcome(state: SimulationWorldState, judge: WorldAgent, party: WorldAgent, accepted: boolean, resolved: boolean, fine: number): void {
   if (!mechanisms.expectation) return;
   const h = personHolder(judge);
+  // 当人の予期は、裁き手をいま実際に知覚できた当人だけに積む（同じ領域の住人であることだけでは積まない）
+  if (!copresentWith(state, party, judge, 'trial', '当人')) return;
   if (!accepted) {
     noteExpectation(state, party, 'trial', h, 'watched', -0.08);
     return;
@@ -256,17 +262,18 @@ export function noteTrialOutcome(state: SimulationWorldState, judge: WorldAgent,
 }
 
 /**
- * 裁きを近くで見ていた人（目撃者）を選ぶ：同じ領域の住人のうち、裁き手と当人を除き、
- * 裁き手から出来事を目撃する距離（deedSee）の中にいる人を、近い順（同じ距離なら id 順）に WITNESS_CAP 人まで。
- * 乱数は使わない
+ * 裁きを近くで見ていた人（目撃者）を選ぶ：裁き手のそば（既存の空間索引の候補）で、裁き手と当人を除き、
+ * 裁き手から出来事を目撃する距離（deedSee）の中にいて、裁き手をいま実際に知覚できた人（InterpreterSense.perceivesPerson）を、
+ * 近い順（同じ距離なら id 順）に WITNESS_CAP 人まで。領域の住人であることは条件にしない（居合わせだけ）。乱数は使わない
  */
-export function trialWitnesses(judge: WorldAgent, party: WorldAgent, residents: readonly WorldAgent[], see: number): WorldAgent[] {
+export function trialWitnesses(state: SimulationWorldState, judge: WorldAgent, party: WorldAgent, see: number): WorldAgent[] {
   if (!mechanisms.expectation) return [];
   const out: { o: WorldAgent; d: number }[] = [];
-  for (const o of residents) {
-    if (o === judge || o === party || o.age < 1) continue;
+  for (const o of nearbyAgents(state, judge.x, judge.y, see)) {
+    if (o === judge || o === party || o.age < 1 || o.energy <= 0) continue;
     const d = Math.hypot(o.x - judge.x, o.y - judge.y);
-    if (d <= see) out.push({ o, d });
+    if (d > see) continue;
+    if (copresentWith(state, o, judge, 'trial', '目撃者')) out.push({ o, d });
   }
   return out.sort((p, q) => p.d - q.d || p.o.id - q.o.id).slice(0, WITNESS_CAP).map((x) => x.o);
 }
@@ -309,6 +316,14 @@ export function licenseLean(state: SimulationWorldState, a: WorldAgent, orgId: n
 export function noteLicense(state: SimulationWorldState, a: WorldAgent, org: { id: number; leaderId: number; x: number; y: number; territoryId: number | null }, paid: boolean): void {
   if (!mechanisms.expectation) return;
   const h: Holder = { kind: 'org', id: org.id, leaderId: org.leaderId, x: org.x, y: org.y, territoryId: org.territoryId };
+  noteLicenseMembership(state);
   if (paid) noteExpectation(state, a, 'license', h, 'used', 0.03);
   else noteExpectation(state, a, 'license', h, 'used', -0.05, 0.2);
+}
+
+/** 居合わせ：w が担い手 h をいま実際に知覚できているか（既存の視界の定義）。測定（CopresenceMeter）に数える */
+function copresentWith(state: SimulationWorldState, w: WorldAgent, h: WorldAgent, role: 'interpret' | 'trial', who: '利用者' | '当人' | '目撃者'): boolean {
+  const seen = perceivesPerson(state, w, h);
+  noteExpectationCopresence(state, role, who, seen);
+  return seen;
 }

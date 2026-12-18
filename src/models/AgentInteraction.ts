@@ -31,6 +31,8 @@ import { noteContact } from '../engine/IgnitionFunnel';
 import { attentionOf } from '../engine/Attention';
 import { KidTrace } from '../engine/ChildMoveMeter';
 import { noteApproachHeld, noteApproachUsed } from '../engine/AttentionMeter';
+import { perceivesPerson } from '../engine/InterpreterSense';
+import { noteApproachPerception, noteCopresentBond, notePartnerHold } from '../engine/CopresenceMeter';
 
 /** 個体どうしの力の場の半径を決めた基準の広さ（m）。ワールドの広さとの比で縮める */
 const FORCE_REFERENCE_SIDE_M = 1600;
@@ -143,14 +145,24 @@ export function applyAgentInteractionsAndMovement(
       ((agent.species === 'highlander' && other.species === 'abyssal') ||
         (agent.species === 'abyssal' && other.species === 'highlander'));
 
-    // 伴侶との接近維持
+    // 伴侶との接近維持（同行）：調べる箱の内にいて、いま実際に知覚できている伴侶だけ（既存の視界の定義。InterpreterSense.perceivesPerson）。
+    // 霧・遮蔽で知覚できない伴侶の今の位置へは引かない（最後に見た場所への帰りは既存の目標の側：山の民の mateX・mateY など）
     if (agent.partnerId === other.id) {
-      // 伴侶の継続：W4 の絶対値と引力が支え、W4 の差と斥力が摩擦として溜まる（MateBonds）
-      if (agent.species === 'human' && other.species === 'human' && odist < 0.085 * k) partnerStrainStep(state, agent, other, force);
+      const partnerSeen = perceivesPerson(state, agent, other);
+      // 伴侶の継続：W4 の絶対値と引力が支え、W4 の差と斥力が摩擦として溜まる（MateBonds）。そばにいて知覚できた1ティックだけ
+      if (agent.species === 'human' && other.species === 'human' && odist < 0.085 * k) {
+        noteCopresentBond(state, '伴侶の摩擦（そばにいる1Tick）', partnerSeen);
+        if (partnerSeen) partnerStrainStep(state, agent, other, force);
+      }
+      if (!partnerSeen) {
+        notePartnerHold(state, agent, false, false);
+        continue;
+      }
       if (odist > PARTNER_HOLD_STOP * k) {
         agent.vx += (odx / odist) * PARTNER_HOLD_PULL;
         agent.vy += (ody / odist) * PARTNER_HOLD_PULL;
-      }
+        notePartnerHold(state, agent, true, true);
+      } else notePartnerHold(state, agent, true, false);
       continue;
     }
 
@@ -171,9 +183,19 @@ export function applyAgentInteractionsAndMovement(
       if (force.pull > 0) {
         if (odist > seeR) noteCausal(state, 'wbias:影響圏内だが見える距離の外（接近の候補にしない）');
         else {
-          const cand: Approach = { o: other, pull: force.pull, push: force.push, dx: odx, dy: ody, d: odist, stop: Math.max(PARTNER_HOLD_STOP * k, minSpace) };
-          if (att && other.id === att.id) attApproach = cand;
-          if (!approach || force.pull > approach.pull || (force.pull === approach.pull && other.id < approach.o.id)) approach = cand;
+          // 接近の候補は、見える距離の内で、いま実際に知覚できている相手だけ（霧・遮蔽で知覚できない相手の今の位置へは寄らない）。
+          // 知覚の判定は、注意対象か、いまの最強の候補を置き換える相手にだけ行う（置き換えない相手は判定しなくても結果は同じ）
+          const isAtt = !!att && other.id === att.id;
+          const wins = !approach || force.pull > approach.pull || (force.pull === approach.pull && other.id < approach.o.id);
+          if (isAtt || wins) {
+            const seen = perceivesPerson(state, agent, other);
+            noteApproachPerception(state, agent, isAtt, seen);
+            if (seen) {
+              const cand: Approach = { o: other, pull: force.pull, push: force.push, dx: odx, dy: ody, d: odist, stop: Math.max(PARTNER_HOLD_STOP * k, minSpace) };
+              if (isAtt) attApproach = cand;
+              if (wins) approach = cand;
+            }
+          }
         }
       }
       const bothStranded =
@@ -217,9 +239,11 @@ export function applyAgentInteractionsAndMovement(
           agent.sex !== other.sex &&
           nascentMayBond(agent, other) &&
           agent.cooldown === 0 &&
-          other.cooldown === 0
+          other.cooldown === 0 &&
+          copresent(state, agent, other, '伴侶形成の蓄積（意識直後の異種）')
         ) {
           // 伴侶形成の蓄積は相手ごと（MateBonds）。W4 の絶対値が押し、引力で偏り、W4 の差と斥力が鈍らせる。
+          // 蓄積は、同じ場所にいて実際に知覚できた相手との間だけ（copresent）。
           // 関係の蓄積は子を持てる年齢の前から進む（年齢は新しく身ごもる時だけ見る。WorldProcesses）。
           // 意識の主（海の民）を覚えた山の民は、その主との実際の接触でだけ蓄積する
           const gain = (0.35 + 1.7 * (mateDrive(agent.w, other.w) + force.pull)) * (1 - 0.5 * clamp(mateFriction(agent.w, other.w) + force.push, 0, 1)) * (bothStranded ? 1 : 0.6);
@@ -268,7 +292,8 @@ export function applyAgentInteractionsAndMovement(
           other.partnerId === null &&
           agent.canConceiveWith(other) &&
           agent.cooldown === 0 &&
-          other.cooldown === 0
+          other.cooldown === 0 &&
+          copresent(state, agent, other, '伴侶形成の蓄積（人間同士）')
         ) {
           // 伴侶形成（docs/human-emergence-causal-repair-spec-2026-12-14.md 第1段階）：双方の |W4| が押し、
           // 相手選びは w1〜w3 の引力・言葉・接触の履歴と信頼で偏る。W4 の差と斥力は摩擦として鈍らせる。硬い適合閾値は置かない
@@ -364,6 +389,16 @@ export function applyAgentInteractionsAndMovement(
       agent.gainTransgression(20, state);
     }
   }
+}
+
+/**
+ * 居合わせ：既存の距離条件を満たした組で、a が o をいま実際に知覚できているか（既存の視界の定義。InterpreterSense.perceivesPerson）。
+ * 関係の蓄積は知覚できた相手との間だけで起きる。測定（CopresenceMeter）に数える
+ */
+function copresent(state: SimulationWorldState, a: WorldAgent, o: WorldAgent, path: '伴侶形成の蓄積（人間同士）' | '伴侶形成の蓄積（意識直後の異種）'): boolean {
+  const seen = perceivesPerson(state, a, o);
+  noteCopresentBond(state, path, seen);
+  return seen;
 }
 
 /**

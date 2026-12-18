@@ -441,6 +441,12 @@ const out = {
     all: window(0, ticks),
   },
   pop: { human: species('human').length, highlander: species('highlander').length, abyssal: abyssal.length },
+  // 居合わせの節（copresenceSection.mjs）：終了時の脅威の数・伴侶の組・懐胎中の人（種族別）。測定のみ
+  endState: {
+    threats: state.threats.length,
+    partnerPairs: state.agents.filter((a) => a.partnerId !== null && a.id < a.partnerId && state.agents.some((b) => b.id === a.partnerId && b.partnerId === a.id)).length,
+    gestating: state.agents.reduce<Record<string, number>>((r, a) => (a.gestationTimer > 0 ? ((r[a.species] = (r[a.species] ?? 0) + 1), r) : r), {}),
+  },
   maxHumanPop: state.maxHumanPop,
   endings: state.cycleEndings.length,
   cycle: state.cycleCount,
