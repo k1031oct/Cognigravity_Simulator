@@ -22,6 +22,7 @@ import { sectionBaseBuild } from './baseBuildSection.mjs';
 import { sectionFamily } from './familySection.mjs';
 import { sectionThreat } from './threatSection.mjs';
 import { sectionThreatSide } from './threatSideSection.mjs';
+import { sectionSocialRemainder } from './socialRemainderSection.mjs';
 
 const args = process.argv.slice(2);
 const modes = new Set(args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--'))));
@@ -270,6 +271,7 @@ function sectionMain(title, rs) {
   sectionFamily(rs, { L, f, row, head });
   sectionThreat(rs, { L, f, row, head });
   sectionThreatSide(rs, { L, f, row, head });
+  sectionSocialRemainder(rs, { L, f, row, head });
   sectionSelfRound(rs);
 }
 

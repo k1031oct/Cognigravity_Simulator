@@ -2,11 +2,12 @@
  * 社会の者（人間・山の民・海の民）の脅威への応じ方：逃げる・戦う（防衛）・狩りに向かう。
  *
  * 何に応じるか（ThreatPerception）：
- *  1. 見えている脅威（既存の見える距離の内）。いちばん近いものへ、従来どおりに応じる
+ *  1. 見えている脅威（既存の見える距離 threatSee を土台に、既存の視界の定義＝見晴らし・霧で見て取れる範囲）。いちばん近いものへ、従来どおりに応じる
  *  2. 見えていなければ、本人の記憶に残る脅威の場所（目撃・噂・記録）。向かう時も避ける時も、行き先・避ける先は記録された場所のまま。
  *     着いて見えなければ（記録の場所から arrive の内）それ以上は動かず、脅威の今の位置へは追尾しない
  *  3. どちらもなければ反応しない（獣を避けると決めただけで場所の記録がなければ、向きは作らない）
- * 反応の半径（逃げる 0.08・防衛 0.3・狩り 0.35・噂を行動に使う 300m）・歩幅・速度・脅威の強さ・被害は従来のまま。
+ * 反応の半径（逃げる 0.08・防衛 0.3・狩り 0.35・噂を行動に使う 300m）・脅威の強さ・被害は従来のまま。
+ * 逃げる・向かうは、座標を直接動かさず、向かう点・離れる点を置く（ReactionMove）。次の Tick の通常移動が、身体の速さ・足元・勾配・荷・風・霧を通して押す。
  * 半径は、見えている脅威・記録の場所への行動の条件としてだけ読み、見えていない脅威を知る理由にはしない。
  */
 
@@ -14,15 +15,15 @@ import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import { THREAT_DEFINITIONS } from '../data/threats';
 import { infoDistance } from '../data/informationChannels';
-import { clamp } from '../utils/math';
 import { isHunter } from './SocietySystem';
 import { GUIDE_RADIUS, tryGuide } from './BeastTalk';
-import { noteKidShift } from './ChildMoveMeter';
-import { noteThreatShift } from './ThreatShiftMeter';
+import { setReaction, beginReactions, type ReactionKind } from './ReactionMove';
+import { followInterpreter } from './InterpreterFollow';
+import { meterScope } from './MeterScope';
 import { noteActed } from './SpeakerTrust';
 import { recalledThreat, seenThreatsByAgent, type RecalledThreat, type SeenThreat } from './ThreatPerception';
 import {
-  noteArrivedNothing, noteFleeEdge, noteNoPlace, noteRecalledReaction, noteSeenReaction, omniscientAction, type ThreatAction,
+  noteArrivedNothing, noteHiddenReaction, noteNoPlace, noteRecalledReaction, noteSeenReaction, omniscientAction, type ThreatAction,
 } from './ThreatPerceptionMeter';
 
 /** 接触の距離 */
@@ -36,8 +37,6 @@ const DEFEND_RADIUS = 0.3;
 /** 飢えた海の民の大人は、脅威を狩りに向かう（体が強く、狩りが食料の中心。docs/threat-society-spec-2026-12-13.md） */
 const HUNT_SATIETY = 70;
 const HUNT_RADIUS = 0.35;
-/** 逃げる一歩 */
-const FLEE_STEP = 0.005;
 
 export function hunts(a: WorldAgent): boolean {
   return a.species === 'abyssal' && a.workCapacity > 0 && a.satiety < HUNT_SATIETY && a.energy > 30;
@@ -48,9 +47,6 @@ export function isDefender(a: WorldAgent): boolean {
   return a.workCapacity > 0 && (a.job === 'mercenary' || a.hasWeapon || isHunter(a));
 }
 
-/** 向かう歩幅（海の民は泳ぎも足も速く、手負いの獲物に追いつける） */
-const approachStep = (a: WorldAgent): number => (a.species === 'abyssal' ? 0.01 : 0.006);
-
 /** 向かって戦うか：戦う者・襲撃を決めた者・飢えて狩る者（獲物になる脅威＝肉のあるもの） */
 function engages(state: SimulationWorldState, a: WorldAgent, meat: number): { engage: boolean; action: ThreatAction } {
   const defender = isDefender(a) || a.spatial.raidUntil > state.tick;
@@ -58,22 +54,16 @@ function engages(state: SimulationWorldState, a: WorldAgent, meat: number): { en
   return { engage: defender || hunting, action: defender ? '防衛' : '狩り' };
 }
 
-/** 逃げる一歩（離れる向き。範囲は世界の物理境界 0.02〜0.98 だけ。帯の端では切らない） */
-function flee(state: SimulationWorldState, a: WorldAgent, from: { x: number; y: number }, away: { x: number; y: number }, d: number, radius: number, basis: string): void {
-  const fx = a.x;
-  const fy = a.y;
-  const rawX = a.x - ((away.x - a.x) / Math.max(d, 1e-6)) * FLEE_STEP;
-  const rawY = a.y - ((away.y - a.y) / Math.max(d, 1e-6)) * FLEE_STEP;
-  a.x = clamp(rawX, 0.02, 0.98);
-  a.y = clamp(rawY, 0.02, 0.98);
-  noteKidShift(state, a, '脅威から逃げた', FLEE_STEP, Math.hypot(a.x - fx, a.y - fy));
-  noteThreatShift(state, a, '逃げる一歩', FLEE_STEP, from, away, radius, '逃走', basis);
-  noteFleeEdge(state, a, from, { x: rawX, y: rawY });
+/** 逃げる：離れる点（脅威の位置か記録の場所）を置く。次の Tick の通常移動が、その点から離れる向きへ押す */
+function flee(state: SimulationWorldState, a: WorldAgent, away: { x: number; y: number }, kind: ReactionKind): void {
+  setReaction(state, a, { x: away.x, y: away.y, mode: 'flee', stop: 0, kind, action: '逃走' });
 }
 
 /** 毎ティック、社会の者の応じ方を処理する（processThreats の中で呼ぶ） */
 export function reactToThreats(state: SimulationWorldState, prey: WorldAgent[], isPrey: (a: WorldAgent) => boolean): void {
-  const seen = seenThreatsByAgent(state, isPrey);
+  beginReactions(state);
+  const hidden = new Set<WorldAgent>();
+  const seen = seenThreatsByAgent(state, isPrey, hidden);
   const arrive = infoDistance(state.scale, 'arrive');
   const warnDist = infoDistance(state.scale, 'threatWarn');
   const radii = { flee: FLEE_RADIUS, fleeWarned: FLEE_RADIUS_WARNED, defend: DEFEND_RADIUS, hunt: HUNT_RADIUS };
@@ -89,14 +79,18 @@ export function reactToThreats(state: SimulationWorldState, prey: WorldAgent[], 
         break;
       }
     }
+    const rec = vis ? null : recalledThreat(state, a);
+    // 通訳を頼っている者は、本人に見えている脅威か記憶に残る脅威の場所があれば、通訳のそばへ寄る（反応の力。全体の門・通訳の今の位置は使わない）
+    if (a.spatial.interpreterId !== null) followInterpreter(state, a, vis !== null || (rec ?? recalledThreat(state, a)) !== null);
     if (vis) {
       reactToSeen(state, a, vis, recalledThreat(state, a) !== null);
       continue;
     }
-    const rec = recalledThreat(state, a);
     const acted = rec ? reactToRecalled(state, a, rec, arrive, warnDist) : null;
-    // 測定のみ：見えている脅威も使える記録の場所もなかった人のうち、これまでの全知の判定なら反応していた人
-    if (!acted && state.threats.length > 0) {
+    // 測定のみ：距離は threatSee の内なのに霧・見晴らしで見えなかった脅威がいた人の、その Tick の反応
+    if (hidden.has(a)) noteHiddenReaction(state, a, acted, rec);
+    // 測定のみ（比較の測定が on の時だけ）：見えている脅威も使える記録の場所もなかった人のうち、これまでの全知の判定なら反応していた人
+    if (!acted && meterScope.compare && state.threats.length > 0) {
       const old = omniscientAction(state, a, hunts(a), isDefender(a), radii);
       if (old) noteNoPlace(state, a, old, rec ? '記録はあるが行動条件の外' : '記録なし・使えない');
     }
@@ -115,19 +109,15 @@ function reactToSeen(state: SimulationWorldState, a: WorldAgent, vis: SeenThreat
   if (engage) {
     noteSeenReaction(state, a, action, nd, alsoRecalled);
     if (nd > CONTACT) {
-      const step = Math.min(approachStep(a), nd - CONTACT * 0.5);
-      const from = { x: a.x, y: a.y };
-      a.x += ((nearest.x - a.x) / nd) * step;
-      a.y += ((nearest.y - a.y) / nd) * step;
-      noteKidShift(state, a, '脅威へ向かった', step);
-      noteThreatShift(state, a, '向かう一歩', step, from, nearest, DEFEND_RADIUS, action, '見えている');
+      // 向かう点は、いま見えている脅威の位置。次の Tick の通常移動が押す（止まる距離は接触の半分。従来の止まり方と同じ）
+      setReaction(state, a, { x: nearest.x, y: nearest.y, mode: 'approach', stop: CONTACT * 0.5, kind: '見えている脅威', action });
     } else {
       nearest.hp -= 0.6 * a.combatPower * (a.job === 'mercenary' ? 1.5 : 1) * (a.hasWeapon ? 1.5 : 1);
       nearest.lastHitBy = a.id;
     }
   } else if (nd < FLEE_RADIUS) {
     noteSeenReaction(state, a, '逃走', nd, alsoRecalled);
-    flee(state, a, { x: a.x, y: a.y }, nearest, nd, FLEE_RADIUS, '見えている');
+    flee(state, a, nearest, '見えている脅威');
     // 逃げきれずに捕まった大人は、素手でも抗う
     if (nd < CONTACT && a.workCapacity > 0) nearest.hp -= 0.15 * a.combatPower;
   }
@@ -147,20 +137,16 @@ function reactToRecalled(state: SimulationWorldState, a: WorldAgent, rec: Recall
     }
     const hunting = hunts(a) && !isDefender(a);
     if (hunting && (a.id + state.tick) % 24 === 0) state.threatEncounters.hunts[a.species]++;
-    const step = Math.min(approachStep(a), d - arrive * 0.5);
-    const from = { x: a.x, y: a.y };
-    a.x += ((rec.x - a.x) / d) * step;
-    a.y += ((rec.y - a.y) / d) * step;
     noteActed(state, rec.m);
     noteRecalledReaction(state, a, action, rec, d, { x: rec.x, y: rec.y });
-    noteKidShift(state, a, '脅威へ向かった', step);
-    noteThreatShift(state, a, '向かう一歩', step, from, rec, DEFEND_RADIUS, action, '記録の場所');
+    // 向かう点は記録された場所のまま（止まる距離は着いたとみなす距離の半分。従来の止まり方と同じ）
+    setReaction(state, a, { x: rec.x, y: rec.y, mode: 'approach', stop: arrive * 0.5, kind: '記録の場所', action });
     return action;
   }
   // 逃げる：噂の場所の近く（既存の threatWarn の内）にいる者が、記録された場所から離れる。着いて見えなくても追わない
   if (d >= warnDist) return null;
   noteActed(state, rec.m);
   noteRecalledReaction(state, a, '逃走', rec, d, { x: rec.x, y: rec.y });
-  flee(state, a, { x: a.x, y: a.y }, rec, d, warnDist, '記録の場所');
+  flee(state, a, rec, '記録の場所');
   return '逃走';
 }

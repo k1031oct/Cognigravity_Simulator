@@ -81,7 +81,7 @@ function reachOf(state: SimulationWorldState, s: Senses, kind: SeenKind, mist: n
 }
 
 /** 見る人と対象の間の霧（両端の平均） */
-function mistBetween(state: SimulationWorldState, a: WorldAgent, x: number, y: number): number {
+export function mistBetween(state: SimulationWorldState, a: WorldAgent, x: number, y: number): number {
   const here = a.spatial.mist;
   return state.space.running ? (here + state.space.field.mist[coarseIndex(x, y)]) / 2 : here;
 }

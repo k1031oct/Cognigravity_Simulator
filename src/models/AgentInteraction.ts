@@ -2,6 +2,8 @@
  * 個体間の認知重力相互作用・斥力・W伝播・反逆蓄積・ボンディング・物理移動（DATA_FLOW.md Step 2e〜2f 準拠）
  */
 
+import { bodySpeed, reactionPush } from '../engine/ReactionMove';
+import { noteReactionMove } from '../engine/ReactionMoveMeter';
 import { asymmetricInfluence } from '../engine/Relations';
 import { spatialStep } from '../engine/space/SpatialMovement';
 import { mistOf } from '../engine/space/Climate';
@@ -79,9 +81,7 @@ export function applyAgentInteractionsAndMovement(
   const dx = target.x - agent.x;
   const dy = target.y - agent.y;
   const dist = Math.hypot(dx, dy) || 0.001;
-  const speed =
-    (agent.saltLevel > 30 ? 0.0024 : 0.0045) *
-    (agent.speedFactor || 1);
+  const speed = bodySpeed(agent);
 
   // 流体の重さ・風・霧で歩みが変わり、霧の中では迷い、危ない所は避ける（engine/space/SpatialMovement）
   const step = spatialStep(state, agent, dx, dy, dist);
@@ -93,6 +93,13 @@ export function applyAgentInteractionsAndMovement(
     agent.vy += step.uy * speed * step.mul;
   }
   kt?.mark('目標へ押す力（避ける・救助の向きを含む）');
+  // 脅威への反応（逃げる・向かう・通訳のそばへ寄る）は、前の Tick に置かれた点への力として、目標へ押す力と同じ身体の因果を通って足される（ReactionMove）。目標は書き換えない
+  const react = reactionPush(state, agent);
+  if (react) {
+    agent.vx += react.dx;
+    agent.vy += react.dy;
+  }
+  kt?.mark('脅威への反応の力');
 
   const myRepel = agent.getRepulsion();
   // 人と人の距離（影響圏・間合い・伴侶との距離）は、基準の1辺1600m で決めた値と同じメートルに揃える
@@ -316,8 +323,11 @@ export function applyAgentInteractionsAndMovement(
   // 速度減衰と座標クランプ
   agent.vx *= 0.84;
   agent.vy *= 0.84;
+  const from = react ? { x: agent.x, y: agent.y } : null;
+  const raw = react ? { x: agent.x + agent.vx, y: agent.y + agent.vy } : null;
   agent.x = clamp(agent.x + agent.vx, 0.04, 0.96);
   agent.y = clamp(agent.y + agent.vy, 0.04, 0.96);
+  if (react && from && raw) noteReactionMove(state, agent, from, raw, react);
   kt?.finish(state, agent.intent.startsWith('年齢でまだ働けない'), !!step.leave);
 
   // Step 2f: 領域越境カウントと境界事故（半塩化・白霧失語）

@@ -11,11 +11,12 @@ import { WorldConfigRepository } from '../../src/repositories/WorldConfigReposit
 import { SimulationHistoryRepository } from '../../src/repositories/SimulationHistoryRepository';
 import { SimulationEngine } from '../../src/engine/SimulationEngine';
 import { setMechanisms } from '../../src/engine/Mechanisms';
+import { setMeterCompare } from '../../src/engine/MeterScope';
 import { meterOf, INSTITUTION_KINDS, CAPS } from '../../src/engine/EmergenceMeter';
 import { SKILL_IDS, type SkillId } from '../../src/models/SkillTypes';
 import { FOOD_SOURCES } from '../../src/models/ThreatSocietyTypes';
 
-declare const process: { argv: string[]; stdout: { write(s: string): void }; resourceUsage(): { maxRSS: number } };
+declare const process: { argv: string[]; env: Record<string, string | undefined>; stdout: { write(s: string): void }; resourceUsage(): { maxRSS: number } };
 import type { Species } from '../../src/models/types';
 import { wForce } from '../../src/engine/WForces';
 import { calcAffinity } from '../../src/utils/math';
@@ -28,6 +29,8 @@ import { awakeningSummary } from '../../src/engine/AwakeningMeter';
 import { baseBuildSummary } from '../../src/engine/BaseBuildMeter';
 import { familyMeterSummary } from '../../src/engine/FamilyMeter';
 
+// 全知の判定との比較の測定（全脅威・全人口にまたがる走査）は、測定の実行でだけ on（METER_COMPARE=0 で off。off でも判断・移動・乱数は同じ）
+setMeterCompare(process.env.METER_COMPARE !== '0');
 const [seedArg, ticksArg, cond = 'all', gridArg] = process.argv.slice(2);
 const seed = Number(seedArg);
 const ticks = Number(ticksArg);

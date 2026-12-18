@@ -9,6 +9,11 @@ import { infoDistance } from '../data/informationChannels';
 import { THREAT_DEFINITIONS } from '../data/threats';
 import { bumpFamily } from './FamilyMeter';
 import { threatGroup } from './ThreatShiftMeter';
+import { sensesOf, SEEN_SIZE } from '../data/senses';
+import { shadeOf } from './space/Occlusion';
+import { vantageAt } from './space/Terrain';
+import { mistBetween } from './space/Sight';
+import { meterScope } from './MeterScope';
 import { recalledThreatMemory } from './InformationPropagation';
 import type { RecalledThreat } from './ThreatPerception';
 import type { Threat } from './ThreatSystem';
@@ -93,19 +98,14 @@ export function noteNoPlace(state: SimulationWorldState, a: WorldAgent, action: 
   if (a.spatial.avoidBeastUntil > state.tick) bumpFamily(state, `${keyOf(a, action)}記録に使える場所がなく反応しなかった:獣を避けると決めていたが場所の記録なし`);
 }
 
-/** 逃げる一歩の範囲の扱い：世界の境界で切れたか・帯の端を越えたか・通常移動の境界（0.04〜0.96）の外へ出たか */
-export function noteFleeEdge(
-  state: SimulationWorldState, a: WorldAgent, from: { x: number; y: number }, raw: { x: number; y: number }
-): void {
-  const P = `知覚:${threatGroup(a)}:逃走:`;
-  if (raw.x !== a.x || raw.y !== a.y) bumpFamily(state, `${P}世界の物理境界で切れたTick`);
-  if (a.species === 'human') {
-    const inBand = (y: number): boolean => y >= 0.3 && y <= 0.7;
-    if (inBand(from.y) && !inBand(a.y)) bumpFamily(state, `${P}帯の中から帯の外へ越えたTick`);
-    if (!inBand(from.y) && !inBand(a.y)) bumpFamily(state, `${P}帯の外から帯の外へ逃げたTick`);
-    if (!inBand(from.y) && inBand(a.y)) bumpFamily(state, `${P}帯の外から帯の中へ入ったTick`);
-  }
-  if (a.x < 0.04 || a.x > 0.96 || a.y < 0.04 || a.y > 0.96) bumpFamily(state, `${P}通常移動の境界（0.04〜0.96）の外へ出たTick`);
+/**
+ * 距離は threatSee の内なのに霧・見晴らしで見えなかった脅威がいた人の、その Tick の反応（見えている脅威がなかった人。種族・行動別）。
+ * acted＝記録の場所へ反応した行動（なければ null）。判断には使わない
+ */
+export function noteHiddenReaction(state: SimulationWorldState, a: WorldAgent, acted: ThreatAction | null, rec: RecalledThreat | null): void {
+  const P = `知覚:${threatGroup(a)}:視界:見えなかった脅威（threatSee の内）がいた人:`;
+  bumpFamily(state, `${P}延べTick`);
+  bumpFamily(state, `${P}その Tick の反応:${acted ? `記録の場所へ（${acted}）` : rec ? '記録はあるが行動条件の外・着いて見えなかった' : '反応なし（見えず、記録もない）'}`);
 }
 
 /**
@@ -134,4 +134,34 @@ export function omniscientAction(
   const m = recalledThreatMemory(state, a);
   const warned = !!m && Math.hypot(m.packet.x - a.x, m.packet.y - a.y) < infoDistance(state.scale, 'threatWarn');
   return nd < (warned || a.spatial.avoidBeastUntil > state.tick ? radii.fleeWarned : radii.flee) ? '逃走' : null;
+}
+
+/**
+ * 視界の測定：脅威の位置から候補になった社会の者と脅威の組（延べ Tick）。d＝実際の距離、reach＝その人がいま見て取れる距離（threatSee×見晴らし×霧）、base＝threatSee。
+ * 判断には使わない。遮蔽は脅威に高さの定義がないので判断へ接続しておらず、ここでは人の高さ（SEEN_SIZE.person.tall）を仮に当てた参考の件数だけを、比較の測定が on の時に数える
+ */
+export function noteSightPair(state: SimulationWorldState, a: WorldAgent, t: Threat, d: number, reach: number, base: number): void {
+  const M = state.scale.sizeM;
+  const P = `知覚:${threatGroup(a)}:視界:`;
+  bumpFamily(state, `${P}候補になった組（延べTick）`);
+  if (d > base && d <= reach) {
+    bumpFamily(state, `${P}threatSee の外だが見晴らしで見えた（延べTick）`);
+    maxOf(state, `${P}threatSee の外で見えた距離の最大（m）`, d * M);
+  }
+  if (d <= base) {
+    if (d <= reach) bumpFamily(state, `${P}threatSee の内で見えた（延べTick）`);
+    else {
+      const vantage = vantageAt(state, a.x, a.y);
+      const fog = 1 - sensesOf(a).eyeFade * Math.max(0, Math.min(1, mistBetween(state, a, t.x, t.y)));
+      const byFog = d > base * vantage * fog && d <= base * vantage;
+      const byVantage = d > base * vantage * fog && d <= base * fog;
+      bumpFamily(state, `${P}threatSee の内だが見えなかった（延べTick）`);
+      bumpFamily(state, `${P}threatSee の内だが見えなかった:原因:${byFog ? '霧のみ' : byVantage ? '見晴らし（窪地）のみ' : '霧と見晴らし'}`);
+      bumpFamily(state, `${P}threatSee の内だが見えなかった:${a.species === 'abyssal' ? '音・振動で知る種族（脅威の音の定義がなく接続していない）' : '目で見る種族'}`);
+    }
+  }
+  if (meterScope.compare && d <= reach) {
+    const shade = shadeOf(state, a, t.x, t.y, SEEN_SIZE.person.tall);
+    bumpFamily(state, `${P}見えた組のうち、人の高さを仮に当てると間の地面・建物に遮られる（参考・判断に不使用）:${shade ?? '遮られない'}`);
+  }
 }

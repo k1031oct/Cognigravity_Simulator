@@ -6,7 +6,7 @@
  *   慣性＝前のTickまでの速度（もとの力は分けていない）／目標へ押す力（目標が今の位置なら止まる。避ける・救助の向きもここ）／
  *   間合いの押し返し（＋伴侶保持。子に伴侶はいない）／W の接近
  *   → 速度に 0.84 を掛けて座標へ足す。力ごとの「距離」は、その力の分の速度ベクトルの大きさ×0.84（m）で、力の向きが逆なら実際の移動より大きくなり得る。
- * 通常移動の外で座標を直接動かす経路（脅威からの逃走・通訳のそばへ寄る・閉じ込め）は、その Tick の移動量を別に数える。
+ * 脅威からの逃走・向かう・通訳のそばへ寄るは、反応の力（ReactionMove）として通常移動の中で押す（力の種類「脅威への反応の力」）。通常移動の外で座標が動いた量は、Tick の前後の位置の差（FamilyMeter）で数える。
  */
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -14,7 +14,7 @@ import { bumpFamily } from './FamilyMeter';
 
 const DAMP = 0.84;
 type Vec = [number, number];
-export type KidForce = '慣性（前のTickまでの速度の持ち越し）' | '目標へ押す力（避ける・救助の向きを含む）' | '間合いの押し返し' | 'Wの接近';
+export type KidForce = '慣性（前のTickまでの速度の持ち越し）' | '目標へ押す力（避ける・救助の向きを含む）' | '間合いの押し返し' | 'Wの接近' | '脅威への反応の力';
 
 export class KidTrace {
   private readonly x0: number;
@@ -69,13 +69,4 @@ export class KidTrace {
       bumpFamily(state, `子の力:${grp}:Wの接近の相手との距離（m・計）`, Math.hypot(o.x - this.x0, o.y - this.y0) * m);
     }
   }
-}
-
-/** 通常移動の外で子の座標を直接動かした経路（脅威からの逃走・通訳のそばへ寄る・閉じ込め）の移動量 */
-export function noteKidShift(state: SimulationWorldState, a: WorldAgent, route: string, step: number, actual = step): void {
-  if (!a.tooYoungToWork) return;
-  bumpFamily(state, `子の座標の直接移動:${route}:Tick`);
-  bumpFamily(state, `子の座標の直接移動:${route}:歩幅（m・計）`, step * state.scale.sizeM);
-  bumpFamily(state, `子の座標の直接移動:${route}:実際に動いた距離（m・計）`, actual * state.scale.sizeM);
-  if (actual > step * 1.5 + 1e-9) bumpFamily(state, `子の座標の直接移動:${route}:歩幅より大きく動いたTick（範囲の切り詰めで座標が飛んだ）`);
 }

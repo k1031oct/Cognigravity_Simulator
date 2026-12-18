@@ -9,6 +9,7 @@ import { type ThreatDefinition } from '../data/threats';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import { preservedFoodTotal, rawFoodTotal } from '../models/EcosystemGrid';
 import { bumpFamily } from './FamilyMeter';
+import { meterScope } from './MeterScope';
 import type { Threat } from './ThreatSystem';
 
 export type ThreatGoalSource = 'prey' | 'leader' | 'wander' | 'home-den' | 'home-edge';
@@ -90,8 +91,8 @@ export function noteThreatGoal(
       }
     }
   }
-  // これまでの全知の判定なら向かっていた先（比較のためだけ。判断には使わない）
-  if (sensed > 0) return;
+  // これまでの全知の判定なら向かっていた先（比較のためだけ。判断には使わない。全人口の走査を含むので、比較の測定が on の時だけ）
+  if (sensed > 0 || !meterScope.compare) return;
   let old: { x: number; y: number } | null = null;
   let kind = '';
   if (t.kind === 'twobreath_crab') {

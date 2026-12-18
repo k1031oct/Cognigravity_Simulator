@@ -1,4 +1,5 @@
 import { createFamilyMeterState, type FamilyMeterState } from './FamilyMeterTypes';
+import type { ReactionGoal } from '../engine/ReactionMove';
 /**
  * シミュレーション世界全体の状態モデル（DATA_FLOW.md 準拠）
  */
@@ -176,6 +177,8 @@ export interface SimulationWorldState {
   baseBuild: BaseBuildState;
   /** 家族の測定（出生位置・出生時の食料・出生後の親の関係・懐胎の距離。FamilyMeter） */
   familyMeter: FamilyMeterState;
+  /** 社会の者の脅威への反応の向かう点・離れる点（前の Tick の終わりに置かれ、次の Tick の通常移動だけが読む。ReactionMove） */
+  reactionGoals: Map<number, ReactionGoal[]>;
   /** 医療の累計（治療・出産・新生児・死因。Medicine） */
   medicalStats: MedicalStats;
   /** 失敗と改善のサイクル：開いている評価の台帳・概念とその実体・失敗の記録・累計（LearningCycle） */
@@ -370,6 +373,7 @@ export function createInitialWorldState(worldSeed: number, scale: WorldScale = W
     family: createFamilyStats(),
     baseBuild: createBaseBuildState(),
     familyMeter: createFamilyMeterState(),
+    reactionGoals: new Map(),
     medicalStats: createMedicalStats(),
     learning: createLearningWorld(),
     desires: createDesireWorld(),

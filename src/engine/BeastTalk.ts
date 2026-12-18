@@ -18,7 +18,8 @@ import { spaceHash } from '../models/SpaceTypes';
 import { metersToNorm } from '../data/worldScale';
 import { clamp } from '../utils/math';
 import { isSocialBeing } from '../models/SpeciesSociety';
-import { noteKidShift } from './ChildMoveMeter';
+import { perceivesPerson } from './InterpreterSense';
+import { compareOn, noteGuide, noteSeek } from './InterpreterMeter';
 import { nearbyAgents } from './InformationPropagation';
 import { wildIndividual } from './WildPredators';
 import { noteChance, spatialFailure } from './space/SpatialEvents';
@@ -29,7 +30,7 @@ const TALK_INTERVAL = 8;
 /** 山の民が生まれつき持つ獣の言葉の通じやすさ */
 const HIGHLANDER_TONGUE = 0.3;
 /** 通訳がそばにいるとみなす距離・通訳を探す距離（m） */
-const INTERPRETER_NEAR = 0.05;
+export const INTERPRETER_NEAR = 0.05;
 const INTERPRETER_SEEK_M = 400;
 /** 学ぶ時の伸び（ひとりで・教わって） */
 const LEARN_ALONE = 0.04;
@@ -40,13 +41,20 @@ export function tongueOf(a: WorldAgent): number {
   return clamp((a.species === 'highlander' ? HIGHLANDER_TONGUE : 0) + a.spatial.beastTongue, 0, 1);
 }
 
-/** 頼っている通訳（そばにいて、自分より通じる者） */
+/**
+ * 頼っている通訳（いま知覚していて近く、自分より通じる者）。知覚していない通訳は、そばにいるとは分からない（現在位置は使わない）。
+ * 通訳を頼る関係（interpreterId・interpreterUntil）は本人が保持しているが、通訳が今どこにいて生きているかは、見えている時だけ
+ */
 function interpreterNear(state: SimulationWorldState, a: WorldAgent): WorldAgent | null {
   const s = a.spatial;
   if (s.interpreterId === null || s.interpreterUntil <= state.tick) return null;
   const o = state.agents.find((x) => x.id === s.interpreterId);
-  if (!o || o.energy <= 0 || Math.hypot(o.x - a.x, o.y - a.y) > INTERPRETER_NEAR) return null;
-  return tongueOf(o) > tongueOf(a) ? o : null;
+  if (!o) return null;
+  const perceived = perceivesPerson(state, a, o);
+  const near = perceived && Math.hypot(o.x - a.x, o.y - a.y) <= INTERPRETER_NEAR && o.energy > 0 && tongueOf(o) > tongueOf(a);
+  // 測定のみ：これまでの判定（現在位置と生きているかだけ）なら通訳がそばにいたか
+  noteGuide(state, a, near ? 'perceived' : 'absent', compareOn() && o.energy > 0 && Math.hypot(o.x - a.x, o.y - a.y) <= INTERPRETER_NEAR && tongueOf(o) > tongueOf(a));
+  return near ? o : null;
 }
 
 /**
@@ -83,14 +91,17 @@ export function tryGuide(state: SimulationWorldState, a: WorldAgent, t: Threat):
   return false;
 }
 
-/** 自分より通じる、近くの者（教わる相手・通訳の候補） */
+/** 自分より通じる、近くの者（教わる相手・通訳の候補）。候補は、いま知覚している者だけ */
 function betterSpeakerNear(state: SimulationWorldState, a: WorldAgent): WorldAgent | null {
   const r = metersToNorm(state.scale, INTERPRETER_SEEK_M);
   const mine = tongueOf(a);
   let best: WorldAgent | null = null;
   for (const o of nearbyAgents(state, a.x, a.y, r)) {
     if (o === a || !isSocialBeing(o) || Math.hypot(o.x - a.x, o.y - a.y) > r) continue;
-    if (tongueOf(o) > mine + 0.05 && (!best || tongueOf(o) > tongueOf(best))) best = o;
+    if (!(tongueOf(o) > mine + 0.05)) continue;
+    const perceived = perceivesPerson(state, a, o);
+    noteSeek(state, a, perceived);
+    if (perceived && (!best || tongueOf(o) > tongueOf(best))) best = o;
   }
   return best;
 }
@@ -120,23 +131,4 @@ export function askInterpreter(state: SimulationWorldState, a: WorldAgent, until
   a.spatial.interpreterId = o.id;
   a.spatial.interpreterUntil = until;
   return true;
-}
-
-/** 通訳を頼っている者は、通訳のそばに寄る（移動の後で少し引き寄せる） */
-export function followInterpreters(state: SimulationWorldState): void {
-  for (const a of state.agents) {
-    const s = a.spatial;
-    if (s.interpreterId === null || s.interpreterUntil <= state.tick || state.threats.length === 0) continue;
-    const o = state.agents.find((x) => x.id === s.interpreterId);
-    if (!o) {
-      s.interpreterId = null;
-      continue;
-    }
-    const d = Math.hypot(o.x - a.x, o.y - a.y);
-    if (d <= INTERPRETER_NEAR * 0.5 || d > 0.2) continue;
-    const step = Math.min(0.004, d - INTERPRETER_NEAR * 0.5);
-    a.x += ((o.x - a.x) / d) * step;
-    a.y += ((o.y - a.y) / d) * step;
-    noteKidShift(state, a, '通訳のそばへ寄った', step);
-  }
 }

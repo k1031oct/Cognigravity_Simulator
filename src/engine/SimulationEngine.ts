@@ -57,7 +57,6 @@ import { processMissions } from './MissionSystem';
 import { processThreats } from './ThreatSystem';
 import { processWildPredators } from './WildPredators';
 import { processDens } from './space/ThreatDens';
-import { followInterpreters } from './BeastTalk';
 import { processFamilies } from './Family';
 import { processMedicine } from './Medicine';
 import { processInformation } from './InformationSituations';
@@ -212,8 +211,6 @@ export class SimulationEngine {
     processDesires(state, byId);
     processWildPredators(state, rng);
     processDens(state, rng);
-    // 通訳を頼っている者は通訳のそばへ寄る（BeastTalk）
-    followInterpreters(state);
     processThreats(state, rng, env.tideLevel, env.mistLevel);
     processInformation(state, env);
     // 聞いた脅威の場所に着いた人が確かめる（話し手への信頼。SpeakerTrust）

@@ -39,6 +39,7 @@ import {
 import { considerWritingRecord, processRecordedMedia } from './RecordedMedia';
 import { gatherPlace, isAt, noteWatch } from './Venues';
 import { metersToNorm } from '../data/worldScale';
+import { threatSightReach, threatSightSearch } from './ThreatPerception';
 
 /** 脅威が動いて新しい目撃になる距離と、見続けているときに数え直す間隔 */
 const THREAT_RESIGHT_TICKS = 6;
@@ -120,14 +121,16 @@ function isCraftsman(a: WorldAgent): boolean {
 
 /** ① 脅威の目撃と、その場の警告 */
 function perceiveThreats(state: SimulationWorldState, env: EnvClocks): void {
-  const see = infoDistance(state.scale, 'threatSee');
+  // 見える範囲は、直接反応（ThreatPerception）と同じ定義：threatSee を土台に、見晴らしと霧だけが既存の視界の定義から掛かる
+  const see = threatSightSearch(state);
   const resight = infoDistance(state.scale, 'threatResight');
   for (const t of state.threats) {
     if (t.retreating) continue;
     for (const a of nearbyAgents(state, t.x, t.y, see)) {
       if (!isInformationAgent(a)) continue;
       if (Math.abs(a.x - t.x) > see || Math.abs(a.y - t.y) > see) continue;
-      if (Math.hypot(a.x - t.x, a.y - t.y) > see) continue;
+      const d = Math.hypot(a.x - t.x, a.y - t.y);
+      if (d > see || d > threatSightReach(state, a, t)) continue;
       // 同じ脅威の目撃はひとつの情報を共有する。動いたか時間が経てば、新しい目撃になる
       const p = t.infoPacket;
       if (!p || state.tick - p.originTick >= THREAT_RESIGHT_TICKS || Math.hypot(p.x - t.x, p.y - t.y) >= resight) {

@@ -1,13 +1,15 @@
 /**
  * 社会の者の脅威反応の構造確認（知覚の経路）。**実走の事例ではない**（状態・位置・記憶を強制する）。
- * 実際の processThreats（ThreatReaction）と processSociety を通す。
+ * 実際の processThreats（ThreatReaction）→ 次の Tick の通常移動（applyAgentInteractionsAndMovement）と processSociety を通す。
+ * 反応は座標を直接動かさない：processThreats は「向かう点・離れる点」（state.reactionGoals）だけを置き、次の Tick の通常移動が押す（ReactionMove）。
+ * run(a) はその全体（置いた点・直接動いた距離＝0であるべき・次の Tick の通常移動で動いた距離と向き）を返す。
  * 使い方: npx tsx scripts/emergence/threatPerceptionStructureCheck.ts
- *  1. 見えている脅威（既存の見える距離 threatSee の内）には、逃げる・向かうで反応する（歩幅の内）
+ *  1. 見えている脅威（既存の見える距離 threatSee の内）には、逃げる・向かうで反応する（置く点は見えている脅威の位置。座標は通常移動が動かす）
  *  2. 見えていない脅威（見える距離の外）と、場所の記録がない噂（使えない記憶・古い記憶・記憶なし）には、方向反応しない。獣を避けると決めただけの人にも向きは作らない
  *  3. 記憶に残る場所だけへ向かう（防衛・狩り）／避ける（逃走）。反応先は記録の座標で、実際の脅威の今の位置ではない
  *  4. 記憶の場所に着いて脅威が見えなくても、今の位置へ追尾しない
  *  5. 見えている脅威と古い記憶が同時にあれば、見えている脅威へ応じる（記憶の場所は現在位置で補正しない）
- *  6. 逃げる一歩：帯の端（y 0.3〜0.7）を越えても既存の歩幅の内。世界の物理境界（0.02〜0.98）だけで切れる
+ *  6. 逃げる動き：帯の端（y 0.3〜0.7）を越えても通常移動のまま。切れるのは通常移動の世界の物理境界（0.04〜0.96）だけ
  *  7. 討伐依頼の引き受け手の行き先は、依頼に記された場所のまま（脅威の今の位置へ書き換わらない）
  */
 import { WorldConfigRepository } from '../../src/repositories/WorldConfigRepository';
@@ -16,6 +18,9 @@ import { SimulationEngine } from '../../src/engine/SimulationEngine';
 import { setMechanisms } from '../../src/engine/Mechanisms';
 import { processThreats } from '../../src/engine/ThreatSystem';
 import { processSociety } from '../../src/engine/SocietySystem';
+import { applyAgentInteractionsAndMovement } from '../../src/models/AgentInteraction';
+import { computeEnvClocks } from '../../src/models/WorldState';
+import { bodySpeed, type ReactionGoal } from '../../src/engine/ReactionMove';
 import { infoDistance } from '../../src/data/informationChannels';
 import { SeededRandom } from '../../src/utils/prng';
 import type { WorldAgent } from '../../src/models/WorldAgent';
@@ -36,7 +41,8 @@ if (!A || !B) throw new Error('個体が足りない（未検証）');
 const SEE = infoDistance(state.scale, 'threatSee') * M;
 const WARN = infoDistance(state.scale, 'threatWarn') * M;
 const ARRIVE = infoDistance(state.scale, 'arrive') * M;
-const FLEE_STEP_M = 0.005 * M;
+const baseEnv = computeEnvClocks(state);
+const FLEE_STEP_M = bodySpeed(A) * M; // 通常移動が反応の点へ押す力の大きさ（身体の速さ）。旧い直接の一歩（0.005）ではない
 
 function prep(x: WorldAgent): void {
   x.partnerId = null; x.energy = 80; x.satiety = 80; x.noise = 0; x.etherealness = 0; x.saltLevel = 0; x.wealth = 0;
@@ -71,10 +77,18 @@ function remember(a: WorldAgent, x: number, y: number, o: { fidelity?: number; a
   };
 }
 const dist = (a: { x: number; y: number }, x: number, y: number): number => Math.hypot(a.x - x, a.y - y) * M;
-const run = (a: WorldAgent): { moved: number; x0: number; y0: number } => {
+interface RunResult { moved: number; x0: number; y0: number; goals: ReactionGoal[]; direct: number; vx: number; vy: number }
+/** processThreats（点を置く）→ 次の Tick の通常移動 1 回。direct は processThreats が座標を直接動かした距離（0であるべき）、moved は通常移動で動いた距離 */
+const run = (a: WorldAgent): RunResult => {
   const x0 = a.x, y0 = a.y;
   processThreats(state, rng, 0.5, 0);
-  return { moved: Math.hypot(a.x - x0, a.y - y0) * M, x0, y0 };
+  const goals = [...(state.reactionGoals.get(a.id) ?? [])];
+  const direct = Math.hypot(a.x - x0, a.y - y0) * M;
+  state.tick++;
+  applyAgentInteractionsAndMovement(a, { x: a.x, y: a.y }, baseEnv, state, rng);
+  const r = { moved: Math.hypot(a.x - x0, a.y - y0) * M, x0, y0, goals, direct, vx: a.x - x0, vy: a.y - y0 };
+  state.tick--;
+  return r;
 };
 // 脅威の種類ごとの動ける高さ（rangeY）の内に置く：塩食いウツボ 0.58〜0.82（cy）、霧狼 0.14〜0.5（wy）
 const cx = 0.4, cy = 0.7, wy = 0.2;
@@ -177,9 +191,22 @@ const cx = 0.4, cy = 0.7, wy = 0.2;
   const b = setup('merc', cx, cy);
   remember(b, cx, cy + 80 / M);
   threat(1, cx, cy + 80 / M + 300 / M); // 記録の場所から先へ動いた脅威
-  let traveled = 0;
-  for (let i = 0; i < 40; i++) { const y0 = b.y; processThreats(state, rng, 0.5, 0); traveled += (b.y - y0) * M; }
-  out.push(`4. 傭兵・記憶の場所は 80m 先・脅威は記録の場所のさらに 300m 先：40 Tick で進んだ ${traveled.toFixed(1)}m（記録の場所までの 80m で止まる。それ以上は進まない） ${ok(traveled <= 80 + 1e-6 && traveled > 60)}`);
+  // 通常移動で 40 Tick 進める（Tick ごとに processThreats が点を置き、次の Tick の通常移動が押す）。点を置くのは記録の場所だけ＝脅威の今の位置（さらに 300m 先）へは追尾しない
+  const placeY = cy + 80 / M, threatY0 = placeY + 300 / M;
+  let maxY = b.y, goalsAtThreat = 0, goalTicks = 0, direct = 0;
+  const savedTick = state.tick;
+  for (let i = 0; i < 40; i++) {
+    const yb = b.y, xb = b.x;
+    processThreats(state, rng, 0.5, 0);
+    direct += Math.hypot(b.x - xb, b.y - yb) * M;
+    for (const g of state.reactionGoals.get(b.id) ?? []) { goalTicks++; if (Math.abs(g.y - threatY0) < 1e-9 || Math.abs(g.y - state.threats[0].y) < 1e-9) goalsAtThreat++; }
+    state.tick++;
+    applyAgentInteractionsAndMovement(b, { x: b.x, y: b.y }, baseEnv, state, rng);
+    maxY = Math.max(maxY, b.y);
+  }
+  state.tick = savedTick;
+  const finalToPlace = Math.abs(b.y - placeY) * M;
+  out.push(`4. 傭兵・記憶の場所は 80m 先・脅威は記録の場所のさらに 300m 先：40 Tick（通常移動）で置かれた点 ${goalTicks} 回のうち脅威の今の位置への点 ${goalsAtThreat} 回、processThreats が座標を直接動かした距離の計 ${direct.toFixed(3)}m、到達した最大の y は記録の場所（${placeY.toFixed(4)}）に対し ${((maxY - placeY) * M).toFixed(1)}m（通常移動の慣性による行き過ぎ。脅威の今の位置までは ${(((threatY0 - placeY) * M)).toFixed(0)}m）、40 Tick 後の記録の場所との距離 ${finalToPlace.toFixed(1)}m ${ok(goalsAtThreat === 0 && direct === 0 && goalTicks > 0 && maxY < threatY0 - 100 / M)}`);
 }
 
 // 5. 見えている脅威と古い記憶が同時
@@ -209,7 +236,7 @@ const cx = 0.4, cy = 0.7, wy = 0.2;
   const e = setup('human', cx, 0.9795);
   threat(1, cx, 0.97, 'abyss_wyrm');
   const re = run(e);
-  out.push(`6. 世界の端の近く（y=0.9795）で端へ向かって逃げる：y ${re.y0.toFixed(4)}→${e.y.toFixed(4)}（0.98 を越えない＝世界の物理境界だけで切れる）、動いた距離 ${re.moved.toFixed(1)}m ${ok(e.y <= 0.98 + 1e-12 && e.y > 0.9795 && re.moved <= FLEE_STEP_M * 1.0001)}`);
+  out.push(`6. 世界の端の近く（y=0.9795）で端へ向かって逃げる：y ${re.y0.toFixed(4)}→${e.y.toFixed(4)}（通常移動の世界の物理境界 0.96 を越えない。0.96 の外にいた者は通常移動が境界へ戻す＝反応の力ではない）、反応が直接動かした距離 ${re.direct.toFixed(3)}m ${ok(e.y <= 0.96 + 1e-12 && re.direct === 0)}`);
   const c = setup('human', cx, 0.6);
   threat(1, cx, 0.6 + 60 / M);
   const rc = run(c);
@@ -232,6 +259,38 @@ const cx = 0.4, cy = 0.7, wy = 0.2;
   processSociety(state);
   const stayed = q.x === before.qx && q.y === before.qy && a.task !== null && a.task.x === before.tx && a.task.y === before.ty;
   out.push(`7. 討伐依頼（引き受け済み）の脅威が 300m 動いた後の processSociety：依頼の場所・引き受け手の行き先は記されたまま=${stayed}（依頼の状態 ${q.status}） ${ok(stayed)}`);
+}
+
+// 8. 置かれる点：見えている脅威の位置／記録の場所だけ。見えていない脅威の今の位置・情報なしには置かない。processThreats は座標を直接動かさない
+{
+  const a = setup('human', cx, cy);
+  threat(1, cx, cy + 75 / M);
+  const r = run(a);
+  const t = state.threats[0];
+  const g = r.goals[0];
+  out.push(`8. 見えている脅威（75m）：置かれた点 ${r.goals.length} 個、種類=${g?.kind}・離れる向き=${g?.mode === 'flee'}、点は脅威のこの Tick の位置と一致=${g !== undefined && Math.abs(g.x - t.x) < 1e-12 && Math.abs(g.y - t.y) < 1e-12}、processThreats が直接動かした距離 ${r.direct.toFixed(3)}m ${ok(r.goals.length === 1 && g.kind === '見えている脅威' && g.mode === 'flee' && Math.abs(g.y - t.y) < 1e-12 && r.direct === 0)}`);
+  const f = setup('human', cx, cy);
+  remember(f, cx, cy + 200 / M);
+  threat(1, cx, cy - 900 / M);
+  const rf = run(f);
+  const gf = rf.goals[0];
+  out.push(`8. 記録の場所（200m 先）だけがある人間の大人（実際の脅威は反対側 900m）：置かれた点 ${rf.goals.length} 個、種類=${gf?.kind}、点は記録の場所（y ${(cy + 200 / M).toFixed(4)}）=${gf !== undefined && Math.abs(gf.y - (cy + 200 / M)) < 1e-12}、脅威の今の位置への点=0 ${ok(rf.goals.length === 1 && gf.kind === '記録の場所' && Math.abs(gf.y - (cy + 200 / M)) < 1e-12)}`);
+  const n = setup('human', cx, cy);
+  threat(1, cx, cy + 400 / M);
+  const rn = run(n);
+  out.push(`8. 見えていない脅威（400m）・記録なし：置かれた点 ${rn.goals.length} 個（情報なし＝点を置かない）、直接動いた距離 ${rn.direct.toFixed(3)}m ${ok(rn.goals.length === 0 && rn.direct === 0)}`);
+  const w = setup('merc', cx, cy);
+  remember(w, cx, cy + 5 / M);
+  threat(1, cx, cy + 400 / M);
+  const rw = run(w);
+  out.push(`8. 傭兵・記録の場所に着いている（5m）・実際の脅威は 400m 先：置かれた点 ${rw.goals.length} 個（着いたら追尾しない。着いたとみなす距離の内は押さない） ${ok(rw.moved === 0)}`);
+  // 見えている脅威には、座標を動かす直接の書き込みがなく、次の Tick の通常移動で押される力が身体の速さ以下
+  const tr = setup('human', cx, cy);
+  threat(1, cx, cy + 75 / M);
+  (tr.spatial as { trapped: unknown }).trapped = { until: state.tick + 100 };
+  const rt = run(tr);
+  out.push(`8. 崩れた穴に閉じ込められている人間の大人（見えている脅威 75m）：置かれた点 ${rt.goals.length} 個、通常移動の動いた距離 ${rt.moved.toFixed(3)}m（閉じ込められていれば動けないまま。反応が押さない） ${ok(rt.goals.length >= 1 && rt.moved < 0.001)}`);
+  (tr.spatial as { trapped: unknown }).trapped = null;
 }
 
 console.log('# 脅威の知覚の構造確認（強制した状態。実走の事例ではない）');

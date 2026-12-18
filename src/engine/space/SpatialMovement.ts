@@ -70,6 +70,27 @@ function dangerous(state: SimulationWorldState, a: WorldAgent, cell: number): bo
   return hazardsFor(state, a).includes(cell);
 }
 
+/**
+ * 向き (ux, uy) へ歩く時の、足元・勾配・荷・向かい風・霧による歩みの倍率（1 がふつう）。歩けば疲れる（距離が 0.015 を超えれば）。
+ * 目標へ歩く時（spatialStep）と、脅威への反応で歩く時（ReactionMove）が同じ身体の因果を通る
+ */
+export function bodyPace(state: SimulationWorldState, a: WorldAgent, ux: number, uy: number, dist: number): number {
+  const s = a.spatial;
+  const grade = gradeAlong(state, a, ux, uy);
+  // 背負った荷が重いほど歩みが遅く、疲れる（space/Load。重さそのものは社会の側へ渡さない）
+  const load = loadDrag(state, a);
+  const drag = dragOf(state, a) * gradeDrag(a, grade) * load;
+  const head = Math.max(0, -(ux * s.windX + uy * s.windY));
+  const mul = (1 / drag) * (1 - 0.2 * Math.max(0, s.mist - THICK_MIST)) * (1 - 0.15 * Math.min(1, head));
+  if (dist > 0.015) {
+    const fatigue = FATIGUE * Math.max(0, 1 / mul - 1);
+    a.energy -= fatigue;
+    noteStep(state, a, grade, mul, fatigue);
+    if (load > 1) noteLoadedStep(state, load, fatigue, FATIGUE * Math.max(0, 1 / (mul * load) - 1));
+  }
+  return mul;
+}
+
 export function spatialStep(state: SimulationWorldState, a: WorldAgent, dx: number, dy: number, dist: number): SpatialStep {
   const s = a.spatial;
   const st = state.space.stats;
@@ -77,19 +98,8 @@ export function spatialStep(state: SimulationWorldState, a: WorldAgent, dx: numb
   if (s.trapped) return { ux: dx / dist, uy: dy / dist, mul: 0 };
   let ux = dx / dist;
   let uy = dy / dist;
-  const grade = gradeAlong(state, a, ux, uy);
-  // 背負った荷が重いほど歩みが遅く、疲れる（space/Load。重さそのものは社会の側へ渡さない）
-  const load = loadDrag(state, a);
-  const drag = dragOf(state, a) * gradeDrag(a, grade) * load;
-  const head = Math.max(0, -(ux * s.windX + uy * s.windY));
-  let mul = (1 / drag) * (1 - 0.2 * Math.max(0, s.mist - THICK_MIST)) * (1 - 0.15 * Math.min(1, head));
+  const mul = bodyPace(state, a, ux, uy, dist);
   const far = dist > metersToNorm(state.scale, FAR_M);
-  if (dist > 0.015) {
-    const fatigue = FATIGUE * Math.max(0, 1 / mul - 1);
-    a.energy -= fatigue;
-    noteStep(state, a, grade, mul, fatigue);
-    if (load > 1) noteLoadedStep(state, load, fatigue, FATIGUE * Math.max(0, 1 / (mul * load) - 1));
-  }
 
   // 迷っている間は、ずれた向きへ歩く
   if (s.astrayUntil > state.tick) {
