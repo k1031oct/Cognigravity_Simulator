@@ -26,7 +26,9 @@ import { DWELLING_EFFORT, DWELLING_ENERGY, DWELLING_MATERIAL, DWELLING_MIN, newD
 import { reachableBands } from './Harvesting';
 import { isAt } from './Venues';
 import { MATERIAL_UNIT_KG, carryCapKg, fitLoad, loadKg, noteHaul } from './space/Load';
-import { bump, dyingOfAge, whyNotAdvanced } from './BaseBuildMeter';
+import { bump, whyNotAdvanced } from './BaseBuildMeter';
+import { headingToRest } from '../models/AgeRest';
+import { noteLeak } from './LeakMeter';
 import { baseOf, moveIn } from './Family';
 import { perceivesPerson } from './InterpreterSense';
 import { noteKinRead } from './KinReadMeter';
@@ -71,7 +73,7 @@ const partnerOf = (state: SimulationWorldState, a: WorldAgent): WorldAgent | und
 
 /** 実際に動ける者か：既存の生理の線（空腹・体力）を下回らず、老いて葬へ向かわず、採食・帰還の往復の中でなく、閉じ込められていない */
 function ableToHaul(a: WorldAgent): boolean {
-  return a.energy >= AWAY_MIN_ENERGY && a.satiety >= HUNGRY_NATIVE && !dyingOfAge(a) && !a.forage && !a.homeward && !a.spatial.trapped;
+  return a.energy >= AWAY_MIN_ENERGY && a.satiety >= HUNGRY_NATIVE && !headingToRest(a) && !a.forage && !a.homeward && !a.spatial.trapped;
 }
 
 export const hasBasePlan = (a: WorldAgent, b: WorldAgent): boolean => a.basePlan?.partnerId === b.id && b.basePlan?.partnerId === a.id;
@@ -184,6 +186,7 @@ export function advanceBasePlan(state: SimulationWorldState, a: WorldAgent): Poi
   const partner = partnerOf(state, a);
   if (!site || site.endTick >= 0 || !partner || plan.partnerId !== partner.id) return null;
   // 実際に動けない（既存の生理の線の下・老い・採食の往復中）なら進めない。往復の途中なら荷を持ったまま、既存の留まり方に任せる
+  if (headingToRest(a)) noteLeak(state, '拠点づくり:老い', '本人の体（AgeRest.headingToRest）から動けないとした');
   if (!ableToHaul(a)) return null;
   plan.advanced = state.tick;
 

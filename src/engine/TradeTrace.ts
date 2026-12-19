@@ -36,8 +36,8 @@ export function traceDeal(state: SimulationWorldState, b: WorldAgent, s: WorldAg
   }
 }
 
-/** 交渉の引き金を1つ見た：条件ごとに数え、すべて満たしたかを返す */
-export function traceTrigger(t: TriggerTally, c: { ok: boolean; obstructed: boolean; recent: boolean; stress: boolean; loss: boolean }): boolean {
+/** 交渉の引き金を1つ見た：条件ごとに数えるだけ（測定のみ。引き金を引くかは呼ぶ側が本人・住人の覚えから決め、ready として渡す） */
+export function traceTrigger(t: TriggerTally, c: { ok: boolean; obstructed: boolean; recent: boolean; stress: boolean; loss: boolean }, ready: boolean): void {
   t.seen++;
   if (c.ok) t.ok++;
   if (c.obstructed) t.obstructed++;
@@ -46,7 +46,5 @@ export function traceTrigger(t: TriggerTally, c: { ok: boolean; obstructed: bool
   if (c.loss) t.loss++;
   const rest = c.obstructed && c.recent && c.stress && c.loss;
   if (rest && !c.ok) t.onlyOkShort++;
-  if (!rest || !c.ok) return false;
-  t.all++;
-  return true;
+  if (ready) t.all++;
 }

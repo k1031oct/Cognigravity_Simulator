@@ -2,8 +2,8 @@
  * 自律意思決定ディスパッチおよび山の民・海の民の行動ロジック（DATA_FLOW.md Step 2a〜2d 準拠）
  */
 
-import { perceivesPerson } from '../engine/InterpreterSense';
-import { noteHumanoidGlobalTarget } from '../engine/CopresenceMeter';
+import { heldSeekPlace, holdSeen, nearestPerceivedAbyssal } from '../engine/HumanoidSense';
+import { nearForMeter, noteHumanoidGoal, noteHumanoidMaster, type HumanoidGoal } from '../engine/HumanoidMeter';
 import type { EnvClocks, Point2D } from './types';
 import type { SimulationWorldState } from './WorldState';
 import type { WorldAgent } from './WorldAgent';
@@ -540,7 +540,7 @@ const CONSCIOUS_LINGER = 70;
  * 生まれたばかりの山の民（性質定義 9-2）：原型は霧のなかに漂い、やがて人型を成し、潮珀に触れながら意識を持つ。
  * 意識を持った山の民は山を登り、風化を望む。登る前に海の民と結ばれれば、その子が混血（人間）になる（伴侶がいる間は留まる）
  */
-function behaveNascentHighlander(agent: WorldAgent, state: SimulationWorldState): Point2D {
+export function behaveNascentHighlander(agent: WorldAgent, state: SimulationWorldState): Point2D {
   if (agent.genesis === 'prototype') {
     agent.intent = '霧と潮珀の原型（形を成しつつある）';
     agent.genesisTimer++;
@@ -553,44 +553,50 @@ function behaveNascentHighlander(agent: WorldAgent, state: SimulationWorldState)
   }
   if (agent.genesis === 'humanoid') {
     agent.intent = '潮珀に触れ、意識を得ようとしている';
+    // 向かう先は、潮珀の結節（場所。今回は変えていない）と、いま知覚している海の民のうち近いほう。
+    // 知覚している海の民がいなければ、知覚した海の民を最後に見た場所。どれもなければ既存の徘徊（HumanoidSense）
     let target: { x: number; y: number } | null = null;
     let targetAgent: WorldAgent | null = null;
     let best = Infinity;
-    // 測定のみ：最寄りの結節と最寄りの海の民を別々に持つ（記憶対象の決め方には使わない）
+    let goal: HumanoidGoal = 'wander';
     let nearNode: ShiohakuNode | null = null;
     let dNode = Infinity;
-    let nearAb: WorldAgent | null = null;
-    let dAb = Infinity;
     for (const n of state.shiohakuNodes) {
       const d = Math.hypot(n.x - agent.x, n.y - agent.y);
       if (d < dNode) {
         dNode = d;
         nearNode = n;
       }
-      if (d < best) {
-        best = d;
-        target = n;
+    }
+    if (nearNode) {
+      best = dNode;
+      target = nearNode;
+      goal = 'node';
+    }
+    const seen = nearestPerceivedAbyssal(state, agent);
+    if (seen.o) holdSeen(state, agent, seen.o);
+    if (seen.o && seen.d < best) {
+      best = seen.d;
+      target = seen.o;
+      targetAgent = seen.o;
+      goal = 'perceived';
+    }
+    if (!seen.o) {
+      const held = heldSeekPlace(agent, AWARENESS_TOUCH, true);
+      if (held && Math.hypot(held.x - agent.x, held.y - agent.y) < best) {
+        target = held;
+        goal = 'held';
       }
     }
-    for (const o of state.agents) {
-      if (o.species !== 'abyssal') continue;
-      const d = Math.hypot(o.x - agent.x, o.y - agent.y);
-      if (d < dAb) {
-        dAb = d;
-        nearAb = o;
-      }
-      if (d < best) {
-        best = d;
-        target = o;
-        targetAgent = o;
-      }
-    }
-    const near = { node: nearNode, dNode, ab: nearAb, dAb };
+    noteHumanoidGoal(state, agent, goal, targetAgent);
+    // 触れているのは、実際にそこにある結節か、いま知覚している海の民だけ（最後に見た場所は触れる相手ではない）
+    const touchD = Math.min(dNode, seen.d);
+    const touching = touchD <= AWARENESS_TOUCH;
+    // 測定のみ：既存の接触の測定（世界で最寄りの結節と海の民。判断には使わない）
+    const near = nearForMeter(state, agent);
     noteHumanoidTick(state, agent, near, AWARENESS_TOUCH);
-    // 測定のみ（今回は経路を変えていない）：全個体の走査で選んだ最寄りの海の民が、本人に知覚できていたか
-    if (targetAgent) noteHumanoidGlobalTarget(state, perceivesPerson(state, agent, targetAgent), best <= AWARENESS_TOUCH, false);
-    if (best <= AWARENESS_TOUCH) agent.awareness = Math.min(1, agent.awareness + AWARENESS_RATE);
-    noteIgnition(state, best <= AWARENESS_TOUCH ? '人型:潮珀か海の民に触れたTick' : '人型:触れていないTick');
+    if (touching) agent.awareness = Math.min(1, agent.awareness + AWARENESS_RATE);
+    noteIgnition(state, touching ? '人型:潮珀か海の民に触れたTick' : '人型:触れていないTick');
     if (agent.awareness >= 1) {
       agent.genesis = 'conscious';
       agent.genesisTimer = 0;
@@ -598,17 +604,19 @@ function behaveNascentHighlander(agent: WorldAgent, state: SimulationWorldState)
       noteIgnition(state, '意識を得た');
       noteIgnition(state, agent.isFertile ? '意識を得た時:子を持てる年齢' : agent.age < agent.maxAge * FERTILE_START_RATIO ? '意識を得た時:子を持てる年齢の前' : '意識を得た時:子を持てる年齢の後');
       noteIgnition(state, '意識を得た時の年齢比の和', agent.age / Math.max(1, agent.maxAge));
-      // 測定のみ：意識が満ちたティックの接触の内訳と、対象結節の由来・吐き手（記憶対象の決め方は変えない）
-      noteAwakened(state, agent, near, AWARENESS_TOUCH, targetAgent ?? (target as ShiohakuNode | null));
-      // 意識が満ちたティックに触れていた対象を、意識の主として覚える（海の民ならその個体、潮珀の結節ならその場所）
-      if (target) {
-        agent.awareOf = targetAgent ? { kind: 'abyssal', id: targetAgent.id } : { kind: 'node' };
-        agent.awareX = target.x;
-        agent.awareY = target.y;
+      // 意識の主は、意識が満ちたティックに触れていた、いま知覚している海の民か潮珀の結節（近いほう）
+      const masterAb = seen.o && seen.d <= dNode ? seen.o : null;
+      const master: { x: number; y: number } | null = masterAb ?? nearNode;
+      // 測定のみ：意識が満ちたティックの接触の内訳と、対象結節の由来・吐き手（記憶対象の決め方には使わない）
+      noteAwakened(state, agent, near, AWARENESS_TOUCH, masterAb ?? nearNode);
+      noteHumanoidMaster(state, agent, masterAb, !!nearNode);
+      if (master) {
+        agent.awareOf = masterAb ? { kind: 'abyssal', id: masterAb.id } : { kind: 'node' };
+        agent.awareX = master.x;
+        agent.awareY = master.y;
         agent.awareSeen = state.tick;
-        noteAwareOf(state, agent, targetAgent);
-        if (targetAgent) noteMaster(state, targetAgent.id, agent);
-        if (targetAgent) noteHumanoidGlobalTarget(state, perceivesPerson(state, agent, targetAgent), best <= AWARENESS_TOUCH, true);
+        noteAwareOf(state, agent, masterAb);
+        if (masterAb) noteMaster(state, masterAb.id, agent);
       } else noteIgnition(state, '意識を得た時:主も場所もない');
     }
     return target ? { x: target.x, y: target.y } : { x: agent.x, y: 0.5 };

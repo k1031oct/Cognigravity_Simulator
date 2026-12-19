@@ -31,6 +31,7 @@ import { pursueWealth, settleLoans } from './DesireWealth';
 import { withAgentEconomyScoped } from './LocalEconomy';
 import { gainWeatherUrge } from './WeatheringDesire';
 import { feedSelf } from './NativeMetabolism';
+import { noteLeak } from './LeakMeter';
 
 export const DESIRE_REVIEW_TICKS = 20;
 /** 見直しごとの慣れ（充足が下がる割合。半減に約 14 回＝約 280 ティック） */
@@ -244,7 +245,9 @@ export function forageForSelf(state: SimulationWorldState, a: WorldAgent): void 
   if (a.energy < 25) return;
   // 海・山の民は自分の食料源を自分の手で採る（食料は種族ごとに閉じる。NativeMetabolism）
   if (a.species !== 'human') {
-    if (feedSelf(state, a, FORAGE_EFFORT) <= 0) return;
+    const ate = feedSelf(state, a, FORAGE_EFFORT);
+    noteLeak(state, '自立欲の食事', ate > 0 ? '本人が食べた量で分岐:食べた' : '本人が食べた量で分岐:食べなかった');
+    if (ate <= 0) return;
     a.energy -= 4;
     state.desires.stats.forages++;
     satisfyDesire(state, a, 'autonomy');

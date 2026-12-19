@@ -298,9 +298,15 @@ export class WorldAgent {
   public supplyWant: { kind: import('./CommerceTypes').RawKind; qty: number; since: number; retry?: number } | null = null;
   /** 原料が足りずに止まった仕事を、次に試すティック（同じ不足のまま毎回試さない） */
   public workWaitUntil = -1;
-  /** 仕事場に着いて働いた最後のティックと、前の MacroTick から働いたティック数（HumanBehavior.markWork） */
+  /**
+   * 仕事場に着いて働いた最後のティックと、まだ仕上げていない働いたティック数（HumanBehavior.markWork）。
+   * workedTicks は本人が一巡り分働いて仕上げた時に、その分だけ減る（WorkSettlement。世界の一斉リセットはない）。workedJob はその働いた職
+   */
   public atWorkTick = -9999;
   public workedTicks = 0;
+  public workedJob: JobId | null = null;
+  /** 野の仕事（漁・畑・養殖・牧畜・伐採）で、本人が実際に働いて獲れた場所の覚え。獲れなかった巡りの後は忘れる（WorkSettlement） */
+  public workSpot: { job: JobId; x: number; y: number } | null = null;
   /** 原料を買えた相手の覚え（最大6件）：相手・品・会った場所・時刻 */
   public suppliers: { id: number; kind: import('./CommerceTypes').RawKind; x: number; y: number; t: number }[] = [];
   /** 仕事の一巡り：今まさに働いている巡り（始め・場所・働いた時間・作った量。WorkRounds） */
@@ -340,6 +346,13 @@ export class WorldAgent {
   public awareX = 0;
   public awareY = 0;
   public awareSeen = -1;
+  /**
+   * 人型の山の民が、実際に知覚した海の民を最後に見た場所とティック（-1＝持っていない）。知覚できる相手がいない時だけ、ここへ向かう。
+   * 着いても誰も知覚できなければ忘れる（HumanoidSense）
+   */
+  public seekX = 0;
+  public seekY = 0;
+  public seekSeen = -1;
   public mateX = 0;
   public mateY = 0;
   public mateSeen = -1;

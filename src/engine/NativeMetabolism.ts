@@ -237,7 +237,7 @@ function feedAbyssal(state: SimulationWorldState, a: WorldAgent, byId: Map<numbe
  * 未接続：霧そのものはパッチごとの量を持たない／潮珀ノードの既存の距離判定／生態系のパッチのx位置／MacroTick の runPrimaryIndustry／養殖・農耕・牧畜／上限で切れた分の行き先。
  * 測定は mineral: のキーで数える（判断には戻さない）。
  */
-export function suckMineral(state: SimulationWorldState, a: WorldAgent, want: number): void {
+export function suckMineral(state: SimulationWorldState, a: WorldAgent, want: number): number {
   const st = state.speciesTraits;
   const row = state.ecosystem.decomposer.cells[1];
   const own = patchAt(a.x, row.length);
@@ -253,52 +253,58 @@ export function suckMineral(state: SimulationWorldState, a: WorldAgent, want: nu
   if (Math.abs(othersSum() - o0) > 1e-12) noteCausal(state, `${mk}足元以外のパッチの栄養塩が動いた`);
   if (take <= 0) {
     noteCausal(state, `${mk}足元のセルが量0だった`);
-    return;
+    return 0;
   }
   noteCausal(state, `${mk}吸えた件数（本人のパッチ）:${own}`);
   noteCausal(state, `${mk}吸えた量（栄養塩の計）`, take);
+  return take * MINERAL_NUTRITION;
 }
 
-function feedHighlander(state: SimulationWorldState, a: WorldAgent, mistLevel: number, byId: Map<number, WorldAgent> | null = null): void {
+/** 山の民の食事。本人が食べた量（社会の食べ物・霧・鉱物・潮珀の合計）を返す */
+function feedHighlander(state: SimulationWorldState, a: WorldAgent, mistLevel: number, byId: Map<number, WorldAgent> | null = null): number {
   const st = state.speciesTraits;
-  let want = feedFromSociety(state, a, wantedFood(a), byId);
-  if (want <= 0) return;
+  const want0 = wantedFood(a);
+  let want = feedFromSociety(state, a, want0, byId);
+  let ate = Math.max(0, want0 - want);
+  if (want <= 0) return ate;
   // 霧は稜線にかかり、濃い時は潮間帯の上の方まで下りてくる
   if (a.y < RIDGE_Y || (mistLevel > DENSE_MIST_REACH && a.y < 0.5)) {
     // 霧を吸う（霧は世界の実体。濃い時ほど満ちる）
     const mist = Math.min(want, (MIST_NUTRITION * DAILY_FOOD_PER_CAPITA * mistLevel * FEED_INTERVAL) / FOOD_DAY_TICKS);
     eat(state, a, mist);
+    if (mist > 0) ate += mist;
     st.mistInhaled += mist;
     want -= mist;
     // 風化欲求が溜まっているほど、霧を吸うことが山へ還ることになる
     spendWeatherUrge(a, mist / Math.max(0.01, nativeDailyNeed(a)));
     if (want > 0 && a.y < PEAK_Y) {
       // 結晶峰・古岩帯の鉱物（分解者層の栄養塩）を吸う
-      suckMineral(state, a, want);
+      ate += suckMineral(state, a, want);
     }
-    return;
+    return ate;
   }
   // 潮間帯に下りた時は、潮珀の鉱脈を吸う
-  if (a.getZone() !== 'tidal' || want <= 0) return;
+  if (a.getZone() !== 'tidal' || want <= 0) return ate;
   for (const node of state.shiohakuNodes) {
     if (Math.abs(node.x - a.x) > SHIOHAKU_REACH || Math.abs(node.y - a.y) > SHIOHAKU_REACH) continue;
     const take = Math.min(SHIOHAKU_TAKE, node.value, want / SHIOHAKU_NUTRITION);
     node.value -= take;
     st.shiohakuTaken += take;
     eat(state, a, take * SHIOHAKU_NUTRITION);
-    return;
+    if (take > 0) ate += take * SHIOHAKU_NUTRITION;
+    return ate;
   }
+  return ate;
 }
 
-/** 自分の手で自分の食料源から食べる（自立欲。食べた量を返す） */
+/**
+ * 自分の手で自分の食料源から食べる（自立欲。食べた量を返す）。
+ * 返す量は本人がこの食事で実際に口にした量（eatSeaBiomass・feedHighlander の戻り値）。統計の speciesTraits.eaten は読まない
+ */
 export function feedSelf(state: SimulationWorldState, a: WorldAgent, effort: number): number {
-  const before = state.speciesTraits.eaten[a.species];
-  if (a.species === 'abyssal') {
-    if (a.y >= SEA_FEED_Y) eatSeaBiomass(state, a, effort, 'autonomy');
-  } else if (a.species === 'highlander') {
-    feedHighlander(state, a, computeEnvClocks(state).mistLevel);
-  }
-  return state.speciesTraits.eaten[a.species] - before;
+  if (a.species === 'abyssal') return a.y >= SEA_FEED_Y ? Math.max(0, eatSeaBiomass(state, a, effort, 'autonomy')) : 0;
+  if (a.species === 'highlander') return feedHighlander(state, a, computeEnvClocks(state).mistLevel);
+  return 0;
 }
 
 /** 毎ティック：海・山の民の食料値が減り、自分の食料源で補う。飢えれば体が削れる */

@@ -3,6 +3,8 @@
  */
 
 import { addMade, finishProduction, freshOutlets, producedLot, startRound, workTick } from '../engine/WorkRounds';
+import { countWorkTick, fieldSpot } from '../engine/WorkSettlement';
+import { bumpFamily } from '../engine/FamilyMeter';
 import { provisionStep } from '../engine/SelfProvision';
 import { FOOD_JOBS } from '../engine/JobAssignment';
 import { skillLevel } from '../engine/Skills';
@@ -340,6 +342,7 @@ export function behaveHuman(
     const workshop = venueFor(state, agent, 'workshop');
     const clearing = agent.territoryId !== null ? gatherPlace(state, agent) : null;
     const bench = workshop ?? (clearing ? { x: clearing.x + metersToNorm(state.scale, 50), y: clearing.y } : { x: agent.homeX, y: agent.homeY });
+    bumpFamily(state, workshop ? '職場:工房:結晶した工房' : clearing ? '職場:工房:式（集まり場+50m。置き換えていない）' : '職場:工房:住まい');
     agent.intent = workshop ? `独自人間周期[昼]：${workshop.name}で量産品クラフト` : clearing ? '独自人間周期[昼]：集落の空き地で量産品クラフト' : '独自人間周期[昼]：住まいで量産品クラフト';
     if (isAt(state, agent, bench)) markWork(state, agent);
     // 量産品（手袋）を作るのは道具職人だけで、材を使う。材がなければ止まる（職に就いているだけで品は増えない。docs/human-emergence-stage1-fix-spec-2026-12-14.md 2章）
@@ -368,8 +371,9 @@ export function behaveHuman(
     agent.intent = `独自人間周期[昼]：${getJobDefinition(agent.job).label}として働く`;
     // 浜・汽水域・山麓の境界で働く者ほど越境に触れる（市場・工房と同程度の蓄積になるよう調整）
     agent.gainTransgression(boundaryTouch(agent, FIELD_TRANSGRESSION), state);
-    // 働き手は住まいの近くの浜・畑で働く（高さは仕事の場所のまま）。着いている間だけ仕事が進む（IndustrySupplyChainEngine）
-    const spot = { x: clamp(agent.homeX + ((agent.id % 7) - 3) * metersToNorm(state.scale, 120), 0.02, 0.98), y };
+    // 働き手は、自分が働いて獲れた場所の覚えがあればそこ、なければ住まいのxの職の帯域で働く（WorkSettlement。id から作る職場の式は使わない）。
+    // 着いている間だけ仕事が進む（IndustrySupplyChainEngine）
+    const spot = fieldSpot(state, agent, agent.job, clamp(agent.homeX, 0.02, 0.98), y);
     // 食料を獲る仕事の一巡りは、仕事場へ向かう時に始まる（WorkRounds）
     if (FOOD_JOBS.has(agent.job) && agent.job !== 'food_preserver') startRound(state, agent, agent.job, 'food_work', 'food');
     if (isAt(state, agent, spot) || Math.hypot(agent.x - spot.x, agent.y - spot.y) < metersToNorm(state.scale, 80)) markWork(state, agent);
@@ -378,6 +382,7 @@ export function behaveHuman(
 
   if (behavior === 'patrol') {
     agent.intent = '独自人間周期[昼]：広場と前線を見回る';
+    bumpFamily(state, '職場:見回り:式（集まり場±sin(tick)。置き換えていない）');
     markWork(state, agent);
     agent.gainTransgression(boundaryTouch(agent, PATROL_TRANSGRESSION), state);
     const c = gatherPlace(state, agent);
@@ -391,7 +396,9 @@ export function behaveHuman(
 
   agent.intent = '独自人間周期[昼]：集まり場の近くで日常活動';
   const c = gatherPlace(state, agent);
-  const spotC = { x: c.x + ((agent.id % 5) - 2) * metersToNorm(state.scale, 40), y: c.y };
+  // 集まり場そのもの（id から作るずらしは使わない）
+  const spotC = { x: c.x, y: c.y };
+  bumpFamily(state, behavior === 'tavern' ? '職場:酒場・語り・番頭:集まり場' : '職場:昼の集まり場（職場でない日常）:集まり場');
   // 酒場・語り・番頭の仕事場は集まり場（着いている間だけ働いたことになる）
   if (behavior === 'tavern' && isAt(state, agent, spotC)) markWork(state, agent);
   return stayIfTooYoung(state, agent, spotC, '昼の集まり場');
@@ -499,7 +506,7 @@ function prospectSpot(state: SimulationWorldState, a: WorldAgent): { x: number; 
 function markWork(state: SimulationWorldState, a: WorldAgent): void {
   if (waitingForSupply(state, a)) return;
   a.atWorkTick = state.tick;
-  a.workedTicks++;
+  countWorkTick(a);
   noteCausal(state, `nwork:${a.species}:到着して働いたTick`);
   workTick(state, a);
 }

@@ -5,20 +5,16 @@
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import { HUNGRY_NATIVE, AWAY_MIN_ENERGY } from '../models/NativeSocialLife';
+import { headingToRest } from '../models/AgeRest';
 
 export function bump(state: SimulationWorldState, key: string, n = 1): void {
   const m = state.baseBuild.counts;
   m[key] = (m[key] ?? 0) + n;
 }
 
-/** 老い（沈殿葬・霧散葬へ向かう）の判定。behaveAbyssal／behaveHighlander の先頭の条件と同じ線 */
-export function dyingOfAge(a: WorldAgent): boolean {
-  return a.age > a.maxAge * 0.88 || (a.species === 'abyssal' && a.noise > 94) || (a.species === 'highlander' && a.etherealness > 85);
-}
-
 /** 往復の途中なのに、このTickに拠点づくりの行動へ届かなかった本人の、観測できる状態 */
 export function whyNotAdvanced(a: WorldAgent): string {
-  if (dyingOfAge(a)) return '老い（沈殿葬・霧散葬へ）';
+  if (headingToRest(a)) return '老い（沈殿葬・霧散葬へ）';
   if (a.forage) return '生理・採食（採食の往復中）';
   if (a.satiety < HUNGRY_NATIVE || a.energy < AWAY_MIN_ENERGY) return '生理（空腹か体力の線以下）';
   if (a.homeward || a.cycleState === 'excursion' || a.cycleState === 'stranded') return '潮・帰還（越境・帰還）';

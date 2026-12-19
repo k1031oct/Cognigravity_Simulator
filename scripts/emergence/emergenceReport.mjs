@@ -25,6 +25,7 @@ import { sectionThreatSide } from './threatSideSection.mjs';
 import { sectionSocialRemainder } from './socialRemainderSection.mjs';
 import { sectionCopresence } from './copresenceSection.mjs';
 import { sectionPerceptionClosure } from './perceptionClosureSection.mjs';
+import { sectionStage1Economy } from './stage1EconomySection.mjs';
 
 const args = process.argv.slice(2);
 const modes = new Set(args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--'))));
@@ -276,6 +277,7 @@ function sectionMain(title, rs) {
   sectionSocialRemainder(rs, { L, f, row, head });
   sectionCopresence(rs, { L, f, row, head });
   sectionPerceptionClosure(rs, { L, f, row, head });
+  sectionStage1Economy(rs, { L, f, row, head });
   sectionSelfRound(rs);
 }
 

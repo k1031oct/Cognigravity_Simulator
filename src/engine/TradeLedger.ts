@@ -45,6 +45,7 @@ import { findMediator, noteMediation } from './Languages';
 import { addOrgRecord, engraveStele } from './OrganizationSystem';
 import { guardedBy } from './PlayerCharacters';
 import { traceTrigger } from './TradeTrace';
+import { noteLeak } from './LeakMeter';
 
 const LEDGER_CAP = 8;
 const LOG_CAP = 400;
@@ -325,13 +326,17 @@ export function processLedgers(state: SimulationWorldState): void {
     const trig = a.pactLearned ? 0.6 : 1;
     for (const e of a.ledger) {
       if (e.key < 0 || e.key === a.territoryId) continue;
-      const ready = traceTrigger(T.person, {
+      // 引き金は本人の覚え（ledger）から決める。測定（traceTrigger）は数えるだけで、判断はその戻り値を読まない
+      const c = {
         ok: e.ok >= TRIGGER_OK,
         obstructed: e.obstructed >= TRIGGER_OBS_TOTAL,
         recent: e.recentObs >= TRIGGER_OBS * trig,
         stress: e.stress >= TRIGGER_STRESS * trig,
         loss: e.loss >= NEGOTIATION_COST,
-      });
+      };
+      const ready = c.ok && c.obstructed && c.recent && c.stress && c.loss;
+      traceTrigger(T.person, c, ready);
+      if (ready) noteLeak(state, '交渉の引き金:個人', '本人の覚えから引いた');
       if (!ready) continue;
       if (pactBetween(state, a.territoryId, e.key)) {
         T.person.hasPact++;
@@ -372,7 +377,10 @@ export function processLedgers(state: SimulationWorldState): void {
       }
     }
     for (const [other, g] of agg) {
-      const ready = traceTrigger(T.territory, { ok: g.ok >= TERRITORY_OK, obstructed: g.obs >= TERRITORY_OBS, recent: g.recent >= TRIGGER_OBS, stress: true, loss: g.loss >= NEGOTIATION_COST });
+      const c = { ok: g.ok >= TERRITORY_OK, obstructed: g.obs >= TERRITORY_OBS, recent: g.recent >= TRIGGER_OBS, stress: true, loss: g.loss >= NEGOTIATION_COST };
+      const ready = c.ok && c.obstructed && c.recent && c.stress && c.loss;
+      traceTrigger(T.territory, c, ready);
+      if (ready) noteLeak(state, '交渉の引き金:領域', '住人の覚えの合計から引いた（領域の合計は A-経済17。今回は置き換えていない）');
       if (!ready) continue;
       if (pactBetween(state, t.id, other)) {
         T.territory.hasPact++;

@@ -92,6 +92,11 @@ export function sightReach(state: SimulationWorldState, a: WorldAgent, kind: See
   return shadeOf(state, a, x, y, SEEN_SIZE[kind].tall) ? r.ear : Math.max(r.eye, r.ear);
 }
 
+/** kind のものに、霧と遮蔽がなければ気づける最も遠い距離（今の足場の見晴らし）。近くの候補を絞るためだけに使い、知覚の判定は sightReach */
+export function clearReach(state: SimulationWorldState, a: WorldAgent, kind: SeenKind): number {
+  return reachOf(state, sensesOf(a), kind, 0, vantageAt(state, a.x, a.y)).clear;
+}
+
 /** id の人の住まいを、本人が見えたものの記憶（住まい）としてまだ覚えているか */
 export function remembersHomeOf(state: SimulationWorldState, a: WorldAgent, id: number): boolean {
   const t = a.spatial.seen.get(HOME_KEY + id);

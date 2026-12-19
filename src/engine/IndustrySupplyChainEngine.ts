@@ -6,12 +6,9 @@
  *     自分の分け前を品目（鮮魚・獣肉・卵・野草・乳・海藻）ごとに納める。
  *   - 仕事の進みは本人の体力で変わるため、届くタイミングは人ごとにずれる（全員が同じ瞬間に納めない）。
  *   - 塩蔵・発酵（生食料 → 保存食）と品目ごとの腐敗も毎ティック少しずつ進む。
- * MacroTick（ECOLOGY_MACRO_TICK ティック）ごとには
- *   1. 野生の動植物の自然繁殖・再定着
- *   2. 一次産業のうち食料以外（伐採・霧吸い苔・薬草・アシ・珊瑚・潮珀採掘）
- *   3. 二次産業：塩貨鋳造・道具・霧水/薬草・武具
- *   4. 三次産業：交易の富・銀行・酒場・語り部・治安などのサービス効果
- * を職業別の就業人数（JobAssignment.ts）から進める。量はすべて「1人1生活日あたり」で定義する。
+ * MacroTick（ECOLOGY_MACRO_TICK ティック）ごとに世界が進めるのは、野生の動植物の自然繁殖・再定着と土地の開発度だけ。
+ * 一次産業のうち食料以外・二次産業・三次産業は、本人が仕事場で一巡り分働いた時に、その場で本人が仕上げる（WorkSettlement。2026-12-20）。
+ * 量はすべて「1人1生活日あたり」で定義する。
  */
 
 import { noteRound } from './WorkReturns';
@@ -50,6 +47,8 @@ import { atWorkNow, noteFlow, useOwn, waitingForSupply, workShare } from './Owne
 import { noteCausal } from './EmergenceMeter';
 import { FIRST_PRICES } from '../models/CommerceTypes';
 import { processDecomposers } from './DecomposerEngine';
+import { closeRound, noteFieldYield, noteSettleInputs, roundReady } from './WorkSettlement';
+import { bumpFamily } from './FamilyMeter';
 import { bandAt } from '../data/biomes';
 
 const MACRO_PER_DAY = FOOD_DAY_TICKS / ECOLOGY_MACRO_TICK;
@@ -138,6 +137,15 @@ export function processEcologyAndSupply(
       deliverWorkerFood(state, workers, jobs);
       preserveFoodPerTick(state, workers, jobs, totalLabor);
     }
+    // 本人の営みの一巡り：このティックに仕事場で働き、一巡り分の働きがたまった本人だけが、その場で原料・品・サービスを仕上げる（WorkSettlement）
+    const settling = workers.filter((a) => roundReady(state, a));
+    if (settling.length > 0) {
+      for (const a of settling) noteSettleInputs(state, a);
+      runPrimaryIndustry(state, settling);
+      runSecondaryIndustry(state, settling);
+      runTertiaryIndustry(state, settling);
+      for (const a of settling) closeRound(state, a);
+    }
   });
 
   if (state.tick % ECOLOGY_MACRO_TICK !== 0) return;
@@ -145,18 +153,9 @@ export function processEcologyAndSupply(
   // 分解者層が死骸・排泄・残渣を栄養塩へ還してから、野生が繁殖する（DecomposerEngine）
   processDecomposers(state, tideLevel, mistLevel);
   growEcosystem(state.ecosystem, tideLevel, mistLevel);
-  // 土地の開発は世界の農耕・養殖・牧畜の働き手みんなで進む
+  // 土地の開発は世界の農耕・養殖・牧畜の働き手みんなで進む（今回は置き換えていない：土地の区画の状態がなく、分け前の式と一体）
   updateDevelopment(state, countJobLabor(state));
-
-  forEachEconomy(state, () => {
-    const workers = state.agents.filter(isWorkingHuman);
-    if (workers.length === 0) return;
-    runPrimaryIndustry(state, workers);
-    runSecondaryIndustry(state, workers);
-    runTertiaryIndustry(state, workers);
-    // 働いた量は MacroTick ごとに数え直す
-    for (const a of workers) a.workedTicks = 0;
-  });
+  bumpFamily(state, '産業:世界側:MacroTick:土地の開発度の更新（置き換えていない）');
 }
 
 /** 体力に応じた仕事の進み（疲れた者ほどゆっくり働き、納めるのが遅れる。道具があれば速い） */
@@ -244,6 +243,7 @@ function deliverWorkerFood(
     });
   }
   const nativesPresent = state.agents.some((a) => a.species !== 'human');
+  bumpFamily(state, '産業:世界側:毎Tick:土地ごとの同じ職の労働力の合算と分け前（A-経済2。置き換えていない）');
 
   for (const a of workers) {
     const cycle = a.job ? SUPPLY_CYCLE_TICKS[a.job] : undefined;
@@ -327,6 +327,8 @@ function deliverWorkerFood(
     }
     addMade(a, gotFood);
     finishProduction(state, a);
+    // 野の食料の仕事：獲れた場所を覚え、獲れなければ忘れる（WorkSettlement。人間の漁・養殖・畑・牧畜）
+    if (a.job !== 'merchant') noteFieldYield(state, a, a.job, gotFood);
     // 自給分と売りに出せる余りを分けて数える（本人と養う家族の1日分までが自給分。1章）
     const own = Math.max(0, personalDailyFoodNeed(a) + a.familyNeed - stockBefore);
     const selfPart = Math.min(gotFood, own);
@@ -419,7 +421,7 @@ function updateDevelopment(state: SimulationWorldState, jobs: Record<JobId, numb
 }
 
 /**
- * 一次産業（MacroTick）。採った原料は採った本人の手元に入る（倉庫はない。docs/human-emergence-causal-repair-spec-2026-12-14.md）。
+ * 一次産業（本人の一巡りの仕上げ。WorkSettlement）。採った原料は採った本人の手元に入る（倉庫はない。docs/human-emergence-causal-repair-spec-2026-12-14.md）。
  * 潮珀の採掘は、鉱脈を知って到達した本人が掘る（HumanBehavior）ので、ここでは数えない
  */
 function runPrimaryIndustry(state: SimulationWorldState, workers: WorldAgent[]): void {
@@ -441,17 +443,22 @@ function runPrimaryIndustry(state: SimulationWorldState, workers: WorldAgent[]):
         l.herbs += perMacro(cap * 0.15);
         l.reeds += perMacro(cap * 0.1);
         break;
-      case 'forester':
-        // 黒木材と可燃アシ茎（野生から）、無影シダ
-        l.materials += harvestProduct(eco, 'materials', perMacro(cap * 1.2));
-        l.reeds += harvestProduct(eco, 'reeds', perMacro(cap * 0.5));
-        l.herbs += harvestProduct(eco, 'herbs', perMacro(cap * 0.2));
+      case 'forester': {
+        // 黒木材と可燃アシ茎（野生から）、無影シダ。採るのは仕上げた時に本人のいる仕事場から手の届く帯域だけ（Harvesting.reachableBands）
+        const reach = reachableBands(a);
+        l.materials += harvestProduct(eco, 'materials', perMacro(cap * 1.2), undefined, reach);
+        l.reeds += harvestProduct(eco, 'reeds', perMacro(cap * 0.5), undefined, reach);
+        l.herbs += harvestProduct(eco, 'herbs', perMacro(cap * 0.2), undefined, reach);
+        noteFieldYield(state, a, 'forester', l.materials - before.materials + (l.reeds - before.reeds) + (l.herbs - before.herbs));
         break;
-      case 'fisher_hunter':
-        // 副産物として霧吸い苔・原石珊瑚も少し持ち帰る
-        l.mistMoss += harvestProduct(eco, 'mistMoss', perMacro(cap * 0.1));
-        l.coral += harvestProduct(eco, 'coral', perMacro(cap * 0.1));
+      }
+      case 'fisher_hunter': {
+        // 副産物として霧吸い苔・原石珊瑚も少し持ち帰る（本人のいる仕事場から手の届く帯域だけ）
+        const reach = reachableBands(a);
+        l.mistMoss += harvestProduct(eco, 'mistMoss', perMacro(cap * 0.1), undefined, reach);
+        l.coral += harvestProduct(eco, 'coral', perMacro(cap * 0.1), undefined, reach);
         break;
+      }
     }
     for (const k of Object.keys(before) as (keyof typeof before)[]) {
       const d = l[k] - before[k];
@@ -463,7 +470,7 @@ function runPrimaryIndustry(state: SimulationWorldState, workers: WorldAgent[]):
 }
 
 /**
- * 二次産業（MacroTick）。作り手は手元の原料を使い、足りなければ見える持ち主から買う。どちらもなければ止まる（OwnedStock）。
+ * 二次産業（本人の一巡りの仕上げ）。作り手は手元の原料を使い、足りなければ見える持ち主から買う。どちらもなければ止まる（OwnedStock）。
  * 作った品は作り手の手元に置き、売り買いで渡す
  */
 function runSecondaryIndustry(state: SimulationWorldState, workers: WorldAgent[]): void {
@@ -528,8 +535,8 @@ function runSecondaryIndustry(state: SimulationWorldState, workers: WorldAgent[]
 }
 
 /**
- * 三次産業（MacroTick）。効果は実際に来た人・聞いた人・遭遇した人にだけ届く（見える範囲の人）。
- * 酒場・語り・傭兵は、その MacroTick に仕事場で働いたティック（workedTicks。この関数の後で数え直す）がある本人だけが配る。
+ * 三次産業（本人の一巡りの仕上げ）。効果は実際に来た人・聞いた人・遭遇した人にだけ届く（見える範囲の人）。
+ * 酒場・語り・傭兵は、仕事場で一巡り分働いた本人が、仕上げたその場で配る（workedTicks。仕上げた分は WorkSettlement.closeRound が本人の分だけ減らす）。
  * 働いていなければ、受け手の体力・濁り・反逆も保存食も動かさない（docs/human-emergence-causal-repair-spec-2026-12-14.md）。
  * 世界の鋳造庫からの払い出しと、貸した記録のない利子は置かない
  */

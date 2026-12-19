@@ -29,6 +29,7 @@ import { personName } from '../data/organizations';
 import { clamp } from '../utils/math';
 import { nearbyAgents } from './InformationPropagation';
 import { crystalThreshold, knowsStoryOf, renownOf, reportDeed } from './Renown';
+import { noteLeak } from './LeakMeter';
 import { findEntry, noteObjectLost } from './LegendChronicle';
 
 export type ObjectOrigin = 'person' | 'craft' | 'ruin' | 'crystal';
@@ -265,7 +266,12 @@ function pickUpObjects(state: SimulationWorldState): void {
     o.holderId = finder.id;
     finder.heldObjectId = o.id;
     state.objectStats.pickedUp++;
-    const storied = renownOf(state, { kind: 'object', id: o.id }) > 0 || o.chronicleId !== null;
+    // 物語のある物として語るかは、拾った本人が物語を覚えているか（年代記の記録 chronicleId は読まない。renownOf は情報の塊で今回は変えていない）
+    const knows = knowsStoryOf(finder, 'object', o.id) !== null;
+    const storied = renownOf(state, { kind: 'object', id: o.id }) > 0 || knows;
+    // 測定のみ：何から物語のある物として語ったか。年代記に記された物（chronicleId）なのに語らなかった件も数える（判断には戻さない）
+    noteLeak(state, '拾った物の物語', storied ? (knows ? '拾った本人が物語を覚えていた' : '名声（renownOf）だけ') : '物語のない物として語った');
+    if (!storied && o.chronicleId !== null) noteLeak(state, '拾った物の物語', '年代記に記された物だが、本人が覚えておらず名声もなく、物語なしとした');
     reportDeed(
       state,
       finder,
