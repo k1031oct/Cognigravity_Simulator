@@ -16,7 +16,7 @@
  * 研究の考え方（情報源の信頼性と信念の更新）を参照した独自実装で、他者のコード・数値は使っていない。
  */
 
-import { threatSightReach } from './ThreatPerception';
+import { threatSense } from './ThreatPerception';
 import { noteTrustThreatCheck } from './CopresenceMeter';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -392,11 +392,11 @@ export function processTrustChecks(state: SimulationWorldState): void {
     if (!m || m.checked || m.via === 'witness' || m.src === undefined) continue;
     if (!live(state, m)) continue;
     if (Math.hypot(a.x - m.packet.x, a.y - m.packet.y) > see) continue;
-    // 裏付けは、噂の脅威をいま実際に知覚できた時だけ（既存の脅威の視界：threatSee × 見晴らし × 霧。ThreatPerception.threatSightReach）。
-    // 霧・見晴らしで見えなければ外れ（見えない脅威の今の位置では裏付けない）
+    // 裏付けは、噂の脅威をいま実際に知覚できた時だけ（ThreatPerception.threatSense：目＝threatSee × 見晴らし × 霧・遮蔽、耳＝音・振動）。
+    // 知覚できなければ外れ（見えない脅威の今の位置では裏付けない）
     const th = state.threats.find((x) => x.id === m.packet.subject);
     const d = th ? Math.hypot(th.x - a.x, th.y - a.y) : Infinity;
-    const perceived = !!th && d <= threatSightReach(state, a, th);
+    const perceived = !!th && threatSense(state, a, th, d).by !== null;
     noteTrustThreatCheck(state, perceived, d <= see);
     verifyBelief(state, a, 'threat', perceived);
   }

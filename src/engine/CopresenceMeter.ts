@@ -93,9 +93,12 @@ export function noteTrustThreatCheck(state: SimulationWorldState, perceived: boo
   if (oldWouldConfirm && !perceived) bumpFamily(state, '居合わせ:信頼:噂の脅威の確かめ:旧（距離だけ）なら裏付けていたが知覚できず外れ');
 }
 
-/** 記録の書き手が生きていて、その今の W を読んだ（記録の語り口 tone ではなく）。位置は読まない。測定のみ */
-export function noteRecordLiveAuthor(state: SimulationWorldState): void {
-  bumpFamily(state, '居合わせ:接触:記録の書き手（記録を読んだ）:生きている書き手の今のWを読んだ（位置は読まない）');
+/**
+ * 記録の読み手が、書き手の W として何を読んだか（RecordedMedia.readRecords で noteContact を呼ぶたびに1回）。測定のみ。
+ * 「書き手の今のW（id で引いた）」の経路はコードにない（0。構造確認で強制して確かめる）
+ */
+export function noteRecordAuthorW(state: SimulationWorldState, what: '記録に残る書いた時点のW' | '記録に残る語り口（tone。authorW のない記録）'): void {
+  bumpFamily(state, `記録:書き手のW:${what}`);
 }
 
 /**

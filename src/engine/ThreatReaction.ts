@@ -2,7 +2,7 @@
  * 社会の者（人間・山の民・海の民）の脅威への応じ方：逃げる・戦う（防衛）・狩りに向かう。
  *
  * 何に応じるか（ThreatPerception）：
- *  1. 見えている脅威（既存の見える距離 threatSee を土台に、既存の視界の定義＝見晴らし・霧で見て取れる範囲）。いちばん近いものへ、従来どおりに応じる
+ *  1. 知覚している脅威（目：threatSee を土台に見晴らし・霧・遮蔽、耳：脅威の立てる音・振動。ThreatPerception.threatSense）。いちばん近いものへ、従来どおりに応じる
  *  2. 見えていなければ、本人の記憶に残る脅威の場所（目撃・噂・記録）。向かう時も避ける時も、行き先・避ける先は記録された場所のまま。
  *     着いて見えなければ（記録の場所から arrive の内）それ以上は動かず、脅威の今の位置へは追尾しない
  *  3. どちらもなければ反応しない（獣を避けると決めただけで場所の記録がなければ、向きは作らない）
@@ -23,7 +23,7 @@ import { meterScope } from './MeterScope';
 import { noteActed } from './SpeakerTrust';
 import { recalledThreat, seenThreatsByAgent, type RecalledThreat, type SeenThreat } from './ThreatPerception';
 import {
-  noteArrivedNothing, noteHiddenReaction, noteNoPlace, noteRecalledReaction, noteSeenReaction, omniscientAction, type ThreatAction,
+  noteArrivedNothing, noteHiddenReaction, noteNoPlace, noteReactionTarget, noteRecalledReaction, noteSeenReaction, omniscientAction, type ThreatAction,
 } from './ThreatPerceptionMeter';
 
 /** 接触の距離 */
@@ -111,6 +111,7 @@ function reactToSeen(state: SimulationWorldState, a: WorldAgent, vis: SeenThreat
     if (nd > CONTACT) {
       // 向かう点は、いま見えている脅威の位置。次の Tick の通常移動が押す（止まる距離は接触の半分。従来の止まり方と同じ）
       setReaction(state, a, { x: nearest.x, y: nearest.y, mode: 'approach', stop: CONTACT * 0.5, kind: '見えている脅威', action });
+      noteReactionTarget(state, a, vis.by);
     } else {
       nearest.hp -= 0.6 * a.combatPower * (a.job === 'mercenary' ? 1.5 : 1) * (a.hasWeapon ? 1.5 : 1);
       nearest.lastHitBy = a.id;
@@ -118,6 +119,7 @@ function reactToSeen(state: SimulationWorldState, a: WorldAgent, vis: SeenThreat
   } else if (nd < FLEE_RADIUS) {
     noteSeenReaction(state, a, '逃走', nd, alsoRecalled);
     flee(state, a, nearest, '見えている脅威');
+    noteReactionTarget(state, a, vis.by);
     // 逃げきれずに捕まった大人は、素手でも抗う
     if (nd < CONTACT && a.workCapacity > 0) nearest.hp -= 0.15 * a.combatPower;
   }

@@ -31,6 +31,9 @@ const SPECIES_SENSES: Record<Species, Senses> = {
 const MOUNTAIN_TONGUE: Senses = { eyeM: 680, eyeFade: 0.78, earM: 60, earFade: 0.1, attention: 5, memory: 18 };
 const SEA_TONGUE: Senses = { eyeM: 540, eyeFade: 0.75, earM: 260, earFade: 0.1, attention: 4, memory: 16 };
 
+/** 既存の感覚の定義のうち、いちばん遠い耳（m）。候補を探す半径にだけ使う（判断の距離ではない） */
+export const MAX_EAR_M = Math.max(...Object.values(SPECIES_SENSES).map((v) => v.earM), MOUNTAIN_TONGUE.earM, SEA_TONGUE.earM);
+
 export function sensesOf(a: { species: Species; tongue: LangId }): Senses {
   if (a.species !== 'human') return SPECIES_SENSES[a.species];
   return a.tongue === 1 ? MOUNTAIN_TONGUE : a.tongue === 3 ? SEA_TONGUE : SPECIES_SENSES.human;

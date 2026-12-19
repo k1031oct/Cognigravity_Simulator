@@ -92,6 +92,12 @@ export function sightReach(state: SimulationWorldState, a: WorldAgent, kind: See
   return shadeOf(state, a, x, y, SEEN_SIZE[kind].tall) ? r.ear : Math.max(r.eye, r.ear);
 }
 
+/** id の人の住まいを、本人が見えたものの記憶（住まい）としてまだ覚えているか */
+export function remembersHomeOf(state: SimulationWorldState, a: WorldAgent, id: number): boolean {
+  const t = a.spatial.seen.get(HOME_KEY + id);
+  return remembers(state, t) && t.kind === 'home';
+}
+
 /** まだ覚えているか */
 export const remembers = (state: { tick: number }, t: SeenThing | undefined): t is SeenThing =>
   t !== undefined && state.tick - t.tick < (t.kind === 'person' || t.kind === 'crowd' ? PERSON_MEMORY : PLACE_MEMORY);

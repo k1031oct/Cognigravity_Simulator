@@ -13,6 +13,32 @@ import type { Caravan } from '../models/SocietyTypes';
 import { infoDistance } from '../data/informationChannels';
 import { sightReach } from './space/Sight';
 import { noteCaravanFollow, noteCaravanGap, type CaravanRole } from './CopresenceMeter';
+import { bumpFamily } from './FamilyMeter';
+import { isAt } from './Venues';
+
+/**
+ * 引き受け手が隊商のそばに居合わせているか：既存の視界の定義（followCaravan と同じ。sightReach の「人」の大きさで隊商の位置を見る）で、
+ * いま隊商を知覚できているか。新しい半径は置いていない
+ */
+export function presentAtCaravan(state: SimulationWorldState, a: WorldAgent, c: Caravan): boolean {
+  return Math.hypot(c.x - a.x, c.y - a.y) <= sightReach(state, a, 'person', c.x, c.y);
+}
+
+/**
+ * 測定のみ：護衛の依頼の報酬を、隊商の到着時に誰へ払ったか・払わなかったか（SocietySystem.finishCaravan）。
+ * 「護衛:報酬:…」の欄。在席（Venues.isAt＝AT_VENUE_M）でも居合わせたかは参考に数える（判断には使わない）
+ */
+export function noteEscortPay(state: SimulationWorldState, nTakerIds: number, alive: readonly WorldAgent[], present: readonly WorldAgent[], arrived: boolean, c: Caravan): void {
+  const P = '護衛:報酬:';
+  bumpFamily(state, `${P}依頼の終わり:${arrived ? '隊商が着いた' : '行き先がなくなった（解散）'}`);
+  if (!arrived) return;
+  bumpFamily(state, `${P}引き受け手（延べ）`, nTakerIds);
+  bumpFamily(state, `${P}支払われた引き受け手（居合わせた）`, present.length);
+  bumpFamily(state, `${P}支払われなかった:亡くなっていた`, nTakerIds - alive.length);
+  bumpFamily(state, `${P}支払われなかった:居合わせなかった（隊商を知覚できない）`, alive.length - present.length);
+  for (const a of alive) bumpFamily(state, `${P}参考:在席（AT_VENUE_M）の内:${isAt(state, a, c) ? 'いた' : 'いなかった'}:${present.includes(a) ? '支払われた' : '支払われなかった'}`);
+  bumpFamily(state, `${P}依頼:${present.length > 0 ? '果たした（居合わせた者に支払い）' : alive.length > 0 ? '失敗（居合わせた引き受け手なし）' : '失敗（引き受け手なし）'}`);
+}
 
 export function followCaravan(state: SimulationWorldState, a: WorldAgent, c: Caravan): void {
   const t = a.task;

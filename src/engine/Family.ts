@@ -21,6 +21,8 @@ import { clamp } from '../utils/math';
 import { relationTo } from './Relations';
 import { buildDwellingAt } from './Exposure';
 import { beginCrossBase, hasBasePlan, maintainBasePlans } from './BaseBuilding';
+import { perceivesPerson } from './InterpreterSense';
+import { noteKinRead } from './KinReadMeter';
 import { bumpFamily, trackFamilyTick } from './FamilyMeter';
 
 /** 子の領域（人間・混血の子は潮間帯で育つ） */
@@ -203,7 +205,10 @@ function readyToLeave(state: SimulationWorldState, c: WorldAgent, parents: reado
   const ratio = c.age / Math.max(1, c.maxAge);
   if (parents.length === 0) return c.workCapacity > 0;
   const rel = parents.reduce((s, p) => s + relationTo(state, c, p.id), 0) / parents.length;
-  const parentFood = parents.reduce((s, p) => s + foodHeld(p), 0);
+  // 親の蓄えは、いま子が知覚している親の分だけ読む。知覚している親がいなければ、親の蓄えの項は読まない（遠くの親の今の蓄えは読まない）
+  const seen = parents.filter((p) => perceivesPerson(state, c, p));
+  noteKinRead(state, 'Family.readyToLeave:親の蓄え', seen.length > 0 ? '知覚' : '読まなかった', seen.length === 0);
+  const parentFood = seen.length > 0 ? seen.reduce((s, p) => s + foodHeld(p), 0) : Infinity;
   let line = INDEPENDENCE_BASE;
   line += 0.05 * c.w[3]; // 継承第一は家に長く留まる
   line -= 0.04 * c.w[0]; // 能力第一は早く出る

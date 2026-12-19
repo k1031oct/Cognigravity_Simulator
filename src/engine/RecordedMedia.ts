@@ -20,7 +20,7 @@
  *   潮珀結晶・塩像・石碑は触れると記憶残響（シルエット＋翻訳字幕）を再生するので翻訳率に +0.3。
  */
 
-import { noteContactSource, noteRecordLiveAuthor } from './CopresenceMeter';
+import { noteContactSource, noteRecordAuthorW } from './CopresenceMeter';
 import { dispose } from './WorkRounds';
 import { noteFlow } from './OwnedStock';
 import { isSocialBeing } from '../models/SpeciesSociety';
@@ -109,6 +109,7 @@ export function inscribe(
     lang: langOf(author),
     translatedFrom,
     authorId: author.id,
+    authorW: [author.w[0], author.w[1], author.w[2], author.w[3]],
     createdTick: state.tick,
     cycle: state.cycleCount,
     anchor,
@@ -331,15 +332,15 @@ function readRecords(state: SimulationWorldState): void {
       if (!wouldRemember(state, a, r.packet, got)) continue;
       remember(state, a, corruptOnReceipt(state, r.packet, got, a.id), got, r.kind, { speaker: r.authorId, clarity: Math.min(1, tr) * r.legibility });
       state.infoStats.recordsRead++;
-      // 読んだ側の記憶に書き手を残す。亡くなった書き手は記録に残る語り口（tone）で（死者との関係も記録の間は続く。Relations）
-      byId ??= new Map(state.agents.map((x) => [x.id, x]));
-      const author = byId.get(r.authorId);
-      const tone = author?.w ?? r.packet.tone;
+      // 読んだ側の記憶に書き手を残す。書き手の W は記録に残る、書いた時点の W（authorW）だけを読む（生きていても今の W は引かない）。
+      // authorW を持たない記録（この変更より前に刻まれた記録）は、これまでの記録に残る語り口（tone）で（死者との関係も記録の間は続く。Relations）
+      const tone = r.authorW ?? r.packet.tone;
       if (tone) {
-        noteContact(state, a, r.authorId, tone, 'record', author !== undefined, clarity);
+        // alive は関係の統計（rs.fromDead）にだけ使う。W・位置は読まない
+        byId ??= new Map(state.agents.map((x) => [x.id, x]));
+        noteContact(state, a, r.authorId, tone, 'record', byId.has(r.authorId), clarity);
         noteContactSource(state, '記録の書き手（記録を読んだ）');
-        // 測定のみ：生きている書き手は、記録の語り口ではなく書き手の今の W を全個体の索引から読んでいる（今回は変えていない）
-        if (author) noteRecordLiveAuthor(state);
+        noteRecordAuthorW(state, r.authorW ? '記録に残る書いた時点のW' : '記録に残る語り口（tone。authorW のない記録）');
       }
       if (r.cycle < state.cycleCount) {
         state.infoStats.ancientReads++;

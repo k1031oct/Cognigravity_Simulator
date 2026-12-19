@@ -14,7 +14,7 @@
  * 食料は隊商の積荷として道中にある間も数え、脅威に奪われた分だけ減る。
  */
 
-import { followCaravan } from './CaravanCompany';
+import { followCaravan, noteEscortPay, presentAtCaravan } from './CaravanCompany';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import { MATERIAL_UNIT_KG, carryCapKg, fitLoad, foodMixKg, foodUnitKg, loadDragAt, noteHaul } from './space/Load';
 import { askPrice, foodHeld, noteBulkTrade, sellable, sellableFar } from './Trade';
@@ -364,11 +364,13 @@ function finishCaravan(state: SimulationWorldState, c: Caravan, to: Territory | 
     const a = id !== null ? byId.get(id) : undefined;
     if (a?.task?.kind === 'caravan' && a.task.refId === c.id) a.task = null;
   }
-  // 護衛の依頼を果たした
+  // 護衛の依頼を果たした：報酬は、隊商が着いた時にそのそばに居合わせた（隊商を知覚できている）引き受け手にだけ（CaravanCompany.presentAtCaravan）
   const q = state.quests.find((x) => x.kind === 'escort' && x.targetId === c.id && x.status === 'taken');
   if (q) {
     const takers = q.takerIds.map((id) => byId.get(id)).filter((a): a is WorldAgent => !!a);
-    if (to && takers.length > 0) completeQuest(state, q, byId, takers);
+    const present = to ? takers.filter((a) => presentAtCaravan(state, a, c)) : [];
+    noteEscortPay(state, q.takerIds.length, takers, present, to !== null, c);
+    if (to && present.length > 0) completeQuest(state, q, byId, present);
     else {
       q.status = 'failed';
       releaseTakers(q, byId);

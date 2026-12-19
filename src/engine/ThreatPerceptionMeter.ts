@@ -9,13 +9,13 @@ import { infoDistance } from '../data/informationChannels';
 import { THREAT_DEFINITIONS } from '../data/threats';
 import { bumpFamily } from './FamilyMeter';
 import { threatGroup } from './ThreatShiftMeter';
-import { sensesOf, SEEN_SIZE } from '../data/senses';
-import { shadeOf } from './space/Occlusion';
+import { sensesOf } from '../data/senses';
 import { vantageAt } from './space/Terrain';
 import { mistBetween } from './space/Sight';
-import { meterScope } from './MeterScope';
 import { recalledThreatMemory } from './InformationPropagation';
-import type { RecalledThreat } from './ThreatPerception';
+import type { RecalledThreat, ThreatSense } from './ThreatPerception';
+
+const SP: Record<string, string> = { human: '人間', highlander: '山の民', abyssal: '海の民' };
 import type { Threat } from './ThreatSystem';
 
 export type ThreatAction = '逃走' | '防衛' | '狩り';
@@ -99,7 +99,7 @@ export function noteNoPlace(state: SimulationWorldState, a: WorldAgent, action: 
 }
 
 /**
- * 距離は threatSee の内なのに霧・見晴らしで見えなかった脅威がいた人の、その Tick の反応（見えている脅威がなかった人。種族・行動別）。
+ * 距離は threatSee の内なのに霧・見晴らし・遮蔽で見えず音も届かなかった脅威がいた人の、その Tick の反応（見えている脅威がなかった人。種族・行動別）。
  * acted＝記録の場所へ反応した行動（なければ null）。判断には使わない
  */
 export function noteHiddenReaction(state: SimulationWorldState, a: WorldAgent, acted: ThreatAction | null, rec: RecalledThreat | null): void {
@@ -137,31 +137,48 @@ export function omniscientAction(
 }
 
 /**
- * 視界の測定：脅威の位置から候補になった社会の者と脅威の組（延べ Tick）。d＝実際の距離、reach＝その人がいま見て取れる距離（threatSee×見晴らし×霧）、base＝threatSee。
- * 判断には使わない。遮蔽は脅威に高さの定義がないので判断へ接続しておらず、ここでは人の高さ（SEEN_SIZE.person.tall）を仮に当てた参考の件数だけを、比較の測定が on の時に数える
+ * 知覚の測定：脅威の位置から候補になった社会の者と脅威の組（延べ Tick）。d＝実際の距離、sense＝ThreatPerception.threatSense の結果、base＝threatSee。
+ * 判断には使わない（数えるだけ）。カウンタ（「知覚:<対象>:視界:」の下）：
+ *  - 「目で見えた」「音・振動で知った:<種族>」：知覚できた経路（目が先。目で見えなければ耳）
+ *  - 「threatSee の内だが知覚できなかった:原因:<遮蔽:地面|遮蔽:建物|霧のみ|見晴らし（窪地）のみ|霧と見晴らし>」：目で見えず、音も届かなかった
+ *  - 「threatSee の内で目では見えず音・振動で知った:目で見えなかった原因:<…>:<種族>」：従来（霧・見晴らし）と遮蔽の内訳
  */
-export function noteSightPair(state: SimulationWorldState, a: WorldAgent, t: Threat, d: number, reach: number, base: number): void {
+export function noteSightPair(state: SimulationWorldState, a: WorldAgent, t: Threat, d: number, sense: ThreatSense, base: number): void {
   const M = state.scale.sizeM;
   const P = `知覚:${threatGroup(a)}:視界:`;
+  const sp = SP[a.species] ?? a.species;
   bumpFamily(state, `${P}候補になった組（延べTick）`);
-  if (d > base && d <= reach) {
-    bumpFamily(state, `${P}threatSee の外だが見晴らしで見えた（延べTick）`);
-    maxOf(state, `${P}threatSee の外で見えた距離の最大（m）`, d * M);
-  }
-  if (d <= base) {
-    if (d <= reach) bumpFamily(state, `${P}threatSee の内で見えた（延べTick）`);
-    else {
-      const vantage = vantageAt(state, a.x, a.y);
-      const fog = 1 - sensesOf(a).eyeFade * Math.max(0, Math.min(1, mistBetween(state, a, t.x, t.y)));
-      const byFog = d > base * vantage * fog && d <= base * vantage;
-      const byVantage = d > base * vantage * fog && d <= base * fog;
-      bumpFamily(state, `${P}threatSee の内だが見えなかった（延べTick）`);
-      bumpFamily(state, `${P}threatSee の内だが見えなかった:原因:${byFog ? '霧のみ' : byVantage ? '見晴らし（窪地）のみ' : '霧と見晴らし'}`);
-      bumpFamily(state, `${P}threatSee の内だが見えなかった:${a.species === 'abyssal' ? '音・振動で知る種族（脅威の音の定義がなく接続していない）' : '目で見る種族'}`);
+  if (sense.by === 'eye') {
+    bumpFamily(state, `${P}目で見えた（延べTick）`);
+    if (d > base) {
+      bumpFamily(state, `${P}threatSee の外だが見晴らしで見えた（延べTick）`);
+      maxOf(state, `${P}threatSee の外で見えた距離の最大（m）`, d * M);
     }
+  } else if (sense.by === 'ear') {
+    bumpFamily(state, `${P}音・振動で知った:${sp}（延べTick）`);
+    maxOf(state, `${P}音・振動で知った距離の最大（m）:${sp}`, d * M);
   }
-  if (meterScope.compare && d <= reach) {
-    const shade = shadeOf(state, a, t.x, t.y, SEEN_SIZE.person.tall);
-    bumpFamily(state, `${P}見えた組のうち、人の高さを仮に当てると間の地面・建物に遮られる（参考・判断に不使用）:${shade ?? '遮られない'}`);
+  // 目で見えなかった原因（遮蔽か、従来の霧・見晴らしか）
+  const why = (): string => {
+    if (sense.shade) return `遮蔽:${sense.shade === 'ground' ? '地面' : '建物'}`;
+    const vantage = vantageAt(state, a.x, a.y);
+    const fog = 1 - sensesOf(a).eyeFade * Math.max(0, Math.min(1, mistBetween(state, a, t.x, t.y)));
+    const byFog = d > base * vantage * fog && d <= base * vantage;
+    const byVantage = d > base * vantage * fog && d <= base * fog;
+    return byFog ? '霧のみ' : byVantage ? '見晴らし（窪地）のみ' : '霧と見晴らし';
+  };
+  if (d > base || sense.by === 'eye') return;
+  if (sense.by === 'ear') {
+    bumpFamily(state, `${P}threatSee の内で目では見えず音・振動で知った:目で見えなかった原因:${why()}:${sp}（延べTick）`);
+    return;
   }
+  const w = why();
+  bumpFamily(state, `${P}threatSee の内だが知覚できなかった（延べTick）`);
+  bumpFamily(state, `${P}threatSee の内だが知覚できなかった:原因:${w}`);
+  bumpFamily(state, `${P}threatSee の内だが知覚できなかった:種族:${sp}`);
+}
+
+/** 反応の向かう先・離れる先に使った脅威の位置が、その Tick に本人が知覚した脅威のものだったか（反応ごと）。知覚外の現在位置の使用を数える */
+export function noteReactionTarget(state: SimulationWorldState, a: WorldAgent, by: 'eye' | 'ear' | null): void {
+  bumpFamily(state, `知覚:${threatGroup(a)}:反応先:${by === 'eye' ? '目で見えている脅威の位置' : by === 'ear' ? '音・振動で知った脅威の位置' : '知覚外の現在位置（使用）'}`);
 }

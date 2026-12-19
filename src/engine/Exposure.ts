@@ -29,6 +29,9 @@ import { chillOf, mistOf } from './space/Climate';
 import { practise } from './Skills';
 import { reachableBands } from './Harvesting';
 import { isAt } from './Venues';
+import { perceivesPerson } from './InterpreterSense';
+import { noteKinRead } from './KinReadMeter';
+import { remembersHomeOf } from './space/Sight';
 import { noteCausal } from './EmergenceMeter';
 
 const EXPOSURE_INTERVAL = 4;
@@ -195,6 +198,29 @@ const MEND_MIN = 0.25;
  * 1生活日に1度：衣を作ったことのある人間の大人（clothingSpecies が自分の種族）は、擦り切れかけた衣を繕い、
  * 衣のない自分の子が身をさらしていれば作ってやる（材は自分で採る。採れなければ作れない）
  */
+/**
+ * 親の住まいで育ったか（自分の住まいを建てる手本があるか）：本人がいま知覚している親に住まいがあるか、
+ * 本人の見えたものの記憶に親の住まいが残っている時だけ。遠くの親の今の住まいは読まない
+ */
+function knowsParentHome(state: SimulationWorldState, a: WorldAgent, byId: Map<number, WorldAgent>): boolean {
+  let old = false;
+  for (const id of [a.motherId, a.fatherId]) {
+    if (id < 0) continue;
+    const p = byId.get(id);
+    if (p?.dwelling) old = true;
+    if (p && p.dwelling && perceivesPerson(state, a, p)) {
+      noteKinRead(state, 'Exposure:親の住まいがあるか（自分の住まいを建てる）', '知覚');
+      return true;
+    }
+    if (remembersHomeOf(state, a, id)) {
+      noteKinRead(state, 'Exposure:親の住まいがあるか（自分の住まいを建てる）', '保持');
+      return true;
+    }
+  }
+  noteKinRead(state, 'Exposure:親の住まいがあるか（自分の住まいを建てる）', '読まなかった', old);
+  return false;
+}
+
 export function processClothingCare(state: SimulationWorldState): void {
   const ns = state.necessities;
   const phase = state.tick % CARE_INTERVAL;
@@ -209,7 +235,7 @@ export function processClothingCare(state: SimulationWorldState): void {
       if (partner?.dwelling && partner.dwelling.species === a.species) {
         a.dwelling = partner.dwelling;
         ns.dwellingsShared++;
-      } else if (a.exposureLevel >= 0.15 && [a.motherId, a.fatherId].some((id) => byId!.get(id)?.dwelling) && buildDwelling(state, a)) {
+      } else if (a.exposureLevel >= 0.15 && knowsParentHome(state, a, byId) && buildDwelling(state, a)) {
         ns.dwellingsLearned++;
       }
     }
@@ -248,6 +274,10 @@ export function processClothingCare(state: SimulationWorldState): void {
     // 不在だけの失敗：makeClothing は体力20以上で不在の時だけ何も動かさず false を返す（体力は動かないので、失敗のあとに a.energy>=20 かつ不在なら不在だけが理由）
     let skippedAbsent = 0;
     for (const c of children.get(a.id) ?? []) {
+      // 子の衣・身のさらしは、いま親が子を知覚している時だけ読む（遠くの子の今の状態は読まない）
+      const seesChild = perceivesPerson(state, a, c);
+      noteKinRead(state, 'Exposure:子の衣（子の身のさらし・衣）', seesChild ? '知覚' : '読まなかった', !seesChild && !(c.clothing > 0.1 && c.clothingSpecies === c.species) && c.exposureLevel >= 0.15);
+      if (!seesChild) continue;
       if ((c.clothing > 0.1 && c.clothingSpecies === c.species) || c.exposureLevel < 0.15 || a.energy < 30) continue;
       if (!makeClothing(state, a, c)) {
         if (a.energy >= 20 && !isAt(state, c, a)) {

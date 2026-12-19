@@ -173,6 +173,8 @@ export interface RecordedMedium {
   lang: LangId;
   translatedFrom?: LangId;
   authorId: number;
+  /** 書き手が書いた時点の W（読み手は記録に残るこの値だけを読む。書き手の今の W は読まない） */
+  authorW?: [number, number, number, number];
   createdTick: number;
   /** 刻まれた文明紀（前の文明紀の記録を読むと記憶残響になる） */
   cycle: number;

@@ -38,6 +38,7 @@ import { dispatchCaravan } from './SocietySystem';
 import { addOrgRecord } from './OrganizationSystem';
 import { carryExcluded, recordTrade } from './TradeLedger';
 import { nearbyAgents } from './InformationPropagation';
+import { noteKinRead } from './KinReadMeter';
 import { gatherPlace, isAt } from './Venues';
 import { jostleLoad, noteHaulDone } from './space/SpatialEvents';
 import { settleSighting } from './space/Sight';
@@ -145,7 +146,7 @@ function noteFootTrip(state: SimulationWorldState, t: CarryTrip): void {
 
 /* ─────────────────────────── 買い出し ─────────────────────────── */
 
-/** 買い出しの先：自分が前に買えた所、なければ自分が見た市・売る荷を運ぶ人・集落、なければ家族か近くの人から聞いた所 */
+/** 買い出しの先：自分が前に買えた所、なければ自分が見た市・売る荷を運ぶ人・集落、なければ声の届く範囲（HEAR_M）にいる人（家族も同じ）から聞いた所。遠くの家族の覚えは読まない */
 function sourceFor(state: SimulationWorldState, a: WorldAgent): WorldAgent['foodSource'] {
   if (fresh(state, a.foodSource)) return a.foodSource;
   const seen = seenSource(state, a, tradeReach(state) * 0.6);
@@ -160,7 +161,10 @@ function sourceFor(state: SimulationWorldState, a: WorldAgent): WorldAgent['food
     if (o === a || o.foodSource === null || state.tick - o.foodSource.tick >= HEARSAY_TICKS) continue;
     // 聞き伝えは、その人が自分で買えた新しい場所だけ（又聞きは伝わらない）
     if (o.foodSource.heard || o.foodSource.seen) continue;
-    if (kin.includes(o.id) || (Math.abs(o.x - a.x) <= hear && Math.abs(o.y - a.y) <= hear && Math.hypot(o.x - a.x, o.y - a.y) <= hear)) {
+    const inHear = Math.abs(o.x - a.x) <= hear && Math.abs(o.y - a.y) <= hear && Math.hypot(o.x - a.x, o.y - a.y) <= hear;
+    // 家族でも、声の届く範囲の外にいれば聞けない（測定のみ：家族の覚えを読んだか・旧なら距離を問わず読んでいたか）
+    if (kin.includes(o.id)) noteKinRead(state, 'Carrying.sourceFor:家族からの聞き伝え', inHear ? '知覚' : '読まなかった', !inHear);
+    if (inHear) {
       if (!heard || o.foodSource!.tick > heard.foodSource!.tick || (o.foodSource!.tick === heard.foodSource!.tick && o.id < heard.id)) heard = o;
     }
   }

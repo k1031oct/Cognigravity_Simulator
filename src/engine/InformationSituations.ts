@@ -39,7 +39,7 @@ import {
 import { considerWritingRecord, processRecordedMedia } from './RecordedMedia';
 import { gatherPlace, isAt, noteWatch } from './Venues';
 import { metersToNorm } from '../data/worldScale';
-import { threatSightReach, threatSightSearch } from './ThreatPerception';
+import { threatSense, threatSightSearch } from './ThreatPerception';
 
 /** 脅威が動いて新しい目撃になる距離と、見続けているときに数え直す間隔 */
 const THREAT_RESIGHT_TICKS = 6;
@@ -130,7 +130,7 @@ function perceiveThreats(state: SimulationWorldState, env: EnvClocks): void {
       if (!isInformationAgent(a)) continue;
       if (Math.abs(a.x - t.x) > see || Math.abs(a.y - t.y) > see) continue;
       const d = Math.hypot(a.x - t.x, a.y - t.y);
-      if (d > see || d > threatSightReach(state, a, t)) continue;
+      if (d > see || !threatSense(state, a, t, d).by) continue;
       // 同じ脅威の目撃はひとつの情報を共有する。動いたか時間が経てば、新しい目撃になる
       const p = t.infoPacket;
       if (!p || state.tick - p.originTick >= THREAT_RESIGHT_TICKS || Math.hypot(p.x - t.x, p.y - t.y) >= resight) {

@@ -1,7 +1,7 @@
 /**
  * 目的の一致から生まれる共同体（性質定義 7-1〜7-3）
  *
- * 共同体はクラスタ検出で見つけるものではない。前提は、2人が近くにいて考え方（W）が近いこと。
+ * 共同体はクラスタ検出で見つけるものではない。前提は、2人が近くにいて（本人がいま相手を知覚していて）考え方（W）が近いこと。
  * そのうえで目的（「不満の解消」か「求める未来」、種類の粒度）が一致したとき、共同体の芽が生まれる。
  * 三人目からは、芽の目的と一致し、構成員と考え方が近ければ加わる。
  * 芽は「誘う」ことでも生まれる・育つ：帰属を重んじる構成員（w3 が高い）は、近くの考え方の近い人を誘い、
@@ -20,7 +20,13 @@ import type { WorldAgent } from '../models/WorldAgent';
 import { getCommunityDefinition } from '../data/conflictsAndCommunities';
 import type { CommunityTypeId } from '../data/conflictsAndCommunities';
 import { infoDistance } from '../data/informationChannels';
-import { groupForces, presentForces, pushOverPull } from './WForces';
+import { presentForces, pushOverPull, type WForce } from './WForces';
+import { nearbyAgents } from './InformationPropagation';
+import { perceivesPerson, personFix } from './InterpreterSense';
+import { meterScope } from './MeterScope';
+import {
+  noteCommunityInvite, noteCommunityJoin, noteCommunityLeave, noteJoinCandidate, noteLeaveCompare, noteLeaveReview, type LeaveBasis,
+} from './CommunityMeter';
 import { easeGrievance } from './Grievance';
 import { reportDeed } from './Renown';
 
@@ -136,18 +142,53 @@ export function classifyCommunity(purpose: PurposeKind, members: WorldAgent[]): 
 
 
 /**
+ * 本人の接触の記憶（会話・記録で受け取った時に残した引力・斥力）のうち、仲間について持つものの平均。
+ * 仲間の今の W は読まない（記憶に残る受け取った時の値だけ）。記憶がなければ null
+ */
+function rememberedForces(a: WorldAgent, members: readonly WorldAgent[]): WForce | null {
+  let pull = 0;
+  let push = 0;
+  let wsum = 0;
+  for (const c of a.contacts) {
+    if (c.fromId === a.id || c.pull === undefined || c.push === undefined || !members.some((m) => m.id === c.fromId)) continue;
+    const w = Math.max(0.05, c.strength);
+    pull += c.pull * w;
+    push += c.push * w;
+    wsum += w;
+  }
+  return wsum > 0 ? { pull: pull / wsum, push: push / wsum } : null;
+}
+
+/** 本人がいま知覚している、既存の距離（near）の内の人（候補。全員の配列は走査しない。空間の区切りの候補を id 順に） */
+function perceivedAround(state: SimulationWorldState, a: WorldAgent, pool: ReadonlySet<WorldAgent>, near: number): WorldAgent[] {
+  const out: WorldAgent[] = [];
+  for (const o of nearbyAgents(state, a.x, a.y, near)) {
+    if (o === a || !pool.has(o) || Math.abs(o.x - a.x) > near || Math.abs(o.y - a.y) > near || Math.hypot(o.x - a.x, o.y - a.y) > near) continue;
+    const seen = perceivesPerson(state, a, o);
+    noteJoinCandidate(state, seen);
+    if (seen) out.push(o);
+  }
+  return out.sort((p, q) => p.id - q.id);
+}
+
+/**
  * 毎ティック呼ぶ。人それぞれ自分の見直しの日に：
- *  - 共同体にいる人は、目的が変わって仲間と合わなくなったり、遠く離れたりしたら抜ける
- *  - いない人は、近くにいる考え方の近い人と目的が一致すれば、その人の共同体に加わるか、二人で芽を立てる
- *  - 帰属を重んじる構成員は、近くの考え方の近い人を誘う
+ *  - 共同体にいる人は、目的が変わって（接触の記憶・そばで知覚した仲間からの）斥力が引力を上回ったり、
+ *    本人が知っている仲間の居場所（いま知覚している仲間の位置・最後に見た場所）がどれも遠く（near×4 の外）、または一人も知らなければ抜ける
+ *  - いない人は、いま知覚している、近くの考え方の近い人と目的が一致すれば、その人の共同体に加わるか、二人で芽を立てる
+ *  - 帰属を重んじる構成員は、いま知覚している近くの考え方の近い人を誘う
+ * 構成員の現在位置の平均・知覚していない人の位置は使わない。共同体の台帳（state.communities）は世界の側の記録のまま
  */
 export function processCommunities(state: SimulationWorldState, humans: WorldAgent[]): void {
   const phase = state.tick % BUD_REVIEW_TICKS;
   const byId = new Map(state.agents.map((a) => [a.id, a]));
+  const pool = new Set(humans);
   const near = infoDistance(state.scale, 'deedSee') * 0.6;
   const communityOf = new Map<number, Community>();
   for (const c of state.communities) for (const id of c.memberIds) communityOf.set(id, c);
   const membersOf = (c: Community): WorldAgent[] => c.memberIds.map((id) => byId.get(id)).filter((x): x is WorldAgent => x !== undefined && isSocialBeing(x));
+  const perceivedNear = (a: WorldAgent, ms: readonly WorldAgent[]): WorldAgent[] =>
+    ms.filter((m) => m !== a && Math.hypot(m.x - a.x, m.y - a.y) <= near && perceivesPerson(state, a, m));
 
   for (const a of humans) {
     if (a.id % BUD_REVIEW_TICKS !== phase) continue;
@@ -155,32 +196,63 @@ export function processCommunities(state: SimulationWorldState, humans: WorldAge
     const purpose = purposeOf(state, a);
     if (mine) {
       const ms = membersOf(mine);
-      const cx = mean(ms.map((m) => m.x));
-      const cy = mean(ms.map((m) => m.y));
-      // 目的が変わり、実際に接した仲間（記憶がなければそばの仲間）からの斥力が引力を上回れば離れる（集団平均 W は使わない）
-      const f = groupForces(a, ms) ?? presentForces(a, ms.filter((m) => Math.hypot(m.x - a.x, m.y - a.y) <= near));
+      // 目的が変わり、実際に接した仲間の記憶（なければ、そばでいま知覚している仲間）からの斥力が引力を上回れば離れる（集団平均 W・仲間の今の W は使わない）
+      const remembered = rememberedForces(a, ms);
+      const f = remembered ?? presentForces(a, perceivedNear(a, ms));
       const drifted = purpose !== mine.purpose && f !== null && f.push > f.pull;
-      if (drifted || Math.hypot(a.x - cx, a.y - cy) > near * 4) {
+      // 仲間の居場所は本人が知っている分だけ：いま知覚している位置か、最後に見た場所
+      let nPerceived = 0;
+      let nHeld = 0;
+      let nUnknown = 0;
+      let nearestKnown = Infinity;
+      for (const m of ms) {
+        if (m === a) continue;
+        const fix = personFix(state, a, m.id, m);
+        if (!fix) {
+          nUnknown++;
+          continue;
+        }
+        if (fix.how === 'perceived') nPerceived++;
+        else nHeld++;
+        nearestKnown = Math.min(nearestKnown, Math.hypot(fix.x - a.x, fix.y - a.y));
+      }
+      noteLeaveReview(state, nPerceived, nHeld, nUnknown);
+      const lost = nearestKnown > near * 4;
+      if (meterScope.compare) {
+        // 比較のためだけ：旧の判定（構成員の現在位置の平均）。判断には使わない
+        const cx = mean(ms.map((m) => m.x));
+        const cy = mean(ms.map((m) => m.y));
+        noteLeaveCompare(state, drifted || Math.hypot(a.x - cx, a.y - cy) > near * 4, drifted || lost);
+      }
+      if (drifted || lost) {
+        const basis: LeaveBasis = drifted
+          ? remembered
+            ? '目的が変わり斥力が上回った（接触の記憶）'
+            : '目的が変わり斥力が上回った（そばで知覚した仲間）'
+          : nPerceived + nHeld === 0
+            ? '仲間の居場所を一人も知らない（知覚も最後に見た場所もない）'
+            : '知っている仲間の居場所がすべて遠い（知覚・最後に見た場所）';
+        noteCommunityLeave(state, basis);
         mine.memberIds = mine.memberIds.filter((id) => id !== a.id);
         communityOf.delete(a.id);
         continue;
       }
       liveTogether(state, a, mine, ms, near);
-      if (a.w[2] >= INVITER_W3 && ms.length < MAX_MEMBERS) invite(state, a, mine, humans, communityOf, near);
+      if (a.w[2] >= INVITER_W3 && ms.length < MAX_MEMBERS) invite(state, a, mine, perceivedAround(state, a, pool, near), communityOf);
       continue;
     }
     if (!purpose) continue;
-    for (const o of humans) {
-      if (o === a || Math.abs(o.x - a.x) > near || Math.abs(o.y - a.y) > near) continue;
-      if (Math.hypot(o.x - a.x, o.y - a.y) > near || pushOverPull(a.w, o.w)) continue;
+    for (const o of perceivedAround(state, a, pool, near)) {
+      if (pushOverPull(a.w, o.w)) continue;
       const theirs = communityOf.get(o.id);
       if (theirs) {
         if (theirs.purpose !== purpose || theirs.memberIds.length >= MAX_MEMBERS) continue;
         const tm = membersOf(theirs);
-        const tf = groupForces(a, tm) ?? presentForces(a, tm.filter((m) => Math.hypot(m.x - a.x, m.y - a.y) <= near));
+        const tf = rememberedForces(a, tm) ?? presentForces(a, perceivedNear(a, tm));
         if (tf && tf.push > tf.pull) continue;
         theirs.memberIds.push(a.id);
         communityOf.set(a.id, theirs);
+        noteCommunityJoin(state, a, o, false);
         break;
       }
       if (purposeOf(state, o) !== purpose) continue;
@@ -188,6 +260,7 @@ export function processCommunities(state: SimulationWorldState, humans: WorldAge
       state.communities.push(bud);
       communityOf.set(a.id, bud);
       communityOf.set(o.id, bud);
+      noteCommunityJoin(state, a, o, true);
       break;
     }
   }
@@ -219,24 +292,17 @@ function liveTogether(state: SimulationWorldState, a: WorldAgent, c: Community, 
   }
 }
 
-/** 誘う：近くの考え方の近い人を誘う。目的を持たない人は誘われた目的を自分のものにし、目的が同じ人もそのまま加わる */
-function invite(
-  state: SimulationWorldState,
-  a: WorldAgent,
-  c: Community,
-  humans: WorldAgent[],
-  communityOf: Map<number, Community>,
-  near: number
-): void {
-  for (const o of humans) {
-    if (communityOf.has(o.id) || Math.abs(o.x - a.x) > near || Math.abs(o.y - a.y) > near) continue;
+/** 誘う：いま知覚している近くの考え方の近い人を誘う。目的を持たない人は誘われた目的を自分のものにし、目的が同じ人もそのまま加わる */
+function invite(state: SimulationWorldState, a: WorldAgent, c: Community, perceived: readonly WorldAgent[], communityOf: Map<number, Community>): void {
+  for (const o of perceived) {
     // 誘われる側から見た引力。斥力が上回れば応じない
-    if (Math.hypot(o.x - a.x, o.y - a.y) > near || pushOverPull(o.w, a.w)) continue;
+    if (communityOf.has(o.id) || pushOverPull(o.w, a.w)) continue;
     const theirs = purposeOf(state, o);
     if (theirs !== null && theirs !== c.purpose && theirs !== 'future_stillness') continue;
     c.memberIds.push(o.id);
     c.invited++;
     communityOf.set(o.id, c);
+    noteCommunityInvite(state, a, o);
     return;
   }
 }

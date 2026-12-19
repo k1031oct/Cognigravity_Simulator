@@ -28,6 +28,8 @@ import { isAt } from './Venues';
 import { MATERIAL_UNIT_KG, carryCapKg, fitLoad, loadKg, noteHaul } from './space/Load';
 import { bump, dyingOfAge, whyNotAdvanced } from './BaseBuildMeter';
 import { baseOf, moveIn } from './Family';
+import { perceivesPerson } from './InterpreterSense';
+import { noteKinRead } from './KinReadMeter';
 
 /** 材の量の端数（これ以下は「足りている・0」とみなす） */
 const EPS = 1e-6;
@@ -141,7 +143,14 @@ export function maintainBasePlans(state: SimulationWorldState): void {
       endPlan(state, a, '伴侶の喪失（別れ・伴侶でなくなった）');
       continue;
     }
-    if (baseOf(a) ?? baseOf(partner)) {
+    // 伴侶の拠点は、いま本人が伴侶を知覚している時だけ読む（自分の拠点は自分の記録）
+    let shared = baseOf(a);
+    if (!shared) {
+      const seesPartner = perceivesPerson(state, a, partner);
+      noteKinRead(state, 'BaseBuilding:伴侶の拠点（計画の終わり）', seesPartner ? '知覚' : '読まなかった', !seesPartner && baseOf(partner) !== null);
+      if (seesPartner) shared = baseOf(partner);
+    }
+    if (shared) {
       endPlan(state, a, '既存の拠点を共有');
       continue;
     }
@@ -238,6 +247,15 @@ export function advanceBasePlan(state: SimulationWorldState, a: WorldAgent): Poi
  * 荷を背負っている往復の途中では交代しない。荷を持っていない（まだ採っていない・空手で戻る）往復なら、動けない運び手に代わって他方が始めてよい
  */
 function isCarrierNow(state: SimulationWorldState, a: WorldAgent, partner: WorldAgent): boolean {
+  // 伴侶の計画・体力・動けるかは、いま本人が伴侶を知覚している時だけ読む。知覚できなければ伴侶の様子は分からないので、
+  // 自分の記録（自分の計画）と自分の体だけで決める：自分が動ける（advanceBasePlan の ableToHaul を通った）ので自分が担う
+  const seesPartner = perceivesPerson(state, a, partner);
+  noteKinRead(state, 'BaseBuilding:伴侶の計画・体力（往復の担い手）', seesPartner ? '知覚' : '読まなかった', !seesPartner);
+  if (!seesPartner) {
+    bump(state, 'carrier:伴侶を知覚できず、自分の計画と体で担う');
+    bump(state, `carrier:伴侶を知覚できず、自分の計画と体で担う:${a.species}`);
+    return true;
+  }
   const pp = partner.basePlan;
   const partnerStuck = !ableToHaul(partner) || !pp || pp.advanced < state.tick - 1;
   if (pp && (pp.trip || pp.carry > 0)) {

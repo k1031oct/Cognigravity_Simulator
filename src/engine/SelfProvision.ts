@@ -27,6 +27,8 @@ import { TOOL_WORK_BONUS } from '../data/worldConstants';
 import { clamp } from '../utils/math';
 import { partsTaker } from './Harvesting';
 import { nearbyAgents } from './InformationPropagation';
+import { perceivesPerson } from './InterpreterSense';
+import { noteKinRead } from './KinReadMeter';
 import { personalDailyFoodNeed } from './PopulationCarryingCapacity';
 import { carryCapKg, loadKg } from './space/Load';
 import { skillLevel } from './Skills';
@@ -113,11 +115,15 @@ function pickSpot(state: SimulationWorldState, a: WorldAgent): { x: number; y: n
     sd = d;
   }
   if (seen) return { x: seen.x, y: seen.y, src: 'seen' };
-  // 3. 伴侶・親の覚え（家族から聞いた場所）
+  // 3. 伴侶・親の覚え（家族から聞いた場所）。聞けるのは、いま本人が知覚している家族からだけ（遠くの家族の覚えは読まない）
   for (const id of [a.partnerId ?? -1, a.motherId, a.fatherId]) {
     if (id < 0) continue;
     const kin = state.agents.find((x) => x.id === id);
-    const s = kin?.foodSpots.find((x) => x.ok > x.fail);
+    if (!kin) continue;
+    const perceived = perceivesPerson(state, a, kin);
+    noteKinRead(state, 'SelfProvision.pickSpot:家族の覚えた採り場', perceived ? '知覚' : '読まなかった', !perceived && kin.foodSpots.some((x) => x.ok > x.fail));
+    if (!perceived) continue;
+    const s = kin.foodSpots.find((x) => x.ok > x.fail);
     if (s) return { x: s.x, y: s.y, src: 'rumor' };
   }
   // 4. 覚えがなければ、住まいの近くの浜（海側）を、日ごとにずらして歩いて探す

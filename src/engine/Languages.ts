@@ -28,6 +28,7 @@ import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import { nearbyAgents } from './InformationPropagation';
 import { earnFrom, practise, skillLevel } from './Skills';
 import { noteRound } from './WorkReturns';
+import { noteKinRead } from './KinReadMeter';
 
 /** 1回聞くごとの習熟の伸び（残りの伸びしろ × 知性と w2 の係数に掛かる） */
 const LEARN_PER_HEAR = 0.01;
@@ -253,6 +254,8 @@ export function processLanguages(state: SimulationWorldState): void {
       if (!k) continue;
       const kl = langOf(k);
       if (kl === own || Math.hypot(k.homeX - a.homeX, k.homeY - a.homeY) > near) continue;
+      // 同居の言葉の学びは本人の判断ではない（暮らしの中で聞いて覚える世界の処理）。今回は変えていない。測定のみ
+      noteKinRead(state, 'Languages:同居の言葉の学び', '世界処理（判断でない・距離を問わず読む・未変更）');
       a.langHeard[kl] = state.tick;
       gain(state, a, kl, LEARN_COHABIT * learnRate(a));
     }
