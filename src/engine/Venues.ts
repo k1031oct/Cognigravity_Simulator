@@ -35,7 +35,7 @@ const USER_MEMORY = FOOD_DAY_TICKS * 5;
 /** 同じ種類の施設どうしの間（m）・施設の利用に数える距離（m）・人が通う距離（住まいから、m） */
 const SPACING_M = 800;
 const VENUE_REACH_M = 300;
-const VISIT_M = 1500;
+export const VISIT_M = 1500;
 /** 使われないまま薄れて消えるまで */
 const FADE_TICKS = FOOD_DAY_TICKS * 10;
 /** 着いたとみなす距離（m） */

@@ -30,6 +30,7 @@ import { sectionLandShare } from './landShareSection.mjs';
 import { sectionOwnDayDecay } from './ownDayDecaySection.mjs';
 import { sectionVenueOwnTime } from './venueOwnTimeSection.mjs';
 import { sectionMerchantExchange } from './merchantExchangeSection.mjs';
+import { sectionWorkBench } from './workBenchSection.mjs';
 
 const args = process.argv.slice(2);
 const modes = new Set(args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--'))));
@@ -286,6 +287,7 @@ function sectionMain(title, rs) {
   sectionOwnDayDecay(rs, { L, f, row, head });
   sectionVenueOwnTime(rs, { L, f, row, head });
   sectionMerchantExchange(rs, { L, f, row, head });
+  sectionWorkBench(rs, { L, f, row, head });
   sectionSelfRound(rs);
 }
 

@@ -44,6 +44,7 @@ import { isHoarding } from '../engine/DesireWealth';
 import { AMBER_KG, fitLoad } from '../engine/space/Load';
 import { stayIfTooYoung } from '../engine/ChildWork';
 import { effectHere, noteAutonomyBranch } from '../engine/PlaceEffect';
+import { benchFor, noteBench, noteBenchMade } from '../engine/WorkBench';
 
 /** 自宅で休んで体力を戻せる近さ（既存の値。体力35未満の自宅休息と夜の休息で同じ） */
 const HOME_REST_NEAR = 0.05;
@@ -338,31 +339,34 @@ export function behaveHuman(
   }
 
   if (behavior === 'workshop') {
-    // 作る場所は、工房が結晶化していればそこ、なければ集落の空き地（材料と客の集まる所）、それもなければ自分の住まい
-    const workshop = venueFor(state, agent, 'workshop');
-    const clearing = agent.territoryId !== null ? gatherPlace(state, agent) : null;
-    const bench = workshop ?? (clearing ? { x: clearing.x + metersToNorm(state.scale, 50), y: clearing.y } : { x: agent.homeX, y: agent.homeY });
-    bumpFamily(state, workshop ? '職場:工房:結晶した工房' : clearing ? '職場:工房:式（集まり場+50m。置き換えていない）' : '職場:工房:住まい');
-    agent.intent = workshop ? `独自人間周期[昼]：${workshop.name}で量産品クラフト` : clearing ? '独自人間周期[昼]：集落の空き地で量産品クラフト' : '独自人間周期[昼]：住まいで量産品クラフト';
-    if (isAt(state, agent, bench)) markWork(state, agent);
+    // 作る場所は、本人が見て覚えている工房（住まいから通える所）、なければ自分の住まい（WorkBench。2026-12-20 その6）。
+    // 集まり場+50m のような世界の式による仕事場はない。着いている間だけ働いたことになる
+    const bench = benchFor(state, agent);
+    bumpFamily(state, bench.venue ? '職場:工房:本人が覚えている工房' : '職場:工房:住まい');
+    agent.intent = bench.venue ? `独自人間周期[昼]：${bench.venue.name}で量産品クラフト` : '独自人間周期[昼]：住まいで量産品クラフト';
+    const atBench = isAt(state, agent, bench);
+    if (atBench) markWork(state, agent);
+    noteBench(state, agent, bench, atBench && !waitingForSupply(state, agent));
     // 量産品（手袋）を作るのは道具職人だけで、材を使う。材がなければ止まる（職に就いているだけで品は増えない。docs/human-emergence-stage1-fix-spec-2026-12-14.md 2章）
-    if (isAt(state, agent, bench) && agent.job === 'artisan' && !waitingForSupply(state, agent)) {
+    if (atBench && agent.job === 'artisan' && !waitingForSupply(state, agent)) {
       // 売れ残りが手元に溜まるほど、覚えている値段が下がるほど手が鈍る（市場はない。Trade）
       const demandPace = clamp(agent.priceSeen.gloves / FIRST_PRICES.gloves, 0.25, 1.5) * clamp(1.5 - 0.1 * agent.larder.wares, 0.2, 1);
       agent.craftProgress += CRAFT_PROGRESS_PER_TICK * (agent.hasTool ? TOOL_WORK_BONUS : 1) * demandPace;
     }
+    const at = { x: bench.x, y: bench.y };
     if (agent.craftProgress >= 1) {
       agent.craftProgress -= 1;
       // 作った品は自分の手元に置き、買い手に売る（材 0.5 を使う）
-      if (useOwn(state, agent, 'materials', 0.5, 'wares') < 0.5 - 1e-6) return bench;
+      if (useOwn(state, agent, 'materials', 0.5, 'wares') < 0.5 - 1e-6) return at;
       agent.larder.wares++;
       producedLot(state, agent, 'artisan', 'wares', 'wares', 1, state.tick - FOOD_DAY_TICKS / 2, 0);
       noteActivity(state, 'workshop', agent, agent.x, agent.y);
+      noteBenchMade(state, bench);
       agent.noise += 2;
       agent.w[1] = clamp(agent.w[1] + 0.02, -1, 1);
       agent.gainTransgression(rng.range(2.5, 5.5), state);
     }
-    return bench;
+    return at;
   }
 
   if (behavior === 'field' && agent.job) {
