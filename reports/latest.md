@@ -1,12 +1,12 @@
-<!-- 最新の測定：reports/2026-12-20-d65c0e4-stage1-patrol-main-base.md と同じ内容 -->
+<!-- 最新の測定：reports/2026-12-20-ec3b374-stage1-tertiary-receiver-main-base.md と同じ内容 -->
 
-# stage1-patrol 測定（d65c0e4）
+# stage1-tertiary-receiver 測定（ec3b374）
 
 - 指示書: docs/emergence-meter-expectation-grid-fix-spec-2026-12-14.md（前々指示 docs/emergence-meter-expectation-grid-fix-spec-2026-12-14.md、前指示 docs/emergence-measurement-trust-returns-expectation-spec-2026-12-14.md。表の定義の整理は docs/human-emergence-causal-repair-spec-2026-12-14.md 事前整理）
 - 実行した条件: main、base
-- 基準コード: 03705f535bc7215937d2260d7e75f6f17fcb0db8
-- 対象コミット: d65c0e4993088c4919d0d643c6eb958aa00a85c4（作業ツリーの src・scripts の変更 なし）
-- 変更ファイル（基準から）: scripts/emergence/emergenceReport.mjs、scripts/emergence/patrolSection.mjs、scripts/emergence/patrolStructureCheck.ts、scripts/emergence/stage1EconomySection.mjs、src/engine/Patrol.ts、src/models/HumanBehavior.ts、src/models/SpaceTypes.ts
+- 基準コード: 10333c71031885d3139cd59b82ec50c0fc8c5d1f
+- 対象コミット: ec3b374ad7c7357c017a991a0e32ca1f268aa1dd（作業ツリーの src・scripts の変更 なし）
+- 変更ファイル（基準から）: scripts/emergence/emergenceReport.mjs、scripts/emergence/tertiaryReceiverSection.mjs、scripts/emergence/tertiaryReceiverStructureCheck.ts、src/engine/IndustrySupplyChainEngine.ts、src/engine/RestMeal.ts、src/engine/TertiaryService.ts、src/models/HumanBehavior.ts
 - 型チェック: 失敗
 
 ```
@@ -15,20 +15,20 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,18): error TS7006: Parame
 scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parameter 'i' implicitly has an 'any' type.
 
 ```
-- ビルド: 成功（npx vite build：dist/index.html 29.14 kB │ gzip: 7.76 kB、dist/assets/index-BAPOLPCM.css 55.37 kB │ gzip: 10.60 kB、dist/assets/index-Dmrt0Atn.js 1,419.08 kB │ gzip: 462.56 kB）
+- ビルド: 成功（npx vite build：dist/index.html 29.14 kB │ gzip: 7.76 kB、dist/assets/index-BAPOLPCM.css 55.37 kB │ gzip: 10.60 kB、dist/assets/index-Dz-iyz-8.js 1,420.35 kB │ gzip: 463.07 kB）
 - 実行環境: Node v22.23.5、CPU 4（Intel(R) Xeon(R) Processor @ 2.10GHz）、メモリ 15.7GB、並列度 2
-- 所要時間（全体）: 35秒
+- 所要時間（全体）: 32秒
 
 ## 基準・前レポート・今回の主要数字（各シード × 3000 Tick、三機構すべて有効）
 
-- 基準: 03705f535bc7215937d2260d7e75f6f17fcb0db8（このスクリプトの base 条件で同じ環境で測った値。測っていなければ n/a）
+- 基準: 10333c71031885d3139cd59b82ec50c0fc8c5d1f（このスクリプトの base 条件で同じ環境で測った値。測っていなければ n/a）
 - 前レポート: b8f31c3（reports/2026-12-14-0dc0c58-emergence.md。表から読んだ値。8,000 Tick の値なので 3000 Tick の表には並べない）
-- 今回: d65c0e4
+- 今回: ec3b374
 
 | シード | 出所 | 人間 | 山の民 | 海の民 | 人間の最多 | 世界の終わり | 混血出生 | 人間同士の出生 | 「混血の誕生（累計）」の欄 | 施設 | 住まい | 概念 試み/命名 | 協定 成立/破棄 | 通訳 | 仲介 会話/売買 | 裁き | 免許料 | 無免許 | 民兵 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | 基準 03705f5 | 0 | 34 | 79 | 1 | 2 | 2 | 0 | 2 | 14 | 0 | 466/10 | 0/0 | 0 | 0/0 | 3 | 0 | 0 | 0 |
-| 1000 | 今回 d65c0e4 | 0 | 34 | 79 | 1 | 2 | 2 | 0 | 2 | 14 | 0 | 466/10 | 0/0 | 0 | 0/0 | 3 | 0 | 0 | 0 |
+| 1000 | 基準 10333c7 | 0 | 34 | 79 | 1 | 2 | 2 | 0 | 2 | 14 | 0 | 466/10 | 0/0 | 0 | 0/0 | 3 | 0 | 0 | 0 |
+| 1000 | 今回 ec3b374 | 0 | 34 | 79 | 1 | 2 | 2 | 0 | 2 | 14 | 0 | 466/10 | 0/0 | 0 | 0/0 | 3 | 0 | 0 | 0 |
 
 - 混血出生・人間同士の出生は Family の出生の内訳（birthsHybrid / birthsPure。お産で子が亡くなった分は入らない）。「混血の誕生（累計）」の欄（state.totalHybridsBorn）は人間同士の出生でも増える、これまでの欄。
 
@@ -36,8 +36,8 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parame
 
 | シード | 出所 | 区間 | 中央値ms | 95%ms | 最大ms | 人口 最小/平均/最大 | 所要秒 | メモリMB |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | 基準 03705f5 | busiest1000（1〜1000） | 10.94 | 45.90 | 113.41 | 73/172/257 | 33 | 271 |
-| 1000 | 今回 d65c0e4 | busiest1000（1〜1000） | 12.75 | 47.72 | 72.75 | 73/172/257 | 35 | 294 |
+| 1000 | 基準 10333c7 | busiest1000（1〜1000） | 9.79 | 39.21 | 86.30 | 73/172/257 | 30 | 235 |
+| 1000 | 今回 ec3b374 | busiest1000（1〜1000） | 10.57 | 39.94 | 74.37 | 73/172/257 | 31 | 293 |
 
 - 基準と今回は世界の歩みが違うので、同じ区間でも人口が違う。人口の欄を並べて出す。
 
@@ -45,7 +45,7 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parame
 
 | シード | 条件 | Tick | 人間 | 山の民 | 海の民 | 人間の最多 | 世界の終わり | 施設 | 住まい | 概念 試み/命名 | 協定 成立/破棄 | 通訳 | 仲介 会話/売買 | 裁き | 科料 | 免許料 | 無免許 | 民兵 | 所要秒 | メモリMB |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | 三機構すべて有効 | 3000 | 0 | 34 | 79 | 1 | 2 | 14 | 0 | 466/10 | 0/0 | 0 | 0/0 | 3 | 0 | 0 | 0 | 0 | 35 | 294 |
+| 1000 | 三機構すべて有効 | 3000 | 0 | 34 | 79 | 1 | 2 | 14 | 0 | 466/10 | 0/0 | 0 | 0/0 | 3 | 0 | 0 | 0 | 0 | 31 | 293 |
 
 ### 創発測定器（制度別）
 
@@ -126,8 +126,8 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parame
 
 | シード | 条件 | 区間 | 中央値ms | 95%ms | 最大ms | 人口 最小/平均/最大 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | all | busiest1000（1〜1000） | 12.75 | 47.72 | 72.75 | 73/172/257 |
-| 1000 | all | all（1〜3000） | 7.37 | 32.70 | 72.75 | 73/137/257 |
+| 1000 | all | busiest1000（1〜1000） | 10.57 | 39.94 | 74.37 | 73/172/257 |
+| 1000 | all | all（1〜3000） | 6.91 | 29.04 | 74.37 | 73/137/257 |
 
 ### 上限の確認
 
@@ -1539,6 +1539,39 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parame
 | 1000 | 着いて確かめた（件） | 実走0件（未検証） |
 | 1000 | 行き先を決めた:住まい（受け持ちに覚えている場所なし）（延べTick） | 実走0件（未検証） |
 | 1000 | 行き先を決めた:本人が覚えている場所（延べTick） | 実走0件（未検証） |
+
+## 三次産業の受け手の知覚判定の置き換え（2026-12-20 その8）
+
+### カウンタの定義（対象経路・増やす条件と場所）。表のカウンタ名はコードの欄の名前そのまま
+
+- 「知覚を介さず判定した（配り手から見える距離の内の働く人間を、受け手の知覚を問わず受け手にした）」：数える場所はない。基準の runTertiaryIndustry の around()（deedSee の内の働く人間全員）を外し、受け手は TertiaryService.receiversOf だけで決まるので、件数は経路なしの0。確かめは構造確認（scripts/emergence/tertiaryReceiverStructureCheck.ts の T1〜T5）。【構造確認】
+- 「三次受け手:配る一巡り:<job>」：一巡り分働いた配り手が配りに入った回（runTertiaryIndustry。tert:働いたティックあり と同じ所）。【実走】
+- 「三次受け手:候補（deedSee 内の働く人間＝基準の受け手の範囲）:<job>」：receiversOf が拾った候補ごと（延べ）。【実走】
+- 「三次受け手:受けなかった:配り手を知覚していない:<job>」：候補のうち、受け手が配り手を perceivesPerson で知覚していない（延べ）。基準ではこの人も受け手だった。【実走】
+- 「三次受け手:受けなかった:本人に兆しなし（…）:<job>」：知覚していたが本人の状態に兆しがない（酒場：RestMeal.wantsRestMeal が偽、語り：濁り0、傭兵：反逆20以下）。【実走】
+- 「三次受け手:受けなかった:亭主の振る舞える保存食が尽きた:innkeeper」「三次受け手:受けなかった:見張りの一巡りの人数（3人）を超えた:mercenary」：受けに来たが配り手の側の量（基準の値）が尽きた。【実走】
+- 「三次受け手:受けた（本人の知覚と本人の兆しから）:<job>」：効果が届いた受け手ごと（noteReceived）。本人の知覚・本人の状態から判定した件数。【実走】
+- 「三次受け手:監査:配り手を知覚せずに受けた:<job>」：noteReceived の監査（構造上0）。知覚していない相手を参照した件数にあたる。欄が無ければ0。【実走の監査】
+- 構造確認（強制した状態。実走の事例ではない）は scripts/emergence/tertiaryReceiverStructureCheck.ts（T）。
+- 既存の「tert:」の欄（三次産業（tert:。実行全体。職ごと）の表）は数える場所・条件を変えていない。tert:受け手 は「三次受け手:受けた…」と同じ数になる。
+
+### 項目ごとの件数（三次受け手:）
+
+| シード | カウンタ | 件数 |
+| --- | --- | --- |
+| 1000 | 知覚を介さず判定した（基準の around()） | 0（経路なし。構造確認 T1） |
+| 1000 | 候補（deedSee 内の働く人間＝基準の受け手の範囲）:innkeeper | 実走0件（未検証） |
+| 1000 | 候補（deedSee 内の働く人間＝基準の受け手の範囲）:mercenary | 実走0件（未検証） |
+| 1000 | 候補（deedSee 内の働く人間＝基準の受け手の範囲）:storyteller | 実走0件（未検証） |
+| 1000 | 受けた（本人の知覚と本人の兆しから）:innkeeper | 実走0件（未検証） |
+| 1000 | 受けた（本人の知覚と本人の兆しから）:mercenary | 実走0件（未検証） |
+| 1000 | 受けた（本人の知覚と本人の兆しから）:storyteller | 実走0件（未検証） |
+| 1000 | 監査:配り手を知覚せずに受けた:innkeeper | 0（経路を通っていない） |
+| 1000 | 監査:配り手を知覚せずに受けた:mercenary | 0（経路を通っていない） |
+| 1000 | 監査:配り手を知覚せずに受けた:storyteller | 0（経路を通っていない） |
+| 1000 | 配る一巡り:innkeeper | 実走0件（未検証） |
+| 1000 | 配る一巡り:mercenary | 実走0件（未検証） |
+| 1000 | 配る一巡り:storyteller | 実走0件（未検証） |
 
 ## 自給と仕事の一巡り（docs/self-provisioning-work-round-fix-spec-2026-12-14.md。実行全体の測定器の値と終了時の状態）
 
