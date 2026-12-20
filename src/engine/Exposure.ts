@@ -34,6 +34,7 @@ import { perceivesPerson } from './InterpreterSense';
 import { noteKinRead } from './KinReadMeter';
 import { remembersHomeOf } from './space/Sight';
 import { noteCausal } from './EmergenceMeter';
+import { noteOriginKin } from './NativeOrigin';
 
 const EXPOSURE_INTERVAL = 4;
 /** 身体がそのまま耐えられる曝露（これを越えた分が削る） */
@@ -281,6 +282,7 @@ export function processClothingCare(state: SimulationWorldState): void {
     for (const c of children.get(a.id) ?? []) {
       // 子の衣・身のさらしは、いま親が子を知覚している時だけ読む（遠くの子の今の状態は読まない）
       const seesChild = perceivesPerson(state, a, c);
+      noteOriginKin(state, c, seesChild ? '子の衣:親が子を知覚した（見る判定へ）' : '子の衣:親が子を知覚せず読まなかった');
       noteKinRead(state, 'Exposure:子の衣（子の身のさらし・衣）', seesChild ? '知覚' : '読まなかった', !seesChild && !(c.clothing > 0.1 && c.clothingSpecies === c.species) && c.exposureLevel >= 0.15);
       if (!seesChild) continue;
       if ((c.clothing > 0.1 && c.clothingSpecies === c.species) || c.exposureLevel < 0.15 || a.energy < 30) continue;
@@ -297,6 +299,7 @@ export function processClothingCare(state: SimulationWorldState): void {
       }
       if (skippedAbsent > 0) noteCausal(state, `clothAt:child:不在の子の見送りの後、在場する子へ作れた延べ（種族）:${a.species}`);
       ns.clothingForChild++;
+      noteOriginKin(state, c, '子の衣:親が衣を作った');
     }
   }
 }

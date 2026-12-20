@@ -21,6 +21,7 @@ import { perceivesPerson } from './InterpreterSense';
 import { isAt } from './Venues';
 import { bumpFamily } from './FamilyMeter';
 import { coinKeepOf, recordHandOff } from './ParentHandOff';
+import { noteOriginKin } from './NativeOrigin';
 
 const P = '手渡し:声:';
 const bump = (state: SimulationWorldState, k: string, n = 1): void => bumpFamily(state, P + k, n);
@@ -43,23 +44,30 @@ export function answerChildVoice(state: SimulationWorldState, c: WorldAgent, hea
   for (const p of state.agents) {
     if (!isParentOf(p, c) || !isSocialBeing(p)) continue;
     living++;
-    if (!heard.includes(p)) bump(state, '親に届かなかった（親ごと。渡らない）');
+    if (!heard.includes(p)) {
+      bump(state, '親に届かなかった（親ごと。渡らない）');
+      noteOriginKin(state, c, '声の手渡し:声が親に届かなかった（親ごと）');
+    }
   }
   if (living > 0) bump(state, `子が助けを求めた（生きている親あり。件）:${who}`);
   let given = 0;
   for (const p of heard) {
     if (!isParentOf(p, c) || !isSocialBeing(p)) continue;
     bump(state, '親が聞き取った（親ごと）');
+    noteOriginKin(state, c, '声の手渡し:親が聞き取った（親ごと）');
     if (!perceivesPerson(state, p, c)) {
+      noteOriginKin(state, c, '声の手渡し:聞き取ったが親が子を知覚せず渡らなかった');
       bump(state, '聞き取ったが親が子を知覚していない（渡らない）');
       continue;
     }
     if (!isAt(state, c, p)) {
+      noteOriginKin(state, c, '声の手渡し:知覚したが不在で渡らなかった');
       bump(state, '不在（子が AT_VENUE_M の外。渡らない）');
       continue;
     }
     const spare = p.wealth - coinKeepOf(state, p);
     if (spare <= 1e-9) {
+      noteOriginKin(state, c, '声の手渡し:親に余りがなく渡らなかった');
       bump(state, '確保分不足（親の手持ちが本人と扶養分の確保に届かない。渡らない）');
       continue;
     }
@@ -72,6 +80,7 @@ export function answerChildVoice(state: SimulationWorldState, c: WorldAgent, hea
     const dp = p0 - p.wealth;
     const dc = c.wealth - c0;
     bump(state, `成立（件）:${who}`);
+    noteOriginKin(state, c, '声の手渡し:塩貨が渡った');
     bump(state, '成立（量）', spare);
     bump(state, '保存:親の減少（計）', dp);
     bump(state, '保存:子の増加（計）', dc);

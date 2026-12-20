@@ -37,6 +37,7 @@ import { purchasedFoodShare } from './FoodMarket';
 import { personalDailyFoodNeed } from './PopulationCarryingCapacity';
 import { dispose } from './WorkRounds';
 import { bumpFamily } from './FamilyMeter';
+import { noteOriginKin } from './NativeOrigin';
 
 export type HandOffGoods = 'coin' | 'gloves';
 
@@ -90,23 +91,31 @@ export function parentHandOff(state: SimulationWorldState, p: WorldAgent, kids: 
       bump(state, '親子でない相手（渡さない）');
       continue;
     }
-    if (!isSocialBeing(c)) continue;
+    if (!isSocialBeing(c)) {
+      noteOriginKin(state, c, '手渡し（見直し）:子が社会の担い手でない（入らない）');
+      continue;
+    }
     bump(state, '見直し:子を見た（延べ）');
+    noteOriginKin(state, c, '手渡し（見直し）:親の見直しに入った（延べ）');
     if (!perceivesPerson(state, p, c)) {
+      noteOriginKin(state, c, '手渡し（見直し）:親が子を知覚せず渡らなかった');
       bump(state, '知覚外:親が子を知覚していない（不足は読まない。渡らない）');
       continue;
     }
     if (!glovesShortOf(c)) {
+      noteOriginKin(state, c, '手渡し（見直し）:知覚したが手袋の不足なし');
       bump(state, '不足なし:知覚した子に手袋の不足がない');
       continue;
     }
     const L = LABEL.gloves;
     bump(state, `試み:${L}`);
     if (!isAt(state, c, p)) {
+      noteOriginKin(state, c, '手渡し（見直し）:知覚したが不在で渡らなかった');
       bump(state, `不在:${L}（子が AT_VENUE_M の外。渡らない）`);
       continue;
     }
     if (p.larder.wares < 1) {
+      noteOriginKin(state, c, '手渡し（見直し）:親に余りがなく渡らなかった');
       bump(state, `確保分不足:${L}（手元に余りの細工物がない。身に着けた手袋は手放さない。渡らない）`);
       continue;
     }
@@ -119,6 +128,7 @@ export function parentHandOff(state: SimulationWorldState, p: WorldAgent, kids: 
     const dp = p0 - held(p);
     const dc = held(c) - c0;
     bump(state, `成立:${L}（件）`);
+    noteOriginKin(state, c, '手渡し（見直し）:手袋が渡った');
     bump(state, `保存:${L}:親の減少（計）`, dp);
     bump(state, `保存:${L}:子の増加（計）`, dc);
     if (Math.abs(dp - dc) > 1e-9) bump(state, `保存:${L}:親の減少と子の増加が合わない（件）`);

@@ -35,6 +35,7 @@ import { relationSummary } from '../../src/engine/AttentionMeter';
 import { awakeningSummary } from '../../src/engine/AwakeningMeter';
 import { baseBuildSummary } from '../../src/engine/BaseBuildMeter';
 import { familyMeterSummary } from '../../src/engine/FamilyMeter';
+import { originSnapshot } from '../../src/engine/NativeOrigin';
 import { summarizePlots } from '../../src/engine/LandPlots';
 
 // 全知の判定との比較の測定（全脅威・全人口にまたがる走査）は、測定の実行でだけ on（METER_COMPARE=0 で off。off でも判断・移動・乱数は同じ）
@@ -503,6 +504,8 @@ const out = {
   baseBuild: baseBuildSummary(state),
   // 家族の因果：出生位置・出生時の食料・出産後の関係と周期・懐胎の距離（測定のみ。FamilyMeter）
   family: familyMeterSummary(state),
+  // 海・山の民の現れ方の元の記録：終了時に生きている記録持ちの数（測定のみ。engine/NativeOrigin。経路ごとの件数は family.counts の「元の記録:」）
+  nativeOrigin: originSnapshot(state),
   // 霧水の場所ごとの在庫の終了時の値（測定のみ。engine/KirimizuPlaces。区画の番号の順）
   kirimizuPlacesEnd: state.kirimizuPlaces.map((v) => Number(v.toFixed(3))),
   // 砂絵・潮珀結節の場所ごとの数（測定のみ。scripts/emergence/placeCapacityTrack.ts。終了時と100 Tick ごとの分布）

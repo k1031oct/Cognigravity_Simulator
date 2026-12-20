@@ -35,6 +35,7 @@ import { addMoment } from '../models/SpeciesEndowment';
 import { noteFunnelDeath } from './IgnitionFunnel';
 import { noteCausal } from './EmergenceMeter';
 import { bumpThreatSpace } from './ThreatSpaceMeter';
+import { recordOrigin } from './NativeOrigin';
 
 /** 海・山の民が死んだ時、空きに応じて生まれ直す力を溜め、満ちていれば1体が生まれ直す */
 function accumulateRebirth(state: SimulationWorldState, species: 'highlander' | 'abyssal'): boolean {
@@ -131,7 +132,10 @@ export function processLifeCycleAndFates(state: SimulationWorldState, rng: Seede
       releasePartner(state, a);
       if (accumulateRebirth(state, 'highlander')) {
         state.reemergedCount++;
-        state.agents.splice(i, 1, new WorldAgent(state.nextId++, 'highlander', rng.range(0.12, 0.88), 0.24, state, rng));
+        const reborn = new WorldAgent(state.nextId++, 'highlander', rng.range(0.12, 0.88), 0.24, state, rng);
+        // 元＝この枠の死んだ個体 a（親の記録の片方だけ。NativeOrigin）
+        recordOrigin(state, reborn, '再出現', a);
+        state.agents.splice(i, 1, reborn);
         agentsChanged(state);
       } else {
         state.agents.splice(i, 1);
@@ -158,7 +162,9 @@ export function processLifeCycleAndFates(state: SimulationWorldState, rng: Seede
       if (state.reefNodes.length > 40) state.reefNodes.shift();
       if (accumulateRebirth(state, 'abyssal')) {
         state.reemergedCount++;
-        state.agents.splice(i, 1, new WorldAgent(state.nextId++, 'abyssal', 0.5 + rng.range(-0.2, 0.2), 0.9, state, rng));
+        const reborn = new WorldAgent(state.nextId++, 'abyssal', 0.5 + rng.range(-0.2, 0.2), 0.9, state, rng);
+        recordOrigin(state, reborn, '再出現', a);
+        state.agents.splice(i, 1, reborn);
         agentsChanged(state);
       } else {
         state.agents.splice(i, 1);

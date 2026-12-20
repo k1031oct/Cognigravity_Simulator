@@ -21,6 +21,7 @@ import { closeRoundsOnDeath } from './WorkRounds';
 import { noteCausal } from './EmergenceMeter';
 import { nearbyAgents } from './InformationPropagation';
 import { isAt } from './Venues';
+import { noteOriginKin } from './NativeOrigin';
 import { infoDistance } from '../data/informationChannels';
 import { metersToNorm } from '../data/worldScale';
 import { createInitialWarehouse, decayFoodPerTick, preservedFoodTotal, rawFoodTotal } from '../models/EcosystemGrid';
@@ -118,6 +119,8 @@ export function inheritOnDeath(state: SimulationWorldState, a: WorldAgent): void
   // 取引台帳（inheritLedger）と衣（passOnClothing）へ渡す相続人の一覧は従来のまま（今回は広げない）
   const present = heirs.filter((h) => isAt(state, h, a));
   const absent = heirs.filter((h) => !present.includes(h));
+  // 測定のみ：元の記録で親を得た個体が、子の段の相続人になった（在場／不在）
+  if (how === '子') for (const h of heirs) noteOriginKin(state, h, present.includes(h) ? '相続:子の段の相続人・在場（受け取りへ）' : '相続:子の段の相続人・不在（受け取らない）');
   const goodsTotal = Object.values(goods).reduce((s, v) => s + v, 0);
   // 以下の noteCausal・snapshot は測定のためだけで、判断には戻さない
   const K = 'inhAt:';

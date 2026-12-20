@@ -32,6 +32,7 @@ import { noteKinRead } from './KinReadMeter';
 import { isOwnDayBoundary } from './OwnDay';
 import { bumpInfoLearn } from './InfoLearnMeter';
 import { bumpUpbringing, noteLangInput, settleTongue } from './Upbringing';
+import { noteOriginKin } from './NativeOrigin';
 import { FERTILE_START_RATIO } from '../data/worldConstants';
 
 /** 1回聞くごとの習熟の伸び（残りの伸びしろ × 知性と w2 の係数に掛かる） */
@@ -292,6 +293,7 @@ export function processLanguages(state: SimulationWorldState): void {
       if (kinId === null || kinId < 0) continue;
       const seen = a.spatial.seen.get(kinId);
       const together = seen !== undefined && seen.kind === 'person' && state.tick - seen.tick < FOOD_DAY_TICKS;
+      if (kinId !== a.partnerId) noteOriginKin(state, a, together ? '身内の言葉:その日に親を見ていた（学びへ）' : '身内の言葉:その日に親を見ていない（学ばない）');
       if (!together) {
         noteKinRead(state, 'Languages:同居の言葉の学び', '読まなかった');
         bumpInfoLearn(state, '同居の言葉:その日に身内を見ていない（学ばない）');
@@ -306,6 +308,7 @@ export function processLanguages(state: SimulationWorldState): void {
       noteKinRead(state, 'Languages:同居の言葉の学び', '保持');
       bumpInfoLearn(state, '同居の言葉:その日に一緒にいた身内の言葉を学んだ');
       a.langHeard[kl] = state.tick;
+      if (kinId !== a.partnerId) noteOriginKin(state, a, '身内の言葉:親の言葉を学んだ');
       gain(state, a, kl, LEARN_COHABIT * learnRate(a), `その日に一緒にいた身内:${kinId === a.motherId ? '母' : kinId === a.fatherId ? '父' : '伴侶'}`);
     }
     for (let l = 0; l < LANG_COUNT; l++) {

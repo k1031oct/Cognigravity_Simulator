@@ -29,6 +29,7 @@ import { isSocialBeing } from '../models/SpeciesSociety';
 import { isAt } from './Venues';
 import { purchasedFoodShare } from './FoodMarket';
 import { buyFood } from './Trade';
+import { noteOriginKin } from './NativeOrigin';
 import {
   APPETITE_SATIETY,
   DAILY_FOOD_PER_CAPITA,
@@ -113,6 +114,7 @@ export function feedFromSociety(state: SimulationWorldState, a: WorldAgent, want
     for (const [rel, id] of rels) {
       if (got >= want - 1e-9) break;
       const kin = id >= 0 ? byId.get(id) : undefined;
+      if (rel !== '伴侶' && id >= 0) noteOriginKin(state, a, kin ? (isAt(state, kin, a) ? '家族の蓄え:親が在場（食べる判定へ）' : '家族の蓄え:親が不在（食べない）') : '家族の蓄え:親の記録はあるが親が生きていない');
       if (!kin) continue;
       // 以下の noteCausal・snapshot は測定のためだけで、判断には戻さない
       noteCausal(state, `kinAt:不足があって家族の判定に届いた延べ（種族）:${a.species}`);
@@ -132,6 +134,7 @@ export function feedFromSociety(state: SimulationWorldState, a: WorldAgent, want
       got += e;
       if (e > 0) {
         noteCausal(state, `kinAt:在場する家族から食べられた件数（種族・関係）:${a.species}:${rel}`);
+        if (rel !== '伴侶') noteOriginKin(state, a, '家族の蓄え:在場する親の蓄えから食べた');
         noteCausal(state, `kinAt:在場する家族から食べられた量（種族・関係）:${a.species}:${rel}`, e);
         if (skippedAbsent > 0) noteCausal(state, `kinAt:不在の家族の見送りの後、在場する家族から食べられた延べ（種族）:${a.species}`);
       }

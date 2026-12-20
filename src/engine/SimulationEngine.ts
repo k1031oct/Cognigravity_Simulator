@@ -51,6 +51,7 @@ import { processFoodConsumptionAndRegime } from './PopulationCarryingCapacity';
 import { processNativeMetabolism } from './NativeMetabolism';
 import { processClothingCare, processExposure } from './Exposure';
 import { processParentHandOff } from './ParentHandOff';
+import { recordOrigin } from './NativeOrigin';
 import { processChildVoices } from './ChildVoice';
 import { processUnsold } from './Trade';
 import { processWorkRounds } from './WorkRounds';
@@ -107,28 +108,29 @@ export class SimulationEngine {
     const natives = scaleCount(this.scale, 20);
 
     for (let i = 0; i < natives; i++) {
-      this.state.agents.push(
-        new WorldAgent(
-          this.state.nextId++,
-          'highlander',
-          this.rng.range(0.10, 0.90),
-          this.rng.range(0.08, 0.28),
-          this.state,
-          this.rng
-        )
+      const first = new WorldAgent(
+        this.state.nextId++,
+        'highlander',
+        this.rng.range(0.10, 0.90),
+        this.rng.range(0.08, 0.28),
+        this.state,
+        this.rng
       );
+      // 創世の第一世代：元にあたる個体が実在しない。記録しない（NativeOrigin）
+      recordOrigin(this.state, first, '創世', null, '創世の第一世代（元の個体が実在しない）');
+      this.state.agents.push(first);
     }
     for (let i = 0; i < natives; i++) {
-      this.state.agents.push(
-        new WorldAgent(
-          this.state.nextId++,
-          'abyssal',
-          this.rng.range(0.10, 0.90),
-          this.rng.range(0.68, 0.94),
-          this.state,
-          this.rng
-        )
+      const first = new WorldAgent(
+        this.state.nextId++,
+        'abyssal',
+        this.rng.range(0.10, 0.90),
+        this.rng.range(0.68, 0.94),
+        this.state,
+        this.rng
       );
+      recordOrigin(this.state, first, '創世', null, '創世の第一世代（元の個体が実在しない）');
+      this.state.agents.push(first);
     }
 
     for (let i = 0; i < scaleCount(this.scale, 14); i++) {

@@ -24,6 +24,7 @@ import { beginCrossBase, hasBasePlan, maintainBasePlans } from './BaseBuilding';
 import { perceivesPerson } from './InterpreterSense';
 import { noteKinRead } from './KinReadMeter';
 import { bumpFamily, trackFamilyTick } from './FamilyMeter';
+import { noteOriginKin } from './NativeOrigin';
 
 /** 子の領域（人間・混血の子は潮間帯で育つ） */
 const CHILD_DOMAIN: [number, number] = [0.34, 0.6];
@@ -179,6 +180,7 @@ export function processFamilies(state: SimulationWorldState, env: EnvClocks): vo
     const parents = [byId.get(c.motherId), byId.get(c.fatherId)].filter((p): p is WorldAgent => !!p && p.energy > 0);
     const base = c.dwelling;
     // 独り立ちの見直し
+    if ((c.id + state.tick) % REVIEW_TICKS === 0) noteOriginKin(state, c, parents.length > 0 ? '独り立ちの見直し:生きている親あり' : '独り立ちの見直し:生きている親なし');
     if ((c.id + state.tick) % REVIEW_TICKS === 0 && readyToLeave(state, c, parents)) {
       c.independent = true;
       fs.independent++;

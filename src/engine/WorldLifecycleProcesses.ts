@@ -13,6 +13,7 @@ import type { SeededRandom } from '../utils/prng';
 import { emergeCulture, emergeFaith } from './CultureLabels';
 import { getSpeciesDefinition, weatherAbandonedWarehouse } from '../models/EcosystemGrid';
 import { SEA_BANDS } from './NativeMetabolism';
+import { recordOrigin } from './NativeOrigin';
 
 /** Step 7: 海・山の場所からの環境収容力に応じた呼吸発生（定常バイオリズム波を形成） */
 /** 山の民の原型が生まれる霧の濃さ */
@@ -86,10 +87,15 @@ export function processPlaceGeneration(
         h.genesis = 'prototype';
         noteIgnition(state, '原型が生まれた');
         h.role = '山の民の原型（霧と潮珀）';
+        // 元＝潮珀を吐いた潮間帯の海の民 src（霧は個体ではないので記録しない。NativeOrigin）
+        recordOrigin(state, h, '原型', src);
         state.agents.push(h);
         agentsChanged(state);
       } else {
-        state.agents.push(new WorldAgent(state.nextId++, sp, rng.range(0.12, 0.88), rng.range(0.80, 0.92), state, rng));
+        const spawned = new WorldAgent(state.nextId++, sp, rng.range(0.12, 0.88), rng.range(0.80, 0.92), state, rng);
+        // 元にあたる個体を選ぶ行がない（位置は乱数、条件は人数と海の食料の比の集計）。記録しない
+        recordOrigin(state, spawned, '湧き', null, '元にあたる個体がコードにない（位置は乱数・条件は集計）');
+        state.agents.push(spawned);
         agentsChanged(state);
       }
       state.placeGenCount++;
