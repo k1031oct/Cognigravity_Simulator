@@ -1,12 +1,12 @@
-<!-- 最新の測定：reports/2026-12-20-7466299-stage1-venue-own-time-main-base.md と同じ内容 -->
+<!-- 最新の測定：reports/2026-12-20-512dd3b-stage1-merchant-exchange-main-base.md と同じ内容 -->
 
-# stage1-venue-own-time 測定（7466299）
+# stage1-merchant-exchange 測定（512dd3b）
 
 - 指示書: docs/emergence-meter-expectation-grid-fix-spec-2026-12-14.md（前々指示 docs/emergence-meter-expectation-grid-fix-spec-2026-12-14.md、前指示 docs/emergence-measurement-trust-returns-expectation-spec-2026-12-14.md。表の定義の整理は docs/human-emergence-causal-repair-spec-2026-12-14.md 事前整理）
 - 実行した条件: main、base
-- 基準コード: 8c4519c4223eeb34cc315edd47d4c690d39bc250
-- 対象コミット: 74662998ee86bf20f3194454fcf4dc0afe6afcd3（作業ツリーの src・scripts の変更 なし）
-- 変更ファイル（基準から）: scripts/emergence/emergenceReport.mjs、scripts/emergence/venueOwnTimeSection.mjs、scripts/emergence/venueOwnTimeStructureCheck.ts、src/engine/VenueOwnTime.ts、src/engine/Venues.ts、src/models/VenueTypes.ts
+- 基準コード: 83c5b2dbe2ebb6bd8d747c049255194138c4314e
+- 対象コミット: 512dd3b5b759cf39d769fb3a9d406009079da54b（作業ツリーの src・scripts の変更 なし）
+- 変更ファイル（基準から）: scripts/emergence/emergenceReport.mjs、scripts/emergence/merchantExchangeSection.mjs、scripts/emergence/merchantExchangeStructureCheck.ts、src/engine/IndustrySupplyChainEngine.ts、src/engine/MerchantExchange.ts、src/engine/Trade.ts
 - 型チェック: 失敗
 
 ```
@@ -15,20 +15,20 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,18): error TS7006: Parame
 scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parameter 'i' implicitly has an 'any' type.
 
 ```
-- ビルド: 成功（npx vite build：dist/index.html 29.14 kB │ gzip: 7.76 kB、dist/assets/index-BAPOLPCM.css 55.37 kB │ gzip: 10.60 kB、dist/assets/index-D37qTyWW.js 1,414.07 kB │ gzip: 460.66 kB）
+- ビルド: 成功（npx vite build：dist/index.html 29.14 kB │ gzip: 7.76 kB、dist/assets/index-BAPOLPCM.css 55.37 kB │ gzip: 10.60 kB、dist/assets/index-_ReKgZZU.js 1,415.25 kB │ gzip: 461.12 kB）
 - 実行環境: Node v22.23.5、CPU 4（Intel(R) Xeon(R) Processor @ 2.10GHz）、メモリ 15.7GB、並列度 2
-- 所要時間（全体）: 32秒
+- 所要時間（全体）: 30秒
 
 ## 基準・前レポート・今回の主要数字（各シード × 3000 Tick、三機構すべて有効）
 
-- 基準: 8c4519c4223eeb34cc315edd47d4c690d39bc250（このスクリプトの base 条件で同じ環境で測った値。測っていなければ n/a）
+- 基準: 83c5b2dbe2ebb6bd8d747c049255194138c4314e（このスクリプトの base 条件で同じ環境で測った値。測っていなければ n/a）
 - 前レポート: b8f31c3（reports/2026-12-14-0dc0c58-emergence.md。表から読んだ値。8,000 Tick の値なので 3000 Tick の表には並べない）
-- 今回: 7466299
+- 今回: 512dd3b
 
 | シード | 出所 | 人間 | 山の民 | 海の民 | 人間の最多 | 世界の終わり | 混血出生 | 人間同士の出生 | 「混血の誕生（累計）」の欄 | 施設 | 住まい | 概念 試み/命名 | 協定 成立/破棄 | 通訳 | 仲介 会話/売買 | 裁き | 免許料 | 無免許 | 民兵 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | 基準 8c4519c | 2 | 36 | 84 | 6 | 1 | 10 | 0 | 10 | 13 | 3 | 454/11 | 0/0 | 0 | 0/0 | 3 | 0 | 0 | 0 |
-| 1000 | 今回 7466299 | 0 | 33 | 82 | 1 | 2 | 2 | 0 | 2 | 12 | 0 | 421/11 | 0/0 | 0 | 0/0 | 3 | 0 | 1 | 0 |
+| 1000 | 基準 83c5b2d | 0 | 33 | 82 | 1 | 2 | 2 | 0 | 2 | 12 | 0 | 421/11 | 0/0 | 0 | 0/0 | 3 | 0 | 1 | 0 |
+| 1000 | 今回 512dd3b | 0 | 33 | 82 | 1 | 2 | 2 | 0 | 2 | 12 | 0 | 421/11 | 0/0 | 0 | 0/0 | 3 | 0 | 1 | 0 |
 
 - 混血出生・人間同士の出生は Family の出生の内訳（birthsHybrid / birthsPure。お産で子が亡くなった分は入らない）。「混血の誕生（累計）」の欄（state.totalHybridsBorn）は人間同士の出生でも増える、これまでの欄。
 
@@ -36,8 +36,8 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parame
 
 | シード | 出所 | 区間 | 中央値ms | 95%ms | 最大ms | 人口 最小/平均/最大 | 所要秒 | メモリMB |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | 基準 8c4519c | busiest1000（1〜1000） | 12.80 | 38.62 | 86.66 | 73/172/257 | 31 | 256 |
-| 1000 | 今回 7466299 | busiest1000（1〜1000） | 12.25 | 40.13 | 85.37 | 73/171/257 | 31 | 287 |
+| 1000 | 基準 83c5b2d | busiest1000（1〜1000） | 10.60 | 37.47 | 69.93 | 73/171/257 | 28 | 275 |
+| 1000 | 今回 512dd3b | busiest1000（1〜1000） | 10.79 | 38.79 | 82.73 | 73/171/257 | 29 | 303 |
 
 - 基準と今回は世界の歩みが違うので、同じ区間でも人口が違う。人口の欄を並べて出す。
 
@@ -45,7 +45,7 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parame
 
 | シード | 条件 | Tick | 人間 | 山の民 | 海の民 | 人間の最多 | 世界の終わり | 施設 | 住まい | 概念 試み/命名 | 協定 成立/破棄 | 通訳 | 仲介 会話/売買 | 裁き | 科料 | 免許料 | 無免許 | 民兵 | 所要秒 | メモリMB |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | 三機構すべて有効 | 3000 | 0 | 33 | 82 | 1 | 2 | 12 | 0 | 421/11 | 0/0 | 0 | 0/0 | 3 | 0 | 0 | 1 | 0 | 31 | 287 |
+| 1000 | 三機構すべて有効 | 3000 | 0 | 33 | 82 | 1 | 2 | 12 | 0 | 421/11 | 0/0 | 0 | 0/0 | 3 | 0 | 0 | 1 | 0 | 29 | 303 |
 
 ### 創発測定器（制度別）
 
@@ -126,8 +126,8 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parame
 
 | シード | 条件 | 区間 | 中央値ms | 95%ms | 最大ms | 人口 最小/平均/最大 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | all | busiest1000（1〜1000） | 12.25 | 40.13 | 85.37 | 73/171/257 |
-| 1000 | all | all（1〜3000） | 7.10 | 28.23 | 85.37 | 73/136/257 |
+| 1000 | all | busiest1000（1〜1000） | 10.79 | 38.79 | 82.73 | 73/171/257 |
+| 1000 | all | all（1〜3000） | 6.32 | 28.02 | 82.73 | 73/136/257 |
 
 ### 上限の確認
 
@@ -347,82 +347,76 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parame
 | --- | --- | --- |
 | ign:人型になった | 213 | 213 |
 | ign:意識を得た | 213 | 213 |
-| ign:意識を得た時:主（海の民）を覚えた | 17 | 11 |
-| ign:意識を得た時:場所（潮珀の結節）を覚えた | 196 | 202 |
-| ign:意識:伴侶なく佇み終えた | 207 | 212 |
-| ign:意識:伴侶なく登り終えた | 202 | 200 |
-| ign:意識直後:距離内:延べTick | 5917 | 4511 |
-| ign:意識直後:覚えた主:延べTick | 248 | 86 |
-| ign:意識直後:覚えた場所で触れた海の民:延べTick | 5519 | 4272 |
-| ign:意識直後:蓄積:延べTick | 2727 | 2401 |
-| ign:意識直後:伴侶成立:延べTick | 20 | 17 |
-| ign:意識直後:伴侶の組:延べTick | 4956 | 4085 |
-| ign:意識直後:懐胎:延べTick | 10 | 2 |
-| ign:混血出生 | 10 | 2 |
-| amber:吐き出し:海の民 | 424 | 385 |
-| amber:深海結晶から浮かんだ | 106 | 105 |
-| mate:蓄積の押し出し | 117 | 159 |
-| exc:越境に出た | 709 | 708 |
-| home:帰ろうとした:潮が引いた | 579 | 568 |
-| wbias:引力と斥力がともにある相手と間合いの内Tick:abyssal→abyssal | 2983 | 2946 |
-| wbias:引力と斥力がともにある相手と間合いの内Tick:abyssal→highlander | 953 | 897 |
-| wbias:引力と斥力がともにある相手と間合いの内Tick:abyssal→human | 10 | 1 |
-| wbias:引力と斥力がともにある相手と間合いの内Tick:highlander→abyssal | 677 | 574 |
-| wbias:引力と斥力がともにある相手と間合いの内Tick:highlander→highlander | 306 | 342 |
-| wbias:引力と斥力がともにある相手と間合いの内Tick:highlander→human | 40 | 0 |
-| wbias:引力と斥力がともにある相手と間合いの内Tick:human→abyssal | 34 | 2 |
-| wbias:引力と斥力がともにある相手と間合いの内Tick:human→highlander | 130 | 1 |
-| wbias:引力と斥力がともにある相手と間合いの内Tick:human→human | 18 | 0 |
-| wbias:引力と斥力がともにある相手へ接近したTick:abyssal→abyssal | 20956 | 20259 |
-| wbias:引力と斥力がともにある相手へ接近したTick:abyssal→highlander | 2926 | 2487 |
-| wbias:引力と斥力がともにある相手へ接近したTick:abyssal→human | 82 | 7 |
-| wbias:引力と斥力がともにある相手へ接近したTick:highlander→abyssal | 1826 | 1556 |
-| wbias:引力と斥力がともにある相手へ接近したTick:highlander→highlander | 1216 | 1248 |
-| wbias:引力と斥力がともにある相手へ接近したTick:highlander→human | 72 | 2 |
-| wbias:引力と斥力がともにある相手へ接近したTick:human→abyssal | 208 | 61 |
-| wbias:引力と斥力がともにある相手へ接近したTick:human→highlander | 355 | 20 |
-| wbias:引力と斥力がともにある相手へ接近したTick:human→human | 40 | 0 |
-| wbias:引力の相手が間合いの内にいた（接近不要）Tick:abyssal→abyssal | 12276 | 12757 |
-| wbias:引力の相手が間合いの内にいた（接近不要）Tick:abyssal→highlander | 1098 | 984 |
-| wbias:引力の相手が間合いの内にいた（接近不要）Tick:abyssal→human | 22 | 2 |
-| wbias:引力の相手が間合いの内にいた（接近不要）Tick:highlander→abyssal | 725 | 620 |
-| wbias:引力の相手が間合いの内にいた（接近不要）Tick:highlander→highlander | 8797 | 8966 |
-| wbias:引力の相手が間合いの内にいた（接近不要）Tick:highlander→human | 81 | 9 |
-| wbias:引力の相手が間合いの内にいた（接近不要）Tick:human→abyssal | 70 | 2 |
-| wbias:引力の相手が間合いの内にいた（接近不要）Tick:human→highlander | 148 | 36 |
-| wbias:引力の相手が間合いの内にいた（接近不要）Tick:human→human | 66 | 0 |
-| wbias:影響圏内だが見える距離の外（接近の候補にしない） | 217060 | 196860 |
-| wbias:接近が効いたTick:abyssal→abyssal | 71298 | 72641 |
-| wbias:接近が効いたTick:abyssal→highlander | 3994 | 3290 |
-| wbias:接近が効いたTick:abyssal→human | 172 | 17 |
-| wbias:接近が効いたTick:highlander→abyssal | 2114 | 1740 |
-| wbias:接近が効いたTick:highlander→highlander | 23983 | 24370 |
-| wbias:接近が効いたTick:highlander→human | 154 | 36 |
-| wbias:接近が効いたTick:human→abyssal | 455 | 83 |
-| wbias:接近が効いたTick:human→highlander | 427 | 124 |
-| wbias:接近が効いたTick:human→human | 175 | 0 |
-| wbias:接近の引力（計） | 79025.05694570825 | 79601.87649939347 |
-| wbias:接近を抑えた:伴侶あり（既存の接近維持） | 2927 | 1600 |
-| wbias:接近を抑えた:帰還中 | 59669 | 55846 |
-| wbias:接近を抑えた:採食の往復中 | 2858 | 2074 |
-| wbias:接近を抑えた:生理の線以下 | 61484 | 61824 |
-| wbias:斥力の間合いが効いたTick:abyssal→abyssal | 30172 | 31203 |
-| wbias:斥力の間合いが効いたTick:abyssal→highlander | 3663 | 3674 |
-| wbias:斥力の間合いが効いたTick:abyssal→human | 93 | 23 |
-| wbias:斥力の間合いが効いたTick:highlander→abyssal | 3421 | 3365 |
-| wbias:斥力の間合いが効いたTick:highlander→highlander | 1152 | 1089 |
-| wbias:斥力の間合いが効いたTick:highlander→human | 93 | 1 |
-| wbias:斥力の間合いが効いたTick:human→abyssal | 54 | 8 |
-| wbias:斥力の間合いが効いたTick:human→highlander | 168 | 2 |
-| wbias:斥力の間合いが効いたTick:human→human | 27 | 0 |
-| ign:意識直後:距離内（異なる組） | 765 | 718 |
+| ign:意識を得た時:主（海の民）を覚えた | 11 | 11 |
+| ign:意識を得た時:場所（潮珀の結節）を覚えた | 202 | 202 |
+| ign:意識:伴侶なく佇み終えた | 212 | 212 |
+| ign:意識:伴侶なく登り終えた | 200 | 200 |
+| ign:意識直後:距離内:延べTick | 4511 | 4511 |
+| ign:意識直後:覚えた主:延べTick | 86 | 86 |
+| ign:意識直後:覚えた場所で触れた海の民:延べTick | 4272 | 4272 |
+| ign:意識直後:蓄積:延べTick | 2401 | 2401 |
+| ign:意識直後:伴侶成立:延べTick | 17 | 17 |
+| ign:意識直後:伴侶の組:延べTick | 4085 | 4085 |
+| ign:意識直後:懐胎:延べTick | 2 | 2 |
+| ign:混血出生 | 2 | 2 |
+| amber:吐き出し:海の民 | 385 | 385 |
+| amber:深海結晶から浮かんだ | 105 | 105 |
+| mate:蓄積の押し出し | 159 | 159 |
+| exc:越境に出た | 708 | 708 |
+| home:帰ろうとした:潮が引いた | 568 | 568 |
+| wbias:引力と斥力がともにある相手と間合いの内Tick:abyssal→abyssal | 2946 | 2946 |
+| wbias:引力と斥力がともにある相手と間合いの内Tick:abyssal→highlander | 897 | 897 |
+| wbias:引力と斥力がともにある相手と間合いの内Tick:abyssal→human | 1 | 1 |
+| wbias:引力と斥力がともにある相手と間合いの内Tick:highlander→abyssal | 574 | 574 |
+| wbias:引力と斥力がともにある相手と間合いの内Tick:highlander→highlander | 342 | 342 |
+| wbias:引力と斥力がともにある相手と間合いの内Tick:human→abyssal | 2 | 2 |
+| wbias:引力と斥力がともにある相手と間合いの内Tick:human→highlander | 1 | 1 |
+| wbias:引力と斥力がともにある相手へ接近したTick:abyssal→abyssal | 20259 | 20259 |
+| wbias:引力と斥力がともにある相手へ接近したTick:abyssal→highlander | 2487 | 2487 |
+| wbias:引力と斥力がともにある相手へ接近したTick:abyssal→human | 7 | 7 |
+| wbias:引力と斥力がともにある相手へ接近したTick:highlander→abyssal | 1556 | 1556 |
+| wbias:引力と斥力がともにある相手へ接近したTick:highlander→highlander | 1248 | 1248 |
+| wbias:引力と斥力がともにある相手へ接近したTick:highlander→human | 2 | 2 |
+| wbias:引力と斥力がともにある相手へ接近したTick:human→abyssal | 61 | 61 |
+| wbias:引力と斥力がともにある相手へ接近したTick:human→highlander | 20 | 20 |
+| wbias:引力の相手が間合いの内にいた（接近不要）Tick:abyssal→abyssal | 12757 | 12757 |
+| wbias:引力の相手が間合いの内にいた（接近不要）Tick:abyssal→highlander | 984 | 984 |
+| wbias:引力の相手が間合いの内にいた（接近不要）Tick:abyssal→human | 2 | 2 |
+| wbias:引力の相手が間合いの内にいた（接近不要）Tick:highlander→abyssal | 620 | 620 |
+| wbias:引力の相手が間合いの内にいた（接近不要）Tick:highlander→highlander | 8966 | 8966 |
+| wbias:引力の相手が間合いの内にいた（接近不要）Tick:highlander→human | 9 | 9 |
+| wbias:引力の相手が間合いの内にいた（接近不要）Tick:human→abyssal | 2 | 2 |
+| wbias:引力の相手が間合いの内にいた（接近不要）Tick:human→highlander | 36 | 36 |
+| wbias:影響圏内だが見える距離の外（接近の候補にしない） | 196860 | 196860 |
+| wbias:接近が効いたTick:abyssal→abyssal | 72641 | 72641 |
+| wbias:接近が効いたTick:abyssal→highlander | 3290 | 3290 |
+| wbias:接近が効いたTick:abyssal→human | 17 | 17 |
+| wbias:接近が効いたTick:highlander→abyssal | 1740 | 1740 |
+| wbias:接近が効いたTick:highlander→highlander | 24370 | 24370 |
+| wbias:接近が効いたTick:highlander→human | 36 | 36 |
+| wbias:接近が効いたTick:human→abyssal | 83 | 83 |
+| wbias:接近が効いたTick:human→highlander | 124 | 124 |
+| wbias:接近の引力（計） | 79601.87649939347 | 79601.87649939347 |
+| wbias:接近を抑えた:伴侶あり（既存の接近維持） | 1600 | 1600 |
+| wbias:接近を抑えた:帰還中 | 55846 | 55846 |
+| wbias:接近を抑えた:採食の往復中 | 2074 | 2074 |
+| wbias:接近を抑えた:生理の線以下 | 61824 | 61824 |
+| wbias:斥力の間合いが効いたTick:abyssal→abyssal | 31203 | 31203 |
+| wbias:斥力の間合いが効いたTick:abyssal→highlander | 3674 | 3674 |
+| wbias:斥力の間合いが効いたTick:abyssal→human | 23 | 23 |
+| wbias:斥力の間合いが効いたTick:highlander→abyssal | 3365 | 3365 |
+| wbias:斥力の間合いが効いたTick:highlander→highlander | 1089 | 1089 |
+| wbias:斥力の間合いが効いたTick:highlander→human | 1 | 1 |
+| wbias:斥力の間合いが効いたTick:human→abyssal | 8 | 8 |
+| wbias:斥力の間合いが効いたTick:human→highlander | 2 | 2 |
+| ign:意識直後:距離内（異なる組） | 718 | 718 |
 | ign:意識直後:蓄積（異なる組） | 276 | 276 |
-| ign:意識直後:伴侶成立（異なる組） | 20 | 17 |
-| ign:意識直後:伴侶の組（異なる組） | 20 | 17 |
-| 意識直後の異種の影響圏内の接触（延べTick/異なる組/組ごとの延べの最大/連続の最大） | 8755/979/169/144 | 6624/894/155/92 |
-| 異種の蓄積の最大の分布（<1/1〜5/5〜10/10〜15/15〜20/≥20） | 65/113/39/20/19/20 | 75/121/38/15/10/17 |
-| 結ばれた組 | 20 | 17 |
-| 人口 人間/山/海 | 2/36/84 | 0/33/82 |
+| ign:意識直後:伴侶成立（異なる組） | 17 | 17 |
+| ign:意識直後:伴侶の組（異なる組） | 17 | 17 |
+| 意識直後の異種の影響圏内の接触（延べTick/異なる組/組ごとの延べの最大/連続の最大） | 6624/894/155/92 | 6624/894/155/92 |
+| 異種の蓄積の最大の分布（<1/1〜5/5〜10/10〜15/15〜20/≥20） | 75/121/38/15/10/17 | 75/121/38/15/10/17 |
+| 結ばれた組 | 17 | 17 |
+| 人口 人間/山/海 | 0/33/82 | 0/33/82 |
 
 - 基準は 2720fec で、関係記憶の最後に見た場所・注意・越境先の置き換えが無い。今回との差は、この変更（と、その後の世界の歩みの違い）から来る。差の良し悪しはここでは評価しない。
 
@@ -1471,6 +1465,35 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parame
 | 1000 | 施設:最後に使われてから自身の経過で消えた | 7 |
 | 1000 | 残した:結晶化（世界の tick%40==23 の見直しのまま） | 19 |
 | 1000 | 残した:結晶化（世界の tick%40==23 の見直しのまま）（世界の tick%40==23 と同じティックだった） | 19 |
+
+## 商人の交換の置き換え（2026-12-20 その5）
+
+### カウンタの定義（対象経路・増やす条件と場所）。表のカウンタ名はコードの欄の名前そのまま
+
+- 「世界側の決定で成立した交換（世界の全個体の走査・固定の値段 0.5・相手の蓄えの半分）」：数える場所はない。以前の経路（IndustrySupplyChainEngine.deliverWorkerFood の merchant の分岐）を外し、MerchantExchange.merchantExchange だけを呼ぶので、件数は経路なしの0。確かめは構造確認（scripts/emergence/merchantExchangeStructureCheck.ts の M1〜M4・M9）。【構造確認】
+- 「商人:交換を試みた（一巡り）」：merchantExchange の入口（商人の仕事の一巡りが満ちた時、deliverWorkerFood から）。【実走】
+- 「商人:閉じ込められていて相手に会えなかった」：商人本人が spatial.trapped。【実走】
+- 「商人:見える距離（deedSee）の内だが知覚していない非人間を相手にしなかった（延べ）」：deedSee の内の非人間のうち perceivesPerson が偽だった延べ人数（基準ではこの相手も選ばれえた）。【実走】
+- 「商人:知覚している相手がいなかった」：知覚した非人間が0人。【実走】
+- 「商人:知覚した相手が売りに出す食料を持たなかった」：知覚した相手の sellable(food) がすべて 0.05 未満。【実走】
+- 「商人:値が折り合わなかった（双方の言い値の覚えが寄った）」：Trade.settlePrice が null。【実走】
+- 「商人:手持ちの塩貨で払えなかった」：払える量が0。【実走】
+- 「商人:交換が成立した（本人の知覚・相手の申し出・本人の覚えから）」と、その量・塩貨：noteSeenFoodDeal まで進んだ件数。【実走】
+- 「商人:監査:知覚していない相手と成立した」「商人:監査:相手が売りに出した量を超えて移した」：成立の直後に数える監査（構造上0）。欄が無ければ0。【実走の監査】
+- 構造確認（強制した状態。実走の事例ではない）は scripts/emergence/merchantExchangeStructureCheck.ts（M）。
+
+### 項目ごとの件数（商人:）
+
+| シード | カウンタ | 件数 |
+| --- | --- | --- |
+| 1000 | 世界側の決定で成立した交換（世界の全個体の走査・固定の値段 0.5・相手の蓄えの半分） | 0（経路なし。構造確認 M1〜M4・M9） |
+| 1000 | 交換が成立した（本人の知覚・相手の申し出・本人の覚えから） | 実走0件（未検証） |
+| 1000 | 交換を試みた（一巡り） | 実走0件（未検証） |
+| 1000 | 値が折り合わなかった（双方の言い値の覚えが寄った） | 実走0件（未検証） |
+| 1000 | 監査:相手が売りに出した量を超えて移した | 0 |
+| 1000 | 監査:知覚していない相手と成立した | 0 |
+| 1000 | 知覚した相手が売りに出す食料を持たなかった | 実走0件（未検証） |
+| 1000 | 知覚している相手がいなかった | 実走0件（未検証） |
 
 ## 自給と仕事の一巡り（docs/self-provisioning-work-round-fix-spec-2026-12-14.md。実行全体の測定器の値と終了時の状態）
 
