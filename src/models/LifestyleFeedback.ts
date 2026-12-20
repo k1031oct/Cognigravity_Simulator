@@ -46,9 +46,12 @@ export function applyLifestyleEffect(agent: WorldAgent, activity: LifestyleActiv
   }
 }
 
-/** その生活日にまだ参加していなければ効果を掛けて true を返す */
-export function applyLifestyleDay(agent: WorldAgent, activity: LifestyleActivity, tick: number): boolean {
-  const day = Math.floor(tick / FOOD_DAY_TICKS);
+/**
+ * その生活日にまだ参加していなければ効果を掛けて true を返す。生活日は本人の生きてきたティック（age）で数える
+ * （2026-12-20 その12：世界の tick の一斉の生活日の置き換え。呼ぶ側は、活動を実際に誰かと共にした時だけ呼ぶ。engine/SharedActivity）
+ */
+export function applyLifestyleDay(agent: WorldAgent, activity: LifestyleActivity): boolean {
+  const day = Math.floor(agent.age / FOOD_DAY_TICKS);
   if (agent.lifestyleDays[activity] === day) return false;
   agent.lifestyleDays[activity] = day;
   applyLifestyleEffect(agent, activity);

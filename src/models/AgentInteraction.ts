@@ -33,6 +33,7 @@ import { KidTrace } from '../engine/ChildMoveMeter';
 import { noteApproachHeld, noteApproachUsed } from '../engine/AttentionMeter';
 import { perceivesPerson } from '../engine/InterpreterSense';
 import { noteApproachPerception, noteCopresentBond, notePartnerHold } from '../engine/CopresenceMeter';
+import { bumpIndividual } from '../engine/IndividualMeter';
 
 /** 個体どうしの力の場の半径を決めた基準の広さ（m）。ワールドの広さとの比で縮める */
 const FORCE_REFERENCE_SIDE_M = 1600;
@@ -213,8 +214,17 @@ export function applyAgentInteractionsAndMovement(
       const transferRate =
         isCrossSpecies && tidalPair ? 0.03 : humanPair ? HUMAN_W_TRANSFER * asymmetricInfluence(other.w, agent.w) * agent.scaleFactor : 0.002 * agent.scaleFactor;
 
-      for (let k = 0; k < 4; k++) {
-        other.w[k] = clamp(other.w[k] + (agent.w[k] - other.w[k]) * transferRate, -1, 1);
+      // 受け手（other）が送り手（agent）をいま知覚している時だけ、受け手の側で自分の W を寄せる（InterpreterSense.perceivesPerson）。
+      // 影響圏の内にいるだけで、知覚していない相手の W を書き換えない（2026-12-20 その12 A-個体 12）。
+      // 寄せる先が送り手の今の W そのものである所（言動から推し量る仕組みが既存にない）は残した（情報・学習 5 と一体）
+      if (transferRate !== 0) {
+        if (perceivesPerson(state, other, agent)) {
+          for (let k = 0; k < 4; k++) {
+            other.w[k] = clamp(other.w[k] + (agent.w[k] - other.w[k]) * transferRate, -1, 1);
+          }
+          bumpIndividual(state, '12 Wの伝播:受け手が送り手を知覚して自分のWを寄せた（Tick×組）');
+          bumpIndividual(state, '残した経路:12 Wの伝播:寄せる先として送り手の今のWを直接読んだ（Tick×組）');
+        } else bumpIndividual(state, '12 Wの伝播:影響圏の内だが受け手が送り手を知覚していない（寄せない。Tick×組）');
       }
 
       // 理不尽の蓄積：斥力（摩擦）× 高w4 で自種族への反逆思想が育つ。引力で打ち消さない
@@ -382,9 +392,11 @@ export function applyAgentInteractionsAndMovement(
     if (agent.y < 0.26 && mistHere > 0.45) agent.etherealness = Math.min(100, agent.etherealness + MIST_POISON_RATE * mistHere * guard * agent.body.mistIntake);
     else if (agent.etherealness > 0) agent.etherealness = Math.max(0, agent.etherealness - MIST_POISON_RECOVERY);
     if (agent.y < 0.26 && mistHere > 0.45 && !agent.isMute) {
+      // 失語（霧の毒の体への作用。分類B）と、霧が濁りを洗う作用（霧浴と同じ）は残す。W を固定値（w[1]=−0.85）に書き換えない。
+      // 言葉を失った後の W は、その後の接触・指折り語の語りで動く（2026-12-20 その12 A-個体 13）
       agent.isMute = true;
       state.muteEvents++;
-      agent.w[1] = -0.85;
+      bumpIndividual(state, '13 失語:霧の線の向こうで言葉を失った（Wは書き換えない）');
       agent.noise = 0;
       agent.gainTransgression(20, state);
     }

@@ -14,6 +14,7 @@ import type { SeenThing } from './SightTypes';
 import type { SkillId, SkillSet } from './SkillTypes';
 import { LANG_COUNT, langPos, motherTongue, nativeLangOf, type LangId } from './LanguageTypes';
 import { metersToNorm } from '../data/worldScale';
+import { perceivesPerson } from '../engine/InterpreterSense';
 import type { BeliefMission } from './BeliefTypes';
 import type { SocialTask } from './SocietyTypes';
 import type { LifestyleActivity } from './LifestyleFeedback';
@@ -52,6 +53,15 @@ import type { CraftKind } from '../data/harvestDefinitions';
 import { clamp } from '../utils/math';
 import { decideAgentTarget } from './AgentBehavior';
 import { applyAgentInteractionsAndMovement } from './AgentInteraction';
+
+/** 海・山の民の生理の故郷の帯の高さ（帰還の旧判定 NativeImpulses.canReturnHome と同じ値。種族の生理と地形） */
+export const NATIVE_HOME_Y: Record<'highlander' | 'abyssal', number> = { highlander: 0.15, abyssal: 0.88 };
+
+/** 測定のみ（IndividualMeter と同じ欄「個体:」。循環する読み込みを避けてここで直接数える） */
+function bumpCount(state: SimulationWorldState, k: string, n = 1): void {
+  const c = state.familyMeter.counts;
+  c['個体:' + k] = (c['個体:' + k] ?? 0) + n;
+}
 
 export class WorldAgent {
   /** いまのティック（SimulationEngine が毎ティック合わせる。紛争の傷を負った時を記すのに使う） */
@@ -371,6 +381,13 @@ export class WorldAgent {
    * 行動は「帰ろうとしているか」だけを見る。届いたか・潮が満ちるまでに届かなかったか（残留）は結果として記録する
    */
   public homeward: { start: number; reason: string; reached: number; ate: number; stranded: number; gateOk: boolean; energyLine: boolean; /** 測定のみ：帰還を始めた時の区分（retClassOf） */ startCls: string } | null = null;
+  /**
+   * 山の民が潮の満ちで故郷の稜線へ歩いて帰り始めたティック（帰っていなければ -1）。届いたかは本人が実際に稜線の帯に入ったかで決まり、
+   * 次の潮の変わり目までに届かなければ残留と記録する（2026-12-20 その12 A-個体 6。旧判定 canReturnHome の置き換え）
+   */
+  public ridgeReturnStart = -1;
+  /** 鈴守りに導かれて、霧の線の下の場所へ自分で歩いている間の行き先（導かれていなければ null。2026-12-20 その12 A-個体 10） */
+  public guidedTo: { x: number; y: number; by: number } | null = null;
   /** 最後に越境に出たティック（測定：出発直後の反転） */
   public excursionStart = -1;
   /** 越境の衝動（潮の変わり目ごとに溜まり、1 で越境に出る） */
@@ -398,9 +415,9 @@ export class WorldAgent {
     this.y = clamp(y, 0.05, 0.95);
     this.homeX = this.x;
     this.homeY = clamp(this.y, 0.34, 0.60);
-    // 海・山の民の住まいは、生理の故郷（山の民は稜線、海の民は深みの大結晶のそば。3種族の社会形成）
-    if (species === 'highlander') this.homeY = 0.10 + (id % 4) * 0.04;
-    else if (species === 'abyssal') this.homeY = clamp(0.88 + Math.sin(id) * 0.05, 0.8, 0.94);
+    // 海・山の民の住まいは、生理の故郷の帯（山の民は稜線、海の民は深み）。帯の高さは種族の生理と地形（NATIVE_HOME_Y。
+    // 帰還の旧判定 canReturnHome の故郷の高さと同じ値）。id で個体ごとにずらす式は使わない（2026-12-20 その12 A-個体 2）
+    if (species !== 'human') this.homeY = NATIVE_HOME_Y[species];
 
     this.scaleCharge = rng.range(0, 14);
     this.speedFactor = rng.range(0.8, 1.25);
@@ -434,15 +451,27 @@ export class WorldAgent {
       const w2 = clamp(((parentA.w[2] + parentB.w[2]) / 2) * retainBias + rng.range(-0.18, 0.18), -1, 1);
 
       // 不変条件1: w4（時間執着）は遺伝しない。出生地周辺の思想環境平均で初期化する。
+      // 周辺の人は、生まれた子がその場で知覚した人（既存の視界・音の定義 perceivesPerson）だけ。知覚しない人の w は読まない
+      // （2026-12-20 その12 A-個体 1）。子は母と同じ場所の空気（霧）の中で生まれる
+      const mother0 = parentA?.sex === 'female' ? parentA : parentB?.sex === 'female' ? parentB : null;
+      if (mother0) this.spatial.mist = mother0.spatial.mist;
       let envW4Sum = 0;
       let envW4Count = 0;
+      let unseen = 0;
       for (const nb of state.agents) {
         const d = Math.hypot(nb.x - this.x, nb.y - this.y);
         if (d <= 0.18) {
+          if (!perceivesPerson(state, this, nb)) {
+            unseen++;
+            continue;
+          }
           envW4Sum += nb.w[3];
           envW4Count++;
         }
       }
+      bumpCount(state, envW4Count > 0 ? '1 出生のw4:生まれた場所で知覚した人の平均から' : '1 出生のw4:知覚した人がいなかった（0から）');
+      if (unseen > 0) bumpCount(state, '1 出生のw4:半径の内にいたが知覚していない人（読まない。人数）', unseen);
+      if (envW4Count > 0) bumpCount(state, '残した経路:1 出生のw4:知覚した人の今の w を直接読んだ（人数）', envW4Count);
       const w3 = envW4Count > 0 ? clamp(envW4Sum / envW4Count + rng.range(-0.05, 0.05), -1, 1) : 0;
       this.w = [w0, w1, w2, w3];
 
@@ -499,14 +528,22 @@ export class WorldAgent {
     if (species === 'human') recordIntellectBirth(state.learning.stats.intellectBirths, this, oppositeParent !== null);
     // 母語：親（母を重く）・血統・生まれた場所（1km）で話されている言葉から決まる（LanguageTypes。乱数は使わない）
     if (species === 'human') {
+      // 生まれた場所（1km の内）で話されている言葉は、生まれた子がその場で知覚した人の言葉だけ（2026-12-20 その12 情報・学習 8）
       const r = metersToNorm(state.scale, 1000);
       let sum = 0;
       let n = 0;
+      let unheard = 0;
       for (const o of state.agents) {
         if (Math.abs(o.x - this.x) > r || Math.abs(o.y - this.y) > r || Math.hypot(o.x - this.x, o.y - this.y) > r) continue;
+        if (!perceivesPerson(state, this, o)) {
+          unheard++;
+          continue;
+        }
         sum += langPos(o.species === 'human' ? o.tongue : nativeLangOf(o.species));
         n++;
       }
+      bumpCount(state, n > 0 ? '情報8 母語:生まれた場所で知覚した人の言葉から' : '情報8 母語:知覚した人がいなかった（親・血統だけ）');
+      if (unheard > 0) bumpCount(state, '情報8 母語:1kmの内にいたが知覚していない人（数えない。人数）', unheard);
       const mother = parentA?.sex === 'female' ? parentA : parentB?.sex === 'female' ? parentB : null;
       const father = mother === parentA ? parentB : parentA;
       this.tongue = motherTongue(this.heritage, n > 0 ? sum / n : 0, mother, father);
@@ -519,26 +556,12 @@ export class WorldAgent {
 
     this.energy = rng.range(75, 98);
     this.noise = rng.range(5, 22);
-    // 無からの塩貨発行は行わない。両親が塩貨を持つ場合のみ各15%を生前分与（仕送り）として受け継ぐ
-    let inheritedWealth = 0;
-    if (species === 'human') {
-      if (parentA && parentA.wealth > 0) {
-        const giftA = parentA.wealth * 0.15;
-        parentA.wealth -= giftA;
-        parentA.dayExemptLoss += giftA;
-        inheritedWealth += giftA;
-      }
-      if (parentB && parentB.wealth > 0) {
-        const giftB = parentB.wealth * 0.15;
-        parentB.wealth -= giftB;
-        parentB.dayExemptLoss += giftB;
-        inheritedWealth += giftB;
-      }
-    }
-    this.wealth = inheritedWealth;
-    this.dayWealthStart = inheritedWealth;
-    // 亜鉛手袋は親から子へ受け継がれる（最初の世代は市場で買うまで素手）
-    this.hasGloves = Boolean(parentA?.hasGloves || parentB?.hasGloves);
+    // 無からの塩貨発行は行わない。生まれた時に親の塩貨・手袋が自動で子へ移る経路は置かない（2026-12-20 その12 A-個体 3）。
+    // 子は塩貨0・素手で生まれ、食べ物は親が既存の行為（家族の食事の手渡し）で与え、手袋は自分で手に入れる（MissionSystem）
+    this.wealth = 0;
+    this.dayWealthStart = 0;
+    this.hasGloves = false;
+    if (species === 'human' && parentA && parentB) bumpCount(state, '3 出生:親の塩貨・手袋が自動で移らずに生まれた（人間の子）');
     this.lastZone = this.getZone();
   }
 

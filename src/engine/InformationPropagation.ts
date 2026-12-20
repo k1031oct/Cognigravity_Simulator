@@ -24,6 +24,7 @@ import { understanding } from '../models/LanguageTypes';
 import { langOf } from '../models/WorldAgent';
 import { hearLanguage, mediateTalk } from './Languages';
 import { noteContact } from './Relations';
+import { bumpIndividual } from './IndividualMeter';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -322,6 +323,8 @@ export function utter(
     // 聞いた側の記憶に、話し手と受けた時の近似率・非対称の重みを残す（関係値の正の入口。言葉の理解で弱まる。Relations）
     noteContact(state, l, speaker.id, speaker.w, 'talk', true, clarity);
     noteContactSource(state, '会話で聞き取れた話し手（声の届く範囲）');
+    // 測定のみ：話し手の今の W を聞き手が直接受け取った（言動から推し量る仕組みが既存になく残した。情報・学習 5。2026-12-20 その12）
+    bumpIndividual(state, '残した経路:情報5 話し手の今のWを聞き手が直接受け取った');
     // 話し手の今の不足（いちばん新しい1件）も、言葉で聞き取れた分だけ聞き手に伝わる（JobDemand.tellWant）
     if (spoken && speaker.ownWants.length > 0) {
       let w = speaker.ownWants[0];

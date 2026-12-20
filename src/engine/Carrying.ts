@@ -29,7 +29,6 @@ import { metersToNorm } from '../data/worldScale';
 import { buyRawNear, buyToLarder, demandFresh, foodHeld, lastBuyFail, lastRawFail, lastRawSeller, sellable, sellableFar, tradeReach } from './Trade';
 import { noteCausal } from './EmergenceMeter';
 import { infoDistance } from '../data/informationChannels';
-import { JOB_PRODUCT } from '../data/jobProducts';
 import type { RawKind } from '../models/CommerceTypes';
 import { FOOD_JOBS } from './JobAssignment';
 import { purchasedFoodShare } from './FoodMarket';
@@ -41,7 +40,9 @@ import { nearbyAgents } from './InformationPropagation';
 import { noteKinRead } from './KinReadMeter';
 import { gatherPlace, isAt } from './Venues';
 import { jostleLoad, noteHaulDone } from './space/SpatialEvents';
-import { settleSighting } from './space/Sight';
+import { remembers, settleSighting } from './space/Sight';
+import { perceivesPerson } from './InterpreterSense';
+import { bumpIndividual } from './IndividualMeter';
 import { sawSellerAt, seenSource } from './space/SightChoices';
 import { troddenAlong } from './space/Ground';
 import { hillyKm } from './space/Terrain';
@@ -230,17 +231,22 @@ function trySupply(state: SimulationWorldState, a: WorldAgent): boolean {
     if (!target || Math.hypot(s.x - a.x, s.y - a.y) < Math.hypot(target.x - a.x, target.y - a.y)) target = { x: s.x, y: s.y, id: s.id, via: 'memory' };
   }
   if (!target) {
-    // 目に入る人のうち、その原料を採る・作る仕事の人（職は見える。持ち高は見えない）
+    // 本人がいま知覚している人のうち、売る荷を運んでいる姿を見た覚え（見えたものの記憶 spatial.seen の人の様子 load）のある人。
+    // 相手の職の名（JOB_PRODUCT の表）では選ばない。何の荷を持っているかは、着いて尋ねて分かる（2026-12-20 その12 A-個体 15）
     const r = infoDistance(state.scale, 'deedSee') * 3;
     let best: WorldAgent | null = null;
     let bd = Infinity;
     for (const o of nearbyAgents(state, a.x, a.y, r)) {
-      if (o === a || !isSocialBeing(o) || !o.job || !JOB_PRODUCT[o.job]?.includes(want.kind)) continue;
+      if (o === a || !isSocialBeing(o)) continue;
       const d = Math.hypot(o.x - a.x, o.y - a.y);
       if (d > r || d >= bd) continue;
+      const t = a.spatial.seen.get(o.id);
+      if (!t || t.kind !== 'person' || !t.load || !remembers(state, t)) continue;
+      if (!perceivesPerson(state, a, o)) continue;
       best = o;
       bd = d;
     }
+    bumpIndividual(state, best ? '15 原料の買い先:知覚している、荷を運ぶ姿を見た人のもとへ' : '15 原料の買い先:知覚している、荷を運ぶ姿を見た人がいない');
     if (best) target = { x: best.x, y: best.y, id: best.id, via: 'sight' };
   }
   if (!target) {

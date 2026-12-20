@@ -113,6 +113,12 @@ export function remembersHomeOf(state: SimulationWorldState, a: WorldAgent, id: 
   return remembers(state, t) && t.kind === 'home';
 }
 
+/** id の人の住まいとして本人が覚えている場所（見えたものの記憶。覚えていなければ null） */
+export function rememberedHomeOf(state: SimulationWorldState, a: WorldAgent, id: number): SeenThing | null {
+  const t = a.spatial.seen.get(HOME_KEY + id);
+  return remembers(state, t) && t.kind === 'home' ? t : null;
+}
+
 /** id の施設を、本人が見えたものの記憶（施設）としてまだ覚えているか（見誤って市などと思っていれば偽） */
 export function remembersVenue(state: SimulationWorldState, a: WorldAgent, venueId: number): SeenThing | null {
   const t = a.spatial.seen.get(VENUE_KEY + venueId);

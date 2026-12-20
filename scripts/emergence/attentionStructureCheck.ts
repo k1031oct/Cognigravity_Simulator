@@ -140,10 +140,8 @@ const tideNow = (x: WorldAgent): 'high_tide' | 'low_tide' => (feltClimate(x, env
 }
 
 // ── 4. 見えていない時は最後に見た場所（海の民の越境先） ──
-const fixedFormula = (x: WorldAgent): { x: number; y: number } => ({
-  x: Math.min(0.88, Math.max(0.12, 0.24 + ((x.id * 23) % 54) * 0.01 + Math.cos(state.tick * 0.025 + x.id) * 0.14)),
-  y: 0.5 + Math.sin(state.tick * 0.02 + x.id) * 0.09,
-});
+// 関係記憶がない時の越境先（2026-12-20 その12 以降）：本人の今いる x のまま、潮間帯の高さ 0.50 へ（以前は id と tick の固定式）
+const fixedFormula = (x: WorldAgent): { x: number; y: number } => ({ x: x.x, y: 0.5 });
 const excursion = (att: WorldAgent | null, e: ReturnType<typeof entry> | null, opt: { hw?: boolean; sat?: number } = {}): { x: number; y: number } => {
   [A, H].forEach(reset);
   state.tick++;
@@ -168,7 +166,7 @@ const excursion = (att: WorldAgent | null, e: ReturnType<typeof entry> | null, o
   const none = excursion(null, null);
   const fx = fixedFormula(A);
   const noneOk = Math.abs(none.x - fx.x) < 1e-9 && Math.abs(none.y - fx.y) < 1e-9;
-  out.push(`4. 越境先：相手が1500m先で見えない→最後に見た場所 (0.30, 0.52) へ（得た目的地 (${far.x.toFixed(3)}, ${far.y.toFixed(3)})。相手の今の位置 (${(0.5 + 1500 / sizeM).toFixed(3)}, 0.5) は使わない）＝${ok(farOk)}／80mで見えている→相手の今の位置（得た (${near.x.toFixed(3)}, ${near.y.toFixed(3)})）＝${ok(nearOk)}／関係記憶なし→既存の固定式（得た (${none.x.toFixed(3)}, ${none.y.toFixed(3)})・式 (${fx.x.toFixed(3)}, ${fx.y.toFixed(3)})）＝${ok(noneOk)}`);
+  out.push(`4. 越境先：相手が1500m先で見えない→最後に見た場所 (0.30, 0.52) へ（得た目的地 (${far.x.toFixed(3)}, ${far.y.toFixed(3)})。相手の今の位置 (${(0.5 + 1500 / sizeM).toFixed(3)}, 0.5) は使わない）＝${ok(farOk)}／80mで見えている→相手の今の位置（得た (${near.x.toFixed(3)}, ${near.y.toFixed(3)})）＝${ok(nearOk)}／関係記憶なし→本人の今いる所から帯へ（2026-12-20 その12。以前は固定式）（得た (${none.x.toFixed(3)}, ${none.y.toFixed(3)})・式 (${fx.x.toFixed(3)}, ${fx.y.toFixed(3)})）＝${ok(noneOk)}`);
   out.push(`   見えていない相手の現在位置を使った件数（測定器）＝${causal('attn:見えていない相手の現在位置を行動に使った')}`);
 }
 
@@ -176,9 +174,9 @@ const excursion = (att: WorldAgent | null, e: ReturnType<typeof entry> | null, o
 {
   H.x = 0.5 + 80 / sizeM; H.y = 0.5;
   const hw = excursion(H, entry(H, 5, 1, 0.30, 0.52), { hw: true });
-  const hwOk = Math.abs(hw.y - (0.88 + Math.sin(A.id) * 0.05)) < 1e-9 && hw.x === A.x;
+  const hwOk = Math.abs(hw.y - 0.88) < 1e-9 && hw.x === A.x;
   const hunger = excursion(H, entry(H, 5, 1, 0.30, 0.52), { sat: 10 }); // HUNGRY_NATIVE（30）未満
-  const hungerOk = A.homeward !== null && Math.abs(hunger.y - (0.88 + Math.sin(A.id) * 0.05)) < 1e-9;
+  const hungerOk = A.homeward !== null && Math.abs(hunger.y - 0.88) < 1e-9;
   // W接近：帰還中は接近を抑える（注意対象が見えていても動かない）
   [A, N1, N2].forEach(reset);
   A.w = [0.5, 0.5, 0.5, 0]; N2.w = [0.9, 0.9, 0.9, 0]; N1.w = [0.2, 0.2, 0.2, 0];

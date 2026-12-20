@@ -14,6 +14,9 @@ import {
   ABYSSAL_SHED_NOISE,
 } from '../data/worldConstants';
 import { canReturnHome, feelsExcursionUrge } from './NativeImpulses';
+import { bandAim, highlanderReached, highlanderTideTurn, homeBandAim, partneredHighlanderAim } from '../engine/NativeWays';
+import { bumpIndividual } from '../engine/IndividualMeter';
+import { veinsInSight } from '../engine/VeinSight';
 import { behaveHuman } from './HumanBehavior';
 import { inscribeSandMandala, inscribeShiohakuCrystal } from '../engine/RecordedMedia';
 import { nativePurposeTarget } from './NativeSocialLife';
@@ -179,72 +182,64 @@ function behaveHighlander(
 
   if (agent.isRebel) {
     agent.intent = '文化反抗：無所有を破りタイダルゾーンで活動';
-    return {
-      x: clamp(0.30 + ((agent.id * 17) % 40) * 0.01 + Math.sin(state.tick * 0.02 + agent.id) * 0.12, 0.15, 0.85),
-      y: 0.52 + Math.cos(state.tick * 0.02 + agent.id) * 0.08,
-    };
+    return bandAim(state, agent, 0.52, '反抗した山の民');
   }
 
   const currentPhase = tideLevel < 0.48 ? 'low_tide' : 'high_tide';
   if (agent.partnerId === null && currentPhase !== agent.lastCyclePhase) {
     agent.lastCyclePhase = currentPhase;
-    if (currentPhase === 'low_tide') {
-      if (agent.cycleState === 'home' && feelsExcursionUrge(agent)) {
-        agent.cycleState = 'excursion';
-      }
-    } else if (agent.cycleState === 'excursion' || agent.cycleState === 'stranded') {
-      if (!canReturnHome(agent, state)) {
-        agent.cycleState = 'stranded';
-        agent.strandedCycles++;
-        state.strandedEvents++;
-        agent.gainTransgression(rng.range(7, 13), state);
-      } else {
-        agent.cycleState = 'home';
-        agent.strandedCycles = 0;
-      }
+    // 潮が満ちれば稜線へ歩いて帰り始め、引いた時にまだ届いていなければ残留（NativeWays。旧判定 canReturnHome は使わない）
+    highlanderTideTurn(state, agent, currentPhase, rng);
+    if (currentPhase === 'low_tide' && agent.cycleState === 'home' && feelsExcursionUrge(agent)) {
+      agent.cycleState = 'excursion';
     }
   }
+  highlanderReached(state, agent);
 
   if (agent.partnerId !== null) {
     const haul = advanceBasePlan(state, agent);
     if (haul) return haul;
     agent.intent = 'タイダルゾーンで海の伴侶と寄り添う';
-    return { x: 0.32 + (Math.min(agent.id, agent.partnerId) % 5) * 0.09, y: 0.48 };
+    return partneredHighlanderAim(state, agent);
+  }
+
+  if (agent.ridgeReturnStart >= 0) {
+    agent.intent = agent.cycleState === 'stranded' ? `帰り着けず残留中(${agent.strandedCycles}周期目)・稜線へ帰ろうとしている` : '潮が満ち、稜線へ帰ろうとしている';
+    return homeBandAim(state, agent, '帰ろうとしている山の民');
   }
 
   if (agent.cycleState === 'excursion' || agent.cycleState === 'stranded') {
     agent.intent = agent.cycleState === 'stranded' ? `帰還失敗・残留中(${agent.strandedCycles}周期目)` : '干潮のタイダルゾーンへ下山';
-    return {
-      x: clamp(0.22 + ((agent.id * 19) % 56) * 0.01 + Math.sin(state.tick * 0.025 + agent.id) * 0.14, 0.12, 0.88),
-      y: 0.46 + Math.cos(state.tick * 0.02 + agent.id) * 0.09,
-    };
+    return bandAim(state, agent, 0.46, '越境した山の民');
   }
 
   if (mistLevel > 0.38) {
     // 山の民は霧が濃いほど多くの霧水を境界へ恵む
     state.kirimizuStock = Math.min(180, state.kirimizuStock + 0.1 * rawMist);
+    bumpIndividual(state, '残した経路:11 神殿の霧水:山の民が世界の在庫へ霧水を足した（Tick）');
     // 霧から離れて暮らすと決めた山の民（学習の対策）は、霧の毒の届かない低い所に留まる
     const L = agent.learning;
     if (L && L.mistShelterUntil > state.tick && mistLevel <= 0.65) {
       agent.intent = '霧の濃い稜線を避け、低い所で霧水を恵む';
       if (agent.etherealness > 0) agent.etherealness = Math.max(0, agent.etherealness - HIGHLANDER_MIST_RECOVERY);
-      return { x: 0.2 + (agent.id % 6) * 0.12, y: MIST_SHELTER_Y };
+      bumpIndividual(state, '5 行き先:霧を避ける山の民:本人の今いる所から避け場の高さへ');
+      return { x: agent.x, y: MIST_SHELTER_Y };
     }
     // 霧の濃い稜線に居続けると、老いる前でも体が霧へ寄っていく（霧化の進み過ぎ。毒場の印を知っていれば和らぐ）
     agent.etherealness = Math.min(100, agent.etherealness + HIGHLANDER_MIST_DRIFT * rawMist * markGuard(agent, state.tick));
     if (mistLevel > 0.65) {
       agent.intent = '濃霧に乗りタイダルゾーンへ入り込む';
-      return {
-        x: clamp(0.24 + ((agent.id * 11) % 52) * 0.01 + Math.sin(state.tick * 0.02 + agent.id) * 0.10, 0.12, 0.88),
-        y: 0.44 + Math.cos(state.tick * 0.017 + agent.id) * 0.07,
-      };
+      return bandAim(state, agent, 0.44, '濃霧に乗る山の民');
     }
     agent.intent = '白霧と共に境界へ霧水を恵む';
-    return { x: 0.2 + (agent.id % 6) * 0.12, y: 0.24 };
+    bumpIndividual(state, '5 行き先:霧水を恵む山の民:本人の今いる所から境界の高さへ');
+    return { x: agent.x, y: 0.24 };
   }
 
   if (agent.etherealness > 0) agent.etherealness = Math.max(0, agent.etherealness - HIGHLANDER_MIST_RECOVERY);
   // 稜線で満ちきった共鳴は砂絵として地に描かれる（描くと力を使う）
+  // 世界の砂絵の数の上限（MAX_SAND_ARTS 相当）は残した（場所ごとの容量の新しい値が要る。2026-12-20 その12 A-個体 7）
+  if (agent.energy >= 100 && state.sandArts.length >= scaleCount(state.scale, 5)) bumpIndividual(state, '残した経路:7 砂絵:世界の砂絵の数で描けなかった');
   if (agent.energy >= 100 && state.sandArts.length < scaleCount(state.scale, 5)) {
     const art = { x: agent.x, y: agent.y, life: 100 };
     state.sandArts.push(art);
@@ -254,10 +249,7 @@ function behaveHighlander(
   // 体力の回復は台本の分岐ではなく、本人がいた場所（稜線）で受ける（restOnHomeGround）。測定のみ：この分岐に入った時の場所
   noteCausal(state, `homeRest:旧台本の分岐に入ったTick:highlander:${naturalFoodAtHand(agent) ? '帯の内' : '帯の外'}`);
   agent.intent = '無言の稜線で言語外共鳴';
-  return {
-    x: clamp(agent.x + Math.sin(state.tick * 0.02 + agent.id) * 0.08, 0.08, 0.92),
-    y: clamp(0.10 + (agent.id % 4) * 0.04, 0.06, 0.22),
-  };
+  return homeBandAim(state, agent, '稜線の山の民');
 }
 
 function behaveAbyssal(
@@ -273,10 +265,7 @@ function behaveAbyssal(
 
   const rebelTarget = (): Point2D => {
     agent.intent = '文化反抗：同調網を離脱し陸上へ脱走';
-    return {
-      x: clamp(0.28 + ((agent.id * 23) % 44) * 0.01 + Math.cos(state.tick * 0.02 + agent.id) * 0.12, 0.15, 0.85),
-      y: 0.44 + Math.sin(state.tick * 0.02 + agent.id) * 0.08,
-    };
+    return bandAim(state, agent, 0.44, '反抗した海の民');
   };
   const below = belowNativeLines(agent);
   const away = (): boolean => agent.cycleState === 'excursion' || agent.cycleState === 'stranded';
@@ -310,7 +299,7 @@ function behaveAbyssal(
     }
     noteCausal(state, `home:帰る途中Tick:反抗者${hr.reached >= 0 ? ':着いて回復中' : ''}`);
     agent.intent = hr.reached >= 0 ? '反抗者のまま、海の深みで食べ・休んでいる' : '反抗者のまま、海の深みへ食べ・休みに戻ろうとしている';
-    return { x: agent.x, y: 0.88 + Math.sin(agent.id) * 0.05 };
+    return homeBandAim(state, agent, '帰ろうとしている反抗した海の民');
   }
 
   const currentPhase = tideLevel > 0.52 ? 'high_tide' : 'low_tide';
@@ -370,6 +359,8 @@ function behaveAbyssal(
       noteCausal(state, `amber:濁りは線以上だが浅瀬にいない（吐き出さず）:${zone}${agent.homeward ? ':帰還中' : ''}`);
     }
     if (agent.noise >= ABYSSAL_SHED_NOISE && zone === 'tidal' && state.shiohakuNodes.length >= scaleCount(state.scale, 30)) {
+      // 世界の結節の総数の上限は残した（場所ごとの容量の新しい値が要る。2026-12-20 その12 A-個体 7）
+      bumpIndividual(state, '残した経路:7 潮珀:世界の結節の数で吐き出せなかった');
       agent.shedBlockedTick = state.tick;
       noteCausal(state, 'amber:結節数の上限で吐き出せなかった');
     }
@@ -393,7 +384,7 @@ function behaveAbyssal(
       noteExcursionHeld(state, agent, agent.homeward.reason === '潮が引いた' ? '潮' : `生理の線（${agent.homeward.reason}）`);
       noteCausal(state, `home:帰る途中Tick${agent.cycleState === 'stranded' ? ':残留と記録された後' : ''}`);
       agent.intent = agent.cycleState === 'stranded' ? `帰り着けず残留中(${agent.strandedCycles}周期目)・海の深みへ帰ろうとしている` : '故郷の海の深みへ帰ろうとしている';
-      return { x: agent.x, y: 0.88 + Math.sin(agent.id) * 0.05 };
+      return homeBandAim(state, agent, '帰ろうとしている海の民');
     }
     // 帰還中でない越境中の行き先：実際に接触して蓄積した相手（注意対象）がいれば、見えていればその相手の今の位置、
     // 見えていなければその相手を最後に見た場所（全知で追わない）。関係記憶がなければ、既存の固定式のまま
@@ -403,19 +394,17 @@ function behaveAbyssal(
       agent.intent = dest.visible ? '越境先で、接触した相手（注意対象）のもとへ' : '越境先で、接触した相手を最後に見た場所へ';
       return { x: dest.x, y: dest.y };
     }
-    noteExcursionDestination(state, agent, '固定式', null);
+    noteExcursionDestination(state, agent, '本人の今いる所から帯へ', null);
     agent.intent = agent.cycleState === 'stranded' ? `帰還失敗・残留中(${agent.strandedCycles}周期目)` : '満潮のタイダルゾーンへ越境';
-    return {
-      x: clamp(0.24 + ((agent.id * 23) % 54) * 0.01 + Math.cos(state.tick * 0.025 + agent.id) * 0.14, 0.12, 0.88),
-      y: 0.50 + Math.sin(state.tick * 0.02 + agent.id) * 0.09,
-    };
+    bumpIndividual(state, '5 行き先:越境した海の民:本人の今いる所から帯へ');
+    return { x: agent.x, y: 0.50 };
   }
 
   // 体力の回復は台本の分岐ではなく、本人がいた場所（海の食料帯）で受ける（restOnHomeGround）。測定のみ：この分岐に入った時の場所
   noteCausal(state, `homeRest:旧台本の分岐に入ったTick:abyssal:${naturalFoodAtHand(agent) ? '帯の内' : '帯の外'}`);
   agent.noise += 0.14;
   agent.intent = '深海大結晶と記憶振動を同期';
-  return { x: 0.5 + Math.cos(state.tick * 0.02 + agent.id) * 0.28, y: 0.88 + Math.sin(agent.id) * 0.05 };
+  return homeBandAim(state, agent, '故郷の海の民');
 }
 
 /** 測定のみ：海の民の潮珀の吐き出し（本人の領域・結節との距離・帰還中か・本人の状態） */
@@ -559,15 +548,11 @@ export function behaveNascentHighlander(agent: WorldAgent, state: SimulationWorl
     let targetAgent: WorldAgent | null = null;
     let best = Infinity;
     let goal: HumanoidGoal = 'wander';
-    let nearNode: ShiohakuNode | null = null;
-    let dNode = Infinity;
-    for (const n of state.shiohakuNodes) {
-      const d = Math.hypot(n.x - agent.x, n.y - agent.y);
-      if (d < dNode) {
-        dNode = d;
-        nearNode = n;
-      }
-    }
+    // 潮珀の結節は、本人の目に入る結節だけ（人間の採掘と同じ「目に入る」距離。VeinSight）。世界の全結節は走査しない（2026-12-20 その12 A-個体 8）
+    const inSight = veinsInSight(state, agent);
+    const nearNode: ShiohakuNode | null = inSight[0] ?? null;
+    const dNode = nearNode ? Math.hypot(nearNode.x - agent.x, nearNode.y - agent.y) : Infinity;
+    bumpIndividual(state, nearNode ? '8 人型:目に入る結節があった（Tick）' : state.shiohakuNodes.length > 0 ? '8 人型:結節は世界にあったが目に入っていない（使わない。Tick）' : '8 人型:結節が世界になかった（Tick）');
     if (nearNode) {
       best = dNode;
       target = nearNode;
@@ -761,7 +746,7 @@ function partneredAbyssal(agent: WorldAgent, state: SimulationWorldState): Point
         if (f.reached >= 0) noteCausal(state, 'forage:海にいたTick', state.tick - f.reached);
       } else {
         agent.intent = '伴侶のもとを離れ、海の深みへ食べに戻る';
-        return { x: agent.x, y: 0.88 + Math.sin(agent.id) * 0.05 };
+        return homeBandAim(state, agent, '採食の往復の海の民');
       }
     }
     if (agent.bondSet && Math.hypot(agent.x - agent.bondX, agent.y - agent.bondY) > TARGET_PUSH_STOP) {

@@ -21,7 +21,7 @@ import { destroyHeld } from './Trade';
 import type { SimulationWorldState } from "../models/WorldState";
 import { appendWorldLog } from "../models/WorldState";
 import type { WorldAgent } from "../models/WorldAgent";
-import { applyLifestyleDay } from "../models/LifestyleFeedback";
+import { conflictShared } from "./SharedActivity";
 import {
   getJobDefinition,
 } from "../data/ecologyAndIndustries";
@@ -119,7 +119,8 @@ function recordConflict(
   state.cycleConflictsCount++;
   state.conflictCounts[type]++;
   state.conflictFuse[type] = 0;
-  for (const a of participants) applyLifestyleDay(a, "conflict", state.tick);
+  // 抗争の W・濁りの変化は、関わった人どうしで本人が知覚している相手がいた人だけ（SharedActivity。2026-12-20 その12 A-個体 14）
+  conflictShared(state, participants);
   // 抗争は居合わせた人に見られ、関わった人についての出来事として語られうる（小さな出来事）
   for (let i = 0; i + 1 < participants.length; i++) noteCrossIncident(state, participants[i], participants[i + 1]);
   const [first, ...rest] = participants;

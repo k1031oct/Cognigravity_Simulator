@@ -45,6 +45,11 @@ import { stayIfTooYoung } from '../engine/ChildWork';
 import { effectHere, noteAutonomyBranch } from '../engine/PlaceEffect';
 import { benchFor, noteBench, noteBenchMade } from '../engine/WorkBench';
 import { notePatrol, patrolAim, patrolArrive } from '../engine/Patrol';
+import { veinsInSight } from '../engine/VeinSight';
+import { lifestyleShared, sharedHere } from '../engine/SharedActivity';
+import { bumpIndividual } from '../engine/IndividualMeter';
+import { partnerHomeAim, seatFacing } from '../engine/HumanWays';
+import { MIST_LINE_Y, guideLost, guidedStep } from '../engine/BellGuide';
 
 /** 自宅で休んで体力を戻せる近さ（既存の値。体力35未満の自宅休息と夜の休息で同じ） */
 const HOME_REST_NEAR = 0.05;
@@ -61,6 +66,9 @@ export function behaveHuman(
   rng: SeededRandom
 ): Point2D {
   noteAutonomyBranch(state, agent, rhythmProgress, '入口');
+  // 鈴守りに導かれた人は、霧の線の下の導かれた先まで自分で歩く（BellGuide）
+  const guided = guidedStep(state, agent);
+  if (guided) return guided;
   // 引き受けた務め（依頼・隊商・市・祭り・民兵）があれば、倒れそうでない限りその場所へ向かう（SocietySystem）
   if (agent.task && agent.energy >= 35) {
     agent.intent = agent.task.intent;
@@ -80,11 +88,10 @@ export function behaveHuman(
   }
 
   if (agent.partnerId !== null) {
-    // 伴侶とは、id の小さいほうの住まいの近くで暮らしを共にする（固定の場所はない）
+    // 伴侶とは住まいで暮らしを共にする。行き先は本人の住まい（共に住めば同じ住まい。Family.moveIn）。自分の住まいを持たず、
+    // 伴侶の住まいを見た覚え（見えたものの記憶 spatial.seen の住まい）があればそこへ。id の小さいほうを世界から引く式は使わない（2026-12-20 その12 A-個体 9）
     agent.intent = '伴侶と境界の営みを共にする';
-    const p = state.agents.find((x) => x.id === agent.partnerId);
-    const host = p && p.id < agent.id ? p : agent;
-    return { x: host.homeX, y: host.homeY };
+    return partnerHomeAim(state, agent);
   }
 
   if (agent.energy < REST_MEAL_ENERGY) {
@@ -102,7 +109,7 @@ export function behaveHuman(
         if (got < 0.25) got += buyFood(state, agent, 0.25 - got, 0.5);
         if (got > 0) {
           agent.energy = Math.min(100, agent.energy + 38 * agent.body.energyRecovery * (got / 0.25));
-          if (tavern) applyLifestyleDay(agent, 'tavern', state.tick);
+          if (tavern) lifestyleShared(state, agent, 'tavern', place);
           noteActivity(state, 'tavern', agent, agent.x, agent.y);
         }
       }
@@ -141,6 +148,8 @@ export function behaveHuman(
     const noise0 = agent.noise;
     const stock0 = state.kirimizuStock;
     if (isAt(state, agent, shrine)) {
+      // 世界で一つの霧水の在庫（kirimizuStock）は残した（場所ごとの在庫の新しい設計が要る。A-脅威 12 と同じ。2026-12-20 その12 A-個体 11）
+      bumpIndividual(state, '残した経路:11 神殿の霧水:着いて世界の在庫を読んだ');
       if (state.kirimizuStock > 0) {
         agent.spend(8);
         state.kirimizuStock--;
@@ -161,21 +170,30 @@ export function behaveHuman(
 
   noteAutonomyBranch(state, agent, rhythmProgress, '分岐の手前');
   if (agent.humanAutonomy < 0.72) {
+    // 血の生理（山寄り・海寄り）で霧・満潮に引かれる体の引き（heritage）は残し、行き先は本人の今いる x のまま山麓・水辺の高さへ
+    // （id で地点を割り当てる式は使わない）。W の変化は、本人が実際にその場所（既存の 0.06 の内）で霧・潮に浸った時だけ（2026-12-20 その12 A-個体 9）
     if (agent.heritage < -0.25 && mistLevel > 0.32) {
       agent.intent = '山寄り混血周期：白霧に引かれ山麓へ';
-      agent.w[0] = clamp(agent.w[0] + 0.004, -1, 1);
-      agent.w[1] = clamp(agent.w[1] - 0.005, -1, 1);
-      const spot = { x: 0.25 + (agent.id % 5) * 0.12, y: 0.27 };
-      if (Math.hypot(agent.x - spot.x, agent.y - spot.y) < 0.06) {
-        applyLifestyleDay(agent, 'mist_bath', state.tick);
+      const spot = { x: agent.x, y: 0.27 };
+      const there = Math.hypot(agent.x - spot.x, agent.y - spot.y) < 0.06;
+      bumpIndividual(state, there ? '9 血の周期:山寄り:山麓の霧に浸りWが動いた（Tick）' : '9 血の周期:山寄り:山麓へ向かう途中（Wは動かない。Tick）');
+      if (there) {
+        agent.w[0] = clamp(agent.w[0] + 0.004, -1, 1);
+        agent.w[1] = clamp(agent.w[1] - 0.005, -1, 1);
+        applyLifestyleDay(agent, 'mist_bath');
       }
       return stayIfTooYoung(state, agent, spot, '山寄り混血周期:山麓へ');
     }
     if (agent.heritage > 0.25 && tideLevel > 0.50) {
       agent.intent = '海寄り混血周期：満潮の水辺へ引き寄せ';
-      agent.w[1] = clamp(agent.w[1] + 0.003, -1, 1);
-      agent.w[2] = clamp(agent.w[2] + 0.005, -1, 1);
-      return stayIfTooYoung(state, agent, { x: 0.3 + (agent.id % 5) * 0.1, y: 0.67 }, '海寄り混血周期:水辺へ');
+      const spot = { x: agent.x, y: 0.67 };
+      const there = Math.hypot(agent.x - spot.x, agent.y - spot.y) < 0.06;
+      bumpIndividual(state, there ? '9 血の周期:海寄り:満潮の水辺に浸りWが動いた（Tick）' : '9 血の周期:海寄り:水辺へ向かう途中（Wは動かない。Tick）');
+      if (there) {
+        agent.w[1] = clamp(agent.w[1] + 0.003, -1, 1);
+        agent.w[2] = clamp(agent.w[2] + 0.005, -1, 1);
+      }
+      return stayIfTooYoung(state, agent, spot, '海寄り混血周期:水辺へ');
     }
   } else {
     if (rhythmProgress < 0.22 || rhythmProgress > 0.82) {
@@ -190,16 +208,20 @@ export function behaveHuman(
       // 酒場がなければ、近くに見えた人の集まりのほうへ行くこともある
       const center = tavern ?? seenGathering(state, agent, gatherPlace(state, agent), 1500);
       agent.intent = tavern ? `独自人間周期[夕]：${tavern.name}で社交` : '独自人間周期[夕]：集まり場で社交';
-      const r = metersToNorm(state.scale, 30);
-      const seat = { x: center.x + Math.cos(agent.id * 1.3) * r, y: center.y + Math.sin(agent.id) * r };
-      // 濁りの低下とWの動きは、本人が実際にその席の近くにいる時だけ（目標が席でも、着くまでは受けない）
+      // 席は、集まりの中心から 30m の輪のうち、本人がやって来る側（本人の今いる所の方角）。id で席を割り当てる式は使わない（2026-12-20 その12 A-個体 9）
+      const seat = seatFacing(state, agent, center);
+      // 濁りの低下とWの動きは、本人が実際にその席の近くにいて、そこで誰かを知覚している（夕べを共にした）時だけ（SharedActivity）
       if (effectHere(state, agent, seat, metersToNorm(state.scale, AT_VENUE_M), '夕べの濁り・W')) {
-        agent.noise = Math.max(0, agent.noise - 0.12);
-        agent.w[1] = clamp(agent.w[1] + 0.005, -1, 1);
+        const withSomeone = sharedHere(state, agent, seat);
+        bumpIndividual(state, withSomeone ? '14 夕べの濁り・W:席で知覚した人と共にした（Tick）' : '14 夕べの濁り・W:席にいたが共にした人を知覚していない（掛けない。Tick）');
+        if (withSomeone) {
+          agent.noise = Math.max(0, agent.noise - 0.12);
+          agent.w[1] = clamp(agent.w[1] + 0.005, -1, 1);
+        }
       }
       // 食事と語りを共にする（食料を持ち寄れなくても語りは共にする）。繰り返されれば、その場所が酒場になる
       if (isAt(state, agent, seat) && (state.tick + agent.id) % 4 === 0) {
-        if (tavern) applyLifestyleDay(agent, 'tavern', state.tick);
+        if (tavern) lifestyleShared(state, agent, 'tavern', seat);
         noteActivity(state, 'tavern', agent, agent.x, agent.y);
       }
       return stayIfTooYoung(state, agent, seat, '夕べの集まり場');
@@ -211,23 +233,15 @@ export function behaveHuman(
     // docs/human-emergence-causal-repair-spec-2026-12-14.md）。従来は世界の全員から距離を問わず最初の1人を知っていた
     const lost =
       mistLevel > 0.25
-        ? nearestSeen(state, agent, BELL_ROUTE, (a) => a.species === 'human' && (a.y < 0.26 || a.isMute), true)
+        ? nearestSeen(state, agent, BELL_ROUTE, (a) => a.species === 'human' && a.y < MIST_LINE_Y, true)
         : null;
     if (lost && mistLevel > 0.25) {
       agent.intent = `白霧の迷子(#${lost.id})を救助`;
       markWork(state, agent);
       if (Math.hypot(agent.x - lost.x, agent.y - lost.y) < 0.05) {
-        // 救助の効果そのものは変えていない。見える範囲（150m）は 0.05（約305m）より小さいので、見えた時点で必ずここへ入る（測定）
-        const dM = Math.hypot(agent.x - lost.x, agent.y - lost.y) / metersToNorm(state.scale, 1);
+        // 救助は、迷子を動かす・失語を解く・W を置き直す書き換えではなく、迷子が鈴守りを知覚して導かれた先を覚え、自分で歩いて戻る（BellGuide。2026-12-20 その12 A-個体 10）
         noteCausal(state, `sight:${BELL_ROUTE}:救助効果が起きた`);
-        noteCausal(state, `sight:${BELL_ROUTE}:救助効果:遭遇時の距離m（計）`, dM);
-        noteCausal(state, `sight:${BELL_ROUTE}:救助効果:yの移動量（絶対値の計）`, Math.abs(0.36 - lost.y));
-        lost.y = 0.36;
-        if (lost.isMute) {
-          lost.isMute = false;
-          lost.w = [0, 0, 0, 0.2];
-          noteCausal(state, `sight:${BELL_ROUTE}:救助効果:isMute解除とWの置き直し`);
-        }
+        guideLost(state, agent, lost);
       }
       return { x: lost.x, y: lost.y };
     }
@@ -263,7 +277,8 @@ export function behaveHuman(
     // 掘るのは、掘った潮珀の行き先（自分で使う・知っている買い手・依頼）の見込みがある間だけ。
     // 貨幣の不足そのものは掘る理由にしない（docs/self-provisioning-work-round-fix-spec-2026-12-14.md 2章）
     const digRoom = digAllowance(state, agent) - (agent.larder.rawShiohaku + agent.spatial.amber);
-    const canDig = tideLevel < tideLimit && state.shiohakuNodes.length > 0 && !restsFromDigging(state, agent) && !agent.spatial.trapped && !waitingForSupply(state, agent);
+    // 世界に鉱脈がいくつあるか（state.shiohakuNodes.length）は見ない。目に入る鉱脈か噂がなければ干潟を歩いて探す（2026-12-20 その12 A-個体 7）
+    const canDig = tideLevel < tideLimit && !restsFromDigging(state, agent) && !agent.spatial.trapped && !waitingForSupply(state, agent);
     if (canDig && digRoom <= 1e-6) noteCausal(state, 'round:採掘を見送ったティック（売り先の見込みを超える在庫）');
     if (canDig && digRoom > 1e-6) {
       startRound(state, agent, 'miner', 'dig', 'rawShiohaku');
@@ -279,6 +294,8 @@ export function behaveHuman(
       const node = rumor?.node && !shunsSpot(state, agent, rumor.node.x, rumor.node.y) ? rumor.node : seen[0];
       if (!node) {
         agent.intent = '独自人間周期[昼]：干潟で鉱脈を探す';
+        // 探す地点の式（住まいの沖から世界の日と id でずらす）は残した（どこを探したかの記憶の新しい設計が要る。2026-12-20 その12 A-個体 9）
+        bumpIndividual(state, '残した経路:9 鉱脈を探す地点:世界の日と id の式（Tick）');
         return prospectSpot(state, agent);
       }
       agent.intent = '独自人間周期[昼]：干潟で潮珀採掘';
@@ -289,7 +306,7 @@ export function behaveHuman(
         const pace = DIG_PER_TICK * (0.55 + 0.6 * clamp(agent.energy / 100, 0, 1)) * agent.workCapacity * (agent.hasTool ? TOOL_WORK_BONUS : 1) * (1 + skillLevel(agent, 'miner'));
         const take = fitLoad(state, agent, 'amber', Math.min(pace, node.value, digRoom), AMBER_KG, 0.01);
         if (take > 0) {
-          applyLifestyleDay(agent, 'commerce', state.tick);
+          // 独りで掘ることは「商いの日」にしない（活動の種類だけで W を動かさない。2026-12-20 その12 A-個体 14）
           // 掘ったのは塩貨ではなく潮珀（持ち主と重さと場所のある物）。収入は売れた時だけ（docs/human-emergence-stage1-fix-spec-2026-12-14.md 1章）
           markWork(state, agent);
           practise(state, agent, 'miner');
@@ -325,12 +342,13 @@ export function behaveHuman(
     if (agent.workRound?.kind === 'rawShiohaku') finishProduction(state, agent);
     // 亜鉛手袋は「手袋を手に入れる」課題として市場で買う（MissionSystem）
     agent.noise += 0.12;
-    applyLifestyleDay(agent, 'commerce', state.tick);
     // 商いは、市が結晶化していればそこで、なければ集まり場で（売り買いが繰り返されれば、その場所が市になる）
     const market = venueFor(state, agent, 'market');
     const at = market ?? gatherPlace(state, agent);
     agent.intent = market ? `独自人間周期[昼]：${market.name}で塩貨取引` : '独自人間周期[昼]：集まり場で塩貨取引';
     if (isAt(state, agent, at)) {
+      // 「商いの日」の W の変化は、その場で売り買いの場を誰かと共にした時だけ（向かう途中・独りでは掛けない。SharedActivity）
+      lifestyleShared(state, agent, 'commerce', at);
       markWork(state, agent);
       // 手元の原料（掘った潮珀など）を、そこで使う人へ売り込む・食料と交換する（Trade.offerHeldRaw）
       if ((state.tick + agent.id) % 3 === 0) offerHeldRaw(state, agent);
@@ -397,7 +415,10 @@ export function behaveHuman(
   }
 
   if (behavior === 'tavern') {
-    agent.w[1] = clamp(agent.w[1] + 0.004, -1, 1);
+    // 酒場・語り・番頭の W の変化は、本人が集まり場で誰かを知覚して相手をした時だけ（職の名だけでは動かない。2026-12-20 その12 A-個体 9・14）
+    const served = sharedHere(state, agent, gatherPlace(state, agent));
+    bumpIndividual(state, served ? '14 酒場・語りの職のW:集まり場で知覚した人の相手をした（Tick）' : '14 酒場・語りの職のW:集まり場で相手を知覚していない・途中（掛けない。Tick）');
+    if (served) agent.w[1] = clamp(agent.w[1] + 0.004, -1, 1);
     agent.gainTransgression(boundaryTouch(agent, TAVERN_TRANSGRESSION), state);
   }
 
@@ -488,14 +509,6 @@ function nearestPatient(state: SimulationWorldState, a: WorldAgent): WorldAgent 
 function boundaryTouch(agent: WorldAgent, base: number): number {
   const gravity = 1 + Math.max(0, agent.effCharge) / COGNITIVE_GRAVITY_SCALE;
   return base * (agent.curiosity / MEAN_CURIOSITY) * gravity;
-}
-
-/** 自分の目に入る鉱脈（見える距離の3倍まで。干潟は見通しがよい）。近い順 */
-function veinsInSight(state: SimulationWorldState, a: WorldAgent): SimulationWorldState['shiohakuNodes'] {
-  const r = infoDistance(state.scale, 'deedSee') * 3;
-  return state.shiohakuNodes
-    .filter((n) => Math.hypot(n.x - a.x, n.y - a.y) <= r)
-    .sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y));
 }
 
 /** 鉱脈を探して歩く干潟の地点：住まいの沖から、日ごとに左右へずらす（乱数は使わない） */

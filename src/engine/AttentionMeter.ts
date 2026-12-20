@@ -175,8 +175,8 @@ export function noteLingerAttention(state: SimulationWorldState, kind: string): 
   noteCausal(state, `attn:滞留:${kind}`);
 }
 
-/** 海の民の越境中の行き先（固定式／見えている注意対象／最後に見た場所） */
-export function noteExcursionDestination(state: SimulationWorldState, a: WorldAgent, src: '固定式' | '見えている注意対象' | '最後に見た場所', att: Attention | null): void {
+/** 海の民の越境中の行き先（本人の今いる所から帯へ＝関係記憶なし（2026-12-20 その12 までは id と tick の固定式）／見えている注意対象／最後に見た場所） */
+export function noteExcursionDestination(state: SimulationWorldState, a: WorldAgent, src: '本人の今いる所から帯へ' | '見えている注意対象' | '最後に見た場所', att: Attention | null): void {
   noteCausal(state, `attn:越境先:${src}`);
   if (!att) return;
   const e = a.bondWith.find((x) => x.id === att.id);
