@@ -1,0 +1,732 @@
+{
+ "real": {
+  "ticks": 3000,
+  "humansEnd": 0,
+  "maxHumans": 0,
+  "humanTicks": 0,
+  "births": 0,
+  "birthsPure": 0,
+  "birthsHybrid": 0,
+  "utterances": 86472,
+  "upbringing": {}
+ },
+ "forced": [
+  {
+   "label": "F1 一家だけ（母・父・子1）",
+   "birthsDuring": 1,
+   "kids": [
+    {
+     "id": 223,
+     "maxAge": 282,
+     "adultAge": 57,
+     "learnRateNote": "intellect=0.098 w2=0.130 learnRate=0.676",
+     "momTongue": "独自",
+     "dadTongue": "独自",
+     "diedAtAge": 282,
+     "settled": false,
+     "settledAtAge": null,
+     "settledTongue": null,
+     "atAdult": {
+      "age": 57,
+      "ratio": "0.202",
+      "skills": "0.000/0.000/0.067/0.000/0.000",
+      "inputsByLang": "山の民0 山寄り0 独自2 海寄り0 海の民0",
+      "spoken": "独自",
+      "settled": false
+     },
+     "atIndependent": {
+      "age": 52,
+      "ratio": "0.184",
+      "skills": "0.000/0.000/0.067/0.000/0.000",
+      "inputsByLang": "山の民0 山寄り0 独自2 海寄り0 海の民0",
+      "spoken": "独自",
+      "settled": false
+     },
+     "days": [
+      {
+       "day": 1,
+       "inputs": 2,
+       "byLang": "山の民0 山寄り0 独自2 海寄り0 海の民0",
+       "partner": false,
+       "maxSkill": 0.06663326434995748,
+       "skills": "0.000/0.000/0.067/0.000/0.000"
+      },
+      {
+       "day": 2,
+       "inputs": 1,
+       "byLang": "山の民0 山寄り0 独自1 海寄り0 海の民0",
+       "partner": false,
+       "maxSkill": 0.09913895316838373,
+       "skills": "0.000/0.000/0.099/0.000/0.000"
+      },
+      {
+       "day": 3,
+       "inputs": 0,
+       "byLang": "山の民0 山寄り0 独自0 海寄り0 海の民0",
+       "partner": false,
+       "maxSkill": 0.0961647845733322,
+       "skills": "0.000/0.000/0.096/0.000/0.000"
+      },
+      {
+       "day": 4,
+       "inputs": 0,
+       "byLang": "山の民0 山寄り0 独自0 海寄り0 海の民0",
+       "partner": false,
+       "maxSkill": 0.09327984103613224,
+       "skills": "0.000/0.000/0.093/0.000/0.000"
+      },
+      {
+       "day": 5,
+       "inputs": 0,
+       "byLang": "山の民0 山寄り0 独自0 海寄り0 海の民0",
+       "partner": false,
+       "maxSkill": 0.09048144580504827,
+       "skills": "0.000/0.000/0.090/0.000/0.000"
+      },
+      {
+       "day": 6,
+       "inputs": 1,
+       "byLang": "山の民1 山寄り0 独自0 海寄り0 海の民0",
+       "partner": false,
+       "maxSkill": 0.08776700243089681,
+       "skills": "0.010/0.000/0.088/0.000/0.000"
+      },
+      {
+       "day": 7,
+       "inputs": 0,
+       "byLang": "山の民0 山寄り0 独自0 海寄り0 海の民0",
+       "partner": false,
+       "maxSkill": 0.08513399235796991,
+       "skills": "0.010/0.000/0.085/0.000/0.000"
+      }
+     ]
+    }
+   ],
+   "meter": {
+    "育ち:母語:蓄積:その日に一緒にいた身内:母:独自": 6,
+    "育ち:母語:蓄積:その日に一緒にいた身内:父:独自": 5,
+    "育ち:w4:大人の線で蓄積0（中立0のまま。未形成）": 2,
+    "育ち:母語:蓄積:会話を聞いた:山の民": 21,
+    "育ち:母語:蓄積:会話を聞いた:海の民": 7
+   },
+   "adultsAliveEnd": 0,
+   "utterances": 15536,
+   "humanUtterHint": "practical=0.8"
+  },
+  {
+   "label": "F2 人間の集まり（6組の夫婦と子6、半径約30m）",
+   "birthsDuring": 5,
+   "kids": [
+    {
+     "id": 223,
+     "maxAge": 383,
+     "adultAge": 77,
+     "learnRateNote": "intellect=0.059 w2=0.210 learnRate=0.677",
+     "momTongue": "独自",
+     "dadTongue": "独自",
+     "diedAtAge": 383,
+     "settled": false,
+     "settledAtAge": null,
+     "settledTongue": null,
+     "atAdult": {
+      "age": 77,
+      "ratio": "0.201",
+      "skills": "0.000/0.000/0.034/0.000/0.000",
+      "inputsByLang": "山の民0 山寄り0 独自1 海寄り0 海の民0",
+      "spoken": "独自",
+      "settled": false
+     },
+     "atIndependent": {
+      "age": 92,
+      "ratio": "0.240",
+      "skills": "0.000/0.000/0.068/0.000/0.000",
+      "inputsByLang": "山の民0 山寄り0 独自2 海寄り0 海の民0",
+      "spoken": "独自",
+      "settled": false
+     },
+     "days": [
+      {
+       "day": 1,
+       "inputs": 1,
+       "byLang": "山の民0 山寄り0 独自1 海寄り0 海の民0",
+       "partner": false,
+       "maxSkill": 0.03412469562128458,
+       "skills": "0.000/0.000/0.034/0.000/0.000"
+      },
+      {
+       "day": 2,
+       "inputs": 1,
+       "byLang": "山の民0 山寄り0 独自1 海寄り0 海の民0",
+       "partner": false,
+       "maxSkill": 0.06838635420306156,
+       "skills": "0.000/0.000/0.068/0.000/0.000"
+      },
+      {
+       "day": 3,
+       "inputs": 2,
+       "byLang": "山の民0 山寄り0 独自2 海寄り0 海の民0",
+       "partner": false,
+       "maxSkill": 0.13496253081818566,
+       "skills": "0.000/0.000/0.135/0.000/0.000"
+      },
+      {
+       "day": 4,
+       "inputs": 1,
+       "byLang": "山の民0 山寄り0 独自1 海寄り0 海の民0",
+       "partner": false,
+       "maxSkill": 0.16686967177654988,
+       "skills": "0.000/0.000/0.167/0.000/0.000"
+      },
+      {
+       "day": 5,
+       "inputs": 1,
+       "byLang": "山の民0 山寄り0 独自1 海寄り0 海の民0",
+       "partner": true,
+       "maxSkill": 0.19658699123085277,
+       "skills": "0.000/0.000/0.197/0.000/0.000"
+      },
+      {
+       "day": 6,
+       "inputs": 16,
+       "byLang": "山の民15 山寄り0 独自1 海寄り0 海の民0",
+       "partner": true,
+       "maxSkill": 0.2268290635310456,
+       "skills": "0.108/0.000/0.227/0.000/0.000"
+      },
+      {
+       "day": 7,
+       "inputs": 37,
+       "byLang": "山の民1 山寄り0 独自0 海寄り0 海の民36",
+       "partner": true,
+       "maxSkill": 0.2602595239987903,
+       "skills": "0.115/0.000/0.220/0.000/0.260"
+      },
+      {
+       "day": 8,
+       "inputs": 17,
+       "byLang": "山の民8 山寄り0 独自9 海寄り0 海の民0",
+       "partner": true,
+       "maxSkill": 0.29343977126051357,
+       "skills": "0.166/0.000/0.293/0.000/0.252"
+      },
+      {
+       "day": 9,
+       "inputs": 0,
+       "byLang": "山の民0 山寄り0 独自0 海寄り0 海の民0",
+       "partner": false,
+       "maxSkill": 0.28463657812269816,
+       "skills": "0.161/0.000/0.285/0.000/0.245"
+      }
+     ]
+    },
+    {
+     "id": 226,
+     "maxAge": 392,
+     "adultAge": 79,
+     "learnRateNote": "intellect=0.048 w2=-0.125 learnRate=0.480",
+     "momTongue": "独自",
+     "dadTongue": "独自",
+     "diedAtAge": 392,
+     "settled": false,
+     "settledAtAge": null,
+     "settledTongue": null,
+     "atAdult": {
+      "age": 79,
+      "ratio": "0.202",
+      "skills": "0.000/0.000/0.029/0.000/0.000",
+      "inputsByLang": "山の民0 山寄り0 独自2 海寄り0 海の民0",
+      "spoken": "独自",
+      "settled": false
+     },
+     "atIndependent": {
+      "age": 89,
+      "ratio": "0.227",
+      "skills": "0.000/0.000/0.053/0.000/0.000",
+      "inputsByLang": "山の民0 山寄り0 独自3 海寄り0 海の民0",
+      "spoken": "独自",
+      "settled": false
+     },
+     "days": [
+      {
+       "day": 1,
+       "inputs": 2,
+       "byLang": "山の民0 山寄り0 独自2 海寄り0 海の民0",
+       "partner": false,
+       "maxSkill": 0.028976852572002488,
+       "skills": "0.000/0.000/0.029/0.000/0.000"
+      },
+      {
+       "day": 2,
+       "inputs": 1,
+       "byLang": "山の民0 山寄り0 独自1 海寄り0 海の民0",
+       "partner": false,
+       "maxSkill": 0.0527043555484743,
+       "skills": "0.000/0.000/0.053/0.000/0.000"
+      },
+      {
+       "day": 3,
+       "inputs": 0,
+       "byLang": "山の民0 山寄り0 独自0 海寄り0 海の民0",
+       "partner": false,
+       "maxSkill": 0.05112322488202007,
+       "skills": "0.000/0.000/0.051/0.000/0.000"
+      },
+      {
+       "day": 4,
+       "inputs": 0,
+       "byLang": "山の民0 山寄り0 独自0 海寄り0 海の民0",
+       "partner": false,
+       "maxSkill": 0.04958952813555947,
+       "skills": "0.000/0.000/0.050/0.000/0.000"
+      },
+      {
+       "day": 5,
+       "inputs": 3,
+       "byLang": "山の民1 山寄り0 独自2 海寄り0 海の民0",
+       "partner": true,
+       "maxSkill": 0.09969781392935917,
+       "skills": "0.005/0.000/0.100/0.000/0.000"
+      },
+      {
+       "day": 6,
+       "inputs": 1,
+       "byLang": "山の民0 山寄り0 独自1 海寄り0 海の民0",
+       "partner": true,
+       "maxSkill": 0.1238121920839092,
+       "skills": "0.005/0.000/0.124/0.000/0.000"
+      },
+      {
+       "day": 7,
+       "inputs": 25,
+       "byLang": "山の民7 山寄り0 独自1 海寄り0 海の民17",
+       "partner": true,
+       "maxSkill": 0.1473634936321651,
+       "skills": "0.042/0.000/0.147/0.000/0.088"
+      },
+      {
+       "day": 8,
+       "inputs": 15,
+       "byLang": "山の民2 山寄り0 独自4 海寄り0 海の民9",
+       "partner": true,
+       "maxSkill": 0.1837013327348011,
+       "skills": "0.052/0.000/0.184/0.000/0.131"
+      },
+      {
+       "day": 9,
+       "inputs": 3,
+       "byLang": "山の民0 山寄り0 独自2 海寄り0 海の民1",
+       "partner": true,
+       "maxSkill": 0.21004126174114143,
+       "skills": "0.051/0.000/0.210/0.000/0.135"
+      }
+     ]
+    },
+    {
+     "id": 229,
+     "maxAge": 369,
+     "adultAge": 74,
+     "learnRateNote": "intellect=0.156 w2=0.135 learnRate=0.745",
+     "momTongue": "独自",
+     "dadTongue": "独自",
+     "diedAtAge": 369,
+     "settled": false,
+     "settledAtAge": null,
+     "settledTongue": null,
+     "atAdult": {
+      "age": 74,
+      "ratio": "0.201",
+      "skills": "0.000/0.000/0.037/0.000/0.000",
+      "inputsByLang": "山の民0 山寄り0 独自1 海寄り0 海の民0",
+      "spoken": "独自",
+      "settled": false
+     },
+     "atIndependent": {
+      "age": 86,
+      "ratio": "0.233",
+      "skills": "0.000/0.000/0.036/0.000/0.000",
+      "inputsByLang": "山の民0 山寄り0 独自1 海寄り0 海の民0",
+      "spoken": "独自",
+      "settled": false
+     },
+     "days": [
+      {
+       "day": 1,
+       "inputs": 1,
+       "byLang": "山の民0 山寄り0 独自1 海寄り0 海の民0",
+       "partner": false,
+       "maxSkill": 0.03742770960801644,
+       "skills": "0.000/0.000/0.037/0.000/0.000"
+      },
+      {
+       "day": 2,
+       "inputs": 0,
+       "byLang": "山の民0 山寄り0 独自0 海寄り0 海の民0",
+       "partner": false,
+       "maxSkill": 0.03630487831977595,
+       "skills": "0.000/0.000/0.036/0.000/0.000"
+      },
+      {
+       "day": 3,
+       "inputs": 0,
+       "byLang": "山の民0 山寄り0 独自0 海寄り0 海の民0",
+       "partner": false,
+       "maxSkill": 0.03521573197018267,
+       "skills": "0.000/0.000/0.035/0.000/0.000"
+      },
+      {
+       "day": 4,
+       "inputs": 0,
+       "byLang": "山の民0 山寄り0 独自0 海寄り0 海の民0",
+       "partner": false,
+       "maxSkill": 0.03415926001107719,
+       "skills": "0.000/0.000/0.034/0.000/0.000"
+      },
+      {
+       "day": 5,
+       "inputs": 2,
+       "byLang": "山の民0 山寄り0 独自2 海寄り0 海の民0",
+       "partner": true,
+       "maxSkill": 0.11168554988044502,
+       "skills": "0.000/0.000/0.112/0.000/0.000"
+      },
+      {
+       "day": 6,
+       "inputs": 3,
+       "byLang": "山の民2 山寄り0 独自1 海寄り0 海の民0",
+       "partner": true,
+       "maxSkill": 0.14784134999990547,
+       "skills": "0.016/0.000/0.148/0.000/0.000"
+      },
+      {
+       "day": 7,
+       "inputs": 18,
+       "byLang": "山の民3 山寄り0 独自1 海寄り0 海の民14",
+       "partner": true,
+       "maxSkill": 0.18255844923785342,
+       "skills": "0.040/0.000/0.183/0.000/0.108"
+      },
+      {
+       "day": 8,
+       "inputs": 17,
+       "byLang": "山の民2 山寄り0 独自4 海寄り0 海の民11",
+       "partner": true,
+       "maxSkill": 0.234997852930672,
+       "skills": "0.056/0.000/0.235/0.000/0.185"
+      },
+      {
+       "day": 9,
+       "inputs": 3,
+       "byLang": "山の民0 山寄り0 独自3 海寄り0 海の民0",
+       "partner": true,
+       "maxSkill": 0.27825486696928997,
+       "skills": "0.054/0.000/0.278/0.000/0.179"
+      }
+     ]
+    },
+    {
+     "id": 232,
+     "maxAge": 304,
+     "adultAge": 61,
+     "learnRateNote": "intellect=0.117 w2=0.073 learnRate=0.662",
+     "momTongue": "独自",
+     "dadTongue": "独自",
+     "diedAtAge": 304,
+     "settled": false,
+     "settledAtAge": null,
+     "settledTongue": null,
+     "atAdult": {
+      "age": 61,
+      "ratio": "0.201",
+      "skills": "0.000/0.000/0.065/0.000/0.000",
+      "inputsByLang": "山の民0 山寄り0 独自2 海寄り0 海の民0",
+      "spoken": "独自",
+      "settled": false
+     },
+     "atIndependent": {
+      "age": 83,
+      "ratio": "0.273",
+      "skills": "0.000/0.000/0.064/0.000/0.000",
+      "inputsByLang": "山の民0 山寄り0 独自2 海寄り0 海の民0",
+      "spoken": "独自",
+      "settled": false
+     },
+     "days": [
+      {
+       "day": 1,
+       "inputs": 2,
+       "byLang": "山の民0 山寄り0 独自2 海寄り0 海の民0",
+       "partner": false,
+       "maxSkill": 0.06547969909163794,
+       "skills": "0.000/0.000/0.065/0.000/0.000"
+      },
+      {
+       "day": 2,
+       "inputs": 0,
+       "byLang": "山の民0 山寄り0 独自0 海寄り0 海の民0",
+       "partner": false,
+       "maxSkill": 0.0635153081188888,
+       "skills": "0.000/0.000/0.064/0.000/0.000"
+      },
+      {
+       "day": 3,
+       "inputs": 0,
+       "byLang": "山の民0 山寄り0 独自0 海寄り0 海の民0",
+       "partner": false,
+       "maxSkill": 0.06160984887532213,
+       "skills": "0.000/0.000/0.062/0.000/0.000"
+      },
+      {
+       "day": 4,
+       "inputs": 0,
+       "byLang": "山の民0 山寄り0 独自0 海寄り0 海の民0",
+       "partner": false,
+       "maxSkill": 0.059761553409062466,
+       "skills": "0.000/0.000/0.060/0.000/0.000"
+      },
+      {
+       "day": 5,
+       "inputs": 0,
+       "byLang": "山の民0 山寄り0 独自0 海寄り0 海の民0",
+       "partner": false,
+       "maxSkill": 0.05796870680679059,
+       "skills": "0.000/0.000/0.058/0.000/0.000"
+      },
+      {
+       "day": 6,
+       "inputs": 1,
+       "byLang": "山の民0 山寄り0 独自1 海寄り0 海の民0",
+       "partner": false,
+       "maxSkill": 0.09133646044002709,
+       "skills": "0.000/0.000/0.091/0.000/0.000"
+      },
+      {
+       "day": 7,
+       "inputs": 1,
+       "byLang": "山の民0 山寄り0 独自0 海寄り0 海の民1",
+       "partner": false,
+       "maxSkill": 0.08859636662682628,
+       "skills": "0.000/0.000/0.089/0.000/0.007"
+      }
+     ]
+    },
+    {
+     "id": 235,
+     "maxAge": 393,
+     "adultAge": 79,
+     "learnRateNote": "intellect=0.046 w2=0.183 learnRate=0.646",
+     "momTongue": "独自",
+     "dadTongue": "独自",
+     "diedAtAge": 393,
+     "settled": false,
+     "settledAtAge": null,
+     "settledTongue": null,
+     "atAdult": {
+      "age": 79,
+      "ratio": "0.201",
+      "skills": "0.000/0.000/0.000/0.000/0.000",
+      "inputsByLang": "山の民0 山寄り0 独自0 海寄り0 海の民0",
+      "spoken": "独自",
+      "settled": false
+     },
+     "atIndependent": {
+      "age": 120,
+      "ratio": "0.305",
+      "skills": "0.000/0.000/0.064/0.000/0.000",
+      "inputsByLang": "山の民0 山寄り0 独自2 海寄り0 海の民0",
+      "spoken": "独自",
+      "settled": false
+     },
+     "days": [
+      {
+       "day": 1,
+       "inputs": 0,
+       "byLang": "山の民0 山寄り0 独自0 海寄り0 海の民0",
+       "partner": false,
+       "maxSkill": 0,
+       "skills": "0.000/0.000/0.000/0.000/0.000"
+      },
+      {
+       "day": 2,
+       "inputs": 2,
+       "byLang": "山の民0 山寄り0 独自2 海寄り0 海の民0",
+       "partner": false,
+       "maxSkill": 0.0655236215103288,
+       "skills": "0.000/0.000/0.066/0.000/0.000"
+      },
+      {
+       "day": 3,
+       "inputs": 0,
+       "byLang": "山の民0 山寄り0 独自0 海寄り0 海の民0",
+       "partner": false,
+       "maxSkill": 0.06355791286501893,
+       "skills": "0.000/0.000/0.064/0.000/0.000"
+      },
+      {
+       "day": 4,
+       "inputs": 0,
+       "byLang": "山の民0 山寄り0 独自0 海寄り0 海の民0",
+       "partner": false,
+       "maxSkill": 0.06165117547906836,
+       "skills": "0.000/0.000/0.062/0.000/0.000"
+      },
+      {
+       "day": 5,
+       "inputs": 3,
+       "byLang": "山の民0 山寄り0 独自3 海寄り0 海の民0",
+       "partner": false,
+       "maxSkill": 0.1399786466424009,
+       "skills": "0.000/0.000/0.140/0.000/0.000"
+      },
+      {
+       "day": 6,
+       "inputs": 4,
+       "byLang": "山の民2 山寄り0 独自2 海寄り0 海の民0",
+       "partner": true,
+       "maxSkill": 0.20561693014733748,
+       "skills": "0.016/0.000/0.206/0.000/0.000"
+      },
+      {
+       "day": 7,
+       "inputs": 16,
+       "byLang": "山の民6 山寄り0 独自1 海寄り0 海の民9",
+       "partner": true,
+       "maxSkill": 0.23660516909449786,
+       "skills": "0.061/0.000/0.237/0.000/0.068"
+      },
+      {
+       "day": 8,
+       "inputs": 5,
+       "byLang": "山の民0 山寄り0 独自1 海寄り0 海の民4",
+       "partner": true,
+       "maxSkill": 0.2664885355137069,
+       "skills": "0.059/0.000/0.266/0.000/0.097"
+      },
+      {
+       "day": 9,
+       "inputs": 2,
+       "byLang": "山の民0 山寄り0 独自2 海寄り0 海の民0",
+       "partner": true,
+       "maxSkill": 0.30077903526034044,
+       "skills": "0.057/0.000/0.301/0.000/0.094"
+      }
+     ]
+    },
+    {
+     "id": 238,
+     "maxAge": 377,
+     "adultAge": 76,
+     "learnRateNote": "intellect=0.049 w2=-0.408 learnRate=0.325",
+     "momTongue": "独自",
+     "dadTongue": "独自",
+     "diedAtAge": 377,
+     "settled": false,
+     "settledAtAge": null,
+     "settledTongue": null,
+     "atAdult": {
+      "age": 76,
+      "ratio": "0.202",
+      "skills": "0.000/0.000/0.000/0.000/0.000",
+      "inputsByLang": "山の民0 山寄り0 独自0 海寄り0 海の民0",
+      "spoken": "独自",
+      "settled": false
+     },
+     "atIndependent": {
+      "age": 77,
+      "ratio": "0.204",
+      "skills": "0.000/0.000/0.000/0.000/0.000",
+      "inputsByLang": "山の民0 山寄り0 独自0 海寄り0 海の民0",
+      "spoken": "独自",
+      "settled": false
+     },
+     "days": [
+      {
+       "day": 1,
+       "inputs": 0,
+       "byLang": "山の民0 山寄り0 独自0 海寄り0 海の民0",
+       "partner": false,
+       "maxSkill": 0,
+       "skills": "0.000/0.000/0.000/0.000/0.000"
+      },
+      {
+       "day": 2,
+       "inputs": 0,
+       "byLang": "山の民0 山寄り0 独自0 海寄り0 海の民0",
+       "partner": false,
+       "maxSkill": 0,
+       "skills": "0.000/0.000/0.000/0.000/0.000"
+      },
+      {
+       "day": 3,
+       "inputs": 1,
+       "byLang": "山の民0 山寄り0 独自1 海寄り0 海の民0",
+       "partner": false,
+       "maxSkill": 0.01701684991587813,
+       "skills": "0.000/0.000/0.017/0.000/0.000"
+      },
+      {
+       "day": 4,
+       "inputs": 0,
+       "byLang": "山の民0 山寄り0 独自0 海寄り0 海の民0",
+       "partner": false,
+       "maxSkill": 0.016506344418401788,
+       "skills": "0.000/0.000/0.017/0.000/0.000"
+      },
+      {
+       "day": 5,
+       "inputs": 1,
+       "byLang": "山の民0 山寄り0 独自1 海寄り0 海の民0",
+       "partner": false,
+       "maxSkill": 0.03355251447355976,
+       "skills": "0.000/0.000/0.034/0.000/0.000"
+      },
+      {
+       "day": 6,
+       "inputs": 1,
+       "byLang": "山の民1 山寄り0 独自0 海寄り0 海の民0",
+       "partner": false,
+       "maxSkill": 0.03254593903935297,
+       "skills": "0.004/0.000/0.033/0.000/0.000"
+      },
+      {
+       "day": 7,
+       "inputs": 13,
+       "byLang": "山の民9 山寄り0 独自0 海寄り0 海の民4",
+       "partner": false,
+       "maxSkill": 0.034582142841385624,
+       "skills": "0.035/0.000/0.032/0.000/0.014"
+      },
+      {
+       "day": 8,
+       "inputs": 18,
+       "byLang": "山の民1 山寄り0 独自6 海寄り0 海の民11",
+       "partner": false,
+       "maxSkill": 0.05214269350351859,
+       "skills": "0.038/0.000/0.052/0.000/0.052"
+      },
+      {
+       "day": 9,
+       "inputs": 0,
+       "byLang": "山の民0 山寄り0 独自0 海寄り0 海の民0",
+       "partner": false,
+       "maxSkill": 0.05057841269841303,
+       "skills": "0.037/0.000/0.051/0.000/0.050"
+      }
+     ]
+    }
+   ],
+   "meter": {
+    "育ち:母語:蓄積:会話を聞いた:独自": 46,
+    "育ち:母語:蓄積:その日に一緒にいた身内:父:独自": 18,
+    "育ち:母語:蓄積:その日に一緒にいた身内:母:独自": 13,
+    "育ち:w4:大人の線で蓄積0（中立0のまま。未形成）": 11,
+    "育ち:母語:蓄積:会話を聞いた:山の民": 120,
+    "育ち:母語:蓄積:その日に一緒にいた身内:伴侶:独自": 24,
+    "育ち:母語:蓄積:会話を聞いた:海の民": 230,
+    "育ち:母語:蓄積:その日に一緒にいた身内:伴侶:海の民": 2
+   },
+   "adultsAliveEnd": 0,
+   "utterances": 15823,
+   "humanUtterHint": "practical=0.8"
+  }
+ ]
+}
