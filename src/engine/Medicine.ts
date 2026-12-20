@@ -38,7 +38,7 @@ import { takeFood } from '../models/EcosystemGrid';
 import { knowsStoryOf, reportDeed } from './Renown';
 import { SALT_CURE_FEE } from './MissionSystem';
 import { earnFrom, practise, processSkills, skillLevel } from './Skills';
-import { CURE_EPOCH_TICKS, encounterProblem } from './LearningCycle';
+import { CURE_EPOCH_TICKS, encounterProblem, noteOwnerCured } from './LearningCycle';
 import { learningOf } from './LearningVectors';
 import { perceivesPerson } from './InterpreterSense';
 import { bumpThreatSpace } from './ThreatSpaceMeter';
@@ -168,10 +168,11 @@ type HealerPick = 'preferred' | 'known' | 'nearest';
 
 /**
  * 患者が頼る治療者（候補は実際にその場にいる、手の空いた治せる人だけ）：頼ると決めた治療者（学習の対策「腕の立つ治療者を探して頼る」）が
- * その場にいればその人、でなければその場にいる治療の評判を覚えている治療者のうち習熟の高い人、いなければその場でいちばん近い治療者。
+ * その場にいればその人、でなければその場にいる、患者が出来事を覚えている人のうち、覚えている出来事の大きい人（2026-12-20 その11 から。以前は習熟の高い人）、
+ * いなければその場でいちばん近い治療者。
  * 同点は id の小さい人（走査の順に依らない）
  */
-function chooseHealer(patient: WorldAgent, healers: readonly WorldAgent[], unit: CareUnit): { h: WorldAgent; pick: HealerPick } | null {
+function chooseHealer(patient: WorldAgent, healers: readonly WorldAgent[], _unit: CareUnit): { h: WorldAgent; pick: HealerPick } | null {
   const preferred = patient.learning?.preferredHealerId;
   if (preferred !== null && preferred !== undefined) {
     const p = healers.find((h) => h.id === preferred && h !== patient);
@@ -183,8 +184,11 @@ function chooseHealer(patient: WorldAgent, healers: readonly WorldAgent[], unit:
   let nearD = Infinity;
   for (const h of healers) {
     if (h === patient) continue;
-    if (knowsStoryOf(patient, 'person', h.id)) {
-      const lv = careLevel(h, unit);
+    // 覚えている評判：患者自身の記憶にある、その人についての出来事の大きさ（受け取った時に感じた大きさ）。
+    // 2026-12-20 その11 から、治療者の習熟（相手の内側）では並べない
+    const story = knowsStoryOf(patient, 'person', h.id);
+    if (story) {
+      const lv = story.magnitude;
       if (!known || lv > knownLevel || (lv === knownLevel && h.id < known.id)) {
         known = h;
         knownLevel = lv;
@@ -271,7 +275,7 @@ export function processMedicine(state: SimulationWorldState): void {
     const healers = presentHealers(state, p.a, p.unit);
     noteCausal(state, healers.length > 0 ? 'med:在場の治せる人がいた' : 'med:在場の治せる人がいなかった');
     // 当番の治療日（概念の実体）：決まった日に、患者も治療者もその実体の場所（実体の既存の半径 conceptRadius の内）にいれば、1人多く診る
-    const day = careDayInstance(state, p.a);
+    const day = careDayInstance(state, p.a, CARE_INTERVAL);
     const dayR = conceptRadius(state);
     const atDay = (h: WorldAgent): boolean => !!day && Math.hypot(h.x - day.x, h.y - day.y) <= dayR && Math.hypot(p.a.x - day.x, p.a.y - day.y) <= dayR;
     // 結晶化した診療所にいる治療者は、1人多く診られる（施設の有無は世界の印ではなく、治療者のいる場所で決まる）
@@ -367,6 +371,8 @@ export function processMedicine(state: SimulationWorldState): void {
       const P = learningOf(p.a);
       P.lastCuredBy = h.id;
       P.lastCuredTick = state.tick;
+      // 治療者の側にも、自分の手で治した覚えが残る（成功の帰属。LearningCycle.creditFor。2026-12-20 その11）
+      noteOwnerCured(state, h, p.a);
       if (day && atDay(h)) {
         // 概念の使用は、患者と治療者がその実体の場所にいる時だけ
         useInstance(state, day, 'care_day', [p.a, h]);

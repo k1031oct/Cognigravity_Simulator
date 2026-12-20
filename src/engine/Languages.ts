@@ -29,13 +29,13 @@ import { nearbyAgents } from './InformationPropagation';
 import { earnFrom, practise, skillLevel } from './Skills';
 import { noteRound } from './WorkReturns';
 import { noteKinRead } from './KinReadMeter';
+import { isOwnDayBoundary } from './OwnDay';
+import { bumpInfoLearn } from './InfoLearnMeter';
 
 /** 1回聞くごとの習熟の伸び（残りの伸びしろ × 知性と w2 の係数に掛かる） */
 const LEARN_PER_HEAR = 0.01;
 /** 伴侶・親と同居する1生活日ごとの伸び */
 const LEARN_COHABIT = 0.05;
-/** 同居とみなす住まいの近さ */
-const COHABIT_M = 300;
 /** 1生活日聞かなかった言葉の習熟の衰え */
 const DECAY_PER_DAY = 0.97;
 /** 仲介者を探す距離（作り方を尋ねる距離と同じ） */
@@ -140,28 +140,39 @@ export function noteMediation(state: SimulationWorldState, m: WorldAgent, a: Wor
   }
 }
 
-/** a と b の両方の言葉が実用水準でわかる、近くの人のうち、取り持つ技のいちばん高い人（いなければ null） */
+/**
+ * 取り持つ人（いなければ null）。2026-12-20 その11：
+ * - 応じるのは、近くにいて当人どうしの両方をいま知覚している（既存の人の視界）人のうち、自分の覚えで両方の言葉が実用水準でわかる人（応じる本人の判断）
+ * - 当人どうしは、応じた人のうち、自分たちが覚えている担い手と予期（interpretTrust。当人の記憶）の強い人を先に頼り、
+ *   覚えがなければいちばん近い人に頼る（同じなら id の小さい人）。応じる人の取り持つ技（相手の内側）は見ない
+ */
 export function findMediator(state: SimulationWorldState, a: WorldAgent, b: WorldAgent, meters = MEDIATE_M): WorldAgent | null {
   const r = metersToNorm(state.scale, meters);
   const la = langOf(a);
   const lb = langOf(b);
   let best: WorldAgent | null = null;
-  let bestRank = 0;
   let bestKnown = 0;
+  let bestD = Infinity;
+  let unseen = false;
   for (const m of nearbyAgents(state, a.x, a.y, r)) {
     if (m === a || m === b || m.age < 1 || m.spatial.trapped) continue;
-    if (Math.abs(m.x - a.x) > r || Math.abs(m.y - a.y) > r || Math.hypot(m.x - a.x, m.y - a.y) > r) continue;
+    const d = Math.hypot(m.x - a.x, m.y - a.y);
+    if (Math.abs(m.x - a.x) > r || Math.abs(m.y - a.y) > r || d > r) continue;
     if (!isPractical(m, la) || !isPractical(m, lb)) continue;
-    // 近くの候補の中では、知っている担い手と予期の強さを先に見る（予期がなければ取り持つ技の高さ。InstitutionExpectation）
+    if (!perceivesPerson(state, m, a) || !perceivesPerson(state, m, b)) {
+      unseen = true;
+      continue;
+    }
     const known = interpretTrust(state, a, m) + interpretTrust(state, b, m);
-    const rank = skillLevel(m, 'interpret') + 2 * known;
-    const d = best ? rank - bestRank : 1;
-    if (!best || d > 0 || (d === 0 && m.id < best.id)) {
+    const better = !best || known > bestKnown || (known === bestKnown && (d < bestD || (d === bestD && m.id < best.id)));
+    if (better) {
       best = m;
-      bestRank = rank;
       bestKnown = known;
+      bestD = d;
     }
   }
+  if (best) bumpInfoLearn(state, `仲介:当人どうしを知覚した人が応じた（${bestKnown > 0 ? '覚えている担い手を頼った' : '近い人を頼った'}）`);
+  else if (unseen) bumpInfoLearn(state, '仲介:両方の言葉がわかる人がそばにいたが当人どうしを知覚していなかった（応じなかった）');
   if (best && mechanisms.expectation) bump(bestKnown > 0 ? meterOf(state).expectation.pickedByExpectation : meterOf(state).expectation.pickedByW, 'interpret');
   return best;
 }
@@ -240,22 +251,34 @@ export function tradeUnderstood(state: SimulationWorldState, b: WorldAgent, s: W
   return false;
 }
 
-/** 1生活日ごと：伴侶・親との同居で学び、聞かなかった言葉は衰える */
+/**
+ * 本人の1生活日ごと（OwnDay.isOwnDayBoundary：本人が生きてきたティック。2026-12-20 その11 から世界の tick%40==11 では進めない）：
+ * - 伴侶・親と実際に一緒にいた日（その日のうちに本人がその人を見た・聞いた＝本人の見えたものの記憶 spatial.seen に、
+ *   1生活日の内に人として残っている）は、その人の言葉を学ぶ。住まいどうしが300mの内かどうか（実際に一緒にいたかを見ない）では決めない
+ * - 1生活日聞かなかった言葉は衰える（量は以前と同じ）
+ */
 export function processLanguages(state: SimulationWorldState): void {
-  if (state.tick % FOOD_DAY_TICKS !== 11) return;
-  const byId = new Map<number, WorldAgent>();
-  for (const a of state.agents) byId.set(a.id, a);
-  const near = metersToNorm(state.scale, COHABIT_M);
+  let byId: Map<number, WorldAgent> | null = null;
   for (const a of state.agents) {
+    if (!isOwnDayBoundary(a)) continue;
     const own = langOf(a);
     for (const kinId of [a.partnerId, a.motherId, a.fatherId]) {
       if (kinId === null || kinId < 0) continue;
+      const seen = a.spatial.seen.get(kinId);
+      const together = seen !== undefined && seen.kind === 'person' && state.tick - seen.tick < FOOD_DAY_TICKS;
+      if (!together) {
+        noteKinRead(state, 'Languages:同居の言葉の学び', '読まなかった');
+        bumpInfoLearn(state, '同居の言葉:その日に身内を見ていない（学ばない）');
+        continue;
+      }
+      // 話している言葉は、その日に一緒にいた身内の口から聞いたもの（身内の母語）
+      byId ??= new Map(state.agents.map((x) => [x.id, x]));
       const k = byId.get(kinId);
       if (!k) continue;
       const kl = langOf(k);
-      if (kl === own || Math.hypot(k.homeX - a.homeX, k.homeY - a.homeY) > near) continue;
-      // 同居の言葉の学びは本人の判断ではない（暮らしの中で聞いて覚える世界の処理）。今回は変えていない。測定のみ
-      noteKinRead(state, 'Languages:同居の言葉の学び', '世界処理（判断でない・距離を問わず読む・未変更）');
+      if (kl === own) continue;
+      noteKinRead(state, 'Languages:同居の言葉の学び', '保持');
+      bumpInfoLearn(state, '同居の言葉:その日に一緒にいた身内の言葉を学んだ');
       a.langHeard[kl] = state.tick;
       gain(state, a, kl, LEARN_COHABIT * learnRate(a));
     }

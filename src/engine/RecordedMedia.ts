@@ -59,8 +59,10 @@ import {
   usableMemory,
 } from './InformationPropagation';
 import { satisfyDesire } from './Desires';
+import { goodsReach } from './space/Sight';
+import { bumpInfoLearn } from './InfoLearnMeter';
 
-/** 記録を残す者の w2 の下限（あわせて人間の平均以上であること） */
+/** 記録を残す者の w2 の下限（2026-12-20 その11 から、人間の平均との比較はしない） */
 const WRITER_MIN_W2 = 0.12;
 const RECORD_URGE_RATE = 0.08;
 /** 石碑を刻む者の w4 の下限（あわせて w3 を上回ること） */
@@ -148,15 +150,37 @@ function biggestLastingEvent(a: WorldAgent): KnownMemory | undefined {
   return best;
 }
 
-function hasNearbyRecord(state: SimulationWorldState, a: WorldAgent, rootId: number): boolean {
-  return state.infoRecords.some(
-    (r) => r.packet.rootId === rootId && r.legibility >= LEGIBLE_THRESHOLD && Math.hypot(r.x - a.x, r.y - a.y) < infoDistance(state.scale, 'duplicateRecord')
-  );
+/**
+ * 近くに同じ情報の読める記録があると、本人が分かるか（2026-12-20 その11）：近い記録（duplicateRecord の内）のうち、
+ * 本人がいま見分けられる（Sight.goodsReach：置かれた物を見分ける既存の視界。霧で縮み、遮られれば見えない）ものだけ。
+ * 世界の全記録の中に同じ情報があるかは見ない。filter は媒体・言葉の条件
+ */
+function perceivedRecord(state: SimulationWorldState, a: WorldAgent, rootId: number, filter: (r: RecordedMedium) => boolean, what: string): boolean {
+  const near = infoDistance(state.scale, 'duplicateRecord');
+  let unseen = false;
+  for (const r of state.infoRecords) {
+    if (r.packet.rootId !== rootId || !filter(r)) continue;
+    const d = Math.hypot(r.x - a.x, r.y - a.y);
+    if (d >= near) continue;
+    if (d <= goodsReach(state, a, r.x, r.y)) {
+      bumpInfoLearn(state, `記録:近くの同じ記録を見て書かなかった（${what}）`);
+      return true;
+    }
+    unseen = true;
+  }
+  if (unseen) bumpInfoLearn(state, `記録:近くに同じ記録があったが見えず書いた（${what}。以前なら書かなかった）`);
+  return false;
+}
+
+function hasNearbyRecord(state: SimulationWorldState, a: WorldAgent, rootId: number, what: string): boolean {
+  return perceivedRecord(state, a, rootId, (r) => r.legibility >= LEGIBLE_THRESHOLD, what);
 }
 
 /** 人間の外部メモリ化（InformationPropagation が発話のたびに呼ぶ） */
-export function considerWritingRecord(state: SimulationWorldState, a: WorldAgent, m: KnownMemory, avgHumanW2: number): void {
-  if (!canWrite(a) || a.w[1] < avgHumanW2) return;
+export function considerWritingRecord(state: SimulationWorldState, a: WorldAgent, m: KnownMemory): void {
+  // 2026-12-20 その11：社会の全員の w2 の平均とは比べない（本人の w2 が WRITER_MIN_W2 を超えるか＝canWrite だけ）
+  if (!canWrite(a)) return;
+  bumpInfoLearn(state, '記録:書く衝動を溜めた（本人の w2 で。世界の平均は見ない）');
   a.recordUrge += a.w[1] * m.fidelity * TOPIC_DEFINITIONS[m.packet.topic].importance * RECORD_URGE_RATE;
   if (a.recordUrge < 1) return;
   a.recordUrge = 0;
@@ -170,7 +194,7 @@ export function considerWritingRecord(state: SimulationWorldState, a: WorldAgent
 
 /** 人間が覚えていることを書く（石碑・木札・塩華アシ紙）。書いたら true */
 function writeRecord(state: SimulationWorldState, a: WorldAgent, m: KnownMemory): boolean {
-  if (hasNearbyRecord(state, a, m.packet.rootId)) return false;
+  if (hasNearbyRecord(state, a, m.packet.rootId, '人間の書き付け')) return false;
   if (m.packet.topic !== 'threat' && a.w[3] > STELE_MIN_W4 && a.w[3] > a.w[2] && a.larder.materials >= 1) {
     // 石碑の材は刻む本人の手元の材（倉庫はない）
     a.larder.materials--;
@@ -201,7 +225,7 @@ export function onMemoryDisplaced(state: SimulationWorldState, a: WorldAgent, ol
     return;
   }
   if (a.species === 'highlander' && a.energy >= SAND_DRAW_ENERGY && state.sandArts.length < scaleCount(state.scale, MAX_SAND_ARTS)) {
-    if (hasNearbyRecord(state, a, old.packet.rootId)) return;
+    if (hasNearbyRecord(state, a, old.packet.rootId, '山の民の砂絵')) return;
     const art = { x: a.x, y: a.y, life: 100 };
     state.sandArts.push(art);
     a.energy -= SAND_DRAW_ENERGY;
@@ -226,8 +250,9 @@ export function inscribeSandMandala(state: SimulationWorldState, a: WorldAgent, 
 export function inscribeShiohakuCrystal(state: SimulationWorldState, a: WorldAgent, x: number, y: number): void {
   if (!isInformationAgent(a)) return;
   const m = memoryWorthRecording(state, a, true);
-  // ひとつの情報を封じた潮珀結晶は、世界にひとつだけ
-  if (!m || state.infoRecords.some((r) => r.packet.rootId === m.packet.rootId && r.material === '潮珀結晶')) return;
+  // ひとつの情報を封じた潮珀結晶は、吐く場所で同じ情報の結晶が見えれば重ねない（2026-12-20 その11。以前は世界にひとつだけ）
+  if (!m || perceivedRecord(state, a, m.packet.rootId, (r) => r.material === '潮珀結晶', '海の民の潮珀結晶')) return;
+  if (state.infoRecords.some((r) => r.packet.rootId === m.packet.rootId && r.material === '潮珀結晶')) bumpInfoLearn(state, '記録:同じ情報の潮珀結晶が世界の別の所にあったが封じた（以前なら封じなかった）');
   inscribe(state, a, 'SHIOHAKU_CRYSTAL_OR_SALT_STATUE', '潮珀結晶', x, y, m.packet, m.fidelity);
   // 海の民の記したい・残したい欲は、潮珀結晶に封じることで満たされる（3種族の社会形成）
   satisfyDesire(state, a, 'order');
@@ -237,7 +262,7 @@ export function inscribeShiohakuCrystal(state: SimulationWorldState, a: WorldAge
 /** 人間が塩像になるとき、覚えていた作り方・鉱脈が塩像に残る */
 export function engraveSaltStatue(state: SimulationWorldState, a: WorldAgent, x: number, y: number): void {
   const m = memoryWorthRecording(state, a, true);
-  if (!m || hasNearbyRecord(state, a, m.packet.rootId)) return;
+  if (!m || hasNearbyRecord(state, a, m.packet.rootId, '塩像')) return;
   inscribe(state, a, 'SHIOHAKU_CRYSTAL_OR_SALT_STATUE', '塩像', x, y, m.packet, m.fidelity);
 }
 
@@ -286,10 +311,7 @@ function decayRecords(state: SimulationWorldState, env: EnvClocks): void {
  */
 function considerTranslating(state: SimulationWorldState, a: WorldAgent, r: RecordedMedium, got: number): void {
   if (!canWrite(a) || !isPractical(a, r.lang) || r.lang === a.tongue) return;
-  const near = infoDistance(state.scale, 'duplicateRecord');
-  for (const o of state.infoRecords) {
-    if (o.packet.rootId === r.packet.rootId && o.lang === a.tongue && Math.hypot(o.x - a.x, o.y - a.y) < near) return;
-  }
+  if (perceivedRecord(state, a, r.packet.rootId, (o) => o.lang === a.tongue, '訳して書く')) return;
   const material = a.y > 0.5 ? '塩華アシ紙' : '木札';
   inscribe(state, a, 'REED_PAPER_OR_WOOD', material, a.x, a.y, r.packet, got, undefined, r.lang);
   state.languages.translatedRecords++;

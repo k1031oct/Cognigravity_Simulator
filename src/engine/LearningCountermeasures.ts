@@ -19,17 +19,18 @@ import {
   type ProblemVector,
 } from '../models/LearningTypes';
 import { clamp } from '../utils/math';
-import { economyOf } from './LocalEconomy';
 import { noteCausal } from './EmergenceMeter';
 import { departOnExcursion, excursionHeldBack } from '../models/AgentBehavior';
 import { noteSnapshot } from './IgnitionFunnel';
 import { getSpeciesDefinition, harvestProduct, takeFood } from '../models/EcosystemGrid';
 import { bandAt } from '../data/biomes';
-import { MEDICAL_JOBS, careSkillOf, careJobsFor, type CareUnit } from './Medicine';
+import { MEDICAL_JOBS, careSkillOf, careJobsFor } from './Medicine';
 import { learnFrom, learnTrade, skillLevel } from './Skills';
 import type { JobId } from '../data/ecologyAndIndustries';
-import { knowsStoryOf, rememberedPersonIds } from './Renown';
-import { aliveById } from './InstitutionExpectation';
+import { rememberedDeedBy, rememberedPersonIds } from './Renown';
+import { perceivesPerson } from './InterpreterSense';
+import { clearReach } from './space/Sight';
+import { bumpInfoLearn } from './InfoLearnMeter';
 import { learningOf } from './LearningVectors';
 import { isNativeUnit, isSpatialUnit } from '../models/LearningTypes';
 import { executeSpatialCountermeasure, spatialCandidates } from './space/SpatialCountermeasures';
@@ -327,13 +328,18 @@ function executeNativeCountermeasure(state: SimulationWorldState, counter: Count
       let poorest: WorldAgent | null = null;
       for (const o of nearbyAgents(state, owner.x, owner.y, r)) {
         if (o === owner || !isSocialBeing(o) || Math.hypot(o.x - owner.x, o.y - owner.y) > r) continue;
+        // 手放す相手は、本人がいま知覚している者だけ（2026-12-20 その11）。誰がいちばん貧しいか（相手の持ち塩貨）を読む部分は残した
+        if (!perceivesPerson(state, owner, o)) continue;
         if (!poorest || o.wealth < poorest.wealth || (o.wealth === poorest.wealth && o.id < poorest.id)) poorest = o;
       }
       const gift = owner.wealth;
       owner.wealth = 0;
       owner.dayExemptLoss += gift;
       // 受け取る者がいなければ地に還す（溶けて消える）
-      if (poorest) poorest.wealth += gift;
+      if (poorest) {
+        bumpInfoLearn(state, '残した経路:手放す相手を知覚した相手の持ち塩貨で選んだ（相手の内側）');
+        poorest.wealth += gift;
+      }
       return true;
     }
     default:
@@ -343,19 +349,35 @@ function executeNativeCountermeasure(state: SimulationWorldState, counter: Count
 
 /* ─────────────────────── 対策の実行 ─────────────────────── */
 
-/** 同じ経済で、own より腕の立つ治療者と、その治す技能（いちばん習熟の高い人。同点は id の小さい人） */
-function bestMaster(state: SimulationWorldState, a: WorldAgent, own: number): { m: WorldAgent; skill: JobId; level: number } | null {
-  const eco = economyOf(state, a);
-  let best: { m: WorldAgent; skill: JobId; level: number } | null = null;
-  for (const h of state.agents) {
+/**
+ * 教わる師（2026-12-20 その11）：本人がいま知覚している人（既存の人の視界。会って学ぶ）のうち、本人が「人を助けた・治した」行い（rescue の出来事）を
+ * 覚えている人で、覚えている行いのいちばん大きい人（同じなら id の小さい人）。同じ経済の全員から習熟（相手の内側）を比べて探すことはしない。
+ * 師が教える技能は、師が自分のいちばん身についた治す技能を選ぶ（師自身の判断）
+ */
+function bestMaster(state: SimulationWorldState, a: WorldAgent): { m: WorldAgent; skill: JobId } | null {
+  let best: WorldAgent | null = null;
+  let bestMag = -1;
+  for (const h of nearbyAgents(state, a.x, a.y, clearReach(state, a, 'person'))) {
     if (h === a || !isSocialBeing(h) || h.spatial.trapped) continue;
-    for (const skill of MEDICAL_JOBS) {
-      const level = skillLevel(h, skill);
-      if (level < own + 0.1 || (best && (level < best.level || (level === best.level && h.id >= best.m.id))) || economyOf(state, h) !== eco) continue;
-      best = { m: h, skill, level };
+    if (!perceivesPerson(state, a, h)) continue;
+    const deed = rememberedDeedBy(a, h.id, 'rescue');
+    if (!deed) continue;
+    if (!best || deed.magnitude > bestMag || (deed.magnitude === bestMag && h.id < best.id)) {
+      best = h;
+      bestMag = deed.magnitude;
     }
   }
-  return best;
+  if (!best) return null;
+  let skill: JobId | null = null;
+  let level = -1;
+  for (const s of MEDICAL_JOBS) {
+    const lv = skillLevel(best, s);
+    if (lv > level || (lv === level && skill !== null && s < skill)) {
+      skill = s;
+      level = lv;
+    }
+  }
+  return skill ? { m: best, skill } : null;
 }
 
 const isCareUnit = (u: ProblemUnit): u is 'wound' | 'salt' | 'mist' => u === 'wound' || u === 'salt' || u === 'mist';
@@ -387,8 +409,12 @@ export function executeCountermeasure(
       // 自分が治すのに使っている技能（職の技能、または身についた治す技能）を教わる
       const mine = (isCareUnit(unit) ? careSkillOf(owner, unit)?.skill : null) ?? (owner.job !== null && MEDICAL_JOBS.has(owner.job) ? owner.job : null);
       if (!mine) return false;
-      const found = bestMaster(state, owner, skillLevel(owner, mine));
-      if (!found) return false;
+      const found = bestMaster(state, owner);
+      if (!found) {
+        bumpInfoLearn(state, '師に学ぶ:知覚している人に行いを覚えている人がいなかった（成立しなかった）');
+        return false;
+      }
+      bumpInfoLearn(state, '師に学ぶ:知覚している、行いを覚えている人に会って学んだ');
       const m = found.m;
       learnFrom(state, owner, m, found.skill, mine);
       m.energy -= 2;
@@ -451,32 +477,31 @@ export function executeCountermeasure(
       return true;
     }
     case 'seek_skilled_healer': {
-      // 頼る治療者は、本人が覚えている出来事に出てくる人（knowsStoryOf と同じ fidelity）の中だけから選ぶ：
-      // その問題を治す技能のある人のうち習熟の高い人（同点は id の小さい人）。覚えていない人・同じ経済の一覧は候補に足さず、
-      // 経済の境界で覚えている相手を消さない。候補がいなければ対策は成立しない
+      // 頼る治療者は、本人が覚えている出来事に出てくる人（knowsStoryOf と同じ fidelity）のうち、人を助けた・治した行い（rescue）の行い手として
+      // 覚えている人で、覚えている行いのいちばん大きい人（同じなら id の小さい人）。2026-12-20 その11 から、相手の治す技能・習熟（相手の内側）と
+      // 相手が今も生きているか（世界の名簿）は読まない。候補がいなければ対策は成立しない
       noteCausal(state, 'seek:試み');
-      const alive = aliveById(state);
-      let best: WorldAgent | null = null;
-      let bestLevel = 0;
+      let best: number | null = null;
+      let bestMag = -1;
       if (isCareUnit(unit)) {
         for (const id of rememberedPersonIds(owner)) {
-          const h = alive.get(id);
-          if (!h || h === owner || !isSocialBeing(h)) continue;
-          const care = careSkillOf(h, unit as CareUnit);
-          if (!care) continue;
-          if (!best || care.level > bestLevel || (care.level === bestLevel && h.id < best.id)) {
-            best = h;
-            bestLevel = care.level;
+          if (id === owner.id) continue;
+          const deed = rememberedDeedBy(owner, id, 'rescue');
+          if (!deed) continue;
+          if (best === null || deed.magnitude > bestMag || (deed.magnitude === bestMag && id < best)) {
+            best = id;
+            bestMag = deed.magnitude;
           }
         }
       }
-      if (!best) {
+      if (best === null) {
         noteCausal(state, 'seek:覚えている候補がいなかった（成立しなかった）');
+        bumpInfoLearn(state, '腕の立つ治療者を探す:助けた行いを覚えている人がいなかった');
         return false;
       }
       noteCausal(state, 'seek:覚えている候補がいた');
-      if (!knowsStoryOf(owner, 'person', best.id)) noteCausal(state, 'seek:覚えていない相手を置いた');
-      learningOf(owner).preferredHealerId = best.id;
+      bumpInfoLearn(state, '腕の立つ治療者を探す:助けた行いを覚えている人に頼ると決めた');
+      learningOf(owner).preferredHealerId = best;
       noteCausal(state, 'seek:preferredHealerId を置いた');
       return true;
     }

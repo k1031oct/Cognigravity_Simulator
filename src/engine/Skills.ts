@@ -11,6 +11,9 @@
  * 職の枠や賃金を社会の値として持たない。乱数は使わない。
  */
 
+import { perceivesPerson } from './InterpreterSense';
+import { remembers } from './space/Sight';
+import { bumpInfoLearn } from './InfoLearnMeter';
 import { atWorkNow } from './OwnedStock';
 import type { SimulationWorldState } from '../models/WorldState';
 import { langOf, type WorldAgent } from '../models/WorldAgent';
@@ -190,21 +193,53 @@ export function learnFrom(state: SimulationWorldState, a: WorldAgent, master: Wo
   tallySkill(state.skills.taught, s);
 }
 
-/** 稼ぎの道を教わる：近くで、近ごろいちばん稼いでいる技能を持つ人から。教わる相手がいなければ false */
+/**
+ * 稼ぎの道を教わる。教わる相手がいなければ false。2026-12-20 その11：
+ * - 教わる相手は、教わる距離（TEACH_M）の内で本人がいま知覚している人のうち、本人が「売る荷を運んでいる姿」を見た覚え
+ *   （見えたものの記憶 spatial.seen の人の様子 load。稼いでいる様子の見える手がかり）のある人を先に、なければいちばん近い人（同じなら id の小さい人）。
+ *   相手の近ごろの稼ぎ（recentEarn）・習熟（相手の内側）を読んで相手を選ばない
+ * - 教える技能は、教える人が自分の近ごろいちばん稼いだ技能を選ぶ（教える本人の判断）。会って教える場で、教わる人の腕と比べて教えるほどの差がなければ教えない（以前と同じ TEACH_GAP）
+ */
 export function learnTrade(state: SimulationWorldState, a: WorldAgent): boolean {
   const r = metersToNorm(state.scale, TEACH_M);
-  let best: { o: WorldAgent; s: SkillId; earn: number } | null = null;
+  let best: WorldAgent | null = null;
+  let bestSeen = false;
+  let bestD = Infinity;
   for (const o of nearbyAgents(state, a.x, a.y, r)) {
-    if (o === a || !isSocialBeing(o) || Math.hypot(o.x - a.x, o.y - a.y) > r) continue;
-    for (const id in o.skills) {
-      const s = id as SkillId;
-      const k = o.skills[s]!;
-      // 取り持つ技は、言葉を二つ知る人でなければ教わっても使えない
-      if (k.recentEarn <= 0 || k.level < skillLevel(a, s) + TEACH_GAP || (!isJobSkill(s) && s === 'interpret' && a.langPeak < 1)) continue;
-      if (!best || k.recentEarn > best.earn || (k.recentEarn === best.earn && o.id < best.o.id)) best = { o, s, earn: k.recentEarn };
+    if (o === a || !isSocialBeing(o)) continue;
+    const d = Math.hypot(o.x - a.x, o.y - a.y);
+    if (d > r || !perceivesPerson(state, a, o)) continue;
+    const t = a.spatial.seen.get(o.id);
+    const sawWork = t !== undefined && t.kind === 'person' && t.load && remembers(state, t);
+    const better = !best || (sawWork && !bestSeen) || (sawWork === bestSeen && (d < bestD || (d === bestD && o.id < best.id)));
+    if (better) {
+      best = o;
+      bestSeen = sawWork;
+      bestD = d;
     }
   }
-  if (!best) return false;
-  learnFrom(state, a, best.o, best.s, best.s, understanding(a, langOf(best.o)));
+  if (!best) {
+    bumpInfoLearn(state, '稼ぎの道を教わる:知覚している人がいなかった');
+    return false;
+  }
+  // 教える人が自分の近ごろいちばん稼いだ技能を選ぶ（教える人自身の覚え）
+  let skill: SkillId | null = null;
+  let earn = 0;
+  for (const id in best.skills) {
+    const s = id as SkillId;
+    const k = best.skills[s]!;
+    // 取り持つ技は、言葉を二つ知る人でなければ教わっても使えない
+    if (k.recentEarn <= 0 || k.level < skillLevel(a, s) + TEACH_GAP || (!isJobSkill(s) && s === 'interpret' && a.langPeak < 1)) continue;
+    if (skill === null || k.recentEarn > earn) {
+      skill = s;
+      earn = k.recentEarn;
+    }
+  }
+  if (!skill) {
+    bumpInfoLearn(state, `稼ぎの道を教わる:${bestSeen ? '荷を運ぶ姿を見た人' : '近い人'}に尋ねたが教えるほどの技がなかった`);
+    return false;
+  }
+  bumpInfoLearn(state, `稼ぎの道を教わる:${bestSeen ? '荷を運ぶ姿を見た覚えのある人' : '知覚しているいちばん近い人'}に会って教わった`);
+  learnFrom(state, a, best, skill, skill, understanding(a, langOf(best)));
   return true;
 }

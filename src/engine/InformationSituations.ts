@@ -23,8 +23,6 @@ import type { WorldAgent } from '../models/WorldAgent';
 import type { EnvClocks } from '../models/types';
 import type { CommChannel, EventMemory, InfoTopic, InformationPacket, KnownMemory } from '../models/InformationTypes';
 import { eventToShare, noteToldEvent } from './Renown';
-import type { JobId } from '../data/ecologyAndIndustries';
-import { getJobDefinition } from '../data/ecologyAndIndustries';
 import { CHANNEL_DEFINITIONS, NATIVE_CHANNEL, infoDistance } from '../data/informationChannels';
 import {
   SPEAK_INTERVAL,
@@ -40,6 +38,8 @@ import { considerWritingRecord, processRecordedMedia } from './RecordedMedia';
 import { gatherPlace, isAt, noteWatch } from './Venues';
 import { metersToNorm } from '../data/worldScale';
 import { threatSense, threatSightSearch } from './ThreatPerception';
+import { perceivesPerson } from './InterpreterSense';
+import { bumpInfoLearn } from './InfoLearnMeter';
 
 /** 脅威が動いて新しい目撃になる距離と、見続けているときに数え直す間隔 */
 const THREAT_RESIGHT_TICKS = 6;
@@ -47,7 +47,6 @@ const THREAT_RESIGHT_TICKS = 6;
 const GATHERING_SIZE = 3;
 /** 作り方を尋ねる相手を探す距離 */
 
-const CRAFT_JOBS = new Set<JobId>(['artisan', 'weaponsmith']);
 const SHARE_TOPICS: readonly InfoTopic[] = ['threat', 'vein', 'event', 'recipe'];
 /** 出来事の語られやすさ（大きさ1あたり） */
 const EVENT_TALK_WEIGHT = 0.3;
@@ -109,14 +108,15 @@ function recipePacket(state: SimulationWorldState, a: WorldAgent): InformationPa
   return state.recipePacket;
 }
 
-/** 作り方を体で覚える（職人の仕事・自作の成功） */
-export function learnRecipeByPractice(state: SimulationWorldState, a: WorldAgent): void {
+/**
+ * 作り方を体で覚える（実際に作った時：職人の工房で道具・手袋を作った・自作の成功・徒弟として手ほどきを受けた）。
+ * 2026-12-20 その11 から、職に就いているだけで（会話の番ごとに）正確さ1で覚える経路はない。
+ * 作り方の中身（「道具・亜鉛手袋」の一つの情報。文明紀ごとに新しくなる）は世界の側の内容の定義として残し、
+ * 誰の手から最初に出たか（originId・場所）は、最初に実際に作った人になる
+ */
+export function learnRecipeByPractice(state: SimulationWorldState, a: WorldAgent, how = '自作の成功'): void {
+  bumpInfoLearn(state, `作り方:実際に作って覚えた（${how}）`);
   remember(state, a, recipePacket(state, a), 1, 'witness');
-}
-
-function isCraftsman(a: WorldAgent): boolean {
-  if (!isSocialBeing(a) || a.job === null) return false;
-  return CRAFT_JOBS.has(a.job) || getJobDefinition(a.job).behavior === 'workshop';
 }
 
 /** ① 脅威の目撃と、その場の警告 */
@@ -178,15 +178,8 @@ export function isInGathering(state: SimulationWorldState, a: WorldAgent): boole
 /** 毎ティック呼ぶ（processThreats の後） */
 export function processInformation(state: SimulationWorldState, env: EnvClocks): void {
   perceiveThreats(state, env);
-  // 記録を残す衝動は、社会の平均より言語の偏差 w2 が高い者に生まれる（W は社会の中で寄り合うため、相対で見る）
-  let sumW2 = 0;
-  let humans = 0;
-  for (const a of state.agents) {
-    if (!isSocialBeing(a) || !isInformationAgent(a)) continue;
-    sumW2 += a.w[1];
-    humans++;
-  }
-  const avgHumanW2 = humans > 0 ? sumW2 / humans : 0;
+  // 記録を残す衝動は、本人の言語の偏差 w2 から生まれる（RecordedMedia.considerWritingRecord）。
+  // 2026-12-20 その11 から、社会的存在の全員の w2 の平均（世界の集計）とは比べない
   const phase = state.tick % SPEAK_INTERVAL;
   const half = state.tick % 2;
   for (const a of state.agents) {
@@ -195,10 +188,7 @@ export function processInformation(state: SimulationWorldState, env: EnvClocks):
     // 人の集まる場所では、ふだんの番でなくても会話が生まれる
     const gathering = !regular && a.id % 2 === half && isInGathering(state, a);
     if (!regular && !gathering) continue;
-    if (regular) {
-      if (isCraftsman(a)) learnRecipeByPractice(state, a);
-      perceiveVeins(state, env, a);
-    }
+    if (regular) perceiveVeins(state, env, a);
     if (a.w[1] <= -0.3 && !a.isMute) continue;
     const channel = channelFor(a);
     const m = memoryToShare(state, a, channel);
@@ -206,7 +196,7 @@ export function processInformation(state: SimulationWorldState, env: EnvClocks):
     utter(state, env, a, m.packet, m.fidelity, channel);
     if (m.packet.topic === 'event') noteToldEvent(state, m as EventMemory);
     if (gathering) state.infoStats.gatheringTalks++;
-    considerWritingRecord(state, a, m, avgHumanW2);
+    considerWritingRecord(state, a, m);
   }
   processRecordedMedia(state, env);
 }
@@ -218,24 +208,45 @@ export function broadcastSos(state: SimulationWorldState, a: WorldAgent, detail:
   return utter(state, env, a, packet, 1, emergencyChannelFor(a));
 }
 
-/** ⑤ 作り方を近くの者に尋ねる。教わって知ったら true */
+/**
+ * ⑤ 作り方を近くの者に尋ねる。教わって知ったら true。
+ * 2026-12-20 その11：尋ねる人は相手の覚え（作り方の正確さ）を読んで教え手を選ばない。尋ねる声の届く距離（ask）の内で、
+ * 尋ねた人をいま知覚している（既存の人の視界）者のうち、自分の覚えで作り方を知っている者が答える。答える者が複数いれば、
+ * 尋ねた人にいちばん近い者の声が先に届く（同じ近さなら id の小さい者）
+ */
 export function askForRecipe(state: SimulationWorldState, a: WorldAgent): boolean {
   state.infoStats.questions++;
   const r = infoDistance(state.scale, 'ask');
   let teacher: WorldAgent | null = null;
-  let best = UNDERSTAND_FIDELITY;
+  let bestD = Infinity;
+  let unheard = false;
   for (const o of nearbyAgents(state, a.x, a.y, r)) {
     if (o === a || !isInformationAgent(o) || o.w[1] <= -0.3) continue;
     if (Math.abs(o.x - a.x) > r || Math.abs(o.y - a.y) > r) continue;
-    const m = o.knownMemories.recipe;
-    if (!usableMemory(state, m, best) || Math.hypot(o.x - a.x, o.y - a.y) > r) continue;
-    best = m.fidelity;
-    teacher = o;
+    const d = Math.hypot(o.x - a.x, o.y - a.y);
+    if (d > r) continue;
+    // 答えるかは答える本人の覚え（自分の作り方の記憶）で決まる
+    if (!usableMemory(state, o.knownMemories.recipe, UNDERSTAND_FIDELITY)) continue;
+    if (!perceivesPerson(state, o, a)) {
+      unheard = true;
+      continue;
+    }
+    if (d < bestD || (d === bestD && teacher !== null && o.id < teacher.id)) {
+      bestD = d;
+      teacher = o;
+    }
   }
-  if (!teacher) return false;
+  if (!teacher) {
+    bumpInfoLearn(state, unheard ? '作り方を尋ねる:知る人はいたが尋ねた人を知覚していなかった（答えなかった）' : '作り方を尋ねる:答える人がいなかった');
+    return false;
+  }
   const m = teacher.knownMemories.recipe!;
   // 教える声は、尋ねた者のそばにいる者にも聞こえる
-  if (!utter(state, computeEnvClocks(state), teacher, m.packet, m.fidelity, channelFor(teacher)).includes(a)) return false;
+  if (!utter(state, computeEnvClocks(state), teacher, m.packet, m.fidelity, channelFor(teacher)).includes(a)) {
+    bumpInfoLearn(state, '作り方を尋ねる:答えたが聞き取れなかった');
+    return false;
+  }
+  bumpInfoLearn(state, '作り方を尋ねる:尋ねた人を知覚した知る人が答えた');
   state.infoStats.answered++;
   return true;
 }

@@ -12,6 +12,8 @@
  * 乱数は使わない（行き先などは id とティックからの決定論的なハッシュ）。
  */
 
+import { perceivesPerson } from './InterpreterSense';
+import { bumpInfoLearn } from './InfoLearnMeter';
 import { partsTaker, reachableBands } from './Harvesting';
 import { noteCausal } from './EmergenceMeter';
 import { bandAt } from '../data/biomes';
@@ -304,9 +306,12 @@ function release(state: SimulationWorldState, a: WorldAgent): void {
     let poorest: WorldAgent | null = null;
     for (const o of nearbyAgents(state, a.x, a.y, r)) {
       if (o === a || !isSocialBeing(o) || Math.hypot(o.x - a.x, o.y - a.y) > r) continue;
+      // 手放す相手は、本人がいま知覚している者だけ（2026-12-20 その11）。誰がいちばん貧しいか（相手の持ち塩貨）を読む部分は残した
+      if (!perceivesPerson(state, a, o)) continue;
       if (!poorest || o.wealth < poorest.wealth || (o.wealth === poorest.wealth && o.id < poorest.id)) poorest = o;
     }
     if (poorest && poorest.wealth < a.wealth) {
+      bumpInfoLearn(state, '残した経路:解放欲で手放す相手を知覚した相手の持ち塩貨で選んだ（相手の内側）');
       const gift = a.wealth * RELEASE_SHARE;
       a.wealth -= gift;
       a.dayExemptLoss += gift;

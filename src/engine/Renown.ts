@@ -17,6 +17,9 @@
  * 乱数は使わない。
  */
 
+import { perceivesPerson } from './InterpreterSense';
+import { sightReach } from './space/Sight';
+import { bumpInfoLearn } from './InfoLearnMeter';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type {
@@ -210,10 +213,20 @@ export function reportDeed(
     actor.lastDeedTick = state.tick;
     rememberEvent(state, actor, packet, 1, 'witness');
   }
+  // その場で見届けた人だけが目撃として覚える（2026-12-20 その11）：行い手がいれば行い手を、いなければその場所を、
+  // いま知覚している人（既存の人の視界 sightReach 'person'。霧で縮み、遮られれば耳だけ）。deedSee の内にいるだけでは覚えない
   const r = infoDistance(state.scale, 'deedSee');
   for (const o of nearbyAgents(state, x, y, r)) {
     if (o === actor) continue;
-    if (Math.abs(o.x - x) > r || Math.abs(o.y - y) > r || Math.hypot(o.x - x, o.y - y) > r) continue;
+    if (Math.abs(o.x - x) > r || Math.abs(o.y - y) > r) continue;
+    const d = Math.hypot(o.x - x, o.y - y);
+    if (d > r) continue;
+    const seen = actor ? perceivesPerson(state, o, actor) : d <= sightReach(state, o, 'person', x, y);
+    if (!seen) {
+      bumpInfoLearn(state, '行いの語られ方:その場にいたが見届けていない（目撃にならない。延べ）');
+      continue;
+    }
+    bumpInfoLearn(state, '行いの語られ方:その場で見届けた人が目撃として覚えた（延べ）');
     rememberEvent(state, o, packet, 1, 'witness');
   }
   return packet;
@@ -326,6 +339,19 @@ export function rememberedPersonIds(a: WorldAgent): number[] {
     for (const s of m.packet.about ?? []) if (s.kind === 'person' && !out.includes(s.id)) out.push(s.id);
   }
   return out;
+}
+
+/**
+ * 本人が覚えている、id の人が行い手として語られる deed の出来事のうち、いちばん大きく感じたもの（knowsStoryOf と同じ fidelity の扱い）。
+ * 他人の内側（技能・習熟）ではなく、本人が見た・聞いた行いの記憶で人を見分ける（2026-12-20 その11）
+ */
+export function rememberedDeedBy(a: WorldAgent, id: number, deed: DeedKind): EventMemory | null {
+  let best: EventMemory | null = null;
+  for (const m of a.eventMemories) {
+    if (m.fidelity < 0.3 || m.packet.deed !== deed || m.packet.subject !== id) continue;
+    if (!best || m.magnitude > best.magnitude) best = m;
+  }
+  return best;
 }
 
 export function knowsStoryOf(a: WorldAgent, kind: EventSubject['kind'], id: number): EventMemory | null {

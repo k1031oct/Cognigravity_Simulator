@@ -41,7 +41,9 @@ import { territoryDistance } from '../data/territories';
 import { getSpeciesDefinition, harvestProduct } from '../models/EcosystemGrid';
 import { MATCH_THRESHOLD, dominantStruct, learningOf, problemSimilarity } from './LearningVectors';
 import { reportDeed } from './Renown';
-import { experienceConcept, fadeViews } from './ConceptViews';
+import { experienceConcept, fadeViews, nameConcept } from './ConceptViews';
+import { sightReach } from './space/Sight';
+import { bumpInfoLearn } from './InfoLearnMeter';
 import { processConceptTalk } from './ConceptSpread';
 import { satisfyDesire } from './Desires';
 import { runClothingStore } from './NecessityConcepts';
@@ -126,21 +128,42 @@ function conceptOf(state: SimulationWorldState, id: number): Concept | undefined
   return state.learning.concepts.find((c) => c.id === id);
 }
 
-/** (x, y) の近くで動いている、部品 ps を全部持つ概念の実体（近い順・id 順の最初） */
-export function instanceNear(state: SimulationWorldState, x: number, y: number, ps: ConceptPrimitive[]): ConceptInstance | null {
+/**
+ * 本人が実体をいま目にしているか（既存の視界：施設として気づける距離 sightReach 'facility'。霧で縮み、遮られれば耳だけ）。2026-12-20 その11
+ */
+export function seesInstance(state: SimulationWorldState, a: WorldAgent, inst: ConceptInstance): boolean {
+  return Math.hypot(inst.x - a.x, inst.y - a.y) <= sightReach(state, a, 'facility', inst.x, inst.y);
+}
+
+/** 本人が実体を知っているか：いま目にしているか、その概念を自分で使った（直接の評価がある） */
+function knowsInstance(state: SimulationWorldState, a: WorldAgent, inst: ConceptInstance): boolean {
+  return seesInstance(state, a, inst) || a.learning?.conceptViews.get(inst.conceptId)?.basis === 'direct';
+}
+
+/**
+ * (x, y) の近くで動いている、部品 ps を全部持つ概念の実体のうち、本人 a が知っているもの（近い順・id 順の最初）。
+ * how='see'：いま目にしている実体だけ（使う時）。how='know'：目にしているか、自分で使ったことのある概念の実体（あるかを思い浮かべる時）。
+ * 2026-12-20 その11 から、世界の実体の一覧から本人の知らない実体を拾わない
+ */
+export function instanceNear(state: SimulationWorldState, a: WorldAgent, x: number, y: number, ps: ConceptPrimitive[], how: 'see' | 'know'): ConceptInstance | null {
   const r = conceptRadius(state);
   let best: ConceptInstance | null = null;
   let bestD = Infinity;
+  let unknown = false;
   for (const inst of state.learning.instances) {
     if (inst.status === 'abandoned') continue;
     const c = conceptOf(state, inst.conceptId);
     if (!c || !ps.every((p) => has(c, p))) continue;
     const d = Math.hypot(inst.x - x, inst.y - y);
-    if (d <= r && d < bestD) {
-      best = inst;
-      bestD = d;
+    if (d > r || d >= bestD) continue;
+    if (!(how === 'see' ? seesInstance(state, a, inst) : knowsInstance(state, a, inst))) {
+      unknown = true;
+      continue;
     }
+    best = inst;
+    bestD = d;
   }
+  if (!best && unknown) bumpInfoLearn(state, `概念の実体:近くにあったが本人が${how === 'see' ? '目にしていない' : '知らない'}（使わない・ないと思う）`);
   return best;
 }
 
@@ -158,7 +181,7 @@ export function useInstance(state: SimulationWorldState, inst: ConceptInstance, 
 /** 薬草の蓄え場から薬草を取る（治療者の近くに、溜め場×運び物を持つ実体があれば） */
 export function drawConceptHerbs(state: SimulationWorldState, healer: WorldAgent, amount: number): boolean {
   if (!state.learning.enabled) return false;
-  const inst = instanceNear(state, healer.x, healer.y, ['store_at_place', 'carry_object']);
+  const inst = instanceNear(state, healer, healer.x, healer.y, ['store_at_place', 'carry_object'], 'see');
   const motive = conceptOf(state, inst?.conceptId ?? -1)?.motiveUnit;
   if (!inst || inst.stock < amount || motive === 'hunger' || motive === 'exposure' || (motive !== undefined && (isNativeUnit(motive) || isSpatialUnit(motive)))) return false;
   inst.stock -= amount;
@@ -167,11 +190,23 @@ export function drawConceptHerbs(state: SimulationWorldState, healer: WorldAgent
   return true;
 }
 
-/** 当番の治療日：今日が集いの日で、患者の近くに当番×集いの日を持つ実体があれば、その実体 */
-export function careDayInstance(state: SimulationWorldState, patient: WorldAgent): ConceptInstance | null {
-  if (!state.learning.enabled || state.tick % CARE_DAY_INTERVAL !== 0) return null;
-  return instanceNear(state, patient.x, patient.y, ['delegate_role', 'gather_on_schedule']);
+/**
+ * 当番の治療日：患者が目にしている当番×集いの日の実体が、その実体の決めた日（立てた時から CARE_DAY_INTERVAL ごと。
+ * 2026-12-20 その11 から世界の tick%20 ではない）の診る巡り（roundTicks の内）にあれば、その実体
+ */
+export function careDayInstance(state: SimulationWorldState, patient: WorldAgent, roundTicks: number): ConceptInstance | null {
+  if (!state.learning.enabled) return null;
+  const inst = instanceNear(state, patient, patient.x, patient.y, ['delegate_role', 'gather_on_schedule'], 'see');
+  return inst && isGatherDay(state, inst, roundTicks) ? inst : null;
 }
+
+/** 実体の決めた集いの日か（実体を立てたティックから数える。巡りの間隔 roundTicks の内の最初の巡りを、その日の巡りとする） */
+export function isGatherDay(state: SimulationWorldState, inst: ConceptInstance, roundTicks: number): boolean {
+  return (state.tick - inst.foundedTick) % CARE_DAY_INTERVAL < roundTicks;
+}
+
+/** 実体の見回りの番か（実体を立てたティックから数えて every ごと、その中の phase。世界の tick の位相ではない） */
+const instancePhase = (state: SimulationWorldState, inst: ConceptInstance, every: number, phase: number): boolean => (state.tick - inst.foundedTick) % every === phase;
 
 /** 毒場の印に守られているか（毒を浴びる量の倍率） */
 export function markGuard(a: WorldAgent, tick: number): number {
@@ -228,7 +263,8 @@ function forageForCache(state: SimulationWorldState, inst: ConceptInstance, keep
 function runEffects(state: SimulationWorldState, byId: Map<number, WorldAgent>): void {
   const r = conceptRadius(state);
   for (const inst of state.learning.instances) {
-    if (inst.status === 'abandoned') continue;
+    // 実体ごとの見回り（立てた時から10ティックごと。2026-12-20 その11 から世界の tick%10 ではない）
+    if (inst.status === 'abandoned' || !instancePhase(state, inst, 10, 0)) continue;
     const c = conceptOf(state, inst.conceptId);
     const keeper = byId.get(inst.keeperId);
     if (!c) continue;
@@ -245,8 +281,14 @@ function runEffects(state: SimulationWorldState, byId: Map<number, WorldAgent>):
       if (food) {
         for (const a of state.agents) {
           if (inst.stock < CACHE_MEAL) break;
-          // 溜めた食料は三種族の社会の者が食べる（docs/threat-society-spec-2026-12-13.md）
+          // 溜めた食料は三種族の社会の者が食べる（docs/threat-society-spec-2026-12-13.md）。
+          // 食べるのは、溜め場を自分の目で見ている飢えた者（2026-12-20 その11。半径の内にいるだけでは配られない）
           if (!isSocialBeing(a) || a.satiety >= HUNGRY || Math.hypot(a.x - inst.x, a.y - inst.y) > r) continue;
+          if (!seesInstance(state, a, inst)) {
+            bumpInfoLearn(state, '概念の効き目:溜め場の近くで飢えていたが溜め場を目にしていない（食べない）');
+            continue;
+          }
+          bumpInfoLearn(state, '概念の効き目:溜め場を目にした飢えた者が食べた');
           inst.stock -= CACHE_MEAL;
           noteFood(state, a, 'cache', CACHE_MEAL);
           a.satiety = Math.min(100, a.satiety + 50 * CACHE_MEAL);
@@ -261,13 +303,19 @@ function runEffects(state: SimulationWorldState, byId: Map<number, WorldAgent>):
         if (!isSocialBeing(a) || Math.hypot(a.x - inst.x, a.y - inst.y) > r) continue;
         const v = a.learning?.conceptViews.get(c.id);
         if (a !== keeper && (!v || v.value <= 0)) continue;
+        // 印に守られるのは、印をいま目にしている者だけ（2026-12-20 その11）
+        if (!seesInstance(state, a, inst)) {
+          bumpInfoLearn(state, '概念の効き目:印を知っているが目にしていない（守られない）');
+          continue;
+        }
+        bumpInfoLearn(state, '概念の効き目:印を目にして守られた');
         learningOf(a).markGuardUntil = state.tick + MARK_GUARD_TICKS;
         useInstance(state, inst, 'mark', [a]);
         if (a.saltLevel < 25 && a.etherealness < 25) experienceConcept(state, a, c.id, 0.5);
       }
     }
     // 当番×集いの日が、潮のずれ・風化の停滞を動機に立った：取り残された海・山の民が集い、休んで帰る力を取り戻す
-    if (has(c, 'delegate_role') && has(c, 'gather_on_schedule') && (c.motiveUnit === 'tide' || c.motiveUnit === 'weather') && state.tick % CARE_DAY_INTERVAL === 0) {
+    if (has(c, 'delegate_role') && has(c, 'gather_on_schedule') && (c.motiveUnit === 'tide' || c.motiveUnit === 'weather') && instancePhase(state, inst, CARE_DAY_INTERVAL, 0)) {
       runStrandedGathering(state, inst, c);
     }
   }
@@ -289,26 +337,16 @@ export function unresolvedCluster(a: WorldAgent, intellect: number): { struct: n
   return best;
 }
 
-/** 動機になった失敗（同じ単位・同じ構造の型）が近くで起きた件数（r を省けば世界全体） */
-function failuresNear(state: SimulationWorldState, x: number, y: number, c: Concept, from: number, to: number, r = conceptRadius(state)): number {
-  let n = 0;
-  for (const f of state.learning.failures) {
-    if (f.tick > from && f.tick <= to && f.unit === c.motiveUnit && f.struct === c.motiveStruct && Math.hypot(f.x - x, f.y - y) <= r) n++;
-  }
-  return n;
-}
-
-/** 社会の機構に参加しうる者の数（3種族。失敗の件数を人数で割って比べる） */
-function humansAll(state: SimulationWorldState): number {
-  let n = 0;
-  for (const a of state.agents) if (isSocialBeing(a)) n++;
-  return n;
-}
-
-function humansNear(state: SimulationWorldState, x: number, y: number): number {
+/**
+ * 動機になった失敗（同じ単位・同じ構造の型）のうち、本人が自分で経験したか、その場で見た（seenFailures）もので、
+ * 実体の近く（集落の半径）で from〜to に起きた件数。2026-12-20 その11 から、世界の失敗の記録・人数（全体・半径内）は使わない
+ */
+function failuresSeen(state: SimulationWorldState, who: WorldAgent, x: number, y: number, c: Concept, from: number, to: number): number {
   const r = conceptRadius(state);
   let n = 0;
-  for (const a of state.agents) if (isSocialBeing(a) && Math.hypot(a.x - x, a.y - y) <= r) n++;
+  for (const f of who.learning?.seenFailures ?? []) {
+    if (f.tick > from && f.tick <= to && f.unit === c.motiveUnit && f.struct === c.motiveStruct && Math.hypot(f.x - x, f.y - y) <= r) n++;
+  }
   return n;
 }
 
@@ -325,12 +363,14 @@ export function foundInstance(state: SimulationWorldState, keeper: WorldAgent, c
     y,
     foundedTick: state.tick,
     trialUntil: state.tick + TRIAL_TICKS,
-    failuresBefore: failuresNear(state, x, y, c, state.tick - TRIAL_TICKS, state.tick),
+    // 立てる前の失敗は、立てた本人が経験した・見た分（2026-12-20 その11）
+    failuresBefore: failuresSeen(state, keeper, x, y, c, state.tick - TRIAL_TICKS, state.tick),
     failuresAfter: 0,
     status: 'trial',
-    popBefore: humansNear(state, x, y),
-    worldFailuresBefore: failuresNear(state, x, y, c, state.tick - TRIAL_TICKS, state.tick, Infinity),
-    worldPopBefore: humansAll(state),
+    // 人数・世界全体の比較は使わない（型の互換のために 0 を置く）
+    popBefore: 0,
+    worldFailuresBefore: 0,
+    worldPopBefore: 0,
     stock: 0,
     box: [],
     uses: 0,
@@ -382,63 +422,77 @@ function reviewInventor(state: SimulationWorldState, a: WorldAgent): void {
   const cluster = unresolvedCluster(a, intellect);
   if (!cluster) return;
   state.learning.stats.clustersDetected++;
-  if (instanceNear(state, a.homeX, a.homeY, MOTIVE_PRIMITIVES[cluster.struct] ?? [])) return;
+  if (instanceNear(state, a, a.homeX, a.homeY, MOTIVE_PRIMITIVES[cluster.struct] ?? [], 'know')) return;
   foundInstance(state, a, invent(state, a, cluster.struct, cluster.unit, intellect));
 }
 
 /* ─────────────────────── 試しの終わりと担い手の交代 ─────────────────────── */
 
+/**
+ * 試しの終わりの見届け（2026-12-20 その11）：見届けるのは今の担い手で、担い手が自分で経験した・その場で見た動機の失敗
+ * （seenFailures）が、立てる前（failuresBefore。立てた人が見た分）と比べて ESTABLISH_RATIO 未満に減り、使われた回数が足りれば定着する。
+ * 半径の内の人数・世界全体の失敗の変化（世界の集計）とは比べない。担い手がいなければ、引き継ぐ人が現れるまで見届けを待つ
+ * （引き継ぐ人が現れないまま長く使われなければ succeed が廃れさせる）
+ */
 function settleTrial(state: SimulationWorldState, inst: ConceptInstance, byId: Map<number, WorldAgent>): void {
   const c = conceptOf(state, inst.conceptId);
   if (!c) return;
   const st = state.learning.stats;
-  inst.failuresAfter = failuresNear(state, inst.x, inst.y, c, inst.foundedTick, state.tick);
-  // 近くの人数あたりの失敗の変化を、世界全体の人数あたりの変化と比べる（飢饉や人口の波そのものを効き目と取り違えない）
-  const rate = (f: number, pop: number): number => (f + 1) / Math.max(1, pop);
-  const nearChange = rate(inst.failuresAfter, humansNear(state, inst.x, inst.y)) / rate(inst.failuresBefore, inst.popBefore);
-  const worldAfter = failuresNear(state, inst.x, inst.y, c, inst.foundedTick, state.tick, Infinity);
-  const worldChange = rate(worldAfter, humansAll(state)) / rate(inst.worldFailuresBefore, inst.worldPopBefore);
-  inst.nearChange = nearChange;
-  inst.worldChange = worldChange;
   const keeper = byId.get(inst.keeperId);
-  if (inst.failuresBefore >= MIN_EVIDENCE && inst.uses >= MIN_USES && nearChange < worldChange * ESTABLISH_RATIO) {
+  if (!keeper) {
+    bumpInfoLearn(state, '概念の見届け:担い手がおらず見届けを待った（延べ）');
+    return;
+  }
+  inst.failuresAfter = failuresSeen(state, keeper, inst.x, inst.y, c, inst.foundedTick, state.tick);
+  const nearChange = (inst.failuresAfter + 1) / (inst.failuresBefore + 1);
+  inst.nearChange = nearChange;
+  inst.worldChange = null;
+  if (inst.failuresBefore >= MIN_EVIDENCE && inst.uses >= MIN_USES && nearChange < ESTABLISH_RATIO) {
     inst.status = 'established';
+    bumpInfoLearn(state, '概念の見届け:担い手が見た失敗の減りで定着した');
+    // 定着を見届けた担い手は、この概念を名で呼ぶ（名の中身は部品と動機からの既存の呼び名）
     if (!c.named) {
       c.named = true;
       observeLabel(state, 'concept');
       c.name = conceptName(c);
       st.conceptsNamed++;
-      if (keeper) state.speciesSociety.conceptNamed[keeper.species]++;
-      if (keeper) reportDeed(state, keeper, 'founding', 2, `#${keeper.id}が「${c.name}」を始めた`);
+      state.speciesSociety.conceptNamed[keeper.species]++;
+      bumpInfoLearn(state, '概念の命名:定着を見届けた担い手が名を付けた（初めて）');
+      reportDeed(state, keeper, 'founding', 2, `#${keeper.id}が「${c.name}」を始めた`);
       // 名付けたい欲（秩序と伝達）は、名を付けることで満たされる
-      if (keeper) satisfyDesire(state, keeper, 'order');
+      satisfyDesire(state, keeper, 'order');
     }
-    if (keeper) experienceConcept(state, keeper, c.id, 1);
+    experienceConcept(state, keeper, c.id, 1);
+    nameConcept(state, keeper, c.id);
   } else {
+    bumpInfoLearn(state, inst.failuresBefore < MIN_EVIDENCE ? '概念の見届け:立てる前に見た失敗が足りず廃れた' : inst.uses < MIN_USES ? '概念の見届け:使われた回数が足りず廃れた' : '概念の見届け:担い手が見た失敗が減らず廃れた');
     abandon(state, inst);
-    if (keeper) experienceConcept(state, keeper, c.id, -1);
+    experienceConcept(state, keeper, c.id, -1);
   }
 }
 
 /**
- * 担い手が亡くなった実体は、近くに住んでいて良い評価を持つ人（直接の経験を優先）が引き継ぐ。
+ * 担い手が亡くなった実体は、近くに住んでいて、その実体をいま目にしていて、自分で良い評価を持つ人が引き継ぐと決める
+ * （2026-12-20 その11：決めた人のうち、実体にいちばん近い人が先に手をかける。住人どうしの評価を世界が比べて選ぶことはしない）。
  * いなければ担い手のないまま場所に残り（印・箱・集いの日は働き続ける）、長く使われなければ廃れる
  */
 function succeed(state: SimulationWorldState, inst: ConceptInstance, byId: Map<number, WorldAgent>): void {
   if (inst.keeperId >= 0 && byId.has(inst.keeperId)) return;
   const r = conceptRadius(state);
   let next: WorldAgent | null = null;
-  let nextRank = 0;
+  let nextD = Infinity;
   for (const a of state.agents) {
     if (!isSocialBeing(a) || a.workCapacity <= 0 || Math.hypot(a.homeX - inst.x, a.homeY - inst.y) > r) continue;
     const v = a.learning?.conceptViews.get(inst.conceptId);
     if (!v || v.value <= 0) continue;
-    const rank = v.value + (v.basis === 'direct' ? 1 : 0);
-    if (!next || rank > nextRank || (rank === nextRank && a.id < next.id)) {
+    if (!seesInstance(state, a, inst)) continue;
+    const d = Math.hypot(a.x - inst.x, a.y - inst.y);
+    if (!next || d < nextD || (d === nextD && a.id < next.id)) {
       next = a;
-      nextRank = rank;
+      nextD = d;
     }
   }
+  if (next) bumpInfoLearn(state, '概念の担い手:実体を目にした住人が引き継いだ');
   inst.keeperId = next ? next.id : -1;
   if (!next && state.tick - inst.lastUseTick > ORPHAN_FADE_TICKS) abandon(state, inst);
 }
@@ -453,7 +507,10 @@ function abandon(state: SimulationWorldState, inst: ConceptInstance): void {
   if (sp) state.speciesSociety.conceptAbandoned[sp]++;
 }
 
-/** 失敗が起きた：近くに同じ構造の型を動機とする概念の実体があり、その概念を知っている人には「効かなかった」経験になる */
+/**
+ * 失敗が起きた：近くに同じ構造の型を動機とする概念の実体があり、その概念を知っている人には「効かなかった」経験になる。
+ * 2026-12-20 その11 から、本人が知っている実体（いま目にしているか、自分で使った概念の実体）だけ
+ */
 export function noteFailureNearConcepts(state: SimulationWorldState, a: WorldAgent, struct: number): void {
   const views = a.learning?.conceptViews;
   if (!views || views.size === 0) return;
@@ -461,7 +518,13 @@ export function noteFailureNearConcepts(state: SimulationWorldState, a: WorldAge
   for (const inst of state.learning.instances) {
     if (inst.status === 'abandoned' || !views.has(inst.conceptId)) continue;
     const c = conceptOf(state, inst.conceptId);
-    if (c && c.motiveStruct === struct && Math.hypot(inst.x - a.x, inst.y - a.y) <= r) experienceConcept(state, a, c.id, -1);
+    if (!c || c.motiveStruct !== struct || Math.hypot(inst.x - a.x, inst.y - a.y) > r) continue;
+    if (!knowsInstance(state, a, inst)) {
+      bumpInfoLearn(state, '概念の評価:失敗の近くの実体を本人が知らない（下げない）');
+      continue;
+    }
+    bumpInfoLearn(state, '概念の評価:知っている実体の近くで失敗して下げた');
+    experienceConcept(state, a, c.id, -1);
   }
 }
 
@@ -471,10 +534,10 @@ export function noteFailureNearConcepts(state: SimulationWorldState, a: WorldAge
 export function processConcepts(state: SimulationWorldState, byId: Map<number, WorldAgent>): void {
   const lw = state.learning;
   if (!lw.enabled) return; // （静寂期は観測ラベル。人間が0でも止めない。docs/human-emergence-causal-repair-spec-2026-12-14.md）
-  if (state.tick % 10 === 0) runEffects(state, byId);
+  runEffects(state, byId);
   for (const inst of lw.instances) {
     if (inst.status === 'abandoned') continue;
-    if (state.tick % 10 === 5) succeed(state, inst, byId);
+    if (instancePhase(state, inst, 10, 5)) succeed(state, inst, byId);
     if (inst.status === 'trial' && state.tick >= inst.trialUntil) settleTrial(state, inst, byId);
   }
   if (lw.instances.length > 0 && state.tick % 100 === 0) lw.instances = lw.instances.filter((i) => i.status !== 'abandoned');

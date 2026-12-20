@@ -12,6 +12,7 @@
  * 量はすべて「1人1生活日あたり」で定義する。
  */
 
+import { learnRecipeByPractice } from './InformationSituations';
 import { noteRound } from './WorkReturns';
 import { addMade, finishProduction, producedLot, startRound } from './WorkRounds';
 import { personalDailyFoodNeed } from './PopulationCarryingCapacity';
@@ -405,6 +406,8 @@ function runSecondaryIndustry(state: SimulationWorldState, workers: WorldAgent[]
         producedLot(state, a, 'artisan', 'craft', 'tools', craft, state.tick - ECOLOGY_MACRO_TICK, a.workedTicks);
         producedLot(state, a, 'artisan', 'craft', 'wares', wares, state.tick - ECOLOGY_MACRO_TICK, a.workedTicks);
         practise(state, a, 'artisan');
+        // 道具・手袋を実際に作った手で、作り方を覚える（2026-12-20 その11。職に就いているだけでは覚えない）
+        learnRecipeByPractice(state, a, '職人の工房で道具・手袋を作った');
         break;
       }
       case 'apothecary': {

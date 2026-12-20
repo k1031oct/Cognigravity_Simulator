@@ -15,6 +15,7 @@ import type { WorldAgent } from '../models/WorldAgent';
 import type { PersonalView } from '../models/LearningTypes';
 import { clamp } from '../utils/math';
 import { learningOf } from './LearningVectors';
+import { bumpInfoLearn } from './InfoLearnMeter';
 
 /** 概念への評価を持てる数 */
 const MAX_VIEWS = 6;
@@ -51,18 +52,33 @@ export function experienceConcept(state: SimulationWorldState, a: WorldAgent, co
   const target = clamp(outcome + W3_TILT * a.w[2], -1, 1);
   const base = old && old.basis === 'direct' ? old.value : old ? old.value * 0.5 : 0;
   if (!old || old.basis !== 'direct') state.learning.stats.viewsDirect++;
-  L.conceptViews.set(conceptId, { value: base + EXPERIENCE_STEP * (target - base), basis: 'direct', sourceId: null, tick: state.tick, sources: 1 });
+  L.conceptViews.set(conceptId, { value: base + EXPERIENCE_STEP * (target - base), basis: 'direct', sourceId: null, tick: state.tick, sources: 1, named: old?.named });
   evict(L.conceptViews);
+}
+
+/** 本人がこの概念を名で呼ぶようになった（定着を見届けた担い手・名で語る人から聞いた人。2026-12-20 その11） */
+export function nameConcept(state: SimulationWorldState, a: WorldAgent, conceptId: number): void {
+  const v = a.learning?.conceptViews.get(conceptId);
+  if (!v || v.named) return;
+  v.named = true;
+  bumpInfoLearn(state, '概念の名:本人が名で呼ぶようになった（延べ人）');
 }
 
 /**
  * 語り手の評価を聞く。直接の経験がある人は伝聞で上書きしない。
  * 新しい出所から聞くたびに出所の数が増える（複数の出所に行き当たること＝評判の密度）
  */
-export function hearConcept(state: SimulationWorldState, listener: WorldAgent, speakerId: number, conceptId: number, value: number, fidelity: number): PersonalView | null {
+export function hearConcept(state: SimulationWorldState, listener: WorldAgent, speakerId: number, conceptId: number, value: number, fidelity: number, speakerNamed = false): PersonalView | null {
   const L = learningOf(listener);
   const old = L.conceptViews.get(conceptId);
-  if (old?.basis === 'direct') return null;
+  // 名で語る人から聞けば、聞き手もその名で呼ぶ（直接の経験がある人も名は覚える。評価の値は伝聞で上書きしない）
+  if (old?.basis === 'direct') {
+    if (speakerNamed) {
+      bumpInfoLearn(state, '概念の名:名で語る人から聞いて名を覚えた（直接の経験あり）');
+      nameConcept(state, listener, conceptId);
+    }
+    return null;
+  }
   const trust = L.trust.get(speakerId)?.value ?? 0.5;
   let heard = value * fidelity * (0.5 + trust);
   if (fidelity < EXAGGERATE_BELOW) heard *= 1.3;
@@ -71,7 +87,9 @@ export function hearConcept(state: SimulationWorldState, listener: WorldAgent, s
   const sources = (old?.sources ?? 0) + (sameSource ? 0 : 1);
   const merged = old ? (old.value * (sources - 1) + heard) / sources : heard;
   if (!old) state.learning.stats.viewsHearsay++;
-  const view: PersonalView = { value: clamp(merged, -1, 1), basis: 'hearsay', sourceId: speakerId, tick: state.tick, sources };
+  const named = (old?.named ?? false) || speakerNamed;
+  if (speakerNamed && !old?.named) bumpInfoLearn(state, '概念の名:名で語る人から聞いて名を覚えた（伝聞）');
+  const view: PersonalView = { value: clamp(merged, -1, 1), basis: 'hearsay', sourceId: speakerId, tick: state.tick, sources, named };
   L.conceptViews.set(conceptId, view);
   evict(L.conceptViews);
   return L.conceptViews.get(conceptId) ?? null;
@@ -87,11 +105,14 @@ export function fadeViews(a: WorldAgent): void {
   }
 }
 
-/** 語りたい評価：悪い評価（不満は伝わりやすい）はいつでも、良い評価は名のある概念だけ */
-export function viewToTell(a: WorldAgent, named: (conceptId: number) => boolean): { conceptId: number; view: PersonalView } | null {
+/**
+ * 語りたい評価：悪い評価（不満は伝わりやすい）はいつでも、良い評価は本人が名で呼んでいる概念だけ
+ * （2026-12-20 その11 から、世界の登録簿の「名前付き」の印ではなく、語る本人の評価に残る名で決める）
+ */
+export function viewToTell(a: WorldAgent): { conceptId: number; view: PersonalView } | null {
   let best: { conceptId: number; view: PersonalView } | null = null;
   for (const [conceptId, view] of a.learning?.conceptViews ?? []) {
-    const tellable = view.value <= -0.3 || (view.value >= 0.3 && named(conceptId));
+    const tellable = view.value <= -0.3 || (view.value >= 0.3 && view.named === true);
     if (!tellable) continue;
     if (!best || Math.abs(view.value) > Math.abs(best.view.value) || (Math.abs(view.value) === Math.abs(best.view.value) && conceptId < best.conceptId)) best = { conceptId, view };
   }

@@ -16,6 +16,8 @@ import { bandAt } from '../data/biomes';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import { CLOTHING_MATERIAL } from './Exposure';
 import { experienceConcept } from './ConceptViews';
+import { seesInstance } from './ConceptEmergence';
+import { bumpInfoLearn } from './InfoLearnMeter';
 
 const STORE_CAP = 5;
 const STORE_EFFORT = 0.4;
@@ -81,6 +83,12 @@ export function runClothingStore(state: SimulationWorldState, inst: ConceptInsta
     if (a.species !== species || !isSocialBeing(a) || a.exposureLevel < EXPOSED) continue;
     if (a.clothingSpecies === a.species && a.clothing >= 0.3) continue;
     if (Math.hypot(a.x - inst.x, a.y - inst.y) > r) continue;
+    // 材を受け取るのは、溜め場をいま目にしている者だけ（2026-12-20 その11）
+    if (!seesInstance(state, a, inst)) {
+      bumpInfoLearn(state, '概念の効き目:衣の材の溜め場の近くにいたが目にしていない（受け取らない。延べ）');
+      continue;
+    }
+    bumpInfoLearn(state, '概念の効き目:衣の材の溜め場を目にした者が衣を仕立てた');
     inst.stock -= CLOTH_UNIT;
     a.clothing = 0.8;
     a.clothingSpecies = a.species;

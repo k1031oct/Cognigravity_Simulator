@@ -15,7 +15,9 @@ import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { Concept, ConceptInstance } from '../models/LearningTypes';
 import { ABYSSAL_SHED_NOISE } from '../data/worldConstants';
-import { conceptRadius, useInstance } from './ConceptEmergence';
+import { conceptRadius, seesInstance, useInstance } from './ConceptEmergence';
+import { perceivesPerson } from './InterpreterSense';
+import { bumpInfoLearn } from './InfoLearnMeter';
 import { experienceConcept } from './ConceptViews';
 import { isSocialBeing } from '../models/SpeciesSociety';
 
@@ -38,6 +40,11 @@ export function runNativeStore(state: SimulationWorldState, inst: ConceptInstanc
   for (const a of state.agents) {
     if (murk && inst.stock >= CACHE_CAP) break;
     if (!isSocialBeing(a) || Math.hypot(a.x - inst.x, a.y - inst.y) > r) continue;
+    // 置いていくのは、溜め場をいま目にしている者だけ（2026-12-20 その11。半径の内にいるだけでは置かない）
+    if (!seesInstance(state, a, inst)) {
+      bumpInfoLearn(state, '概念の効き目:海・山の民の溜め場の近くにいたが目にしていない（置かない。延べ）');
+      continue;
+    }
     if (murk && a.species === 'abyssal' && a.noise >= ABYSSAL_SHED_NOISE) {
       a.noise -= MURK_DEPOSIT;
       inst.stock = Math.min(CACHE_CAP, inst.stock + MURK_TO_STOCK);
@@ -59,13 +66,16 @@ export function runNativeStore(state: SimulationWorldState, inst: ConceptInstanc
     keeper.energy -= 1;
     return;
   }
-  // 置き場の塩貨を、近くのいちばん貧しい者へ（種族を問わない）
+  // 置き場の塩貨を、近くのいちばん貧しい者へ（種族を問わない）。2026-12-20 その11 から、配る相手は担い手がいま知覚している者だけ。
+  // 誰がいちばん貧しいか（相手の持ち塩貨＝相手の内側）で選ぶ部分は残した（見て分かる貧しさの手がかりが既存にない）
   let poorest: WorldAgent | null = null;
   for (const a of state.agents) {
     if (a === keeper || !isSocialBeing(a) || a.species === 'highlander' || Math.hypot(a.x - inst.x, a.y - inst.y) > r * 2) continue;
+    if (!perceivesPerson(state, keeper, a)) continue;
     if (!poorest || a.wealth < poorest.wealth || (a.wealth === poorest.wealth && a.id < poorest.id)) poorest = a;
   }
   if (!poorest) return;
+  bumpInfoLearn(state, '残した経路:持たずの置き場の担い手が知覚した相手の持ち塩貨を読んで配った（相手の内側）');
   const gift = Math.min(inst.stock, 5);
   inst.stock -= gift;
   poorest.wealth += gift;
@@ -76,6 +86,12 @@ export function runStrandedGathering(state: SimulationWorldState, inst: ConceptI
   const r = conceptRadius(state) * 2;
   for (const a of state.agents) {
     if (a.species === 'human' || a.strandedCycles <= 0 || Math.hypot(a.x - inst.x, a.y - inst.y) > r) continue;
+    // 集うのは、集いの場をいま目にしている者だけ（2026-12-20 その11）
+    if (!seesInstance(state, a, inst)) {
+      bumpInfoLearn(state, '概念の効き目:集いの日に取り残されていたが集いの場を目にしていない（集わない。延べ）');
+      continue;
+    }
+    bumpInfoLearn(state, '概念の効き目:集いの場を目にした取り残された者が休んだ');
     a.energy = Math.min(100, a.energy + GATHER_REST);
     useInstance(state, inst, 'stranded_gathering', [a]);
     experienceConcept(state, a, c.id, 1);

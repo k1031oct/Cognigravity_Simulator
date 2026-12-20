@@ -64,6 +64,11 @@ function hearHazards(state: SimulationWorldState, a: WorldAgent, teller: WorldAg
   return n;
 }
 
+/** ふだんの会話で、話し手が近ごろ迷った升を聞き手が覚える（InformationPropagation.utter から。2026-12-20 その11）。聞いた件数 */
+export function tellHazards(state: SimulationWorldState, listener: WorldAgent, speaker: WorldAgent): number {
+  return hearHazards(state, listener, speaker);
+}
+
 /** 対策「道を教わる」。教わるほどの道があれば true */
 export function askTheWay(state: SimulationWorldState, a: WorldAgent, teachM: number, teachMore: number): boolean {
   const guide = askable(state, a, teachM);

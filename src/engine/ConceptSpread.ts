@@ -19,6 +19,8 @@ import { hearConcept, experienceConcept, viewToTell } from './ConceptViews';
 import { CONCEPT_INTELLECT, conceptOf, foundInstance, instanceNear, unresolvedCluster, useInstance } from './ConceptEmergence';
 import { deliverVerdict } from './LearningCycle';
 import { learningOf } from './LearningVectors';
+import { perceivesPerson } from './InterpreterSense';
+import { bumpInfoLearn } from './InfoLearnMeter';
 
 const ADOPT_VALUE = 0.4;
 const ADOPT_SOURCES = 2;
@@ -36,12 +38,14 @@ function hash01(a: number, b: number): number {
 /** 聞き取りの正確さ：聞き手の濁りと、語り手の様式を聞き手の種族が受け取れる割合（同じ種族どうしは 1） */
 const fidelityOf = (listener: WorldAgent, speaker: WorldAgent): number => 0.92 * (1 - Math.min(100, listener.noise) / 250) * crossSpeciesFidelity(speaker, listener);
 
+/** 語りかける相手：声の届く距離（ask）の内の、語り手をいま知覚している（既存の人の視界）いちばん近い人（2026-12-20 その11 から知覚を問う） */
 function nearestPartner(state: SimulationWorldState, a: WorldAgent): WorldAgent | null {
   const r = infoDistance(state.scale, 'ask');
   let best: WorldAgent | null = null;
   let bestD = Infinity;
   for (const o of nearbyAgents(state, a.x, a.y, r)) {
     if (o === a || !isSocialBeing(o)) continue;
+    if (!perceivesPerson(state, o, a)) continue;
     const d = Math.hypot(o.x - a.x, o.y - a.y);
     if (d <= r && (d < bestD || (d === bestD && best !== null && o.id < best.id))) {
       best = o;
@@ -89,7 +93,7 @@ function imitate(state: SimulationWorldState, a: WorldAgent, c: Concept, fidelit
 function considerAdoption(state: SimulationWorldState, a: WorldAgent, c: Concept, value: number, sources: number, fidelity: number): void {
   const L = learningOf(a);
   if (state.tick < L.conceptCooldownUntil || a.workCapacity <= 0 || value <= 0) return;
-  if (instanceNear(state, a.homeX, a.homeY, c.primitives)) return;
+  if (instanceNear(state, a, a.homeX, a.homeY, c.primitives, 'know')) return;
   const byReputation = value >= ADOPT_VALUE && sources >= ADOPT_SOURCES;
   const intellect = a.effectiveIntellect;
   const cluster = intellect >= CONCEPT_INTELLECT * 0.5 ? unresolvedCluster(a, intellect) : null;
@@ -97,9 +101,12 @@ function considerAdoption(state: SimulationWorldState, a: WorldAgent, c: Concept
   if (byReputation || byNeed) imitate(state, a, c, fidelity);
 }
 
-/** 意見箱：近くの患者は利用者評価を入れ、近くの治療者・同じ系譜の人は読む */
+/**
+ * 意見箱：箱を目にしている患者は利用者評価を入れ、箱を目にしている治療者・同じ系譜の人は読む。
+ * 2026-12-20 その11：読む人は、宛先が自分か、自分の仮説の系譜か（読む本人の覚え）だけで決める。宛先の治療者が生きているか（世界の名簿）は見ない
+ */
 function useBox(state: SimulationWorldState, a: WorldAgent, byId: Map<number, WorldAgent>): void {
-  const inst = instanceNear(state, a.x, a.y, ['record', 'store_at_place']);
+  const inst = instanceNear(state, a, a.x, a.y, ['record', 'store_at_place'], 'see');
   if (!inst) return;
   const L = a.learning;
   if (L && L.verdicts.length > 0 && inst.box.length < BOX_CAP) {
@@ -111,9 +118,9 @@ function useBox(state: SimulationWorldState, a: WorldAgent, byId: Map<number, Wo
   if (inst.box.length === 0 || !L) return;
   const keep = [];
   for (const v of inst.box) {
-    const healer = byId.get(v.healerId);
-    const mine = healer ? v.healerId === a.id : L.hypotheses.some((h) => h.lineage === v.lineage);
+    const mine = v.healerId === a.id || L.hypotheses.some((h) => h.lineage === v.lineage);
     if (mine && deliverVerdict(state, a, v.ok, v.evalId, v.lineage, byId)) {
+      bumpInfoLearn(state, v.healerId === a.id ? '意見箱:宛先の治療者本人が読んだ' : '意見箱:同じ系譜の仮説を持つ人が読んだ');
       useInstance(state, inst, 'box_read', [a]);
       experienceConcept(state, a, inst.conceptId, 1);
       continue;
@@ -127,22 +134,25 @@ function useBox(state: SimulationWorldState, a: WorldAgent, byId: Map<number, Wo
 export function processConceptTalk(state: SimulationWorldState, byId: Map<number, WorldAgent>): void {
   if (state.learning.instances.length === 0 && state.learning.concepts.length === 0) return;
   const phase = state.tick % SPEAK_INTERVAL;
-  const named = (id: number): boolean => conceptOf(state, id)?.named ?? false;
   for (const a of state.agents) {
     if (!isSocialBeing(a) || !a.learning || a.id % SPEAK_INTERVAL !== phase) continue;
     useBox(state, a, byId);
     if (a.w[1] <= -0.3 && !a.isMute) continue;
-    const told = viewToTell(a, named);
+    const told = viewToTell(a);
     if (!told) continue;
     const listener = nearestPartner(state, a);
     if (!listener) continue;
     const fidelity = fidelityOf(listener, a);
     if (fidelity < UNDERSTAND_FIDELITY) continue;
-    const view = hearConcept(state, listener, a.id, told.conceptId, told.view.value, fidelity);
+    const view = hearConcept(state, listener, a.id, told.conceptId, told.view.value, fidelity, told.view.named === true);
     state.learning.stats.conceptTold++;
     state.speciesSociety.conceptTold[a.species]++;
     if (listener.species !== a.species) state.speciesSociety.conceptCrossTold++;
     const c = conceptOf(state, told.conceptId);
-    if (view && c && c.named) considerAdoption(state, listener, c, view.value, view.sources ?? 1, fidelity);
+    // 真似るのは、聞き手が名で呼んでいる（名で語られて聞いた）概念だけ（2026-12-20 その11 から世界の登録簿の named は見ない）
+    if (view && c && view.named) {
+      bumpInfoLearn(state, '概念の語り:名で語られた良い評価・悪い評価を聞いて真似るかを考えた');
+      considerAdoption(state, listener, c, view.value, view.sources ?? 1, fidelity);
+    }
   }
 }

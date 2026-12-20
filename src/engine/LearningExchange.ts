@@ -17,7 +17,9 @@ import type { WorldAgent } from '../models/WorldAgent';
 import type { Hypothesis } from '../models/LearningTypes';
 import { infoDistance } from '../data/informationChannels';
 import { SPEAK_INTERVAL, UNDERSTAND_FIDELITY, nearbyAgents } from './InformationPropagation';
-import { personRenown } from './Renown';
+import { knowsStoryOf } from './Renown';
+import { perceivesPerson } from './InterpreterSense';
+import { bumpInfoLearn } from './InfoLearnMeter';
 import { confidenceOf, deliverVerdict, judge, rawVectorOf } from './LearningCycle';
 import { GROW_TEACH, MATCH_THRESHOLD, growIntellect, learningOf, problemSimilarity } from './LearningVectors';
 import { satisfyDesire } from './Desires';
@@ -29,8 +31,7 @@ import { satisfyDesire } from './Desires';
  */
 export const SHARE_MIN_CONFIRMED = 1;
 export const SHARE_MIN_CONFIDENCE = 0.6;
-/** 照合なしで名の知れた語り手の仮説を鵜呑みにする：語り手の情報の大きさと、受け手の実効の知性の上限 */
-const AUTHORITY_RENOWN = 3;
+/** 照合なしで名の知れた語り手の仮説を鵜呑みにする受け手の実効の知性の上限（名の知れ方は受け手自身の長期の記憶で見る。2026-12-20 その11） */
 const AUTHORITY_MAX_INTELLECT = 0.4;
 /** 語り手を信じない（話を聞き流す）信頼の下限 */
 const DISTRUST = 0.3;
@@ -58,11 +59,18 @@ function talkPartners(state: SimulationWorldState, a: WorldAgent): WorldAgent[] 
   return out.sort((p, q) => p.d - q.d || p.o.id - q.o.id).map((x) => x.o);
 }
 
-/** 患者が持っている利用者評価を届ける（治療者本人か、同じ系譜を持つ人へ）。悪い評価は人づてに運ぶ */
+/**
+ * 患者が持っている利用者評価を届ける。2026-12-20 その11：
+ * - 届ける相手は、患者がいま知覚している会話の相手のうち、自分を治した治療者本人（患者が覚えている宛先）。治療者が生きているか（世界の名簿）は見ない
+ * - 治療者がいなければ、いちばん近い聞き手に語る。聞き手が自分の仮説に同じ系譜を持っていれば（聞き手自身の覚え）、聞き手が自分の仮説を修整する。
+ *   患者は相手の仮説（相手の内側）を読んで届け先を選ばない
+ * - 悪い評価は、その聞き手が愚痴として預かり、治療者に会えば伝える（同じ評価をもう持っているかは預かる本人が見る）
+ */
 function passVerdicts(state: SimulationWorldState, a: WorldAgent, partners: WorldAgent[], byId: Map<number, WorldAgent>): void {
   const L = a.learning;
   if (!L || L.verdicts.length === 0) return;
   const st = state.learning.stats;
+  const seen = partners.filter((p) => perceivesPerson(state, a, p));
   const keep = [];
   for (const v of L.verdicts) {
     if (state.tick - v.tick > VERDICT_LIFETIME) {
@@ -74,19 +82,28 @@ function passVerdicts(state: SimulationWorldState, a: WorldAgent, partners: Worl
       const r = judge(v.before, rawVectorOf(state, a, v.unit, true, v.before), v.unit, true);
       v.ok = r.improved && !r.side;
     }
-    const healer = byId.get(v.healerId);
-    const alive = healer !== undefined && isSocialBeing(healer);
-    const target = partners.find((p) => (alive ? p.id === v.healerId : p.learning?.hypotheses.some((h) => h.lineage === v.lineage)));
-    if (target && hearingFidelity(target, a) >= UNDERSTAND_FIDELITY && deliverVerdict(state, target, v.ok, v.evalId, v.lineage, byId)) continue;
+    const healer = seen.find((p) => p.id === v.healerId);
+    if (healer && hearingFidelity(healer, a) >= UNDERSTAND_FIDELITY && deliverVerdict(state, healer, v.ok, v.evalId, v.lineage, byId)) {
+      bumpInfoLearn(state, '利用者評価:知覚した治療者本人に届けた');
+      continue;
+    }
+    const listener = seen.find((p) => p.id !== v.healerId);
+    if (!listener || hearingFidelity(listener, a) < UNDERSTAND_FIDELITY) {
+      keep.push(v);
+      continue;
+    }
+    // 聞き手が自分の仮説に同じ系譜を持っていれば、聞き手が自分の仮説を修整する（聞き手自身の覚えで決まる）
+    if (listener.learning?.hypotheses.some((h) => h.lineage === v.lineage) && deliverVerdict(state, listener, v.ok, v.evalId, v.lineage, byId)) {
+      bumpInfoLearn(state, '利用者評価:聞き手が自分の仮説の系譜と分かって受け取った');
+      continue;
+    }
     if (!v.ok && v.hops < MAX_HOPS) {
-      // 不満は伝わりやすい：近くの人に愚痴として語り、その人も治療者に会えば伝える
-      const carrier = partners.find((p) => p.id !== v.healerId && !(p.learning?.verdicts.some((x) => x.evalId === v.evalId)));
-      if (carrier && hearingFidelity(carrier, a) >= UNDERSTAND_FIDELITY) {
-        const C = learningOf(carrier);
-        if (C.verdicts.length < 6) {
-          C.verdicts.push({ ...v, hops: v.hops + 1 });
-          st.verdictsRelayed++;
-        }
+      // 不満は伝わりやすい：聞き手に愚痴として語り、聞き手も治療者に会えば伝える（もう預かっていれば預からない：預かる本人の覚え）
+      const C = learningOf(listener);
+      if (!C.verdicts.some((x) => x.evalId === v.evalId) && C.verdicts.length < 6) {
+        C.verdicts.push({ ...v, hops: v.hops + 1 });
+        st.verdictsRelayed++;
+        bumpInfoLearn(state, '利用者評価:悪い評価を聞き手が預かった');
       }
     }
     keep.push(v);
@@ -106,12 +123,19 @@ function patternToShare(a: WorldAgent): Hypothesis | null {
   return best;
 }
 
-/** 成功パターンを近くの1人に語る。受け手が照合して取り込めば true */
+/**
+ * 成功パターンを近くの1人に語る。2026-12-20 その11：語り手は、語り手をいま知覚しているいちばん近い聞き手に語る（聞き手の仮説＝相手の内側を見て選ばない）。
+ * 聞き手がもう同じ系譜を持っていれば（聞き手自身の覚え）取り込まない
+ */
 function sharePattern(state: SimulationWorldState, a: WorldAgent, partners: WorldAgent[]): void {
   const h = patternToShare(a);
   if (!h) return;
-  const listener = partners.find((p) => !(p.learning?.hypotheses.some((x) => x.lineage === h.lineage)));
+  const listener = partners.find((p) => perceivesPerson(state, p, a));
   if (!listener) return;
+  if (listener.learning?.hypotheses.some((x) => x.lineage === h.lineage)) {
+    bumpInfoLearn(state, '成功パターン:聞き手がもう同じ系譜を持っていた（取り込まない）');
+    return;
+  }
   const st = state.learning.stats;
   const fidelity = hearingFidelity(listener, a);
   if (fidelity < UNDERSTAND_FIDELITY) {
@@ -127,8 +151,11 @@ function sharePattern(state: SimulationWorldState, a: WorldAgent, partners: Worl
   if (trust < DISTRUST) return;
   const intellect = listener.effectiveIntellect;
   const recognized = L.problems.some((p) => problemSimilarity(p.vec, h.problem, intellect) >= MATCH_THRESHOLD);
-  const byAuthority = !recognized && intellect < AUTHORITY_MAX_INTELLECT && personRenown(state, a) >= AUTHORITY_RENOWN;
+  // 名の知れた語り手か：聞き手自身が、その語り手について長く残る（大きな）出来事を覚えているか（2026-12-20 その11 から、世界の評判の値 renown は読まない）
+  const story = knowsStoryOf(listener, 'person', a.id);
+  const byAuthority = !recognized && intellect < AUTHORITY_MAX_INTELLECT && !!story && story.lasting;
   if (!recognized && !byAuthority) return;
+  bumpInfoLearn(state, recognized ? '成功パターン:聞き手が自分の問題と照合して取り込んだ' : '成功パターン:聞き手が覚えている語り手の大きな出来事から鵜呑みにした');
   const copy: Hypothesis = {
     ...h,
     id: state.learning.nextId++,

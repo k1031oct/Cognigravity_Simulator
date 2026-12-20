@@ -47,6 +47,9 @@ import { holdsTongue, noteVoice, someoneBeyond } from './space/SpatialEvents';
 import { gridAudit, mechanisms } from './Mechanisms';
 import { actionLevel, believe, dropBelief, isBeliefTopic, noteActed, verifyBelief, type HeardFrom } from './SpeakerTrust';
 import { bump, meterOf } from './EmergenceMeter';
+import { dugTraceAt } from './space/PlacePackets';
+import { tellHazards } from './space/WayTelling';
+import { bumpInfoLearn } from './InfoLearnMeter';
 
 /** 届く距離がこの割合より縮む空気を、声の弱まる空気とみなす */
 const WEAKENED_AIR = 0.9;
@@ -299,6 +302,11 @@ export function utter(
       state.languages.talkForeign++;
     }
     understood.push(l);
+    // ふだんの会話でも、話し手が近ごろ迷った升（話し手自身の覚え）が言葉で通じた聞き手に伝わる（2026-12-20 その11。道を教わる時と同じ hearHazards）
+    if (spoken) {
+      const told = tellHazards(state, l, speaker);
+      if (told > 0) bumpInfoLearn(state, '危ない升:ふだんの会話で伝わった（迷った所を聞いた件数）', told);
+    }
     // 欠けた情報（誤伝）は、記憶に入るときだけ作る
     const fresh = wouldRemember(state, l, sent, got);
     // 話し手への信頼が有効なら、聞き直し（別の話し手からの裏付け・食い違う説）も信念に届く。届いた数と関係の記憶は従来どおり
@@ -366,8 +374,11 @@ export function warnedOfThreatNear(state: SimulationWorldState, a: WorldAgent): 
 type ShiohakuNode = SimulationWorldState['shiohakuNodes'][number];
 
 /**
- * 鉱脈の噂の行き先。噂の場所に本物の鉱脈があれば node を返し、なければ噂の場所（node は null）を返す。
- * 鉱脈が掘り尽くされていれば記憶を捨てて null
+ * 鉱脈の噂の行き先。2026-12-20 その11 から、世界の鉱脈の一覧と照らして「尽きた」と遠くから知ることはしない：
+ * - 噂の鉱脈（同じ出来事 rootId）を本人がいま目にしている（HumanBehavior.veinsInSight と同じ「目に入る」距離：deedSee×3）時だけ node を返す
+ *   （噂の場所とずれていれば node は null。ずれた噂の場所へ向かう）
+ * - 目にしていなければ、噂の場所（node は null）。着いて何もなければ checkMisledByRumor が、その場の跡（掘った穴）を見て
+ *   尽きたか（信頼は動かさない）・外れたか（話し手への信頼に返す）を決める
  */
 export function recalledVeinTarget(
   state: SimulationWorldState,
@@ -375,13 +386,10 @@ export function recalledVeinTarget(
 ): { x: number; y: number; node: ShiohakuNode | null } | null {
   const m = a.knownMemories.vein;
   if (!actionable(state, m)) return null;
-  const node = state.shiohakuNodes.find((n) => n.infoPacket?.rootId === m.packet.rootId);
-  if (!node) {
-    // 掘り尽くされた鉱脈は、噂が外れたのではなく尽きた（信頼は動かさない）
-    dropBelief(state, a, 'vein', 'exhausted');
-    return null;
-  }
   noteActed(state, m);
+  const sight = infoDistance(state.scale, 'deedSee') * 3;
+  const node = state.shiohakuNodes.find((n) => n.infoPacket?.rootId === m.packet.rootId && Math.hypot(n.x - a.x, n.y - a.y) <= sight) ?? null;
+  if (!node) return { x: m.packet.x, y: m.packet.y, node: null };
   const exact = Math.hypot(node.x - m.packet.x, node.y - m.packet.y) < infoDistance(state.scale, 'veinMatch');
   return { x: m.packet.x, y: m.packet.y, node: exact ? node : null };
 }
@@ -393,7 +401,15 @@ export function followsVeinRumor(state: SimulationWorldState, a: WorldAgent): bo
 
 /** ずれた噂の場所に着いたが何もなかった：空振りして記憶を捨てる。捨てたら true */
 export function checkMisledByRumor(state: SimulationWorldState, a: WorldAgent, x: number, y: number): boolean {
-  if (Math.hypot(a.x - x, a.y - y) > infoDistance(state.scale, 'arrive')) return false;
+  const arrive = infoDistance(state.scale, 'arrive');
+  if (Math.hypot(a.x - x, a.y - y) > arrive) return false;
+  // 着いた場所に掘った跡があれば、噂が外れたのではなく尽きた（信頼は動かさない。2026-12-20 その11：その場で見た跡で分かる）
+  if (dugTraceAt(state, x, y, arrive)) {
+    bumpInfoLearn(state, '鉱脈の噂:着いて掘った跡を見て尽きたと知った');
+    dropBelief(state, a, 'vein', 'exhausted');
+    return true;
+  }
+  bumpInfoLearn(state, '鉱脈の噂:着いて何もなく外れたと知った');
   // 噂は外れた：話し手と仲介者への信頼に返し、その説を捨てる（もう一つの説があればそちらへ移る）
   verifyBelief(state, a, 'vein', false);
   dropBelief(state, a, 'vein');
@@ -408,5 +424,6 @@ export function checkMisledByRumor(state: SimulationWorldState, a: WorldAgent, x
 
 /** 噂の鉱脈に着いて、本当にあった：話し手への信頼に返す */
 export function confirmVeinRumor(state: SimulationWorldState, a: WorldAgent): void {
+  bumpInfoLearn(state, '鉱脈の噂:着いて目にした鉱脈で裏付けた');
   verifyBelief(state, a, 'vein', true);
 }

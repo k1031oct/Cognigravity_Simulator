@@ -206,6 +206,13 @@ export interface OpenEvaluation {
   selfResult: boolean | null;
   /** 患者を見失った（亡くなった・来なくなった）ことを「治った」と読んだか（生存者バイアス） */
   lostReadAsCured: boolean;
+  /**
+   * 持ち主が自分の手でこの当人を治したティック（Medicine の治療の場で、治療者の側に残る。2026-12-20 その11）。
+   * 成功の帰属は、患者の内側（lastCuredBy）ではなく、治療者が自分でしたことの覚えで決める
+   */
+  ownerCuredTick?: number;
+  /** 患者が窓の終わりに自分の評価（利用者評価）を下したか（治療者の見立てとは別に、患者の側で一度だけ。2026-12-20 その11） */
+  verdictMade?: boolean;
   /** 自己評価のまま確定する期限 */
   settleBy: number;
 }
@@ -244,6 +251,11 @@ export interface PersonalView {
   tick: number;
   /** 何人の出所からこの評価に行き当たったか（評判の密度） */
   sources?: number;
+  /**
+   * 本人がこの概念を名で呼んでいるか（2026-12-20 その11）：定着を見届けて名を付けた担い手か、名で語る人から聞いた人。
+   * 世界の登録簿の named は、語る・真似るかの判断には使わない
+   */
+  named?: boolean;
 }
 
 /** 個体の学習の器（人間だけが持つ。記憶は器なので数に上限がある） */
@@ -276,6 +288,11 @@ export interface AgentLearning {
   conceptCooldownUntil: number;
   /** 山の民：霧を避けて稜線の低いほうに留まる期限（対策「霧から離れる」） */
   mistShelterUntil: number;
+  /**
+   * 本人が自分の身で経験した・その場で見た（知覚した）失敗（2026-12-20 その11）。概念の試しの見届けに使う。
+   * FAILURE_KEEP_TICKS を過ぎたものは薄れる。世界の失敗の記録（LearningWorld.failures）は使わない
+   */
+  seenFailures: FailureRecord[];
 }
 
 /* ─────────────────────── 第2段階：概念 ─────────────────────── */
@@ -448,6 +465,7 @@ export interface LearningWorld {
   openEvals: OpenEvaluation[];
   concepts: Concept[];
   instances: ConceptInstance[];
+  /** 世界の失敗の記録。2026-12-20 その11 から書かない（概念の見届けは各人の seenFailures）。型の互換のために残す */
   failures: FailureRecord[];
   stats: LearningStats;
 }
@@ -474,5 +492,6 @@ export function createAgentLearning(): AgentLearning {
     lastCuredTick: -9999,
     conceptCooldownUntil: -1,
     mistShelterUntil: -1,
+    seenFailures: [],
   };
 }

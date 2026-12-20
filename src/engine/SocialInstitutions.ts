@@ -185,7 +185,7 @@ export function guildCrafts(
       .sort((x, y) => rel(y, 0, st) - rel(x, 0, st) || x.id - y.id)[0];
     if (!p) continue;
     pupils.splice(pupils.indexOf(p), 1);
-    learnRecipeByPractice(state, p);
+    learnRecipeByPractice(state, p, '徒弟として親方の手ほどき');
     taught++;
   }
   // 免許：w3 の高い人々の組織だけが設ける。額は長の w3、守るかは各人の w3

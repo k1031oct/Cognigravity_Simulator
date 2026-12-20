@@ -121,6 +121,19 @@ export function digAt(state: SimulationWorldState, x: number, y: number, work: n
   return p;
 }
 
+/**
+ * (x, y) の r の内に、掘った跡（掘られた履歴のある穴・洞窟・遺構）が残っているか（2026-12-20 その11）。
+ * 噂の鉱脈の場所に着いた人が、その場で見て「掘り尽くされた跡」と分かるかに使う（場所の物理。新しい値は置かない）
+ */
+export function dugTraceAt(state: SimulationWorldState, x: number, y: number, r: number): boolean {
+  for (const p of state.space.places) {
+    if (p.kind !== 'pit' && p.kind !== 'cave' && p.kind !== 'ruin') continue;
+    if (Math.hypot(p.x - x, p.y - y) > r + p.radius) continue;
+    if (p.history.some((e) => e.kind === 'dug')) return true;
+  }
+  return false;
+}
+
 /** 建てる：建物が建つと、その場に区画ができる */
 export function raiseBuilding(state: SimulationWorldState, b: Building, label: string): void {
   const p = newPlace(state, 'building', b.x, b.y, metersToNorm(state.scale, BUILDING_M), 0.75, b.id);

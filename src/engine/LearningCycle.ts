@@ -20,6 +20,7 @@ import {
   UNIT_INDEX,
   VECTOR_DIMS,
   type AgentLearning,
+  type FailureRecord,
   type Hypothesis,
   type OpenEvaluation,
   type ProblemUnit,
@@ -46,6 +47,9 @@ import { noteFailureNearConcepts } from './ConceptEmergence';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import { nativeUnitValue, processNativeProblems } from './NativeProblems';
 import { isNativeUnit, isSpatialUnit } from '../models/LearningTypes';
+import { perceivesPerson } from './InterpreterSense';
+import { clearReach } from './space/Sight';
+import { bumpInfoLearn } from './InfoLearnMeter';
 
 /** 問題の単位ごとの評価の窓の初期値（ティック。1tick=2時間：傷は3日、毒は5日、飢えは4日） */
 const BASE_WINDOW: Record<ProblemUnit, number> = {
@@ -111,19 +115,42 @@ function initialWindow(L: AgentLearning, unit: ProblemUnit, intellect: number): 
   return Math.min(MAX_WINDOW, Math.max(L.windowByUnit[unit] ?? 0, Math.round(BASE_WINDOW[unit] * (1 + intellect))));
 }
 
+/**
+ * 失敗を覚える。2026-12-20 その11 から、世界の失敗の記録（state.learning.failures）には積まない：
+ * 失敗はその人自身の経験として、またその場でその人をいま知覚していた人（既存の人の視界 perceivesPerson）の目撃として、
+ * 各人の seenFailures に残る（概念の試しの見届けに使う。ConceptEmergence）。FAILURE_KEEP_TICKS を過ぎたものは薄れる
+ */
 function rememberProblem(state: SimulationWorldState, L: AgentLearning, vec: ProblemVector, unit: ProblemUnit, subject: WorldAgent): void {
   L.problems.push({ vec, unit, tick: state.tick, x: subject.x, y: subject.y, resolved: false });
   if (L.problems.length > MAX_PROBLEMS) {
     const i = L.problems.findIndex((p) => p.resolved);
     L.problems.splice(i >= 0 ? i : 0, 1);
   }
-  const f = state.learning.failures;
   const struct = dominantStruct(vec);
-  f.push({ tick: state.tick, x: subject.x, y: subject.y, unit, struct });
+  const rec = { tick: state.tick, x: subject.x, y: subject.y, unit, struct };
+  const own = learningOf(subject);
+  keepSeenFailure(state, own, rec);
+  // 失敗を抱えた持ち主（治療者の仮説なら治療者）は、自分の経験として覚える
+  if (L !== own) keepSeenFailure(state, L, rec);
+  let witnesses = 0;
+  for (const o of state.agents) {
+    if (o === subject || o.learning === L || !isSocialBeing(o)) continue;
+    const d = Math.hypot(o.x - subject.x, o.y - subject.y);
+    if (d > clearReach(state, o, 'person') || !perceivesPerson(state, o, subject)) continue;
+    keepSeenFailure(state, learningOf(o), rec);
+    witnesses++;
+  }
+  bumpInfoLearn(state, '失敗:本人の経験として覚えた');
+  if (witnesses > 0) bumpInfoLearn(state, '失敗:その場で知覚した人が目撃として覚えた（延べ人数）', witnesses);
   const pk = `${subject.species}:${unit}`;
   state.speciesSociety.problems[pk] = (state.speciesSociety.problems[pk] ?? 0) + 1;
   noteFailureNearConcepts(state, subject, struct);
-  if (f.length > 0 && state.tick - f[0].tick > FAILURE_KEEP_TICKS) {
+}
+
+function keepSeenFailure(state: SimulationWorldState, L: AgentLearning, rec: FailureRecord): void {
+  const f = L.seenFailures;
+  f.push(rec);
+  if (state.tick - f[0].tick > FAILURE_KEEP_TICKS) {
     let k = 0;
     while (k < f.length && state.tick - f[k].tick > FAILURE_KEEP_TICKS) k++;
     f.splice(0, k);
@@ -430,21 +457,37 @@ const DIRECT_COUNTERS = new Set([
   'avoid_beasts',
 ]);
 
+/**
+ * 成功の帰属。治療者の仮説（provider）は、治療者が自分の手でこの当人を治した覚え（ev.ownerCuredTick。Medicine の治療の場で治療者の側に残る）があれば 1。
+ * 2026-12-20 その11 から、患者の内側（lastCuredBy）は読まない。自分の身体の仮説（当人＝持ち主）は、自分を治した人の覚え（本人の lastCuredBy）で見る
+ */
 function creditFor(state: SimulationWorldState, ev: OpenEvaluation, h: Hypothesis, subject: WorldAgent | undefined): number {
   if (DIRECT_COUNTERS.has(h.counter)) return 1;
-  const cured = subject?.learning;
-  if (cured && cured.lastCuredTick >= ev.startTick) {
-    if (h.provider && cured.lastCuredBy === ev.ownerId) return 1;
-    if (!h.provider && h.counter === 'seek_skilled_healer' && cured.lastCuredBy === subject?.learning?.preferredHealerId) return 1;
+  if (h.provider && ev.ownerCuredTick !== undefined && ev.ownerCuredTick >= ev.startTick) return 1;
+  const own = ev.subjectId === ev.ownerId ? subject?.learning : undefined;
+  if (own && own.lastCuredTick >= ev.startTick) {
+    if (!h.provider && h.counter === 'seek_skilled_healer' && own.lastCuredBy === own.preferredHealerId) return 1;
   }
   return Math.exp(-CREDIT_DECAY * (state.tick - ev.startTick) / Math.max(1, ev.window));
+}
+
+/** 治療者が自分の手で当人を治した：治療者の開いている評価（その当人のもの）に、治した覚えを残す（Medicine から。2026-12-20 その11） */
+export function noteOwnerCured(state: SimulationWorldState, healer: WorldAgent, patient: WorldAgent): void {
+  for (const ev of state.learning.openEvals) if (ev.ownerId === healer.id && ev.subjectId === patient.id) ev.ownerCuredTick = state.tick;
 }
 
 function findHypothesis(owner: WorldAgent | undefined, ev: OpenEvaluation): Hypothesis | null {
   return owner?.learning?.hypotheses.find((x) => x.id === ev.hypothesisId) ?? null;
 }
 
-/** 評価の窓を見回る（毎ティック。開いている評価だけを見る） */
+/**
+ * 評価の窓を見回る（毎ティック。開いている評価だけを見る）。2026-12-20 その11：
+ * - 持ち主（治療者）が当人（患者）の今の体を見立てるのは、持ち主が当人をいま知覚している時だけ（既存の人の視界 perceivesPerson。
+ *   自分の身体の問題なら自分）。知覚していなければ見立てを待つ。期限（settleBy）まで一度も会えなければ、「来なくなった」として
+ *   これまでの見失いと同じ読み（治療者は治ったと読む）で確定する
+ * - 見失い（亡くなった・別の種族の身体になった）は、会って見た時の当人の体で分かる。世界の名簿で遠くから知ることはしない
+ * - 患者自身の評価（利用者評価）は、窓の終わりに患者が自分の体で下す（治療者の知覚とは別。以前と同じ）
+ */
 function reviewEvaluations(state: SimulationWorldState, byId: Map<number, WorldAgent>): void {
   const lw = state.learning;
   const st = lw.stats;
@@ -458,17 +501,35 @@ function reviewEvaluations(state: SimulationWorldState, byId: Map<number, WorldA
       else st.selfSettled++;
       continue;
     }
+    // 当人の側（患者自身の体・評価）。持ち主の見立てには、持ち主が当人を知覚している時だけ使う
     const subject = byId.get(ev.subjectId);
     const age = state.tick - ev.startTick;
-    // 当人を見失った（亡くなった・別の種族の身体になった）
-    const lost = !subject || !isSocialBeing(subject) || (!isNativeUnit(ev.unit) && !isSpatialUnit(ev.unit) && subject.species !== 'human');
-    if (!ev.shortChecked && age >= ev.window / 4) {
+    const physLost = !subject || !isSocialBeing(subject) || (!isNativeUnit(ev.unit) && !isSpatialUnit(ev.unit) && subject.species !== 'human');
+    const self = ev.subjectId === ev.ownerId;
+    const sees = self || (!!subject && perceivesPerson(state, owner, subject));
+    if (!self && age >= ev.window / 4 && (!ev.shortChecked || ev.selfResult === null)) bumpInfoLearn(state, sees ? '評価の窓:持ち主が当人を知覚して見立てた（延べ）' : '評価の窓:持ち主が当人を知覚しておらず見立てを待った（延べ）');
+    if (!ev.shortChecked && age >= ev.window / 4 && sees) {
       ev.shortChecked = true;
-      if (lost) ev.shortOk = h.provider;
-      else ev.shortOk = judge(ev.before, rawVectorOf(state, subject, ev.unit, h.provider, ev.before), ev.unit, false).improved;
+      if (physLost) ev.shortOk = h.provider;
+      else ev.shortOk = judge(ev.before, rawVectorOf(state, subject!, ev.unit, h.provider, ev.before), ev.unit, false).improved;
       if (ev.shortOk) st.shortOk++;
     }
-    if (ev.selfResult === null && age >= ev.window) {
+    // 患者は窓の終わりに自分の評価を持ち、治療者に会えた時に伝える（それまでは暫定の自己評価で回る）
+    if (h.provider && !self && !ev.verdictMade && age >= ev.window && !physLost) {
+      ev.verdictMade = true;
+      const P = learningOf(subject!);
+      const r = judge(ev.before, rawVectorOf(state, subject!, ev.unit, h.provider, ev.before), ev.unit, ev.watchSide);
+      P.verdicts.push({ evalId: ev.id, before: ev.before, unit: ev.unit, patientId: subject!.id, healerId: owner.id, lineage: ev.lineage, ok: r.improved && !r.side, tick: state.tick, hops: 0 });
+      if (P.verdicts.length > 6) {
+        P.verdicts.shift();
+        st.verdictsLost++;
+      }
+      st.verdictsMade++;
+    }
+    if (ev.selfResult === null && age >= ev.window && (sees || state.tick >= ev.settleBy)) {
+      // 会えないまま期限が来た：来なくなった（亡くなった・去った）と読む
+      const lost = sees ? physLost : true;
+      if (!sees) bumpInfoLearn(state, '評価の窓:期限まで当人に会えず来なくなったと読んだ');
       let ok: boolean;
       if (lost) {
         // 患者が来なくなった（亡くなった・去った）のを「治った」と読む：生存者バイアス込みの自己評価
@@ -476,7 +537,7 @@ function reviewEvaluations(state: SimulationWorldState, byId: Map<number, WorldA
         ev.lostReadAsCured = h.provider;
         if (h.provider) st.lostReadAsCured++;
       } else {
-        const r = judge(ev.before, rawVectorOf(state, subject, ev.unit, h.provider, ev.before), ev.unit, ev.watchSide);
+        const r = judge(ev.before, rawVectorOf(state, subject!, ev.unit, h.provider, ev.before), ev.unit, ev.watchSide);
         ok = r.improved && !r.side;
       }
       ev.selfResult = ok;
@@ -495,14 +556,6 @@ function reviewEvaluations(state: SimulationWorldState, byId: Map<number, WorldA
         settleHypothesis(state, owner, h, ok, h.provider ? 'self' : 'direct', ok ? creditFor(state, ev, h, subject) : 0);
         continue;
       }
-      // 患者は窓の終わりに自分の評価を持ち、治療者に会えた時に伝える（それまでは暫定の自己評価で回る）
-      const P = learningOf(subject);
-      P.verdicts.push({ evalId: ev.id, before: ev.before, unit: ev.unit, patientId: subject.id, healerId: owner.id, lineage: ev.lineage, ok, tick: state.tick, hops: 0 });
-      if (P.verdicts.length > 6) {
-        P.verdicts.shift();
-        st.verdictsLost++;
-      }
-      st.verdictsMade++;
     }
     if (ev.selfResult !== null && state.tick >= ev.settleBy) {
       // 利用者評価が届かなかった：自己評価のまま確定（未裏付けとして割り引く）
@@ -521,12 +574,14 @@ export function deliverVerdict(state: SimulationWorldState, receiver: WorldAgent
   const st = lw.stats;
   const idx = lw.openEvals.findIndex((e) => e.id === evalId);
   const ev = idx >= 0 ? lw.openEvals[idx] : null;
-  const h = ev && ev.ownerId === receiver.id ? findHypothesis(receiver, ev) : receiver.learning?.hypotheses.find((x) => x.lineage === lineage) ?? null;
+  // 受け取った人が持ち主なら、その評価を本確定する。同じ系譜の別人なら、自分の仮説だけを修整する（持ち主の開いた評価には触れない。2026-12-20 その11）
+  const mine = ev && ev.ownerId === receiver.id ? ev : null;
+  const h = mine ? findHypothesis(receiver, mine) : receiver.learning?.hypotheses.find((x) => x.lineage === lineage) ?? null;
   if (!h) return false;
-  if (ev && ev.selfResult !== null && ev.selfResult !== ok) st.overturned++;
-  const credit = ok ? (ev ? creditFor(state, ev, h, byId.get(ev.subjectId)) : 0.5) : 0;
+  if (mine && mine.selfResult !== null && mine.selfResult !== ok) st.overturned++;
+  const credit = ok ? (mine ? creditFor(state, mine, h, byId.get(mine.subjectId)) : 0.5) : 0;
   settleHypothesis(state, receiver, h, ok, 'user', credit);
-  if (idx >= 0) lw.openEvals.splice(idx, 1);
+  if (mine) lw.openEvals.splice(idx, 1);
   st.verdictsDelivered++;
   if (!ok) st.verdictsDeliveredBad++;
   return true;

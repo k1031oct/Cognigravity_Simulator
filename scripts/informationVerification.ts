@@ -120,7 +120,7 @@ function verifyMedia(): void {
     scribe.x = x;
     scribe.y = y;
     scribe.recordUrge = 1;
-    considerWritingRecord(state, scribe, scribe.knownMemories.recipe!, 0);
+    considerWritingRecord(state, scribe, scribe.knownMemories.recipe!);
   };
   write(0.2, 0.4);
   write(0.8, 0.75);
