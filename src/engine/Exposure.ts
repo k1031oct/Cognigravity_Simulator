@@ -190,7 +190,7 @@ function gatherClothingMaterial(
 }
 
 /** 繕う・子に作るのを考える間隔（1生活日に1度、id で位相をずらす）と、繕う目安・繕いに要る材 */
-const CARE_INTERVAL = 40;
+export const CARE_INTERVAL = 40;
 const MEND_BELOW = 0.35;
 const MEND_EFFORT = 0.6;
 const MEND_MIN = 0.25;

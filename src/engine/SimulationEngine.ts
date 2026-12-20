@@ -49,6 +49,7 @@ import { reviewJobs } from './JobAssignment';
 import { processFoodConsumptionAndRegime } from './PopulationCarryingCapacity';
 import { processNativeMetabolism } from './NativeMetabolism';
 import { processClothingCare, processExposure } from './Exposure';
+import { processParentHandOff } from './ParentHandOff';
 import { processUnsold } from './Trade';
 import { processWorkRounds } from './WorkRounds';
 import { processEstates } from './Inheritance';
@@ -198,6 +199,8 @@ export class SimulationEngine {
     // 寒さ・濃霧・濁りへの曝露が体を削る。衣・住まいが守る（Exposure）
     processExposure(state, env);
     processClothingCare(state);
+    // 生きている親が、在場し知覚している自分の子へ、自分の余りの塩貨・手袋を手渡す（ParentHandOff。出生時には何も移らない）
+    processParentHandOff(state);
     processMissions(state, rng);
     // 個体の id 引き（医療・学習・概念で使う。このティックの繁殖より前の顔ぶれ）
     const byId = new Map<number, WorldAgent>();

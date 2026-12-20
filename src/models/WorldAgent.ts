@@ -328,6 +328,8 @@ export class WorldAgent {
   public rawOutlets: { kind: import('./CommerceTypes').RawKind; id: number; x: number; y: number; t: number }[] = [];
   /** 本人の作った・売った品の履歴（品×働き方ごとに1件。作り終えた時・売れた時に書く。減衰しない。OwnGoods） */
   public ownGoods: import('../engine/OwnGoods').OwnGood[] = [];
+  /** 親から子への手渡しの記録（渡した親・受けた子の両方に1件。いつ・誰から誰へ・何を・どれだけ。ParentHandOff） */
+  public handOffs: import('../engine/ParentHandOff').HandOffRecord[] = [];
   /** 自給の道中（職とは別の、本人と家族の食料を得る営み。SelfProvision） */
   public provision: import('../engine/SelfProvision').ProvisionTrip | null = null;
   /** 食料を得られる場所の覚え（最大4件）：自分で採れた・見た・家族から聞いた（SelfProvision） */

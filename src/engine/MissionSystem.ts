@@ -94,7 +94,7 @@ const MISSION_REVIEW_TICKS = 10;
 const WEAPON_BREAK_PER_REVIEW = 0.005;
 const GEAR_BREAK_PER_REVIEW = 0.006;
 /** 食費の蓄えの目標（何日分の食費か） */
-const FOOD_RESERVE_DAYS = 3;
+export const FOOD_RESERVE_DAYS = 3;
 /** このティック数で解決できなければ助けを求める（1.5生活日） */
 const STUCK_TICKS = 60;
 /** 課題の期限：差し迫った課題ほど短い（ティック） */
