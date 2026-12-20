@@ -9,6 +9,7 @@
  */
 import { mateConsentSummary } from '../../src/engine/MateConsentMeter';
 import { wInferenceSummary } from '../../src/engine/WInferenceMeter';
+import { placeCountsOf, newPlaceTrack, trackPlaces } from './placeCapacityTrack';
 import { WorldConfigRepository } from '../../src/repositories/WorldConfigRepository';
 import { SimulationHistoryRepository } from '../../src/repositories/SimulationHistoryRepository';
 import { SimulationEngine } from '../../src/engine/SimulationEngine';
@@ -65,6 +66,7 @@ const birthW: number[][] = [];
 const humanDeathCauses: Record<string, number> = {};
 const deathW: number[][] = [];
 let alive = new Map(state.agents.map((a) => [a.id, a]));
+const placeTrack = newPlaceTrack();
 const t0 = performance.now();
 for (let i = 0; i < ticks; i++) {
   const s = performance.now();
@@ -85,6 +87,8 @@ for (let i = 0; i < ticks; i++) {
   }
   for (const [id, a] of now) if (!alive.has(id) && a.species === 'human') birthW.push([...a.w]);
   alive = now;
+  // 砂絵・潮珀結節の場所ごとの数（測定のみ。読むだけ）
+  trackPlaces(placeTrack, state, i + 1);
 }
 const wallMs = performance.now() - t0;
 
@@ -497,6 +501,8 @@ const out = {
   family: familyMeterSummary(state),
   // 霧水の場所ごとの在庫の終了時の値（測定のみ。engine/KirimizuPlaces。区画の番号の順）
   kirimizuPlacesEnd: state.kirimizuPlaces.map((v) => Number(v.toFixed(3))),
+  // 砂絵・潮珀結節の場所ごとの数（測定のみ。scripts/emergence/placeCapacityTrack.ts。終了時と100 Tick ごとの分布）
+  placeCapacity: { ...placeTrack, end: placeCountsOf(state) },
   // 伴侶成立の相互同意：申し出ごとの終了時の分類（測定のみ。engine/MateConsentMeter）
   mateConsent: mateConsentSummary(state),
   // 言動から W を推し量る仕組み：終了時の推量と本物の W の差（測定のみ。engine/WInferenceMeter）

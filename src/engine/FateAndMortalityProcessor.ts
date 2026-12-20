@@ -7,6 +7,8 @@
  */
 
 import { placeClimate } from './space/Climate';
+import { capacityPlaceOf, nodeRoomAt } from './PlaceCapacity';
+import { noteRise } from './PlaceCapacityMeter';
 import { condenseAndEvaporateByPlace } from './KirimizuPlaces';
 import { inheritOnDeath } from './Inheritance';
 import type { SimulationWorldState } from '../models/WorldState';
@@ -14,7 +16,6 @@ import { agentsChanged, appendWorldLog } from '../models/WorldState';
 import { WorldAgent } from '../models/WorldAgent';
 import type { SeededRandom } from '../utils/prng';
 import { clamp } from '../utils/math';
-import { scaleCount } from '../data/worldScale';
 import { concludeWithNamelessTravelers } from './NamelessTravelers';
 import { engraveSaltStatue } from './RecordedMedia';
 import { DENSE_MIST, SAND_BASE_EROSION, SAND_DENSE_MIST_EROSION, STRONG_WIND } from '../data/informationChannels';
@@ -291,21 +292,24 @@ export function processEnvironmentMaintenance(
   }
 
   // 満潮の浅瀬には、深海結晶に沈んだ記憶が潮珀となって浮かぶ（結晶片として切り出されるぶん深海記憶も消費される）
-  if (tideLevel > 0.72 && state.shiohakuNodes.length < scaleCount(state.scale, 30)) {
+  // 浮かぶかどうかは、浮かぶ場所（粗い場の区画）にいまある結節の数だけで決まる。世界の総数は見ない（engine/PlaceCapacity）
+  if (tideLevel > 0.72) {
     state.veinCredit += TIDAL_VEIN_RATE * clamp(state.coreMemory / 400, 0.5, 1.5);
   }
   if (state.veinCredit >= 1) {
     state.veinCredit -= 1;
     const nodeValue = rng.range(16, 26);
-    state.shiohakuNodes.push({
-      x: rng.range(0.15, 0.85),
-      y: rng.range(0.69, 0.78),
-      value: nodeValue,
-      origin: 'crystal',
-      born: state.tick,
-    });
-    state.coreMemory = Math.max(240, state.coreMemory - nodeValue * 0.55);
-    noteCausal(state, 'amber:深海結晶から浮かんだ');
+    const x = rng.range(0.15, 0.85);
+    const y = rng.range(0.69, 0.78);
+    const place = capacityPlaceOf(x, y);
+    const rose = nodeRoomAt(state, place);
+    noteRise(state, place, rose);
+    // 浮かぶ場所に余地がなければ、その記憶は結節にならず深海に留まる（深海記憶は減らない）
+    if (rose) {
+      state.shiohakuNodes.push({ x, y, value: nodeValue, origin: 'crystal', born: state.tick });
+      state.coreMemory = Math.max(240, state.coreMemory - nodeValue * 0.55);
+      noteCausal(state, 'amber:深海結晶から浮かんだ');
+    }
   }
   // 基準容量(400)を超えて堆積した深海記憶は、海流へと少しずつ自然還流して定常域に収束する
   if (state.coreMemory > 400) {

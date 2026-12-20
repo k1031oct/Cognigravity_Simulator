@@ -21,7 +21,7 @@ import type { WorldAgent } from '../models/WorldAgent';
 import type { NativeProblemUnit } from '../models/LearningTypes';
 import { clamp } from '../utils/math';
 import { ABYSSAL_SHED_NOISE } from '../data/worldConstants';
-import { scaleCount } from '../data/worldScale';
+import { capacityPlaceOf, nodeRoomAt } from './PlaceCapacity';
 import { encounterProblem } from './LearningCycle';
 import { isSocialBeing } from '../models/SpeciesSociety';
 
@@ -40,9 +40,9 @@ export const OVERMIST_FAILURE = 30;
 const VOW_WEALTH = 4;
 const VOW_REBELLION = 40;
 
-/** 浅瀬の鉱脈がいっぱいで吐き出せないか */
-export function shedBlocked(state: SimulationWorldState): boolean {
-  return state.shiohakuNodes.length >= scaleCount(state.scale, 30);
+/** その場所（本人が吐く浅瀬の区画）の鉱脈がいっぱいで吐き出せないか（世界の総数ではなく場所ごと：engine/PlaceCapacity） */
+export function shedBlockedAt(state: SimulationWorldState, x: number, y: number): boolean {
+  return !nodeRoomAt(state, capacityPlaceOf(x, y));
 }
 
 /** 海・山の民の生理の表層成分 [濁り, 排出の滞り, 潮のずれ, 風化の停滞, 霧化の進み過ぎ, 戒律との摩擦]（人間は全部0） */

@@ -11,7 +11,8 @@ import type { SimulationWorldState } from './WorldState';
 import type { WorldAgent } from './WorldAgent';
 import type { SeededRandom } from '../utils/prng';
 import { clamp } from '../utils/math';
-import { scaleCount } from '../data/worldScale';
+import { capacityPlaceOf, nodeRoomAt, sandRoomAt } from '../engine/PlaceCapacity';
+import { noteSand, noteShedAt } from '../engine/PlaceCapacityMeter';
 import { ABYSSAL_SHED_NOISE } from '../data/worldConstants';
 import { feelsExcursionUrge } from './NativeImpulses';
 import { bandAim, highlanderReached, highlanderTideTurn, homeBandAim, partneredHighlanderAim } from '../engine/NativeWays';
@@ -333,27 +334,31 @@ function shedAmber(c: JudgeCtx): void {
   if (agent.noise >= ABYSSAL_SHED_NOISE && zone !== 'tidal') {
     noteCausal(state, `amber:濁りは線以上だが浅瀬にいない（吐き出さず）:${zone}${agent.homeward ? ':帰還中' : ''}`);
   }
-  if (agent.noise >= ABYSSAL_SHED_NOISE && zone === 'tidal' && state.shiohakuNodes.length >= scaleCount(state.scale, 30)) {
-    // 世界の結節の総数の上限は残した（場所ごとの容量の新しい値が要る。2026-12-20 その12 A-個体 7）
-    bumpIndividual(state, '残した経路:7 潮珀:世界の結節の数で吐き出せなかった');
+  if (agent.noise < ABYSSAL_SHED_NOISE || zone !== 'tidal') return;
+  // 結節は本人のいる場所に生じる。吐けるかはその場所（粗い場の区画）にいまある結節の数だけで決まり、世界の総数は見ない（engine/PlaceCapacity）
+  const sx = clamp(agent.x, 0.02, 0.98);
+  const sy = clamp(agent.y, 0.02, 0.98);
+  const place = capacityPlaceOf(sx, sy);
+  if (!nodeRoomAt(state, place)) {
+    noteShedAt(state, place, false);
     agent.shedBlockedTick = state.tick;
-    noteCausal(state, 'amber:結節数の上限で吐き出せなかった');
+    noteCausal(state, 'amber:その場所の結節の容量で吐き出せなかった');
+    return;
   }
-  if (agent.noise >= ABYSSAL_SHED_NOISE && zone === 'tidal' && state.shiohakuNodes.length < scaleCount(state.scale, 30)) {
-    const node = {
-      // 世界の端の既存の座標制限（0.02〜0.98）だけ。本人は移動でその内側にいるので、ふつうは本人の座標そのまま
-      x: clamp(agent.x, 0.02, 0.98),
-      y: clamp(agent.y, 0.02, 0.98),
-      value: clamp(16 + (agent.noise - ABYSSAL_SHED_NOISE) * 0.5, 16, 26),
-      origin: 'shed' as const,
-      shedBy: agent.id,
-      born: state.tick,
-    };
-    state.shiohakuNodes.push(node);
-    inscribeShiohakuCrystal(state, agent, node.x, node.y);
-    agent.noise = Math.max(0, agent.noise - 8);
-    noteShed(state, agent, node);
-  }
+  noteShedAt(state, place, true);
+  const node = {
+    // 世界の端の既存の座標制限（0.02〜0.98）だけ。本人は移動でその内側にいるので、ふつうは本人の座標そのまま
+    x: sx,
+    y: sy,
+    value: clamp(16 + (agent.noise - ABYSSAL_SHED_NOISE) * 0.5, 16, 26),
+    origin: 'shed' as const,
+    shedBy: agent.id,
+    born: state.tick,
+  };
+  state.shiohakuNodes.push(node);
+  inscribeShiohakuCrystal(state, agent, node.x, node.y);
+  agent.noise = Math.max(0, agent.noise - 8);
+  noteShed(state, agent, node);
 }
 
 /** 霧の身体：本人が感じた霧が濃ければ、霧水を恵む・霧を避ける・濃霧に乗る */
@@ -396,9 +401,11 @@ export function homeStage(c: JudgeCtx): Point2D | null {
   if (body.mistBody && agent.etherealness > 0) agent.etherealness = Math.max(0, agent.etherealness - HIGHLANDER_MIST_RECOVERY);
   if (body.homeResonance === 'sand') {
     // 稜線で満ちきった共鳴は砂絵として地に描かれる（描くと力を使う）
-    // 世界の砂絵の数の上限（MAX_SAND_ARTS 相当）は残した（場所ごとの容量の新しい値が要る。2026-12-20 その12 A-個体 7）
-    if (agent.energy >= 100 && state.sandArts.length >= scaleCount(state.scale, 5)) bumpIndividual(state, '残した経路:7 砂絵:世界の砂絵の数で描けなかった');
-    if (agent.energy >= 100 && state.sandArts.length < scaleCount(state.scale, 5)) {
+    // 砂絵は本人のいる場所の砂に描かれる。描けるかはその場所（粗い場の区画）にいまある砂絵の数だけで決まり、世界の総数は見ない（engine/PlaceCapacity）
+    const place = capacityPlaceOf(agent.x, agent.y);
+    const room = agent.energy >= 100 && sandRoomAt(state, place);
+    if (agent.energy >= 100) noteSand(state, '稜線の共鳴', place, room);
+    if (room) {
       const art = { x: agent.x, y: agent.y, life: 100 };
       state.sandArts.push(art);
       inscribeSandMandala(state, agent, art);

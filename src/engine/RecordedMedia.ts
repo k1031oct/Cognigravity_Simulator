@@ -48,6 +48,8 @@ import {
   translationRate,
 } from '../data/informationChannels';
 import { scaleCount } from '../data/worldScale';
+import { capacityPlaceOf, sandRoomAt } from './PlaceCapacity';
+import { noteSand } from './PlaceCapacityMeter';
 import { FERTILE_START_RATIO } from '../data/worldConstants';
 import {
   SPEAK_INTERVAL,
@@ -73,9 +75,8 @@ const ECHO_BONUS = 0.3;
 const MAX_RECORDS = 80;
 /** 記録のログ間隔（ティック） */
 const RECORD_LOG_INTERVAL = 200;
-/** 砂絵を描くのに使う体力と、同時に残る砂絵の上限（AgentBehavior と同じ） */
+/** 砂絵を描くのに使う体力（同時に残る砂絵の上限は世界の総数ではなく場所ごと：engine/PlaceCapacity の SAND_ARTS_PER_PLACE。値は従来の MAX_SAND_ARTS の写し） */
 const SAND_DRAW_ENERGY = 25;
-const MAX_SAND_ARTS = 5;
 /** 原初炉心の熱で記録が溶ける深さ */
 const CORE_HEAT_Y = 0.93;
 
@@ -225,7 +226,12 @@ export function onMemoryDisplaced(state: SimulationWorldState, a: WorldAgent, ol
     if (writeRecord(state, a, old)) state.infoStats.displacedRecords++;
     return;
   }
-  if (a.species === 'highlander' && a.energy >= SAND_DRAW_ENERGY && state.sandArts.length < scaleCount(state.scale, MAX_SAND_ARTS)) {
+  if (a.species === 'highlander' && a.energy >= SAND_DRAW_ENERGY) {
+    // 砂絵は本人のいる場所の砂に描く。描けるかはその場所（粗い場の区画）にいまある砂絵の数だけで決まり、世界の総数は見ない
+    const place = capacityPlaceOf(a.x, a.y);
+    const room = sandRoomAt(state, place);
+    noteSand(state, '押し出された記憶', place, room);
+    if (!room) return;
     if (hasNearbyRecord(state, a, old.packet.rootId, '山の民の砂絵')) return;
     const art = { x: a.x, y: a.y, life: 100 };
     state.sandArts.push(art);
