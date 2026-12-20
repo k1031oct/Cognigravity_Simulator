@@ -109,6 +109,12 @@ export function remembersVenue(state: SimulationWorldState, a: WorldAgent, venue
   return remembers(state, t) && t.kind === 'facility' ? t : null;
 }
 
+/** id の施設（市を含む）を、本人が見えたものの記憶としてまだ覚えているか（施設か市として。見誤って別のものと思っていれば null） */
+export function remembersVenueSeen(state: SimulationWorldState, a: WorldAgent, venueId: number): SeenThing | null {
+  const t = a.spatial.seen.get(VENUE_KEY + venueId);
+  return remembers(state, t) && (t.kind === 'facility' || t.kind === 'market') ? t : null;
+}
+
 /** まだ覚えているか */
 export const remembers = (state: { tick: number }, t: SeenThing | undefined): t is SeenThing =>
   t !== undefined && state.tick - t.tick < (t.kind === 'person' || t.kind === 'crowd' ? PERSON_MEMORY : PLACE_MEMORY);

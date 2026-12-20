@@ -17,7 +17,6 @@ import type { Territory } from '../models/TerritoryTypes';
 import type { NoticeBoard } from '../models/SocialTypes';
 import type { Quest } from '../models/SocietyTypes';
 import { personName } from '../data/organizations';
-import { infoDistance } from '../data/informationChannels';
 import { clamp } from '../utils/math';
 import { noteDemand } from './JobDemand';
 import { lostWithoutOwner } from './OwnedStock';
@@ -27,6 +26,7 @@ import { purposeOf } from './CommunityPatterns';
 import { reportDeed } from './Renown';
 import { addOrgRecord } from './OrganizationSystem';
 import { satisfyDesire } from './Desires';
+import { bumpSocialOrg, knowsQuest, threatWitness, type QuestKnow } from './QuestWitness';
 
 /* ─────────────────────────── 定数 ─────────────────────────── */
 
@@ -164,22 +164,21 @@ export function reviewRequests(state: SimulationWorldState, byId: Map<number, Wo
   acceptByChoice(state, byId, assignQuest);
 }
 
-/** 脅威を見た人が討伐を頼む（同じ脅威に依頼は1つ） */
+/**
+ * 脅威を実際に知覚している人が討伐を頼む（QuestWitness.threatWitness：既存の脅威の知覚で見えている・聞こえている大人のうち最も近い人）。
+ * 同じ脅威の依頼がすでにあるかは、その人が知っている依頼（QuestWitness.knowsQuest）だけで見る。知らなければ重ねて頼む
+ */
 function postFromWitnesses(state: SimulationWorldState, byId: Map<number, WorldAgent>): void {
-  const see = infoDistance(state.scale, 'threatSee');
   for (const th of state.threats) {
-    if (th.retreating || state.quests.some((q) => q.kind === 'hunt' && q.targetId === th.id)) continue;
-    let witness: WorldAgent | undefined;
-    let best = see;
-    for (const a of byId.values()) {
-      if (a.territoryId === null || !isAdult(a)) continue;
-      const d = Math.hypot(a.x - th.x, a.y - th.y);
-      if (d < best) {
-        best = d;
-        witness = a;
-      }
-    }
+    if (th.retreating) continue;
+    const witness = threatWitness(state, th, (a) => byId.get(a.id) === a && a.territoryId !== null && isAdult(a));
     if (!witness || witness.territoryId === null) continue;
+    const same = state.quests.filter((q) => q.kind === 'hunt' && q.targetId === th.id);
+    if (same.some((q) => knowsQuest(state, witness, q, byId) !== null)) {
+      bumpSocialOrg(state, '討伐発出:見送った（目撃者が同じ脅威の依頼を知っている）');
+      continue;
+    }
+    const posted = same.length > 0 ? '討伐発出:頼んだ（同じ脅威の依頼があるが目撃者は知らない）' : '討伐発出:頼んだ（脅威を知覚した目撃者から）';
     // 長は自分の組織の金庫から頼める
     const org = witness.orgId !== null ? state.organizations.find((o) => o.id === witness!.orgId && o.leaderId === witness!.id) : undefined;
     if (org && org.treasury >= REWARD_MAX / 2) {
@@ -205,9 +204,10 @@ function postFromWitnesses(state: SimulationWorldState, byId: Map<number, WorldA
       });
       if (board) board.posted++;
       state.societyStats.questsPosted++;
+      bumpSocialOrg(state, posted);
       continue;
     }
-    postPersonalQuest(state, witness, {
+    const q = postPersonalQuest(state, witness, {
       kind: 'hunt',
       territoryId: witness.territoryId,
       targetId: th.id,
@@ -217,6 +217,7 @@ function postFromWitnesses(state: SimulationWorldState, byId: Map<number, WorldA
       expiresTick: state.tick + QUEST_TTL,
       text: `脅威を見た人が討伐を依頼`,
     });
+    bumpSocialOrg(state, q ? posted : '討伐発出:頼めなかった（目撃者が報酬を預けられない）');
   }
 }
 
@@ -260,7 +261,6 @@ function reviewBoards(state: SimulationWorldState, byId: Map<number, WorldAgent>
 
 /** 知っている依頼を、自分の目的・不満・懐と照らして自分で引き受ける */
 function acceptByChoice(state: SimulationWorldState, byId: Map<number, WorldAgent>, assignQuest: (a: WorldAgent, q: Quest) => void): void {
-  const hear = infoDistance(state.scale, 'deedSee');
   const open = state.quests.filter((q) => q.takerIds.length < q.slots);
   if (open.length === 0) return;
   for (const a of byId.values()) {
@@ -268,13 +268,17 @@ function acceptByChoice(state: SimulationWorldState, byId: Map<number, WorldAgen
     let best: Quest | null = null;
     let bestScore = ACCEPT_THRESHOLD;
     const purpose = purposeOf(state, a);
+    const knew = new Map<Quest, QuestKnow>();
     for (const q of open) {
       if (q.takerIds.length >= q.slots) continue;
       if (q.payer.kind === 'person' && q.payer.agentId === a.id) continue;
-      const onBoard = q.boardId !== null && a.territoryId === q.territoryId;
-      const poster = q.payer.kind === 'person' ? byId.get(q.payer.agentId) : byId.get(q.payer.leaderId);
-      const heard = poster !== undefined && Math.hypot(poster.x - a.x, poster.y - a.y) <= hear;
-      if (!onBoard && !heard) continue;
+      // 依頼を知るのは、いま掲示板の前にいる人と、依頼主を知覚していて声の届く内の人だけ（QuestWitness.knowsQuest）
+      const know = knowsQuest(state, a, q, byId);
+      if (know === null) {
+        if (q.boardId !== null && a.territoryId === q.territoryId) bumpSocialOrg(state, '引き受け:知らなかった（基準なら掲示板の領域の住人として知っていた）');
+        continue;
+      }
+      knew.set(q, know);
       const fighter = a.job === 'mercenary' || a.hasWeapon || a.energy >= 70;
       if ((q.kind === 'hunt' || q.kind === 'escort') && !fighter) continue;
       const appeal = q.reward / (q.reward + a.wealth * 0.2 + 1);
@@ -291,6 +295,7 @@ function acceptByChoice(state: SimulationWorldState, byId: Map<number, WorldAgen
       }
     }
     if (!best) continue;
+    bumpSocialOrg(state, `引き受け:引き受けた（${knew.get(best) === 'board' ? '掲示板の前で読んだ' : knew.get(best) === 'poster' ? '依頼主から聞いた' : '自分の依頼'}）`);
     best.takerIds.push(a.id);
     best.status = 'taken';
     // 引き受けた依頼の種類は、その働き方の需要として本人が覚える（JobDemand）

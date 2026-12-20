@@ -4,7 +4,7 @@
  * 注意は一人に向ける。選び方は新しい閾値や台本の段階を置かず、既存の材料だけを次の順で使う。
  *  (a) 意識の主（海の民）を覚えた山の民（意識を得たばかり・登る前）は、その主だけが注意対象。別の相手へは乗り換えない。
  *  (b) それ以外は、bondWith（実際に接触して蓄積した相手。最大4件）のうち、今の蓄積（古いほど薄れる）が最も大きい一人。
- *      同値の時だけ、最後に見たティックが新しい方、それでも同じなら既存の W の引力が大きい方。
+ *      同値の時だけ、最後に見たティックが新しい方、それでも同じなら本人の接触の記憶に残る引力が大きい方。
  *
  * 注意対象が見える距離（deedSee）以内で実際に知覚できていれば（既存の視界の定義。霧・遮蔽で見えなければ見えていない）、その相手の今の位置を移動の材料にする。見えていなければ
  * 現在位置は使わず、最後に実際に見た場所（bondWith の x・y・seen。主を覚えた山の民は主の最後に見た場所 awareX/Y）を使う。
@@ -18,11 +18,11 @@ import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import { infoDistance } from '../data/informationChannels';
 import { nearbyAgents } from './InformationPropagation';
-import { wForce } from './WForces';
 import { BOND_FADE_TICKS, markSeen } from './MateBonds';
 import { noteAttention } from './AttentionMeter';
 import { perceivesPerson } from './InterpreterSense';
 import { noteSeenById } from './CopresenceMeter';
+import { bumpFamily } from './FamilyMeter';
 
 export interface Attention {
   id: number;
@@ -114,10 +114,18 @@ export function nowOf(state: SimulationWorldState, e: { v: number; t: number }):
   return e.v * Math.exp(-(state.tick - e.t) / BOND_FADE_TICKS);
 }
 
-/** 既存の W の引力（相手が世界にいなければ -1。同値の時の最後の決め手にだけ使う） */
+/**
+ * 同値の時の最後の決め手：本人の接触の記憶（会話・記録で受け取った時に残した引力。ContactMemory.pull）のうち、その相手から受け取った最も強い記憶の引力。
+ * 記憶がなければ -1。相手の今の W は読まない（以前は相手が見えていなくても世界の個体の今の W から引力を計算していた。2026-12-20 社会・組織の塊）
+ */
 function pullTo(state: SimulationWorldState, a: WorldAgent, id: number): number {
-  const o = state.agents.find((x) => x.id === id);
-  return o ? wForce(a.w, o.w).pull : -1;
+  let best: { pull: number; strength: number } | null = null;
+  for (const c of a.contacts) {
+    if (c.fromId !== id || c.pull === undefined) continue;
+    if (!best || c.strength > best.strength) best = { pull: c.pull, strength: c.strength };
+  }
+  bumpFamily(state, `社会組織:注意の決め手:${best ? '接触の記憶の引力' : '記憶なし（-1）'}`);
+  return best ? best.pull : -1;
 }
 
 /**

@@ -50,11 +50,11 @@ const SPOT = { x: 0.31, y: 0.42 };
   const gateAt = body.search(/state\.tick\s*%\s*FOOD_DAY_TICKS/);
   const cellsAt = body.indexOf('fadeCellsOwn(');
   const fadeAt = body.indexOf('fadeVenuesOwn(');
-  const gateEnd = body.indexOf('}\n  }\n', gateAt);
   const own = src('src/engine/VenueOwnTime.ts');
   const ownWorld = /state\.tick\s*%/.test(own.replace(/export function noteVenueOwn[\s\S]*?\n}\n/, ''));
-  const c = gateAt > cellsAt && cellsAt >= 0 && fadeAt > gateEnd && !/c\.n\s*\*=/.test(body) && !ownWorld;
-  out.push(`V1. ソース：processVenues の区画の薄れ・除外・消滅（fadeCellsOwn）と施設の消滅（fadeVenuesOwn）は世界の tick%40 の判定の外にあり、VenueOwnTime は（測定の欄分け以外で）世界の tick%40 を読まない。tick%40==23 の判定の中は結晶化の見直しだけ ${ok(c)}`);
+  // 2026-12-20 その9：結晶化の見直し（tick%40==23）も外したので、processVenues に世界の tick%40 の判定は残らない
+  const c = gateAt < 0 && cellsAt >= 0 && fadeAt > cellsAt && !/c\.n\s*\*=/.test(body) && !ownWorld;
+  out.push(`V1. ソース：processVenues の区画の薄れ・除外・消滅（fadeCellsOwn）と施設の消滅（fadeVenuesOwn）は世界の tick%40 を読まず、VenueOwnTime は（測定の欄分け以外で）世界の tick%40 を読まない。processVenues に tick%40==23 の判定は残らない（結晶化は Venues.crystallizeBy へ。2026-12-20 その9） ${ok(c)}`);
 }
 
 // V2・V3：区画の薄れ（区画が作られてからの丸1生活日）
@@ -137,21 +137,22 @@ const SPOT = { x: 0.31, y: 0.42 };
   out.push(`V6. 最後に使われた tick ${L} の施設：世界の tick%40==23（使われずに ${FADE - 39 + ((23 - ((L + FADE - 39) % 40) + 40) % 40)} Tick）で残る ${at23 ? 'はい' : 'いいえ'}、${FADE - 1} Tick で残る ${before ? 'はい' : 'いいえ'}、${FADE} Tick（tick ${L + FADE}、%40=${(L + FADE) % FOOD_DAY_TICKS}）で消えた ${gone ? 'はい' : 'いいえ'}・消えた数 ${faded0}→${state.venues.stats.faded.clinic}・施設の印 ${state.facilityActive.clinic} ${ok(at23 && before && gone && state.venues.stats.faded.clinic === faded0 + 1 && !state.facilityActive.clinic)}`);
 }
 
-// V7：残した部分（結晶化の見直しは世界の tick%40==23 のまま）
+// V7：（2026-12-20 その9 で置き換え）結晶化は世界の tick%40==23 の見直しでは起きず、区画で営んだ本人の営み（noteActivity）の時に起きる
 {
   reset();
   state.tick = 5001;
   for (const p of [A, B, C]) noteActivity(state, 'shrine', p, SPOT.x, SPOT.y);
+  const already = state.venues.venues.length;
   const cell = state.venues.cells[0];
   cell.n = 30;
   cell.sx = 30 * SPOT.x;
   cell.sy = 30 * SPOT.y;
-  state.tick = 5002;
-  processVenues(state);
-  const notYet = state.venues.venues.length === 0;
   state.tick = tickFrom(5003, true);
   processVenues(state);
-  out.push(`V7. 【残した部分】結晶化の条件を満たす区画（量30・3人）：世界の tick%40!=23 で結晶化しない ${notYet ? 'はい' : 'いいえ'}、tick%40==23（tick ${state.tick}）で結晶化した ${state.venues.venues.length === 1 ? 'はい' : 'いいえ'} ${ok(notYet && state.venues.venues.length === 1)}`);
+  const notByWorld = state.venues.venues.length === 0;
+  state.tick++;
+  noteActivity(state, 'shrine', A, SPOT.x, SPOT.y);
+  out.push(`V7. 結晶化の条件を満たす区画（量30・3人）：3人の営みの時点の施設 ${already}、世界の tick%40==23 の processVenues で結晶化しない ${notByWorld ? 'はい' : 'いいえ'}、次の本人の営み（tick ${state.tick}）で結晶化した ${state.venues.venues.length === 1 ? 'はい' : 'いいえ'} ${ok(already === 0 && notByWorld && state.venues.venues.length === 1)}`);
 }
 
 out.push(`不成立 ${bad}`);

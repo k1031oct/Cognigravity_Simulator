@@ -21,7 +21,10 @@ import { genericName, venueDescriptor } from '../models/ItemNaming';
 import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import { metersToNorm } from '../data/worldScale';
 import { addOrgRecord } from './OrganizationSystem';
-import { fadeCellsOwn, fadeVenuesOwn, noteVenueOwn, VENUE_WORLD_PHASE } from './VenueOwnTime';
+import { fadeCellsOwn, fadeVenuesOwn } from './VenueOwnTime';
+import { bumpFamily } from './FamilyMeter';
+import { remembersVenueSeen, sightReach } from './space/Sight';
+import type { Territory } from '../models/TerritoryTypes';
 
 /** 営みを数える区画（m） */
 const CELL_M = 250;
@@ -148,7 +151,49 @@ export function noteActivity(state: SimulationWorldState, kind: VenueKind, a: Wo
   const u = cell.users.find((e) => e.id === a.id);
   if (u) u.tick = state.tick;
   else cell.users.push({ id: a.id, tick: state.tick });
+  crystallizeBy(state, cell, a);
 }
+
+/**
+ * 結晶化（2026-12-20 社会・組織の塊）：区画で営んだ人たちの積み重ね（繰り返しの量 CRYSTAL_N と近ごろ営んだ人 CRYSTAL_USERS。値は以前のまま）が
+ * 満ちた区画で、いま営んだ本人 a が、その場所の近く（SPACING_M）に同じ種類の施設を知らなければ（見えたものの記憶にない・いま見えていない）、
+ * そこが施設として呼ばれるようになる。名は本人の住む領域の名を冠する（その場所が本人の領域の内なら）。
+ * 以前は世界の tick%40==23 に全区画を量の順に並べ、世界にある同じ種類の施設との間隔（本人が知っているかを問わない）を見て、
+ * その場所を含む領域の名で名付けていた
+ */
+function crystallizeBy(state: SimulationWorldState, cell: ActivityCell, a: WorldAgent): void {
+  if (cell.n < CRYSTAL_N[cell.kind] || cell.users.length < CRYSTAL_USERS) return;
+  const vs = state.venues;
+  const x = cell.sx / cell.n;
+  const y = cell.sy / cell.n;
+  const spacing = m(state, SPACING_M);
+  let known = false;
+  let unknownNear = false;
+  for (const v of vs.venues) {
+    if (v.kind !== cell.kind || Math.hypot(v.x - x, v.y - y) > spacing * 2) continue;
+    const held = remembersVenueSeen(state, a, v.id);
+    const see = Math.hypot(v.x - a.x, v.y - a.y) <= sightReach(state, a, v.kind === 'market' ? 'market' : 'facility', v.x, v.y);
+    const at = see ? v : held;
+    if (at && Math.hypot(at.x - x, at.y - y) <= spacing) {
+      known = true;
+      break;
+    }
+    if (Math.hypot(v.x - x, v.y - y) <= spacing) unknownNear = true;
+  }
+  if (known) {
+    noteCrystal(state, '見送った（営んだ本人が近くの同じ種類の施設を知っている）');
+    return;
+  }
+  if (unknownNear) noteCrystal(state, '参考:近くに同じ種類の施設があるが営んだ本人は知らない（基準なら見送っていた）');
+  const t = a.territoryId !== null ? state.territories.find((tt) => tt.id === a.territoryId && tt.ruinTick === null) : undefined;
+  const inOwn = t !== undefined && Math.hypot(t.x - x, t.y - y) <= t.radius;
+  noteCrystal(state, `結晶化した（区画で営んだ人たちの積み重ねと、営んだ本人の知覚・記憶から。名:${inOwn ? '本人の領域の名' : '一般名'}）`);
+  crystallize(state, cell, x, y, inOwn ? t : undefined);
+  vs.cells = vs.cells.filter((k) => k !== cell);
+  syncFacilityFlags(state);
+}
+
+const noteCrystal = (state: SimulationWorldState, k: string): void => bumpFamily(state, `社会組織:結晶化:${k}`);
 
 /** 祈り：住まいから通える集まり場（祈りの場があればそこ）で祈る。遠ければその場で祈り、数えない */
 export function notePrayer(state: SimulationWorldState, a: WorldAgent): void {
@@ -178,27 +223,13 @@ export function noteWatch(state: SimulationWorldState, a: WorldAgent): void {
 
 /**
  * 区画の薄れ・営んだ人の除外・区画の消滅・施設の消滅は、区画・施設・覚え自身の経過で毎 Tick 進む（VenueOwnTime。2026-12-20 その4）。
- * 結晶化の見直しだけは世界の tick%40==23 のまま残す：全区画を量の順に並べ、同じ種類の既存施設との間隔を見て、領域の名で名付け、
- * 組織の記録（addOrgRecord 'society'）へ書く処理で、区画一つの経過では閉じない（社会・組織の塊と一体。今回の範囲外）
+ * 結晶化は、区画で営んだ本人の営みの時に起きる（crystallizeBy。2026-12-20 社会・組織の塊）
  */
 export function processVenues(state: SimulationWorldState): void {
   const vs = state.venues;
   fadeCellsOwn(state, DECAY, USER_MEMORY, 0.5);
   let changed = false;
-  if (state.tick % FOOD_DAY_TICKS === VENUE_WORLD_PHASE) {
-    // 結晶化：繰り返しが溜まり、営む人が重なった区画（同じ種類の施設が近くになければ）
-    const spacing = m(state, SPACING_M);
-    for (const c of [...vs.cells].sort((p, q) => q.n - p.n || p.key - q.key || p.kind.localeCompare(q.kind))) {
-      if (c.n < CRYSTAL_N[c.kind] || c.users.length < CRYSTAL_USERS) continue;
-      const x = c.sx / c.n;
-      const y = c.sy / c.n;
-      if (vs.venues.some((v) => v.kind === c.kind && Math.hypot(v.x - x, v.y - y) <= spacing)) continue;
-      crystallize(state, c, x, y);
-      vs.cells = vs.cells.filter((k) => k !== c);
-      noteVenueOwn(state, '残した:結晶化（世界の tick%40==23 の見直しのまま）');
-      changed = true;
-    }
-  }
+  // 結晶化は、区画で営んだ本人の営みの時に起きる（noteActivity → crystallizeBy）。世界の見直しでは起きない
   // 使われなくなった施設は薄れて消える（その施設が最後に使われてからの経過）
   for (const v of fadeVenuesOwn(state, FADE_TICKS)) {
     changed = true;
@@ -217,11 +248,10 @@ export function syncFacilityFlags(state: SimulationWorldState): void {
 
 /* ─────────────────────────── 名前 ─────────────────────────── */
 
-function crystallize(state: SimulationWorldState, c: ActivityCell, x: number, y: number): void {
+function crystallize(state: SimulationWorldState, c: ActivityCell, x: number, y: number, t: Territory | undefined): void {
   const vs = state.venues;
   const d = venueDescriptor(c.kind, y);
   const generic = genericName(d);
-  const t = state.territories.find((tt) => tt.ruinTick === null && Math.hypot(tt.x - x, tt.y - y) <= tt.radius);
   const name = t ? `${t.baseName}の${generic}` : generic;
   const v: Venue = { id: vs.nextId++, kind: c.kind, x, y, generic, name, foundedTick: state.tick, uses: 0, lastUsedTick: state.tick, built: false };
   vs.venues.push(v);

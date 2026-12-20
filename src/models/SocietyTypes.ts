@@ -37,6 +37,15 @@ export interface Quest {
   expiresTick: number;
   status: QuestStatus;
   text: string;
+  /**
+   * 討伐の依頼で、引き受け手が狙いの脅威を最後に知覚した tick（引き受け手の id ごと。QuestWitness）。
+   * 達成は、引き受け手が退くのを知覚したか、姿が消える直前まで知覚していたかで決まる（世界が脅威の生死を見て決めない）
+   */
+  sawTarget?: Record<number, number>;
+  /** 討伐の依頼で、狙いの脅威が世界にいた最後の tick（依頼の見回りが見た時。引き受け手の知覚と並べるためだけに使う） */
+  targetLastTick?: number;
+  /** 討伐の依頼で、結末（退き・姿が消えた）を知る引き受け手がいないと初めて分かった tick（測定の重複を避けるためだけ） */
+  targetGoneTick?: number;
 }
 
 export interface Caravan {
@@ -57,6 +66,8 @@ export interface Caravan {
   /** 襲われた回数・奪われた食料 */
   attacks: number;
   lost: number;
+  /** 奪われた食料のうち、隊の者（率いる者・護衛）が襲った獣を知覚していた間の分（記録に残る損害。QuestWitness） */
+  lostSeen?: number;
 }
 
 /** 街と街を結ぶ道（隊商が2回通ると街道になる） */

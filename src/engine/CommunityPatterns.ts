@@ -22,6 +22,7 @@ import type { CommunityTypeId } from '../data/conflictsAndCommunities';
 import { infoDistance } from '../data/informationChannels';
 import { presentForces, pushOverPull, type WForce } from './WForces';
 import { nearbyAgents } from './InformationPropagation';
+import { bumpFamily } from './FamilyMeter';
 import { perceivesPerson, personFix } from './InterpreterSense';
 import { meterScope } from './MeterScope';
 import {
@@ -297,6 +298,12 @@ function invite(state: SimulationWorldState, a: WorldAgent, c: Community, percei
   for (const o of perceived) {
     // 誘われる側から見た引力。斥力が上回れば応じない
     if (communityOf.has(o.id) || pushOverPull(o.w, a.w)) continue;
+    // 誘われる側が誘う人をいま知覚していなければ、誘いは届かない（誘う人の知覚だけで相手を構成員にしない。2026-12-20 社会・組織の塊）
+    if (!perceivesPerson(state, o, a)) {
+      bumpFamily(state, '社会組織:誘い:届かなかった（誘われる側が誘う人を知覚していない）');
+      continue;
+    }
+    bumpFamily(state, '社会組織:誘い:応じた（誘われる側が誘う人を知覚し、自分の目的・引力で）');
     const theirs = purposeOf(state, o);
     if (theirs !== null && theirs !== c.purpose && theirs !== 'future_stillness') continue;
     c.memberIds.push(o.id);

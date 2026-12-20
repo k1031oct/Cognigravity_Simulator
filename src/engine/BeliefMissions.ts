@@ -18,6 +18,9 @@ import { wForce } from './WForces';
 import { noteCausal } from './EmergenceMeter';
 import { addGrievance } from './Grievance';
 import { reportDeed } from './Renown';
+import { bumpFamily } from './FamilyMeter';
+import { perceivesPerson } from './InterpreterSense';
+import { nearbyAgents } from './InformationPropagation';
 import { engraveStele } from './OrganizationSystem';
 import {
   BELIEF_MISSION_TICKS,
@@ -84,7 +87,8 @@ function advance(state: SimulationWorldState, a: WorldAgent, org: Organization, 
   switch (m.kind) {
     case 'preach': {
       let target = m.targetId !== null ? byId.get(m.targetId) : undefined;
-      if (!target || target.orgId === org.id || Math.hypot(target.x - a.x, target.y - a.y) > near) {
+      // 続けて説く相手も、いま知覚している間だけ（2026-12-20 社会・組織の塊）
+      if (!target || target.orgId === org.id || Math.hypot(target.x - a.x, target.y - a.y) > near || !perceivesPerson(state, a, target)) {
         target = nearestNonMember(state, a, org, near);
         m.targetId = target?.id ?? null;
       }
@@ -190,11 +194,17 @@ function noteConvert(state: SimulationWorldState, convert: WorldAgent, leader: W
 function nearestNonMember(state: SimulationWorldState, a: WorldAgent, org: Organization, near: number, poorest = false): WorldAgent | undefined {
   let best: WorldAgent | undefined;
   let bestKey = Infinity;
-  for (const o of state.agents) {
+  // 候補は説く本人の近く（既存の空間の区切り nearbyAgents）だけ。全個体の配列は走査しない
+  for (const o of nearbyAgents(state, a.x, a.y, near)) {
     if (o === a || !isSocialBeing(o) || o.orgId === org.id) continue;
     if (Math.abs(o.x - a.x) > near || Math.abs(o.y - a.y) > near) continue;
     const d = Math.hypot(o.x - a.x, o.y - a.y);
     if (d > near) continue;
+    // 説く・買う相手は、説く本人がいま知覚している人だけ（距離だけで選ばない。2026-12-20 社会・組織の塊）
+    if (!perceivesPerson(state, a, o)) {
+      bumpFamily(state, '社会組織:説法の相手:見送った（距離の内だが説く本人が知覚していない）');
+      continue;
+    }
     const key = poorest ? o.wealth : d;
     if (key < bestKey) {
       bestKey = key;

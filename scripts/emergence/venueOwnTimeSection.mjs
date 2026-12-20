@@ -15,7 +15,7 @@ export function sectionVenueOwnTime(rs, { L, f, row, head }) {
     '- 「場所:区画:薄れて消えた（区画の量が0.5未満）」：同じ fadeCellsOwn で、薄れた直後に量が 0.5 未満になって消えた区画の数。【実走】',
     '- 「場所:営んだ人:最後に営んでから自身の経過で外れた」：同じ fadeCellsOwn で、営んだ人の覚え（最後にそこで営んだ tick）から 200 Tick（USER_MEMORY）経って外れた件数。【実走】',
     '- 「場所:施設:最後に使われてから自身の経過で消えた」：VenueOwnTime.fadeVenuesOwn（processVenues から毎 Tick）。最後に使われてから 400 Tick（FADE_TICKS）経って消えた施設の数。【実走】',
-    '- 「場所:残した:結晶化（世界の tick%40==23 の見直しのまま）」：置き換えず残した結晶化（processVenues の tick%40==23 の判定の中）で施設になった区画の数。【実走】',
+    '- 「場所:残した:結晶化（世界の tick%40==23 の見直しのまま）」：2026-12-20 その9 で結晶化を営んだ本人の営みの時（Venues.crystallizeBy）へ移したので、この欄を増やす場所はない（経路なし）。結晶化の件数は「社会・組織の塊の置き換え」の節の「結晶化:」の欄。【構造確認】',
     '- 「…（世界の tick%40==23 と同じティックだった）」：上の各件のうち、そのティックが以前の世界の合図の位相 tick%40==23 と同じだった件数（VenueOwnTime.noteVenueOwn）。結晶化は必ずこの位相。【実走】',
     '- 構造確認（強制した状態。実走の事例ではない）は scripts/emergence/venueOwnTimeStructureCheck.ts（V）。', ''
   );
@@ -24,7 +24,6 @@ export function sectionVenueOwnTime(rs, { L, f, row, head }) {
     '区画:薄れて消えた（区画の量が0.5未満）',
     '営んだ人:最後に営んでから自身の経過で外れた',
     '施設:最後に使われてから自身の経過で消えた',
-    '残した:結晶化（世界の tick%40==23 の見直しのまま）',
   ];
   const rows = [];
   for (const r of withF) {

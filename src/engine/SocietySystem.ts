@@ -31,6 +31,7 @@ import { isResident } from './TerritorySystem';
 import { addOrgRecord } from './OrganizationSystem';
 import { payQuest, postPersonalQuest, reviewRequests, rewardTakers } from './QuestBoard';
 import { onHireDelivered } from './DesireWealth';
+import { bumpSocialOrg, huntWitnesses, noteHuntSight, perceivesThreat } from './QuestWitness';
 
 /* ─────────────────────────── 定数 ─────────────────────────── */
 
@@ -136,21 +137,23 @@ function followTasks(state: SimulationWorldState, byId: Map<number, WorldAgent>)
     if (takers.length === 0) continue;
     if (q.kind === 'hunt') {
       const th = threats.get(q.targetId ?? -1);
-      if (!th || th.retreating) {
-        // 仕留めたか追い払った。引き受け手が近くまで来ていれば果たしたことにする
-        const near = takers.some((a) => Math.hypot(a.x - q.x, a.y - q.y) < m(state, 250));
-        if (near) {
-          state.societyStats.threatsHunted++;
-          completeQuest(state, q, byId, takers);
-        } else {
-          q.status = 'failed';
-          state.societyStats.questsFailed++;
-          releaseTakers(q, byId);
+      // 結末を決めるのは引き受け手の知覚だけ（QuestWitness）：狙いの脅威が世界にいる間は、引き受け手が知覚した tick を記す。
+      // 退くのを知覚したか、姿が消える直前まで知覚していた引き受け手がいれば果たした。誰も知らない結末なら、依頼の期限まで務めが続く
+      // （以前は世界が脅威の生死・退きを見て、依頼の場所の 250m 内に引き受け手がいれば達成、いなければその場で失敗にしていた）
+      if (th) noteHuntSight(state, q, takers, th);
+      if (th && !th.retreating) continue;
+      const knew = huntWitnesses(state, q, takers, th);
+      if (knew.length === 0) {
+        if (q.targetGoneTick === undefined) {
+          q.targetGoneTick = state.tick;
+          bumpSocialOrg(state, `討伐達成:結末を知る引き受け手がいない（${th ? '退いたが知覚していない' : '姿が消えたが直前まで知覚していない'}。期限まで務めが続く）`);
         }
         continue;
       }
-      // 依頼の場所は依頼に記された場所のまま：引き受け手は脅威の今の位置を知らない（見えれば ThreatReaction が応じる。
-      // 以前はここで毎ティック、依頼の場所と引き受け手の行き先を脅威の今の位置へ書き換えていた）
+      bumpSocialOrg(state, `討伐達成:果たした（引き受け手が${th ? '退くのを知覚した' : '消える直前まで知覚していた'}）`);
+      state.societyStats.threatsHunted++;
+      completeQuest(state, q, byId, knew);
+      continue;
     } else if (q.kind === 'gather') {
       const arrived = takers.filter((a) => Math.hypot(a.x - q.x, a.y - q.y) < m(state, 60));
       for (const a of arrived) if (a.task!.until > state.tick + GATHER_WORK_TICKS) a.task!.until = state.tick + GATHER_WORK_TICKS;
@@ -335,11 +338,19 @@ function moveCaravans(state: SimulationWorldState, byId: Map<number, WorldAgent>
     for (const th of state.threats) {
       if (th.retreating || Math.abs(th.x - c.x) > danger || Math.abs(th.y - c.y) > danger) continue;
       if (Math.hypot(th.x - c.x, th.y - c.y) > danger) continue;
-      const escorts = c.escortIds.map((id) => byId.get(id)).filter((a): a is WorldAgent => !!a && Math.hypot(a.x - c.x, a.y - c.y) < m(state, 200));
+      // 守るのは、隊商のそば（200m）にいて、襲ってきた獣を自分で知覚している護衛だけ（既存の脅威の知覚。QuestWitness.perceivesThreat）
+      const near = c.escortIds.map((id) => byId.get(id)).filter((a): a is WorldAgent => !!a && Math.hypot(a.x - c.x, a.y - c.y) < m(state, 200));
+      const escorts = near.filter((a) => perceivesThreat(state, a, th));
+      if (near.length > escorts.length) bumpSocialOrg(state, '隊商被害:そばの護衛が獣を知覚していない（延べ。基準なら守っていた）', near.length - escorts.length);
       if (escorts.length > 0) {
+        bumpSocialOrg(state, '隊商被害:護衛が獣を知覚して守った');
         for (const e of escorts) th.hp -= 0.8 * e.combatPower * (e.hasWeapon ? 1.5 : 1);
         continue;
       }
+      // 損害として記録に残るのは、隊の者（率いる者・護衛）が襲った獣を知覚していた間に奪われた分だけ
+      const crew = [c.leaderId, ...c.escortIds].map((id) => (id !== null ? byId.get(id) : undefined)).filter((a): a is WorldAgent => !!a);
+      const seen = crew.some((a) => perceivesThreat(state, a, th));
+      bumpSocialOrg(state, `隊商被害:奪われた（${seen ? '隊の者が知覚していた' : '隊の者は誰も知覚していない'}）`);
       if (c.attacks === 0) state.societyStats.caravansRaided++;
       c.attacks++;
       for (const f of FOOD_ITEMS) {
@@ -348,6 +359,7 @@ function moveCaravans(state: SimulationWorldState, byId: Map<number, WorldAgent>
         const loss = v * CARAVAN_LOSS_PER_TICK;
         c.cargo[f.id] = v - loss;
         c.lost += loss;
+        if (seen) c.lostSeen = (c.lostSeen ?? 0) + loss;
         th.fed += loss;
         state.societyStats.foodLostOnRoad += loss;
       }
@@ -410,7 +422,7 @@ function finishCaravan(state: SimulationWorldState, c: Caravan, to: Territory | 
     state,
     'society',
     c.fromName,
-    `『${c.fromName}』の隊商が『${c.toName}』に着き、食料${delivered.toFixed(1)}を届けました（${state.tick - c.departedTick}tick${c.lost > 0 ? `・道中で${c.lost.toFixed(1)}を奪われた` : ''}）。`
+    `『${c.fromName}』の隊商が『${c.toName}』に着き、食料${delivered.toFixed(1)}を届けました（${state.tick - c.departedTick}tick${(c.lostSeen ?? 0) > 0 ? `・隊の者が見た道中の損害${(c.lostSeen ?? 0).toFixed(1)}` : ''}）。`
   );
 }
 
