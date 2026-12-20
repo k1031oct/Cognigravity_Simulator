@@ -32,6 +32,7 @@ import { sectionVenueOwnTime } from './venueOwnTimeSection.mjs';
 import { sectionMerchantExchange } from './merchantExchangeSection.mjs';
 import { sectionWorkBench } from './workBenchSection.mjs';
 import { sectionPatrol } from './patrolSection.mjs';
+import { sectionTertiaryReceiver } from './tertiaryReceiverSection.mjs';
 
 const args = process.argv.slice(2);
 const modes = new Set(args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--'))));
@@ -290,6 +291,7 @@ function sectionMain(title, rs) {
   sectionMerchantExchange(rs, { L, f, row, head });
   sectionWorkBench(rs, { L, f, row, head });
   sectionPatrol(rs, { L, f, row, head });
+  sectionTertiaryReceiver(rs, { L, f, row, head });
   sectionSelfRound(rs);
 }
 

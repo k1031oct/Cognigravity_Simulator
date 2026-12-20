@@ -32,7 +32,6 @@ import {
   TAVERN_TRANSGRESSION,
 } from '../data/worldConstants';
 import { applyLifestyleDay } from './LifestyleFeedback';
-import { isSavingForMission } from '../engine/MissionSystem';
 import { FIRST_PRICES } from './CommerceTypes';
 import { buyFood, offerHeldRaw } from '../engine/Trade';
 import { checkMisledByRumor, confirmVeinRumor, recalledVeinTarget } from '../engine/InformationPropagation';
@@ -40,7 +39,7 @@ import { TOOL_WORK_BONUS } from '../data/worldConstants';
 import { seenGathering } from '../engine/space/SightChoices';
 import { AT_VENUE_M, gatherPlace, isAt, noteActivity, noteWatch, venueFor } from '../engine/Venues';
 import { metersToNorm } from '../data/worldScale';
-import { isHoarding } from '../engine/DesireWealth';
+import { REST_MEAL_ENERGY, thriftyForMeal } from '../engine/RestMeal';
 import { AMBER_KG, fitLoad } from '../engine/space/Load';
 import { stayIfTooYoung } from '../engine/ChildWork';
 import { effectHere, noteAutonomyBranch } from '../engine/PlaceEffect';
@@ -88,9 +87,9 @@ export function behaveHuman(
     return { x: host.homeX, y: host.homeY };
   }
 
-  if (agent.energy < 35) {
-    // 課題のために貯めている間は、倒れそうなほど疲れていなければ滋養の一皿を控える
-    const thrifty = (isSavingForMission(agent) || isHoarding(agent)) && agent.energy >= 20;
+  if (agent.energy < REST_MEAL_ENERGY) {
+    // 課題のために貯めている間は、倒れそうなほど疲れていなければ滋養の一皿を控える（RestMeal。値は 35・20 のまま）
+    const thrifty = thriftyForMeal(agent);
     const own = rawFoodTotal(agent.larder) + preservedFoodTotal(agent.larder);
     if (!thrifty && (own >= 0.25 || agent.wealth >= 1)) {
       // 酒場が結晶化していればそこで、なければ集まり場で、滋養の一皿をとる

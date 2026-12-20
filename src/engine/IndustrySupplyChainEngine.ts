@@ -19,6 +19,7 @@ import { partsTaker, reachableBands } from './Harvesting';
 import { noteEarning, practise } from './Skills';
 import { noteHarvest } from './Trade';
 import { merchantExchange } from './MerchantExchange';
+import { runTertiaryIndustry } from './TertiaryService';
 import { forEachEconomy } from './LocalEconomy';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -32,7 +33,6 @@ import {
   preserveRawFood,
   preservedFoodTotal,
   rawFoodTotal,
-  takeFood,
 } from '../models/EcosystemGrid';
 import { pushOverPull } from './WForces';
 import { ECOLOGY_MACRO_TICK, FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
@@ -131,6 +131,7 @@ export function processEcologyAndSupply(
       for (const a of settling) noteSettleInputs(state, a);
       runPrimaryIndustry(state, settling);
       runSecondaryIndustry(state, settling);
+      // 三次産業の受け手は、配り手を知覚していて本人の兆しがある人だけ（TertiaryService）
       runTertiaryIndustry(state, settling);
       for (const a of settling) closeRound(state, a);
     }
@@ -432,88 +433,6 @@ function runSecondaryIndustry(state: SimulationWorldState, workers: WorldAgent[]
       }
     }
   }
-}
-
-/**
- * 三次産業（本人の一巡りの仕上げ）。効果は実際に来た人・聞いた人・遭遇した人にだけ届く（見える範囲の人）。
- * 酒場・語り・傭兵は、仕事場で一巡り分働いた本人が、仕上げたその場で配る（workedTicks。仕上げた分は WorkSettlement.closeRound が本人の分だけ減らす）。
- * 働いていなければ、受け手の体力・濁り・反逆も保存食も動かさない（docs/human-emergence-causal-repair-spec-2026-12-14.md）。
- * 世界の鋳造庫からの払い出しと、貸した記録のない利子は置かない
- */
-function runTertiaryIndustry(state: SimulationWorldState, workers: WorldAgent[]): void {
-  const reach = infoDistance(state.scale, 'deedSee');
-  const around = (a: WorldAgent): WorldAgent[] =>
-    nearbyAgents(state, a.x, a.y, reach).filter((o) => o !== a && isWorkingHuman(o) && Math.hypot(o.x - a.x, o.y - a.y) <= reach) as WorldAgent[];
-  for (const a of workers) {
-    if (a.workCapacity <= 0) continue;
-    if (a.job === 'innkeeper' || a.job === 'storyteller' || a.job === 'mercenary') {
-      if (a.workedTicks === 0) {
-        // 仕事場で働いたティックがない：効果も消費も置かない（測定のみ）
-        noteCausal(state, `tert:workedTicks0で見送った:${a.job}`);
-        continue;
-      }
-      noteCausal(state, `tert:働いたティックあり:${a.job}`);
-    }
-    switch (a.job) {
-      case 'banker':
-        // 氷室銀行の番頭：預かり手と借り手の記録がないので利子は払わない（docs/human-emergence-causal-repair-spec-2026-12-14.md）
-        noteCausal(state, 'stock:利子なし（貸した記録なし）');
-        break;
-      case 'innkeeper': {
-        // 酒場亭主：自分の蓄えの保存食を、そばに来ている疲れた者に振る舞う
-        const tired = around(a).sort((x, y) => x.energy - y.energy || x.id - y.id);
-        let meals = Math.min(preservedFoodTotal(a.larder), perMacro(a.workCapacity * 3));
-        const preservedBefore = preservedFoodTotal(a.larder);
-        let served = 0;
-        for (const o of tired) {
-          if (meals < 0.25) break;
-          o.energy = Math.min(100, o.energy + 12);
-          o.noise = Math.max(0, o.noise - 6);
-          meals -= 0.25;
-          takeFood(a.larder, 0.25, 'preserved');
-          served++;
-        }
-        noteCausal(state, served > 0 ? 'work:酒場で振る舞った' : 'work:酒場に客なし');
-        noteTertiary(state, a, served, preservedBefore - preservedFoodTotal(a.larder));
-        break;
-      }
-      case 'storyteller': {
-        // 語り部・楽師：聞いている人（そばにいる人）の濁りを晴らす
-        const listeners = around(a);
-        for (const o of listeners) o.noise = Math.max(0, o.noise - perMacro(a.workCapacity * 1.5));
-        noteCausal(state, listeners.length > 0 ? 'work:語りを聞かせた' : 'work:語りに聞き手なし');
-        noteTertiary(state, a, listeners.length, 0);
-        break;
-      }
-      case 'mercenary': {
-        // 傭兵・衛兵：出会った反逆者を鎮める
-        let patrols = 3;
-        let calmed = 0;
-        for (const o of around(a)) {
-          if (patrols <= 0) break;
-          if (o.rebellion > 20) {
-            o.rebellion = Math.max(0, o.rebellion - perMacro(8));
-            patrols--;
-            calmed++;
-          }
-        }
-        noteTertiary(state, a, calmed, 0);
-        break;
-      }
-    }
-  }
-}
-
-/** 測定のみ：三次産業の効果を配った件数・受け手数・相手なし・保存食の消費（働かずに配った件数は workedTicks を見て数える） */
-function noteTertiary(state: SimulationWorldState, a: WorldAgent, receivers: number, preservedUsed: number): void {
-  if (receivers > 0) {
-    noteCausal(state, `tert:効果を配った:${a.job}`);
-    noteCausal(state, `tert:受け手:${a.job}`, receivers);
-    if (a.workedTicks === 0) noteCausal(state, `nocontact:三次産業の効果を働かずに配った:${a.job}`);
-  } else {
-    noteCausal(state, `tert:相手なし:${a.job}`);
-  }
-  if (preservedUsed > 0) noteCausal(state, `tert:保存食の消費:${a.job}`, preservedUsed);
 }
 
 /** 手元の素材（台帳のユニット）の合計 */
