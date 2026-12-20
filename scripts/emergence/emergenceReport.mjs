@@ -38,6 +38,7 @@ import { sectionThreatSpace } from './threatSpaceSection.mjs';
 import { sectionInfoLearn } from './infoLearnSection.mjs';
 import { sectionIndividual } from './individualSection.mjs';
 import { sectionJudgment } from './judgmentSection.mjs';
+import { sectionKirimizu } from './kirimizuSection.mjs';
 
 const args = process.argv.slice(2);
 const modes = new Set(args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--'))));
@@ -302,6 +303,7 @@ function sectionMain(title, rs) {
   sectionInfoLearn(rs, { L, f, row, head });
   sectionIndividual(rs, { L, f, row, head });
   sectionJudgment(rs, { L, f, row, head });
+  sectionKirimizu(rs, { L, f, row, head });
   sectionSelfRound(rs);
 }
 
@@ -499,8 +501,8 @@ function sectionSelfRound(rs) {
     const c = r.result.stage1.causal;
     row(r.result.seed, g(c, 'shrine:向かった:延べ'), g(c, 'shrine:着いて使った'), g(c, 'shrine:着いたが在庫がなかった'), g(c, 'shrine:到着前に効果が起きた'));
   }
-  L.push('', '- 向かう条件は本人の濁り（85以上）・塩貨（8以上）・通える神殿（住まいから1.5km 内）だけ。全体在庫（state.kirimizuStock）は出発・継続の判断に使わず、着いた時にだけ確かめる。向かった延べはティックごとの数（着いてからも待つ間は数える）。向かった延べが0ならこの経路を通らなかったので未検証。', '');
-  L.push('- 未接続：state.kirimizuStock は所有者・保管者・施設ごとの場所を持たない世界全体の在庫のまま（今回は新しい在庫の仕組みを作っていない）。結露・蒸発、山の民が全体在庫へ足す経路、初期量（50）、上限、価格（8）、効果量は変えていない。神殿に着いた本人が全体在庫から汲む、という形に留まる。', '');
+  L.push('', '- 向かう条件は本人の濁り（85以上）・塩貨（8以上）・通える神殿（住まいから1.5km 内）だけ。霧水の在庫（2026-12-20 から場所ごと：state.kirimizuPlaces）は出発・継続の判断に使わず、着いた時に、着いた神殿の立つ場所の在庫だけを確かめる。向かった延べはティックごとの数（着いてからも待つ間は数える）。向かった延べが0ならこの経路を通らなかったので未検証。', '');
+  L.push('- 2026-12-20：世界で一つの在庫（state.kirimizuStock）は場所ごとの在庫（state.kirimizuPlaces。粗い場の区画ごと）へ置き換えた。場所ごとの凝結・蒸発・山の民の恵み・消費は節「霧水の場所ごとの在庫」。所有者・保管者は持たない（場所に溜まる）。価格（8）・効果量は変えていない。', '');
   L.push('### 薬草を集める（forage:薬草:。実行全体。stock_herbs の経路）', '');
   head('シード', '試みた延べ（種族別）', '試みた延べ（本人の帯域別）', '手の届く帯域に薬草の帯が含まれていた', '手の届く帯域に薬草の帯が含まれていなかった', '集められた件数（種族別）', '集められた件数（本人の帯域別）', '集められた量（計）', '手の届く範囲になく集めなかった', '手の届く範囲だったが量0だった', '範囲外で蓄え・生態系減少・体力消費が起きた');
   for (const r of withR) {

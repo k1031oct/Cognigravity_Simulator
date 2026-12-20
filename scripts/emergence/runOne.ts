@@ -493,6 +493,8 @@ const out = {
   baseBuild: baseBuildSummary(state),
   // 家族の因果：出生位置・出生時の食料・出産後の関係と周期・懐胎の距離（測定のみ。FamilyMeter）
   family: familyMeterSummary(state),
+  // 霧水の場所ごとの在庫の終了時の値（測定のみ。engine/KirimizuPlaces。区画の番号の順）
+  kirimizuPlacesEnd: state.kirimizuPlaces.map((v) => Number(v.toFixed(3))),
   // 区画ごとの土地の状態の要約（終了時。測定のみ。LandPlots）
   landPlots: summarizePlots(state),
   medical: state.medicalStats,

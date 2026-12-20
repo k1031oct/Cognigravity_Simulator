@@ -48,6 +48,8 @@ import { notePatrol, patrolAim, patrolArrive } from '../engine/Patrol';
 import { veinsInSight } from '../engine/VeinSight';
 import { lifestyleShared, sharedHere } from '../engine/SharedActivity';
 import { bumpIndividual } from '../engine/IndividualMeter';
+import { kirimizuAt, kirimizuPlaceOf, takeKirimizuAt } from '../engine/KirimizuPlaces';
+import { noteConsumed, noteEmptyAt, noteOthersMoved, snapshotPlaces } from '../engine/KirimizuMeter';
 import { partnerHomeAim, seatFacing } from '../engine/HumanWays';
 import { MIST_LINE_Y, guideLost, guidedStep } from '../engine/BellGuide';
 
@@ -146,13 +148,15 @@ export function behaveHuman(
     noteCausal(state, 'shrine:向かった:延べ');
     const wealth0 = agent.wealth;
     const noise0 = agent.noise;
-    const stock0 = state.kirimizuStock;
+    // 霧水の在庫は場所ごと（engine/KirimizuPlaces）。読む・減らすのは、本人が着いた神殿の立つ場所の在庫だけ
+    const place = kirimizuPlaceOf(shrine.x, shrine.y);
+    const before = snapshotPlaces(state);
+    const stock0 = kirimizuAt(state, place);
     if (isAt(state, agent, shrine)) {
-      // 世界で一つの霧水の在庫（kirimizuStock）は残した（場所ごとの在庫の新しい設計が要る。A-脅威 12 と同じ。2026-12-20 その12 A-個体 11）
-      bumpIndividual(state, '残した経路:11 神殿の霧水:着いて世界の在庫を読んだ');
-      if (state.kirimizuStock > 0) {
+      if (kirimizuAt(state, place) > 0) {
         agent.spend(8);
-        state.kirimizuStock--;
+        takeKirimizuAt(state, place);
+        noteConsumed(state, '神殿（HumanBehavior）', place);
         agent.noise = Math.max(0, agent.noise - 45);
         agent.w[0] = clamp(agent.w[0] + 0.035, -1, 1);
         agent.w[2] = clamp(agent.w[2] - 0.030, -1, 1);
@@ -160,10 +164,13 @@ export function behaveHuman(
         noteCausal(state, 'shrine:着いて使った');
       } else {
         noteCausal(state, 'shrine:着いたが在庫がなかった');
+        noteEmptyAt(state, '神殿（HumanBehavior）', place);
       }
+      noteOthersMoved(state, '神殿（HumanBehavior）', before, place);
     } else {
       // 着く前に効果（支払い・在庫減少・濁り低下）が起きていないかの確認（構造上は0）
-      if (agent.wealth < wealth0 || agent.noise < noise0 || state.kirimizuStock < stock0) noteCausal(state, 'shrine:到着前に効果が起きた');
+      if (agent.wealth < wealth0 || agent.noise < noise0 || kirimizuAt(state, place) < stock0) noteCausal(state, 'shrine:到着前に効果が起きた');
+      noteOthersMoved(state, '神殿へ向かう途中（HumanBehavior）', before, null);
     }
     return stayIfTooYoung(state, agent, { x: shrine.x, y: shrine.y }, '濁り85以上:神殿へ');
   }

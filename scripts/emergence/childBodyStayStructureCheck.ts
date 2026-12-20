@@ -113,7 +113,7 @@ for (const [label, her, mist, tide] of [['山寄り混血周期（heritage<-0.25
   decideAgentTarget(far, env(DAY), state, rng);
   const gainFar = far.energy - (f0 - 0.10);
   out.push(`2. 体力35未満の働けない子：自宅の近く（約 ${(0.01 * M).toFixed(0)}m）で体力の戻り ${gainNear.toFixed(2)}、遠く（約 ${(Math.hypot(FAR.x - base.x, FAR.y - base.y) * M).toFixed(0)}m）で ${gainFar.toFixed(2)}（既存の自宅休息の近さの内だけ戻る） ${ok(gainNear > 0.3 && Math.abs(gainFar) < 1e-9)}`);
-  const sh = place('kid', 0.45, 0.5); sh.noise = 90; sh.wealth = 10; addVenue('shrine', 0.45, 0.5); state.kirimizuStock = 5;
+  const sh = place('kid', 0.45, 0.5); sh.noise = 90; sh.wealth = 10; addVenue('shrine', 0.45, 0.5); state.kirimizuPlaces.fill(5);
   const n0 = sh.noise; const w0 = sh.wealth;
   decideAgentTarget(sh, env(DAY), state, rng);
   out.push(`2. 濁り85以上の働けない子が神殿にいる：濁り ${n0}→${sh.noise.toFixed(1)}、塩貨 ${w0}→${sh.wealth}（着いていれば既存の処理が起きる） ${ok(sh.noise < n0 - 40 && sh.wealth < w0)}`);

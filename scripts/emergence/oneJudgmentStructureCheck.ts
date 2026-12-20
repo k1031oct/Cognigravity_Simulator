@@ -141,7 +141,7 @@ function runOnce(sc: Scenario, species: 'human' | 'highlander' | 'abyssal', body
   state.agentGrid = null;
   state.sandArts = [];
   state.shiohakuNodes = [];
-  state.kirimizuStock = 50;
+  state.kirimizuPlaces.fill(50);
   const trace: JudgeTrace = { stage: '', ground: '' };
   const p = decideOne({ agent: a, env, state, rng: new SeededRandom(5), tide: sc.tide, mist: sc.mist, body }, trace);
   return {

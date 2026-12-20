@@ -43,7 +43,8 @@ function murkScenario(seed: number): string {
   sea.intellect = 0.6;
   sea.noise = 70;
   sea.wealth = 30;
-  state.kirimizuStock = 10;
+  // 霧水の在庫は場所ごと（engine/KirimizuPlaces）。どの場所も10にしておく
+  state.kirimizuPlaces.fill(10);
   const st = state.speciesSociety;
   assert(nativeFailureOf(state, sea) === 'murk', `濁り70の海の民の失敗が濁りの蓄積になりません: ${nativeFailureOf(state, sea)}`);
   const vec = problemVectorOf(state, sea, 'murk', false, { load: 0 });
@@ -54,7 +55,7 @@ function murkScenario(seed: number): string {
   assert(h !== undefined && h.unit === 'murk', '海の民が濁りの仮説を立てません');
   assert(st.learnGenerated.abyssal === 1 && st.learnExecuted.abyssal === 1, `海の民の学習が種族別に数えられません: ${JSON.stringify(st.learnGenerated)}`);
   assert(h!.counter === 'drink_mist_water', `塩貨を持つ海の民の最初の対策が霧水になりません: ${h!.counter}`);
-  assert(sea.noise < 70 - 40 && state.kirimizuStock === 9, '霧水で濁りが晴れていません');
+  assert(sea.noise < 70 - 40 && state.kirimizuPlaces.filter((v) => v === 9).length === 1 && state.kirimizuPlaces.filter((v) => v === 10).length === state.kirimizuPlaces.length - 1, '霧水で濁りが晴れていません');
   assert(st.crossTrades.abyssal === 1, '霧水の売り買いが種族を越えた売り買いとして数えられません');
   // 窓の終わりまで進めて、成功として残るか
   const byId = new Map(state.agents.map((a) => [a.id, a]));

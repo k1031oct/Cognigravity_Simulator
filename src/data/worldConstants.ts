@@ -134,6 +134,11 @@ export const MIST_CONDENSATION = 0.14;
 export const VEIN_TIDAL_EROSION = 0.08;
 /** 貯えた霧水は、霧の晴れた乾いた時間に蒸発していく（1ティックあたり、霧の濃さ0の時の割合） */
 export const KIRIMIZU_EVAPORATION = 0.004;
+/** 霧水の場所ごとの在庫（engine/KirimizuPlaces）：各場所の初期の在庫・凝結の上限・山の民の恵みの上限・凝結の起きる霧の線（従来の世界で一つの在庫の 50・160・180・0.40 の写し） */
+export const KIRIMIZU_PLACE_INITIAL = 50;
+export const KIRIMIZU_CONDENSE_CAP = 160;
+export const KIRIMIZU_GIFT_CAP = 180;
+export const KIRIMIZU_CONDENSE_MIST = 0.4;
 
 /** 名もなき旅人が遺物を残すのに必要な思考偏差（W の最大成分の絶対値） */
 export const RELIC_DEVIATION_THRESHOLD = 0.75;

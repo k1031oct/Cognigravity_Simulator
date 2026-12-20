@@ -29,6 +29,8 @@ import { APPETITE_SATIETY } from '../engine/PopulationCarryingCapacity';
 import { AWAY_MIN_ENERGY } from './NativeSocialLife';
 import { advanceBasePlan } from '../engine/BaseBuilding';
 import { groundFrom } from '../engine/JudgmentMeter';
+import { giveKirimizuAt, kirimizuPlaceOf } from '../engine/KirimizuPlaces';
+import { noteGift, noteOthersMoved, snapshotPlaces } from '../engine/KirimizuMeter';
 import { atFeedBand, tidePhaseOf, type BodyTerms } from './BodyTerms';
 import { arriveHomeward, belowNativeLines, departOnExcursion, endHomeward, excursionHeldBack, homewardRecovered, lineReason, startHomeward } from './SeaHomeward';
 
@@ -360,9 +362,12 @@ export function mistStage(c: JudgeCtx): Point2D | null {
   if (!body.mistBody || body.homeBandY === null || !(mist > 0.38)) return null;
   // 体と物質への作用に使う生の霧の濃さ（判断には使わない）
   const rawMist = c.env.mistLevel;
-  // 山の民は霧が濃いほど多くの霧水を境界へ恵む
-  state.kirimizuStock = Math.min(180, state.kirimizuStock + 0.1 * rawMist);
-  bumpIndividual(state, '残した経路:11 神殿の霧水:山の民が世界の在庫へ霧水を足した（Tick）');
+  // 山の民は霧が濃いほど多くの霧水を恵む。恵みは本人のいる場所の在庫へだけ付く（engine/KirimizuPlaces。量 0.1 × 霧・上限180 は従来の写し）
+  const giftPlace = kirimizuPlaceOf(agent.x, agent.y);
+  const before = snapshotPlaces(state);
+  const gave = giveKirimizuAt(state, giftPlace, 0.1 * rawMist);
+  noteGift(state, giftPlace, gave);
+  noteOthersMoved(state, '山の民の恵み', before, giftPlace);
   // 霧から離れて暮らすと決めた山の民（学習の対策）は、霧の毒の届かない低い所に留まる
   const L = agent.learning;
   if (L && L.mistShelterUntil > state.tick && mist <= 0.65) {

@@ -10,6 +10,7 @@ import { wildBiomassIndex } from '../models/EcosystemGrid';
 import { getJobDefinition } from '../data/ecologyAndIndustries';
 import { getCommunityDefinition } from '../data/conflictsAndCommunities';
 import { isWorkingHuman } from '../engine/JobAssignment';
+import { kirimizuDisplayTotal } from '../engine/KirimizuPlaces';
 
 const MAX_HISTORY_LENGTH = 50000;
 
@@ -110,7 +111,8 @@ export class SimulationHistoryRepository {
       umiPop,
       totalWealth: Math.round(totalWealth),
       coreMemory: Math.round(state.coreMemory),
-      kirimizuStock: Number(state.kirimizuStock.toFixed(1)),
+      // 表示・履歴専用：場所ごとの霧水の在庫の合計（判断・行動へは戻さない。在庫そのものは場所ごと）
+      kirimizuStock: Number(kirimizuDisplayTotal(state).toFixed(1)),
       avgNoise: Number((sumNoise / count).toFixed(2)),
       activePairs: Math.floor(pairs / 2),
       avgRepulsion: Number((sumRepel / count).toFixed(3)),

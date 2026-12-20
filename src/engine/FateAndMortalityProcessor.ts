@@ -7,6 +7,7 @@
  */
 
 import { placeClimate } from './space/Climate';
+import { condenseAndEvaporateByPlace } from './KirimizuPlaces';
 import { inheritOnDeath } from './Inheritance';
 import type { SimulationWorldState } from '../models/WorldState';
 import { agentsChanged, appendWorldLog } from '../models/WorldState';
@@ -18,8 +19,6 @@ import { concludeWithNamelessTravelers } from './NamelessTravelers';
 import { engraveSaltStatue } from './RecordedMedia';
 import { DENSE_MIST, SAND_BASE_EROSION, SAND_DENSE_MIST_EROSION, STRONG_WIND } from '../data/informationChannels';
 import {
-  KIRIMIZU_EVAPORATION,
-  MIST_CONDENSATION,
   NATIVE_REBIRTH_CAPACITY,
   TIDAL_VEIN_RATE,
   VEIN_TIDAL_EROSION,
@@ -316,10 +315,8 @@ export function processEnvironmentMaintenance(
     for (const node of state.shiohakuNodes) node.value -= VEIN_TIDAL_EROSION;
     state.shiohakuNodes = state.shiohakuNodes.filter((node) => node.value > 0);
   }
-  if (mistLevel > 0.40 && state.kirimizuStock < 160) {
-    state.kirimizuStock += MIST_CONDENSATION * mistLevel;
-  }
-  state.kirimizuStock -= state.kirimizuStock * KIRIMIZU_EVAPORATION * (1 - mistLevel);
+  // 霧水は場所ごとに、その場所の霧から凝結し、その場所で蒸発する（engine/KirimizuPlaces。世界で一つの在庫は持たない）
+  condenseAndEvaporateByPlace(state, { mistLevel, windLevel });
 }
 
 /** 死を種族別に数える（脅威の傷がもとなら、そちらにも。外から数えるだけ。docs/threat-society-spec-2026-12-13.md） */

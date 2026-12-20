@@ -6,7 +6,7 @@ import type { ReactionGoal } from '../engine/ReactionMove';
 
 import { createBaseBuildState, type BaseBuildState } from './BaseBuildTypes';
 import { createHarvestWorld, type HarvestWorld } from './HarvestTypes';
-import { createSpaceState, type SpaceState } from './SpaceTypes';
+import { COARSE_CELLS, createSpaceState, type SpaceState } from './SpaceTypes';
 import { seedNaturalCaves } from '../engine/space/NaturalCaves';
 import { createVenueState, type VenueState } from './VenueTypes';
 import { createRelationStats, type RelationStats } from './RelationTypes';
@@ -61,7 +61,7 @@ import { createInitialEcosystem, createInitialWarehouse } from './EcosystemGrid'
 import type { FoodRegime } from '../engine/PopulationCarryingCapacity';
 import type { ConflictType } from '../data/conflictsAndCommunities';
 import { clamp } from '../utils/math';
-import { INITIAL_ERA_NAME, MOON_CYCLE_TICKS, NEAP_TIDE_AMPLITUDE, NEW_MOON_RHYTHM, SOCIAL_RHYTHM_TICKS, SOCIAL_TIDE_TICKS } from '../data/worldConstants';
+import { INITIAL_ERA_NAME, KIRIMIZU_PLACE_INITIAL, MOON_CYCLE_TICKS, NEAP_TIDE_AMPLITUDE, NEW_MOON_RHYTHM, SOCIAL_RHYTHM_TICKS, SOCIAL_TIDE_TICKS } from '../data/worldConstants';
 import { computeGameTimeClock } from './GameTimeClock';
 import { WORLD_SCALE, scaleCount, type WorldScale } from '../data/worldScale';
 import { PATCHES_PER_ZONE } from '../data/ecologyAndIndustries';
@@ -123,7 +123,11 @@ export interface SimulationWorldState {
   /** 直近の文明紀の終わりに残っていた名もなき旅人 */
   namelessTravelers: NamelessTraveler[];
   coreMemory: number;
-  kirimizuStock: number;
+  /**
+   * 霧水の場所ごとの在庫（粗い場の区画 coarseIndex ごと。engine/KirimizuPlaces）。世界で一つの在庫は持たない。
+   * その場所の霧から凝結・蒸発し、山の民は本人のいる場所へ恵み、神殿に着いた本人はその神殿の場所の在庫だけを使う
+   */
+  kirimizuPlaces: number[];
   /** ワールドの規模（広さと人口の目安。data/worldScale.ts） */
   scale: WorldScale;
   /** 近くの相手を探す空間の区切り（個体数が規模の下限を超えたティックだけ作る。保存しない） */
@@ -351,7 +355,7 @@ export function createInitialWorldState(worldSeed: number, scale: WorldScale = W
     statues: [],
     namelessTravelers: [],
     coreMemory: 400,
-    kirimizuStock: 50,
+    kirimizuPlaces: createKirimizuPlaces(),
     ecosystem: createInitialEcosystem(scaleCount(scale, PATCHES_PER_ZONE)),
     scale,
     agentGrid: null,
@@ -524,4 +528,9 @@ export function appendWorldLog(
  */
 export function agentsChanged(state: SimulationWorldState): void {
   state.agentGrid?.invalidate();
+}
+
+/** 霧水の場所ごとの在庫の初期（各場所に従来の初期値 50 の写し） */
+export function createKirimizuPlaces(): number[] {
+  return new Array<number>(COARSE_CELLS).fill(KIRIMIZU_PLACE_INITIAL);
 }
