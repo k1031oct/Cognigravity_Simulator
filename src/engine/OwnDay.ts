@@ -28,8 +28,8 @@ export function takeOwnDays(holder: { fadedTick: number }, tick: number): number
   return days;
 }
 
-/** 測定：自身の経過で進んだ1件。世界の tick%40 の境目と重なったかも別の欄に数える（創始の世代は世界と同じティックに生まれている） */
+/** 測定：自身の経過で進んだ1件。世界の tick%40 の境目と同じティックだったかも別の欄に数える（創始の世代は世界と同じティックに生まれている） */
 export function noteOwnDay(state: SimulationWorldState, item: string, n = 1, phase = 0): void {
   bumpFamily(state, `減衰:${item}`, n);
-  if (state.tick % FOOD_DAY_TICKS === phase) bumpFamily(state, `減衰:${item}（世界の tick%40 の境目と重なった。偶然の一致）`, n);
+  if (state.tick % FOOD_DAY_TICKS === phase) bumpFamily(state, `減衰:${item}（世界の tick%40 の境目と同じティックだった）`, n);
 }

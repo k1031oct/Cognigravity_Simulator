@@ -14,7 +14,7 @@ export function sectionOwnDayDecay(rs, { L, f, row, head }) {
     '- 「減衰:貯蓄の日の締め:本人の日の区切りで締めた」：PopulationCarryingCapacity.processFoodConsumptionAndRegime の人間の食卓の繰り返しの中で、OwnDay.isOwnDayBoundary（本人の age が 40 の倍数）の時に settleSavingsDay を呼んだ件数。【実走】',
     '- 「減衰:言い値の覚え:本人の日の区切りで下げた（売れ残り）」「…上げた（売り切れ）」：Trade.processUnsold で、本人の日の区切りに品ごとに priceSeen を ×0.95／×1.03 した件数（品ごとに1）。【実走】',
     '- 「減衰:取引の覚え:覚え自身の経過で薄れた（読む・書く時）」「減衰:取引の覚え:薄れた1生活日の数（計）」：TradeLedger.fadeEntry。覚えを読む・書く時に、置かれてから（fadedTick 起点）丸1生活日以上経っていて recentObs か stress が0でなかった件数と、進めた日数の計。【実走】',
-    '- 「…（世界の tick%40 の境目と重なった。偶然の一致）」：上の各件のうち、そのティックが以前の世界の合図の位相（貯蓄・言い値は tick%40==0、取引の覚えは tick%40==17）と同じだった件数。創始の世代は tick 0 に生まれていて本人の age と世界の tick が一致するため、本人の日の区切りが世界の境目と重なる。取引の覚えは processLedgers（tick%40==17 の交渉の引き金の見直し。今回の範囲外で残る）が読む時に薄れが進むことがある。どちらも進む量は本人・覚え自身の経過で決まる。【実走】',
+    '- 「…（世界の tick%40 の境目と同じティックだった）」：上の各件のうち、そのティックが以前の世界の合図の位相（貯蓄・言い値は tick%40==0、取引の覚えは tick%40==17）と同じだった件数。創始の世代は tick 0 に生まれていて本人の age と世界の tick が一致するため、本人の日の区切りが世界の境目と重なる。取引の覚えは processLedgers（tick%40==17 の交渉の引き金の見直し。今回の範囲外で残る）が読む時に薄れが進むことがある。どちらも進む量は本人・覚え自身の経過で決まる。【実走】',
     '- 構造確認（強制した状態。実走の事例ではない）は scripts/emergence/ownDayDecayStructureCheck.ts（D）。', ''
   );
   const EXPECT = [
