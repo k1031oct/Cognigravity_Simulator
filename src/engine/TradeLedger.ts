@@ -26,6 +26,7 @@
 
 import { meterOf, observe, observeLabel, observeReaction } from './EmergenceMeter';
 import { isSocialBeing } from '../models/SpeciesSociety';
+import { noteOwnDay, takeOwnDays } from './OwnDay';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog } from '../models/WorldState';
 import { langOf, type WorldAgent } from '../models/WorldAgent';
@@ -88,10 +89,38 @@ function hash01(a: number, b: number, c: number): number {
 
 const keyOf = (c: WorldAgent): number => (c.territoryId !== null ? c.territoryId : -(c.id + 1));
 
-function entryOf(a: WorldAgent, key: number, c: WorldAgent | null, tick: number): LedgerEntry {
+/** 近ごろの妨害・販売ストレスが、その覚え自身の1生活日ごとに薄れる割合（値は以前の processLedgers の一斉減衰と同じ） */
+const RECENT_OBS_KEEP_PER_DAY = 0.9;
+const STRESS_KEEP_PER_DAY = 0.95;
+
+/**
+ * 覚えの薄れ：その覚えが置かれてから（fadedTick を起点に）経った丸1生活日の分だけ、読む・書く前に薄れさせる。
+ * 世界の tick%40 で全員の覚えを一斉に回す処理はない（2026-12-20 その3。OwnDay）
+ */
+export function fadeEntry(state: SimulationWorldState, e: LedgerEntry): LedgerEntry {
+  e.fadedTick ??= e.lastTick;
+  const days = takeOwnDays(e, state.tick);
+  if (days > 0 && (e.recentObs !== 0 || e.stress !== 0)) {
+    e.recentObs *= RECENT_OBS_KEEP_PER_DAY ** days;
+    e.stress *= STRESS_KEEP_PER_DAY ** days;
+    noteOwnDay(state, '取引の覚え:覚え自身の経過で薄れた（読む・書く時）', 1, 17);
+    noteOwnDay(state, '取引の覚え:薄れた1生活日の数（計）', days, 17);
+  }
+  return e;
+}
+
+/** 測定用（状態を変えない）：今の tick で読んだ時の販売ストレス */
+export function stressNow(e: LedgerEntry, tick: number): number {
+  const days = Math.floor((tick - (e.fadedTick ?? e.lastTick)) / FOOD_DAY_TICKS);
+  return days > 0 ? e.stress * STRESS_KEEP_PER_DAY ** days : e.stress;
+}
+
+function entryOf(state: SimulationWorldState, a: WorldAgent, key: number, c: WorldAgent | null): LedgerEntry {
+  const tick = state.tick;
   let e = a.ledger.find((x) => x.key === key);
+  if (e) fadeEntry(state, e);
   if (!e) {
-    e = { key, ok: 0, lost: 0, obstructed: 0, commFail: 0, loss: 0, recentObs: 0, stress: 0, lang: c ? langOf(c) : 2, lastTick: tick };
+    e = { key, ok: 0, lost: 0, obstructed: 0, commFail: 0, loss: 0, recentObs: 0, stress: 0, lang: c ? langOf(c) : 2, lastTick: tick, fadedTick: tick };
     a.ledger.push(e);
     if (a.ledger.length > LEDGER_CAP) {
       // あふれたら、いちばん古く・薄い覚えを手放す
@@ -154,7 +183,7 @@ export function recordTrade(
   });
   if (L.log.length > LOG_CAP) L.log.splice(0, L.log.length - LOG_CAP);
   if (!counterpart) return;
-  const e = entryOf(recorder, keyOf(counterpart), counterpart, state.tick);
+  const e = entryOf(state, recorder, keyOf(counterpart), counterpart);
   e.lastTick = state.tick;
   e.lang = langOf(counterpart);
   switch (outcome) {
@@ -202,7 +231,7 @@ function noteViolation(state: SimulationWorldState, pact: EconomicPact, victim: 
   st.violations++;
   st.byObstruction.violation++;
   if (by) {
-    const e = entryOf(victim, keyOf(by), by, state.tick);
+    const e = entryOf(state, victim, keyOf(by), by);
     e.stress += 0.3;
   }
   // 協定が生きている間は、破りは記録と強さに残るだけで関係値は下げない（下げると敵意が増えて締め出しが重なる）。
@@ -306,7 +335,7 @@ export function noteIncidentObstruction(state: SimulationWorldState, x: WorldAge
   }
 }
 
-/** 1生活日ごと：覚えが薄れ、交渉の引き金を見て、協定の前後を評価する */
+/** 1生活日ごと：交渉の引き金を見て、協定の前後を評価する（覚えの薄れはここではなく、覚え自身の経過で進む。fadeEntry） */
 export function processLedgers(state: SimulationWorldState): void {
   if (state.tick % FOOD_DAY_TICKS !== 17) return;
   const L = state.commerce.ledger;
@@ -314,10 +343,7 @@ export function processLedgers(state: SimulationWorldState): void {
   let byId: Map<number, WorldAgent> | null = null;
   for (const a of state.agents) {
     if (a.ledger.length === 0) continue;
-    for (const e of a.ledger) {
-      e.recentObs *= 0.9;
-      e.stress *= 0.95;
-    }
+    // 覚えの薄れは世界の合図で一斉に進めない。引き金を見る前に、本人の覚えをそれぞれの経過の分だけ薄れさせる（fadeEntry）
     if (!isSocialBeing(a)) continue;
     if (a.territoryId === null || a.wealth < NEGOTIATION_COST) {
       T[a.territoryId === null ? 'homeless' : 'broke']++;
@@ -326,6 +352,7 @@ export function processLedgers(state: SimulationWorldState): void {
     const trig = a.pactLearned ? 0.6 : 1;
     for (const e of a.ledger) {
       if (e.key < 0 || e.key === a.territoryId) continue;
+      fadeEntry(state, e);
       // 引き金は本人の覚え（ledger）から決める。測定（traceTrigger）は数えるだけで、判断はその戻り値を読まない
       const c = {
         ok: e.ok >= TRIGGER_OK,
@@ -364,6 +391,7 @@ export function processLedgers(state: SimulationWorldState): void {
       if (!m || !isSocialBeing(m)) continue;
       for (const e of m.ledger) {
         if (e.key < 0 || e.key === t.id) continue;
+        fadeEntry(state, e);
         const g = agg.get(e.key) ?? { ok: 0, obs: 0, recent: 0, loss: 0, top: null, topStress: -1 };
         g.ok += e.ok;
         g.obs += e.obstructed;
@@ -480,6 +508,7 @@ function negotiate(state: SimulationWorldState, a: WorldAgent, other: number, by
     const m = byId.get(id);
     const e = m?.ledger.find((q) => q.key === own);
     if (!e) continue;
+    fadeEntry(state, e);
     theirObs += e.recentObs;
     theirOk += e.ok;
   }
@@ -540,7 +569,8 @@ export function inheritLedger(state: SimulationWorldState, dead: WorldAgent, hei
   for (const h of heirs) {
     const k = understanding(h, langOf(dead)) / heirs.length;
     for (const e of dead.ledger) {
-      const mine = entryOf(h, e.key, null, state.tick);
+      fadeEntry(state, e);
+      const mine = entryOf(state, h, e.key, null);
       mine.ok += Math.round(e.ok * k);
       mine.lost += Math.round(e.lost * k);
       mine.obstructed += Math.round(e.obstructed * k);

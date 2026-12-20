@@ -4,13 +4,12 @@
  * 市場と倉庫はない（必需品と商売 2章）。食料は作った人が自分の蓄えに持ち、腹の減った人は自分・家族の蓄えから食べ、
  * 足りなければ近くで余らせている人から買う（Trade）。子どもは買わない（親の蓄えと施しで食べる）。
  *
- * 1生活日ごとに、その日の稼ぎと使った額から貯蓄率 (稼ぎ − 支出) / (稼ぎ + 支出) を求め、
+ * 本人の1生活日ごとに（OwnDay.isOwnDayBoundary。世界の tick%40 の一斉ではない）、その日の稼ぎと使った額から貯蓄率 (稼ぎ − 支出) / (稼ぎ + 支出) を求め、
  * 貯蓄が正なら未来への執着 w4 が強まり、使い込めば弱まる（SAVINGS_W4_PER_DAY × 貯蓄率）。
  */
 
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
-import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import { FERTILE_START_RATIO } from '../data/worldConstants';
 import { clamp } from '../utils/math';
 import { isSocialBeing } from '../models/SpeciesSociety';
@@ -28,7 +27,7 @@ export function purchasedFoodShare(_state: SimulationWorldState, a: WorldAgent):
 }
 
 /**
- * 1生活日の締め：その日の稼ぎと支出から貯蓄率を求めて w4 を動かし、次の日の帳簿を開く。
+ * 本人の1生活日の締め（呼ぶのは本人の日の区切り。PopulationCarryingCapacity）：その日の稼ぎと支出から貯蓄率を求めて w4 を動かし、次の日の帳簿を開く。
  * 塩貨の目減り（溶解）や仕送りは稼ぎにも支出にも数えない。
  */
 export function settleSavingsDay(a: WorldAgent): void {
@@ -43,9 +42,4 @@ export function settleSavingsDay(a: WorldAgent): void {
   a.dayWealthStart = a.wealth;
   a.daySpend = 0;
   a.dayExemptLoss = 0;
-}
-
-/** 1生活日の境目か */
-export function isSavingsDayBoundary(tick: number): boolean {
-  return tick % FOOD_DAY_TICKS === 0;
 }

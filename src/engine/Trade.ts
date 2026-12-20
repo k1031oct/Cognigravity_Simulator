@@ -35,6 +35,7 @@ import { clamp } from '../utils/math';
 import { sellerFeel } from './space/SightChoices';
 import { nearbyAgents } from './InformationPropagation';
 import { noteActivity } from './Venues';
+import { isOwnDayBoundary, noteOwnDay } from './OwnDay';
 import { personalDailyFoodNeed } from './PopulationCarryingCapacity';
 
 /** 売り買いの相手を探す範囲（m）。声と足の届く、暮らしの範囲 */
@@ -516,18 +517,25 @@ export function buyRawNear(state: SimulationWorldState, b: WorldAgent, kind: Raw
   return got;
 }
 
-/** 1生活日ごと：売れ残っている売り手は言い値の覚えを下げ、売り切れた売り手は上げる */
+/**
+ * 本人の1生活日ごと：売れ残っている売り手は言い値の覚えを下げ、売り切れた売り手は上げる。
+ * 区切りは本人が生きてきたティック（OwnDay.isOwnDayBoundary）。世界の tick%40 で全員一斉には進めない（2026-12-20 その3）
+ */
 export function processUnsold(state: SimulationWorldState): void {
-  if (state.tick % FOOD_DAY_TICKS !== 0) return;
   for (const a of state.agents) {
+    if (!isOwnDayBoundary(a)) continue;
     const soldToday = state.tick - a.lastSoldTick < FOOD_DAY_TICKS;
     for (const k of ['food', 'gloves', 'tool', 'weapon', 'mistWater', ...RAW_KINDS] as const) {
       const left = sellable(a, k) >= (k === 'food' ? 0.25 : 1);
       if (!soldToday && left) {
         a.priceSeen[k] *= UNSOLD_DROP;
+        noteOwnDay(state, '言い値の覚え:本人の日の区切りで下げた（売れ残り）');
         // 売れ残り：その品を作る職の実績（売れ残り・相手不在の割合）に残る（WorkReturns）
         if (a.job !== null && JOB_PRODUCT[a.job]?.includes(k)) noteMiss(state, a, a.job, 'unsold');
-      } else if (soldToday && !left) a.priceSeen[k] *= SOLD_OUT_RISE;
+      } else if (soldToday && !left) {
+        a.priceSeen[k] *= SOLD_OUT_RISE;
+        noteOwnDay(state, '言い値の覚え:本人の日の区切りで上げた（売り切れ）');
+      }
     }
   }
 }

@@ -29,13 +29,15 @@ export interface LedgerEntry {
   commFail: number;
   /** 損失の累計（塩貨・食料の量） */
   loss: number;
-  /** 近ごろの妨害（1生活日ごとに0.9倍に薄れる。反復する損失の長期評価） */
+  /** 近ごろの妨害（その覚え自身の1生活日ごとに0.9倍に薄れる。TradeLedger.fadeEntry。反復する損失の長期評価） */
   recentObs: number;
   /** 販売ストレス（失敗で積まれ、成功と時間で和らぐ） */
   stress: number;
   /** 相手の言語（記録は言語を持つ） */
   lang: LangId;
   lastTick: number;
+  /** 薄れをどこまで進めたか（その覚えが置かれた tick から、丸1生活日ずつ進む。TradeLedger.fadeEntry） */
+  fadedTick: number;
 }
 
 /** 1件の取引記録（直近の一部だけを残す。累計は LedgerStats） */

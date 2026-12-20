@@ -20,7 +20,8 @@ import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import type { WorldAgent } from '../models/WorldAgent';
 import { getJobDefinition } from '../data/ecologyAndIndustries';
 import { preservedFoodTotal, rawFoodTotal, takeFood } from '../models/EcosystemGrid';
-import { purchasedFoodShare, isSavingsDayBoundary, settleSavingsDay } from './FoodMarket';
+import { purchasedFoodShare, settleSavingsDay } from './FoodMarket';
+import { isOwnDayBoundary, noteOwnDay } from './OwnDay';
 import { barterForFood, buyFood, buyToLarder, receiveCharity, CHILD_CHARITY_SHARE } from './Trade';
 import { dispose } from './WorkRounds';
 import { noteCausal, meterOf } from './EmergenceMeter';
@@ -213,7 +214,6 @@ export function processFoodConsumptionAndRegime(state: SimulationWorldState): vo
   let humans = 0;
   let dailyNeed = 0;
   let satietySum = 0;
-  const dayBoundary = isSavingsDayBoundary(state.tick);
   const cs = state.commerce;
   let byId: Map<number, WorldAgent> | null = null;
   const family = (id: number): WorldAgent | undefined => {
@@ -374,8 +374,11 @@ export function processFoodConsumptionAndRegime(state: SimulationWorldState): vo
     else if (a.vigor > 0) a.vigor = Math.max(0, a.vigor - a.body.vigorDecay / VIGOR_DECAY_TICKS);
     // 体力の上限（性差）
     if (a.energy > a.body.energyCap) a.energy = a.body.energyCap;
-    // 1生活日の締め：稼ぎと支出の釣り合い（貯蓄）が時間執着 w4 を動かす
-    if (dayBoundary) settleSavingsDay(a);
+    // 本人の1生活日の締め：稼ぎと支出の釣り合い（貯蓄）が時間執着 w4 を動かす。区切りは本人が生きてきたティック（OwnDay）で、世界の tick%40 ではない
+    if (isOwnDayBoundary(a)) {
+      settleSavingsDay(a);
+      noteOwnDay(state, '貯蓄の日の締め:本人の日の区切りで締めた');
+    }
   }
 
 

@@ -7,6 +7,7 @@
 
 import type { SimulationWorldState } from '../src/models/WorldState';
 import { createLedgerState, OBSTRUCTION_LABELS, type LedgerStats, type ObstructionKind } from '../src/models/LedgerTypes';
+import { stressNow } from '../src/engine/TradeLedger';
 
 export interface LedgerAgg {
   totals: LedgerStats;
@@ -56,7 +57,7 @@ export function collectLedger(agg: LedgerAgg, st: SimulationWorldState): void {
   }
   for (const a of st.agents) {
     for (const e of a.ledger) {
-      agg.stressSum += e.stress;
+      agg.stressSum += stressNow(e, st.tick);
       agg.stressN++;
     }
   }
