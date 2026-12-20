@@ -144,20 +144,20 @@ export interface Speaker {
   species: Species;
   tongue: LangId;
   langSkill: number[];
-  /** 母語が定着したか（出生した人間の子は false で生まれ、聞いて覚えた言葉が実用水準に達した時に true。既定 true。engine/Upbringing） */
+  /** 母語が定着したか（出生した人間の子は false で生まれ、大人の線で習熟のいちばん高い言葉が母語になった時に true。既定 true。engine/Upbringing） */
   tongueSettled?: boolean;
   langHeard?: number[];
 }
 
+type SkillHolder = { species: Species; tongue: LangId; tongueSettled?: boolean; langSkill?: number[]; langHeard?: number[] };
+
 /**
- * 話す言葉（人間は母語、海・山の民は種族の言語）。
- * 母語がまだ定着していない子（tongueSettled === false）は、これまでに本人が聞いて覚えた習熟のいちばん高い言葉を話す
- * （並べば最後に聞いた方）。まだ何も覚えていなければ、欄の既定値（tongue の初期値。親・種族・場所からは計算していない）のまま
+ * 本人が聞いて覚えた習熟のいちばん高い言葉（並べば最後に聞いた方）。習熟がすべて0なら null（最も高い言葉が存在しない）。
+ * 未定着の子の話す言葉と、大人の線での母語の定着（engine/Upbringing）が同じ選び方を使う。読むのは本人の蓄積だけ
  */
-export function spokenLang(a: { species: Species; tongue: LangId; tongueSettled?: boolean; langSkill?: number[]; langHeard?: number[] }): LangId {
-  if (a.species !== 'human') return nativeLangOf(a.species);
-  if (a.tongueSettled !== false || !a.langSkill) return a.tongue;
-  let best: LangId = a.tongue;
+export function highestSkillLang(a: SkillHolder): LangId | null {
+  if (!a.langSkill) return null;
+  let best: LangId | null = null;
   let bestSkill = 0;
   let bestHeard = -Infinity;
   for (let l = 0 as LangId; l < LANG_COUNT; l = (l + 1) as LangId) {
@@ -172,7 +172,28 @@ export function spokenLang(a: { species: Species; tongue: LangId; tongueSettled?
   return best;
 }
 
-export function speakerLang(a: { species: Species; tongue: LangId; tongueSettled?: boolean; langSkill?: number[]; langHeard?: number[] }): LangId {
+/**
+ * 話す言葉を持たない（2026-12-20 判断2）：母語が未定着で、習熟のある言葉が1つもない人間（何も覚えていない子）。
+ * この人は言葉で話さない（InformationPropagation.utter など話し手になる経路が、この人を話し手にしない）
+ */
+export function speaksNoWords(a: SkillHolder): boolean {
+  return a.species === 'human' && a.tongueSettled === false && highestSkillLang(a) === null;
+}
+
+/**
+ * 話す言葉（人間は母語、海・山の民は種族の言語）。
+ * 母語がまだ定着していない子（tongueSettled === false）は、これまでに本人が聞いて覚えた習熟のいちばん高い言葉を話す
+ * （並べば最後に聞いた方）。まだ何も覚えていない子（speaksNoWords）は話さない（2026-12-20 判断2）。その子について返る
+ * 欄の既定値（tongue の初期値）は、話す経路では使われない（話し手になる経路が speaksNoWords で止まる）。
+ * 伴侶の言葉の比べ・取引の記録の言葉の欄など、話す以外の読み手は既存のまま既定値を読む
+ */
+export function spokenLang(a: SkillHolder): LangId {
+  if (a.species !== 'human') return nativeLangOf(a.species);
+  if (a.tongueSettled !== false || !a.langSkill) return a.tongue;
+  return highestSkillLang(a) ?? a.tongue;
+}
+
+export function speakerLang(a: SkillHolder): LangId {
   return spokenLang(a);
 }
 

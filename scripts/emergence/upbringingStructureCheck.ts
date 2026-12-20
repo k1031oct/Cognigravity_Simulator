@@ -7,7 +7,8 @@
  *  U0. ソース：出生時に他人の w[3] を読む式・親の言葉を母語へ入れる式がない。習熟を伸ばす入口は既存の三つ（会話・記録・その日の身内）だけ
  *  U1. 出生直後：w4 は中立 0（親・周りの人の w4 に関わらない）、母語は未定着、習熟0、どの言葉も理解0。親の言葉は複製されない
  *  U2. 母語の蓄積は知覚した分だけ：その日に見た母の言葉は伸び、見ていない父の言葉は伸びない。声の届く所の話し手の言葉は伸び、届かない所では伸びない
- *  U3. 母語の定着：蓄積した言葉が実用水準に達した時にその言葉が母語になる（母の言葉だけを聞いた子＝母の言葉。親でない人の言葉だけを聞いた子＝その人の言葉）
+ *  U3. 母語の定着：大人の線でいちばん高い言葉が母語になる（2026-12-20 判断1・案1。U3a）。大人の線の前に実用水準に達した言葉はその時に母語になる（U3b・U3c。
+ *      子の年齢は born の 1 のまま）。母の言葉だけを聞いた子＝母の言葉。親でない人の言葉だけを聞いた子＝その人の言葉
  *  U4. w4 の蓄積は知覚した相手からだけ：知覚していない話し手・霧で知覚できない送り手からは w4 は動かない。知覚した送り手（推量あり）からは動く
  *  U5. 形成の決まり：大人の線（FERTILE_START_RATIO）で、蓄積があれば「決まった」、なければ「未形成（中立0）」
  */
@@ -130,10 +131,10 @@ const speak = (s: WorldAgent): void => {
   const w3zero = /const w3 = 0;/.test(wa) && /born && i === 3 \? v :/.test(wa);
   out.push(`U0b. 出生した人間の子は tongueSettled=false で生まれる=${bornBranch}、w4 は 0 で個体のずれ（種族の幅）を掛けない=${w3zero} ${ok(bornBranch && w3zero)}`);
   const gainCalls = (lg.match(/gain\(state, a, [^;]*\);/g) ?? []).length;
-  const settle = /if \(a\.langSkill\[lang\] >= PRACTICAL_UNDERSTANDING\) settleTongue\(state, a, lang\);/.test(lg);
+  const settle = /if \(a\.langSkill\[lang\] >= PRACTICAL_UNDERSTANDING && a\.age \/ Math\.max\(1, a\.maxAge\) < FERTILE_START_RATIO\) settleTongue\(state, a, lang, '実用水準（大人の線の前）'\);/.test(lg);
   // 習熟を伸ばす入口：hearLanguage（会話・記録から）と processLanguages の身内（その日に見た）だけ
   const hearers = ['src/engine/InformationPropagation.ts', 'src/engine/RecordedMedia.ts'].map((f) => (src(f).match(/hearLanguage\(/g) ?? []).length);
-  out.push(`U0c. Languages：gain の呼び出し ${gainCalls} か所（hearLanguage と同居の身内）、未定着の子の定着は実用水準で settleTongue=${settle}、hearLanguage の呼び出し（会話 ${hearers[0]}・記録 ${hearers[1]}） ${ok(gainCalls === 2 && settle && hearers[0] >= 1 && hearers[1] >= 1)}`);
+  out.push(`U0c. Languages：gain の呼び出し ${gainCalls} か所（hearLanguage と同居の身内）、未定着の子の大人の線の前の定着は実用水準で settleTongue=${settle}、hearLanguage の呼び出し（会話 ${hearers[0]}・記録 ${hearers[1]}） ${ok(gainCalls === 2 && settle && hearers[0] >= 1 && hearers[1] >= 1)}`);
 }
 
 // U1. 出生直後
@@ -194,8 +195,9 @@ const speak = (s: WorldAgent): void => {
     kid.age = FOOD_DAY_TICKS * (days + 1);
     seeNow(kid, mom);
     processLanguages(state);
+    processUpbringing(state);
   }
-  out.push(`U3a. 母だけを毎日見た子：${days} 日で定着=${kid.tongueSettled}、母語=${kid.tongue}（母の言葉1）、母の言葉の習熟=${kid.langSkill[1].toFixed(4)}（実用水準 ${PRACTICAL_UNDERSTANDING}）、父の言葉の習熟=${kid.langSkill[3]}、定着後の母の言葉の理解=${understanding(kid, 1)} ${ok(kid.tongueSettled && kid.tongue === 1 && kid.langSkill[3] === 0 && understanding(kid, 1) === 1)}`);
+  out.push(`U3a. 母だけを毎日見た子（本人の1生活日ごとに processLanguages と processUpbringing。2026-12-20 案1）：${days} 日目の区切りで定着=${kid.tongueSettled}（年齢 ${kid.age}／大人の線の年齢 ${Math.ceil(kid.maxAge * FERTILE_START_RATIO)}、道=${kid.upbringing!.tongueSettleRoute}）、母語=${kid.tongue}（母の言葉1）、母の言葉の習熟=${kid.langSkill[1].toFixed(4)}（実用水準 ${PRACTICAL_UNDERSTANDING}）、父の言葉の習熟=${kid.langSkill[3]}、定着後の母の言葉の理解=${understanding(kid, 1)} ${ok(kid.tongueSettled && kid.tongue === 1 && kid.langSkill[3] === 0 && understanding(kid, 1) === 1)}`);
   // 親でない人の言葉だけを聞いた子：親の言葉(1・3)ではなく、聞いた言葉(2)が母語になる
   const mom2 = human(0, 'female', 1, 0);
   const dad2 = human(3, 'male', 3, 0);

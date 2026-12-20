@@ -13,7 +13,7 @@ import type { PlayerPolicy } from './PlayerTypes';
 import type { SeenThing } from './SightTypes';
 import type { SkillId, SkillSet } from './SkillTypes';
 import { createUpbringing, type Upbringing } from './UpbringingTypes';
-import { LANG_COUNT, langPos, motherTongue, nativeLangOf, spokenLang, type LangId } from './LanguageTypes';
+import { LANG_COUNT, langPos, motherTongue, nativeLangOf, speaksNoWords, spokenLang, type LangId } from './LanguageTypes';
 import { metersToNorm } from '../data/worldScale';
 import { perceivesPerson } from '../engine/InterpreterSense';
 import type { BeliefMission } from './BeliefTypes';
@@ -112,8 +112,8 @@ export class WorldAgent {
   /** 母語（人間は山寄り1・独自2・海寄り3。海・山の民は種族の言語で、langOf が種族から読む。LanguageTypes） */
   public tongue: LangId = 2;
   /**
-   * 母語が定着したか。出生した人間の子は false で生まれ、出生後に本人が聞いて覚えた言葉の習熟が実用水準
-   * （PRACTICAL_UNDERSTANDING）に達した時に、その言葉が母語になる（engine/Upbringing。2026-12-20 設計判断項目8）。
+   * 母語が定着したか。出生した人間の子は false で生まれ、大人の線（FERTILE_START_RATIO）に達した時に、出生後に本人が聞いて覚えた
+   * 習熟のいちばん高い言葉が母語になる（engine/Upbringing。2026-12-20 判断1・案1。大人の線の前に実用水準に達した言葉はその時に）。
    * 生まれずに現れた人（第一世代・海・山の民）は true
    */
   public tongueSettled = true;
@@ -528,7 +528,7 @@ export class WorldAgent {
     if (species === 'human') recordIntellectBirth(state.learning.stats.intellectBirths, this, oppositeParent !== null);
     // 母語：出生した人間の子は、生まれた時に母語を持たない（親の言葉の複製・血統・生まれた場所の言葉からは決めない）。
     // 出生後に本人が聞いて覚えた言葉（会話を聞く・その日に一緒にいた身内の言葉。既存の Languages の学び）のうち、
-    // 習熟が実用水準に達した言葉が母語になる（engine/Upbringing.settleTongue。2026-12-20 設計判断項目8）。
+    // 大人の線で習熟のいちばん高い言葉が母語になる（engine/Upbringing。2026-12-20 設計判断項目8・判断1 案1）。
     // 生まれずに現れた人間（第一世代）は、これまでどおり血統と現れた場所で知覚した人の言葉から決まる（LanguageTypes.motherTongue）
     if (species === 'human' && parentA && parentB) {
       this.tongueSettled = false;
@@ -545,6 +545,8 @@ export class WorldAgent {
           unheard++;
           continue;
         }
+        // 2026-12-20 判断2：習熟のある言葉が1つもない未定着の子は話さないので、その場で話されている言葉に数えない
+        if (speaksNoWords(o)) continue;
         sum += langPos(langOf(o));
         n++;
       }

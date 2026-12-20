@@ -32,7 +32,7 @@ import { recordCue } from './WInference';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog } from '../models/WorldState';
 import { langOf, type WorldAgent } from '../models/WorldAgent';
-import { LANG_SHORT, understanding, type LangId } from '../models/LanguageTypes';
+import { LANG_SHORT, speaksNoWords, understanding, type LangId } from '../models/LanguageTypes';
 import { hearLanguage, isPractical } from './Languages';
 import type { EnvClocks, SandArtNode } from '../models/types';
 import type { EventMemory, InformationPacket, KnownMemory, MediumKind, RecordedMedium } from '../models/InformationTypes';
@@ -213,7 +213,8 @@ function writeRecord(state: SimulationWorldState, a: WorldAgent, m: KnownMemory)
 }
 
 function canWrite(a: WorldAgent): boolean {
-  return isSocialBeing(a) && !a.isMute && a.w[1] > WRITER_MIN_W2 && a.age / Math.max(1, a.maxAge) >= FERTILE_START_RATIO;
+  // 2026-12-20 判断2：習熟のある言葉が1つもない未定着の人は言葉で書かない（欄の既定値の言葉で書く経路を残さない）
+  return isSocialBeing(a) && !a.isMute && a.w[1] > WRITER_MIN_W2 && a.age / Math.max(1, a.maxAge) >= FERTILE_START_RATIO && !speaksNoWords(a);
 }
 
 /**

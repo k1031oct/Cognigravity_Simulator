@@ -20,7 +20,8 @@ import { langOf, type WorldAgent } from '../models/WorldAgent';
 import { isJobSkill, skillLabel, tallySkill, type Skill, type SkillId } from '../models/SkillTypes';
 import type { TradeKind } from '../models/CommerceTypes';
 import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
-import { understanding } from '../models/LanguageTypes';
+import { speaksNoWords, understanding } from '../models/LanguageTypes';
+import { bumpUpbringing } from './Upbringing';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import { metersToNorm } from '../data/worldScale';
 import { nearbyAgents } from './InformationPropagation';
@@ -226,6 +227,11 @@ export function learnTrade(state: SimulationWorldState, a: WorldAgent): boolean 
   }
   if (!skill) {
     bumpInfoLearn(state, `稼ぎの道を教わる:${bestSeen ? '荷を運ぶ姿を見た人' : '近い人'}に尋ねたが教えるほどの技がなかった`);
+    return false;
+  }
+  // 2026-12-20 判断2：教える人が習熟のある言葉を1つも持たない未定着の子なら、言葉で教えない
+  if (speaksNoWords(best)) {
+    bumpUpbringing(state, '発話:習熟のある言葉がない未定着の子が稼ぎの道を尋ねられた（話さなかった）');
     return false;
   }
   bumpInfoLearn(state, `稼ぎの道を教わる:${bestSeen ? '荷を運ぶ姿を見た覚えのある人' : '知覚しているいちばん近い人'}に会って教わった`);

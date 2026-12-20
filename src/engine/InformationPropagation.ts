@@ -20,7 +20,8 @@
 
 import { noteContactSource } from './CopresenceMeter';
 import { tellWant } from './JobDemand';
-import { understanding } from '../models/LanguageTypes';
+import { LANG_SHORT, highestSkillLang, speaksNoWords, understanding } from '../models/LanguageTypes';
+import { bumpUpbringing } from './Upbringing';
 import { langOf } from '../models/WorldAgent';
 import { hearLanguage, mediateTalk } from './Languages';
 import { noteContact } from './Relations';
@@ -250,6 +251,14 @@ export function utter(
   channel: CommChannel
 ): WorldAgent[] {
   const def = CHANNEL_DEFINITIONS[channel];
+  // 2026-12-20 判断2：母語が未定着で、習熟のある言葉が1つもない子は言葉で話さない（発話の試みとして数えない）。骨笛は言葉ではないので止めない
+  if (speaksNoWords(speaker)) {
+    if (isLanguageChannel(channel)) {
+      bumpUpbringing(state, '発話:習熟のある言葉がない未定着の子が話す番になった（話さなかった。発話に数えない）');
+      return [];
+    }
+    bumpUpbringing(state, '発話:習熟のある言葉がない未定着の子の骨笛（言葉ではない。止めていない）');
+  }
   let range = transmissionRange(state, channel, speaker, env);
   const stats = state.infoStats;
   // 霧や風で弱まる声：収まるのを待つ人は話さず（急ぎの声は別）、近寄って話す人は晴れた日に届く相手のそばまで歩いて話す
@@ -263,6 +272,14 @@ export function utter(
     speaker.energy -= APPROACH_ENERGY;
   }
   stats.utterances++;
+  if (speaker.species === 'human' && speaker.tongueSettled === false && isLanguageChannel(channel)) {
+    // 測定のみ：未定着の子の発話。習熟0・既定値の言葉の件数は、上の止めが漏れていないかを見る（漏れなければ0）
+    const top = highestSkillLang(speaker);
+    if (top === null) {
+      bumpUpbringing(state, '発話:習熟0の子が話した');
+      bumpUpbringing(state, '発話:既定値の言葉で話した');
+    } else bumpUpbringing(state, `発話:習熟のある未定着の子が話した:${LANG_SHORT[top]}`);
+  }
   const understood: WorldAgent[] = [];
   if (range <= 0 || !def.topics.includes(packet.topic)) return understood;
   const code = channel === 'bone_flute' ? FLUTE_CODE[packet.topic] : undefined;

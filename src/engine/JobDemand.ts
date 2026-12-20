@@ -29,7 +29,8 @@ import { usesRaw } from './Trade';
 import { freshOutlets, noteOutlet } from './WorkRounds';
 import { noteOwnGoods, ownWorkFor } from './OwnGoods';
 import { langOf } from '../models/WorldAgent';
-import { understanding } from '../models/LanguageTypes';
+import { speaksNoWords, understanding } from '../models/LanguageTypes';
+import { bumpUpbringing } from './Upbringing';
 
 /**
  * 需要の記憶1件（docs/human-emergence-stage1-fix-spec-2026-12-14.md 4章）：
@@ -195,6 +196,11 @@ export function tellWant(state: SimulationWorldState, asker: WorldAgent, listene
 
 /** その場に居合わせた人（reach の内、索引の順で TELL_MAX 人まで）へ尋ねる */
 export function tellWantAround(state: SimulationWorldState, asker: WorldAgent, kind: TradeKind, short: number, route: string, reach: number): void {
+  // 2026-12-20 判断2：習熟のある言葉が1つもない未定着の子は言葉で尋ねない
+  if (speaksNoWords(asker)) {
+    bumpUpbringing(state, `発話:習熟のある言葉がない未定着の子が不足を尋ねる番になった（話さなかった）:${route}`);
+    return;
+  }
   let told = 0;
   for (const o of nearbyAgents(state, asker.x, asker.y, reach)) {
     if (told >= TELL_MAX) break;

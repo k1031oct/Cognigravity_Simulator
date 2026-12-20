@@ -13,7 +13,7 @@
 import type { Species } from './types';
 import type { WorldAgent } from './WorldAgent';
 import { NATIVE_CHANNEL, translationRate } from '../data/informationChannels';
-import { speakerLang, understanding } from './LanguageTypes';
+import { speakerLang, speaksNoWords, understanding } from './LanguageTypes';
 
 export const SPECIES_LIST: readonly Species[] = ['human', 'abyssal', 'highlander'];
 
@@ -32,6 +32,8 @@ export function isNative(a: WorldAgent): boolean {
  */
 export function crossSpeciesFidelity(speaker: WorldAgent, listener: WorldAgent, inWater = false): number {
   const channel = speaker.species === 'human' && speaker.isMute ? 'finger_sign' : NATIVE_CHANNEL[speaker.species];
+  // 2026-12-20 判断2：習熟のある言葉が1つもない未定着の子は言葉で語らない（聞き手に届くものがない）
+  if (speaksNoWords(speaker)) return 0;
   const lang = speakerLang(speaker);
   if (listener.tongueSettled !== false && lang === speakerLang(listener) && (speaker.species === listener.species || channel === 'voice')) return 1;
   return translationRate(channel, listener.species, inWater) * understanding(listener, lang);

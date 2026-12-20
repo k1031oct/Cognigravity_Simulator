@@ -11,8 +11,14 @@
  *  - 材料：会話を聞いた（InformationPropagation.utter：声の届く範囲で本人の耳に届いた言葉。LEARN_PER_HEAR）・記録を読んだ（RecordedMedia）・
  *    その日に一緒にいた身内の言葉（Languages.processLanguages：その日に本人が見た母・父・伴侶。LEARN_COHABIT）。
  *    知覚していない人・世界の言葉の集計・種族の一覧表は読まない
- *  - 定着：ある言葉の習熟が実用水準（PRACTICAL_UNDERSTANDING 0.8。学習して実用水準に達したとみなす既存の線）に達した時、
- *    その言葉が母語になる（settleTongue）。親の言葉の自動の複製はない。使わない言葉の習熟は既存の衰え（DECAY_PER_DAY）で減る
+ *  - 定着（2026-12-20 判断1・案1）：子が大人の線（FERTILE_START_RATIO。w4 の形成を記録する線と同じ既存の線）に達した時、
+ *    その時点で本人の習熟がいちばん高い言葉（LanguageTypes.highestSkillLang。並べば最後に聞いた方＝話す言葉と同じ選び方）が
+ *    母語になる（settleTongue）。量ではなく順位で決める。新しい線・速さ・倍率は置かない。
+ *    大人の線の前は、案1のとおり現行の実用水準（PRACTICAL_UNDERSTANDING 0.8）に達した言葉が母語になる道も残る（Languages.gain）。
+ *    大人の線で習熟がすべて0の子はその時は定着しない（いちばん高い言葉が存在しない）。未定着のまま残るので、大人の線を過ぎた後に
+ *    習熟が付けば、その時（毎ティックの processUpbringing）にいちばん高い言葉で定着する（定着の条件「大人の線を過ぎ、習熟のある言葉がある」を
+ *    毎ティック見る形。線を一度だけの出来事にしない）。親の言葉の自動の複製はない。使わない言葉の習熟は既存の衰え（DECAY_PER_DAY）で減る
+ *  - 定着した後の扱いは既存のまま（素の理解の帯に入る。定着の瞬間に理解が跳ぶ不連続は今回の対象外で、直前・直後の値を記録する）
  *
  * w4 の形成（既存の W の経路をそのまま使う。新しい値なし）：
  *  - 材料：本人がそばで知覚した人の言動からの W の伝播（AgentInteraction：受け手が送り手を知覚している時だけ、本人の推量へ寄る）、
@@ -28,7 +34,7 @@
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import { langOf } from '../models/WorldAgent';
-import { LANG_SHORT, type LangId } from '../models/LanguageTypes';
+import { LANG_SHORT, highestSkillLang, understanding, type LangId } from '../models/LanguageTypes';
 import { FERTILE_START_RATIO } from '../data/worldConstants';
 import { bumpFamily } from './FamilyMeter';
 import { isOwnDayBoundary } from './OwnDay';
@@ -69,15 +75,31 @@ export function noteLangInput(state: SimulationWorldState, a: WorldAgent, lang: 
   bumpUpbringing(state, `母語:蓄積:${via}:${LANG_SHORT[lang]}`);
 }
 
-/** 母語の定着：習熟が実用水準に達した言葉が母語になる（Languages.gain から） */
-export function settleTongue(state: SimulationWorldState, a: WorldAgent, lang: LangId): void {
+export type TongueSettleRoute = '大人の線' | '大人の線の後（習熟が付いた時）' | '実用水準（大人の線の前）';
+
+/** 母語の定着：大人の線でいちばん高い言葉（processUpbringing）、または大人の線の前に実用水準に達した言葉（Languages.gain）が母語になる */
+export function settleTongue(state: SimulationWorldState, a: WorldAgent, lang: LangId, route: TongueSettleRoute): void {
+  const before = understanding(a, lang);
   a.tongue = lang;
   a.tongueSettled = true;
-  if (a.upbringing) a.upbringing.tongueSettledTick = state.tick;
+  const after = understanding(a, lang);
+  const u = a.upbringing;
+  if (u) {
+    u.tongueSettledTick = state.tick;
+    u.tongueSettleRoute = route;
+    u.tongueUnderstandingBefore = before;
+    u.tongueUnderstandingAfter = after;
+  }
   const ls = state.languages;
   ls.births[lang]++;
   bumpUpbringing(state, `母語:定着した:${LANG_SHORT[lang]}`);
-  if (a.upbringing) bumpUpbringing(state, '母語:定着までのTick（計）', state.tick - a.upbringing.bornTick);
+  bumpUpbringing(state, `母語:定着した道:${route}:${LANG_SHORT[lang]}`);
+  bumpUpbringing(state, `母語:定着した道:${route}:定着した言葉の理解（直前・計）`, before);
+  bumpUpbringing(state, `母語:定着した道:${route}:定着した言葉の理解（直後・計）`, after);
+  if (u) {
+    bumpUpbringing(state, '母語:定着までのTick（計）', state.tick - u.bornTick);
+    bumpUpbringing(state, `母語:定着した道:${route}:定着までのTick（計）`, state.tick - u.bornTick);
+  }
   // 測定のみ：定着した言葉が親の話す言葉と同じだったか（親が世界にいれば。判断には使わない）
   let mother: WorldAgent | undefined;
   let father: WorldAgent | undefined;
@@ -94,9 +116,31 @@ export function settleTongue(state: SimulationWorldState, a: WorldAgent, lang: L
   if (!same && mother && father) ls.shiftedBirths++;
 }
 
-/** 毎ティック：形成途中の子の w4 の未分離の変化（本人の1生活日の区切り）と、大人の線での形成の決まり */
+/**
+ * 母語の定着を大人の線で見る（毎ティック。2026-12-20 判断1・案1）。未定着の子が大人の線（FERTILE_START_RATIO）を過ぎていて、
+ * 習熟のある言葉があれば、いちばん高い言葉で定着する。読むのは本人の年齢・寿命と本人の習熟（langSkill・langHeard）だけ
+ */
+function settleTongueAtAdultLine(state: SimulationWorldState, a: WorldAgent): void {
+  if (a.species !== 'human' || a.tongueSettled !== false) return;
+  if (a.age / Math.max(1, a.maxAge) < FERTILE_START_RATIO) return;
+  const u = a.upbringing;
+  const first = !!u && !u.tongueLineReached;
+  if (u) u.tongueLineReached = true;
+  const lang = highestSkillLang(a);
+  if (lang === null) {
+    if (first) {
+      u!.tongueZeroAtLine = true;
+      bumpUpbringing(state, '母語:大人の線で習熟すべて0（その時は定着しない）');
+    }
+    return;
+  }
+  settleTongue(state, a, lang, u && !u.tongueZeroAtLine ? '大人の線' : '大人の線の後（習熟が付いた時）');
+}
+
+/** 毎ティック：大人の線での母語の定着と、形成途中の子の w4 の未分離の変化（本人の1生活日の区切り）と、大人の線での形成の決まり */
 export function processUpbringing(state: SimulationWorldState): void {
   for (const a of state.agents) {
+    settleTongueAtAdultLine(state, a);
     if (!w4Open(a)) continue;
     const u = a.upbringing!;
     const adult = a.age / Math.max(1, a.maxAge) >= FERTILE_START_RATIO;

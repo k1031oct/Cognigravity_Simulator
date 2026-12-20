@@ -22,7 +22,7 @@ import { mechanisms } from './Mechanisms';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog } from '../models/WorldState';
 import { langOf, type WorldAgent } from '../models/WorldAgent';
-import { LANG_COUNT, LANG_SHORT, PRACTICAL_UNDERSTANDING, understanding, type LangId } from '../models/LanguageTypes';
+import { LANG_COUNT, LANG_SHORT, PRACTICAL_UNDERSTANDING, speaksNoWords, understanding, type LangId } from '../models/LanguageTypes';
 import { metersToNorm } from '../data/worldScale';
 import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import { nearbyAgents } from './InformationPropagation';
@@ -31,7 +31,8 @@ import { noteRound } from './WorkReturns';
 import { noteKinRead } from './KinReadMeter';
 import { isOwnDayBoundary } from './OwnDay';
 import { bumpInfoLearn } from './InfoLearnMeter';
-import { noteLangInput, settleTongue } from './Upbringing';
+import { bumpUpbringing, noteLangInput, settleTongue } from './Upbringing';
+import { FERTILE_START_RATIO } from '../data/worldConstants';
 
 /** 1回聞くごとの習熟の伸び（残りの伸びしろ × 知性と w2 の係数に掛かる） */
 const LEARN_PER_HEAR = 0.01;
@@ -81,10 +82,11 @@ function learnRate(a: WorldAgent): number {
 
 function gain(state: SimulationWorldState, a: WorldAgent, lang: LangId, amount: number, via: string): void {
   if (a.tongueSettled === false) {
-    // 母語が未定着の子：習熟の伸びは大人と同じ式。実用水準に達した言葉が母語になる（Upbringing。2026-12-20 設計判断項目8）
+    // 母語が未定着の子：習熟の伸びは大人と同じ式。大人の線でいちばん高い言葉が母語になる（Upbringing.processUpbringing。2026-12-20 判断1・案1）。
+    // 大人の線の前に実用水準に達した言葉は、案1のとおり現行の形でその時に母語になる
     a.langSkill[lang] = Math.min(1, a.langSkill[lang] + amount * (1 - a.langSkill[lang]));
     noteLangInput(state, a, lang, via);
-    if (a.langSkill[lang] >= PRACTICAL_UNDERSTANDING) settleTongue(state, a, lang);
+    if (a.langSkill[lang] >= PRACTICAL_UNDERSTANDING && a.age / Math.max(1, a.maxAge) < FERTILE_START_RATIO) settleTongue(state, a, lang, '実用水準（大人の線の前）');
     return;
   }
   const before = isPractical(a, lang);
@@ -236,6 +238,21 @@ export function mediateTalk(state: SimulationWorldState, speaker: WorldAgent, li
  * 通じなければ近くの仲介者が取り持つ。交渉そのものが互いの言葉を学ぶ機会になる
  */
 export function tradeUnderstood(state: SimulationWorldState, b: WorldAgent, s: WorldAgent): boolean {
+  // 2026-12-20 判断2：習熟のある言葉が1つもない未定着の子は言葉で交渉しない。話す側の言葉を聞く（学ぶ）だけで、通じるのは身ぶりと物を指す分だけ。
+  // 子の側に取り持てる言葉がないので仲介も起きない（欄の既定値の言葉を交渉に使わない）
+  const bMute = speaksNoWords(b);
+  const sMute = speaksNoWords(s);
+  if (bMute || sMute) {
+    if (!bMute) hearLanguage(state, s, langOf(b));
+    if (!sMute) hearLanguage(state, b, langOf(s));
+    bumpUpbringing(state, '発話:習熟のある言葉がない未定着の子の交渉（言葉では話さない。身ぶりだけ）');
+    if (hash01(b.id, s.id, state.tick) < TRADE_GESTURE) {
+      state.languages.tradeForeignOk++;
+      return true;
+    }
+    state.languages.tradeCommFail++;
+    return false;
+  }
   const lb = langOf(b);
   const lsr = langOf(s);
   if (lb === lsr) return true;

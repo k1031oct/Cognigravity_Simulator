@@ -21,6 +21,15 @@ export interface Upbringing {
   langInputs: number[];
   /** 母語が定着したティック（-1＝まだ） */
   tongueSettledTick: number;
+  /** 大人の線（FERTILE_START_RATIO）に達したか（母語の定着を見る線。2026-12-20 判断1 案1） */
+  tongueLineReached: boolean;
+  /** 大人の線に達した時に習熟がすべて0で、その時は定着しなかった */
+  tongueZeroAtLine: boolean;
+  /** 定着した道（測定のため）：'大人の線'・'大人の線の後（習熟が付いた時）'・'実用水準（大人の線の前）'。空＝まだ */
+  tongueSettleRoute: string;
+  /** 定着した言葉の理解の、定着の直前と直後（測定のため。直前は未定着の理解＝習熟） */
+  tongueUnderstandingBefore: number;
+  tongueUnderstandingAfter: number;
 }
 
 export function createUpbringing(tick: number, langCount: number): Upbringing {
@@ -35,5 +44,10 @@ export function createUpbringing(tick: number, langCount: number): Upbringing {
     w4Unformed: false,
     langInputs: new Array(langCount).fill(0),
     tongueSettledTick: -1,
+    tongueLineReached: false,
+    tongueZeroAtLine: false,
+    tongueSettleRoute: '',
+    tongueUnderstandingBefore: 0,
+    tongueUnderstandingAfter: 0,
   };
 }

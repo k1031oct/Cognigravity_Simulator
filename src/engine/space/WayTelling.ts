@@ -12,7 +12,8 @@
 import type { SimulationWorldState } from '../../models/WorldState';
 import type { WorldAgent } from '../../models/WorldAgent';
 import { metersToNorm } from '../../data/worldScale';
-import { understanding } from '../../models/LanguageTypes';
+import { speaksNoWords, understanding } from '../../models/LanguageTypes';
+import { bumpUpbringing } from '../Upbringing';
 import { langOf } from '../../models/WorldAgent';
 import { GROW_TEACH, growIntellect } from '../LearningVectors';
 import { nearbyAgents } from '../InformationPropagation';
@@ -73,6 +74,11 @@ export function tellHazards(state: SimulationWorldState, listener: WorldAgent, s
 export function askTheWay(state: SimulationWorldState, a: WorldAgent, teachM: number, teachMore: number): boolean {
   const guide = askable(state, a, teachM);
   if (!guide) return false;
+  // 2026-12-20 判断2：尋ねた相手が習熟のある言葉を1つも持たない未定着の子なら、言葉で道を教えない
+  if (speaksNoWords(guide)) {
+    bumpUpbringing(state, '発話:習熟のある言葉がない未定着の子が道を尋ねられた（話さなかった）');
+    return false;
+  }
   const heard = hearHazards(state, a, guide);
   if (heard > 0) bumpThreatSpace(state, '危ない升:話して伝わった（迷った所を聞いた件数）', heard);
   // 聞いた升の数が足りなければ、教わるほどの道ではない（話し手が話した数を聞き手が自分の覚えと比べる）

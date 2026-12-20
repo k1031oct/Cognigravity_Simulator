@@ -14,7 +14,12 @@ export function sectionUpbringing(rs, { L, f, row, head }) {
   L.push(
     '- 「個体:8 出生:w4は中立0・母語は未定着で生まれた（人間の子）」：src/models/WorldAgent.ts の constructor（両親のある人間の出生ごと）。【実走】',
     '- 「母語:蓄積:<経路>:<言語>」：src/engine/Languages.ts の gain（母語が未定着の子の習熟が伸びた時、src/engine/Upbringing.ts の noteLangInput）。経路は「会話を聞いた」（InformationPropagation.utter → hearLanguage）・「記録を読んだ」（RecordedMedia → hearLanguage）・「その日に一緒にいた身内:母｜父｜伴侶」（Languages.processLanguages：本人の1生活日の区切りに、その日に本人が見た身内）。【実走】',
-    '- 「母語:定着した:<言語>」「母語:定着までのTick（計）」：Upbringing.settleTongue（未定着の子のある言葉の習熟が PRACTICAL_UNDERSTANDING に達した時）。【実走】',
+    '- 「母語:定着した:<言語>」「母語:定着までのTick（計）」：Upbringing.settleTongue（呼ぶ所は二つ。processUpbringing の settleTongueAtAdultLine：未定着の子が大人の線 FERTILE_START_RATIO を過ぎていて習熟のある言葉がある時、いちばん高い言葉で。Languages.gain：大人の線の前に習熟が PRACTICAL_UNDERSTANDING に達した時）。【実走】',
+    '- 「母語:定着した道:<大人の線｜大人の線の後（習熟が付いた時）｜実用水準（大人の線の前）>:<言語>」「…:定着した言葉の理解（直前・計）」「…（直後・計）」「…:定着までのTick（計）」：同じ settleTongue。道は呼んだ所で決まる（大人の線＝線に初めて達したティックに習熟あり、線の後＝線の時点で習熟すべて0だった子が後で習熟を得た時）。直前＝定着前の understanding（未定着の子は習熟そのもの）、直後＝定着後の understanding。2026-12-20 判断1・案1。【実走】',
+    '- 「母語:大人の線で習熟すべて0（その時は定着しない）」：Upbringing.settleTongueAtAdultLine（未定着の子が大人の線に初めて達したティックに highestSkillLang が null）。1人1度。【実走】',
+    '- 「発話:習熟のある言葉がない未定着の子が話す番になった（話さなかった。発話に数えない）」：InformationPropagation.utter の入口（言葉の様式で speaksNoWords の話し手。infoStats.utterances を増やさずに戻る）。「発話:習熟のある言葉がない未定着の子の骨笛（言葉ではない。止めていない）」：同じ所で様式が骨笛の時。2026-12-20 判断2。【実走】',
+    '- 「発話:習熟0の子が話した」「発話:既定値の言葉で話した」：utter の stats.utterances++ の直後（言葉の様式、未定着の人間の話し手で highestSkillLang が null）。入口の止めが漏れた時だけ増える。「発話:習熟のある未定着の子が話した:<言語>」：同じ所で習熟がある時（話した言葉＝いちばん高い言葉）。【実走】',
+    '- 「発話:習熟のある言葉がない未定着の子が不足を尋ねる番になった（話さなかった）:<経路>」（JobDemand.tellWantAround）・「…道を尋ねられた（話さなかった）」（space/WayTelling.askTheWay）・「…稼ぎの道を尋ねられた（話さなかった）」（Skills.learnTrade）・「…交渉（言葉では話さない。身ぶりだけ）」（Languages.tradeUnderstood）：話し手になる他の経路の止め。記録を書く（RecordedMedia.canWrite）・概念と学びの語り（SpeciesSociety.crossSpeciesFidelity が0を返す）・第一世代の母語の場の言葉（WorldAgent の constructor で数えない）は欄なし（構造確認で見る）。【実走】',
     '- 「母語:定着した言葉が生きている親の話す言葉と同じ｜どれとも違う」「母語:定着した時に親が世界にいない（比べない）」：同じ所。測定のみ（判断は親の言葉を読まない）。【実走】',
     '- 「w4:蓄積:<経路>:<母｜父｜伴侶｜その他の人>」「w4:蓄積量（絶対値の計）:<経路>」：Upbringing.noteW4Input。経路は「そばで知覚した人の言動（W の伝播）」（AgentInteraction：受け手が送り手を知覚した後）・「聞き取れた会話（接触記憶）」「読んだ記録（接触記憶）」（Relations.noteContact）・「説法」（BeliefMissions）。形成途中（大人の線の前）の子の w4 が動いた時だけ。【実走】',
     '- 「w4:蓄積:<経路>:出どころの人を今は知覚していない（寄せる先は以前に知覚して得た本人の推量）」：会話・説法で、その時に子が話し手を perceivesPerson で知覚していなかった件（W を寄せる先は本人の推量で、推量は知覚した言動からしか動かない）。【実走】',
