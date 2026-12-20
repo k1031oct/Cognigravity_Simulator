@@ -617,6 +617,14 @@ function barterRate(s: WorldAgent, b: WorldAgent, kind: TradeKind): number {
 function noteBarter(state: SimulationWorldState, giver: WorldAgent, taker: WorldAgent, kind: TradeKind, qty: number, food: number, why: string): void {
   dispose(state, giver, outKindOf(kind), qty, 'traded');
   dispose(state, taker, 'food', food, 'traded');
+  // 交換で相手に渡した品は、渡した側の本人の履歴で「売った」に数える（対価が塩貨か品かで区別しない。2026-12-20 判断7。OwnGoods）。
+  // 品を渡した giver と、食料を渡した taker の両方
+  noteSoldGood(state, giver, kind);
+  noteOwnGoods(state, `記録:交換で渡した:${kind}`);
+  if (food > 1e-9) {
+    noteSoldGood(state, taker, 'food');
+    noteOwnGoods(state, '記録:交換で渡した:food');
+  } else noteOwnGoods(state, '記録:交換で食料が0（食料の側は数えない）');
   noteCausal(state, `barter:${why}`);
   // 交換が、渡した側・受けた側の需要の記憶（相手まで）にあったか（測定のみ）
   noteDemandLink(state, taker, null, 'trade', kind, giver.id);

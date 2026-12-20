@@ -40,6 +40,8 @@ import { currentEconomyTerritory, forEachEconomy, inEconomyScope } from "./Local
 import { isContractedGuard, isOrganizedPoor, reviewOrganizations } from "./OrganizationSystem";
 import { territoryLabel } from "../models/TerritoryTypes";
 import { followsVeinRumor } from "./InformationPropagation";
+import { noteSkirmish, skirmishActor } from "./MiningSkirmishSense";
+import { perceivesPerson } from "./InterpreterSense";
 import { reportDeed } from './Renown';
 import { noteCrossIncident } from './OrganizationSystem';
 
@@ -157,12 +159,22 @@ function tryMiningSkirmish(
       // 強欲な者に加えて、同じ鉱脈の噂を聞いて押しかけた者も奪い合いに加わる（InformationPropagation）
       (a.w[2] > MINING_W3 || followsVeinRumor(state, a)),
   );
-  // 鉱脈が少ないほど奪い合いは激しくなる
-  const competition = Math.min(2, miners.length / Math.max(1, state.shiohakuNodes.length));
-  const lit = fuseLit(state, "mining_skirmish", miners.length >= 2 ? 0.2 + competition : 0);
-  if (!lit || !lowTide || state.shiohakuNodes.length === 0 || miners.length < 2) return;
-  // 最も強欲な2人が鉱脈を奪い合い、体力・強欲・手持ちの富（道具）で勝敗が決まる
-  const [a, b] = pickPair(miners, (x) => x.w[2]);
+  // 鉱脈が少ないほど奪い合いは激しくなる。激しさは行為者本人の知覚だけで決まる（目に入る鉱脈と、知覚している他の鉱夫。
+  // 世界の鉱夫の数・世界の結節の総数は読まない。2026-12-20 判断5。MiningSkirmishSense）
+  noteSkirmish(state, '判断:見た（Tick）');
+  const sight = skirmishActor(state, miners);
+  noteSkirmish(state, sight ? '判断:奪い合いの場にいる行為者あり（Tick）' : '判断:奪い合いの場にいる行為者なし（火種を溜めない。Tick）');
+  const lit = fuseLit(state, "mining_skirmish", sight ? 0.2 + sight.competition : 0);
+  if (lit && sight && !lowTide) noteSkirmish(state, '火種は満ちたが干潮でない（Tick）');
+  if (!lit || !lowTide || !sight) return;
+  // 行為者と、行為者が知覚している鉱夫のうち最も強欲な者が鉱脈を奪い合い、体力・強欲・手持ちの富（道具）で勝敗が決まる
+  const a = sight.actor;
+  const b = sight.rivals[0];
+  noteSkirmish(state, '起きた（件）');
+  noteSkirmish(state, '起きた:行為者の目に入る鉱脈（計）', sight.veinsSeen);
+  noteSkirmish(state, '起きた:行為者が知覚した鉱夫・本人を含む（計）', 1 + sight.rivals.length);
+  noteSkirmish(state, '起きた:激しさ（計）', sight.competition);
+  if (!perceivesPerson(state, a, b)) noteSkirmish(state, '監査:相手を行為者が知覚していなかった（件）');
   const power = (x: WorldAgent): number =>
     x.energy + x.w[2] * 30 + Math.min(20, x.wealth / 5);
   const [winner, loser] = power(a) >= power(b) ? [a, b] : [b, a];

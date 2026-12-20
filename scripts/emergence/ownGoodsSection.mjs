@@ -13,7 +13,8 @@ export function sectionOwnGoods(rs, { L, f, row, head }) {
   L.push('### カウンタの定義（対象経路・増やす条件と場所）。表の名前はコードの欄の名前そのまま（接頭辞「本人の品:」を除く）', '');
   L.push(
     '- 「記録:作った:<品の欄>」：src/engine/WorkRounds.finishProduction（作った量が0より多い一巡りを作り終えた時）と WorkRounds.producedLot（一度に作り終えた品）から src/engine/OwnGoods.noteMadeGood。本人の ownGoods に（品の欄×巡りの技能）の1件を書く・足す。【実走】',
-    '- 「記録:売った:<品>」：src/engine/Trade.noteDeal（売り買いが成った時）から OwnGoods.noteSoldGood。売り手の ownGoods に（品の欄×売った時の本人の職）の1件を書く・足す。【実走】',
+    '- 「記録:売った:<品>」：src/engine/Trade.noteDeal（売り買いが成った時）と Trade.noteBarter（交換が成った時。2026-12-20 判断7から）から OwnGoods.noteSoldGood。売り手・交換で品を渡した側の ownGoods に（品の欄×その時の本人の職）の1件を書く・足す。対価の有無で区別しない。【実走】',
+    '- 「記録:交換で渡した:<品>」：上の「記録:売った」のうち Trade.noteBarter から数えた分（品を渡した側は <品>、食料を渡した側は food）。「記録:交換で食料が0（食料の側は数えない）」：noteBarter で移った食料が0だった件。測定のみ。【実走】',
     '- 「見直し:履歴の品で見込みが決まった（人）」「見直し:履歴なし（どの働き方にも品を仮定しない）」「見直し:履歴の品で見込みが決まった働き方（件）」「見直し:うち今の職でない働き方（件）」：src/engine/JobAssignment.reviewJobs の見直しのたび（見直した人1人につき1回、noteReviewGoods）。priceHope と同じ OwnGoods.ownKindsUnder で、全職のうち本人がその働き方で作った・売った品のある職を数える。測定のみ。【実走】',
     '- 「尋ねられた品:聞き手の履歴で作り手と決まった」「…（今の職と違う働き方）」「尋ねられた品:聞き手に履歴なし（作り手としない）」：src/engine/JobDemand.producerJob（tellWant から。尋ねた人に支払いの見込みがあり、言葉が通じた時）。聞き手本人の履歴（OwnGoods.ownWorkFor、職の働き方だけ）で決める。【実走】',
     '- 「売れ残り:履歴の働き方の実績へ返した」「…（今の職と違う働き方）」「売れ残り:履歴なし（どの働き方の実績へも返さない）」：src/engine/Trade.processUnsold（本人の日の区切りで、今日売れず、売れる量が残っている品ごと）。【実走】',

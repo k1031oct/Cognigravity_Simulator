@@ -20,7 +20,7 @@ export function sectionPlaceCapacity(rs, { L, f, row, head }) {
   L.push('## 砂絵・潮珀結節の場所ごとの容量（世界の総数の上限の置き換え。2026-12-20 設計判断項目5）', '');
   L.push('### カウンタの定義（対象経路・増やす条件と場所）。表の名前はコードの欄の名前そのまま（接頭辞「場所の容量:」を除く）', '');
   L.push(
-    '- 場所：粗い場の区画（src/models/SpaceTypes.coarseIndex。16列×24行＝384区画。placeClimate が霧・風を読む区画、霧水の在庫の区画と同じ）。番号は 行×16＋列。容量は区画ごとに 砂絵 scaleCount(5)、結節 scaleCount(30)（src/engine/PlaceCapacity）。',
+    '- 場所：粗い場の区画（src/models/SpaceTypes.coarseIndex。16列×24行＝384区画。placeClimate が霧・風を読む区画、霧水の在庫の区画と同じ）。番号は 行×16＋列。容量は区画ごとに 砂絵 5、結節 30（src/engine/PlaceCapacity。2026-12-20 判断6から素の基本値で、populationFactor を掛けない。以前は scaleCount(5)＝28、scaleCount(30)＝165）。',
     '- 「砂絵:描けた:稜線の共鳴:<場所>」「砂絵:その場所の容量で描けなかった:稜線の共鳴:<場所>」：src/models/BandStages.homeStage（故郷の帯の段・本人の身体の共鳴が sand）。本人の体力が100以上の Tick に、本人のいる場所の区画にいまある砂絵の数が容量未満なら「描けた」（砂絵を1つ置く）、容量以上なら「描けなかった」。【実走】',
     '- 「砂絵:描けた:押し出された記憶:<場所>」「砂絵:その場所の容量で描けなかった:押し出された記憶:<場所>」：src/engine/RecordedMedia.onMemoryDisplaced（記憶が押し出された山の民。記録を書く人でない・体力25以上）。本人のいる場所の区画で同じ判定。「描けた」はその場所の容量の判定を通った件数で、その後の「近くの同じ記録」（hasNearbyRecord）で描かなかった分を含む（その分は別に数えていない＝未分離）。【実走】',
     '- 「潮珀:吐けた:<場所>」「潮珀:その場所の容量で吐けなかった:<場所>」：src/models/BandStages.shedAmber（awayStage から。海の身体・濁り ABYSSAL_SHED_NOISE 以上・本人が潮間帯にいる Tick）。本人のいる座標（世界の端 0.02〜0.98 の既存の制限つき）の区画にいまある結節の数で判定。吐けなかった時は従来どおり shedBlockedTick を立てる（排出の滞り。NativeProblems）。【実走】',

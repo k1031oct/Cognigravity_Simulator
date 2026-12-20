@@ -38,9 +38,13 @@ for (let i = 0; i < 5; i++) engine.step();
 const out: string[] = [];
 const ok = (c: boolean): string => (c ? '成立' : '【不成立】');
 const env = { ...computeEnvClocks(state), rhythmProgress: 0.4 };
-const SAND_CAP = scaleCount(state.scale, SAND_ARTS_PER_PLACE);
-const NODE_CAP = scaleCount(state.scale, NODES_PER_PLACE);
-out.push(`容量（区画ごと）：砂絵 ${SAND_CAP}（scaleCount(${SAND_ARTS_PER_PLACE})）、結節 ${NODE_CAP}（scaleCount(${NODES_PER_PLACE})）`);
+// 2026-12-20 判断6：区画ごとの容量は素の基本値（populationFactor を掛けない）
+const SAND_CAP = SAND_ARTS_PER_PLACE;
+const NODE_CAP = NODES_PER_PLACE;
+// 世界の総数の比べ（P1〜P4 の「世界の総数が従来の上限以上でも」）は、従来の世界の上限 scaleCount(基の値) を使う
+const OLD_WORLD_SAND = scaleCount(state.scale, SAND_ARTS_PER_PLACE);
+const OLD_WORLD_NODE = scaleCount(state.scale, NODES_PER_PLACE);
+out.push(`容量（区画ごと）：砂絵 ${SAND_CAP}、結節 ${NODE_CAP}（素の基本値。populationFactor を掛けない）。従来の世界の上限：砂絵 ${OLD_WORLD_SAND}、結節 ${OLD_WORLD_NODE}`);
 
 // P0
 {
@@ -84,7 +88,7 @@ const fillNodes = (x: number, y: number, n: number): void => {
   const pe = capacityPlaceOf(FREE.x, FREE.y);
   state.sandArts = [];
   fillSand(FULL.x, FULL.y, SAND_CAP);
-  fillSand(0.5, 0.05, 3); // 世界の総数を従来の上限以上にする（別の場所）
+  fillSand(0.5, 0.05, OLD_WORLD_SAND - SAND_CAP + 3); // 世界の総数を従来の世界の上限以上にする（別の場所）
   const run = (pos: { x: number; y: number }): { own: number; total: number } => {
     h.x = pos.x; h.y = pos.y; h.energy = 100;
     const place = capacityPlaceOf(pos.x, pos.y);
@@ -97,7 +101,7 @@ const fillNodes = (x: number, y: number, n: number): void => {
   out.push(`P1. 稜線の共鳴：容量いっぱい（${SAND_CAP}）の場所 ${pf} で描こうとした：その場所の増分 ${r1.own}、世界の増分 ${r1.total} ${ok(r1.own === 0 && r1.total === 0)}`);
   const before = state.sandArts.length;
   const r2 = run(FREE);
-  out.push(`P1. 稜線の共鳴：世界の総数 ${before}（従来の世界の上限 ${SAND_CAP} 以上）で、空きのある場所 ${pe} で描いた：その場所の増分 ${r2.own}、世界の増分 ${r2.total} ${ok(r2.own === 1 && r2.total === 1)}`);
+  out.push(`P1. 稜線の共鳴：世界の総数 ${before}（従来の世界の上限 ${OLD_WORLD_SAND} 以上）で、空きのある場所 ${pe} で描いた：その場所の増分 ${r2.own}、世界の増分 ${r2.total} ${ok(r2.own === 1 && r2.total === 1)}`);
   // 同じ場所を容量まで描き重ねる
   let drew = 0;
   for (let i = 0; i < SAND_CAP + 3; i++) drew += run(FREE).own;
@@ -114,7 +118,7 @@ const fillNodes = (x: number, y: number, n: number): void => {
   state.sandArts = [];
   state.infoRecords = [];
   fillSand(FULL.x, FULL.y, SAND_CAP);
-  fillSand(0.5, 0.05, 3);
+  fillSand(0.5, 0.05, OLD_WORLD_SAND - SAND_CAP + 3);
   const mem = (): KnownMemory => ({ packet: newPacket(state, 'vein', state.infoStats.nextPacketId, 0.5, 0.7, '潮珀鉱脈', 999), fidelity: 1, heardTick: state.tick, via: 'witness' });
   const run = (pos: { x: number; y: number }): { own: number; total: number } => {
     h.x = pos.x; h.y = pos.y; h.energy = 100;
@@ -128,7 +132,7 @@ const fillNodes = (x: number, y: number, n: number): void => {
   out.push(`P2. 押し出された記憶：容量いっぱいの場所 ${capacityPlaceOf(FULL.x, FULL.y)}：その場所の増分 ${r1.own}、世界の増分 ${r1.total} ${ok(r1.own === 0 && r1.total === 0)}`);
   const before = state.sandArts.length;
   const r2 = run(FREE);
-  out.push(`P2. 押し出された記憶：世界の総数 ${before} で、空きのある場所 ${capacityPlaceOf(FREE.x, FREE.y)}：その場所の増分 ${r2.own}、世界の増分 ${r2.total} ${ok(r2.own === 1 && r2.total === 1)}`);
+  out.push(`P2. 押し出された記憶：世界の総数 ${before}（従来の世界の上限 ${OLD_WORLD_SAND} 以上）で、空きのある場所 ${capacityPlaceOf(FREE.x, FREE.y)}：その場所の増分 ${r2.own}、世界の増分 ${r2.total} ${ok(r2.own === 1 && r2.total === 1)}`);
   let drew = 0;
   // 同じ場所に重ねると「近くの同じ記録」の判断が先に効かないよう、毎回別の記憶（別の rootId）
   for (let i = 0; i < SAND_CAP + 3; i++) drew += run(FREE).own;
@@ -150,7 +154,7 @@ const fillNodes = (x: number, y: number, n: number): void => {
   const FREE = { x: 0.66, y: 0.6 };
   state.shiohakuNodes = [];
   fillNodes(FULL.x, FULL.y, NODE_CAP);
-  fillNodes(0.5, 0.74, 3);
+  fillNodes(0.5, 0.74, OLD_WORLD_NODE - NODE_CAP + 3);
   const run = (pos: { x: number; y: number }): { own: number; total: number; zone: string } => {
     s.x = pos.x; s.y = pos.y; s.noise = ABYSSAL_SHED_NOISE + 10; s.cycleState = 'excursion';
     const place = capacityPlaceOf(pos.x, pos.y);
@@ -163,7 +167,7 @@ const fillNodes = (x: number, y: number, n: number): void => {
   out.push(`P3. 潮珀：容量いっぱい（${NODE_CAP}）の場所 ${capacityPlaceOf(FULL.x, FULL.y)}（領域 ${r1.zone}）で吐こうとした：その場所の増分 ${r1.own}、世界の増分 ${r1.total}、吐けなかった印（shedBlockedTick=${s.shedBlockedTick}／今 ${state.tick}） ${ok(r1.own === 0 && r1.total === 0 && s.shedBlockedTick === state.tick)}`);
   const before = state.shiohakuNodes.length;
   const r2 = run(FREE);
-  out.push(`P3. 潮珀：世界の総数 ${before}（従来の世界の上限 ${NODE_CAP} 以上）で、空きのある場所 ${capacityPlaceOf(FREE.x, FREE.y)}：その場所の増分 ${r2.own}、世界の増分 ${r2.total} ${ok(r2.own === 1 && r2.total === 1)}`);
+  out.push(`P3. 潮珀：世界の総数 ${before}（従来の世界の上限 ${OLD_WORLD_NODE} 以上）で、空きのある場所 ${capacityPlaceOf(FREE.x, FREE.y)}：その場所の増分 ${r2.own}、世界の増分 ${r2.total} ${ok(r2.own === 1 && r2.total === 1)}`);
   // 同じ場所を容量まで
   const pe = capacityPlaceOf(FREE.x, FREE.y);
   let shed = 0;
@@ -193,10 +197,10 @@ const fillNodes = (x: number, y: number, n: number): void => {
   out.push(`P4. 深海結晶：浮かぶ場所 ${place}（x ${x.toFixed(3)}, y ${y.toFixed(3)}）が容量いっぱい：その場所の増分 ${r1.own}、世界の増分 ${r1.total}、深海記憶 400→${r1.core} ${ok(r1.own === 0 && r1.total === 0 && r1.core === 400)}`);
   state.shiohakuNodes = [];
   fillNodes(0.2, 0.72, NODE_CAP);
-  fillNodes(0.8, 0.72, 3);
+  fillNodes(0.8, 0.72, OLD_WORLD_NODE - NODE_CAP + 3);
   const before = state.shiohakuNodes.length;
   const r2 = tryRise();
-  out.push(`P4. 深海結晶：世界の総数 ${before}（従来の世界の上限以上。別の場所に）で、浮かぶ場所 ${place} は空き：その場所の増分 ${r2.own}、世界の増分 ${r2.total}、深海記憶 400→${r2.core.toFixed(2)} ${ok(r2.own === 1 && r2.total === 1 && r2.core < 400)}`);
+  out.push(`P4. 深海結晶：世界の総数 ${before}（従来の世界の上限 ${OLD_WORLD_NODE} 以上。別の場所に）で、浮かぶ場所 ${place} は空き：その場所の増分 ${r2.own}、世界の増分 ${r2.total}、深海記憶 400→${r2.core.toFixed(2)} ${ok(r2.own === 1 && r2.total === 1 && r2.core < 400)}`);
 }
 
 for (const l of out) console.log(l);
