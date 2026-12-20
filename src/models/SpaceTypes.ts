@@ -471,6 +471,8 @@ export interface AgentSpatial {
   dens: Map<number, number>;
   /** 見て覚えているもの（器なので数に上限がある）・続けて見えなかった／見誤った数・見えた集まりに加わった最後のティック */
   seen: Map<number, SeenThing>;
+  /** 見回りで着いて確かめた場所（見えたものの鍵 → ティック。Patrol。覚えている場所の分だけ） */
+  patrolled: Map<number, number>;
   unseenRun: number;
   misseenRun: number;
   joinedTick: number;
@@ -506,7 +508,7 @@ export function createAgentSpatial(): AgentSpatial {
     stray: 0, astrayUntil: -1, astrayTurn: 0, inMistTrip: false, jostle: 0, unheardRun: 0,
     strayLevel: 0, unheardLevel: 0, spillLevel: 0, omenLevel: 0, unseenLevel: 0, misseenLevel: 0, trappedLevel: 0, caveinLevel: 0, decayLevel: 0, denLevel: 0, talkLevel: 0, beastTongue: 0, avoidBeastUntil: -1, interpreterId: null, interpreterUntil: -1, talkTick: -9999,
     waitClearUntil: -1, hushUntil: -1, bindUntil: -1, lightUntil: -1, speakCloseUntil: -1, noteUntil: -1, avoidOmenUntil: -1, stopDigUntil: -1, avoidCaveUntil: -1, lookTwiceUntil: -1, spareUntil: -1, avoidDenUntil: -1, raidUntil: -1, dens: new Map(),
-    seen: new Map(), unseenRun: 0, misseenRun: 0, joinedTick: -9999,
+    seen: new Map(), patrolled: new Map(), unseenRun: 0, misseenRun: 0, joinedTick: -9999,
     trapped: null, rescue: null, caveinTick: -1,
     omens: new Map(), lastX: 0, lastY: 0,
     known: new Map(), memories: [], amber: 0, amberX: 0, amberY: 0, heavy: null,

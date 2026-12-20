@@ -45,6 +45,7 @@ import { AMBER_KG, fitLoad } from '../engine/space/Load';
 import { stayIfTooYoung } from '../engine/ChildWork';
 import { effectHere, noteAutonomyBranch } from '../engine/PlaceEffect';
 import { benchFor, noteBench, noteBenchMade } from '../engine/WorkBench';
+import { notePatrol, patrolAim, patrolArrive } from '../engine/Patrol';
 
 /** 自宅で休んで体力を戻せる近さ（既存の値。体力35未満の自宅休息と夜の休息で同じ） */
 const HOME_REST_NEAR = 0.05;
@@ -385,12 +386,15 @@ export function behaveHuman(
   }
 
   if (behavior === 'patrol') {
-    agent.intent = '独自人間周期[昼]：広場と前線を見回る';
-    bumpFamily(state, '職場:見回り:式（集まり場±sin(tick)。置き換えていない）');
+    // 見回る先は、本人が覚えている受け持ち（住まいから通える距離）の人の住む・集まる場所のうち、いちばん長く確かめていない所
+    // （Patrol。2026-12-20 その7）。覚えている場所がなければ住まい。集まり場±sin(tick) のような世界の式による行き先・順序はない
+    const aim = patrolAim(state, agent);
+    agent.intent = aim.thing ? '独自人間周期[昼]：覚えている場所を見回る' : '独自人間周期[昼]：住まいのまわりを見回る';
+    bumpFamily(state, aim.thing ? '職場:見回り:本人が覚えている場所' : '職場:見回り:住まい');
     markWork(state, agent);
     agent.gainTransgression(boundaryTouch(agent, PATROL_TRANSGRESSION), state);
-    const c = gatherPlace(state, agent);
-    return { x: clamp(c.x + Math.sin(state.tick * 0.02 + agent.id) * metersToNorm(state.scale, 400), 0.02, 0.98), y: c.y };
+    notePatrol(state, agent, aim, patrolArrive(state, agent, aim));
+    return { x: aim.x, y: aim.y };
   }
 
   if (behavior === 'tavern') {
