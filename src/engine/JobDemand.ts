@@ -25,7 +25,7 @@ import { noteCausal } from './EmergenceMeter';
 import { clamp } from '../utils/math';
 import { metersToNorm } from '../data/worldScale';
 import { RAW_KINDS } from '../models/CommerceTypes';
-import { usesRaw } from './Trade';
+import { seenUsesRaw } from './OwnRawUse';
 import { freshOutlets, noteOutlet } from './WorkRounds';
 import { noteOwnGoods, ownWorkFor } from './OwnGoods';
 import { langOf } from '../models/WorldAgent';
@@ -284,7 +284,8 @@ export function seenJobSignals(state: SimulationWorldState, a: WorldAgent): Seen
   for (const o of seen) {
     if (o.job) rivals[o.job]++;
     // 原料を仕事で使う人を見た：その原料の売り先として覚える（WorkRounds）
-    for (const k of RAW_KINDS) if (usesRaw(o, k)) noteOutlet(state, a, k, o);
+    // 知覚した相手だけ（判断14。OwnRawUse.seenUsesRaw。知覚していない相手は使う人と読めない）
+    for (const k of RAW_KINDS) if (seenUsesRaw(state, a, o, k, '職の見直しで見た人')) noteOutlet(state, a, k, o);
   }
   const n = seen.length + 1;
   const humansSeen = seen.filter((o) => o.species === 'human');

@@ -19,6 +19,7 @@ import { noteMiss } from './WorkReturns';
 import { dispose, noteOutlet, outKindOf, freshOutlets } from './WorkRounds';
 import { noteCausal } from './EmergenceMeter';
 import { noteOwnGoods, noteSoldGood, ownWorkFor } from './OwnGoods';
+import { seenUsesRaw, usesOwnRaw } from './OwnRawUse';
 import { noteFlow } from './OwnedStock';
 import { noteDemandLink, noteShortage } from './JobDemand';
 import { traceDeal } from './TradeTrace';
@@ -95,21 +96,11 @@ export function sellable(a: WorldAgent, kind: TradeKind): number {
 
 /** 原料を売るときに手元に残す量 */
 const RAW_KEEP = 0.5;
-/** 自分の仕事で使う原料（作り手・治療者は売らない） */
-export function usesRaw(a: WorldAgent, kind: RawKind): boolean {
-  switch (kind) {
-    case 'rawShiohaku':
-      return a.job === 'minter';
-    case 'materials':
-      return a.job === 'artisan' || a.job === 'weaponsmith' || a.job === 'builder';
-    case 'reeds':
-      return a.job === 'weaponsmith';
-    case 'mistMoss':
-      return a.job === 'apothecary';
-    case 'herbs':
-      return a.job === 'apothecary' || a.job === 'salt_scraper' || a.job === 'bell_warden';
-  }
-}
+/**
+ * 自分の仕事で使う原料（売らない）：本人の履歴（今の職でその原料を使った記録）で決まる。職の名の固定表は使わない
+ * （2026-12-21 判断14。OwnRawUse）。履歴がなければ「該当なし」
+ */
+export const usesRaw = (a: WorldAgent, kind: RawKind): boolean => usesOwnRaw(a, kind);
 
 function takeGood(l: WarehouseInventory, kind: GoodKind | RawKind, n: number): void {
   if (isRawKind(kind)) l[kind] -= n;
@@ -638,8 +629,9 @@ function noteBarter(state: SimulationWorldState, giver: WorldAgent, taker: World
 }
 
 /** その品を受け取ってくれるか：自分の仕事で使う原料、売り先を知っている原料、持っていない道具・手袋 */
-function accepts(state: SimulationWorldState, o: WorldAgent, kind: TradeKind): boolean {
-  if (isRawKind(kind)) return usesRaw(o, kind) || freshOutlets(state, o, kind) > 0;
+function accepts(state: SimulationWorldState, b: WorldAgent, o: WorldAgent, kind: TradeKind): boolean {
+  // 原料：相手がその原料を仕事で使う人かは、持ちかける b が相手をいま知覚している時だけ読める（判断14。OwnRawUse.seenUsesRaw）
+  if (isRawKind(kind)) return seenUsesRaw(state, b, o, kind, '交換の相手') || freshOutlets(state, o, kind) > 0;
   if (kind === 'tool') return !o.hasTool && o.larder.tools < 1;
   if (kind === 'gloves') return !o.hasGloves && o.larder.wares < 1;
   return false;
@@ -659,7 +651,9 @@ export function offerHeldRaw(state: SimulationWorldState, s: WorldAgent): number
     if (stock < 0.5) continue;
     const buyers: WorldAgent[] = [];
     for (const o of nearbyAgents(state, s.x, s.y, r)) {
-      if (o === s || !isSocialBeing(o) || o.spatial.trapped || !usesRaw(o, kind) || Math.hypot(o.x - s.x, o.y - s.y) > r) continue;
+      if (o === s || !isSocialBeing(o) || o.spatial.trapped || Math.hypot(o.x - s.x, o.y - s.y) > r) continue;
+      // その原料を使う人かは、売り込む s が知覚している相手だけ読める（判断14。OwnRawUse.seenUsesRaw）
+      if (!seenUsesRaw(state, s, o, kind, '売り込みの相手')) continue;
       buyers.push(o);
     }
     buyers.sort((x, y) => Math.hypot(x.x - s.x, x.y - s.y) - Math.hypot(y.x - s.x, y.y - s.y) || x.id - y.id);
@@ -727,7 +721,7 @@ export function barterForFood(state: SimulationWorldState, b: WorldAgent, want: 
   for (const o of offers) {
     if (got >= want - 1e-6) break;
     for (const kind of goods) {
-      if (!accepts(state, o.s, kind) || !negotiable(state, b, o.s, kind)) continue;
+      if (!accepts(state, b, o.s, kind) || !negotiable(state, b, o.s, kind)) continue;
       const rate = barterRate(b, o.s, kind);
       const have = sellable(b, kind);
       const unit = isRawKind(kind) ? 0.1 : 1;

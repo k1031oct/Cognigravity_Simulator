@@ -4,12 +4,13 @@
  * 使い方: npx tsx scripts/emergence/handOffStructureCheck.ts
  *  H0. ソース：出生時の自動の分与（wealth×0.15・parentA?.hasGloves）がなく、constructor は塩貨0・素手。手渡しは ParentHandOff だけ
  *  H1. 出生：塩貨・手袋を持つ両親から子が生まれても、親の持ち分は動かず、子は塩貨0・素手・手渡しの記録なし
- *  H2. 在場（AT_VENUE_M の内）し知覚している、不足した子へ、親の余りから渡る。保存量が合う。身に着けた手袋は親に残る。記録が両方に残る
+ *  2026-12-21 判断8：見直し（parentHandOff）では手袋だけ。塩貨は子の声からだけ（scripts/emergence/childVoiceRawStructureCheck.ts）
+ *  H2. 在場（AT_VENUE_M の内）し知覚している、手袋の不足した子へ、親の余りの細工物から渡る。子に買い課題があっても塩貨は動かない。記録が両方に残る
  *  H3. 不在（知覚しているが AT_VENUE_M の外）の子へは渡らない。知覚していない子へも渡らない（何も動かない）
- *  H4. 親の確保分を割っては渡らない（手持ちが確保分以下なら渡らない。確保分を超える分だけ渡る）。余りの細工物がなければ手袋は渡らない
+ *  H4. 余りの細工物がなければ手袋は渡らない。確保分を超える塩貨があっても見直しでは渡らない
  *  H5. 親でない人からは渡らない（子の一覧に入れても、親子関係を確かめて渡さない）
- *  H6. 課題を持たない子（不足が読めない子）へ塩貨は渡らない
- *  H7. 毎ティックの処理（processParentHandOff）が、位相の合う親から在場する子へ渡す
+ *  H6. 手袋の不足のない子へは何も渡らない
+ *  H7. 毎ティックの処理（processParentHandOff）が、位相の合う親から在場する子へ手袋を渡す
  */
 // @ts-ignore 型定義（@types/node）がない環境でも型検査を通す。実行は tsx
 import { readFileSync as readFileSyncRaw } from 'node:fs';
@@ -106,7 +107,7 @@ const snap = (xs: WorldAgent[]): string => JSON.stringify(xs.map((x) => [x.wealt
   out.push(`H1. 子：塩貨 ${kid.wealth}、手袋 ${kid.hasGloves}、手渡しの記録 ${kid.handOffs.length} 件 ${ok(kid.wealth === 0 && !kid.hasGloves && kid.handOffs.length === 0)}`);
 }
 
-// H2：在場・知覚・不足した子へ、親の余りから
+// H2：在場・知覚・手袋の不足した子へ、親の余りの細工物から。塩貨は見直しでは渡らない（2026-12-21 判断8：声からだけ。ChildVoiceHandOff）
 {
   const mom = mk(0, 'female');
   const kid = mk(20);
@@ -117,17 +118,16 @@ const snap = (xs: WorldAgent[]): string => JSON.stringify(xs.map((x) => [x.wealt
   mom.larder.wares = 2;
   kid.mission = buyMission(6);
   kid.wealth = 1;
-  const keep = coinKeepOf(state, mom);
   const seen = perceivesPerson(state, mom, kid);
   const here = isAt(state, kid, mom);
   const w0 = mom.wealth + kid.wealth;
   const g0 = held(mom) + held(kid);
   const n = parentHandOff(state, mom);
-  out.push(`H2. 前提：母は子を知覚 ${seen}、子は母から20m（AT_VENUE_M ${AT_VENUE_M}m の内）${here}、母の確保分 ${keep.toFixed(4)}、子の不足 5 ${ok(seen && here && keep < 50 - 5)}`);
-  out.push(`H2. 渡した品目 ${n}、母の塩貨 50→${mom.wealth.toFixed(4)}、子 1→${kid.wealth.toFixed(4)}（不足の分だけ） ${ok(n === 2 && Math.abs(mom.wealth - 45) < 1e-9 && Math.abs(kid.wealth - 6) < 1e-9)}`);
+  out.push(`H2. 前提：母は子を知覚 ${seen}、子は母から20m（AT_VENUE_M ${AT_VENUE_M}m の内）${here} ${ok(seen && here)}`);
+  out.push(`H2. 渡した品目 ${n}（手袋だけ）、母の塩貨 50→${mom.wealth.toFixed(4)}、子 1→${kid.wealth.toFixed(4)}（子の買い課題があっても見直しでは塩貨は動かない） ${ok(n === 1 && mom.wealth === 50 && kid.wealth === 1)}`);
   out.push(`H2. 塩貨の保存（母＋子）${w0}→${(mom.wealth + kid.wealth).toFixed(6)} ${ok(Math.abs(w0 - mom.wealth - kid.wealth) < 1e-9)}`);
   out.push(`H2. 手袋：母の細工物 2→${mom.larder.wares}、母の着けた手袋 ${mom.hasGloves}（手放さない）、子の手袋 ${kid.hasGloves}、手袋の数（母＋子）${g0}→${held(mom) + held(kid)} ${ok(mom.larder.wares === 1 && mom.hasGloves && kid.hasGloves && g0 === held(mom) + held(kid))}`);
-  out.push(`H2. 記録：母 ${JSON.stringify(mom.handOffs.map((r) => [r.fromId === mom.id, r.toId === kid.id, r.goods, r.amount]))}、子 ${kid.handOffs.length} 件 ${ok(mom.handOffs.length === 2 && kid.handOffs.length === 2 && mom.handOffs.every((r) => r.tick === state.tick && r.fromId === mom.id && r.toId === kid.id))}`);
+  out.push(`H2. 記録：母 ${JSON.stringify(mom.handOffs.map((r) => [r.fromId === mom.id, r.toId === kid.id, r.goods, r.amount]))}、子 ${kid.handOffs.length} 件 ${ok(mom.handOffs.length === 1 && kid.handOffs.length === 1 && mom.handOffs.every((r) => r.tick === state.tick && r.fromId === mom.id && r.toId === kid.id && r.goods === 'gloves'))}`);
   const again = parentHandOff(state, mom);
   out.push(`H2. 不足が満ちた後にもう一度見ても渡らない：${again} 件 ${ok(again === 0)}`);
 }
@@ -142,37 +142,33 @@ const snap = (xs: WorldAgent[]): string => JSON.stringify(xs.map((x) => [x.wealt
   setWorld([mom, near, far]);
   mom.wealth = 50;
   mom.larder.wares = 3;
-  near.mission = buyMission(5);
-  far.mission = buyMission(5);
   const seenNear = perceivesPerson(state, mom, near);
   const seenFar = perceivesPerson(state, mom, far);
-  const a0 = cnt('不在:塩貨（子が AT_VENUE_M の外。渡らない）');
-  const u0 = cnt('知覚外:親が子を知覚していない（不足は読まない。渡らない）');
+  const A = '不在:手袋（子が AT_VENUE_M の外。渡らない）';
+  const U = '知覚外:親が子を知覚していない（不足は読まない。渡らない）';
+  const a0 = cnt(A);
+  const u0 = cnt(U);
   const before = snap([mom, near, far]);
   const n = parentHandOff(state, mom);
   out.push(`H3. 前提：150m の子を知覚 ${seenNear}・在場 ${isAt(state, near, mom)}、6km の子を知覚 ${seenFar} ${ok(seenNear && !isAt(state, near, mom) && !seenFar)}`);
   out.push(`H3. 渡った品目 ${n}、持ち分と記録 ${before} → ${snap([mom, near, far])} ${ok(n === 0 && before === snap([mom, near, far]))}`);
-  out.push(`H3. 数えた：不在（塩貨）+${cnt('不在:塩貨（子が AT_VENUE_M の外。渡らない）') - a0}、知覚外 +${cnt('知覚外:親が子を知覚していない（不足は読まない。渡らない）') - u0} ${ok(cnt('不在:塩貨（子が AT_VENUE_M の外。渡らない）') - a0 === 1 && cnt('知覚外:親が子を知覚していない（不足は読まない。渡らない）') - u0 === 1)}`);
+  out.push(`H3. 数えた：不在（手袋）+${cnt(A) - a0}、知覚外 +${cnt(U) - u0} ${ok(cnt(A) - a0 === 1 && cnt(U) - u0 === 1)}`);
 }
 
-// H4：確保分を割らない
+// H4：余りの細工物がなければ手袋は渡らない。親に確保分を超える塩貨があっても、見直しでは塩貨は渡らない
 {
   const mom = mk(0, 'female');
   const kid = mk(20);
   kid.motherId = mom.id;
   setWorld([mom, kid]);
-  mom.mission = buyMission(8);
   mom.familyNeed = 0.5;
   const keep = coinKeepOf(state, mom);
-  mom.wealth = keep; // 手持ちがちょうど確保分
+  mom.wealth = keep + 30;
   mom.hasGloves = true; // 着けた手袋だけ（余りの細工物なし）
   kid.mission = buyMission(10);
   const before = snap([mom, kid]);
   const n = parentHandOff(state, mom);
-  out.push(`H4. 母の確保分 ${keep.toFixed(4)}（課題の目標 8＋本人と扶養分の食費の蓄え）。手持ち＝確保分・着けた手袋だけ：渡った ${n}、${before} → ${snap([mom, kid])} ${ok(n === 0 && before === snap([mom, kid]) && mom.hasGloves)}`);
-  mom.wealth = keep + 3;
-  const n2 = parentHandOff(state, mom);
-  out.push(`H4. 手持ち＝確保分＋3：渡った塩貨 ${kid.wealth.toFixed(4)}（3 だけ）、母に残る ${mom.wealth.toFixed(4)}（＝確保分）、着けた手袋は母に残る ${mom.hasGloves} ${ok(n2 === 1 && Math.abs(kid.wealth - 3) < 1e-9 && Math.abs(mom.wealth - keep) < 1e-9 && mom.hasGloves && !kid.hasGloves)}`);
+  out.push(`H4. 母の確保分 ${keep.toFixed(4)}、手持ち＝確保分＋30・着けた手袋だけ：渡った ${n}、${before} → ${snap([mom, kid])} ${ok(n === 0 && before === snap([mom, kid]) && mom.hasGloves)}`);
 }
 
 // H5：親でない人からは渡らない
@@ -190,7 +186,7 @@ const snap = (xs: WorldAgent[]): string => JSON.stringify(xs.map((x) => [x.wealt
   out.push(`H5. 親でない人の一覧に子を入れて呼んでも・既定の一覧（本人の子なし）でも：渡った ${n}／${n2}、${before} → ${snap([stranger, kid])} ${ok(n === 0 && n2 === 0 && before === snap([stranger, kid]))}`);
 }
 
-// H6：課題を持たない子へ塩貨は渡らない
+// H6：手袋の不足のない子へは何も渡らない
 {
   const mom = mk(0, 'female');
   const kid = mk(20);
@@ -198,6 +194,7 @@ const snap = (xs: WorldAgent[]): string => JSON.stringify(xs.map((x) => [x.wealt
   kid.hasGloves = true;
   setWorld([mom, kid]);
   mom.wealth = 80;
+  mom.larder.wares = 2;
   const before = snap([mom, kid]);
   const n = parentHandOff(state, mom);
   out.push(`H6. 課題なし・手袋ありの子：渡った ${n}、${before} → ${snap([mom, kid])} ${ok(n === 0 && before === snap([mom, kid]))}`);
@@ -210,16 +207,16 @@ const snap = (xs: WorldAgent[]): string => JSON.stringify(xs.map((x) => [x.wealt
   kid.fatherId = dad.id;
   setWorld([dad, kid]);
   dad.wealth = 60;
+  dad.larder.wares = 2;
   kid.mission = buyMission(4);
   const tick0 = state.tick;
   state.tick = tick0 - (tick0 % CARE_INTERVAL) + (dad.id % CARE_INTERVAL) + CARE_INTERVAL;
   processParentHandOff(state);
-  out.push(`H7. 位相の合うティックの processParentHandOff：子の塩貨 0→${kid.wealth.toFixed(4)}、父 60→${dad.wealth.toFixed(4)} ${ok(Math.abs(kid.wealth - 4) < 1e-9 && Math.abs(dad.wealth - 56) < 1e-9)}`);
+  out.push(`H7. 位相の合うティックの processParentHandOff：子の手袋 ${kid.hasGloves}、父の細工物 2→${dad.larder.wares}、塩貨は動かない（子 ${kid.wealth}、父 ${dad.wealth}） ${ok(kid.hasGloves && dad.larder.wares === 1 && kid.wealth === 0 && dad.wealth === 60)}`);
   state.tick += 1;
-  const w = kid.wealth;
-  kid.mission = buyMission(10);
+  kid.hasGloves = false;
   processParentHandOff(state);
-  out.push(`H7. 位相の合わないティック：子の塩貨 ${w.toFixed(4)}→${kid.wealth.toFixed(4)}（動かない） ${ok(kid.wealth === w)}`);
+  out.push(`H7. 位相の合わないティック：子の手袋 ${kid.hasGloves}、父の細工物 ${dad.larder.wares}（動かない） ${ok(!kid.hasGloves && dad.larder.wares === 1)}`);
   state.tick = tick0;
 }
 

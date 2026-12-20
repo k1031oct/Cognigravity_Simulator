@@ -42,6 +42,8 @@ import { knowsRecipe } from './InformationPropagation';
 import { trialRecipe } from './SpeakerTrust';
 import { askForRecipe, broadcastSos, learnRecipeByPractice } from './InformationSituations';
 import { reportDeed } from './Renown';
+import { answerChildVoice } from './ChildVoiceHandOff';
+import { bumpFamily } from './FamilyMeter';
 import { satisfyDesire } from './Desires';
 
 export type MissionKind = 'food_security' | 'gloves' | 'tool' | 'weapon' | 'salt_cure' | 'clear_mind' | 'gear';
@@ -221,11 +223,14 @@ function tryBuy(state: SimulationWorldState, a: WorldAgent, kind: MissionKind): 
 
 /** ④ 助けを求める。応えた者がいれば塩貨を分けてもらって true */
 function callForHelp(state: SimulationWorldState, a: WorldAgent, m: Mission): boolean {
+  // 骨笛の声は霧と水に減衰する。聞き取れた人間だけが応えられる（InformationPropagation）
+  const heard = broadcastSos(state, a, m.kind);
+  // 声を聞き取り、子を知覚した親は、子の課題を読まずに自分の余りを手渡す（2026-12-21 判断8・候補B。ChildVoiceHandOff）
+  answerChildVoice(state, a, heard);
   const need = Math.max(0, m.target - a.wealth);
   let helper: WorldAgent | null = null;
   let best = 0;
-  // 骨笛の声は霧と水に減衰する。聞き取れた人間だけが応えられる（InformationPropagation）
-  for (const x of broadcastSos(state, a, m.kind)) {
+  for (const x of heard) {
     if (!isSocialBeing(x)) continue;
     if (x.wealth < need * 2 + 3) continue;
     // 応える側から見た引力。斥力が引力を上回る相手には応えない（WForces）
@@ -237,6 +242,8 @@ function callForHelp(state: SimulationWorldState, a: WorldAgent, m: Mission): bo
     }
   }
   state.missionStats.sos++;
+  // 測定のみ：既存の応え手（呼び手の課題の不足 need を読んで分ける）に、呼び手の親が選ばれた（ParentHandOff・判断8の範囲外の既存経路）
+  if (helper && need > 0 && (a.motherId === helper.id || a.fatherId === helper.id)) bumpFamily(state, '手渡し:声:既存の応え手として親が need を分けた（件）');
   if (helper && need > 0) {
     helper.wealth -= need;
     helper.dayExemptLoss += need;

@@ -53,6 +53,7 @@ import { processDecomposers } from './DecomposerEngine';
 import { closeRound, noteFieldYield, noteSettleInputs, roundReady } from './WorkSettlement';
 import { bumpFamily } from './FamilyMeter';
 import { bandAt } from '../data/biomes';
+import { noteUsedGood } from './OwnGoods';
 
 const MACRO_PER_DAY = FOOD_DAY_TICKS / ECOLOGY_MACRO_TICK;
 
@@ -428,6 +429,7 @@ function runSecondaryIndustry(state: SimulationWorldState, workers: WorldAgent[]
         const back = Math.max(0, reeds - forge * 0.5);
         a.larder.reeds += back;
         noteFlow(state, 'reeds', 'consumed', -back);
+        noteUsedGood(state, a, 'reeds', -back);
         if (forge <= 1e-9) break;
         a.larder.weapons += forge;
         producedLot(state, a, 'weaponsmith', 'forge', 'weapons', forge, state.tick - ECOLOGY_MACRO_TICK, a.workedTicks);

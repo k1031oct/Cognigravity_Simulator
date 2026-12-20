@@ -42,6 +42,7 @@ import { CURE_EPOCH_TICKS, encounterProblem, noteOwnerCured } from './LearningCy
 import { learningOf } from './LearningVectors';
 import { perceivesPerson } from './InterpreterSense';
 import { bumpThreatSpace } from './ThreatSpaceMeter';
+import { noteUsedGood } from './OwnGoods';
 
 export type CareUnit = 'wound' | 'salt' | 'mist' | 'childbirth' | 'newborn';
 export type DeathCause = 'wound' | 'poison' | 'childbirth' | 'newborn' | 'age' | 'other';
@@ -330,6 +331,7 @@ export function processMedicine(state: SimulationWorldState): void {
       h.larder.herbs -= CARE_HERBS;
       noteFlow(state, 'herbs', 'consumed', CARE_HERBS);
       dispose(state, h, 'herbs', CARE_HERBS, 'self');
+      noteUsedGood(state, h, 'herbs', CARE_HERBS);
       source = 'herbs';
     } else if (reserve && reserve.herbReserve >= CARE_HERBS) {
       // 自分で集めて蓄えた薬草（学習の対策「薬草を集めて蓄える」）
