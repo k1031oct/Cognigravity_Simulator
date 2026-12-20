@@ -18,6 +18,7 @@ import { personalDailyFoodNeed } from './PopulationCarryingCapacity';
 import { partsTaker, reachableBands } from './Harvesting';
 import { noteEarning, practise } from './Skills';
 import { noteHarvest } from './Trade';
+import { merchantExchange } from './MerchantExchange';
 import { forEachEconomy } from './LocalEconomy';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -33,7 +34,6 @@ import {
   rawFoodTotal,
   takeFood,
 } from '../models/EcosystemGrid';
-import { FOOD_ITEMS } from '../data/foodItems';
 import { pushOverPull } from './WForces';
 import { ECOLOGY_MACRO_TICK, FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import type { JobId } from '../data/ecologyAndIndustries';
@@ -200,8 +200,6 @@ export function huntWildForFisher(state: SimulationWorldState, a: WorldAgent, ef
  * 同じ区画で先に取った人の分だけ残りが減る（物理的な取り合い）。世界が同じ職の労働力を合算して割る経路はない。
  */
 function deliverWorkerFood(state: SimulationWorldState, workers: WorldAgent[]): void {
-  const nativesPresent = state.agents.some((a) => a.species !== 'human');
-
   for (const a of workers) {
     const cycle = a.job ? SUPPLY_CYCLE_TICKS[a.job] : undefined;
     const capacity = a.workCapacity;
@@ -249,29 +247,10 @@ function deliverWorkerFood(state: SimulationWorldState, workers: WorldAgent[]): 
         // 塩舐めヤギの乳：本人のいる区画の牧草地から
         addFood(wh, 'milk', workPlot(state, a, 'herder', days));
         break;
-      case 'merchant': {
-        // 海の民と鮮魚を、山の民と獣肉を交換して持ち帰る：実際に会えた相手とだけ。相手に塩貨を払う
-        const r = infoDistance(state.scale, 'deedSee');
-        const partner = nativesPresent
-          ? nearbyAgents(state, a.x, a.y, r).find((o) => o.species !== 'human' && Math.hypot(o.x - a.x, o.y - a.y) <= r)
-          : undefined;
-        if (!partner) {
-          noteCausal(state, 'work:商人の交換相手なし');
-          break;
-        }
-        // 交換できるのは、相手が実際に持っている食料だけ（無から食料は増えない。docs/human-emergence-stage1-fix-spec-2026-12-14.md 3章）
-        const held = rawFoodTotal(partner.larder) + preservedFoodTotal(partner.larder);
-        const qty = Math.min(MERCHANT_FOOD_PER_DAY * days, held * 0.5, a.wealth / 0.5);
-        if (qty <= 1e-6) {
-          noteCausal(state, held <= 1e-6 ? 'work:商人の相手が食料を持たない' : 'work:商人が払えない');
-          break;
-        }
-        const moved = moveFood(partner.larder, wh, qty);
-        const pay = a.spend(moved * 0.5);
-        partner.wealth += pay;
-        noteCausal(state, 'work:商人が交換した');
+      case 'merchant':
+        // 知覚した相手と、相手の申し出・双方の言い値の覚えで交換して持ち帰る（MerchantExchange。世界の全個体の走査・固定の値段・相手の蓄えの半分は使わない）
+        merchantExchange(state, a, MERCHANT_FOOD_PER_DAY * days);
         break;
-      }
     }
     // 観測：獲れた食料の流れ（R_food 用）。遠くの飢えを知る作り手は、その一部を売り置きにする（Trade）
     state.foodInflowThisTick += rawFoodTotal(wh) - stockBefore;
@@ -298,20 +277,6 @@ function deliverWorkerFood(state: SimulationWorldState, workers: WorldAgent[]): 
       if (gotFood <= 1e-9) noteCausal(state, 'self:食料職が仕事で食料を得られなかった巡り');
     }
   }
-}
-
-/** 持ち主の手元から相手の手元へ、品目ごとに食料を移す（傷みやすいものから）。移せた量を返す */
-function moveFood(from: WorldAgent['larder'], to: WorldAgent['larder'], amount: number): number {
-  let left = amount;
-  for (const f of FOOD_ITEMS) {
-    if (left <= 1e-9) break;
-    const take = Math.min(from.food[f.id], left);
-    if (take <= 0) continue;
-    from.food[f.id] -= take;
-    to.food[f.id] += take;
-    left -= take;
-  }
-  return amount - left;
 }
 
 /**

@@ -227,7 +227,7 @@ function reachableSeller(state: SimulationWorldState, b: WorldAgent, kind: Trade
  * 付け値と言い値の折り合い：届けば言い値で、届かなくても近ければ間を取って成る（値切り）。成らなければ null。
  * 成らなかった時は、買い手は言い値の方へ、売り手は断られた付け値の方へ覚えを寄せる（両方から歩み寄る）
  */
-function settlePrice(state: SimulationWorldState, b: WorldAgent, s: WorldAgent, kind: TradeKind, bid: number, ask: number): number | null {
+export function settlePrice(state: SimulationWorldState, b: WorldAgent, s: WorldAgent, kind: TradeKind, bid: number, ask: number): number | null {
   if (bid >= ask) return ask;
   if (bid >= ask * HAGGLE_SHARE) {
     const price = (bid + ask) / 2;
@@ -324,6 +324,15 @@ function noteDeal(state: SimulationWorldState, b: WorldAgent, s: WorldAgent, kin
     }
     if (Math.hypot(b.homeX - s.homeX, b.homeY - s.homeY) > tradeReach(state) * 0.6) s.demandAt = { x: b.homeX, y: b.homeY, tick: state.tick };
   }
+}
+
+/**
+ * 知覚している相手から食料を買った売り買いの記録（商人の交換。MerchantExchange）。
+ * 中身は他の売り買いと同じ noteDeal（言い値の覚え・取引の覚え・売上・一巡りの品の行き先）。相手は見えていたので選び方の内訳は seen
+ */
+export function noteSeenFoodDeal(state: SimulationWorldState, b: WorldAgent, s: WorldAgent, qty: number, price: number, coin: number): void {
+  lastPick = 'seen';
+  noteDeal(state, b, s, 'food', qty, price, coin);
 }
 
 /** 食料を from の蓄えから to の蓄えへ qty まで移す（傷みやすいものから）。移った量を返す */
