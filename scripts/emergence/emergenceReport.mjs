@@ -45,6 +45,7 @@ import { sectionPlaceCapacity } from './placeCapacitySection.mjs';
 import { sectionOwnGoods } from './ownGoodsSection.mjs';
 import { sectionHandOff } from './handOffSection.mjs';
 import { sectionChildVoiceRaw } from './childVoiceRawSection.mjs';
+import { sectionChildVoiceResponder } from './childVoiceResponderSection.mjs';
 import { sectionMiningSkirmish } from './miningSkirmishSection.mjs';
 import { sectionUpbringing } from './upbringingSection.mjs';
 
@@ -318,6 +319,7 @@ function sectionMain(title, rs) {
   sectionOwnGoods(rs, { L, f, row, head });
   sectionHandOff(rs, { L, f, row, head });
   sectionChildVoiceRaw(rs, { L, f, row, head });
+  sectionChildVoiceResponder(rs, { L, f, row, head });
   sectionMiningSkirmish(rs, { L, f, row, head });
   sectionUpbringing(rs, { L, f, row, head });
   sectionSelfRound(rs);

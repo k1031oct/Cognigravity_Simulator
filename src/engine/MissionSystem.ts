@@ -8,7 +8,8 @@
  *        - 買う（buy）：目標額を決めて不要な出費（酒場の一皿・霧水）を控えて貯め、貯まったら近くの作り手から買う
  *        - 作る（make）：時間執着 w4 が強く w3 を上回り、作り方（レシピ）を知る者は、道具と手袋を時間をかけて自分で作る（資材1を使う）
  *   ④ 解決不能 → 助けの表出：一定の日数で解決できなければ骨笛で周囲へ助けを求める（InformationPropagation の会話）。
- *        霧と水に減衰する声を聞き取れた、思考の近い（近似率0.65以上）、余裕のある者が塩貨を分ければ解決し、
+ *        霧と水に減衰する声を聞き取れた者のうち、自分の余り（手持ち−確保分）があり、呼び手についての自分の推量に引力の勝る者が、
+ *        余りを渡す（呼び手の課題・不足は読まない。2026-12-21 判断16。VoiceResponder）。受け取って目標に届けば解決し、
  *        誰も応えなければ課題は破綻し、濁りが増す（その結末が次の現象になる）。助けを求めた記録がイベントとして残る。
  *        破綻は反抗思想（rebellion）に変わる：破綻の瞬間に +5、さらに最近の破綻率に応じて見直しごとに溜まる
  *        （どちらも × (1 − 同調性)）。反抗思想は塩一揆・反逆者化・襲撃の火種になる。
@@ -32,7 +33,6 @@ import type { JobId } from '../data/ecologyAndIndustries';
 import { getJobDefinition } from '../data/ecologyAndIndustries';
 import { FERTILE_START_RATIO } from '../data/worldConstants';
 import { clamp } from '../utils/math';
-import { wForce } from './WForces';
 import { useOwn } from './OwnedStock';
 import { purchasedFoodShare } from './FoodMarket';
 import type { GoodKind } from '../models/CommerceTypes';
@@ -43,7 +43,7 @@ import { trialRecipe } from './SpeakerTrust';
 import { askForRecipe, broadcastSos, learnRecipeByPractice } from './InformationSituations';
 import { reportDeed } from './Renown';
 import { answerChildVoice } from './ChildVoiceHandOff';
-import { bumpFamily } from './FamilyMeter';
+import { answerVoice } from './VoiceResponder';
 import { satisfyDesire } from './Desires';
 
 export type MissionKind = 'food_security' | 'gloves' | 'tool' | 'weapon' | 'salt_cure' | 'clear_mind' | 'gear';
@@ -221,33 +221,17 @@ function tryBuy(state: SimulationWorldState, a: WorldAgent, kind: MissionKind): 
   return true;
 }
 
-/** ④ 助けを求める。応えた者がいれば塩貨を分けてもらって true */
+/** ④ 助けを求める。応えた者がいれば塩貨を受け取って true */
 function callForHelp(state: SimulationWorldState, a: WorldAgent, m: Mission): boolean {
   // 骨笛の声は霧と水に減衰する。聞き取れた人間だけが応えられる（InformationPropagation）
   const heard = broadcastSos(state, a, m.kind);
   // 声を聞き取り、子を知覚した親は、子の課題を読まずに自分の余りを手渡す（2026-12-21 判断8・候補B。ChildVoiceHandOff）
   answerChildVoice(state, a, heard);
-  const need = Math.max(0, m.target - a.wealth);
-  let helper: WorldAgent | null = null;
-  let best = 0;
-  for (const x of heard) {
-    if (!isSocialBeing(x)) continue;
-    if (x.wealth < need * 2 + 3) continue;
-    // 応える側から見た引力。斥力が引力を上回る相手には応えない（WForces）
-    const force = wForce(x.w, a.w);
-    const aff = force.pull;
-    if (force.pull >= force.push && aff > best) {
-      best = aff;
-      helper = x;
-    }
-  }
+  // 既存の応え手：呼び手の課題・不足・本物の W を読まず、応え手自身の余りと呼び手についての推量で応える（2026-12-21 判断16。VoiceResponder）
+  const answered = answerVoice(state, a, heard);
   state.missionStats.sos++;
-  // 測定のみ：既存の応え手（呼び手の課題の不足 need を読んで分ける）に、呼び手の親が選ばれた（ParentHandOff・判断8の範囲外の既存経路）
-  if (helper && need > 0 && (a.motherId === helper.id || a.fatherId === helper.id)) bumpFamily(state, '手渡し:声:既存の応え手として親が need を分けた（件）');
-  if (helper && need > 0) {
-    helper.wealth -= need;
-    helper.dayExemptLoss += need;
-    a.wealth += need;
+  if (answered) {
+    const helper = answered.helper;
     state.missionStats.helped++;
     reportDeed(state, helper, 'rescue', 1, `#${helper.id}が行き詰まった#${a.id}に塩貨を分けた`, {
       alsoAbout: [{ kind: 'person', id: a.id }],
@@ -358,7 +342,8 @@ function advanceMission(state: SimulationWorldState, a: WorldAgent, m: Mission):
   // 行き詰まったら一度だけ助けを求める。それでも果たせないまま期限が来たら課題は消える
   if (state.tick - m.since >= STUCK_TICKS && !m.askedHelp) {
     m.askedHelp = true;
-    if (callForHelp(state, a, m) && (m.kind === 'food_security' || m.kind === 'salt_cure' || tryBuy(state, a, m.kind))) {
+    // 受け取った量は呼び手の不足に合わせていない（VoiceResponder）。食費・診療代の課題は本人の手持ちが目標に届いた時だけ果たす
+    if (callForHelp(state, a, m) && (m.kind === 'food_security' || m.kind === 'salt_cure' ? a.wealth >= m.target : tryBuy(state, a, m.kind))) {
       finish(true);
       return;
     }

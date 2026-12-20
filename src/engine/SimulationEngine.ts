@@ -51,6 +51,7 @@ import { processFoodConsumptionAndRegime } from './PopulationCarryingCapacity';
 import { processNativeMetabolism } from './NativeMetabolism';
 import { processClothingCare, processExposure } from './Exposure';
 import { processParentHandOff } from './ParentHandOff';
+import { processChildVoices } from './ChildVoice';
 import { processUnsold } from './Trade';
 import { processWorkRounds } from './WorkRounds';
 import { processEstates } from './Inheritance';
@@ -202,6 +203,8 @@ export class SimulationEngine {
     processClothingCare(state);
     // 生きている親が、在場し知覚している自分の子へ、自分の余りの塩貨・手袋を手渡す（ParentHandOff。出生時には何も移らない）
     processParentHandOff(state);
+    // 飢えで体が削られ始めた未成年の子が、自分で助けを求める声を上げる。聞き取り知覚した親が余りの塩貨を渡す（ChildVoice。判断15）
+    processChildVoices(state);
     processMissions(state, rng);
     // 個体の id 引き（医療・学習・概念で使う。このティックの繁殖より前の顔ぶれ）
     const byId = new Map<number, WorldAgent>();

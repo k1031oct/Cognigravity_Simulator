@@ -339,6 +339,8 @@ export class WorldAgent {
   public ownGoods: import('../engine/OwnGoods').OwnGood[] = [];
   /** 親から子への手渡しの記録（渡した親・受けた子の両方に1件。いつ・誰から誰へ・何を・どれだけ。ParentHandOff） */
   public handOffs: import('../engine/ParentHandOff').HandOffRecord[] = [];
+  /** 飢えで体が削られている間に、助けを求める声をもう上げたか（未成年の子の声。食料値が飢えの線へ戻れば下ろす。ChildVoice） */
+  public hungerVoiced = false;
   /** 自給の道中（職とは別の、本人と家族の食料を得る営み。SelfProvision） */
   public provision: import('../engine/SelfProvision').ProvisionTrip | null = null;
   /** 食料を得られる場所の覚え（最大4件）：自分で採れた・見た・家族から聞いた（SelfProvision） */

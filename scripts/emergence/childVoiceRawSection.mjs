@@ -25,7 +25,6 @@ const VOICE_KEYS = [
   '保存:親の減少（計）',
   '保存:子の増加（計）',
   '保存:親の減少と子の増加が合わない（件）',
-  '既存の応え手として親が need を分けた（件）',
 ];
 
 export function sectionChildVoiceRaw(rs, { L, f, row, head }) {
@@ -34,11 +33,11 @@ export function sectionChildVoiceRaw(rs, { L, f, row, head }) {
   L.push('## 子の声からの塩貨の手渡し（判断8 候補B・判断10）と usesRaw（判断14）（2026-12-21）', '');
   L.push('### カウンタの定義（対象経路・増やす条件と場所）。表の名前はコードの欄の名前そのまま', '');
   L.push(
-    '- 「手渡し:声:声を上げた（件）:<区分>」：src/engine/MissionSystem.callForHelp が broadcastSos（骨笛の助けを求める声）を発した直後に呼ぶ ChildVoiceHandOff.answerChildVoice の入口（声を上げた社会の担い手1人につき1回。親の有無を問わない）。「…子が助けを求めた（生きている親あり。件）:<区分>」：そのうち、生きている社会の担い手の親（motherId・fatherId）が1人以上いた件。区分は age/maxAge と FERTILE_START_RATIO の比較（測定の区分だけ。判断に使わない）。callForHelp は MissionSystem の課題が行き詰まった大人だけが通る（既存）。【実走】',
+    '- 「手渡し:声:声を上げた（件）:<区分>」：src/engine/MissionSystem.callForHelp が broadcastSos（骨笛の助けを求める声）を発した直後、および ChildVoice.processChildVoices（2026-12-21 判断15：未成年の子が飢えで上げる声）が broadcastSos の後に呼ぶ ChildVoiceHandOff.answerChildVoice の入口（声を上げた社会の担い手1人につき1回。親の有無を問わない）。「…子が助けを求めた（生きている親あり。件）:<区分>」：そのうち、生きている社会の担い手の親（motherId・fatherId）が1人以上いた件。区分は age/maxAge と FERTILE_START_RATIO の比較（測定の区分だけ。判断に使わない）。callForHelp は MissionSystem の課題が行き詰まった大人だけが通る（既存）。processChildVoices は自分で食料を買わない社会の担い手（未成年の子）だけが通る。【実走】',
     '- 「…親に届かなかった（親ごと。渡らない）」：声を上げた子の親（motherId・fatherId）で、broadcastSos の聞き手（意味が取れた者）に入っていない親ごと。「…親が聞き取った（親ごと）」：聞き手に入った親ごと。【実走】',
     '- 「…聞き取ったが親が子を知覚していない（渡らない）」：聞き取った親で InterpreterSense.perceivesPerson(親, 子) が偽。「…不在」：Venues.isAt が偽。「…確保分不足」：親の手持ち−ParentHandOff.coinKeepOf が0以下。【実走】',
     '- 「…成立（件）:<区分>」「…成立（量）」：親の余りの全部を子へ移した。「…保存:…」：移転の直前・直後の親と子の wealth の差。【実走】',
-    '- 「…既存の応え手として親が need を分けた（件）」：callForHelp の既存の応え手（聞き手のうち、呼び手の課題の不足 need を読んで分ける者。判断8の前からある経路）に、呼び手の親が選ばれた件。測定のみ。【実走】',
+    '- （2026-12-21 判断16）以前の欄「…既存の応え手として親が need を分けた（件）」は、応え手を VoiceResponder へ置き換えたので無くした。応え手に親が選ばれた件は「応え手:応答:応え手が呼び手の親（件）」（下の節）。',
     '- 「手渡し:声なしで渡った塩貨（件）」：ParentHandOff.recordHandOff が塩貨の記録を viaVoice=false で受けた件（構造上 0）。【実走】',
     '- 内部の買い課題を読む経路の残り：ParentHandOff・ChildVoiceHandOff に c.mission・coinShortOf を読む行がないこと（scripts/emergence/childVoiceRawStructureCheck.ts V0）。【構造確認】',
     '- 「本人の品:記録:使った:<原料>」：OwnGoods.noteUsedGood（OwnedStock.useOwn で本人の仕事に原料を使った時、Medicine の治療で薬草を使った時）。「…使い残して戻した:reeds」：武具師が使わなかったアシを手元へ戻した時の差し引き。【実走】',

@@ -104,10 +104,13 @@ const coinSnap = (xs: WorldAgent[]): string => JSON.stringify(xs.map((x) => [Num
   const ageUses = (cv.replace(/^import.*$/gm, '').match(/FERTILE_START_RATIO/g) ?? []).length;
   const ageInDecision = /if\s*\([^)]*(age|FERTILE)/.test(cv);
   out.push(`V0. ChildVoiceHandOff の年齢（FERTILE_START_RATIO）は測定の区分（ageLabel）だけ：使用 ${ageUses} 箇所、判断の if に年齢 ${ageInDecision ? 'あり' : 'なし'} ${ok(ageUses === 1 && !ageInDecision)}`);
-  const files = ['src/engine/SimulationEngine.ts', 'src/engine/MissionSystem.ts', 'src/engine/ParentHandOff.ts', 'src/engine/Family.ts', 'src/engine/InformationSituations.ts', 'src/engine/PopulationCarryingCapacity.ts'];
+  // 2026-12-21 判断15 から、未成年の子の声（ChildVoice.processChildVoices）も broadcastSos の後に answerChildVoice を呼ぶ
+  const files = ['src/engine/SimulationEngine.ts', 'src/engine/MissionSystem.ts', 'src/engine/ParentHandOff.ts', 'src/engine/Family.ts', 'src/engine/InformationSituations.ts', 'src/engine/PopulationCarryingCapacity.ts', 'src/engine/ChildVoice.ts'];
   const callers = files.filter((f) => /answerChildVoice\(/.test(src(f)));
   const afterVoice = /const heard = broadcastSos\(state, a, m\.kind\);\s*answerChildVoice\(state, a, heard\);/.test(ms);
-  out.push(`V0. answerChildVoice を呼ぶのは MissionSystem.callForHelp の声（broadcastSos）の直後だけ：${callers.join('、')}、直後 ${afterVoice} ${ok(callers.length === 1 && callers[0] === 'src/engine/MissionSystem.ts' && afterVoice)}`);
+  const cvs = src('src/engine/ChildVoice.ts');
+  const afterChild = /const heard = broadcastSos\(state, c, HUNGER_VOICE\);[\s\S]*?answerChildVoice\(state, c, heard\)/.test(cvs);
+  out.push(`V0. answerChildVoice を呼ぶのは声（broadcastSos）の後だけ（MissionSystem.callForHelp・ChildVoice）：${callers.join('、')}、callForHelp 直後 ${afterVoice}、ChildVoice 声の後 ${afterChild} ${ok(callers.length === 2 && callers.includes('src/engine/MissionSystem.ts') && callers.includes('src/engine/ChildVoice.ts') && afterVoice && afterChild)}`);
 }
 
 // V1：声を上げた未成年の子へ親から渡る
