@@ -28,6 +28,7 @@ import { wForce } from './WForces';
 import { mechanisms } from './Mechanisms';
 import { bump, checkStoryCap, meterOf } from './EmergenceMeter';
 import { onMemoryDisplaced } from './RecordedMedia';
+import { noteWI } from './WInferenceMeter';
 
 /** 二説を持つ話題 */
 export type BeliefTopic = 'threat' | 'vein' | 'recipe';
@@ -58,7 +59,13 @@ const CHECK_INTERVAL = 4;
 export interface HeardFrom {
   /** 直接の話し手、または記録の作者 */
   speaker: number;
-  speakerW?: CognitionVector;
+  /**
+   * 聞き手本人が推し量っていた話し手の W（接触の記憶の推量。WInference）。本物の W ではない。
+   * 無ければ推量なし（確信に W 由来の項を掛けない）。記録の読みでは渡さない（従来から記録の確信に W の項はない）
+   */
+  guessW?: CognitionVector;
+  /** 測定のみ：会話で聞いたか（推量の有無を数える対象。判断には使わない） */
+  talk?: boolean;
   mediator?: number;
   /** 本人が感じた明瞭さ（0〜1） */
   clarity: number;
@@ -90,12 +97,14 @@ function sameStory(state: SimulationWorldState, p: InformationPacket, q: Informa
 }
 
 /** 受け取った時の確信：目撃は1。それ以外は明瞭さ・話し手への信頼・W の近さから */
-function initialConfidence(a: WorldAgent, via: KnownMemory['via'], from: HeardFrom | undefined, fidelity: number): number {
+function initialConfidence(state: SimulationWorldState, a: WorldAgent, via: KnownMemory['via'], from: HeardFrom | undefined, fidelity: number): number {
   if (via === 'witness') return 1;
   if (!from) return clamp(0.4 * fidelity + 0.3, CONF_MIN, CONF_HEARD_MAX);
   const trust = trustOf(a, from.speaker);
-  // 話し手への引力は確信を押し、斥力は別に削る（近似率 S は使わない。WForces）
-  const f = from.speakerW ? wForce(a.w, from.speakerW) : { pull: 0, push: 0 };
+  // 話し手への引力は確信を押し、斥力は別に削る（近似率 S は使わない。WForces）。
+  // 2026-12-20（WInference）：話し手の本物の W ではなく、聞き手本人の推量で。推量が無ければ W 由来の項は 0（従来の W なしの既定と同じ）
+  if (from.talk) noteWI(state, from.guessW ? '確信:推量を使った' : '確信:推量なしで既定（Wの項0）');
+  const f = from.guessW ? wForce(a.w, from.guessW) : { pull: 0, push: 0 };
   return clamp(0.4 * from.clarity + 0.4 * trust + 0.2 * (0.5 + 0.5 * f.pull) - 0.1 * f.push, CONF_MIN, CONF_HEARD_MAX);
 }
 
@@ -210,7 +219,7 @@ export function believe(
     src: from?.speaker,
     mediator: from?.mediator,
     clarity: from?.clarity ?? (via === 'witness' ? 1 : fidelity),
-    confidence: initialConfidence(a, via, from, fidelity),
+    confidence: initialConfidence(state, a, via, from, fidelity),
     support: 0,
     refute: 0,
     backers: from ? [from.speaker] : [],

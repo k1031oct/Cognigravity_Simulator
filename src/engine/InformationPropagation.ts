@@ -24,7 +24,9 @@ import { understanding } from '../models/LanguageTypes';
 import { langOf } from '../models/WorldAgent';
 import { hearLanguage, mediateTalk } from './Languages';
 import { noteContact } from './Relations';
-import { bumpIndividual } from './IndividualMeter';
+import { guessOf, speechCue } from './WInference';
+import { noteWI } from './WInferenceMeter';
+import { perceivesPerson } from './InterpreterSense';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -316,15 +318,18 @@ export function utter(
     if (viaMediator && !believing) bump(meterOf(state).trust.mediatedOutcome, `${sent.topic}:${fresh ? 'out_of_scope' : 'already'}`);
     if (!fresh && !believing) continue;
     // 本人が感じた明瞭さ：言葉の通じ方と、霧で途切れた割合（話し手から本人までの伝聞の劣化は本人には見えない）
-    const from: HeardFrom = { speaker: speaker.id, speakerW: speaker.w, mediator: viaMediator?.id, clarity: clamp(clarity * mistLoss, 0, 1) };
+    // 確信の W の項は、聞き手本人がこれまでに推し量っていた話し手の W（WInference。本物の W は渡さない）
+    const from: HeardFrom = { speaker: speaker.id, guessW: guessOf(l, speaker.id) ?? undefined, talk: true, mediator: viaMediator?.id, clarity: clamp(clarity * mistLoss, 0, 1) };
     remember(state, l, corruptOnReceipt(state, sent, got, l.id), got, channel, from);
     if (!fresh) continue;
     stats.deliveries++;
     // 聞いた側の記憶に、話し手と受けた時の近似率・非対称の重みを残す（関係値の正の入口。言葉の理解で弱まる。Relations）
-    noteContact(state, l, speaker.id, speaker.w, 'talk', true, clarity);
+    // 2026-12-20（WInference）：話し手の本物の W は渡さない。聞き取れた語りの話題・様式から読める手がかりだけで、
+    // 聞き手が話し手を知覚していた時に聞き手本人の推量を動かし、S・重み・W の寄りはその推量から
+    const cue = speechCue(sent.topic, channel);
+    if (!cue) noteWI(state, '語り:聞き取れたが話題・様式にWの手がかりがない（推量は動かない）');
+    noteContact(state, l, speaker.id, cue, 'talk', true, clarity, perceivesPerson(state, l, speaker));
     noteContactSource(state, '会話で聞き取れた話し手（声の届く範囲）');
-    // 測定のみ：話し手の今の W を聞き手が直接受け取った（言動から推し量る仕組みが既存になく残した。情報・学習 5。2026-12-20 その12）
-    bumpIndividual(state, '残した経路:情報5 話し手の今のWを聞き手が直接受け取った');
     // 話し手の今の不足（いちばん新しい1件）も、言葉で聞き取れた分だけ聞き手に伝わる（JobDemand.tellWant）
     if (spoken && speaker.ownWants.length > 0) {
       let w = speaker.ownWants[0];
@@ -334,7 +339,8 @@ export function utter(
     if (viaMediator && mechanisms.trust) {
       // 取り持った人も接触記憶に入る（docs/emergence-meter-expectation-grid-fix-spec-2026-12-14.md 1章）。
       // 直接の会話と同じ強さにはせず、話し手の人づての重みと同じく半分にする。上限8人は noteContact が守る
-      noteContact(state, l, viaMediator.id, viaMediator.w, 'talk', true, MEDIATOR_CONTACT * understanding(l, langOf(viaMediator)));
+      // 取り持つ行いは W から決まらない（Languages.findMediator）ので、取り持った人の推量の手がかりにはしない（本物の W も渡さない）
+      noteContact(state, l, viaMediator.id, null, 'talk', true, MEDIATOR_CONTACT * understanding(l, langOf(viaMediator)));
       noteContactSource(state, '会話を取り持った人（そばの仲介者）');
       meterOf(state).trust.mediatorContactNoted++;
     }

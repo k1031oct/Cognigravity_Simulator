@@ -8,6 +8,7 @@
  * docs/emergence-measurement-trust-returns-expectation-spec-2026-12-14.md 6章
  */
 import { mateConsentSummary } from '../../src/engine/MateConsentMeter';
+import { wInferenceSummary } from '../../src/engine/WInferenceMeter';
 import { WorldConfigRepository } from '../../src/repositories/WorldConfigRepository';
 import { SimulationHistoryRepository } from '../../src/repositories/SimulationHistoryRepository';
 import { SimulationEngine } from '../../src/engine/SimulationEngine';
@@ -498,6 +499,8 @@ const out = {
   kirimizuPlacesEnd: state.kirimizuPlaces.map((v) => Number(v.toFixed(3))),
   // 伴侶成立の相互同意：申し出ごとの終了時の分類（測定のみ。engine/MateConsentMeter）
   mateConsent: mateConsentSummary(state),
+  // 言動から W を推し量る仕組み：終了時の推量と本物の W の差（測定のみ。engine/WInferenceMeter）
+  wInference: wInferenceSummary(state),
   // 区画ごとの土地の状態の要約（終了時。測定のみ。LandPlots）
   landPlots: summarizePlots(state),
   medical: state.medicalStats,

@@ -14,11 +14,13 @@
 
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
-import type { ContactMemory } from '../models/RelationTypes';
+import { CONTACT_STRENGTH_CAP, type ContactMemory } from '../models/RelationTypes';
 import type { CognitionVector } from '../models/types';
 import { calcAffinity, clamp } from '../utils/math';
 import { wForce } from './WForces';
 import { noteCausal } from './EmergenceMeter';
+import { moveGuess, type WCue } from './WInference';
+import { noteWI } from './WInferenceMeter';
 
 /** 受け手（行）× 送り手（列）の重み */
 export const ASYMMETRIC_W: readonly (readonly number[])[] = [
@@ -31,7 +33,7 @@ export const ASYMMETRIC_W: readonly (readonly number[])[] = [
 /** 記憶の器（送り手の人数） */
 const CAPACITY = 8;
 /** 記憶の強さの上限と、思い出さない間に薄れる速さ（短期の記憶と同じ尺：約 600tick で 1/e） */
-const STRENGTH_CAP = 3;
+const STRENGTH_CAP = CONTACT_STRENGTH_CAP;
 const FADE_TICKS = 600;
 const FADE_FLOOR = 0.05;
 /** 一度の接触で W が寄る・離れる速さ */
@@ -52,28 +54,31 @@ function liveStrength(state: SimulationWorldState, c: ContactMemory): number {
 }
 
 /**
- * 会話・記録で sender から受け取った。senderW は送り手の W（亡くなった書き手は記録に残る語り口）。
- * 記憶に S と重みを残し、同じ重みで W を寄せる（負なら離す）
+ * 会話・記録で sender から受け取った。2026-12-20（設計判断項目4。WInference）から、送り手の本物の W は受け取らない：
+ * cue＝本人が見聞きした言動の手がかり（無ければ null）。本人が送り手を知覚していた（perceived）時だけ、cue で本人の推量（guessW）を動かす。
+ * S・引力斥力・非対称の重み・W の寄りは、本人の推量から計算する。推量が無ければ既定（重み0・引力斥力0・W は寄らない）
  */
-export function noteContact(state: SimulationWorldState, listener: WorldAgent, senderId: number, senderW: CognitionVector, via: 'talk' | 'record', alive: boolean, clarity = 1): void {
+export function noteContact(
+  state: SimulationWorldState,
+  listener: WorldAgent,
+  senderId: number,
+  cue: WCue | null,
+  via: 'talk' | 'record',
+  alive: boolean,
+  clarity = 1,
+  perceived = true
+): void {
   // clarity：言葉の理解度（三言語。通じにくい相手から受けた記憶ほど弱く残り、W も動きにくい）
   if (senderId === listener.id || senderId < 0) return;
   const rs = state.relationStats;
-  const s = calcAffinity(listener.w, senderW);
-  const influence = asymmetricInfluence(listener.w, senderW);
-  const f = wForce(listener.w, senderW);
   const list = contactsOf(listener);
   let c = list.find((x) => x.fromId === senderId);
   if (c) {
     c.strength = Math.min(STRENGTH_CAP, liveStrength(state, c) + clarity);
-    c.s = s;
-    c.pull = f.pull;
-    c.push = f.push;
-    c.influence = influence;
     c.refreshed = state.tick;
     c.via = via;
   } else {
-    c = { fromId: senderId, s, pull: f.pull, push: f.push, influence, strength: clarity, refreshed: state.tick, via };
+    c = { fromId: senderId, s: 0.5, pull: 0, push: 0, influence: 0, strength: clarity, refreshed: state.tick, via };
     list.push(c);
     if (list.length > CAPACITY) {
       // 器から押し出されるのは、いちばん薄れた記憶
@@ -83,6 +88,28 @@ export function noteContact(state: SimulationWorldState, listener: WorldAgent, s
       rs.evicted++;
     }
   }
+  // 本人が見聞きした手がかりで推量を動かす（知覚していなければ動かさない）
+  if (cue) {
+    if (perceived) moveGuess(state, listener, c, cue, clarity, true);
+    else noteWI(state, `${via === 'talk' ? '語り' : '記録'}:手がかりはあるが本人が送り手を知覚していない（推量は動かない）`);
+  }
+  const g = c.guessW;
+  if (!g) {
+    // 推量なし：W 由来の効果は掛けない（近似率は中立 0.5、重み・引力・斥力は 0。W は寄らない）
+    c.s = 0.5;
+    c.pull = 0;
+    c.push = 0;
+    c.influence = 0;
+    noteWI(state, `接触:推量なしで既定（重み0・Wは寄らない）:${via}`);
+  } else {
+    const f = wForce(listener.w, g);
+    c.s = calcAffinity(listener.w, g);
+    c.pull = f.pull;
+    c.push = f.push;
+    c.influence = asymmetricInfluence(listener.w, g);
+    noteWI(state, `接触:推量を使った:${via}`);
+  }
+  const influence = c.influence;
   const contrib = influence * clarity;
   if (via === 'talk') {
     rs.talk++;
@@ -96,13 +123,15 @@ export function noteContact(state: SimulationWorldState, listener: WorldAgent, s
   if (influence >= 0) rs.positive++;
   else rs.negative++;
   if (!alive) rs.fromDead++;
-  // W の寄り：正なら送り手へ寄り、負なら離れる
+  // W の寄り：正なら本人の推量する送り手の W へ寄り、負なら離れる（推量なしなら重み0で寄らない）
   const k = CONTACT_W_RATE * influence * clarity;
   let moved = 0;
-  for (let i = 0; i < 4; i++) {
-    const before = listener.w[i];
-    listener.w[i] = clamp(listener.w[i] + (senderW[i] - listener.w[i]) * k, -1, 1);
-    moved += Math.abs(listener.w[i] - before);
+  if (g) {
+    for (let i = 0; i < 4; i++) {
+      const before = listener.w[i];
+      listener.w[i] = clamp(listener.w[i] + (g[i] - listener.w[i]) * k, -1, 1);
+      moved += Math.abs(listener.w[i] - before);
+    }
   }
   if (influence >= 0) rs.wToward += moved;
   else rs.wAway += moved;

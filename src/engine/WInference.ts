@@ -1,0 +1,116 @@
+/**
+ * 言動から他人の W を推し量る（2026-12-20 ユーザー判断。残りの設計判断項目4。基本原則「社会は人物から」）
+ *
+ * 他人の W（内側）は本人以外には直接見えない。各人は、相手ごとの推量を本人の接触の記憶（ContactMemory.guessW）に持ち、
+ * 本人が実際に見聞きした言動の時だけ動かす。会話・接触・伝播の判断は、本物の W ではなくこの推量を読む。
+ *
+ * - 器：既存の接触の記憶（Relations。8人分・薄れ・押し出し）。新しい器は作らない。記憶が押し出されれば推量も消える
+ * - 始まり：その相手について初めて手がかりを得た時、本人自身の W から始める（人は他人を自分に似ていると見ることから始める）
+ * - 一回の動き：手がかりの指す W へ、感じた明瞭さ ÷ 記憶の強さの上限（CONTACT_STRENGTH_CAP＝3）だけ寄る
+ *   （明瞭さ1の見聞き一回は、記憶の強さの一単位ぶん。新しい率は置かない）
+ * - 手がかり：コードにある「W → 言動」の規則を、見聞きした側から逆に読んだもの（その言動と両立する W の範囲へ寄せる）。
+ *   範囲の外にいる軸だけが範囲の端へ寄り、範囲の内にいる軸は動かない（一度で本物の W とは一致しない）
+ *     語り（話題 vein・recipe・event、手話でない）：黙る人は w2 ≤ −0.3（InformationSituations.processInformation／askForRecipe）→ w2 > −0.3
+ *     語り（話題 vein）：鉱脈を独り占めする人は w3 > 0.3 かつ w3 > w2（InformationSituations.hoardsVeins）→ w3 ≤ max(0.3, w2)
+ *     見た行い（職）：banker は w3 > 0.65、mercenary は w1 > 0.45 の時だけ就く（JobAssignment.jobConditionBonus）
+ *     記録：記録に残る書いた時点の語り口（authorW。古い記録は tone）へ寄る（既存の配線。直接の受け取りと同等の点はレポートに）
+ *   緊急の話題（threat・sos）は誰でも語るので W の手がかりにしない。手話（失語）の人は w2 に関わらず語るので w2 の手がかりにしない
+ * 乱数は使わない。測定（WInferenceMeter）は外から数えるだけで、判断へ戻さない。
+ */
+import type { SimulationWorldState } from '../models/WorldState';
+import type { WorldAgent } from '../models/WorldAgent';
+import { CONTACT_STRENGTH_CAP, type ContactMemory } from '../models/RelationTypes';
+import type { CognitionVector } from '../models/types';
+import type { CommChannel, InfoTopic } from '../models/InformationTypes';
+import { clamp } from '../utils/math';
+import { noteWI } from './WInferenceMeter';
+
+export type WGuess = CognitionVector;
+
+/** 手がかり：今の推量から、その言動と両立する W（寄せる先）を返す。how は測定の経路名 */
+export interface WCue {
+  how: '語り' | '見た行い' | '記録';
+  target: (g: readonly number[]) => WGuess;
+}
+
+/* 既存の値の写し（それぞれの規則の側の値。ここで新しく決めた値ではない） */
+/** 黙る人の w2（InformationSituations：w[1] <= -0.3 は話さない） */
+const SILENT_W2 = -0.3;
+/** 鉱脈を独り占めする人の w3（InformationSituations.hoardsVeins：w[2] > 0.3 かつ w[2] > w[1]） */
+const HOARD_W3 = 0.3;
+/** 職に就く条件（JobAssignment.jobConditionBonus） */
+const BANKER_W3 = 0.65;
+const MERCENARY_W1 = 0.45;
+
+const copy = (g: readonly number[]): WGuess => [g[0], g[1], g[2], g[3]];
+
+/** 聞き取れた語りの手がかり（話題・様式から読める範囲）。手がかりがなければ null */
+export function speechCue(topic: InfoTopic, channel: CommChannel): WCue | null {
+  if (topic === 'threat' || topic === 'sos') return null;
+  const signing = channel === 'finger_sign';
+  if (signing && topic !== 'vein') return null;
+  return {
+    how: '語り',
+    target: (g) => {
+      const t = copy(g);
+      if (!signing) t[1] = Math.max(t[1], SILENT_W2);
+      if (topic === 'vein') t[2] = Math.min(t[2], Math.max(HOARD_W3, t[1]));
+      return t;
+    },
+  };
+}
+
+/** 知覚した相手の行い（就いている職）の手がかり。手がかりがなければ null */
+export function deedCue(o: WorldAgent): WCue | null {
+  if (o.job === 'banker') return { how: '見た行い', target: (g) => { const t = copy(g); t[2] = Math.max(t[2], BANKER_W3); return t; } };
+  if (o.job === 'mercenary') return { how: '見た行い', target: (g) => { const t = copy(g); t[0] = Math.max(t[0], MERCENARY_W1); return t; } };
+  return null;
+}
+
+/** 記録の手がかり：記録に残る書いた時点の語り口 */
+export function recordCue(tone: readonly number[]): WCue {
+  return { how: '記録', target: () => copy(tone) };
+}
+
+/** 本人 a の、相手 id についての推量（無ければ null）。本物の W は読まない */
+export function guessOf(a: WorldAgent, id: number): WGuess | null {
+  return a.contacts.find((c) => c.fromId === id)?.guessW ?? null;
+}
+
+/**
+ * 本人 observer が見聞きした手がかりで、接触の記憶 c の推量を動かす。perceived＝呼ぶ側が確かめた「本人がその相手を知覚していた」。
+ * 知覚していなければ動かさない（呼ぶ側が止めるので、ここへ偽で来た回数は数えるだけ）
+ */
+export function moveGuess(state: SimulationWorldState, observer: WorldAgent, c: ContactMemory, cue: WCue, clarity: number, perceived: boolean): void {
+  if (!perceived) {
+    noteWI(state, '知覚していない・聞き取れなかったのに推量が動きかけた（止めた）');
+    return;
+  }
+  if (!c.guessW) {
+    c.guessW = copy(observer.w);
+    noteWI(state, `推量を持ち始めた（本人のWから）:${cue.how}`);
+  }
+  const g = c.guessW;
+  const t = cue.target(g);
+  const k = clamp(clarity, 0, 1) / CONTACT_STRENGTH_CAP;
+  let moved = 0;
+  for (let i = 0; i < 4; i++) {
+    const before = g[i];
+    g[i] = clamp(g[i] + (t[i] - g[i]) * k, -1, 1);
+    moved += Math.abs(g[i] - before);
+  }
+  noteWI(state, `推量が更新された:${cue.how}`);
+  if (moved === 0) noteWI(state, `推量が更新された:${cue.how}:既に範囲の内（動きは0）`);
+}
+
+/** 知覚した相手 o の行いを本人 a が見た（AgentInteraction の影響圏の内、a が o を知覚している時だけ呼ぶ） */
+export function seeDeed(state: SimulationWorldState, a: WorldAgent, o: WorldAgent): void {
+  const cue = deedCue(o);
+  if (!cue) return;
+  const c = a.contacts.find((x) => x.fromId === o.id);
+  if (!c) {
+    noteWI(state, '見た行い:手がかりはあるが接触の記憶にいない相手（推量の器がなく動かない。Tick×組）');
+    return;
+  }
+  moveGuess(state, a, c, cue, 1, true);
+}

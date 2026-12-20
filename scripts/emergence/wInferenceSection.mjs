@@ -1,0 +1,68 @@
+/**
+ * 言動から W を推し量る仕組み（2026-12-20。設計判断項目4）の測定の節。emergenceReport.mjs から呼ばれる。
+ * 値は runOne.ts が出す result.family.counts の接頭辞「W推量:」（src/engine/WInferenceMeter.ts）と result.wInference。
+ * 測定のみ・判断へ戻していない。評価・合否・完了判定は書かない。実走0件は「実走0件（未検証）」と書く。
+ */
+const P = 'W推量:';
+
+/** 欄の名前（コードの欄の名前そのまま）・対象経路・増やす場所 */
+const DEFS = [
+  ['推量が更新された:語り', 'InformationPropagation.utter → Relations.noteContact → WInference.moveGuess', '言葉で聞き取れ（garbled でない）・記憶に入る（fresh）語りで、話題・様式に W の手がかり（speechCue）があり、聞き手が話し手を知覚していた（perceivesPerson）時'],
+  ['推量が更新された:見た行い', 'AgentInteraction（影響圏の内）→ WInference.seeDeed → moveGuess', '受け手が送り手を知覚し、送り手の職に手がかり（banker・mercenary）があり、受け手の接触の記憶に送り手がいる時（Tick×組）'],
+  ['推量が更新された:記録', 'RecordedMedia.readRecords → noteContact → moveGuess', '記録が読めて記憶に入り、記録に語り口（authorW、古い記録は tone）がある時'],
+  ['推量が更新された:<経路>:既に範囲の内（動きは0）', 'WInference.moveGuess', '上の更新のうち、推量が既に手がかりの範囲の内で動かなかった回数（上の件数に含まれる）'],
+  ['推量を持ち始めた（本人のWから）:<経路>', 'WInference.moveGuess', 'その相手について初めて手がかりを得て、推量を本人自身の W から始めた回数'],
+  ['語り:聞き取れたが話題・様式にWの手がかりがない（推量は動かない）', 'InformationPropagation.utter', '話題 threat・sos、または手話の vein 以外の話題（推量は動かない）'],
+  ['語り:手がかりはあるが本人が送り手を知覚していない（推量は動かない）', 'Relations.noteContact', '聞き取れた語りに手がかりがあるが、聞き手が話し手を知覚していなかった（推量は動かない）'],
+  ['見た行い:手がかりはあるが接触の記憶にいない相手（推量の器がなく動かない。Tick×組）', 'WInference.seeDeed', '知覚した相手の職に手がかりがあるが、受け手の接触の記憶にその相手がいない'],
+  ['知覚していない・聞き取れなかったのに推量が動きかけた（止めた）', 'WInference.moveGuess', 'moveGuess へ perceived=偽で来た回数（呼ぶ側が止めるので構造上は0。来ても動かさない）'],
+  ['確信:推量を使った', 'SpeakerTrust.initialConfidence', '会話で聞いた説の確信を作る時、聞き手の話し手への推量があった（W の項を推量で計算）'],
+  ['確信:推量なしで既定（Wの項0）', 'SpeakerTrust.initialConfidence', '会話で聞いた説の確信を作る時、推量がなく W の項（引力・斥力）を 0 にした'],
+  ['接触:推量を使った:talk', 'Relations.noteContact', '会話の接触で S・引力斥力・非対称の重み・W の寄りを推量から計算した（仲介者を含む）'],
+  ['接触:推量を使った:record', 'Relations.noteContact', '記録の接触で同上'],
+  ['接触:推量なしで既定（重み0・Wは寄らない）:talk', 'Relations.noteContact', '会話の接触で推量がなく、重み・引力斥力 0、S 0.5、W は寄らない既定にした'],
+  ['接触:推量なしで既定（重み0・Wは寄らない）:record', 'Relations.noteContact', '記録の接触で同上'],
+  ['伝播:推量を寄せる先にした（Tick×組）', 'AgentInteraction', '受け手が送り手を知覚し、推量があり、寄せる率が0でなく、受け手の W を推量へ寄せた'],
+  ['伝播:受け手が送り手を知覚・推量なしで既定（寄せない。Tick×組）', 'AgentInteraction', '受け手が送り手を知覚したが推量がなく、寄せなかった'],
+];
+
+export function sectionWInference(rs, { L, f, row, head }) {
+  const withF = rs.filter((r) => r.result.family);
+  if (withF.length === 0) return;
+  L.push('## 言動から W を推し量る仕組み（会話・接触・伝播の本物の W の直接の受け取りの置き換え。2026-12-20）', '');
+  L.push('### カウンタの定義（対象経路・増やす条件と場所）。表の名前はコードの欄の名前そのまま（接頭辞「W推量:」を除く）。すべて実走の数', '');
+  for (const [k, where, when] of DEFS) L.push(`- 「${k}」：${where}。${when}。【実走】`);
+  L.push(
+    '- 本物の W を判断（確信・接触・伝播）が直接読んだ件数：数える場所はない（経路を外した）。確かめは構造確認 scripts/emergence/wInferenceStructureCheck.ts（W0〜W2）。【構造確認】',
+    '- 終了時の推量と本物の W の差（result.wInference。WInferenceMeter.wInferenceSummary）：終了時に生きている全員の接触の記憶のうち推量を持つもの（相手が生きている分）について、4軸の絶対差の平均。比較のため同じ組の「本人自身の W と相手の本物の W の差」も並べる。測定のみ（判断へ戻さない）。【実走・終了時点】',
+    ''
+  );
+  for (const r of withF) {
+    const c = r.result.family.counts;
+    L.push(`### シード${r.result.seed}：W推量の欄`, '');
+    head('欄', '件数');
+    const keys = Object.keys(c).filter((k) => k.startsWith(P)).sort();
+    const seen = new Set(keys);
+    for (const k of keys) row(k.slice(P.length), f(c[k], 0));
+    for (const [k] of DEFS) if (!k.includes('<') && !seen.has(P + k)) row(k, '実走0件（未検証）');
+    row('本物のWを判断が直接読んだ', '0（経路なし。構造確認 W0〜W2）');
+    L.push('');
+    const s = r.result.wInference;
+    L.push(`### シード${r.result.seed}：終了時の推量と本物の W の差（測定のみ）`, '');
+    if (!s) {
+      L.push('- n/a', '');
+      continue;
+    }
+    head('欄', '値');
+    row('推量を持つ接触の記憶（相手が生きている）', f(s.guesses, 0));
+    row('推量を持つ接触の記憶（相手が世界にいない）', f(s.guessesOfAbsent, 0));
+    row('推量なしの接触の記憶', f(s.noGuess, 0));
+    row('推量と本物のWがすべての軸で一致', f(s.exact, 0));
+    row('軸ごとの絶対差の平均 w1/w2/w3/w4', s.axisMean.map((x) => f(x, 3)).join('/'));
+    L.push('');
+    const bins = [...new Set([...Object.keys(s.bins), ...Object.keys(s.selfBins)])].sort((a, b) => parseFloat(a) - parseFloat(b));
+    head('差（4軸の絶対差の平均）', '推量と相手の本物のW', '本人自身のWと相手の本物のW（同じ組）');
+    for (const b of bins) row(b, f(s.bins[b] ?? 0, 0), f(s.selfBins[b] ?? 0, 0));
+    L.push('');
+  }
+}

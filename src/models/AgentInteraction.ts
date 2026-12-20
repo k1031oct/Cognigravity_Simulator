@@ -32,6 +32,8 @@ import { attentionOf } from '../engine/Attention';
 import { KidTrace } from '../engine/ChildMoveMeter';
 import { noteApproachHeld, noteApproachUsed } from '../engine/AttentionMeter';
 import { perceivesPerson, personFix } from '../engine/InterpreterSense';
+import { guessOf, seeDeed } from '../engine/WInference';
+import { noteWI } from '../engine/WInferenceMeter';
 import { mateIntent, offerOpen } from '../engine/MateConsent';
 import { notePendingGate, noteOffererFix } from '../engine/MateConsentMeter';
 import { noteApproachPerception, noteCopresentBond, notePartnerHold } from '../engine/CopresenceMeter';
@@ -213,23 +215,32 @@ export function applyAgentInteractionsAndMovement(
       // 人どうしの考え方の伝播は、近くにいる人の数だけ重なる（町では何十人もの影響を同時に受ける）。
       // 一人ひとりの考え方が溶けて一つにならないよう、人間どうしでは一組あたりの伝播を細くする（性質定義 6-7：傾向の伝播は個人間の相互影響）
       const humanPair = agent.species === 'human' && other.species === 'human';
-      // 人間どうしの寄りは非対称の重み（受け手の W × 重み行列 × 送り手の W）で決まり、負なら離れる（Relations）。
+      // 人間どうしの寄りは非対称の重み（受け手の W × 重み行列 × 受け手が推し量った送り手の W）で決まり、負なら離れる（Relations）。
       // 近づくかどうか（近似率）とは別系統
-      const transferRate =
-        isCrossSpecies && tidalPair ? 0.03 : humanPair ? HUMAN_W_TRANSFER * asymmetricInfluence(other.w, agent.w) * agent.scaleFactor : 0.002 * agent.scaleFactor;
-
-      // 受け手（other）が送り手（agent）をいま知覚している時だけ、受け手の側で自分の W を寄せる（InterpreterSense.perceivesPerson）。
-      // 影響圏の内にいるだけで、知覚していない相手の W を書き換えない（2026-12-20 その12 A-個体 12）。
-      // 寄せる先が送り手の今の W そのものである所（言動から推し量る仕組みが既存にない）は残した（情報・学習 5 と一体）
-      if (transferRate !== 0) {
-        if (perceivesPerson(state, other, agent)) {
+      // 受け手（other）が送り手（agent）をいま知覚している時だけ、受け手は送り手の行いを見て推量を動かし（WInference.seeDeed）、
+      // 受け手の側で自分の W を、受け手本人の推量（送り手の本物の W ではない）へ寄せる（2026-12-20 設計判断項目4）。
+      // 影響圏の内にいるだけで、知覚していない相手の W を書き換えない（2026-12-20 その12 A-個体 12）。推量が無ければ寄せない（既定）
+      const otherSees = perceivesPerson(state, other, agent);
+      if (otherSees) {
+        seeDeed(state, other, agent);
+        const g = guessOf(other, agent.id);
+        const transferRate = !g
+          ? 0
+          : isCrossSpecies && tidalPair
+            ? 0.03
+            : humanPair
+              ? HUMAN_W_TRANSFER * asymmetricInfluence(other.w, g) * agent.scaleFactor
+              : 0.002 * agent.scaleFactor;
+        if (!g) {
+          noteWI(state, '伝播:受け手が送り手を知覚・推量なしで既定（寄せない。Tick×組）');
+        } else if (transferRate !== 0) {
           for (let k = 0; k < 4; k++) {
-            other.w[k] = clamp(other.w[k] + (agent.w[k] - other.w[k]) * transferRate, -1, 1);
+            other.w[k] = clamp(other.w[k] + (g[k] - other.w[k]) * transferRate, -1, 1);
           }
           bumpIndividual(state, '12 Wの伝播:受け手が送り手を知覚して自分のWを寄せた（Tick×組）');
-          bumpIndividual(state, '残した経路:12 Wの伝播:寄せる先として送り手の今のWを直接読んだ（Tick×組）');
-        } else bumpIndividual(state, '12 Wの伝播:影響圏の内だが受け手が送り手を知覚していない（寄せない。Tick×組）');
-      }
+          noteWI(state, '伝播:推量を寄せる先にした（Tick×組）');
+        }
+      } else bumpIndividual(state, '12 Wの伝播:影響圏の内だが受け手が送り手を知覚していない（寄せない。Tick×組）');
 
       // 理不尽の蓄積：斥力（摩擦）× 高w4 で自種族への反逆思想が育つ。引力で打ち消さない
       if ((agent.species === 'highlander' || agent.species === 'abyssal') && force.push > 0) {

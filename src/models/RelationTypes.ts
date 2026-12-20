@@ -26,7 +26,15 @@ export interface ContactMemory {
    * （SpeakerTrust。2026-12-14 指示書 2.3）。取引や治療の成否は混ぜない
    */
   trust?: number;
+  /**
+   * 本人が推し量った、この相手の W（2026-12-20 設計判断項目4。WInference）。本人が実際に見聞きした言動の時だけ動く。
+   * 無ければ推量なし（W 由来の効果は掛けない）。本物の W ではない
+   */
+  guessW?: [number, number, number, number];
 }
+
+/** 記憶の強さの上限（Relations。推量の一回の動きの尺にも使う。WInference） */
+export const CONTACT_STRENGTH_CAP = 3;
 
 export interface RelationStats {
   /** 受け取った接触（会話・記録）と、その正負 */

@@ -28,6 +28,7 @@ import { placeClimate } from './space/Climate';
 import { noteAtPlace } from './space/PlacePackets';
 import { waterDepth } from './space/Terrain';
 import { noteContact } from './Relations';
+import { recordCue } from './WInference';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog } from '../models/WorldState';
 import { langOf, type WorldAgent } from '../models/WorldAgent';
@@ -360,7 +361,9 @@ function readRecords(state: SimulationWorldState): void {
       if (tone) {
         // alive は関係の統計（rs.fromDead）にだけ使う。W・位置は読まない
         byId ??= new Map(state.agents.map((x) => [x.id, x]));
-        noteContact(state, a, r.authorId, tone, 'record', byId.has(r.authorId), clarity);
+        // 2026-12-20（WInference）：記録の語り口は、読み手本人の推量を動かす手がかりとして読む（S・重み・W の寄りは推量から）。
+        // 書かれた文面は読み手の目の前にあるので、読めた（UNDERSTAND_FIDELITY 以上）時は知覚したものとして扱う
+        noteContact(state, a, r.authorId, recordCue(tone), 'record', byId.has(r.authorId), clarity, true);
         noteContactSource(state, '記録の書き手（記録を読んだ）');
         noteRecordAuthorW(state, r.authorW ? '記録に残る書いた時点のW' : '記録に残る語り口（tone。authorW のない記録）');
       }

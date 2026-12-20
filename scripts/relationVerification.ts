@@ -12,6 +12,7 @@ import { createInitialWorldState, type SimulationWorldState } from '../src/model
 import { WorldAgent } from '../src/models/WorldAgent';
 import { SeededRandom } from '../src/utils/prng';
 import { asymmetricInfluence, memoryDrift, noteContact, pruneContacts, relationTo } from '../src/engine/Relations';
+import { recordCue } from '../src/engine/WInference';
 import { WorldConfigRepository } from '../src/repositories/WorldConfigRepository';
 import { SimulationHistoryRepository } from '../src/repositories/SimulationHistoryRepository';
 import { SimulationEngine } from '../src/engine/SimulationEngine';
@@ -46,9 +47,9 @@ function scenario(seed: number): { text: string; key: string } {
   const heir = person(state, rng, [0.1, 0.1, 0.1, 0.8]);
   const rich = person(state, rng, [0.1, 0.1, 0.8, 0.1]);
   const w0 = [...listener.w];
-  noteContact(state, listener, heir.id, heir.w, 'talk', true);
+  noteContact(state, listener, heir.id, recordCue(heir.w), 'talk', true);
   const towardHeir = Math.abs(listener.w[3] - heir.w[3]) < Math.abs(w0[3] - heir.w[3]);
-  noteContact(state, listener, rich.id, rich.w, 'talk', true);
+  noteContact(state, listener, rich.id, recordCue(rich.w), 'talk', true);
   const rHeir = relationTo(state, listener, heir.id);
   const rRich = relationTo(state, listener, rich.id);
   assert(rHeir > 0 && rRich < 0, `関係値の正負が非対称の重みに合いません（継承 ${rHeir.toFixed(3)}・財力 ${rRich.toFixed(3)}）`);
@@ -56,7 +57,7 @@ function scenario(seed: number): { text: string; key: string } {
   const c = listener.contacts.find((x) => x.fromId === heir.id)!;
   assert(c.s > 0 && c.s <= 1 && c.via === 'talk', '記憶に近似率と受け取り方が残っていません');
   // 聞き直すと強まり、思い出さなければ薄れて消える
-  noteContact(state, listener, heir.id, heir.w, 'talk', true);
+  noteContact(state, listener, heir.id, recordCue(heir.w), 'talk', true);
   const again = relationTo(state, listener, heir.id);
   assert(again > rHeir, '聞き直しても関係が強まりません');
   state.tick += 1200;
@@ -70,19 +71,19 @@ function scenario(seed: number): { text: string; key: string } {
   for (let k = 0; k < 9; k++) {
     const sp = person(state, rng, [0.1, 0.1, 0.1, 0.7]);
     state.tick += 5;
-    noteContact(state, listener, sp.id, sp.w, 'talk', true);
+    noteContact(state, listener, sp.id, recordCue(sp.w), 'talk', true);
   }
   assert(listener.contacts.length === 8 && state.relationStats.evicted === 1, '器から記憶が押し出されません');
 
   // 亡くなった書き手の記録を読んでも、関係は続く
   const reader = person(state, rng, [0.6, 0.1, 0.1, 0.3]);
-  noteContact(state, reader, 99999, [0.1, 0.1, 0.1, 0.8], 'record', false);
+  noteContact(state, reader, 99999, recordCue([0.1, 0.1, 0.1, 0.8]), 'record', false);
   assert(relationTo(state, reader, 99999) > 0 && state.relationStats.fromDead === 1, '亡くなった書き手の記録で関係が残りません');
 
   // 領域どうしの関係へ下から積む：A の住人が B の住人から良い話を聞いていれば正
   const A = [person(state, rng, [0.6, 0.1, 0.1, 0.3]), person(state, rng, [0.5, 0.1, 0.1, 0.4])];
   const B = [person(state, rng, [0.1, 0.1, 0.1, 0.8])];
-  for (const x of A) noteContact(state, x, B[0].id, B[0].w, 'talk', true);
+  for (const x of A) noteContact(state, x, B[0].id, recordCue(B[0].w), 'talk', true);
   const drift = memoryDrift(state, A, B);
   assert(drift > 0, '住人の記憶の集計が領域どうしの関係へ積まれません');
   const rs = state.relationStats;
