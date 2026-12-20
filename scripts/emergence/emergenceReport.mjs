@@ -28,6 +28,7 @@ import { sectionPerceptionClosure } from './perceptionClosureSection.mjs';
 import { sectionStage1Economy } from './stage1EconomySection.mjs';
 import { sectionLandShare } from './landShareSection.mjs';
 import { sectionOwnDayDecay } from './ownDayDecaySection.mjs';
+import { sectionVenueOwnTime } from './venueOwnTimeSection.mjs';
 
 const args = process.argv.slice(2);
 const modes = new Set(args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--'))));
@@ -282,6 +283,7 @@ function sectionMain(title, rs) {
   sectionStage1Economy(rs, { L, f, row, head });
   sectionLandShare(rs, { L, f, row, head });
   sectionOwnDayDecay(rs, { L, f, row, head });
+  sectionVenueOwnTime(rs, { L, f, row, head });
   sectionSelfRound(rs);
 }
 

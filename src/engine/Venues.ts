@@ -4,7 +4,7 @@
  * 施設は最初から種類と場所が固定された制度ではない。乱数は使わない。
  *  - 施設がない間も営みは起きる：作る人は自分の住まいで作り、夕べの食事と語りは集まり場（住んでいる領域の中心、
  *    領域がなければ住まいの近所の空き地）で起き、治す人は苦しむ人のもとへ行き、商いは売り手のいる所で成る
- *  - 営みは起きた場所の区画（250m）ごと・種類ごとに数えられ、1日ごとに薄れる。同じ区画で繰り返しが溜まり、
+ *  - 営みは起きた場所の区画（250m）ごと・種類ごとに数えられ、区画自身の1生活日ごとに薄れる。同じ区画で繰り返しが溜まり、
  *    近ごろそこで営んだ人が3人以上になると、その場所（営みの重心）が施設として名前を持つ
  *  - 施設があれば、近く（住まいから1.5km）の人はその営みのためにそこへ向かう。使われなくなれば薄れて消える
  *  - 名前は「素材・由来＋機能＋形」（ItemNaming）。領域の中なら、領域の名を冠した固有名に育つ
@@ -21,6 +21,7 @@ import { genericName, venueDescriptor } from '../models/ItemNaming';
 import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import { metersToNorm } from '../data/worldScale';
 import { addOrgRecord } from './OrganizationSystem';
+import { fadeCellsOwn, fadeVenuesOwn, noteVenueOwn, VENUE_WORLD_PHASE } from './VenueOwnTime';
 
 /** 営みを数える区画（m） */
 const CELL_M = 250;
@@ -137,7 +138,7 @@ export function noteActivity(state: SimulationWorldState, kind: VenueKind, a: Wo
   const key = Math.floor(y / c) * 1000 + Math.floor(x / c);
   let cell = vs.cells.find((k) => k.kind === kind && k.key === key);
   if (!cell) {
-    cell = { kind, key, n: 0, sx: 0, sy: 0, users: [], last: state.tick };
+    cell = { kind, key, n: 0, sx: 0, sy: 0, users: [], last: state.tick, fadedTick: state.tick };
     vs.cells.push(cell);
   }
   cell.n++;
@@ -173,39 +174,40 @@ export function noteWatch(state: SimulationWorldState, a: WorldAgent): void {
   noteActivity(state, 'bellpost', a, near ? p.x : a.x, near ? p.y : a.y);
 }
 
-/* ─────────────────────────── 見直し（1生活日ごと） ─────────────────────────── */
+/* ─────────────────────────── 見直し ─────────────────────────── */
 
+/**
+ * 区画の薄れ・営んだ人の除外・区画の消滅・施設の消滅は、区画・施設・覚え自身の経過で毎 Tick 進む（VenueOwnTime。2026-12-20 その4）。
+ * 結晶化の見直しだけは世界の tick%40==23 のまま残す：全区画を量の順に並べ、同じ種類の既存施設との間隔を見て、領域の名で名付け、
+ * 組織の記録（addOrgRecord 'society'）へ書く処理で、区画一つの経過では閉じない（社会・組織の塊と一体。今回の範囲外）
+ */
 export function processVenues(state: SimulationWorldState): void {
-  if (state.tick % FOOD_DAY_TICKS !== 23) return;
   const vs = state.venues;
-  // 薄れる
-  for (const c of vs.cells) {
-    c.n *= DECAY;
-    c.sx *= DECAY;
-    c.sy *= DECAY;
-    c.users = c.users.filter((u) => state.tick - u.tick < USER_MEMORY);
+  fadeCellsOwn(state, DECAY, USER_MEMORY, 0.5);
+  let changed = false;
+  if (state.tick % FOOD_DAY_TICKS === VENUE_WORLD_PHASE) {
+    // 結晶化：繰り返しが溜まり、営む人が重なった区画（同じ種類の施設が近くになければ）
+    const spacing = m(state, SPACING_M);
+    for (const c of [...vs.cells].sort((p, q) => q.n - p.n || p.key - q.key || p.kind.localeCompare(q.kind))) {
+      if (c.n < CRYSTAL_N[c.kind] || c.users.length < CRYSTAL_USERS) continue;
+      const x = c.sx / c.n;
+      const y = c.sy / c.n;
+      if (vs.venues.some((v) => v.kind === c.kind && Math.hypot(v.x - x, v.y - y) <= spacing)) continue;
+      crystallize(state, c, x, y);
+      vs.cells = vs.cells.filter((k) => k !== c);
+      noteVenueOwn(state, '残した:結晶化（世界の tick%40==23 の見直しのまま）');
+      changed = true;
+    }
   }
-  vs.cells = vs.cells.filter((c) => c.n >= 0.5);
-  // 結晶化：繰り返しが溜まり、営む人が重なった区画（同じ種類の施設が近くになければ）
-  const spacing = m(state, SPACING_M);
-  for (const c of [...vs.cells].sort((p, q) => q.n - p.n || p.key - q.key || p.kind.localeCompare(q.kind))) {
-    if (c.n < CRYSTAL_N[c.kind] || c.users.length < CRYSTAL_USERS) continue;
-    const x = c.sx / c.n;
-    const y = c.sy / c.n;
-    if (vs.venues.some((v) => v.kind === c.kind && Math.hypot(v.x - x, v.y - y) <= spacing)) continue;
-    crystallize(state, c, x, y);
-    vs.cells = vs.cells.filter((k) => k !== c);
-  }
-  // 使われなくなった施設は薄れて消える
-  for (const v of [...vs.venues]) {
-    if (state.tick - v.lastUsedTick < FADE_TICKS) continue;
-    vs.venues = vs.venues.filter((x) => x !== v);
+  // 使われなくなった施設は薄れて消える（その施設が最後に使われてからの経過）
+  for (const v of fadeVenuesOwn(state, FADE_TICKS)) {
+    changed = true;
     vs.stats.faded[v.kind]++;
     vs.stats.fadedLog.push({ kind: v.kind, name: v.name, founded: v.foundedTick, faded: state.tick, uses: v.uses });
     if (vs.stats.fadedLog.length > 60) vs.stats.fadedLog.shift();
     addOrgRecord(state, 'society', v.name, `『${v.name}』は使われなくなり、ただの場所に戻りました（利用${v.uses}回）。`);
   }
-  syncFacilityFlags(state);
+  if (changed) syncFacilityFlags(state);
 }
 
 /** 施設があるかどうかの印（職の見込み・文化の名・描画が読む）は、結晶化した施設の有無から決まる */

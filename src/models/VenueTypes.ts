@@ -23,6 +23,8 @@ export interface ActivityCell {
   /** 近ごろここで営んだ人（id と最後のティック） */
   users: { id: number; tick: number }[];
   last: number;
+  /** 区画自身の経過の起点（作られた tick。丸1生活日の薄れを進めた分だけ進む。VenueOwnTime） */
+  fadedTick: number;
 }
 
 export interface Venue {
