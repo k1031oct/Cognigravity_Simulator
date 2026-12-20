@@ -1,12 +1,12 @@
-<!-- 最新の測定：reports/2026-12-20-65b738a-stage1-upbringing-main-base.md と同じ内容 -->
+<!-- 最新の測定：reports/2026-12-20-6fccb69-stage1-tongue-settle-main-base.md と同じ内容 -->
 
-# stage1-upbringing 測定（65b738a）
+# stage1-tongue-settle 測定（6fccb69）
 
 - 指示書: docs/emergence-meter-expectation-grid-fix-spec-2026-12-14.md（前々指示 docs/emergence-meter-expectation-grid-fix-spec-2026-12-14.md、前指示 docs/emergence-measurement-trust-returns-expectation-spec-2026-12-14.md。表の定義の整理は docs/human-emergence-causal-repair-spec-2026-12-14.md 事前整理）
 - 実行した条件: main、base
-- 基準コード: 1722cc917ba67c6d05e0adbbe9cc3933ea278268
-- 対象コミット: 65b738abc43f1adeff6c25a2feabd257098521c7（作業ツリーの src・scripts の変更 なし）
-- 変更ファイル（基準から）: scripts/emergence/emergenceReport.mjs、scripts/emergence/individualSection.mjs、scripts/emergence/individualStructureCheck.ts、scripts/emergence/runOne.ts、scripts/emergence/upbringingSection.mjs、scripts/emergence/upbringingStructureCheck.ts、scripts/emergence/upbringingTrack.ts、src/engine/BeliefMissions.ts、src/engine/Languages.ts、src/engine/RecordedMedia.ts、src/engine/Relations.ts、src/engine/SimulationEngine.ts、src/engine/Upbringing.ts、src/engine/space/Sight.ts、src/models/AgentInteraction.ts、src/models/LanguageTypes.ts、src/models/SpeciesSociety.ts、src/models/UpbringingTypes.ts、src/models/WorldAgent.ts
+- 基準コード: 15fa4599dab4fe2b4de5c54c6c7955be936030ee
+- 対象コミット: 6fccb69bf6f388b15b5dedff4acb20374f042a25（作業ツリーの src・scripts の変更 なし）
+- 変更ファイル（基準から）: scripts/emergence/tongueSettleProbe.ts、scripts/emergence/tongueSettleStructureCheck.ts、scripts/emergence/upbringingSection.mjs、scripts/emergence/upbringingStructureCheck.ts、src/engine/InformationPropagation.ts、src/engine/JobDemand.ts、src/engine/Languages.ts、src/engine/RecordedMedia.ts、src/engine/Skills.ts、src/engine/Upbringing.ts、src/engine/space/WayTelling.ts、src/models/LanguageTypes.ts、src/models/SpeciesSociety.ts、src/models/UpbringingTypes.ts、src/models/WorldAgent.ts
 - 型チェック: 失敗
 
 ```
@@ -15,20 +15,20 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,18): error TS7006: Parame
 scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parameter 'i' implicitly has an 'any' type.
 
 ```
-- ビルド: 成功（npx vite build：dist/index.html 29.14 kB │ gzip: 7.76 kB、dist/assets/index-BAPOLPCM.css 55.37 kB │ gzip: 10.60 kB、dist/assets/index-C2iqUgtg.js 1,461.67 kB │ gzip: 476.73 kB）
+- ビルド: 成功（npx vite build：dist/index.html 29.14 kB │ gzip: 7.76 kB、dist/assets/index-BAPOLPCM.css 55.37 kB │ gzip: 10.60 kB、dist/assets/index-Ck9dvkT_.js 1,464.02 kB │ gzip: 477.32 kB）
 - 実行環境: Node v22.23.5、CPU 4（Intel(R) Xeon(R) Processor @ 2.30GHz）、メモリ 15.7GB、並列度 2
-- 所要時間（全体）: 30秒
+- 所要時間（全体）: 38秒
 
 ## 基準・前レポート・今回の主要数字（各シード × 3000 Tick、三機構すべて有効）
 
-- 基準: 1722cc917ba67c6d05e0adbbe9cc3933ea278268（このスクリプトの base 条件で同じ環境で測った値。測っていなければ n/a）
+- 基準: 15fa4599dab4fe2b4de5c54c6c7955be936030ee（このスクリプトの base 条件で同じ環境で測った値。測っていなければ n/a）
 - 前レポート: b8f31c3（reports/2026-12-14-0dc0c58-emergence.md。表から読んだ値。8,000 Tick の値なので 3000 Tick の表には並べない）
-- 今回: 65b738a
+- 今回: 6fccb69
 
 | シード | 出所 | 人間 | 山の民 | 海の民 | 人間の最多 | 世界の終わり | 混血出生 | 人間同士の出生 | 「混血の誕生（累計）」の欄 | 施設 | 住まい | 概念 試み/命名 | 協定 成立/破棄 | 通訳 | 仲介 会話/売買 | 裁き | 免許料 | 無免許 | 民兵 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | 基準 1722cc9 | 0 | 33 | 82 | 0 | 0 | 0 | 0 | 0 | 27 | 0 | 465/8 | 0/0 | 0 | 0/0 | 17 | 0 | 0 | 0 |
-| 1000 | 今回 65b738a | 0 | 33 | 82 | 0 | 0 | 0 | 0 | 0 | 27 | 0 | 465/8 | 0/0 | 0 | 0/0 | 17 | 0 | 0 | 0 |
+| 1000 | 基準 15fa459 | 0 | 33 | 82 | 0 | 0 | 0 | 0 | 0 | 27 | 0 | 465/8 | 0/0 | 0 | 0/0 | 17 | 0 | 0 | 0 |
+| 1000 | 今回 6fccb69 | 0 | 33 | 82 | 0 | 0 | 0 | 0 | 0 | 27 | 0 | 465/8 | 0/0 | 0 | 0/0 | 17 | 0 | 0 | 0 |
 
 - 混血出生・人間同士の出生は Family の出生の内訳（birthsHybrid / birthsPure。お産で子が亡くなった分は入らない）。「混血の誕生（累計）」の欄（state.totalHybridsBorn）は人間同士の出生でも増える、これまでの欄。
 
@@ -36,8 +36,8 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parame
 
 | シード | 出所 | 区間 | 中央値ms | 95%ms | 最大ms | 人口 最小/平均/最大 | 所要秒 | メモリMB |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | 基準 1722cc9 | busiest1000（1〜1000） | 12.01 | 39.97 | 73.84 | 78/175/255 | 29 | 231 |
-| 1000 | 今回 65b738a | busiest1000（1〜1000） | 12.13 | 37.55 | 80.80 | 78/175/255 | 30 | 283 |
+| 1000 | 基準 15fa459 | busiest1000（1〜1000） | 15.86 | 43.46 | 103.84 | 78/175/255 | 36 | 229 |
+| 1000 | 今回 6fccb69 | busiest1000（1〜1000） | 16.00 | 48.44 | 114.10 | 78/175/255 | 37 | 282 |
 
 - 基準と今回は世界の歩みが違うので、同じ区間でも人口が違う。人口の欄を並べて出す。
 
@@ -45,7 +45,7 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parame
 
 | シード | 条件 | Tick | 人間 | 山の民 | 海の民 | 人間の最多 | 世界の終わり | 施設 | 住まい | 概念 試み/命名 | 協定 成立/破棄 | 通訳 | 仲介 会話/売買 | 裁き | 科料 | 免許料 | 無免許 | 民兵 | 所要秒 | メモリMB |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | 三機構すべて有効 | 3000 | 0 | 33 | 82 | 0 | 0 | 27 | 0 | 465/8 | 0/0 | 0 | 0/0 | 17 | 0 | 0 | 0 | 0 | 30 | 283 |
+| 1000 | 三機構すべて有効 | 3000 | 0 | 33 | 82 | 0 | 0 | 27 | 0 | 465/8 | 0/0 | 0 | 0/0 | 17 | 0 | 0 | 0 | 0 | 37 | 282 |
 
 ### 創発測定器（制度別）
 
@@ -128,8 +128,8 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parame
 
 | シード | 条件 | 区間 | 中央値ms | 95%ms | 最大ms | 人口 最小/平均/最大 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | all | busiest1000（1〜1000） | 12.13 | 37.55 | 80.80 | 78/175/255 |
-| 1000 | all | all（1〜3000） | 7.17 | 25.40 | 80.80 | 78/136/255 |
+| 1000 | all | busiest1000（1〜1000） | 16.00 | 48.44 | 114.10 | 78/175/255 |
+| 1000 | all | all（1〜3000） | 8.87 | 32.97 | 114.10 | 78/136/255 |
 
 ### 上限の確認
 
@@ -802,7 +802,7 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parame
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1000 | 山の民 | 逃走 | 601 | 199／300 | 34/567/0/0/0 | witness 601 | 3/598 | 601 | 396/64/141 | 601/0 |
 | 1000 | 海の民 | 逃走 | 5987 | 208／300 | 510/5477/0/0/0 | witness 5901、resonance 86 | 760/5227 | 5987 | 2125/1724/2138 | 5980/7 |
-| 1000 | 海の民 | 狩り | 7655 | 715／2134 | 149/849/5102/1470/0 | resonance 394、witness 7261 | 1094/6561 | 7655 | 2364/2069/3222 | 7655/0 |
+| 1000 | 海の民 | 狩り | 7655 | 715／2134 | 149/849/5102/1470/85 | resonance 394、witness 7261 | 1094/6561 | 7655 | 2364/2069/3222 | 7655/0 |
 
 - 記録の中身：脅威の記憶 KnownMemory.packet に実際に残る x,y（場所）・originTick（最初に知覚した時刻）・detail（種類）、KnownMemory.via（どう知ったか）・src（話し手・記録の作者。目撃・分解者層なら付かない）。時刻は全件に残る。出どころは via が全件に残り、話し手は聞いた説にだけ付く。記録の種類が読めない＝欠けた伝聞で種類の文字が壊れたもの（その場合、狩りは向かわず、逃走・防衛の向きだけ記録の座標を使う）。
 
@@ -2524,7 +2524,12 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parame
 
 - 「個体:8 出生:w4は中立0・母語は未定着で生まれた（人間の子）」：src/models/WorldAgent.ts の constructor（両親のある人間の出生ごと）。【実走】
 - 「母語:蓄積:<経路>:<言語>」：src/engine/Languages.ts の gain（母語が未定着の子の習熟が伸びた時、src/engine/Upbringing.ts の noteLangInput）。経路は「会話を聞いた」（InformationPropagation.utter → hearLanguage）・「記録を読んだ」（RecordedMedia → hearLanguage）・「その日に一緒にいた身内:母｜父｜伴侶」（Languages.processLanguages：本人の1生活日の区切りに、その日に本人が見た身内）。【実走】
-- 「母語:定着した:<言語>」「母語:定着までのTick（計）」：Upbringing.settleTongue（未定着の子のある言葉の習熟が PRACTICAL_UNDERSTANDING に達した時）。【実走】
+- 「母語:定着した:<言語>」「母語:定着までのTick（計）」：Upbringing.settleTongue（呼ぶ所は二つ。processUpbringing の settleTongueAtAdultLine：未定着の子が大人の線 FERTILE_START_RATIO を過ぎていて習熟のある言葉がある時、いちばん高い言葉で。Languages.gain：大人の線の前に習熟が PRACTICAL_UNDERSTANDING に達した時）。【実走】
+- 「母語:定着した道:<大人の線｜大人の線の後（習熟が付いた時）｜実用水準（大人の線の前）>:<言語>」「…:定着した言葉の理解（直前・計）」「…（直後・計）」「…:定着までのTick（計）」：同じ settleTongue。道は呼んだ所で決まる（大人の線＝線に初めて達したティックに習熟あり、線の後＝線の時点で習熟すべて0だった子が後で習熟を得た時）。直前＝定着前の understanding（未定着の子は習熟そのもの）、直後＝定着後の understanding。2026-12-20 判断1・案1。【実走】
+- 「母語:大人の線で習熟すべて0（その時は定着しない）」：Upbringing.settleTongueAtAdultLine（未定着の子が大人の線に初めて達したティックに highestSkillLang が null）。1人1度。【実走】
+- 「発話:習熟のある言葉がない未定着の子が話す番になった（話さなかった。発話に数えない）」：InformationPropagation.utter の入口（言葉の様式で speaksNoWords の話し手。infoStats.utterances を増やさずに戻る）。「発話:習熟のある言葉がない未定着の子の骨笛（言葉ではない。止めていない）」：同じ所で様式が骨笛の時。2026-12-20 判断2。【実走】
+- 「発話:習熟0の子が話した」「発話:既定値の言葉で話した」：utter の stats.utterances++ の直後（言葉の様式、未定着の人間の話し手で highestSkillLang が null）。入口の止めが漏れた時だけ増える。「発話:習熟のある未定着の子が話した:<言語>」：同じ所で習熟がある時（話した言葉＝いちばん高い言葉）。【実走】
+- 「発話:習熟のある言葉がない未定着の子が不足を尋ねる番になった（話さなかった）:<経路>」（JobDemand.tellWantAround）・「…道を尋ねられた（話さなかった）」（space/WayTelling.askTheWay）・「…稼ぎの道を尋ねられた（話さなかった）」（Skills.learnTrade）・「…交渉（言葉では話さない。身ぶりだけ）」（Languages.tradeUnderstood）：話し手になる他の経路の止め。記録を書く（RecordedMedia.canWrite）・概念と学びの語り（SpeciesSociety.crossSpeciesFidelity が0を返す）・第一世代の母語の場の言葉（WorldAgent の constructor で数えない）は欄なし（構造確認で見る）。【実走】
 - 「母語:定着した言葉が生きている親の話す言葉と同じ｜どれとも違う」「母語:定着した時に親が世界にいない（比べない）」：同じ所。測定のみ（判断は親の言葉を読まない）。【実走】
 - 「w4:蓄積:<経路>:<母｜父｜伴侶｜その他の人>」「w4:蓄積量（絶対値の計）:<経路>」：Upbringing.noteW4Input。経路は「そばで知覚した人の言動（W の伝播）」（AgentInteraction：受け手が送り手を知覚した後）・「聞き取れた会話（接触記憶）」「読んだ記録（接触記憶）」（Relations.noteContact）・「説法」（BeliefMissions）。形成途中（大人の線の前）の子の w4 が動いた時だけ。【実走】
 - 「w4:蓄積:<経路>:出どころの人を今は知覚していない（寄せる先は以前に知覚して得た本人の推量）」：会話・説法で、その時に子が話し手を perceivesPerson で知覚していなかった件（W を寄せる先は本人の推量で、推量は知覚した言動からしか動かない）。【実走】
