@@ -1,12 +1,12 @@
-<!-- 最新の測定：reports/2026-12-20-27272f7-stage1-hand-off-main-base.md と同じ内容 -->
+<!-- 最新の測定：reports/2026-12-20-65b738a-stage1-upbringing-main-base.md と同じ内容 -->
 
-# stage1-hand-off 測定（27272f7）
+# stage1-upbringing 測定（65b738a）
 
 - 指示書: docs/emergence-meter-expectation-grid-fix-spec-2026-12-14.md（前々指示 docs/emergence-meter-expectation-grid-fix-spec-2026-12-14.md、前指示 docs/emergence-measurement-trust-returns-expectation-spec-2026-12-14.md。表の定義の整理は docs/human-emergence-causal-repair-spec-2026-12-14.md 事前整理）
 - 実行した条件: main、base
-- 基準コード: d34bb92d4d5e5f376afd4b0bfa9197448c22bf20
-- 対象コミット: 27272f73371ac2eaabed39fbfe0eaf18555c5c20（作業ツリーの src・scripts の変更 なし）
-- 変更ファイル（基準から）: scripts/emergence/emergenceReport.mjs、scripts/emergence/handOffSection.mjs、scripts/emergence/handOffStructureCheck.ts、scripts/emergence/handOffTrack.ts、scripts/emergence/runOne.ts、src/engine/Exposure.ts、src/engine/MissionSystem.ts、src/engine/ParentHandOff.ts、src/engine/SimulationEngine.ts、src/models/WorldAgent.ts
+- 基準コード: 1722cc917ba67c6d05e0adbbe9cc3933ea278268
+- 対象コミット: 65b738abc43f1adeff6c25a2feabd257098521c7（作業ツリーの src・scripts の変更 なし）
+- 変更ファイル（基準から）: scripts/emergence/emergenceReport.mjs、scripts/emergence/individualSection.mjs、scripts/emergence/individualStructureCheck.ts、scripts/emergence/runOne.ts、scripts/emergence/upbringingSection.mjs、scripts/emergence/upbringingStructureCheck.ts、scripts/emergence/upbringingTrack.ts、src/engine/BeliefMissions.ts、src/engine/Languages.ts、src/engine/RecordedMedia.ts、src/engine/Relations.ts、src/engine/SimulationEngine.ts、src/engine/Upbringing.ts、src/engine/space/Sight.ts、src/models/AgentInteraction.ts、src/models/LanguageTypes.ts、src/models/SpeciesSociety.ts、src/models/UpbringingTypes.ts、src/models/WorldAgent.ts
 - 型チェック: 失敗
 
 ```
@@ -15,20 +15,20 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,18): error TS7006: Parame
 scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parameter 'i' implicitly has an 'any' type.
 
 ```
-- ビルド: 成功（npx vite build：dist/index.html 29.14 kB │ gzip: 7.76 kB、dist/assets/index-BAPOLPCM.css 55.37 kB │ gzip: 10.60 kB、dist/assets/index-u7l1p-Ux.js 1,458.98 kB │ gzip: 475.51 kB）
+- ビルド: 成功（npx vite build：dist/index.html 29.14 kB │ gzip: 7.76 kB、dist/assets/index-BAPOLPCM.css 55.37 kB │ gzip: 10.60 kB、dist/assets/index-C2iqUgtg.js 1,461.67 kB │ gzip: 476.73 kB）
 - 実行環境: Node v22.23.5、CPU 4（Intel(R) Xeon(R) Processor @ 2.30GHz）、メモリ 15.7GB、並列度 2
-- 所要時間（全体）: 28秒
+- 所要時間（全体）: 30秒
 
 ## 基準・前レポート・今回の主要数字（各シード × 3000 Tick、三機構すべて有効）
 
-- 基準: d34bb92d4d5e5f376afd4b0bfa9197448c22bf20（このスクリプトの base 条件で同じ環境で測った値。測っていなければ n/a）
+- 基準: 1722cc917ba67c6d05e0adbbe9cc3933ea278268（このスクリプトの base 条件で同じ環境で測った値。測っていなければ n/a）
 - 前レポート: b8f31c3（reports/2026-12-14-0dc0c58-emergence.md。表から読んだ値。8,000 Tick の値なので 3000 Tick の表には並べない）
-- 今回: 27272f7
+- 今回: 65b738a
 
 | シード | 出所 | 人間 | 山の民 | 海の民 | 人間の最多 | 世界の終わり | 混血出生 | 人間同士の出生 | 「混血の誕生（累計）」の欄 | 施設 | 住まい | 概念 試み/命名 | 協定 成立/破棄 | 通訳 | 仲介 会話/売買 | 裁き | 免許料 | 無免許 | 民兵 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | 基準 d34bb92 | 0 | 33 | 82 | 0 | 0 | 0 | 0 | 0 | 27 | 0 | 465/8 | 0/0 | 0 | 0/0 | 17 | 0 | 0 | 0 |
-| 1000 | 今回 27272f7 | 0 | 33 | 82 | 0 | 0 | 0 | 0 | 0 | 27 | 0 | 465/8 | 0/0 | 0 | 0/0 | 17 | 0 | 0 | 0 |
+| 1000 | 基準 1722cc9 | 0 | 33 | 82 | 0 | 0 | 0 | 0 | 0 | 27 | 0 | 465/8 | 0/0 | 0 | 0/0 | 17 | 0 | 0 | 0 |
+| 1000 | 今回 65b738a | 0 | 33 | 82 | 0 | 0 | 0 | 0 | 0 | 27 | 0 | 465/8 | 0/0 | 0 | 0/0 | 17 | 0 | 0 | 0 |
 
 - 混血出生・人間同士の出生は Family の出生の内訳（birthsHybrid / birthsPure。お産で子が亡くなった分は入らない）。「混血の誕生（累計）」の欄（state.totalHybridsBorn）は人間同士の出生でも増える、これまでの欄。
 
@@ -36,8 +36,8 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parame
 
 | シード | 出所 | 区間 | 中央値ms | 95%ms | 最大ms | 人口 最小/平均/最大 | 所要秒 | メモリMB |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | 基準 d34bb92 | busiest1000（1〜1000） | 11.52 | 37.16 | 87.04 | 78/175/255 | 27 | 297 |
-| 1000 | 今回 27272f7 | busiest1000（1〜1000） | 12.46 | 35.25 | 72.85 | 78/175/255 | 28 | 277 |
+| 1000 | 基準 1722cc9 | busiest1000（1〜1000） | 12.01 | 39.97 | 73.84 | 78/175/255 | 29 | 231 |
+| 1000 | 今回 65b738a | busiest1000（1〜1000） | 12.13 | 37.55 | 80.80 | 78/175/255 | 30 | 283 |
 
 - 基準と今回は世界の歩みが違うので、同じ区間でも人口が違う。人口の欄を並べて出す。
 
@@ -45,7 +45,7 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parame
 
 | シード | 条件 | Tick | 人間 | 山の民 | 海の民 | 人間の最多 | 世界の終わり | 施設 | 住まい | 概念 試み/命名 | 協定 成立/破棄 | 通訳 | 仲介 会話/売買 | 裁き | 科料 | 免許料 | 無免許 | 民兵 | 所要秒 | メモリMB |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | 三機構すべて有効 | 3000 | 0 | 33 | 82 | 0 | 0 | 27 | 0 | 465/8 | 0/0 | 0 | 0/0 | 17 | 0 | 0 | 0 | 0 | 28 | 277 |
+| 1000 | 三機構すべて有効 | 3000 | 0 | 33 | 82 | 0 | 0 | 27 | 0 | 465/8 | 0/0 | 0 | 0/0 | 17 | 0 | 0 | 0 | 0 | 30 | 283 |
 
 ### 創発測定器（制度別）
 
@@ -128,8 +128,8 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parame
 
 | シード | 条件 | 区間 | 中央値ms | 95%ms | 最大ms | 人口 最小/平均/最大 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | all | busiest1000（1〜1000） | 12.46 | 35.25 | 72.85 | 78/175/255 |
-| 1000 | all | all（1〜3000） | 6.40 | 24.89 | 72.85 | 78/136/255 |
+| 1000 | all | busiest1000（1〜1000） | 12.13 | 37.55 | 80.80 | 78/175/255 |
+| 1000 | all | all（1〜3000） | 7.17 | 25.40 | 80.80 | 78/136/255 |
 
 ### 上限の確認
 
@@ -1666,8 +1666,9 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parame
 
 ### カウンタの定義（対象経路・増やす条件と場所）。表のカウンタ名はコードの欄の名前そのまま（接頭辞「個体:」を除く）。番号は棚卸し 025bb89 の A-個体モデル（「情報」は A-情報・学習・概念・言語）
 
-- 「1 出生のw4:生まれた場所で知覚した人の平均から｜知覚した人がいなかった（0から）」「1 出生のw4:半径の内にいたが知覚していない人（読まない。人数）」：1。WorldAgent の constructor（両親のある出生ごと）。【実走】
-- 「情報8 母語:生まれた場所で知覚した人の言葉から｜知覚した人がいなかった（親・血統だけ）」「情報8 母語:1kmの内にいたが知覚していない人（数えない。人数）」：情報・学習 8。WorldAgent の constructor（人間の出生ごと）。【実走】
+- 「1 出生のw4:…」：2026-12-20 設計判断項目8で出生時の w4 の式を外したので、この欄はもう増えない（出生した子は w4 中立 0。節「出生後の育ち」の「8 出生:…」と「育ち:」の欄）
+- 「情報8 母語:生まれた場所で知覚した人の言葉から｜知覚した人がいなかった（親・血統だけ）」「情報8 母語:1kmの内にいたが知覚していない人（数えない。人数）」：情報・学習 8。2026-12-20 設計判断項目8から、生まれずに現れた人間（第一世代）の constructor だけで増える（出生した子の母語は出生後の蓄積で決まる。節「出生後の育ち」）。【実走】
+- 「8 出生:w4は中立0・母語は未定着で生まれた（人間の子）」：設計判断項目8。WorldAgent の constructor（両親のある人間の出生ごと）。【実走】
 - 「3 出生:親の塩貨・手袋が自動で移らずに生まれた（人間の子）」：3。WorldAgent の constructor（両親のある人間の出生ごと）。【実走】
 - 「5 行き先:<経路>:<何から>」：5。engine/NativeWays の bandAim（注意対象の今の位置／最後に見た場所／本人の今いる所から帯へ）・homeBandAim（本人の今いる所から故郷の帯へ）・partneredHighlanderAim（見えている伴侶／結ばれた場所・拠点／最後に見た伴侶の場所／手がかりなし）、AgentBehavior の霧の避け場・霧水を恵む所。山の民・海の民の行き先が決まったTickごと。【実走】
 - 「6 山の民の帰還:潮が満ちて稜線へ歩いて帰り始めた｜次の潮の変わり目までに稜線に届かず残留と記録した｜潮の変わり目までに稜線に歩いて着いた｜残留と記録された後に稜線に歩いて着いた」「6 山の民の帰還:帰り始めてから着くまでのTick（計）」：6。NativeWays.highlanderTideTurn・highlanderReached。【実走】
@@ -1679,7 +1680,7 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parame
 - 「13 失語:霧の線の向こうで言葉を失った（Wは書き換えない）」：13。AgentInteraction の失語の分岐。【実走】
 - 「14 活動のWと濁り:<活動>:その場で知覚した人と共にした日に掛けた｜その場で共にした人を知覚していない（掛けない。延べ）」「14 活動のWと濁り:conflict:知覚した相手と共にした日に掛けた｜関わった相手を知覚していない（掛けない）」「14 夕べの濁り・W:…」「14 酒場・語りの職のW:…」：14。engine/SharedActivity.lifestyleShared・conflictShared、HumanBehavior の夕べの席・酒場の職。【実走】
 - 「15 原料の買い先:知覚している、荷を運ぶ姿を見た人のもとへ｜…がいない」：15。Carrying の原料の買い付け（覚えている供給者がいない時の、目で探す段）。【実走】
-- 「残した経路:…」：置き換えずに残した経路（1 の知覚した人の今の w の直接読み、7 の世界の砂絵・結節の数（2026-12-20 に場所ごとの容量へ置き換えたので、この欄はもう増えない。節「砂絵・潮珀結節の場所ごとの容量」）、9 の鉱脈を探す地点の式、11 の世界の霧水の在庫（2026-12-20 に場所ごとの在庫へ置き換えたので、この欄はもう増えない）、12 の送り手の今の W の直接読み、情報 5 の話し手の今の W）。この欄は「世界側の決定・他人の内部の参照」（残した経路）の件数そのもの。【実走】
+- 「残した経路:…」：置き換えずに残した経路（1 の知覚した人の今の w の直接読み（2026-12-20 設計判断項目8で外したので、この欄はもう増えない）、7 の世界の砂絵・結節の数（2026-12-20 に場所ごとの容量へ置き換えたので、この欄はもう増えない。節「砂絵・潮珀結節の場所ごとの容量」）、9 の鉱脈を探す地点の式、11 の世界の霧水の在庫（2026-12-20 に場所ごとの在庫へ置き換えたので、この欄はもう増えない）、12 の送り手の今の W の直接読み、情報 5 の話し手の今の W）。この欄は「世界側の決定・他人の内部の参照」（残した経路）の件数そのもの。【実走】
 - 世界側の決定・台本・固定式で進んだ件数（置き換えた経路）：数える場所はない（コードから経路を外した）。確かめは構造確認 scripts/emergence/individualStructureCheck.ts（P）。【構造確認】
 - 知覚していない事実・他人の内部を参照した件数（置き換えた経路）：同上（経路なし）。【構造確認】
 
@@ -1689,7 +1690,6 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parame
 | --- | --- | --- |
 | 1000 | 世界側の決定・台本・固定式で進んだ件数（置き換えた経路） | 0（経路なし。構造確認 P） |
 | 1000 | 知覚していない事実・他人の内部を参照した件数（置き換えた経路） | 0（経路なし。構造確認 P） |
-| 1000 | 1 出生のw4:生まれた場所で知覚した人の平均から | 実走0件（未検証） |
 | 1000 | 10 鈴守り:導かれた人が自分で歩いて霧の線の下の導かれた先に着いた | 実走0件（未検証） |
 | 1000 | 10 鈴守り:迷子が鈴守りを知覚し、導かれた先を覚えた | 実走0件（未検証） |
 | 1000 | 12 Wの伝播:受け手が送り手を知覚して自分のWを寄せた（Tick×組） | 385732 |
@@ -1728,6 +1728,7 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parame
 | 1000 | 6 山の民の帰還:潮の変わり目までに稜線に歩いて着いた | 264 |
 | 1000 | 8 人型:目に入る結節があった（Tick） | 7006 |
 | 1000 | 8 人型:結節は世界にあったが目に入っていない（使わない。Tick） | 495 |
+| 1000 | 8 出生:w4は中立0・母語は未定着で生まれた（人間の子） | 実走0件（未検証） |
 | 1000 | 9 伴侶との暮らし:本人の住まいへ（Tick） | 実走0件（未検証） |
 | 1000 | 9 伴侶との暮らし:自分の住まいがなく、見た覚えのある伴侶の住まいへ（Tick） | 実走0件（未検証） |
 | 1000 | 9 血の周期:山寄り:山麓の霧に浸りWが動いた（Tick） | 179 |
@@ -2516,6 +2517,39 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parame
 | 渡した記録のある人 | 0 |
 | 受けた記録のある人 | 0 |
 | 記録 | なし |
+
+## 出生後の育ち：w4・母語（2026-12-20 設計判断項目8）
+
+### カウンタの定義（対象経路・増やす条件と場所）。表の名前はコードの欄の名前そのまま（接頭辞「育ち:」を除く）
+
+- 「個体:8 出生:w4は中立0・母語は未定着で生まれた（人間の子）」：src/models/WorldAgent.ts の constructor（両親のある人間の出生ごと）。【実走】
+- 「母語:蓄積:<経路>:<言語>」：src/engine/Languages.ts の gain（母語が未定着の子の習熟が伸びた時、src/engine/Upbringing.ts の noteLangInput）。経路は「会話を聞いた」（InformationPropagation.utter → hearLanguage）・「記録を読んだ」（RecordedMedia → hearLanguage）・「その日に一緒にいた身内:母｜父｜伴侶」（Languages.processLanguages：本人の1生活日の区切りに、その日に本人が見た身内）。【実走】
+- 「母語:定着した:<言語>」「母語:定着までのTick（計）」：Upbringing.settleTongue（未定着の子のある言葉の習熟が PRACTICAL_UNDERSTANDING に達した時）。【実走】
+- 「母語:定着した言葉が生きている親の話す言葉と同じ｜どれとも違う」「母語:定着した時に親が世界にいない（比べない）」：同じ所。測定のみ（判断は親の言葉を読まない）。【実走】
+- 「w4:蓄積:<経路>:<母｜父｜伴侶｜その他の人>」「w4:蓄積量（絶対値の計）:<経路>」：Upbringing.noteW4Input。経路は「そばで知覚した人の言動（W の伝播）」（AgentInteraction：受け手が送り手を知覚した後）・「聞き取れた会話（接触記憶）」「読んだ記録（接触記憶）」（Relations.noteContact）・「説法」（BeliefMissions）。形成途中（大人の線の前）の子の w4 が動いた時だけ。【実走】
+- 「w4:蓄積:<経路>:出どころの人を今は知覚していない（寄せる先は以前に知覚して得た本人の推量）」：会話・説法で、その時に子が話し手を perceivesPerson で知覚していなかった件（W を寄せる先は本人の推量で、推量は知覚した言動からしか動かない）。【実走】
+- 「w4:蓄積:本人の暮らし・物など（経路を数えていない変化。未分離）（日）」「w4:蓄積量（絶対値の計）:本人の暮らし・物など（未分離）」：Upbringing.processUpbringing（本人の1生活日の区切りと大人の線で、その間の w4 の変化から上の経路で数えた分を引いた残りが0でない）。活動の日・貯蓄・物の物語・脅威などを分けていない。【実走】
+- 「w4:形成が決まった（大人の線で蓄積1件以上）」「w4:形成が決まった時の w4（計）」「…|w4|（計）」「w4:大人の線で蓄積0（中立0のまま。未形成）」：Upbringing.processUpbringing（age/maxAge が FERTILE_START_RATIO に達した時に1度）。【実走】
+- 知覚していない人・世界の集計・種族の一覧表から w4・母語が決まった件数：数える場所はない（出生時の式を外し、蓄積の入口は上の経路だけ）。親の言語・w4 が出生時に自動複製された件数：同じく経路なし。確かめは構造確認 scripts/emergence/upbringingStructureCheck.ts（U0〜U5）。【構造確認】
+- 終了時（scripts/emergence/upbringingTrack.ts）：終了時に生きている、出生した人間の子（upbringing を持つ人）。【実走・測定のみ】
+
+### シード1000：経路ごとの件数（実行全体）
+
+| 欄 | 件数・量 |
+| --- | --- |
+| 個体:8 出生:w4は中立0・母語は未定着で生まれた（人間の子） | 0（実走0件・未検証） |
+| 「育ち:」の欄 | 0件（実走0件・未検証。どの欄も一度も増えていない） |
+
+### シード1000：終了時に生きている出生した子
+
+| 項目 | 値 |
+| --- | --- |
+| 出生した子（生存） | 0 |
+| 母語が定着した／未定着 | 0／0 |
+| 定着した母語の内訳 | なし |
+| w4 の形成：決まった／未形成（蓄積0）／形成途中 | 0／0／0 |
+| w4 がちょうど0の子 | 0 |
+| 母語の蓄積の件数（言語別・生存者の記録） | なし |
 
 ## 自給と仕事の一巡り（docs/self-provisioning-work-round-fix-spec-2026-12-14.md。実行全体の測定器の値と終了時の状態）
 
