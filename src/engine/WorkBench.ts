@@ -15,7 +15,7 @@ import type { WorldAgent } from '../models/WorldAgent';
 import type { Venue } from '../models/VenueTypes';
 import { metersToNorm } from '../data/worldScale';
 import { remembersVenue } from './space/Sight';
-import { gatherPlace, isAt, venueFor, VISIT_M } from './Venues';
+import { isAt, venueFor, VISIT_M } from './Venues';
 import { bumpFamily } from './FamilyMeter';
 
 export interface Bench {
@@ -61,14 +61,17 @@ export function noteBench(state: SimulationWorldState, a: WorldAgent, b: Bench, 
   const atBench = isAt(state, a, b);
   if (atBench) bumpFamily(state, `${P}仕事場に着いていた:${w}（延べTick）`);
   if (worked) bumpFamily(state, `${P}仕事場に着いて働いた:${w}（延べTick）`);
-  // 以前の式の仕事場（比べるためだけ）
+  // 以前の式の仕事場（比べるためだけ）。gatherPlace は毎ティックの見積もりの使い回し（住まいの区画ごと）を持つので、
+  // 測定から呼ぶと実走の呼び出しの順が変わる。測定では呼ばず、住む生きた領域の中心だけを直接読む
   const old = venueFor(state, a, 'workshop');
-  const clearing = old ? null : a.territoryId !== null ? gatherPlace(state, a) : null;
-  const oldAt = old ?? (clearing ? { x: clearing.x + metersToNorm(state.scale, 50), y: clearing.y } : { x: a.homeX, y: a.homeY });
-  const oldKind = old ? '住まいから通える工房（知覚を問わない）' : clearing ? '集まり場+50m' : '住まい';
+  const t = old || a.territoryId === null ? null : state.territories.find((x) => x.id === a.territoryId && x.ruinTick === null) ?? null;
+  const ruined = !old && a.territoryId !== null && !t;
+  const oldAt = old ?? (t ? { x: t.x + metersToNorm(state.scale, 50), y: t.y } : ruined ? null : { x: a.homeX, y: a.homeY });
+  const oldKind = old ? '住まいから通える工房（知覚を問わない）' : t ? '集まり場+50m' : ruined ? '集まり場+50m（住む領域が廃れていた。測定では位置を求めない）' : '住まい';
   bumpFamily(state, `${P}（測定のみ）以前の式なら:${oldKind}／今:${w}（延べTick）`);
   if (old && !b.venue) bumpFamily(state, `${P}（測定のみ）通える距離に工房があるが本人は覚えていない（延べTick）`);
-  if (worked && !isAt(state, a, oldAt)) bumpFamily(state, `${P}（測定のみ）以前の式の仕事場の外で、本人の営みで働いた:${w}（延べTick）`);
+  if (worked && oldAt && !isAt(state, a, oldAt)) bumpFamily(state, `${P}（測定のみ）以前の式の仕事場の外で、本人の営みで働いた:${w}（延べTick）`);
+  if (worked && !oldAt) bumpFamily(state, `${P}（測定のみ）働いたが、以前の式の仕事場の位置を測定で求めなかった（未分離）:${w}（延べTick）`);
 }
 
 /** 測定のみ：品を作り終えた場所 */
