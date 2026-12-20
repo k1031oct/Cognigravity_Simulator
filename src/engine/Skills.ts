@@ -19,13 +19,14 @@ import type { SimulationWorldState } from '../models/WorldState';
 import { langOf, type WorldAgent } from '../models/WorldAgent';
 import { isJobSkill, skillLabel, tallySkill, type Skill, type SkillId } from '../models/SkillTypes';
 import type { TradeKind } from '../models/CommerceTypes';
-import { FOOD_DAY_TICKS, getJobDefinition, type JobId } from '../data/ecologyAndIndustries';
+import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import { understanding } from '../models/LanguageTypes';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import { metersToNorm } from '../data/worldScale';
 import { nearbyAgents } from './InformationPropagation';
 import { GROW_TEACH, growIntellect } from './LearningVectors';
 import { noteIncome, noteUnpaid } from './WorkReturns';
+import { noteOwnGoods, ownWorkFor } from './OwnGoods';
 
 /** 昼の仕事の習熟が溜まる時定数（働き盛りが1ティック働くと、残りの 1/τ だけ近づく） */
 const WORK_TAU = 50;
@@ -82,30 +83,18 @@ export function earnFrom(state: SimulationWorldState, a: WorldAgent, payer: Worl
   return coin;
 }
 
-/** 品を売った代金を、それを作った技能の稼ぎに数える（運んで売れば運ぶ技能。作った技能が分からなければ数えない） */
-const FOOD_SKILLS: readonly JobId[] = ['fisher_hunter', 'farmer', 'aquaculturist', 'herder', 'merchant', 'food_preserver'];
-const GOODS_SKILL: Record<Exclude<TradeKind, 'food'>, JobId> = {
-  gloves: 'artisan',
-  tool: 'artisan',
-  gear: 'artisan',
-  weapon: 'weaponsmith',
-  mistWater: 'apothecary',
-  // 原料は採った・掘った技能の稼ぎ（潮珀は採掘。養殖で得た潮珀を売れば、売り手の職が養殖ならそちら）
-  materials: 'forester',
-  reeds: 'forester',
-  mistMoss: 'farmer',
-  herbs: 'farmer',
-  rawShiohaku: 'miner',
-};
+/**
+ * 品を売った代金を、それを作った技能の稼ぎに数える（運んで売れば運ぶ技能。作った技能が分からなければ数えない）。
+ * 作った技能は売り手本人の作った履歴で決まる（OwnGoods。今の職で作った記録があれば今の職、なければ最近に作った働き方）。
+ * 品→技能の固定の対応は持たない
+ */
 export function noteSale(state: SimulationWorldState, s: WorldAgent, kind: TradeKind, coin: number): void {
   let by: SkillId | null = null;
-  if (kind === 'food') {
-    if (s.trip?.kind === 'carry' || s.task?.kind === 'caravan') by = 'carry';
-    else if (s.job !== null && FOOD_SKILLS.includes(s.job)) by = s.job;
-    else for (const f of FOOD_SKILLS) if (skillLevel(s, f) > (by ? skillLevel(s, by) : 0)) by = f;
-  } else if (kind === 'rawShiohaku' && s.job === 'aquaculturist') by = 'aquaculturist';
-  else if (s.job === GOODS_SKILL[kind] || skillLevel(s, GOODS_SKILL[kind]) > 0) by = GOODS_SKILL[kind];
-  else if (kind === 'gloves' && s.job !== null && getJobDefinition(s.job).behavior === 'workshop') by = s.job;
+  if (kind === 'food' && (s.trip?.kind === 'carry' || s.task?.kind === 'caravan')) by = 'carry';
+  else {
+    by = ownWorkFor(s, kind, { madeOnly: true });
+    noteOwnGoods(state, by !== null ? `売上:作った履歴の技能へ数えた${by === s.job ? '' : '（今の職と違う働き方）'}` : '売上:作った履歴なし（技能へ数えない）');
+  }
   // 売れた代金は、次に閉じるその技能の一巡りへ足す。品の一巡りは売れた時に WorkRounds が閉じる
   // （docs/self-provisioning-work-round-fix-spec-2026-12-14.md 2章。売れた時点だけで別の巡りを立てない）
   if (by) noteEarning(state, s, by, coin);

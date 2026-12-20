@@ -326,6 +326,8 @@ export class WorldAgent {
   public workLots: import('../engine/WorkRounds').WorkLot[] = [];
   /** 原料の売り先の覚え（最大4件）：品・相手・場所・時刻。売れた・使う人を見た時に書く（WorkRounds） */
   public rawOutlets: { kind: import('./CommerceTypes').RawKind; id: number; x: number; y: number; t: number }[] = [];
+  /** 本人の作った・売った品の履歴（品×働き方ごとに1件。作り終えた時・売れた時に書く。減衰しない。OwnGoods） */
+  public ownGoods: import('../engine/OwnGoods').OwnGood[] = [];
   /** 自給の道中（職とは別の、本人と家族の食料を得る営み。SelfProvision） */
   public provision: import('../engine/SelfProvision').ProvisionTrip | null = null;
   /** 食料を得られる場所の覚え（最大4件）：自分で採れた・見た・家族から聞いた（SelfProvision） */

@@ -18,7 +18,7 @@ import { noteSale } from './Skills';
 import { noteMiss } from './WorkReturns';
 import { dispose, noteOutlet, outKindOf, freshOutlets } from './WorkRounds';
 import { noteCausal } from './EmergenceMeter';
-import { JOB_PRODUCT } from '../data/jobProducts';
+import { noteOwnGoods, noteSoldGood, ownWorkFor } from './OwnGoods';
 import { noteFlow } from './OwnedStock';
 import { noteDemandLink, noteShortage } from './JobDemand';
 import { traceDeal } from './TradeTrace';
@@ -304,6 +304,8 @@ function noteDeal(state: SimulationWorldState, b: WorldAgent, s: WorldAgent, kin
   recordTrade(state, b, s, 'ok', kind, coin);
   recordTrade(state, s, b, 'ok', kind, coin, '', false);
   noteSale(state, s, kind, coin);
+  // 本人の売った品の履歴（OwnGoods）：売れた時点で、売り手に
+  noteSoldGood(state, s, kind);
   // 売り手の仕事の一巡りの品が売れた（売れた代金は noteSale が次に閉じる巡りへ渡す。WorkRounds）
   dispose(state, s, outKindOf(kind), qty, 'sold', coin);
   if (isRawKind(kind)) noteOutlet(state, s, kind, b);
@@ -539,8 +541,13 @@ export function processUnsold(state: SimulationWorldState): void {
       if (!soldToday && left) {
         a.priceSeen[k] *= UNSOLD_DROP;
         noteOwnDay(state, '言い値の覚え:本人の日の区切りで下げた（売れ残り）');
-        // 売れ残り：その品を作る職の実績（売れ残り・相手不在の割合）に残る（WorkReturns）
-        if (a.job !== null && JOB_PRODUCT[a.job]?.includes(k)) noteMiss(state, a, a.job, 'unsold');
+        // 売れ残り：本人がその品を作った・売った働き方の実績（売れ残り・相手不在の割合）に残る（WorkReturns）。
+        // 働き方は本人の履歴で決まる（今の職で作った・売った記録があれば今の職、なければ最近の記録。OwnGoods）。履歴がなければどこへも返さない
+        const work = ownWorkFor(a, k);
+        if (work !== null) {
+          noteMiss(state, a, work, 'unsold');
+          noteOwnGoods(state, `売れ残り:履歴の働き方の実績へ返した${work === a.job ? '' : '（今の職と違う働き方）'}`);
+        } else noteOwnGoods(state, '売れ残り:履歴なし（どの働き方の実績へも返さない）');
       } else if (soldToday && !left) {
         a.priceSeen[k] *= SOLD_OUT_RISE;
         noteOwnDay(state, '言い値の覚え:本人の日の区切りで上げた（売り切れ）');

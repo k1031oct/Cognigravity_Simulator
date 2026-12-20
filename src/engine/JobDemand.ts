@@ -27,7 +27,7 @@ import { metersToNorm } from '../data/worldScale';
 import { RAW_KINDS } from '../models/CommerceTypes';
 import { usesRaw } from './Trade';
 import { freshOutlets, noteOutlet } from './WorkRounds';
-import { JOB_PRODUCT } from '../data/jobProducts';
+import { noteOwnGoods, ownWorkFor } from './OwnGoods';
 import { langOf } from '../models/WorldAgent';
 import { understanding } from '../models/LanguageTypes';
 
@@ -153,11 +153,16 @@ const TELL_MAX = 3;
 /** 言葉の理解がこれ未満なら、尋ねた品が伝わらない（欠け） */
 const TELL_MIN_CLARITY = 0.3;
 
-/** 品を作る働き方（需要の記憶の職）。聞き手の職がその品を作るならその職 */
-function producerJob(listener: WorldAgent, kind: TradeKind): JobId | null {
-  if (listener.job && JOB_PRODUCT[listener.job]?.includes(kind)) return listener.job;
-  for (const [job, kinds] of Object.entries(JOB_PRODUCT)) if (kinds?.includes(kind)) return job as JobId;
-  return kind === 'gear' ? 'artisan' : null;
+/**
+ * 聞き手がその品を作る人か（需要の記憶の職）：聞き手本人が作った・売った履歴（OwnGoods）の働き方。
+ * 今の職で作った・売った記録があれば今の職、なければ最近の記録の職。履歴がなければ作り手でない（null）。
+ * 職の名から品を、品から職を引くことはしない
+ */
+function producerJob(state: SimulationWorldState, listener: WorldAgent, kind: TradeKind): JobId | null {
+  const job = ownWorkFor(listener, kind, { jobsOnly: true }) as JobId | null;
+  if (job === null) noteOwnGoods(state, '尋ねられた品:聞き手に履歴なし（作り手としない）');
+  else noteOwnGoods(state, `尋ねられた品:聞き手の履歴で作り手と決まった${job === listener.job ? '' : '（今の職と違う働き方）'}`);
+  return job;
 }
 
 /** 尋ねた本人の支払いか交換の見込み（自分の懐と、手放せる物。本人が知っていること） */
@@ -182,7 +187,7 @@ export function tellWant(state: SimulationWorldState, asker: WorldAgent, listene
     noteCausal(state, `demand:伝達:${route}:言葉で欠けた`);
     return;
   }
-  const job = producerJob(listener, kind);
+  const job = producerJob(state, listener, kind);
   if (!job) return;
   if (clarity < 1) noteCausal(state, `demand:伝達:${route}:量が欠けた`);
   noteDemand(state, listener, job, clarity, `接触:${route}`, { kind, x: asker.x, y: asker.y, partner: asker.id, short: short * clarity });

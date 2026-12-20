@@ -11,7 +11,7 @@
 
 import { inEconomyScope } from './LocalEconomy';
 import { ownPriceSignal } from './Trade';
-import { JOB_PRODUCT } from '../data/jobProducts';
+import { noteOwnGoods, ownKindsUnder } from './OwnGoods';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import { skillLevel } from './Skills';
@@ -92,11 +92,32 @@ export function countJobs(state: SimulationWorldState): Record<JobId, number> {
   return counts;
 }
 
-/** 作る品と、その値段の覚え（作り手の稼ぎの見込みは、本人が覚えている値段で動く） */
-function priceHope(a: WorldAgent, job: JobId): number {
-  const ks = JOB_PRODUCT[job];
-  if (!ks) return 1;
+/**
+ * 本人がその働き方で作った・売った品と、その値段の覚え（作り手の稼ぎの見込みは、本人が覚えている値段で動く）。
+ * 品は職の名ではなく本人の履歴で決まる（OwnGoods）。その働き方で作った・売ったことがなければ品を仮定しない（倍率1）
+ */
+export function priceHope(a: WorldAgent, job: JobId): number {
+  const ks = ownKindsUnder(a, job);
+  if (ks.length === 0) return 1;
   return ks.reduce((s, k) => s + ownPriceSignal(a, k), 0) / ks.length;
+}
+
+/** 測定のみ：見直した人の、品が本人の履歴で決まった働き方の数（判断へは戻さない） */
+function noteReviewGoods(state: SimulationWorldState, a: WorldAgent): void {
+  let n = 0;
+  let other = 0;
+  for (const j of JOBS) {
+    if (ownKindsUnder(a, j.id).length === 0) continue;
+    n++;
+    if (j.id !== a.job) other++;
+  }
+  if (n === 0) {
+    noteOwnGoods(state, '見直し:履歴なし（どの働き方にも品を仮定しない）');
+    return;
+  }
+  noteOwnGoods(state, '見直し:履歴の品で見込みが決まった（人）');
+  for (let i = 0; i < n; i++) noteOwnGoods(state, '見直し:履歴の品で見込みが決まった働き方（件）');
+  for (let i = 0; i < other; i++) noteOwnGoods(state, '見直し:うち今の職でない働き方（件）');
 }
 
 /**
@@ -163,6 +184,7 @@ export function reviewJobs(state: SimulationWorldState): void {
     if (!myDay && a.job !== null) continue;
     // 需要は本人の目に入るもの・覚えていることだけ。取り分は見える範囲の同業（競合）と分ける（JobDemand）
     const { signals, rivals } = seenJobSignals(state, a);
+    noteReviewGoods(state, a);
     const shareOf = (id: JobId): number =>
       shareFor(a, id, expectedShare(signals[id], rivals[id])) * priceHope(a, id) * selfFeedHope(state, a, id);
     let best: JobDefinition | null = null;

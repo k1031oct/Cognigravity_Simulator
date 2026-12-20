@@ -21,6 +21,7 @@ import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import { noteRound } from './WorkReturns';
 import { noteCausal } from './EmergenceMeter';
 import { personalDailyFoodNeed } from './PopulationCarryingCapacity';
+import { noteMadeGood } from './OwnGoods';
 
 /** 一巡りの品の種類（手元の欄） */
 export type OutKind = RawKind | 'food' | 'wares' | 'tools' | 'weapons' | 'mistWater';
@@ -137,6 +138,8 @@ export function finishProduction(state: SimulationWorldState, a: WorldAgent): vo
     closeEmpty(state, a, r);
     return;
   }
+  // 本人の作った品の履歴（OwnGoods）：作り終えた時点で
+  noteMadeGood(state, a, r.job, r.kind, r.made);
   const last = a.workLots[a.workLots.length - 1];
   if (last && last.job === r.job && last.kind === r.kind && last.route === r.route && r.start - last.start < MERGE_TICKS) {
     last.made += r.made;
@@ -294,6 +297,8 @@ export function freshOutlets(state: SimulationWorldState, a: WorldAgent, kind: R
  */
 export function producedLot(state: SimulationWorldState, a: WorldAgent, job: SkillId, route: string, kind: OutKind, qty: number, start: number, worked: number): void {
   if (qty <= EPS) return;
+  // 本人の作った品の履歴（OwnGoods）：作り終えた時点で
+  noteMadeGood(state, a, job, kind, qty);
   const last = [...a.workLots].reverse().find((l) => l.job === job && l.kind === kind && l.route === route);
   if (last && start - last.start < MERGE_TICKS) {
     last.made += qty;
