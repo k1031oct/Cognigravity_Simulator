@@ -31,6 +31,7 @@ import { noteRound } from './WorkReturns';
 import { noteKinRead } from './KinReadMeter';
 import { isOwnDayBoundary } from './OwnDay';
 import { bumpInfoLearn } from './InfoLearnMeter';
+import { noteLangInput, settleTongue } from './Upbringing';
 
 /** 1回聞くごとの習熟の伸び（残りの伸びしろ × 知性と w2 の係数に掛かる） */
 const LEARN_PER_HEAR = 0.01;
@@ -78,7 +79,14 @@ function learnRate(a: WorldAgent): number {
   return (0.5 + Math.min(1, a.effectiveIntellect)) * (1 + Math.max(-0.5, Math.min(0.5, a.w[1])));
 }
 
-function gain(state: SimulationWorldState, a: WorldAgent, lang: LangId, amount: number): void {
+function gain(state: SimulationWorldState, a: WorldAgent, lang: LangId, amount: number, via: string): void {
+  if (a.tongueSettled === false) {
+    // 母語が未定着の子：習熟の伸びは大人と同じ式。実用水準に達した言葉が母語になる（Upbringing。2026-12-20 設計判断項目8）
+    a.langSkill[lang] = Math.min(1, a.langSkill[lang] + amount * (1 - a.langSkill[lang]));
+    noteLangInput(state, a, lang, via);
+    if (a.langSkill[lang] >= PRACTICAL_UNDERSTANDING) settleTongue(state, a, lang);
+    return;
+  }
   const before = isPractical(a, lang);
   a.langSkill[lang] = Math.min(1, a.langSkill[lang] + amount * (1 - a.langSkill[lang]));
   if (before || !isPractical(a, lang)) return;
@@ -94,10 +102,11 @@ function gain(state: SimulationWorldState, a: WorldAgent, lang: LangId, amount: 
 }
 
 /** 言葉を聞いた（意味が取れなくても、聞くことが学びになる） */
-export function hearLanguage(state: SimulationWorldState, a: WorldAgent, lang: LangId): void {
-  if (lang === langOf(a)) return;
+export function hearLanguage(state: SimulationWorldState, a: WorldAgent, lang: LangId, via = '会話を聞いた'): void {
+  // 母語が未定着の子は、いま話している言葉（覚えた習熟のいちばん高い言葉）も聞くたびに覚える
+  if (a.tongueSettled !== false && lang === langOf(a)) return;
   a.langHeard[lang] = state.tick;
-  gain(state, a, lang, LEARN_PER_HEAR * learnRate(a));
+  gain(state, a, lang, LEARN_PER_HEAR * learnRate(a), via);
 }
 
 /** 仲介した人の記録。重なると通訳・外交官的役割になる */
@@ -276,11 +285,11 @@ export function processLanguages(state: SimulationWorldState): void {
       const k = byId.get(kinId);
       if (!k) continue;
       const kl = langOf(k);
-      if (kl === own) continue;
+      if (a.tongueSettled !== false && kl === own) continue;
       noteKinRead(state, 'Languages:同居の言葉の学び', '保持');
       bumpInfoLearn(state, '同居の言葉:その日に一緒にいた身内の言葉を学んだ');
       a.langHeard[kl] = state.tick;
-      gain(state, a, kl, LEARN_COHABIT * learnRate(a));
+      gain(state, a, kl, LEARN_COHABIT * learnRate(a), `その日に一緒にいた身内:${kinId === a.motherId ? '母' : kinId === a.fatherId ? '父' : '伴侶'}`);
     }
     for (let l = 0; l < LANG_COUNT; l++) {
       if (a.langSkill[l] <= 0 || state.tick - a.langHeard[l] < FOOD_DAY_TICKS) continue;

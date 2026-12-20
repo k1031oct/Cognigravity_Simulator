@@ -33,7 +33,7 @@ export function isNative(a: WorldAgent): boolean {
 export function crossSpeciesFidelity(speaker: WorldAgent, listener: WorldAgent, inWater = false): number {
   const channel = speaker.species === 'human' && speaker.isMute ? 'finger_sign' : NATIVE_CHANNEL[speaker.species];
   const lang = speakerLang(speaker);
-  if (lang === speakerLang(listener) && (speaker.species === listener.species || channel === 'voice')) return 1;
+  if (listener.tongueSettled !== false && lang === speakerLang(listener) && (speaker.species === listener.species || channel === 'voice')) return 1;
   return translationRate(channel, listener.species, inWater) * understanding(listener, lang);
 }
 

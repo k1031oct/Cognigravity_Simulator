@@ -144,14 +144,44 @@ export interface Speaker {
   species: Species;
   tongue: LangId;
   langSkill: number[];
+  /** 母語が定着したか（出生した人間の子は false で生まれ、聞いて覚えた言葉が実用水準に達した時に true。既定 true。engine/Upbringing） */
+  tongueSettled?: boolean;
+  langHeard?: number[];
 }
 
-export function speakerLang(a: { species: Species; tongue: LangId }): LangId {
-  return a.species === 'human' ? a.tongue : nativeLangOf(a.species);
+/**
+ * 話す言葉（人間は母語、海・山の民は種族の言語）。
+ * 母語がまだ定着していない子（tongueSettled === false）は、これまでに本人が聞いて覚えた習熟のいちばん高い言葉を話す
+ * （並べば最後に聞いた方）。まだ何も覚えていなければ、欄の既定値（tongue の初期値。親・種族・場所からは計算していない）のまま
+ */
+export function spokenLang(a: { species: Species; tongue: LangId; tongueSettled?: boolean; langSkill?: number[]; langHeard?: number[] }): LangId {
+  if (a.species !== 'human') return nativeLangOf(a.species);
+  if (a.tongueSettled !== false || !a.langSkill) return a.tongue;
+  let best: LangId = a.tongue;
+  let bestSkill = 0;
+  let bestHeard = -Infinity;
+  for (let l = 0 as LangId; l < LANG_COUNT; l = (l + 1) as LangId) {
+    const s = a.langSkill[l] ?? 0;
+    const h = a.langHeard?.[l] ?? -Infinity;
+    if (s > bestSkill || (s > 0 && s === bestSkill && h > bestHeard)) {
+      best = l;
+      bestSkill = s;
+      bestHeard = h;
+    }
+  }
+  return best;
 }
 
-/** 聞き手が言語 lang をどれだけ理解するか（素の理解を学習した習熟が上回って引き上げる） */
+export function speakerLang(a: { species: Species; tongue: LangId; tongueSettled?: boolean; langSkill?: number[]; langHeard?: number[] }): LangId {
+  return spokenLang(a);
+}
+
+/**
+ * 聞き手が言語 lang をどれだけ理解するか（素の理解を学習した習熟が上回って引き上げる）。
+ * 母語がまだ定着していない子には素の理解（母語との隔たり）がなく、本人が聞いて覚えた習熟だけで理解する
+ */
 export function understanding(listener: Speaker, lang: LangId): number {
+  if (listener.species === 'human' && listener.tongueSettled === false) return listener.langSkill[lang] ?? 0;
   const base = baseUnderstanding(speakerLang(listener), lang);
   if (base >= 1) return 1;
   return base + (1 - base) * (listener.langSkill[lang] ?? 0);

@@ -21,6 +21,7 @@ import { wForce } from './WForces';
 import { noteCausal } from './EmergenceMeter';
 import { moveGuess, type WCue } from './WInference';
 import { noteWI } from './WInferenceMeter';
+import { noteW4Input } from './Upbringing';
 
 /** 受け手（行）× 送り手（列）の重み */
 export const ASYMMETRIC_W: readonly (readonly number[])[] = [
@@ -126,6 +127,7 @@ export function noteContact(
   // W の寄り：正なら本人の推量する送り手の W へ寄り、負なら離れる（推量なしなら重み0で寄らない）
   const k = CONTACT_W_RATE * influence * clarity;
   let moved = 0;
+  const w4Before = listener.w[3];
   if (g) {
     for (let i = 0; i < 4; i++) {
       const before = listener.w[i];
@@ -133,6 +135,8 @@ export function noteContact(
       moved += Math.abs(listener.w[i] - before);
     }
   }
+  // 出生した子の w4 の蓄積（測定のみ。Upbringing）
+  if (listener.upbringing) noteW4Input(state, listener, w4Before, via === 'talk' ? '聞き取れた会話（接触記憶）' : '読んだ記録（接触記憶）', senderId, via === 'talk' ? perceived : null);
   if (influence >= 0) rs.wToward += moved;
   else rs.wAway += moved;
   // 接触ごとの W の動き（測定器のみ）

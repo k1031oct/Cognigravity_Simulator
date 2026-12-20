@@ -317,7 +317,8 @@ function decayRecords(state: SimulationWorldState, env: EnvClocks): void {
  * 近くに同じ出来事の自分の言葉の記録がなければ、自分の母語へ訳して木札・アシ紙に書き残す
  */
 function considerTranslating(state: SimulationWorldState, a: WorldAgent, r: RecordedMedium, got: number): void {
-  if (!canWrite(a) || !isPractical(a, r.lang) || r.lang === a.tongue) return;
+  // 母語が未定着の人には訳して書く先の母語がない（Upbringing）
+  if (!canWrite(a) || a.tongueSettled === false || !isPractical(a, r.lang) || r.lang === a.tongue) return;
   if (perceivedRecord(state, a, r.packet.rootId, (o) => o.lang === a.tongue, '訳して書く')) return;
   const material = a.y > 0.5 ? '塩華アシ紙' : '木札';
   inscribe(state, a, 'REED_PAPER_OR_WOOD', material, a.x, a.y, r.packet, got, undefined, r.lang);
@@ -344,17 +345,18 @@ function readRecords(state: SimulationWorldState): void {
       const clarity = r.script === 'bone_flute' ? 1 : understanding(a, lang);
       const tr = Math.min(1, translationRate(r.script, a.species) * clarity + echo);
       const got = r.fidelity * r.legibility * tr;
-      const foreign = r.script !== 'bone_flute' && lang !== langOf(a);
+      // 母語が未定着の子には、どの言葉もまだ自分の言葉ではない（読めば覚える。Upbringing）
+      const foreign = r.script !== 'bone_flute' && (a.tongueSettled === false || lang !== langOf(a));
       if (got < UNDERSTAND_FIDELITY) {
         if (foreign && r.fidelity * r.legibility * Math.min(1, translationRate(r.script, a.species) + echo) >= UNDERSTAND_FIDELITY) {
           state.languages.recordForeignLost++;
-          hearLanguage(state, a, lang);
+          hearLanguage(state, a, lang, '記録を読んだ');
         }
         continue;
       }
       if (foreign) {
         state.languages.recordForeignRead++;
-        hearLanguage(state, a, lang);
+        hearLanguage(state, a, lang, '記録を読んだ');
         considerTranslating(state, a, r, got);
       }
       // 滲みかけた記録は欠けたまま読まれる（誤伝）

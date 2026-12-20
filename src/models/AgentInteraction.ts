@@ -38,6 +38,7 @@ import { mateIntent, offerOpen } from '../engine/MateConsent';
 import { notePendingGate, noteOffererFix } from '../engine/MateConsentMeter';
 import { noteApproachPerception, noteCopresentBond, notePartnerHold } from '../engine/CopresenceMeter';
 import { bumpIndividual } from '../engine/IndividualMeter';
+import { noteW4Input } from '../engine/Upbringing';
 
 /** 個体どうしの力の場の半径を決めた基準の広さ（m）。ワールドの広さとの比で縮める */
 const FORCE_REFERENCE_SIDE_M = 1600;
@@ -234,9 +235,12 @@ export function applyAgentInteractionsAndMovement(
         if (!g) {
           noteWI(state, '伝播:受け手が送り手を知覚・推量なしで既定（寄せない。Tick×組）');
         } else if (transferRate !== 0) {
+          const w4Before = other.w[3];
           for (let k = 0; k < 4; k++) {
             other.w[k] = clamp(other.w[k] + (g[k] - other.w[k]) * transferRate, -1, 1);
           }
+          // 出生した子の w4 の蓄積（測定のみ。受け手が送り手を知覚した後なので数え分けない。Upbringing）
+          if (other.upbringing) noteW4Input(state, other, w4Before, 'そばで知覚した人の言動（W の伝播）', agent.id, null);
           bumpIndividual(state, '12 Wの伝播:受け手が送り手を知覚して自分のWを寄せた（Tick×組）');
           noteWI(state, '伝播:推量を寄せる先にした（Tick×組）');
         }

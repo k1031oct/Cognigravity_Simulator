@@ -24,6 +24,7 @@ import { bumpFamily } from './FamilyMeter';
 import { perceivesPerson } from './InterpreterSense';
 import { nearbyAgents } from './InformationPropagation';
 import { engraveStele } from './OrganizationSystem';
+import { noteW4Input } from './Upbringing';
 import {
   BELIEF_MISSION_TICKS,
   BELIEF_REVIEW_TICKS,
@@ -106,7 +107,10 @@ function advance(state: SimulationWorldState, a: WorldAgent, org: Organization, 
       }
       const aff = force.pull;
       target.creedPressure += a.zeal * aff;
+      const w4Before = target.w[3];
       if (g) for (let i = 0; i < 4; i++) target.w[i] = clamp(target.w[i] + (g[i] - target.w[i]) * PREACH_PULL * a.zeal * aff, -1, 1);
+      // 出生した子の w4 の蓄積（測定のみ。Upbringing）
+      if (target.upbringing) noteW4Input(state, target, w4Before, '説法', a.id, perceivesPerson(state, target, a));
       const s = singularityOfOrg(state, org.id);
       if (s && target.territoryId !== null && target.territoryId !== org.territoryId) {
         s.incursions[target.territoryId] = (s.incursions[target.territoryId] ?? 0) + 1;

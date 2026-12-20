@@ -44,6 +44,7 @@ import { sectionWInference } from './wInferenceSection.mjs';
 import { sectionPlaceCapacity } from './placeCapacitySection.mjs';
 import { sectionOwnGoods } from './ownGoodsSection.mjs';
 import { sectionHandOff } from './handOffSection.mjs';
+import { sectionUpbringing } from './upbringingSection.mjs';
 
 const args = process.argv.slice(2);
 const modes = new Set(args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--'))));
@@ -314,6 +315,7 @@ function sectionMain(title, rs) {
   sectionPlaceCapacity(rs, { L, f, row, head });
   sectionOwnGoods(rs, { L, f, row, head });
   sectionHandOff(rs, { L, f, row, head });
+  sectionUpbringing(rs, { L, f, row, head });
   sectionSelfRound(rs);
 }
 

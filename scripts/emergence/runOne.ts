@@ -11,6 +11,7 @@ import { mateConsentSummary } from '../../src/engine/MateConsentMeter';
 import { wInferenceSummary } from '../../src/engine/WInferenceMeter';
 import { ownGoodsSummary } from './ownGoodsTrack';
 import { handOffSummary } from './handOffTrack';
+import { upbringingSummary } from './upbringingTrack';
 import { placeCountsOf, newPlaceTrack, trackPlaces } from './placeCapacityTrack';
 import { WorldConfigRepository } from '../../src/repositories/WorldConfigRepository';
 import { SimulationHistoryRepository } from '../../src/repositories/SimulationHistoryRepository';
@@ -513,6 +514,8 @@ const out = {
   ownGoods: ownGoodsSummary(state),
   // 親から子への手渡し：終了時に生きている人の記録（測定のみ。engine/ParentHandOff、scripts/emergence/handOffTrack.ts）
   handOff: handOffSummary(state),
+  // 出生後の育ち（w4・母語）：終了時に生きている出生した子の要約（測定のみ。engine/Upbringing、scripts/emergence/upbringingTrack.ts）
+  upbringing: upbringingSummary(state),
   // 区画ごとの土地の状態の要約（終了時。測定のみ。LandPlots）
   landPlots: summarizePlots(state),
   medical: state.medicalStats,

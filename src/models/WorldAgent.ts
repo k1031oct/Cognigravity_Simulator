@@ -12,7 +12,8 @@ import type { LedgerEntry } from './LedgerTypes';
 import type { PlayerPolicy } from './PlayerTypes';
 import type { SeenThing } from './SightTypes';
 import type { SkillId, SkillSet } from './SkillTypes';
-import { LANG_COUNT, langPos, motherTongue, nativeLangOf, type LangId } from './LanguageTypes';
+import { createUpbringing, type Upbringing } from './UpbringingTypes';
+import { LANG_COUNT, langPos, motherTongue, nativeLangOf, spokenLang, type LangId } from './LanguageTypes';
 import { metersToNorm } from '../data/worldScale';
 import { perceivesPerson } from '../engine/InterpreterSense';
 import type { BeliefMission } from './BeliefTypes';
@@ -110,6 +111,14 @@ export class WorldAgent {
   public contacts: ContactMemory[] = [];
   /** 母語（人間は山寄り1・独自2・海寄り3。海・山の民は種族の言語で、langOf が種族から読む。LanguageTypes） */
   public tongue: LangId = 2;
+  /**
+   * 母語が定着したか。出生した人間の子は false で生まれ、出生後に本人が聞いて覚えた言葉の習熟が実用水準
+   * （PRACTICAL_UNDERSTANDING）に達した時に、その言葉が母語になる（engine/Upbringing。2026-12-20 設計判断項目8）。
+   * 生まれずに現れた人（第一世代・海・山の民）は true
+   */
+  public tongueSettled = true;
+  /** 出生した子の育ちの記録（出生した人間の子だけ。生まれずに現れた人は null。models/UpbringingTypes） */
+  public upbringing: Upbringing | null = null;
   /** 言語ごとの学習した習熟（0〜1。理解＝素＋(1−素)×習熟）と、最後に聞いたティック（使わなければ衰える） */
   public langSkill: number[] = new Array(LANG_COUNT).fill(0);
   public langHeard: number[] = new Array(LANG_COUNT).fill(-9999);
@@ -455,29 +464,13 @@ export class WorldAgent {
       const w1 = clamp(((parentA.w[1] + parentB.w[1]) / 2) * retainBias + rng.range(-0.18, 0.18), -1, 1);
       const w2 = clamp(((parentA.w[2] + parentB.w[2]) / 2) * retainBias + rng.range(-0.18, 0.18), -1, 1);
 
-      // 不変条件1: w4（時間執着）は遺伝しない。出生地周辺の思想環境平均で初期化する。
-      // 周辺の人は、生まれた子がその場で知覚した人（既存の視界・音の定義 perceivesPerson）だけ。知覚しない人の w は読まない
-      // （2026-12-20 その12 A-個体 1）。子は母と同じ場所の空気（霧）の中で生まれる
+      // 不変条件1: w4（時間執着）は遺伝しない。子は生まれた時に w4 を親・種族・世界から受け取らず、中立 0 で生まれる
+      // （0 は以前の式で「知覚した人がいなかった」時の値と同じ既存の持ち方）。w4 はその後、本人がそばで知覚した人の言動・会話と
+      // 本人の暮らしの経験（既存の W の経路）で動いて形づくられる（engine/Upbringing。2026-12-20 設計判断項目8）。
+      // 生まれた場所で知覚した人の今の w をその場で平均して読む式は外した。子は母と同じ場所の空気（霧）の中で生まれる
       const mother0 = parentA?.sex === 'female' ? parentA : parentB?.sex === 'female' ? parentB : null;
       if (mother0) this.spatial.mist = mother0.spatial.mist;
-      let envW4Sum = 0;
-      let envW4Count = 0;
-      let unseen = 0;
-      for (const nb of state.agents) {
-        const d = Math.hypot(nb.x - this.x, nb.y - this.y);
-        if (d <= 0.18) {
-          if (!perceivesPerson(state, this, nb)) {
-            unseen++;
-            continue;
-          }
-          envW4Sum += nb.w[3];
-          envW4Count++;
-        }
-      }
-      bumpCount(state, envW4Count > 0 ? '1 出生のw4:生まれた場所で知覚した人の平均から' : '1 出生のw4:知覚した人がいなかった（0から）');
-      if (unseen > 0) bumpCount(state, '1 出生のw4:半径の内にいたが知覚していない人（読まない。人数）', unseen);
-      if (envW4Count > 0) bumpCount(state, '残した経路:1 出生のw4:知覚した人の今の w を直接読んだ（人数）', envW4Count);
-      const w3 = envW4Count > 0 ? clamp(envW4Sum / envW4Count + rng.range(-0.05, 0.05), -1, 1) : 0;
+      const w3 = 0;
       this.w = [w0, w1, w2, w3];
 
       this.scaleCharge = 24 + this.humanAutonomy * 25;
@@ -513,9 +506,11 @@ export class WorldAgent {
       }
     }
 
-    // W の個体のずれ（種族の分布の中で個体ごとにずれる。人間がいちばん大きく揺れる。SpeciesEndowment）
+    // W の個体のずれ（種族の分布の中で個体ごとにずれる。人間がいちばん大きく揺れる。SpeciesEndowment）。
+    // 出生した子の w4 には掛けない（ずれの幅は種族の値なので、w4 を種族から受け取らない。2026-12-20 設計判断項目8）
     const dev = wDeviation(state.worldSeed, id, species);
-    this.w = this.w.map((v, i) => clamp(v + dev[i], -1, 1)) as WorldAgent['w'];
+    const born = parentA !== null && parentB !== null;
+    this.w = this.w.map((v, i) => (born && i === 3 ? v : clamp(v + dev[i], -1, 1))) as WorldAgent['w'];
     noteEndowment(state.speciesTraits, this);
 
     if (species === 'highlander') {
@@ -531,9 +526,15 @@ export class WorldAgent {
     }
 
     if (species === 'human') recordIntellectBirth(state.learning.stats.intellectBirths, this, oppositeParent !== null);
-    // 母語：親（母を重く）・血統・生まれた場所（1km）で話されている言葉から決まる（LanguageTypes。乱数は使わない）
-    if (species === 'human') {
-      // 生まれた場所（1km の内）で話されている言葉は、生まれた子がその場で知覚した人の言葉だけ（2026-12-20 その12 情報・学習 8）
+    // 母語：出生した人間の子は、生まれた時に母語を持たない（親の言葉の複製・血統・生まれた場所の言葉からは決めない）。
+    // 出生後に本人が聞いて覚えた言葉（会話を聞く・その日に一緒にいた身内の言葉。既存の Languages の学び）のうち、
+    // 習熟が実用水準に達した言葉が母語になる（engine/Upbringing.settleTongue。2026-12-20 設計判断項目8）。
+    // 生まれずに現れた人間（第一世代）は、これまでどおり血統と現れた場所で知覚した人の言葉から決まる（LanguageTypes.motherTongue）
+    if (species === 'human' && parentA && parentB) {
+      this.tongueSettled = false;
+      this.upbringing = createUpbringing(state.tick, LANG_COUNT);
+      bumpCount(state, '8 出生:w4は中立0・母語は未定着で生まれた（人間の子）');
+    } else if (species === 'human') {
       const r = metersToNorm(state.scale, 1000);
       let sum = 0;
       let n = 0;
@@ -544,17 +545,13 @@ export class WorldAgent {
           unheard++;
           continue;
         }
-        sum += langPos(o.species === 'human' ? o.tongue : nativeLangOf(o.species));
+        sum += langPos(langOf(o));
         n++;
       }
       bumpCount(state, n > 0 ? '情報8 母語:生まれた場所で知覚した人の言葉から' : '情報8 母語:知覚した人がいなかった（親・血統だけ）');
       if (unheard > 0) bumpCount(state, '情報8 母語:1kmの内にいたが知覚していない人（数えない。人数）', unheard);
-      const mother = parentA?.sex === 'female' ? parentA : parentB?.sex === 'female' ? parentB : null;
-      const father = mother === parentA ? parentB : parentA;
-      this.tongue = motherTongue(this.heritage, n > 0 ? sum / n : 0, mother, father);
-      const ls = state.languages;
-      ls.births[this.tongue]++;
-      if (parentA && parentB && this.tongue !== langOf(parentA) && this.tongue !== langOf(parentB)) ls.shiftedBirths++;
+      this.tongue = motherTongue(this.heritage, n > 0 ? sum / n : 0, null, null);
+      state.languages.births[this.tongue]++;
     } else {
       this.tongue = nativeLangOf(species);
     }
@@ -768,6 +765,6 @@ export class WorldAgent {
 }
 
 /** 話す言葉（人間は母語、海・山の民は種族の言語） */
-export function langOf(a: { species: Species; tongue: LangId }): LangId {
-  return a.species === 'human' ? a.tongue : nativeLangOf(a.species);
+export function langOf(a: { species: Species; tongue: LangId; tongueSettled?: boolean; langSkill?: number[]; langHeard?: number[] }): LangId {
+  return spokenLang(a);
 }

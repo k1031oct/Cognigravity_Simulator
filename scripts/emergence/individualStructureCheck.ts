@@ -50,8 +50,6 @@ const env = computeEnvClocks(state);
 state.agentGrid = null;
 state.space.running = false;
 state.threats = [];
-const counts = (): Record<string, number> => state.familyMeter.counts;
-const cnt = (k: string): number => counts()['個体:' + k] ?? 0;
 const mk = (dxM: number, dyM = 0, species: 'human' | 'highlander' | 'abyssal' = 'human', base = O): WorldAgent => {
   const a = new WorldAgent(state.nextId++, species, base.x + dxM * m, base.y + dyM * m, state, rng);
   a.x = base.x + dxM * m;
@@ -90,7 +88,8 @@ const setWorld = (list: WorldAgent[]): void => {
   const ay = hl;
   const nh = fnBody(src('src/models/NascentBody.ts'), 'behaveNascentHighlander');
   const c: [string, boolean][] = [
-    ['1 出生の w4：半径の内の全員の w[3] を知覚の判定なしに足さない（perceivesPerson(state, this, nb) を通る）', /perceivesPerson\(state, this, nb\)/.test(wa)],
+    // 2026-12-20 設計判断項目8：出生時に他人の w[3] を読む式そのものを外した（子は w4 中立 0 で生まれる。engine/Upbringing）
+    ['1 出生の w4：出生時に他人の w[3] を読む式（nb.w[3]）がない（項目8で外した）', !/nb\.w\[3\]/.test(wa)],
     ['情報8 母語：1km の内の全員の言葉を知覚の判定なしに足さない（perceivesPerson(state, this, o) を通る）', /perceivesPerson\(state, this, o\)/.test(wa)],
     ['2 住まいの高さ：id で個体ごとにずらす式（id % 4・Math.sin(id)）がない', !/id % 4\)|Math\.sin\(id\)/.test(wa)],
     ['3 分与：親の wealth の 15% を移す式・手袋の自動継承（parentA?.hasGloves）がない', !/wealth \* 0\.15/.test(wa) && !/parentA\?\.hasGloves/.test(wa)],
@@ -124,14 +123,14 @@ const setWorld = (list: WorldAgent[]): void => {
   dad.w = [0, 0, 0, 0.9];
   const within = 600 * m <= 0.18;
   setWorld([mom, dad, near, far]);
-  const u0 = cnt('1 出生のw4:半径の内にいたが知覚していない人（読まない。人数）');
+
   mom.wealth = 100;
   dad.wealth = 100;
   mom.hasGloves = true;
   const kid = new WorldAgent(state.nextId++, 'human', mom.x, mom.y, state, rng, mom, dad);
-  const unseen = cnt('1 出生のw4:半径の内にいたが知覚していない人（読まない。人数）') - u0;
   const kidSees = (o: WorldAgent): boolean => perceivesPerson(state, kid, o);
-  out.push(`P1（1・情報8）：母の霧 0.9 の中で生まれた子。30m の人を知覚=${kidSees(near)}・600m（半径 0.18 の内=${within}）の人を知覚=${kidSees(far)}。読まなかった人数=${unseen}（期待 1）${ok(within && unseen === 1 && !kidSees(far))}。子の w4=${kid.w[3].toFixed(3)}（知覚した3人は 0.9。以前の式なら 600m の -0.9 も平均に入る）`);
+  // 2026-12-20 設計判断項目8：出生時には誰の w4 も読まない・母語も決めない（engine/Upbringing。詳しくは upbringingStructureCheck.ts）
+  out.push(`P1（1・情報8→項目8）：母の霧 0.9 の中で生まれた子。30m の人を知覚=${kidSees(near)}・600m（半径 0.18 の内=${within}）の人を知覚=${kidSees(far)}。子の w4=${kid.w[3].toFixed(3)}（期待 0：知覚した3人の 0.9 も読まない）・母語の定着=${kid.tongueSettled}（期待 false）${ok(kid.w[3] === 0 && kid.tongueSettled === false && !kidSees(far))}`);
   out.push(`P3（3）：両親の塩貨 100・母に手袋：子の塩貨=${kid.wealth}・手袋=${kid.hasGloves}・母の塩貨=${mom.wealth}・父の塩貨=${dad.wealth} ${ok(kid.wealth === 0 && !kid.hasGloves && mom.wealth === 100 && dad.wealth === 100)}`);
 }
 

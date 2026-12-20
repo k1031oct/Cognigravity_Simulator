@@ -329,7 +329,7 @@ function look(state: SimulationWorldState, a: WorldAgent): void {
     st.mistLooks[a.species]++;
     st.mistNoticed[a.species] += n;
   }
-  if (a.species === 'human' && (a.tongue === 1 || a.tongue === 2 || a.tongue === 3)) {
+  if (a.species === 'human' && a.tongueSettled && (a.tongue === 1 || a.tongue === 2 || a.tongue === 3)) {
     st.tongueLooks[a.tongue]++;
     st.tongueNoticed[a.tongue] += n;
     st.tongueHeard[a.tongue] += heard;

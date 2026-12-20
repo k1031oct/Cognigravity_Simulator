@@ -40,6 +40,7 @@ import { processCarrying } from './Carrying';
 import { processVenues } from './Venues';
 import { pruneContacts } from './Relations';
 import { processLanguages } from './Languages';
+import { processUpbringing } from './Upbringing';
 import { processLedgers } from './TradeLedger';
 import { holdManualBegin, holdManualEnd, processPlayers } from './PlayerCharacters';
 import { processCivilization } from './CivilizationSystem';
@@ -231,6 +232,7 @@ export class SimulationEngine {
     processVenues(state);
     pruneContacts(state);
     processLanguages(state);
+    processUpbringing(state);
     processLedgers(state);
     processPlayers(state);
     processConstruction(state);
