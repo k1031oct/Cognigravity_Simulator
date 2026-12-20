@@ -18,7 +18,6 @@ import { gatherPlace, venueFor, AT_VENUE_M } from '../../src/engine/Venues';
 import { metersToNorm } from '../../src/data/worldScale';
 import { FOOD_ITEMS } from '../../src/data/foodItems';
 import type { Venue } from '../../src/models/VenueTypes';
-import type { WorldAgent } from '../../src/models/WorldAgent';
 import { SeededRandom } from '../../src/utils/prng';
 
 declare const process: { exitCode?: number };
