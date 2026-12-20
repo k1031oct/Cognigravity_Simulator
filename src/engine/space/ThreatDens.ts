@@ -31,6 +31,7 @@ import { launchFromDen } from '../ThreatSystem';
 import { isHunter } from '../SocietySystem';
 import { notePlace } from './PlacePackets';
 import { noteChance, spatialFailure } from './SpatialEvents';
+import { bumpThreatSpace } from '../ThreatSpaceMeter';
 
 type DenKind = PredatorKind | ApexKind;
 
@@ -212,12 +213,15 @@ export function processDens(state: SimulationWorldState, rng: SeededRandom): voi
       inTerritory = true;
       if (d <= p.radius + m(state, GUARD_M)) close = true;
       if ((a.id + state.tick) % CHANCE_INTERVAL === 0 && a.spatial.dens.get(p.id) === p.nest.since) noteChance(state, a, 'den', false);
+      // 巣を荒らすと決めた人が縄張りに入った：巣の獣が気づく
+      if (a.spatial.raidUntil > state.tick) noticeRaider(state, p, a);
     }
     if (!inTerritory) continue;
     for (const w of denResidents(state, p)) {
       if (w.out || state.threats.length >= cap || !provoked(state, p, w, close) || rng.next() >= SORTIE_CHANCE) continue;
       launchFromDen(state, w, p);
       st.sorties++;
+      if (p.nest.raidedTick >= 0 && state.tick - p.nest.raidedTick <= PROVOKED) bumpThreatSpace(state, '巣:荒らす人に気づいた獣が出てきた（頭）');
     }
   }
 }
@@ -262,32 +266,54 @@ export function denCandidates(state: SimulationWorldState, a: WorldAgent, list: 
   list.push({ factor: 'den_hungry', counter: 'leave_offering', score: heldFood(a) >= OFFER_FOOD ? 0.4 : 0.1 });
 }
 
-/** 対策：巣を潰しに行く。巣にいる獣は出てきて向かって来る（ThreatSystem の戦いになる） */
+/**
+ * 対策：巣を潰しに行くと決める（raidUntil の間、脅威に向かう側になる）。巣の獣が荒らしに気づくのは、荒らす人が実際に縄張りに入った時だけ
+ * （noticeRaider。いま縄張りの中にいればその場で、そうでなければ processDens で入った時）。気づいた獣は既存の向かい方（provoked・SORTIE_CHANCE）で
+ * 一頭ずつ出てくる。決めた瞬間に、遠くの巣の全ての獣を出撃させることはしない（2026-12-20 脅威・空間の塊）
+ */
 export function raidDen(state: SimulationWorldState, a: WorldAgent, until: number): boolean {
   const p = nearestKnownDen(state, a);
   if (!p || a.energy < RAID_ENERGY || a.workCapacity <= 0) return false;
   a.spatial.raidUntil = until;
-  p.nest!.raidedTick = state.tick;
-  p.nest!.raiderId = a.id;
   state.space.dens.raids++;
-  notePlace(p, state.tick, 'raided', a.id, '巣を荒らしに来た');
-  const cap = scaleCount(state.scale, MAX_THREATS);
-  for (const w of denResidents(state, p)) {
-    if (w.out || state.threats.length >= cap) continue;
-    launchFromDen(state, w, p);
-    state.space.dens.sorties++;
-  }
+  const inside = Math.hypot(a.x - p.x, a.y - p.y) <= territoryOf(state, p);
+  bumpThreatSpace(state, `巣:荒らすと決めた（${inside ? 'いま縄張りの中' : '縄張りの外。獣はまだ気づかない'}）`);
+  if (inside) noticeRaider(state, p, a);
   return true;
 }
 
-/** 対策：巣の近くに食べ物を置く。住む獣の飢えが和らぎ、満たされている間は縄張りの人へ向かって来ない */
+/** 巣の獣が、縄張りに入った荒らす人に気づいた */
+function noticeRaider(state: SimulationWorldState, p: PlacePacket, a: WorldAgent): void {
+  const n = p.nest!;
+  if (n.raiderId === a.id && state.tick - n.raidedTick <= PROVOKED) return;
+  n.raidedTick = state.tick;
+  n.raiderId = a.id;
+  notePlace(p, state.tick, 'raided', a.id, '巣を荒らしに来た');
+  bumpThreatSpace(state, '巣:獣が荒らす人に気づいた（荒らす人が縄張りの中にいる）');
+}
+
+/**
+ * 対策：巣の近く（縄張りの中）に食べ物を置く。置けるのは、いま縄張りの中にいる人だけ。置いた時に巣にいる獣（出ていない個体）だけが食べて飢えが和らぎ、
+ * 満たされている間は縄張りの人へ向かって来ない。遠くから手元の食料を減らして巣の獣を満たすことはしない（2026-12-20 脅威・空間の塊）
+ */
 export function leaveOffering(state: SimulationWorldState, a: WorldAgent, until: number): boolean {
   const p = nearestKnownDen(state, a);
   if (!p || heldFood(a) < OFFER_FOOD) return false;
+  if (Math.hypot(a.x - p.x, a.y - p.y) > territoryOf(state, p)) {
+    bumpThreatSpace(state, '巣:供え物を置けなかった（縄張りの外にいる）');
+    return false;
+  }
   if (takeFood(a.larder, OFFER_FOOD) <= 0) return false;
-  for (const w of denResidents(state, p)) w.hunger = Math.max(0, w.hunger - OFFER_RELIEF);
+  let ate = 0;
+  for (const w of denResidents(state, p)) {
+    if (w.out) continue;
+    w.hunger = Math.max(0, w.hunger - OFFER_RELIEF);
+    ate++;
+  }
   p.nest!.fedUntil = Math.max(p.nest!.fedUntil, until);
   state.space.dens.offerings++;
+  bumpThreatSpace(state, `巣:供え物を置いた（縄張りの中で。巣にいた獣 ${ate > 0 ? 'あり' : 'なし'}）`);
+  if (ate > 0) bumpThreatSpace(state, '巣:供え物を巣にいた獣が食べた（頭数の延べ）', ate);
   return true;
 }
 

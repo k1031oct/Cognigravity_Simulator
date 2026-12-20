@@ -3,8 +3,8 @@
  *
  * 空間の区画（粗い升・場所）とは大きさが違い、座標と範囲（cells）で対応する。
  * 下から上へ：記憶・関係・記録・取引の数を足し合わせる。
- * 上から下へ：複数の人が迷った覚えを持つ升は、その近隣（複数の近隣なら地域全体）の人に「危ない所」として知られ、
- * 道しるべ・施設・協定とともに暮らしの条件になる。社会全体の値は置かず、すべて住む人の記憶から毎回組み立てる。
+ * 上から下へ：複数の人が迷った覚えを持つ升を、近隣・地域の区画の記録（hazards）に残す。外から見た集計の記録で、
+ * 2026-12-20（脅威・空間の塊）から人の道の選び方へは渡さない（危ない升は、道を教わる時に人から人へ話して伝わる。space/WayTelling）。
  */
 
 import type { SimulationWorldState } from '../../models/WorldState';
@@ -16,19 +16,12 @@ import { signsSince } from './Perception';
 const INTERVAL = 120;
 const NEIGHBORHOOD_M = 300;
 /** 危ないと知られるのに要る、覚えのある人の数と、覚えの続く長さ */
-const HAZARD_WITNESSES = 2;
-const HAZARD_MEMORY = 480;
-
-const NONE: number[] = [];
+export const HAZARD_WITNESSES = 2;
+export const HAZARD_MEMORY = 480;
 
 function homeKey(state: SimulationWorldState, a: WorldAgent): number {
   const c = metersToNorm(state.scale, NEIGHBORHOOD_M);
   return Math.floor(a.homeY / c) * 1000 + Math.floor(a.homeX / c);
-}
-
-/** その人の近隣で危ないと知られている升 */
-export function hazardsFor(state: SimulationWorldState, a: WorldAgent): number[] {
-  return state.space.hazardsByHome[homeKey(state, a)] ?? NONE;
 }
 
 interface Group {
@@ -117,14 +110,13 @@ export function processSocialPackets(state: SimulationWorldState): void {
     const tid = p.key.startsWith('t') ? Number(p.key.slice(1)) : null;
     if (tid !== null) p.pacts = state.commerce.ledger.pacts.filter((x) => x.broken === null && (x.a === tid || x.b === tid)).length;
   }
-  state.space.hazardsByHome = {};
+  // 区画の hazards は外から見た集計の記録だけ。人の道の選び方へは渡さない（危ない升は人から人へ話して伝わる。space/WayTelling。2026-12-20 脅威・空間の塊）
   for (const g of hoods.values()) {
     const p = g.packet;
     const up = regions.get(p.parentKey ?? '')?.packet;
     const own = [...g.strayed].filter(([, n]) => n >= HAZARD_WITNESSES).map(([c]) => c);
     p.hazards = [...new Set([...own, ...(up?.hazards ?? [])])].sort((a, b) => a - b);
     p.pacts = up?.pacts ?? 0;
-    if (p.hazards.length > 0) state.space.hazardsByHome[Number(p.key.slice(1))] = p.hazards;
   }
   for (const g of [...regions.values(), ...hoods.values()]) {
     const p = g.packet;

@@ -34,6 +34,7 @@ import { noteHumanKill } from './WildPredators';
 import { addMoment } from '../models/SpeciesEndowment';
 import { noteFunnelDeath } from './IgnitionFunnel';
 import { noteCausal } from './EmergenceMeter';
+import { bumpThreatSpace } from './ThreatSpaceMeter';
 
 /** 海・山の民が死んだ時、空きに応じて生まれ直す力を溜め、満ちていれば1体が生まれ直す */
 function accumulateRebirth(state: SimulationWorldState, species: 'highlander' | 'abyssal'): boolean {
@@ -188,8 +189,10 @@ export function processLifeCycleAndFates(state: SimulationWorldState, rng: Seede
     }
 
     if (a.saltLevel >= 100 || a.wealth > 135) {
-      if (state.statues.length < 70) state.statues.push({ x: a.x, y: 0.68 });
-      engraveSaltStatue(state, a, a.x, 0.68);
+      // 塩の像は、その人が倒れたその場所に立つ（2026-12-20 脅威・空間の塊。以前は高さを y=0.68 に固定して置いていた）
+      if (state.statues.length < 70) state.statues.push({ x: a.x, y: a.y });
+      engraveSaltStatue(state, a, a.x, a.y);
+      bumpThreatSpace(state, `塩像:倒れた場所に立った（${a.saltLevel >= 100 ? '塩化' : '富の閾値'}）`);
       onHumanDeath(state, a, '塩の像となった');
       state.naturalDeaths++;
       noteSpeciesDeath(state, a);

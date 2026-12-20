@@ -5,7 +5,7 @@
  * - 道に迷う：濃い霧の中を遠くまで歩くと方角を見失っていく。よく歩いた升・踏み跡・目印・霧に慣れた山の民では見失わない。
  *   見失いきると、しばらくずれた向きへ歩き、目印に出会うか時が経つまで戻れない
  *   行き先が見えている間も見失わない（Sight）
- * - 道を選ぶ：迷った覚え・行き先が見えなかった覚えのある升・近隣で危ないと知られた升が霧に包まれていれば、霧の薄いほうへ回り道する
+ * - 道を選ぶ：迷った覚え・行き先が見えなかった覚えのある升・人から聞いた危ない升（WayTelling）が霧に包まれていれば、霧の薄いほうへ回り道する
  */
 
 import type { SimulationWorldState } from '../../models/WorldState';
@@ -14,13 +14,16 @@ import { COARSE_COLS, COARSE_ROWS, coarseIndex, groundIndex, spaceHash } from '.
 import { THICK_MIST } from '../../data/spaceMedia';
 import { metersToNorm } from '../../data/worldScale';
 import { noteChance, spatialFailure } from './SpatialEvents';
-import { hazardsFor } from './SocialPackets';
+import { heardDanger } from './WayTelling';
 import { avoidOmens } from './CaveOmens';
 import { avoidDens } from './ThreatDens';
 import { avoidCaves, rescueWay } from './CaveIns';
 import { seesAim } from './Sight';
 import { gradeAlong, gradeDrag, mediumDrag, noteStep } from './Terrain';
 import { loadDrag, noteLoadedStep } from './Load';
+import { bumpThreatSpace } from '../ThreatSpaceMeter';
+
+const noteHeardDanger = (state: SimulationWorldState): void => bumpThreatSpace(state, '危ない升:人から聞いた升を危ないと見た（延べ）');
 
 /** 遠出とみなす、行き先までの距離（m） */
 const FAR_M = 300;
@@ -67,7 +70,10 @@ export function learnGround(a: WorldAgent, cell: number): void {
 
 function dangerous(state: SimulationWorldState, a: WorldAgent, cell: number): boolean {
   for (const m of a.spatial.memories) if ((m.kind === 'astray' || m.kind === 'unseen') && m.cell === cell) return true;
-  return hazardsFor(state, a).includes(cell);
+  // 近隣で危ないと知られた升は、本人が人から聞いた分だけ（WayTelling）。住まいの近隣の全員の記憶の数え上げ（hazardsByHome）は読まない
+  if (!heardDanger(state, a, cell)) return false;
+  noteHeardDanger(state);
+  return true;
 }
 
 /**

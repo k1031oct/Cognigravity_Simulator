@@ -19,7 +19,6 @@ import type { WorldAgent } from '../../models/WorldAgent';
 import { spaceHash, type PlacePacket, type Trapped } from '../../models/SpaceTypes';
 import { metersToNorm } from '../../data/worldScale';
 import { clamp } from '../../utils/math';
-import { drawnBy } from '../WForces';
 import { isSocialBeing } from '../../models/SpeciesSociety';
 import { nearbyAgents } from '../InformationPropagation';
 import { relationTo } from '../Relations';
@@ -27,6 +26,7 @@ import { practise, skillLevel } from '../Skills';
 import { noteChance, spatialFailure } from './SpatialEvents';
 import { CAVE_DEPTH, notePlace } from './PlacePackets';
 import { sightReach } from './Sight';
+import { bumpThreatSpace } from '../ThreatSpaceMeter';
 
 /** 塞いでいる土砂がこれ以下なら、人が通れる */
 const PASSABLE = 0.2;
@@ -227,12 +227,38 @@ function escapeStep(state: SimulationWorldState, a: WorldAgent, t: Trapped): voi
   if ((state.tick - t.since) % THINK_INTERVAL === 0) spatialFailure(state, a, 'trapped');
 }
 
-/** 声の届いた人のうち、親しい人と、考え方の近い人が来る */
+/**
+ * 本人 o が、声の主 id について持つ接触の記憶（会話・記録で受け取った時に残した引力・斥力。ContactMemory）のうち最も強いものが、
+ * 引かれる向き（引力があり、斥力が上回らない。WForces.drawnBy と同じ形）か。声の主の今の W は読まない。記憶がなければ偽
+ */
+function drawnByMemory(o: WorldAgent, id: number): boolean | null {
+  let best: { pull: number; push: number; strength: number } | null = null;
+  for (const c of o.contacts) {
+    if (c.fromId !== id || c.pull === undefined || c.push === undefined) continue;
+    if (!best || c.strength > best.strength) best = { pull: c.pull, push: c.push, strength: c.strength };
+  }
+  return best ? best.pull > 0 && best.pull >= best.push : null;
+}
+
+/**
+ * 声の届いた人のうち、親しい人と、考え方の近い人が来る。来るかは聞いた本人が、自分の身内・関係の覚えと、声の主について持つ接触の記憶で決める
+ * （2026-12-20 脅威・空間の塊。以前は声の主の今の W と聞き手の W を世界が比べていた）
+ */
 function callHelp(state: SimulationWorldState, a: WorldAgent, placeId: number): void {
   const r = metersToNorm(state.scale, CALL_M * (1 - 0.6 * a.spatial.mist));
   for (const o of nearbyAgents(state, a.x, a.y, r)) {
     if (o === a || o.workCapacity <= 0 || !isSocialBeing(o) || Math.hypot(o.x - a.x, o.y - a.y) > r) continue;
-    if (isDear(state, o, a.id) || (relationTo(state, o, a.id) >= 0 && drawnBy(o.w, a.w))) goRescue(state, o, placeId);
+    if (isDear(state, o, a.id)) {
+      bumpThreatSpace(state, '救助:声を聞いて向かった（身内・親しい人）');
+      goRescue(state, o, placeId);
+      continue;
+    }
+    if (relationTo(state, o, a.id) < 0) continue;
+    const drawn = drawnByMemory(o, a.id);
+    if (drawn) {
+      bumpThreatSpace(state, '救助:声を聞いて向かった（声の主についての接触の記憶で引かれる）');
+      goRescue(state, o, placeId);
+    } else bumpThreatSpace(state, drawn === null ? '救助:声を聞いたが向かわなかった（声の主についての接触の記憶がない）' : '救助:声を聞いたが向かわなかった（接触の記憶で引かれない）');
   }
 }
 

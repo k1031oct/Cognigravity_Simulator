@@ -40,6 +40,8 @@ import { SALT_CURE_FEE } from './MissionSystem';
 import { earnFrom, practise, processSkills, skillLevel } from './Skills';
 import { CURE_EPOCH_TICKS, encounterProblem } from './LearningCycle';
 import { learningOf } from './LearningVectors';
+import { perceivesPerson } from './InterpreterSense';
+import { bumpThreatSpace } from './ThreatSpaceMeter';
 
 export type CareUnit = 'wound' | 'salt' | 'mist' | 'childbirth' | 'newborn';
 export type DeathCause = 'wound' | 'poison' | 'childbirth' | 'newborn' | 'age' | 'other';
@@ -198,12 +200,20 @@ function chooseHealer(patient: WorldAgent, healers: readonly WorldAgent[], unit:
   return near ? { h: near, pick: 'nearest' } : null;
 }
 
-/** その場（着いたとみなす距離 AT_VENUE_M の内）にいる、治せる人（本人を除く）。候補は近傍の走査から取り、経済の境界では消さない */
+/**
+ * その場（着いたとみなす距離 AT_VENUE_M の内）にいる、治せる人（本人を除く）。候補は近傍の走査から取り、経済の境界では消さない。
+ * 2026-12-20（脅威・空間の塊）から、治せる人と患者（産む母・新生児）が互いをいま知覚している（既存の人の視界）時だけ：
+ * 治せる人は目の前の人の具合に気づいて手を貸し、患者は見えている人に頼る。その場にいても霧・遮蔽で互いに見えなければ候補にならない
+ */
 function presentHealers(state: SimulationWorldState, of: WorldAgent, unit: CareUnit): WorldAgent[] {
   const r = metersToNorm(state.scale, AT_VENUE_M);
   const out: WorldAgent[] = [];
   for (const h of nearbyAgents(state, of.x, of.y, r)) {
     if (h === of || !isAt(state, h, of) || !isAbleHealer(h, unit)) continue;
+    if (!perceivesPerson(state, h, of) || !perceivesPerson(state, of, h)) {
+      bumpThreatSpace(state, `治療:その場の治せる人と患者が互いに知覚していない（候補にしない。${unit}。延べ）`);
+      continue;
+    }
     out.push(h);
   }
   return out;
@@ -399,18 +409,15 @@ export function processMedicine(state: SimulationWorldState): void {
 
 /* ─────────────────────── 出産と新生児 ─────────────────────── */
 
-/** その場（着いたとみなす距離 AT_VENUE_M の内）にいる医療職のうち、いちばん習熟の高い人（同点は id の小さい人）。経済の境界では消さない */
+/**
+ * お産・新生児の介助者：その場にいて互いに知覚している治せる人（presentHealers）のうち、産む母（新生児）本人が頼る人（chooseHealer：
+ * 頼ると決めた治療者・評判を覚えている治療者・いちばん近い人の順。治療と同じ選び方）。世界がその場の最も習熟の高い医療職を割り当てることはしない
+ * （2026-12-20 脅威・空間の塊）
+ */
 function bestCarer(state: SimulationWorldState, of: WorldAgent, unit: CareUnit): WorldAgent | null {
-  let best: WorldAgent | null = null;
-  let bestLevel = -1;
-  for (const h of presentHealers(state, of, unit)) {
-    const lv = careLevel(h, unit);
-    if (!best || lv > bestLevel || (lv === bestLevel && h.id < best.id)) {
-      best = h;
-      bestLevel = lv;
-    }
-  }
-  return best;
+  const chosen = chooseHealer(of, presentHealers(state, of, unit), unit);
+  if (chosen) bumpThreatSpace(state, `介助:本人が頼った（${unit}:${chosen.pick}）`);
+  return chosen ? chosen.h : null;
 }
 
 export type BirthOutcome = 'normal' | 'hard' | 'mother_dies' | 'child_dies' | 'both_die';

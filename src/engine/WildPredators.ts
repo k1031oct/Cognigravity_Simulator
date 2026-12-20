@@ -6,7 +6,7 @@
  * 満ちていれば子を産み、老いるか飢え切れば死ぬ（死骸は棲み家の分解者層へ）。
  * 人里へ出るのは名簿の個体そのもので、生きて帰れば人を襲った履歴を持ち帰る。仕留められれば名簿から消える。
  *
- * 特異点獣は固定の種ではない。長く生き、人を襲った履歴を重ね、その姿が人々に語られている（目撃の噂を覚えている人が多い）
+ * 特異点獣は固定の種ではない。長く生き、人を襲った履歴を重ねた（獣自身の体と経験。2026-12-20 から人々に語られているかの数え上げは読まない）
  * ③の個体が昇格する（偉人と同じく、情報が大きいだけ）。山の捕食者は岩喰いの巨獣（棲み家：結晶峰）、
  * 海の捕食者は深淵の海竜（棲み家：外洋）になる。特異点獣は繁栄（人の多さと倉庫の蓄え）に呼応して人里へ来る。
  */
@@ -31,6 +31,7 @@ import {
 import { HARVEST_RESIDUE } from '../data/decomposerConstants';
 import { depositThreatRemains } from './DecomposerEngine';
 import { scaleCount } from '../data/worldScale';
+import { bumpThreatSpace } from './ThreatSpaceMeter';
 
 export interface WildIndividual {
   /** 人里に出た時の脅威の id と同じ（目撃の噂の subject もこの id） */
@@ -95,11 +96,10 @@ const ADULT_SIZE = 0.95;
 /** 満ちた個体（飢え0.3未満）が MacroTick ごとに子を産む確率と、飢え切った個体（0.9超）が死ぬ確率 */
 const BIRTH_CHANCE = 0.012;
 const STARVE_CHANCE = 0.02;
-/** 昇格の条件：生きた長さ・人を襲った履歴（傷の累計か倒した人数）・語られる大きさ（目撃の噂を覚えている人） */
+/** 昇格の条件：生きた長さ・人を襲った履歴（傷の累計か倒した人数）。獣自身の体と経験だけ（語られる大きさの人数の条件は 2026-12-20 に外した） */
 const APEX_MIN_AGE = 2000;
 const APEX_MIN_HARM = 60;
 const APEX_MIN_KILLS = 2;
-const APEX_MIN_TOLD = 5;
 /** 同じ種類の特異点獣は世界に1体まで（基準の値。規模の倍率 scaleCount を掛ける） */
 const APEX_MAX_PER_KIND = 1;
 
@@ -157,13 +157,6 @@ function lairY(w: WildIndividual): number {
   return bandCenterY(LAIR_BAND[w.apex ?? w.kind]);
 }
 
-/** 目撃の噂として、この個体を覚えている人の数（語られる大きさ） */
-function toldSize(state: SimulationWorldState, id: number): number {
-  let n = 0;
-  for (const a of state.agents) if (a.knownMemories.threat?.packet.subject === id) n++;
-  return n;
-}
-
 /** 毎ティック呼ぶ（MacroTick の境目だけ動く）：食べ、飢え、産み、死に、昇格する */
 export function processWildPredators(state: SimulationWorldState, rng: SeededRandom): void {
   if (state.tick % ECOLOGY_MACRO_TICK !== 0) return;
@@ -213,7 +206,9 @@ export function processWildPredators(state: SimulationWorldState, rng: SeededRan
       }
     }
     const apexRoom = (k: ApexKind): boolean => survivors.filter((x) => x.apex === k).length + wild.roster.filter((x) => x.apex === k && !survivors.includes(x)).length < scaleCount(state.scale, APEX_MAX_PER_KIND);
-    if (!w.apex && !w.out && age >= APEX_MIN_AGE && (w.humanHarm >= APEX_MIN_HARM || w.humanKills >= APEX_MIN_KILLS) && apexRoom(APEX_OF[w.kind]) && toldSize(state, w.id) >= APEX_MIN_TOLD) {
+    if (!w.apex && !w.out && age >= APEX_MIN_AGE && (w.humanHarm >= APEX_MIN_HARM || w.humanKills >= APEX_MIN_KILLS) && apexRoom(APEX_OF[w.kind])) {
+      // 昇格は獣自身の体と経験（生きた長さ・人を襲った履歴）だけで決まる。人々がその獣を語っているか（全個体の記憶の数え上げ）は読まない（2026-12-20 脅威・空間の塊）
+      bumpThreatSpace(state, '特異点獣:昇格した（獣自身の生きた長さと人を襲った履歴から）');
       w.apex = APEX_OF[w.kind];
       w.hunger = 0.5;
       w.size = 1;
@@ -222,7 +217,7 @@ export function processWildPredators(state: SimulationWorldState, rng: SeededRan
       wild.promotions++;
       appendWorldLog(
         state,
-        `🐉【野生の特異点】人を襲い続け、その姿を語られ続けた${THREAT_DEFINITIONS[w.kind].label}が、${THREAT_DEFINITIONS[w.apex].label}になりました。`,
+        `🐉【野生の特異点】長く生き、人を襲い続けた${THREAT_DEFINITIONS[w.kind].label}が、${THREAT_DEFINITIONS[w.apex].label}になりました。`,
         'text-rose-300'
       );
     }

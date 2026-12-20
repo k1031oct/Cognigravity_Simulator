@@ -18,10 +18,6 @@ import { reachableBands } from '../Harvesting';
 import { isAt } from '../Venues';
 import { noteCausal } from '../EmergenceMeter';
 import { metersToNorm } from '../../data/worldScale';
-import { GROW_TEACH, growIntellect } from '../LearningVectors';
-import { nearbyAgents } from '../InformationPropagation';
-import { understanding } from '../../models/LanguageTypes';
-import { langOf } from '../../models/WorldAgent';
 import { dugWarned, shoreUp } from './CaveOmens';
 import { chooseEscape } from './CaveIns';
 import { decayCandidates, mendThing, spareUse } from './Fatigue';
@@ -29,6 +25,7 @@ import { denCandidates, leaveOffering, raidDen } from './ThreatDens';
 import { askInterpreter, beastTalkCandidates, learnBeastTongue } from '../BeastTalk';
 import { clamp } from '../../utils/math';
 import { feltMist } from './Perception';
+import { askTheWay } from './WayTelling';
 
 interface SpatialCandidate {
   factor: FactorId;
@@ -234,25 +231,6 @@ function bindLoad(state: SimulationWorldState, a: WorldAgent, until: number): bo
   return true;
 }
 
-/** 近くの、自分より多くの升を歩いて知っている人に道を教わる（言葉が通じるほど多く伝わる） */
-function learnWay(state: SimulationWorldState, a: WorldAgent): boolean {
-  const r = metersToNorm(state.scale, TEACH_M);
-  let guide: WorldAgent | null = null;
-  for (const o of nearbyAgents(state, a.x, a.y, r)) {
-    if (o === a || Math.hypot(o.x - a.x, o.y - a.y) > r || o.spatial.known.size < a.spatial.known.size + TEACH_MORE) continue;
-    if (!guide || o.spatial.known.size > guide.spatial.known.size || (o.spatial.known.size === guide.spatial.known.size && o.id < guide.id)) guide = o;
-  }
-  if (!guide) return false;
-  const clear = understanding(a, langOf(guide));
-  for (const [cell, n] of guide.spatial.known) {
-    const got = Math.floor(n * clear);
-    if (got > (a.spatial.known.get(cell) ?? 0)) a.spatial.known.set(cell, got);
-  }
-  growIntellect(guide, GROW_TEACH);
-  state.space.stats.waysTaught++;
-  return true;
-}
-
 /** 空間の対策を実行する。空間の対策でなければ null、実行できなければ false */
 export function executeSpatialCountermeasure(state: SimulationWorldState, counter: CountermeasureId, a: WorldAgent, window: number, unit?: ProblemUnit): boolean | null {
   const s = a.spatial;
@@ -261,7 +239,7 @@ export function executeSpatialCountermeasure(state: SimulationWorldState, counte
     case 'set_waymark':
       return setWaymark(state, a);
     case 'learn_way':
-      return learnWay(state, a);
+      return askTheWay(state, a, TEACH_M, TEACH_MORE);
     case 'wait_clear':
       s.waitClearUntil = until;
       if (unit !== 'unseen' && unit !== 'misseen') s.hushUntil = until;

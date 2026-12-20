@@ -157,6 +157,10 @@ export interface DroppedGoods {
   amount: number;
   ownerId: number;
   tick: number;
+  /** 仕留められた獣の体（肉）。その場に残り、そこにいて気づいた社会の者が拾う（2026-12-20 脅威・空間の塊） */
+  carcass?: boolean;
+  /** 測定のみ：最後に傷を負わせた人（判断には使わない） */
+  hunterId?: number;
 }
 
 export type SpatialEventKind = 'astray' | 'unheard' | 'spill' | 'omen' | 'unseen' | 'misseen' | 'trapped' | 'cavein' | 'decay' | 'den' | 'beast_talk';
@@ -490,6 +494,8 @@ export interface AgentSpatial {
   known: Map<number, number>;
   /** 空間の出来事の記憶（器なので数に上限がある） */
   memories: { kind: SpatialEventKind; cell: number; x: number; y: number; tick: number }[];
+  /** 人から聞いた「迷った所」（升 → 話した人の id → 聞いたティック。space/WayTelling。2026-12-20 脅威・空間の塊） */
+  heardHazards: Map<number, Map<number, number>>;
   /** 掘り出して、まだ住まいへ持ち帰っていない潮珀と、掘った所 */
   amber: number;
   amberX: number;
@@ -511,7 +517,7 @@ export function createAgentSpatial(): AgentSpatial {
     seen: new Map(), patrolled: new Map(), unseenRun: 0, misseenRun: 0, joinedTick: -9999,
     trapped: null, rescue: null, caveinTick: -1,
     omens: new Map(), lastX: 0, lastY: 0,
-    known: new Map(), memories: [], amber: 0, amberX: 0, amberY: 0, heavy: null,
+    known: new Map(), memories: [], heardHazards: new Map(), amber: 0, amberX: 0, amberY: 0, heavy: null,
     perceived: { mist: -1, wind: -1, heat: -1, tide: 0, seaSeen: 0, moon: 0 }, signs: [],
   };
 }

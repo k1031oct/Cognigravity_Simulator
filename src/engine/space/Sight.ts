@@ -92,6 +92,16 @@ export function sightReach(state: SimulationWorldState, a: WorldAgent, kind: See
   return shadeOf(state, a, x, y, SEEN_SIZE[kind].tall) ? r.ear : Math.max(r.eye, r.ear);
 }
 
+/**
+ * (x, y) に置かれた荷（落ちた荷・獣の体）に、いま気づける距離：目で人に気づける距離（霧で縮む）のうち、荷まで見分けられる割合（DETAIL）。間の地面や建物に遮られれば 0（耳では荷は分からない）。
+ * 見回りで人の荷・衣を見分ける既存の定義（look の byEye かつ r.eye × DETAIL）をそのまま使う（2026-12-20 脅威・空間の塊）
+ */
+export function goodsReach(state: SimulationWorldState, a: WorldAgent, x: number, y: number): number {
+  if (shadeOf(state, a, x, y, SEEN_SIZE.person.tall)) return 0;
+  const r = reachOf(state, sensesOf(a), 'person', mistBetween(state, a, x, y), vantageAt(state, a.x, a.y));
+  return r.eye * DETAIL;
+}
+
 /** kind のものに、霧と遮蔽がなければ気づける最も遠い距離（今の足場の見晴らし）。近くの候補を絞るためだけに使い、知覚の判定は sightReach */
 export function clearReach(state: SimulationWorldState, a: WorldAgent, kind: SeenKind): number {
   return reachOf(state, sensesOf(a), kind, 0, vantageAt(state, a.x, a.y)).clear;

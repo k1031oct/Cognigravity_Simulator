@@ -29,11 +29,9 @@ import type { WorldAgent } from '../models/WorldAgent';
 import type { SeededRandom } from '../utils/prng';
 import type { EcoSpeciesId } from '../data/ecologyAndIndustries';
 import { ECOLOGY_MACRO_TICK } from '../data/ecologyAndIndustries';
-import { getSpeciesDefinition, addFood, rawFoodTotal, preservedFoodTotal, takeFood } from '../models/EcosystemGrid';
+import { getSpeciesDefinition, rawFoodTotal, preservedFoodTotal, takeFood } from '../models/EcosystemGrid';
 import {
   CRAB_GRAB_PER_TICK,
-  DENSITY_BRAKE,
-  DENSITY_BRAKE_HUMANS,
   MAX_THREATS,
   THREAT_DEFINITIONS,
   isApexKind,
@@ -60,6 +58,8 @@ import type { WildIndividual } from './WildPredators';
 import type { PlacePacket } from '../models/SpaceTypes';
 import { denPlace, noteDenAttack } from './space/ThreatDens';
 import { isSocialBeing } from '../models/SpeciesSociety';
+import { leaveCarcass } from './space/SpatialEvents';
+import { localBrake, localMotive, noteMotive, planSpawn, sensedFrom, type SpawnPlan } from './ThreatMotive';
 
 export type { ThreatKind } from '../data/threats';
 export { THREAT_DEFINITIONS } from '../data/threats';
@@ -188,7 +188,11 @@ export function predatorHunger(state: SimulationWorldState, kind: PredatorKind):
   return Math.max(clamp(1.3 - preyFullness(PREDATOR_PREY[kind], state), 0, 1) * 0.5, ready[0].hunger, meanHunger(state, kind) * 0.5);
 }
 
-/** 動機（0〜1）：その種がいま人里へ来る理由の強さ */
+/**
+ * 動機（0〜1）：その種がいま人里へ来る理由の強さ（以前の世界全体の集計による形）。
+ * 2026-12-20（脅威・空間の塊）から、シミュレーションの出現はこれを呼ばない（ThreatMotive.localMotive：獣が居る所で嗅いだ人と自分の飢え）。
+ * 既存の検証スクリプト（scripts/biomeVerification.ts）が参照するので残している
+ */
 export function motive(state: SimulationWorldState, kind: ThreatKind, tideLevel: number, mistLevel: number): number {
   switch (kind) {
     // ③ のターゲット選択は食料が起因（docs/threat-society-spec-2026-12-13.md）：飢えるほど集まりへ来る。
@@ -225,24 +229,20 @@ function homeEdge(def: ThreatDefinition): { y: number; up: boolean } {
   return up ? { y: def.spawnY[0] - 0.04, up } : { y: def.spawnY[1] + 0.04, up };
 }
 
-function spawnPack(state: SimulationWorldState, kind: ThreatKind, rng: SeededRandom): void {
+function spawnPack(state: SimulationWorldState, plan: SpawnPlan, rng: SeededRandom): void {
+  const kind = plan.kind;
   const def = THREAT_DEFINITIONS[kind];
   const room = scaleCount(state.scale, MAX_THREATS) - state.threats.length;
   let size = Math.min(room, Math.round(rng.range(def.pack[0], def.pack[1])));
   // 二息ガニの群れの大きさは坩堝の台帳の満ち具合に比例する
   if (kind === 'twobreath_crab') size = Math.min(room, Math.max(1, Math.round(size * clamp(speciesFullness(state, kind), 0, 1))));
   // 野に生きる個体（③・④）は名簿から飢えた順に出てくる。出られる個体がいなければ来ない
-  const individuals = isPredatorKind(kind) || isApexKind(kind) ? availableIndividuals(state, kind).slice(0, size) : null;
+  const individuals = plan.individuals ? plan.individuals.slice(0, size) : null;
   if (individuals) size = individuals.length;
   if (size <= 0) return;
-  let cx = rng.range(0.15, 0.85);
-  let cy = rng.range(def.spawnY[0], def.spawnY[1]);
-  // 巣に住む個体は、巣から出て人里へ向かう（ThreatDens）
-  const den = individuals ? denPlace(state, individuals[0].denId) : null;
-  if (den) {
-    cx = den.x;
-    cy = clamp(den.y, def.rangeY[0], def.rangeY[1]);
-  }
+  // 出てくる所は、動機を決めた所（先頭の獣の巣か、出現の帯の中。ThreatMotive.planSpawn）
+  const cx = plan.x;
+  const cy = plan.y;
   let leaderId: number | null = null;
   for (let i = 0; i < size; i++) {
     const w = individuals ? individuals[i] : null;
@@ -312,11 +312,15 @@ export function processThreats(state: SimulationWorldState, rng: SeededRandom, t
   const humans = state.agents.filter(isPrey);
 
   // 出現：人里に人間がいる間だけ、MacroTick ごとに動機に応じて現れる。人が少なすぎれば捕食者も収奪者も寄りつかない
-  if (humans.length > 0 && state.tick % ECOLOGY_MACRO_TICK === 0 && state.threats.length < scaleCount(state.scale, MAX_THREATS)) {
-    const brake = humans.length < DENSITY_BRAKE_HUMANS ? DENSITY_BRAKE : 1;
+  // 動機は、出てくる獣がいま居る所（巣、なければ出現の帯の中）で嗅いだ人たちと、獣自身の飢えから決まる（ThreatMotive）。世界全体の人の数・蓄え・割合は読まない
+  if (state.tick % ECOLOGY_MACRO_TICK === 0 && state.threats.length < scaleCount(state.scale, MAX_THREATS)) {
     for (const kind of Object.keys(THREAT_DEFINITIONS) as ThreatKind[]) {
-      const m = motive(state, kind, tideLevel, mistLevel);
-      if (m > 0 && rng.next() < THREAT_DEFINITIONS[kind].spawnChance * m * brake) spawnPack(state, kind, rng);
+      const plan = planSpawn(state, kind, rng);
+      const sensed = sensedFrom(state, plan);
+      const m = localMotive(plan, sensed, state, tideLevel, mistLevel);
+      const go = m > 0 && rng.next() < THREAT_DEFINITIONS[kind].spawnChance * m * localBrake(sensed);
+      if (go) spawnPack(state, plan, rng);
+      noteMotive(state, plan, sensed, go);
     }
   }
   // 脅威がひとつもいなくても、人は記憶に残る場所へは応じる（世界に脅威がいるかどうかは本人には分からない）。脅威側の処理は脅威がいなければ何もしない
@@ -421,8 +425,9 @@ export function processThreats(state: SimulationWorldState, rng: SeededRandom, t
       slainInVillage(state, t.id);
       const slayer = state.agents.find((x) => x.id === t.lastHitBy);
       if (slayer) state.threatEncounters.slainBy[slayer.species]++;
-      // 仕留めた肉は仕留めた人の蓄えへ（倉庫はない。幼体は肉も少ない）
-      if (def.meat > 0 && slayer) addFood(slayer.larder, 'meat', def.meat * sizeFactor(t.size));
+      // 仕留めた獣の体（肉）はその場に残り、そこにいて気づいた人が拾う（space/SpatialEvents の落ちた物。幼体は肉も少ない）。
+      // 最後の一撃を加えた人の蓄えへ一括では入れない（2026-12-20 脅威・空間の塊）
+      if (def.meat > 0) leaveCarcass(state, t.x, t.y, def.meat * sizeFactor(t.size), t.lastHitBy);
       // 仕留めた体からパーツ（毛皮・牙・顎刃・鱗・骨）を取る（素材採取定義）
       if (slayer) gainThreatParts(state, slayer, t.kind, sizeFactor(t.size));
       if (slayer) reportDeed(state, slayer, 'threat_slain', def.meat > 0 ? 2 : 1, `#${slayer.id}が${def.label}を仕留めた`, { x: t.x, y: t.y });

@@ -34,6 +34,7 @@ import { sectionWorkBench } from './workBenchSection.mjs';
 import { sectionPatrol } from './patrolSection.mjs';
 import { sectionTertiaryReceiver } from './tertiaryReceiverSection.mjs';
 import { sectionSocialOrg } from './socialOrgSection.mjs';
+import { sectionThreatSpace } from './threatSpaceSection.mjs';
 
 const args = process.argv.slice(2);
 const modes = new Set(args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--'))));
@@ -294,6 +295,7 @@ function sectionMain(title, rs) {
   sectionPatrol(rs, { L, f, row, head });
   sectionTertiaryReceiver(rs, { L, f, row, head });
   sectionSocialOrg(rs, { L, f, row, head });
+  sectionThreatSpace(rs, { L, f, row, head });
   sectionSelfRound(rs);
 }
 

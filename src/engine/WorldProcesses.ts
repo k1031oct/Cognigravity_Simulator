@@ -28,6 +28,9 @@ import { noteBondedEvent, notePairStage } from './IgnitionFunnel';
 import { noteCausal } from './EmergenceMeter';
 import { foodHeld } from './Trade';
 import { BIRTH_FOOD_COST } from './PopulationCarryingCapacity';
+import { nearbyAgents } from './InformationPropagation';
+import { perceivesPerson } from './InterpreterSense';
+import { bumpThreatSpace } from './ThreatSpaceMeter';
 
 /**
  * 原初静寂期明けに自然な混血誕生をトリガーとして次代文明紀（Cycle + 1）を起動する
@@ -225,6 +228,33 @@ export function processReproduction(state: SimulationWorldState, rng: SeededRand
   return newCivilizationStarted;
 }
 
+/** 反逆者の襲う距離・目撃者の距離（以前の値のまま） */
+const ATTACK_R = 0.06;
+const WITNESS_R = 0.09;
+
+/** 反逆者 a がいま知覚している同族のうち、ATTACK_R の内でいちばん近い人（同じ近さなら id の小さい人） */
+function rebelTarget(state: SimulationWorldState, a: WorldAgent): WorldAgent | null {
+  let best: WorldAgent | null = null;
+  let bd = Infinity;
+  let unseen = false;
+  for (const v of nearbyAgents(state, a.x, a.y, ATTACK_R)) {
+    if (v.id === a.id || v.species !== a.species) continue;
+    const d = Math.hypot(v.x - a.x, v.y - a.y);
+    if (d >= ATTACK_R) continue;
+    if (!perceivesPerson(state, a, v)) {
+      unseen = true;
+      continue;
+    }
+    if (d < bd || (d === bd && best && v.id < best.id)) {
+      best = v;
+      bd = d;
+    }
+  }
+  if (best) bumpThreatSpace(state, '反逆者の襲撃:知覚した同族を襲った');
+  else if (unseen) bumpThreatSpace(state, '反逆者の襲撃:0.06の内に同族がいたが知覚していない（襲わなかった）');
+  return best;
+}
+
 /** Step 6: 反逆者化と理不尽な同族襲撃（目撃者の反逆鎮静化） */
 export function processRebellionAndAttacks(state: SimulationWorldState): void {
   for (const a of state.agents) {
@@ -240,12 +270,8 @@ export function processRebellionAndAttacks(state: SimulationWorldState): void {
 
   for (const a of state.agents) {
     if (!a.isRebel || a.rebellion < 40 || a.attackCooldown > 0) continue;
-    const victim = state.agents.find(
-      (v) =>
-        v.id !== a.id &&
-        v.species === a.species &&
-        Math.hypot(v.x - a.x, v.y - a.y) < 0.06
-    );
+    // 襲う相手は、反逆者本人がいま知覚している（既存の人の視界）同族のうち、0.06 の内でいちばん近い人。世界の一覧の先頭の人は選ばない（2026-12-20 脅威・空間の塊）
+    const victim = rebelTarget(state, a);
     if (!victim) continue;
 
     victim.energy = Math.max(1, victim.energy - 12);
@@ -257,14 +283,15 @@ export function processRebellionAndAttacks(state: SimulationWorldState): void {
     a.rebellion = Math.max(0, a.rebellion - 15);
     a.attackCooldown = 40;
 
-    for (const b of state.agents) {
-      if (
-        b.id !== a.id &&
-        (b.species === 'highlander' || b.species === 'abyssal') &&
-        Math.hypot(b.x - a.x, b.y - a.y) < 0.09
-      ) {
-        b.rebellion = Math.max(0, b.rebellion - 8);
+    // 目撃者：0.09 の内で、襲う者か襲われた者をいま実際に知覚している海・山の民だけが、目の前の理不尽を見て鎮まる
+    for (const b of nearbyAgents(state, a.x, a.y, WITNESS_R)) {
+      if (b.id === a.id || (b.species !== 'highlander' && b.species !== 'abyssal') || Math.hypot(b.x - a.x, b.y - a.y) >= WITNESS_R) continue;
+      if (!perceivesPerson(state, b, a) && !perceivesPerson(state, b, victim)) {
+        bumpThreatSpace(state, '反逆者の襲撃:0.09の内にいたが見ていない（鎮まらない。延べ）');
+        continue;
       }
+      b.rebellion = Math.max(0, b.rebellion - 8);
+      bumpThreatSpace(state, '反逆者の襲撃:目撃して鎮まった（延べ）');
     }
 
     noteCrossIncident(state, a, victim);

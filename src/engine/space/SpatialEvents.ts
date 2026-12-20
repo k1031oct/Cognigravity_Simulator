@@ -17,6 +17,8 @@ import { encounterProblem } from '../LearningCycle';
 import { nearbyAgents } from '../InformationPropagation';
 import { writeWhatIKnow } from '../RecordedMedia';
 import { noteAtPlace } from './PlacePackets';
+import { goodsReach } from './Sight';
+import { bumpThreatSpace } from '../ThreatSpaceMeter';
 
 const MEMORIES_MAX = 12;
 /** 1つの機会が値を動かす重み（声は機会が多いので軽い） */
@@ -144,31 +146,59 @@ function spill(state: SimulationWorldState, a: WorldAgent, amount: number): numb
   return lost;
 }
 
-/** 落ちた荷は、通りかかった人間が拾うか、傷んで土に還る */
+/** 仕留められた獣の体（肉）をその場に残す。持ち主はいない（ownerId −1） */
+export function leaveCarcass(state: SimulationWorldState, x: number, y: number, meat: number, hunterId?: number): void {
+  if (meat <= 0) return;
+  state.space.drops.push({ x, y, food: { meat }, amount: meat, ownerId: -1, tick: state.tick, carcass: true, hunterId });
+  bumpThreatSpace(state, '獲物の体:場に残った（体）');
+  bumpThreatSpace(state, '獲物の体:場に残った肉の量', meat);
+}
+
+/**
+ * 落ちた荷は、通りかかって気づいた人間が拾うか、傷んで土に還る。仕留められた獣の体（肉）は、気づいた社会の者（三種族）が拾う。
+ * 気づくのは、拾える距離（PICK_M）の内で、荷を見分けられる距離（既存の Sight.goodsReach：人に気づける距離×荷まで見分ける割合。霧・遮蔽で縮む）の内にいる人だけ。
+ * 気づいた人のうち、いちばん近い人が拾う（2026-12-20 脅威・空間の塊。以前は 60m 内の最寄りの人間が気づいたかを問わず拾った）
+ */
 export function processDrops(state: SimulationWorldState): void {
   const sp = state.space;
   if (sp.drops.length === 0) return;
   const r = metersToNorm(state.scale, PICK_M);
   sp.drops = sp.drops.filter((d) => {
+    const what = d.carcass ? '獲物の体' : '落ちた荷';
     if (state.tick - d.tick > DROP_LIFE) {
-      sp.stats.foodRotted += d.amount;
+      if (d.carcass) bumpThreatSpace(state, `${what}:誰も拾わず傷んだ`);
+      else {
+        sp.stats.foodRotted += d.amount;
+        bumpThreatSpace(state, `${what}:誰も拾わず傷んだ`);
+      }
       return false;
     }
     // 落とした当人は、その場では気づかない
     if (state.tick - d.tick < 2) return true;
     let best: WorldAgent | null = null;
     let bd = r;
+    let unseen = false;
     for (const o of nearbyAgents(state, d.x, d.y, r)) {
-      if (o.species !== 'human') continue;
+      if (d.carcass ? !isSocialBeing(o) : o.species !== 'human') continue;
       const dist = Math.hypot(o.x - d.x, o.y - d.y);
+      if (dist > r) continue;
+      if (dist > goodsReach(state, o, d.x, d.y)) {
+        unseen = true;
+        continue;
+      }
       if (dist < bd || (dist === bd && best && o.id < best.id)) {
         best = o;
         bd = dist;
       }
     }
-    if (!best) return true;
+    if (!best) {
+      if (unseen) bumpThreatSpace(state, `${what}:拾える距離の内に人がいたが気づかなかった（延べ。以前なら拾われていた）`);
+      return true;
+    }
     for (const f of FOOD_ITEMS) addFood(best.larder, f.id, d.food[f.id] ?? 0);
-    sp.stats.foodFound += d.amount;
+    if (!d.carcass) sp.stats.foodFound += d.amount;
+    bumpThreatSpace(state, `${what}:気づいた人が拾った（${best.species}${d.carcass ? (best.id === d.hunterId ? '・最後に傷を負わせた人' : '・他の人') : best.id === d.ownerId ? '・落とした本人' : '・他の人'}）`);
+    if (d.carcass) bumpThreatSpace(state, '獲物の体:拾われた肉の量', d.amount);
     return false;
   });
 }

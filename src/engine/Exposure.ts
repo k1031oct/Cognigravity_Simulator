@@ -14,6 +14,7 @@
  * 乱数は使わない。
  */
 
+import { bumpThreatSpace } from './ThreatSpaceMeter';
 import type { Dwelling } from '../models/NecessityTypes';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -232,9 +233,13 @@ export function processClothingCare(state: SimulationWorldState): void {
     if (!a.dwelling && a.age / Math.max(1, a.maxAge) >= 0.2) {
       byId ??= new Map(state.agents.map((x) => [x.id, x]));
       const partner = a.partnerId !== null ? byId.get(a.partnerId) : undefined;
-      if (partner?.dwelling && partner.dwelling.species === a.species) {
+      // 伴侶の住まいを知っているのは、いま伴侶を知覚していて伴侶に住まいがある時か、見えたものの記憶に伴侶の住まいが残っている時だけ（2026-12-20 脅威・空間の塊）
+      const knowsPartnerHome = !!partner?.dwelling && (perceivesPerson(state, a, partner) || remembersHomeOf(state, a, partner.id));
+      if (partner?.dwelling && partner.dwelling.species === a.species && !knowsPartnerHome) bumpThreatSpace(state, '同居:伴侶の住まいを知らず共に住まなかった（伴侶を知覚せず住まいの記憶もない。以前なら共に住んだ）');
+      if (partner?.dwelling && partner.dwelling.species === a.species && knowsPartnerHome) {
         a.dwelling = partner.dwelling;
         ns.dwellingsShared++;
+        bumpThreatSpace(state, '同居:伴侶の住まいを知って共に住んだ');
       } else if (a.exposureLevel >= 0.15 && knowsParentHome(state, a, byId) && buildDwelling(state, a)) {
         ns.dwellingsLearned++;
       }
