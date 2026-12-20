@@ -81,14 +81,14 @@ const setWorld = (list: WorldAgent[]): void => {
 // P0：ソース
 {
   const wa = src('src/models/WorldAgent.ts');
-  const ab = src('src/models/AgentBehavior.ts');
   const hb = src('src/models/HumanBehavior.ts');
   const ai = src('src/models/AgentInteraction.ts');
   const lf = src('src/models/LifestyleFeedback.ts');
   const ca = src('src/engine/Carrying.ts');
-  const hl = fnBody(ab, 'behaveHighlander');
-  const ay = fnBody(ab, 'behaveAbyssal');
-  const nh = fnBody(ab, 'behaveNascentHighlander');
+  // 2026-12-20 decideTarget の種族切替の統合で、山の民・海の民の行き先は BandStages.ts の段へ、人型は NascentBody.ts へ移った
+  const hl = src('src/models/BandStages.ts');
+  const ay = hl;
+  const nh = fnBody(src('src/models/NascentBody.ts'), 'behaveNascentHighlander');
   const c: [string, boolean][] = [
     ['1 出生の w4：半径の内の全員の w[3] を知覚の判定なしに足さない（perceivesPerson(state, this, nb) を通る）', /perceivesPerson\(state, this, nb\)/.test(wa)],
     ['情報8 母語：1km の内の全員の言葉を知覚の判定なしに足さない（perceivesPerson(state, this, o) を通る）', /perceivesPerson\(state, this, o\)/.test(wa)],

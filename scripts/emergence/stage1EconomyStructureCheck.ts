@@ -103,7 +103,8 @@ function humanoid(h: WorldAgent): void {
   behaveNascentHighlander(H, state);
   out.push(`P5. 触れる距離の内で知覚できる海の民（知覚=${pX5}）：主 ${JSON.stringify(H.awareOf)}、「人型:主:海の民:知覚した相手」+${cnt('人型:主:海の民:知覚した相手') - k5} ${ok(pX5 && H.awareOf?.kind === 'abyssal' && H.awareOf.id === X.id)}`);
   // P6. ソース：人型の行き先に全個体の走査（state.agents）を使わない
-  const ab = src('src/models/AgentBehavior.ts');
+  // 2026-12-20 decideTarget の種族切替の統合で、人型の分岐は NascentBody.ts へ移った
+  const ab = src('src/models/NascentBody.ts');
   const body = ab.slice(ab.indexOf("if (agent.genesis === 'humanoid')"), ab.indexOf('// conscious：伴侶がいれば'));
   out.push(`P6. ソース：人型の分岐の判断に state.agents の走査がない（測定の nearForMeter は別ファイル） ${ok(!body.includes('state.agents') && body.includes('nearestPerceivedAbyssal'))}`);
   state.shiohakuNodes = savedNodes;

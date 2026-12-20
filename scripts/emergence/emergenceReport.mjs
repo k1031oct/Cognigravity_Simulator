@@ -37,6 +37,7 @@ import { sectionSocialOrg } from './socialOrgSection.mjs';
 import { sectionThreatSpace } from './threatSpaceSection.mjs';
 import { sectionInfoLearn } from './infoLearnSection.mjs';
 import { sectionIndividual } from './individualSection.mjs';
+import { sectionJudgment } from './judgmentSection.mjs';
 
 const args = process.argv.slice(2);
 const modes = new Set(args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--'))));
@@ -300,6 +301,7 @@ function sectionMain(title, rs) {
   sectionThreatSpace(rs, { L, f, row, head });
   sectionInfoLearn(rs, { L, f, row, head });
   sectionIndividual(rs, { L, f, row, head });
+  sectionJudgment(rs, { L, f, row, head });
   sectionSelfRound(rs);
 }
 

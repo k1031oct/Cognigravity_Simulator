@@ -19,22 +19,29 @@ import { excursionDestination, seenById } from './Attention';
 import { infoDistance } from '../data/informationChannels';
 import { naturalFoodAtHand } from './NativeMetabolism';
 import { bumpIndividual } from './IndividualMeter';
+import { groundFrom } from './JudgmentMeter';
 
 /** 越境・反抗・濃霧の行き先：注意対象（見えていれば今の位置、見えなければ最後に見た場所）。なければ本人の今いる x のまま高さ y の帯へ */
 export function bandAim(state: SimulationWorldState, a: WorldAgent, y: number, path: string): Point2D {
   const dest = excursionDestination(state, a);
   if (dest) {
     bumpIndividual(state, `5 行き先:${path}:注意対象の${dest.visible ? '今の位置（見えている）' : '最後に見た場所'}`);
+    groundFrom(dest.visible ? '知覚した対象' : '最後に見た場所');
     return { x: dest.x, y: dest.y };
   }
   bumpIndividual(state, `5 行き先:${path}:本人の今いる所から帯へ`);
+  groundFrom('本人の今いる位置＋帯');
   return { x: a.x, y };
 }
 
-/** 故郷の帯（稜線・海の深み）：本人の今いる x のまま、種族の故郷の帯の高さへ */
-export function homeBandAim(state: SimulationWorldState, a: WorldAgent, path: string): Point2D {
+/**
+ * 故郷の帯（稜線・海の深み）：本人の今いる x のまま、故郷の帯の高さへ。
+ * 行き先の判断（OneJudgment）からは身体の条件の帯の高さ（BodyTerms.homeBandY）を渡す。渡されなければ種族の故郷の帯の高さ
+ */
+export function homeBandAim(state: SimulationWorldState, a: WorldAgent, path: string, y: number = NATIVE_HOME_Y[a.species === 'abyssal' ? 'abyssal' : 'highlander']): Point2D {
   bumpIndividual(state, `5 行き先:${path}:本人の今いる所から故郷の帯へ`);
-  return { x: a.x, y: NATIVE_HOME_Y[a.species === 'abyssal' ? 'abyssal' : 'highlander'] };
+  groundFrom('本人の今いる位置＋帯');
+  return { x: a.x, y };
 }
 
 /** 伴侶のいる山の民：伴侶が見えていればそのそば、見えなければ結ばれた場所（拠点）、なければ最後に見た伴侶の場所、それもなければその場 */
@@ -45,17 +52,21 @@ export function partneredHighlanderAim(state: SimulationWorldState, a: WorldAgen
     a.mateY = p.y;
     a.mateSeen = state.tick;
     bumpIndividual(state, '5 行き先:伴侶のいる山の民:見えている伴侶のそば');
+    groundFrom('知覚した対象');
     return { x: p.x, y: p.y };
   }
   if (a.bondSet) {
     bumpIndividual(state, '5 行き先:伴侶のいる山の民:結ばれた場所・拠点');
+    groundFrom('記憶');
     return { x: a.bondX, y: a.bondY };
   }
   if (a.mateSeen >= 0) {
     bumpIndividual(state, '5 行き先:伴侶のいる山の民:最後に見た伴侶の場所');
+    groundFrom('最後に見た場所');
     return { x: a.mateX, y: a.mateY };
   }
   bumpIndividual(state, '5 行き先:伴侶のいる山の民:手がかりがなくその場');
+  groundFrom('本人の今いる位置＋帯');
   return { x: a.x, y: a.y };
 }
 
@@ -80,9 +91,9 @@ export function highlanderTideTurn(state: SimulationWorldState, a: WorldAgent, p
   }
 }
 
-/** 帰り始めた山の民が、実際に稜線の帯に入ったか（入れば故郷の暮らしへ） */
-export function highlanderReached(state: SimulationWorldState, a: WorldAgent): void {
-  if (a.ridgeReturnStart < 0 || !naturalFoodAtHand(a)) return;
+/** 帰り始めた山の民が、実際に稜線の帯に入ったか（入れば故郷の暮らしへ）。atHome は身体の条件の帯にいるか（渡されなければ naturalFoodAtHand） */
+export function highlanderReached(state: SimulationWorldState, a: WorldAgent, atHome: boolean = naturalFoodAtHand(a)): void {
+  if (a.ridgeReturnStart < 0 || !atHome) return;
   bumpIndividual(state, a.cycleState === 'stranded' ? '6 山の民の帰還:残留と記録された後に稜線に歩いて着いた' : '6 山の民の帰還:潮の変わり目までに稜線に歩いて着いた');
   bumpIndividual(state, '6 山の民の帰還:帰り始めてから着くまでのTick（計）', state.tick - a.ridgeReturnStart);
   a.ridgeReturnStart = -1;

@@ -15,6 +15,7 @@ import { behaveHuman } from './HumanBehavior';
 import { NATIVE_LATE_LIFE } from '../engine/NativeProblems';
 import { feltMist, feltTide } from '../engine/space/Perception';
 import { noteCausal } from '../engine/EmergenceMeter';
+import { bodyTermsOf, type BodyTerms } from './BodyTerms';
 
 /** 故郷を離れて務めに出られる体力の下限（これを下回ると故郷へ戻って休む） */
 export const AWAY_MIN_ENERGY = 40;
@@ -26,15 +27,15 @@ const WEATHER_PULL = 0.5;
 const DAY_START = 0.22;
 const DAY_END = 0.62;
 
-/** 生理の差し迫った引き（あれば台本に従う） */
-function physiologyPulls(agent: WorldAgent, env: EnvClocks): boolean {
-  if (agent.genesis !== 'climbed' || agent.partnerId !== null) return true;
+/** 生理の差し迫った引き（あれば台本に従う）。種族ではなく身体の条件（潮珀を吐く身体か）で線を選ぶ */
+function physiologyPulls(agent: WorldAgent, env: EnvClocks, body: BodyTerms): boolean {
+  if (!body.formed || agent.partnerId !== null) return true;
   if (agent.energy < AWAY_MIN_ENERGY) return true;
   if (agent.cycleState === 'excursion' || agent.cycleState === 'stranded') return true;
   if (agent.age > agent.maxAge * NATIVE_LATE_LIFE) return true;
   // 腹が減れば、食べに行く（海の民は深みへ、山の民は稜線か潮珀の鉱脈へ。食性と食料事情）
   if (agent.satiety < HUNGRY_NATIVE) return true;
-  if (agent.species === 'abyssal') return agent.noise >= ABYSSAL_SHED_NOISE + 10;
+  if (body.shedsAmber) return agent.noise >= ABYSSAL_SHED_NOISE + 10;
   // 風化欲求が満ちた山の民は、務めや職より稜線へ帰る（WeatheringDesire）
   if (agent.weatherUrge >= WEATHER_PULL) return true;
   return agent.etherealness > 85 || feltMist(agent, env) > 0.65;
@@ -61,11 +62,12 @@ export function nativePurposeTarget(
   agent: WorldAgent,
   env: EnvClocks,
   state: SimulationWorldState,
-  rng: SeededRandom
+  rng: SeededRandom,
+  body: BodyTerms = bodyTermsOf(agent)
 ): Point2D | null {
   if (agent.isRebel && agent.task === null && agent.job === null) return null;
   const day = env.rhythmProgress >= DAY_START && env.rhythmProgress <= DAY_END;
-  if (physiologyPulls(agent, env)) {
+  if (physiologyPulls(agent, env, body)) {
     // 測定のみ：職のある海・山の民が、昼に生理の引きで職へ向かわなかったティック（越境・残留を分ける）
     if (agent.job !== null && day) noteCausal(state, `nwork:${agent.species}:生理で戻ったTick${agent.cycleState === 'home' ? '' : `:${agent.cycleState}`}`);
     return null;
