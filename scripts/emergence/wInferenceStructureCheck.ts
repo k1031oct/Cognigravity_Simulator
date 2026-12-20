@@ -84,6 +84,9 @@ const speak = (topic: 'vein' | 'threat'): void => {
   const stDirect = /speakerW/.test(st);
   out.push(`W0c. SpeakerTrust.initialConfidence の W の項：speakerW の参照=${stDirect}、guessW から=${/wForce\(a\.w, from\.guessW\)/.test(st)} ${ok(!stDirect && /wForce\(a\.w, from\.guessW\)/.test(st))}`);
   const aiDirect = /\(agent\.w\[k\] - other\.w\[k\]\)/.test(ai) || /asymmetricInfluence\(other\.w, agent\.w\)/.test(ai);
+  const bm = readFileSync('src/engine/BeliefMissions.ts', 'utf8');
+  const bmDirect = /wForce\(target\.w, a\.w\)/.test(bm) || /\(a\.w\[i\] - target\.w\[i\]\)/.test(bm);
+  out.push(`W0e. BeliefMissions の説法：聞く側の引力・W の寄る先に説く人の本物の W（a.w）=${bmDirect} ${ok(!bmDirect && /wForce\(target\.w, g\)/.test(bm))}`);
   out.push(`W0d. AgentInteraction の W の伝播：寄せる先・重みに送り手の本物の W（agent.w）=${aiDirect} ${ok(!aiDirect && /\(g\[k\] - other\.w\[k\]\)/.test(ai))}`);
 }
 

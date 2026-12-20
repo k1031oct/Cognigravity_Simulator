@@ -24,6 +24,8 @@ const DEFS = [
   ['接触:推量なしで既定（重み0・Wは寄らない）:record', 'Relations.noteContact', '記録の接触で同上'],
   ['伝播:推量を寄せる先にした（Tick×組）', 'AgentInteraction', '受け手が送り手を知覚し、推量があり、寄せる率が0でなく、受け手の W を推量へ寄せた'],
   ['伝播:受け手が送り手を知覚・推量なしで既定（寄せない。Tick×組）', 'AgentInteraction', '受け手が送り手を知覚したが推量がなく、寄せなかった'],
+  ['説法:聞く側の推量を使った', 'BeliefMissions.advance（preach）', '説く相手（target）がいて、聞く側の説く人への推量があり、引力・斥力・W の寄る先を推量から計算した'],
+  ['説法:聞く側に推量なしで既定（引力0）', 'BeliefMissions.advance（preach）', '聞く側に推量がなく、引力・斥力 0（改宗の圧も W の寄りもない）にした'],
 ];
 
 export function sectionWInference(rs, { L, f, row, head }) {

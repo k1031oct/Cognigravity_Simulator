@@ -7,6 +7,8 @@
  * 成功すれば熱量が増し、期限までに果たせなければ熱量が減って不満が残る（特異点の長にも不満が届く）。
  */
 
+import { guessOf } from './WInference';
+import { noteWI } from './WInferenceMeter';
 import { dispose } from './WorkRounds';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import type { SimulationWorldState } from '../models/WorldState';
@@ -93,15 +95,18 @@ function advance(state: SimulationWorldState, a: WorldAgent, org: Organization, 
         m.targetId = target?.id ?? null;
       }
       if (!target) break;
-      // 改宗の圧は説く人の熱量と、聞く側から見た引力で決まる。斥力が引力を上回る相手は耳を貸さない（WForces）
-      const force = wForce(target.w, a.w);
+      // 改宗の圧は説く人の熱量と、聞く側から見た引力で決まる。斥力が引力を上回る相手は耳を貸さない（WForces）。
+      // 2026-12-20（WInference）：聞く側から見た引力・W の寄る先は、説く人の本物の W ではなく、聞く側本人の推量で。推量が無ければ W 由来の引力は 0（圧も寄りもない既定）
+      const g = guessOf(target, a.id);
+      noteWI(state, g ? '説法:聞く側の推量を使った' : '説法:聞く側に推量なしで既定（引力0）');
+      const force = g ? wForce(target.w, g) : { pull: 0, push: 0 };
       if (force.push > force.pull) {
         noteCausal(state, 'w:説法を斥力で拒んだ');
         break;
       }
       const aff = force.pull;
       target.creedPressure += a.zeal * aff;
-      for (let i = 0; i < 4; i++) target.w[i] = clamp(target.w[i] + (a.w[i] - target.w[i]) * PREACH_PULL * a.zeal * aff, -1, 1);
+      if (g) for (let i = 0; i < 4; i++) target.w[i] = clamp(target.w[i] + (g[i] - target.w[i]) * PREACH_PULL * a.zeal * aff, -1, 1);
       const s = singularityOfOrg(state, org.id);
       if (s && target.territoryId !== null && target.territoryId !== org.territoryId) {
         s.incursions[target.territoryId] = (s.incursions[target.territoryId] ?? 0) + 1;
