@@ -31,6 +31,7 @@ import {
 import type { FoodItemId, PreservedFoodId, RawFoodId } from '../data/foodItems';
 import { addDetritusToPatch, createDecomposerState, nutrientGrowthFactor } from './DecomposerLayer';
 import type { DecomposerState } from './DecomposerLayer';
+import type { LandPlots } from '../engine/LandPlots';
 import { BAND_DEFINITIONS } from '../data/biomes';
 import { HARVEST_RESIDUE, NUTRIENT_UPTAKE, WILD_TURNOVER } from '../data/decomposerConstants';
 
@@ -43,10 +44,8 @@ export interface SpeciesBiomass {
 
 export interface EcosystemState {
   species: SpeciesBiomass[];
-  /** 浅瀬の珊瑚棚（養殖）の開発度 0〜1 */
-  aquacultureLevel: number;
-  /** 段々畑・牧草地の開発度 0〜1 */
-  farmlandLevel: number;
+  /** 区画ごとの土地の状態（珊瑚棚・段々畑・牧草地の開発度と残りの実り。engine/LandPlots）。世界で一つの開発度は持たない */
+  plots: LandPlots;
   /** 分解者層（パッチごとのデトリタス・分解者・栄養塩・濁りと、記憶の断片。DecomposerLayer） */
   decomposer: DecomposerState;
 }
@@ -105,8 +104,7 @@ export function createInitialEcosystem(patchesPerZone: number = PATCHES_PER_ZONE
       speciesId: d.id,
       patches: Array.from({ length: patchesPerZone }, () => d.carryingCapacity * 0.8),
     })),
-    aquacultureLevel: 0,
-    farmlandLevel: 0,
+    plots: {},
     decomposer: createDecomposerState(patchesPerZone),
   };
 }

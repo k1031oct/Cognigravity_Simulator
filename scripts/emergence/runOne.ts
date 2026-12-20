@@ -28,6 +28,7 @@ import { relationSummary } from '../../src/engine/AttentionMeter';
 import { awakeningSummary } from '../../src/engine/AwakeningMeter';
 import { baseBuildSummary } from '../../src/engine/BaseBuildMeter';
 import { familyMeterSummary } from '../../src/engine/FamilyMeter';
+import { summarizePlots } from '../../src/engine/LandPlots';
 
 // 全知の判定との比較の測定（全脅威・全人口にまたがる走査）は、測定の実行でだけ on（METER_COMPARE=0 で off。off でも判断・移動・乱数は同じ）
 setMeterCompare(process.env.METER_COMPARE !== '0');
@@ -492,6 +493,8 @@ const out = {
   baseBuild: baseBuildSummary(state),
   // 家族の因果：出生位置・出生時の食料・出産後の関係と周期・懐胎の距離（測定のみ。FamilyMeter）
   family: familyMeterSummary(state),
+  // 区画ごとの土地の状態の要約（終了時。測定のみ。LandPlots）
+  landPlots: summarizePlots(state),
   medical: state.medicalStats,
   militiaUnits: { territories: m.militiaTerritories.size, orgs: m.militiaOrgs.size },
   gridStats: { rebuilds: grid.rebuilds, staleRebuilds: grid.staleRebuilds, movedRebuilds: grid.movedRebuilds },

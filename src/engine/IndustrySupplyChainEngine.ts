@@ -6,7 +6,8 @@
  *     自分の分け前を品目（鮮魚・獣肉・卵・野草・乳・海藻）ごとに納める。
  *   - 仕事の進みは本人の体力で変わるため、届くタイミングは人ごとにずれる（全員が同じ瞬間に納めない）。
  *   - 塩蔵・発酵（生食料 → 保存食）と品目ごとの腐敗も毎ティック少しずつ進む。
- * MacroTick（ECOLOGY_MACRO_TICK ティック）ごとに世界が進めるのは、野生の動植物の自然繁殖・再定着と土地の開発度だけ。
+ * MacroTick（ECOLOGY_MACRO_TICK ティック）ごとに世界が進めるのは、野生の動植物の自然繁殖・再定着だけ。
+ * 土地の開発度と養殖・栽培・牧畜の取り分は、本人がその区画で働いた分と区画の状態から決まる（LandPlots。2026-12-20）。世界が労働力を合算して分け前を配る経路はない。
  * 一次産業のうち食料以外・二次産業・三次産業は、本人が仕事場で一巡り分働いた時に、その場で本人が仕上げる（WorkSettlement。2026-12-20）。
  * 量はすべて「1人1生活日あたり」で定義する。
  */
@@ -36,7 +37,8 @@ import { FOOD_ITEMS } from '../data/foodItems';
 import { pushOverPull } from './WForces';
 import { ECOLOGY_MACRO_TICK, FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import type { JobId } from '../data/ecologyAndIndustries';
-import { ABYSSAL_OWN_FOOD_JOBS, FOOD_JOBS, countJobLabor, countsAsWorker, isWorkingHuman } from './JobAssignment';
+import { ABYSSAL_OWN_FOOD_JOBS, FOOD_JOBS, isWorkingHuman } from './JobAssignment';
+import { LAND_JOBS, devHere, kindOf, tendPlot, workPlot, type LandJob } from './LandPlots';
 import { eatSeaBiomass, nativeDailyNeed } from './NativeMetabolism';
 import { clamp } from '../utils/math';
 import { TOOL_WORK_BONUS } from '../data/worldConstants';
@@ -58,20 +60,10 @@ const MACRO_PER_DAY = FOOD_DAY_TICKS / ECOLOGY_MACRO_TICK;
  * 子どもと老人が働く力を下げるため、一人前の量は全員が同じだけ働いていた頃（2.4）より多く、人口全体では従来とほぼ同じ生産になる。
  */
 export const WILD_HARVEST_PER_WORKER = 3.55;
-/** 養殖・栽培・牧畜の土地あたり上限（1生活日、開発度100%時）。人が増えるほど1人あたりは逓減する */
-export const AQUACULTURE_CAPACITY = 16;
-export const FARMLAND_CAPACITY = 20;
-export const PASTURE_CAPACITY = 8;
-/**
- * 漁場・猟場の広さ（一人前の漁師・猟師の人数で表す）。これを超えて漁師が増えると互いの邪魔になり、
- * 1人あたりの獲れ高は 1 / (1 + 人数 / FISHING_GROUNDS) に下がる（漁場の混み合い）。
+/*
+ * 養殖・栽培・牧畜の区画あたり上限・一人前の最大生産・開発度の伸びと荒廃は LandPlots（区画の状態）へ移した（値は同じ）。
+ * 漁場の混み合い（同じ土地の漁師の労働力の合算で 1/(1+人数/10) に割る）は外した：漁の獲れ高は野生の群れの減り（harvestWildFood）だけで決まる。
  */
-const FISHING_GROUNDS = 10;
-/** 養殖・栽培・牧畜の一人前1人あたり最大生産（1生活日） */
-const CULTIVATION_PER_WORKER = 3.25;
-/** 開発度の伸び（1人1生活日）と放置時の荒廃（1生活日） */
-const DEVELOPMENT_GROWTH = 0.012;
-const DEVELOPMENT_DECAY = 0.01;
 
 /** 二次産業：一人前1人1生活日の加工量 */
 const PRESERVE_PER_WORKER = 6.4;
@@ -101,8 +93,6 @@ const SUPPLY_CYCLE_TICKS: Partial<Record<JobId, number>> = {
 /** 保存食づくりの手間賃（覚えている食料の値段に対する割合）と、保存の手を貸す範囲（m。歩いて預けに来られる範囲） */
 const PRESERVE_FEE_SHARE = 0.3;
 const PRESERVE_REACH_M = 1500;
-/** 自分たちの土地を拓いたと数える、領域に住む人間の数（集落の始まりと同じ） */
-const SETTLED_LAND_HUMANS = 6;
 
 /** 毎ティック：一人ひとりの蓄えの食料が傷む */
 function rotLarders(state: SimulationWorldState): void {
@@ -130,12 +120,10 @@ export function processEcologyAndSupply(
   rotLarders(state);
   forEachEconomy(state, () => {
     const workers = state.agents.filter(isWorkingHuman);
-    // 生産・加工・サービスの量は、就業人数ではなく年齢で重み付けした労働力から決まる
-    const jobs = countJobLabor(state);
-    const totalLabor = workers.reduce((sum, a) => sum + a.workCapacity, 0);
+    // 生産・加工・サービスの量は、本人の年齢による働ける力（workCapacity）と本人の働いた分から決まる（世界の合算はしない）
     if (workers.length > 0) {
-      deliverWorkerFood(state, workers, jobs);
-      preserveFoodPerTick(state, workers, jobs, totalLabor);
+      deliverWorkerFood(state, workers);
+      preserveFoodPerTick(state, workers);
     }
     // 本人の営みの一巡り：このティックに仕事場で働き、一巡り分の働きがたまった本人だけが、その場で原料・品・サービスを仕上げる（WorkSettlement）
     const settling = workers.filter((a) => roundReady(state, a));
@@ -153,9 +141,6 @@ export function processEcologyAndSupply(
   // 分解者層が死骸・排泄・残渣を栄養塩へ還してから、野生が繁殖する（DecomposerEngine）
   processDecomposers(state, tideLevel, mistLevel);
   growEcosystem(state.ecosystem, tideLevel, mistLevel);
-  // 土地の開発は世界の農耕・養殖・牧畜の働き手みんなで進む（今回は置き換えていない：土地の区画の状態がなく、分け前の式と一体）
-  updateDevelopment(state, countJobLabor(state));
-  bumpFamily(state, '産業:世界側:MacroTick:土地の開発度の更新（置き換えていない）');
 }
 
 /** 体力に応じた仕事の進み（疲れた者ほどゆっくり働き、納めるのが遅れる。道具があれば速い） */
@@ -210,40 +195,12 @@ export function huntWildForFisher(state: SimulationWorldState, a: WorldAgent, ef
 }
 
 /**
- * 働き手一人ひとりの仕事の周期で食料を納める。周期が一巡するたびに、1生活日の分け前 × 周期の長さ を品目別に倉庫へ入れる。
- * 栽培・牧畜・養殖は土地の上限に向かって逓減するため、分け前は同じ職の労働力（年齢で重み付けした人数）で割った値になる。
+ * 働き手一人ひとりの仕事の周期で食料を納める。周期が一巡するたびに、本人の働いた人日（周期の長さ × 本人の働ける力）で取る。
+ * 栽培・牧畜・養殖の取り分は、本人が今いる区画の状態（開発度と残りの実り）と本人の人日から決まる（LandPlots.workPlot）。
+ * 同じ区画で先に取った人の分だけ残りが減る（物理的な取り合い）。世界が同じ職の労働力を合算して割る経路はない。
  */
-function deliverWorkerFood(
-  state: SimulationWorldState,
-  workers: WorldAgent[],
-  jobs: Record<JobId, number>
-): void {
-  const eco = state.ecosystem;
-  const share = (total: number, n: number): number => (n > 0 ? total / n : 0);
-  // 畑・牧草地・珊瑚棚・漁場は土地ごとに上限がある：同じ土地（人間が集落の人数まで住む領域。それ以外の人は入会地）で
-  // 同じ職に就く人どうしで分ける。倉庫がなくなっても、拓かれた土地は集落の数だけある（以前は領域の倉庫ごとに数えていた）
-  const humansIn = new Map<number, number>();
-  for (const a of state.agents) if (a.species === 'human' && a.territoryId !== null) humansIn.set(a.territoryId, (humansIn.get(a.territoryId) ?? 0) + 1);
-  const landOf = (a: WorldAgent): number => (a.territoryId !== null && (humansIn.get(a.territoryId) ?? 0) >= SETTLED_LAND_HUMANS ? a.territoryId : -1);
-  const landLabor = new Map<number, Record<JobId, number>>();
-  for (const a of workers) {
-    if (!a.job || !countsAsWorker(a, a.job)) continue;
-    const key = landOf(a);
-    let rec = landLabor.get(key);
-    if (!rec) landLabor.set(key, (rec = { ...jobs, aquaculturist: 0, farmer: 0, herder: 0, fisher_hunter: 0 }));
-    rec[a.job] += a.workCapacity;
-  }
-  const perLand = new Map<number, Partial<Record<JobId, number>>>();
-  for (const [key, lj] of landLabor) {
-    perLand.set(key, {
-      aquaculturist: share(cultivated(lj.aquaculturist, AQUACULTURE_CAPACITY, eco.aquacultureLevel), lj.aquaculturist),
-      farmer: share(cultivated(lj.farmer, FARMLAND_CAPACITY, eco.farmlandLevel), lj.farmer),
-      herder: share(cultivated(lj.herder, PASTURE_CAPACITY, eco.farmlandLevel), lj.herder),
-      fisher_hunter: lj.fisher_hunter,
-    });
-  }
+function deliverWorkerFood(state: SimulationWorldState, workers: WorldAgent[]): void {
   const nativesPresent = state.agents.some((a) => a.species !== 'human');
-  bumpFamily(state, '産業:世界側:毎Tick:土地ごとの同じ職の労働力の合算と分け前（A-経済2。置き換えていない）');
 
   for (const a of workers) {
     const cycle = a.job ? SUPPLY_CYCLE_TICKS[a.job] : undefined;
@@ -253,6 +210,8 @@ function deliverWorkerFood(
     // （docs/human-emergence-stage1-fix-spec-2026-12-14.md 2章）
     // 海・山の民も同じ：職へ向かい仕事場に着いて働いたティックだけ（生理の引き・移動・休息・越境・残留の間は進まない）
     if (!atWorkNow(state, a)) continue;
+    // 区画の時計：本人がこのティック、今いる区画で土地の仕事をした（人間の養殖・畑・牧畜。海・山の民の食料職は土地の仕事にならない）
+    if (a.species === 'human' && LAND_JOBS.has(a.job)) tendPlot(state, a, kindOf(a.job as LandJob));
     a.supplyProgress += (workEffort(a) * 2.5) / cycle;
     if (a.supplyProgress < 1) continue;
     a.supplyProgress -= 1;
@@ -272,23 +231,23 @@ function deliverWorkerFood(
     const wh = a.larder;
     const stockBefore = rawFoodTotal(wh);
     const pouchBefore = pouchTotal(a);
-    const perWorkerDaily = perLand.get(landOf(a)) ?? {};
     switch (a.job) {
       case 'fisher_hunter':
-        // 野生の鮮魚・獣肉・卵・野草を獲る（乱獲すると枯渇する）
-        huntWildForFisher(state, a, (WILD_HARVEST_PER_WORKER * days) / (1 + (perWorkerDaily.fisher_hunter ?? 0) / FISHING_GROUNDS));
+        // 野生の鮮魚・獣肉・卵・野草を獲る（乱獲すると枯渇する）。同じ土地の漁師の合算による割り引きはない
+        bumpFamily(state, '土地:漁:本人の人日で野生から獲った（土地の漁師の合算なし）');
+        huntWildForFisher(state, a, WILD_HARVEST_PER_WORKER * days);
         break;
       case 'aquaculturist':
-        // 珊瑚棚の灯籠海藻（野生を減らさない）
-        addFood(wh, 'kelp', (perWorkerDaily.aquaculturist ?? 0) * days);
+        // 珊瑚棚の灯籠海藻（野生を減らさない）：本人のいる区画の珊瑚棚から、本人の人日の分
+        addFood(wh, 'kelp', workPlot(state, a, 'aquaculturist', days));
         break;
       case 'farmer':
-        // 段々畑の潮待ち草
-        addFood(wh, 'greens', (perWorkerDaily.farmer ?? 0) * days);
+        // 段々畑の潮待ち草：本人のいる区画の畑から
+        addFood(wh, 'greens', workPlot(state, a, 'farmer', days));
         break;
       case 'herder':
-        // 塩舐めヤギの乳
-        addFood(wh, 'milk', (perWorkerDaily.herder ?? 0) * days);
+        // 塩舐めヤギの乳：本人のいる区画の牧草地から
+        addFood(wh, 'milk', workPlot(state, a, 'herder', days));
         break;
       case 'merchant': {
         // 海の民と鮮魚を、山の民と獣肉を交換して持ち帰る：実際に会えた相手とだけ。相手に塩貨を払う
@@ -359,12 +318,7 @@ function moveFood(from: WorldAgent['larder'], to: WorldAgent['larder'], amount: 
  * 各家庭の塩漬けと塩蔵・発酵加工師で、生食料を毎ティック少しずつ保存食へ移す（労働力に比例）。
  * 家庭の塩漬けは自分の蓄えに、加工師はまず自分の蓄え、余った手で近くの人の蓄えを塩蔵し、持ち主から手間賃を受け取る
  */
-function preserveFoodPerTick(
-  state: SimulationWorldState,
-  workers: WorldAgent[],
-  _jobs: Record<JobId, number>,
-  _labor: number
-): void {
+function preserveFoodPerTick(state: SimulationWorldState, workers: WorldAgent[]): void {
   // 他人の蓄えを塩蔵するのは、持ち主に会って（見える範囲）同意を得た時だけ（docs/human-emergence-stage1-fix-spec-2026-12-14.md 3章）
   const reach = Math.min(metersToNorm(state.scale, PRESERVE_REACH_M), infoDistance(state.scale, 'deedSee'));
   for (const a of workers) {
@@ -401,25 +355,6 @@ function preserveFoodPerTick(
   }
 }
 
-/** 土地の上限に向かって逓減する生産（人が増えるほど1人あたりは減る） */
-function cultivated(workers: number, capacity: number, development: number): number {
-  if (workers <= 0) return 0;
-  const cap = capacity * (0.3 + 0.7 * development);
-  return cap * (1 - Math.exp((-workers * CULTIVATION_PER_WORKER) / cap));
-}
-
-function updateDevelopment(state: SimulationWorldState, jobs: Record<JobId, number>): void {
-  const eco = state.ecosystem;
-  const step = (level: number, workers: number): number =>
-    clamp(
-      level + perMacro(workers > 0 ? workers * DEVELOPMENT_GROWTH : -DEVELOPMENT_DECAY),
-      0,
-      1
-    );
-  eco.aquacultureLevel = step(eco.aquacultureLevel, jobs.aquaculturist);
-  eco.farmlandLevel = step(eco.farmlandLevel, jobs.farmer + jobs.herder);
-}
-
 /**
  * 一次産業（本人の一巡りの仕上げ。WorkSettlement）。採った原料は採った本人の手元に入る（倉庫はない。docs/human-emergence-causal-repair-spec-2026-12-14.md）。
  * 潮珀の採掘は、鉱脈を知って到達した本人が掘る（HumanBehavior）ので、ここでは数えない
@@ -434,8 +369,8 @@ function runPrimaryIndustry(state: SimulationWorldState, workers: WorldAgent[]):
     const before = { rawShiohaku: l.rawShiohaku, mistMoss: l.mistMoss, herbs: l.herbs, reeds: l.reeds, materials: l.materials };
     switch (a.job) {
       case 'aquaculturist':
-        // 珊瑚棚で潮珀も育てる
-        l.rawShiohaku += perMacro(cap * 0.15 * eco.aquacultureLevel);
+        // 珊瑚棚で潮珀も育てる：仕上げた時に本人のいる区画の珊瑚棚の開発度（区画の状態）
+        l.rawShiohaku += perMacro(cap * 0.15 * devHere(state, a, 'aqua'));
         break;
       case 'farmer':
         // 段々畑で霧吸い苔・無影シダ・塩華アシも計画栽培

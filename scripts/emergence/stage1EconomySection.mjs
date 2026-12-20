@@ -20,7 +20,7 @@ export function sectionStage1Economy(rs, { L, f, row, head }) {
     '- 「漏れ:自立欲の食事:…」：Desires.forageForSelf（海・山の民）で feedSelf の戻り値（本人が食べた量）で分岐した時。【実走】',
     '- 「産業:一巡りを仕上げた（本人の働いたティックから）:<職>」：IndustrySupplyChainEngine.processEcologyAndSupply の毎 Tick の部分で、本人がその Tick に仕事場で働き workedTicks が一巡り分（4）に達した時（WorkSettlement.closeRound）。【実走】',
     '- 「産業:一巡り:読んだ情報:…」：同じ時に、その職の仕上げが読む入力を職ごとに数える（WorkSettlement.noteSettleInputs。コードの入力の分類）。【実走】',
-    '- 「産業:世界側:…」：置き換えていない世界側の処理の実行回数（MacroTick の土地の開発度の更新、毎 Tick の土地ごとの労働力の合算）。【実走】',
+    '- 「産業:世界側:…」：03f97be で置き換えていなかった世界側の処理（土地の開発度の更新・土地ごとの労働力の合算）の実行回数。2026-12-20 その2 で両方の経路を外したので、この欄は出ない（下の「土地の開発度と労働力の合算・分け前」の節）。',
     '- 「職場:…」：HumanBehavior の昼の職場の決め方（野の仕事は WorkSettlement.fieldSpot、集まり場・工房・見回りは HumanBehavior で数える）と、野の仕事の場所の覚え（WorkSettlement.noteFieldYield）。延べ Tick。【実走】',
     '- 構造確認（強制した状態）は scripts/emergence/stage1EconomyStructureCheck.ts（P・Q・R）。実走の件数とは別。', ''
   );

@@ -92,15 +92,6 @@ export function countJobs(state: SimulationWorldState): Record<JobId, number> {
   return counts;
 }
 
-/** 職業ごとの労働力（就業人数を年齢による働ける力 workCapacity で重み付けしたもの） */
-export function countJobLabor(state: SimulationWorldState): Record<JobId, number> {
-  const labor = Object.fromEntries(JOBS.map((j) => [j.id, 0])) as Record<JobId, number>;
-  for (const a of state.agents) {
-    if (a.job && isWorkingHuman(a) && countsAsWorker(a, a.job)) labor[a.job] += a.workCapacity;
-  }
-  return labor;
-}
-
 /** 作る品と、その値段の覚え（作り手の稼ぎの見込みは、本人が覚えている値段で動く） */
 function priceHope(a: WorldAgent, job: JobId): number {
   const ks = JOB_PRODUCT[job];

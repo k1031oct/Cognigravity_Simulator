@@ -69,7 +69,7 @@ export function noteSettleInputs(state: SimulationWorldState, a: WorldAgent): vo
       bumpFamily(state, `${P}本人の今いる位置から手の届く帯域（本人の位置・野生の残り）`);
       break;
     case 'aquaculturist':
-      bumpFamily(state, `${P}世界の開発度（A-経済1。置き換えていない）`);
+      bumpFamily(state, `${P}本人のいる区画の開発度（区画の土地の状態。LandPlots）`);
       break;
     case 'farmer':
       bumpFamily(state, `${P}なし（本人の働きだけで量が決まる）`);
