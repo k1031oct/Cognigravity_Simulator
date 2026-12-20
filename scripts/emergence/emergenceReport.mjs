@@ -39,6 +39,7 @@ import { sectionInfoLearn } from './infoLearnSection.mjs';
 import { sectionIndividual } from './individualSection.mjs';
 import { sectionJudgment } from './judgmentSection.mjs';
 import { sectionKirimizu } from './kirimizuSection.mjs';
+import { sectionMateConsent } from './mateConsentSection.mjs';
 
 const args = process.argv.slice(2);
 const modes = new Set(args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--'))));
@@ -304,6 +305,7 @@ function sectionMain(title, rs) {
   sectionIndividual(rs, { L, f, row, head });
   sectionJudgment(rs, { L, f, row, head });
   sectionKirimizu(rs, { L, f, row, head });
+  sectionMateConsent(rs, { L, f, row, head });
   sectionSelfRound(rs);
 }
 

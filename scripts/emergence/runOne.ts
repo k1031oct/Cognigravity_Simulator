@@ -7,6 +7,7 @@
  *   条件: none（三機構すべて無効）/ trust / returns / expectation / all
  * docs/emergence-measurement-trust-returns-expectation-spec-2026-12-14.md 6章
  */
+import { mateConsentSummary } from '../../src/engine/MateConsentMeter';
 import { WorldConfigRepository } from '../../src/repositories/WorldConfigRepository';
 import { SimulationHistoryRepository } from '../../src/repositories/SimulationHistoryRepository';
 import { SimulationEngine } from '../../src/engine/SimulationEngine';
@@ -495,6 +496,8 @@ const out = {
   family: familyMeterSummary(state),
   // 霧水の場所ごとの在庫の終了時の値（測定のみ。engine/KirimizuPlaces。区画の番号の順）
   kirimizuPlacesEnd: state.kirimizuPlaces.map((v) => Number(v.toFixed(3))),
+  // 伴侶成立の相互同意：申し出ごとの終了時の分類（測定のみ。engine/MateConsentMeter）
+  mateConsent: mateConsentSummary(state),
   // 区画ごとの土地の状態の要約（終了時。測定のみ。LandPlots）
   landPlots: summarizePlots(state),
   medical: state.medicalStats,

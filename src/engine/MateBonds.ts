@@ -56,6 +56,12 @@ export function addBondProgress(state: SimulationWorldState, a: WorldAgent, o: W
   return e.v;
 }
 
+/** a の id への今の蓄積（会わない間の薄れを含む。足さない。記録がなければ 0） */
+export function liveBondOf(state: SimulationWorldState, a: WorldAgent, id: number): number {
+  const e = a.bondWith.find((x) => x.id === id);
+  return e ? e.v * Math.exp(-(state.tick - e.t) / BOND_FADE_TICKS) : 0;
+}
+
 /** 相手を実際に見た：その場所とティックを覚える（見えている時だけ呼ぶ） */
 export function markSeen(state: SimulationWorldState, e: { x: number; y: number; seen: number }, o: { x: number; y: number }): void {
   e.x = o.x;

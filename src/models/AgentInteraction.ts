@@ -31,7 +31,9 @@ import { noteContact } from '../engine/IgnitionFunnel';
 import { attentionOf } from '../engine/Attention';
 import { KidTrace } from '../engine/ChildMoveMeter';
 import { noteApproachHeld, noteApproachUsed } from '../engine/AttentionMeter';
-import { perceivesPerson } from '../engine/InterpreterSense';
+import { perceivesPerson, personFix } from '../engine/InterpreterSense';
+import { mateIntent, offerOpen } from '../engine/MateConsent';
+import { notePendingGate, noteOffererFix } from '../engine/MateConsentMeter';
 import { noteApproachPerception, noteCopresentBond, notePartnerHold } from '../engine/CopresenceMeter';
 import { bumpIndividual } from '../engine/IndividualMeter';
 
@@ -63,6 +65,8 @@ function wApproachHeldBy(a: WorldAgent): string | null {
 const MIST_POISON_RATE = 0.9;
 /** 人間どうしの一組あたりの考え方の伝播（1ティック・影響の大きさ1あたり） */
 const HUMAN_W_TRANSFER = 0.0001;
+/** 意識直後の異種の伴侶成立の閾値（従来の値 20 の写し） */
+const CROSS_BOND_THRESHOLD = 20;
 const MIST_POISON_RECOVERY = 0.15;
 /** 防護具をつけた人に溜まる毒の割合 */
 const PROTECTIVE_GEAR_FACTOR = 0.3;
@@ -238,6 +242,8 @@ export function applyAgentInteractionsAndMovement(
       const nascentPair = (agent.species === 'highlander' ? agent : other).genesis === 'conscious';
       // 測定のみ：異種の組の段（山の民の側から数える。IgnitionFunnel）
       if (isCrossSpecies && agent.species === 'highlander' && odist < 0.085 * k) crossFunnel(state, agent, other, nascentPair, tidalPair);
+      // 測定のみ：相手（other）の申し出が生きている組で、本人（agent）の番に既存の組の条件のどれで止まったか（MateConsentMeter）
+      if (isCrossSpecies && odist < 0.085 * k && offerOpen(state, other, agent, CROSS_BOND_THRESHOLD)) notePendingGate(state, '意識直後の異種', crossGateOf(state, agent, other, nascentPair, tidalPair));
       if (isCrossSpecies && (tidalPair || nascentPair) && odist < 0.085 * k) {
         agent.gainTransgression(rng.range(0.3, 0.8), state);
         if (
@@ -259,18 +265,25 @@ export function applyAgentInteractionsAndMovement(
           const gain = (0.35 + 1.7 * (mateDrive(agent.w, other.w) + force.pull)) * (1 - 0.5 * clamp(mateFriction(agent.w, other.w) + force.push, 0, 1)) * (bothStranded ? 1 : 0.6);
           const bond = addBondProgress(state, agent, other, gain);
           notePairBond(state, 'ign:意識直後', agent, other, bond);
-          if (bond >= 20) {
+          // 伴侶成立は一方ずつの相互同意（MateConsent）：本人の蓄積が閾値に達した時、相手の申し出が生きていれば本人が同意して成立。
+          // 申し出がなければ本人が申し出るだけで、partnerId は書かない（相手が相手自身の番に同意するまで待つ）
+          if (mateIntent(state, agent, other, bond, CROSS_BOND_THRESHOLD, '意識直後の異種') === 'consented') {
             notePairStage(state, 'ign:意識直後', '伴侶成立', 7, agent, other);
             if (!agent.canConceiveWith(other)) notePairStage(state, 'ign:意識直後', '伴侶成立:年齢前', 7.5, agent, other);
-            // 結ばれた時に相手がそばにいる：山の民は伴侶の居場所をここから覚える
+            // 伴侶の居場所の覚え：同意した本人（agent）は相手をいま知覚している（copresent）。申し出た側（other）は、
+            // いま知覚していればその位置、知覚していなければ本人の最後に見た場所（personFix）。どちらもなければ覚えを書き換えない
             const hl = agent.species === 'highlander' ? agent : other;
             const ab = hl === agent ? other : agent;
-            hl.mateX = ab.x;
-            hl.mateY = ab.y;
-            hl.mateSeen = state.tick;
-            ab.mateX = hl.x;
-            ab.mateY = hl.y;
-            ab.mateSeen = state.tick;
+            agent.mateX = other.x;
+            agent.mateY = other.y;
+            agent.mateSeen = state.tick;
+            const fix = personFix(state, other, agent.id, agent);
+            noteOffererFix(state, fix ? fix.how : 'none');
+            if (fix) {
+              other.mateX = fix.x;
+              other.mateY = fix.y;
+              other.mateSeen = state.tick;
+            }
             // 結ばれた場所：双方がその時に実際にいた場所を戻る場所として覚える（拠点が整えば拠点に置き換わる）
             for (const x of [hl, ab]) {
               x.bondX = x.x;
@@ -294,6 +307,8 @@ export function applyAgentInteractionsAndMovement(
         odist < 0.085 * k
       ) {
         if (agent.id < other.id) humanFunnel(state, agent, other);
+        // 測定のみ：相手（other）の申し出が生きている組で、本人（agent）の番にどの条件で止まったか（MateConsentMeter）
+        if (offerOpen(state, other, agent, HUMAN_BOND_THRESHOLD)) notePendingGate(state, '人間同士', humanGateOf(state, agent, other));
         const heritageSim = 1.0 - Math.abs(agent.heritage - other.heritage) * 0.5;
 
         if (
@@ -314,7 +329,8 @@ export function applyAgentInteractionsAndMovement(
             bondBias(agent, other) * 2;
           const bond = addBondProgress(state, agent, other, gain);
           notePairBond(state, 'hum', agent, other, bond);
-          if (bond >= HUMAN_BOND_THRESHOLD) {
+          // 伴侶成立は一方ずつの相互同意（MateConsent）。本人が同意した時だけ双方の partnerId を書く
+          if (mateIntent(state, agent, other, bond, HUMAN_BOND_THRESHOLD, '人間同士') === 'consented') {
             notePairStage(state, 'hum', '伴侶成立', 7, agent, other);
             agent.partnerId = other.id;
             other.partnerId = agent.id;
@@ -455,6 +471,28 @@ function crossFunnel(state: SimulationWorldState, a: WorldAgent, b: WorldAgent, 
   notePairStage(state, pre, '冷却なし', 4, a, b);
   if (a.formerHuman || b.formerHuman) return;
   notePairStage(state, pre, '元人間でない', 5, a, b);
+}
+
+/** 測定のみ：異種の組で、本人の番に伴侶形成の蓄積の条件のどれで止まったか（条件の順。copresent の測定は数えない） */
+function crossGateOf(state: SimulationWorldState, a: WorldAgent, o: WorldAgent, nascent: boolean, tidal: boolean): string {
+  if (!nascent) return tidal ? '組の範囲:取り残されの組だが意識直後の組でない' : '組の範囲:意識直後の組でない';
+  if (a.formerHuman || o.formerHuman) return '組の範囲:元人間';
+  if (a.partnerId !== null || o.partnerId !== null) return '本人に伴侶がいる';
+  if (a.sex === o.sex) return '体の条件:同性';
+  if (!nascentMayBond(a, o)) return '組の範囲:覚えた主でない';
+  if (a.cooldown > 0 || o.cooldown > 0) return '冷却中';
+  if (!perceivesPerson(state, a, o)) return '知覚なし';
+  return '条件はそろった（蓄積へ進む）';
+}
+
+/** 測定のみ：人間同士の組で、本人の番に伴侶形成の蓄積の条件のどれで止まったか（条件の順。copresent の測定は数えない） */
+function humanGateOf(state: SimulationWorldState, a: WorldAgent, o: WorldAgent): string {
+  if (!canBond(a, o)) return '体の条件:canBond（食料値）';
+  if (a.partnerId !== null || o.partnerId !== null) return '本人に伴侶がいる';
+  if (!a.canConceiveWith(o)) return '体の条件:canConceiveWith';
+  if (a.cooldown > 0 || o.cooldown > 0) return '冷却中';
+  if (!perceivesPerson(state, a, o)) return '知覚なし';
+  return '条件はそろった（蓄積へ進む）';
 }
 
 /** 意識直後の山の民と海の民が伴侶形成の蓄積に進める相手か：主（海の民）を覚えていればその主だけ。場所を覚えていれば、そこで触れた海の民 */
