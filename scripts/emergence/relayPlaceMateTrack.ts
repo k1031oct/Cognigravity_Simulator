@@ -105,6 +105,8 @@ interface PairRec {
 const pairs = new Map<string, PairRec>();
 let crossEventsDirected = 0;
 let crossEventsGuessed = 0;
+let crossEventsContactNoGuess = 0;
+let crossEventsNoContact = 0;
 let crossPairTicks = 0;
 
 const snaps: Record<string, unknown> = {};
@@ -132,6 +134,8 @@ function snapshot(): unknown {
       pairTicks: crossPairTicks,
       directedEvents: crossEventsDirected,
       directedEventsWithGuess: crossEventsGuessed,
+      directedEventsContactButNoGuess: crossEventsContactNoGuess,
+      directedEventsNoContactRecord: crossEventsNoContact,
       pairsWithGuessEver: pairList.filter((p) => p.guessed).length,
       runLongest: allRuns.length ? Math.max(...allRuns) : 0,
       runCount: allRuns.length,
@@ -179,8 +183,11 @@ for (let i = 0; i < ticks; i++) {
       const ab = a.species === 'abyssal' ? a : o.species === 'abyssal' ? o : null;
       if (!hl || !ab || hl.genesis !== 'conscious') continue;
       crossEventsDirected++;
-      const guess = a.contacts.find((c) => c.fromId === o.id)?.guessW;
+      const contact = a.contacts.find((c) => c.fromId === o.id);
+      const guess = contact?.guessW;
       if (guess) crossEventsGuessed++;
+      else if (contact) crossEventsContactNoGuess++;
+      else crossEventsNoContact++;
       const k = `${Math.min(a.id, o.id)}-${Math.max(a.id, o.id)}`;
       let p = pairs.get(k);
       if (!p) pairs.set(k, (p = { ticks: 0, last: -10, run: 0, runs: [], guessed: false }));
