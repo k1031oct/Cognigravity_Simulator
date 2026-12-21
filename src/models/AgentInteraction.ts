@@ -17,7 +17,7 @@ import type { SimulationWorldState } from './WorldState';
 import type { WorldAgent } from './WorldAgent';
 import type { SeededRandom } from '../utils/prng';
 import { clamp } from '../utils/math';
-import { mateDrive, mateFriction, wForce } from '../engine/WForces';
+import { guessedForce, guessedMateTerms } from '../engine/WForces';
 import { addBondProgress, bondBias, partnerStrainStep } from '../engine/MateBonds';
 import { canBond } from '../engine/PopulationCarryingCapacity';
 import { applyTurbidityPressure } from '../engine/DecomposerEngine';
@@ -146,8 +146,11 @@ export function applyAgentInteractionsAndMovement(
       else if (agent.species === 'human' && other.species === 'human' && agent.id < other.id) noteCausal(state, 'hum:距離内だが影響圏外Tick');
     }
     if (odist >= reach && agent.partnerId !== other.id) continue;
-    // W の軸ごとの引力と斥力（近似率 S は行動に使わない。WForces）
-    const force = wForce(agent.w, other.w);
+    // W の軸ごとの引力と斥力（近似率 S は行動に使わない。WForces）。相手の W は本物ではなく、本人の接触の記憶にある
+    // その相手への推量（WInference.guessOf）で読む。推量が無ければ既存の既定の形（引力・斥力 0）。2026-12-21 判断24（M-09・M-10）
+    const myGuess = guessOf(agent, other.id);
+    const force = guessedForce(agent.w, myGuess);
+    noteWI(state, myGuess ? '引力斥力:推量を使った（Tick×組）' : '引力斥力:推量なしで既定（引力斥力0。Tick×組）');
     const isCrossSpecies =
       agent.species !== other.species &&
       ((agent.species === 'highlander' && other.species === 'abyssal') ||
@@ -277,7 +280,10 @@ export function applyAgentInteractionsAndMovement(
           // 蓄積は、同じ場所にいて実際に知覚できた相手との間だけ（copresent）。
           // 関係の蓄積は子を持てる年齢の前から進む（年齢は新しく身ごもる時だけ見る。WorldProcesses）。
           // 意識の主（海の民）を覚えた山の民は、その主との実際の接触でだけ蓄積する
-          const gain = (0.35 + 1.7 * (mateDrive(agent.w, other.w) + force.pull)) * (1 - 0.5 * clamp(mateFriction(agent.w, other.w) + force.push, 0, 1)) * (bothStranded ? 1 : 0.6);
+          // 相手の W4 は本人の推量で読む（判断24。M-12。推量なしは W の項 0）
+          const mt = guessedMateTerms(agent.w, myGuess);
+          noteWI(state, myGuess ? '蓄積:推量を使った:意識直後の異種（Tick×組）' : '蓄積:推量なしで既定（Wの項0）:意識直後の異種（Tick×組）');
+          const gain = (0.35 + 1.7 * (mt.drive + force.pull)) * (1 - 0.5 * clamp(mt.friction + force.push, 0, 1)) * (bothStranded ? 1 : 0.6);
           const bond = addBondProgress(state, agent, other, gain);
           notePairBond(state, 'ign:意識直後', agent, other, bond);
           // 伴侶成立は一方ずつの相互同意（MateConsent）：本人の蓄積が閾値に達した時、本人が相手の申し出の表れを知覚して覚えていれば
@@ -338,9 +344,12 @@ export function applyAgentInteractionsAndMovement(
         ) {
           // 伴侶形成（docs/human-emergence-causal-repair-spec-2026-12-14.md 第1段階）：双方の |W4| が押し、
           // 相手選びは w1〜w3 の引力・言葉・接触の履歴と信頼で偏る。W4 の差と斥力は摩擦として鈍らせる。硬い適合閾値は置かない
+          // 相手の W4 は本人の推量で読む（判断24。M-19。推量なしは W の項 0）
+          const mt = guessedMateTerms(agent.w, myGuess);
+          noteWI(state, myGuess ? '蓄積:推量を使った:人間同士（Tick×組）' : '蓄積:推量なしで既定（Wの項0）:人間同士（Tick×組）');
           const gain =
-            (0.5 * mateDrive(agent.w, other.w) + 0.5 * force.pull + 0.2) *
-            (1 - 0.5 * clamp(mateFriction(agent.w, other.w) + force.push, 0, 1)) *
+            (0.5 * mt.drive + 0.5 * force.pull + 0.2) *
+            (1 - 0.5 * clamp(mt.friction + force.push, 0, 1)) *
             (1.2 + heritageSim * 0.8) *
             bondBias(agent, other) * 2;
           const bond = addBondProgress(state, agent, other, gain);

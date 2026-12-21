@@ -9,7 +9,9 @@
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import { langOf } from '../models/WorldAgent';
-import { mateDrive, mateFriction, type WForce, mateAversion } from './WForces';
+import { type WForce, guessedMateTerms } from './WForces';
+import { guessOf } from './WInference';
+import { noteWI } from './WInferenceMeter';
 import { noteCausal } from './EmergenceMeter';
 import { infoDistance } from '../data/informationChannels';
 import { noteBondUpdate } from './AttentionMeter';
@@ -79,9 +81,12 @@ export function bondBias(a: WorldAgent, b: WorldAgent): number {
 
 /** 伴侶のそばにいる1ティック：摩擦（W4 の差・斥力）が溜まり、W4 の絶対値と引力で抜ける。溜まり切ると別れる */
 export function partnerStrainStep(state: SimulationWorldState, a: WorldAgent, p: WorldAgent, force: WForce): void {
-  // W4 の差は摩擦、負の W4 は続ける力を弱める
-  const strain = mateFriction(a.w, p.w) + force.push + mateAversion(a.w, p.w);
-  const hold = mateDrive(a.w, p.w) + force.pull;
+  // W4 の差は摩擦、負の W4 は続ける力を弱める。相手の W は本人の推量で読む（判断24。推量なしは W の項 0。force も呼ぶ側で推量から計算済み）
+  const g = guessOf(a, p.id);
+  noteWI(state, g ? '摩擦:推量を使った（人間同士の伴侶。Tick×組）' : '摩擦:推量なしで既定（Wの項0。人間同士の伴侶。Tick×組）');
+  const t = guessedMateTerms(a.w, g);
+  const strain = t.friction + force.push + t.aversion;
+  const hold = t.drive + force.pull;
   a.partnerStrain = Math.max(0, a.partnerStrain + STRAIN_RATE * strain - STRAIN_RATE * 0.5 * hold);
   // 身ごもっている間は別れない（胎は伴侶のいる間に育つ仕組みのため。摩擦は溜まり続ける）
   if (a.partnerStrain < STRAIN_LIMIT || a.gestationTimer > 0 || p.gestationTimer > 0) return;

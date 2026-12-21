@@ -112,6 +112,25 @@ export function mateFriction(a: CognitionVector, b: CognitionVector): number {
   return Math.abs(a[3] - b[3]) / 2;
 }
 
+/**
+ * 相手の W を、本人の推量 guess（WInference.guessOf。本人の接触の記憶の guessW）で読む引力・斥力（2026-12-21 判断24。M-09・M-10）。
+ * 推量が無ければ既存の既定の形（Relations.noteContact・SpeakerTrust・BeliefMissions・VoiceResponder と同じ）：W 由来の引力・斥力は 0
+ */
+export function guessedForce(a: CognitionVector, guess: CognitionVector | null): WForce {
+  return guess ? wForce(a, guess) : { pull: 0, push: 0 };
+}
+
+/** 伴侶の W4 の項（mateDrive・mateFriction・mateAversion）。相手の W4 は本人の推量で読む。推量が無ければ既定の形（W の項 0） */
+export interface MateTerms {
+  drive: number;
+  friction: number;
+  aversion: number;
+}
+export function guessedMateTerms(a: CognitionVector, guess: CognitionVector | null): MateTerms {
+  if (!guess) return { drive: 0, friction: 0, aversion: 0 };
+  return { drive: mateDrive(a, guess), friction: mateFriction(a, guess), aversion: mateAversion(a, guess) };
+}
+
 /** 斥力が引力を上回る（回避・対立の向き。旧「近似率が低い」の置き換え） */
 export function pushOverPull(a: CognitionVector, b: CognitionVector): boolean {
   const f = wForce(a, b);

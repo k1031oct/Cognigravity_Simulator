@@ -26,6 +26,14 @@ const DEFS = [
   ['伝播:受け手が送り手を知覚・推量なしで既定（寄せない。Tick×組）', 'AgentInteraction', '受け手が送り手を知覚したが推量がなく、寄せなかった'],
   ['説法:聞く側の推量を使った', 'BeliefMissions.advance（preach）', '説く相手（target）がいて、聞く側の説く人への推量があり、引力・斥力・W の寄る先を推量から計算した'],
   ['説法:聞く側に推量なしで既定（引力0）', 'BeliefMissions.advance（preach）', '聞く側に推量がなく、引力・斥力 0（改宗の圧も W の寄りもない）にした'],
+  ['引力斥力:推量を使った（Tick×組）', 'AgentInteraction（相互作用の届く距離 reach の内の相手ごと。判断24・M-09）', '本人の接触の記憶に相手への推量があり、W の引力・斥力（間合い・接近・反逆思想の蓄積・伴侶の蓄積と摩擦に使う force）を推量から計算した'],
+  ['引力斥力:推量なしで既定（引力斥力0。Tick×組）', 'AgentInteraction（同上）', '推量がなく、引力・斥力を 0 にした'],
+  ['蓄積:推量を使った:意識直後の異種（Tick×組）', 'AgentInteraction（意識直後の異種の蓄積。判断24・M-12）', '蓄積の資格を通った番で、mateDrive・mateFriction の相手の W4 を推量で読んだ'],
+  ['蓄積:推量なしで既定（Wの項0）:意識直後の異種（Tick×組）', 'AgentInteraction（同上）', '推量がなく、mateDrive・mateFriction を 0 にした'],
+  ['蓄積:推量を使った:人間同士（Tick×組）', 'AgentInteraction（人間同士の蓄積。判断24・M-19）', '同上（人間同士）'],
+  ['蓄積:推量なしで既定（Wの項0）:人間同士（Tick×組）', 'AgentInteraction（同上）', '同上（人間同士）'],
+  ['摩擦:推量を使った（人間同士の伴侶。Tick×組）', 'MateBonds.partnerStrainStep（判断24・M-21）', '伴侶のそばで知覚できた番に、mateFriction・mateAversion・mateDrive の相手の W4 を推量で読んだ'],
+  ['摩擦:推量なしで既定（Wの項0。人間同士の伴侶。Tick×組）', 'MateBonds.partnerStrainStep（同上）', '推量がなく、W4 の項を 0 にした'],
 ];
 
 export function sectionWInference(rs, { L, f, row, head }) {
@@ -36,6 +44,7 @@ export function sectionWInference(rs, { L, f, row, head }) {
   for (const [k, where, when] of DEFS) L.push(`- 「${k}」：${where}。${when}。【実走】`);
   L.push(
     '- 本物の W を判断（確信・接触・伝播）が直接読んだ件数：数える場所はない（経路を外した）。確かめは構造確認 scripts/emergence/wInferenceStructureCheck.ts（W0〜W2）。【構造確認】',
+    '- 本物の W を判断（引力斥力・蓄積・摩擦。判断24）が直接読んだ件数：数える場所はない（経路を外した）。確かめは構造確認 scripts/emergence/wGuessForceStructureCheck.ts（G0〜G6）。【構造確認】',
     '- 終了時の推量と本物の W の差（result.wInference。WInferenceMeter.wInferenceSummary）：終了時に生きている全員の接触の記憶のうち推量を持つもの（相手が生きている分）について、4軸の絶対差の平均。比較のため同じ組の「本人自身の W と相手の本物の W の差」も並べる。測定のみ（判断へ戻さない）。【実走・終了時点】',
     ''
   );
@@ -48,6 +57,7 @@ export function sectionWInference(rs, { L, f, row, head }) {
     for (const k of keys) row(k.slice(P.length), f(c[k], 0));
     for (const [k] of DEFS) if (!k.includes('<') && !seen.has(P + k)) row(k, '実走0件（未検証）');
     row('本物のWを判断が直接読んだ', '0（経路なし。構造確認 W0〜W2）');
+    row('本物のWを判断（引力斥力・蓄積・摩擦）が直接読んだ', '0（経路なし。構造確認 G0〜G6）');
     L.push('');
     const s = r.result.wInference;
     L.push(`### シード${r.result.seed}：終了時の推量と本物の W の差（測定のみ）`, '');
