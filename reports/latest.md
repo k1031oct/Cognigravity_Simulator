@@ -1,12 +1,12 @@
-<!-- 最新の測定：reports/2026-12-20-a15a2af-stage1-native-origin-record-main-base.md と同じ内容 -->
+<!-- 最新の測定：reports/2026-12-21-3673fb2-stage1-mate-offer-perceived-main-base.md と同じ内容 -->
 
-# stage1-native-origin-record 測定（a15a2af）
+# stage1-mate-offer-perceived 測定（3673fb2）
 
 - 指示書: docs/emergence-meter-expectation-grid-fix-spec-2026-12-14.md（前々指示 docs/emergence-meter-expectation-grid-fix-spec-2026-12-14.md、前指示 docs/emergence-measurement-trust-returns-expectation-spec-2026-12-14.md。表の定義の整理は docs/human-emergence-causal-repair-spec-2026-12-14.md 事前整理）
 - 実行した条件: main、base
-- 基準コード: a497a719086394bc0b73a3accababd4211d4a13c
-- 対象コミット: a15a2af586c20c9ec393e15e4f81c4e25862fc09（作業ツリーの src・scripts の変更 なし）
-- 変更ファイル（基準から）: scripts/emergence/emergenceReport.mjs、scripts/emergence/nativeOriginSection.mjs、scripts/emergence/nativeOriginStructureCheck.ts、scripts/emergence/runOne.ts、src/engine/ChildVoiceHandOff.ts、src/engine/Exposure.ts、src/engine/Family.ts、src/engine/FateAndMortalityProcessor.ts、src/engine/Inheritance.ts、src/engine/Languages.ts、src/engine/NativeMetabolism.ts、src/engine/NativeOrigin.ts、src/engine/ParentHandOff.ts、src/engine/SimulationEngine.ts、src/engine/WorldLifecycleProcesses.ts
+- 基準コード: 917423d99355ffe9fa060fd2bfa97f1c8e282595
+- 対象コミット: 3673fb2cbe54c89bce4bde2374a29c161e3c22ce（作業ツリーの src・scripts の変更 なし）
+- 変更ファイル（基準から）: scripts/emergence/mateConsentSection.mjs、scripts/emergence/mateConsentStructureCheck.ts、src/engine/MateConsent.ts、src/engine/MateConsentMeter.ts、src/models/AgentInteraction.ts、src/models/WorldAgent.ts
 - 型チェック: 失敗
 
 ```
@@ -15,20 +15,20 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,18): error TS7006: Parame
 scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parameter 'i' implicitly has an 'any' type.
 
 ```
-- ビルド: 成功（npx vite build：dist/index.html 29.14 kB │ gzip: 7.76 kB、dist/assets/index-BAPOLPCM.css 55.37 kB │ gzip: 10.60 kB、dist/assets/index-BNXx4Ivp.js 1,470.50 kB │ gzip: 479.82 kB）
+- ビルド: 成功（npx vite build：dist/index.html 29.14 kB │ gzip: 7.76 kB、dist/assets/index-BAPOLPCM.css 55.37 kB │ gzip: 10.60 kB、dist/assets/index-vQm_gggA.js 1,471.96 kB │ gzip: 480.17 kB）
 - 実行環境: Node v22.23.5、CPU 4（Intel(R) Xeon(R) Processor @ 2.30GHz）、メモリ 15.7GB、並列度 2
 - 所要時間（全体）: 29秒
 
 ## 基準・前レポート・今回の主要数字（各シード × 3000 Tick、三機構すべて有効）
 
-- 基準: a497a719086394bc0b73a3accababd4211d4a13c（このスクリプトの base 条件で同じ環境で測った値。測っていなければ n/a）
+- 基準: 917423d99355ffe9fa060fd2bfa97f1c8e282595（このスクリプトの base 条件で同じ環境で測った値。測っていなければ n/a）
 - 前レポート: b8f31c3（reports/2026-12-14-0dc0c58-emergence.md。表から読んだ値。8,000 Tick の値なので 3000 Tick の表には並べない）
-- 今回: a15a2af
+- 今回: 3673fb2
 
 | シード | 出所 | 人間 | 山の民 | 海の民 | 人間の最多 | 世界の終わり | 混血出生 | 人間同士の出生 | 「混血の誕生（累計）」の欄 | 施設 | 住まい | 概念 試み/命名 | 協定 成立/破棄 | 通訳 | 仲介 会話/売買 | 裁き | 免許料 | 無免許 | 民兵 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | 基準 a497a71 | 0 | 36 | 75 | 0 | 0 | 0 | 0 | 0 | 26 | 0 | 476/9 | 0/0 | 0 | 0/0 | 13 | 0 | 0 | 0 |
-| 1000 | 今回 a15a2af | 0 | 29 | 73 | 0 | 0 | 0 | 0 | 0 | 24 | 0 | 444/5 | 0/0 | 0 | 0/0 | 13 | 0 | 0 | 0 |
+| 1000 | 基準 917423d | 0 | 29 | 73 | 0 | 0 | 0 | 0 | 0 | 24 | 0 | 444/5 | 0/0 | 0 | 0/0 | 13 | 0 | 0 | 0 |
+| 1000 | 今回 3673fb2 | 0 | 29 | 73 | 0 | 0 | 0 | 0 | 0 | 24 | 0 | 444/5 | 0/0 | 0 | 0/0 | 13 | 0 | 0 | 0 |
 
 - 混血出生・人間同士の出生は Family の出生の内訳（birthsHybrid / birthsPure。お産で子が亡くなった分は入らない）。「混血の誕生（累計）」の欄（state.totalHybridsBorn）は人間同士の出生でも増える、これまでの欄。
 
@@ -36,8 +36,8 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parame
 
 | シード | 出所 | 区間 | 中央値ms | 95%ms | 最大ms | 人口 最小/平均/最大 | 所要秒 | メモリMB |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | 基準 a497a71 | busiest1000（1〜1000） | 11.88 | 34.60 | 76.73 | 78/175/255 | 27 | 211 |
-| 1000 | 今回 a15a2af | busiest1000（1〜1000） | 11.70 | 33.28 | 65.17 | 78/175/255 | 27 | 292 |
+| 1000 | 基準 917423d | busiest1000（1〜1000） | 12.19 | 37.37 | 87.44 | 78/175/255 | 27 | 255 |
+| 1000 | 今回 3673fb2 | busiest1000（1〜1000） | 12.18 | 37.57 | 75.86 | 78/175/255 | 27 | 270 |
 
 - 基準と今回は世界の歩みが違うので、同じ区間でも人口が違う。人口の欄を並べて出す。
 
@@ -45,7 +45,7 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parame
 
 | シード | 条件 | Tick | 人間 | 山の民 | 海の民 | 人間の最多 | 世界の終わり | 施設 | 住まい | 概念 試み/命名 | 協定 成立/破棄 | 通訳 | 仲介 会話/売買 | 裁き | 科料 | 免許料 | 無免許 | 民兵 | 所要秒 | メモリMB |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | 三機構すべて有効 | 3000 | 0 | 29 | 73 | 0 | 0 | 24 | 0 | 444/5 | 0/0 | 0 | 0/0 | 13 | 0 | 0 | 0 | 0 | 27 | 292 |
+| 1000 | 三機構すべて有効 | 3000 | 0 | 29 | 73 | 0 | 0 | 24 | 0 | 444/5 | 0/0 | 0 | 0/0 | 13 | 0 | 0 | 0 | 0 | 27 | 270 |
 
 ### 創発測定器（制度別）
 
@@ -129,8 +129,8 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parame
 
 | シード | 条件 | 区間 | 中央値ms | 95%ms | 最大ms | 人口 最小/平均/最大 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | all | busiest1000（1〜1000） | 11.70 | 33.28 | 65.17 | 78/175/255 |
-| 1000 | all | all（1〜3000） | 6.03 | 25.20 | 65.17 | 78/135/255 |
+| 1000 | all | busiest1000（1〜1000） | 12.18 | 37.57 | 75.86 | 78/175/255 |
+| 1000 | all | all（1〜3000） | 6.06 | 26.06 | 75.86 | 78/135/255 |
 
 ### 上限の確認
 
@@ -346,59 +346,59 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parame
 
 | 項目 | 基準 | 今回 |
 | --- | --- | --- |
-| ign:人型になった | 211 | 209 |
-| ign:意識を得た | 211 | 209 |
-| ign:意識を得た時:主（海の民）を覚えた | 12 | 21 |
-| ign:意識を得た時:場所（潮珀の結節）を覚えた | 199 | 188 |
-| ign:意識:伴侶なく佇み終えた | 209 | 207 |
-| ign:意識:伴侶なく登り終えた | 204 | 203 |
-| ign:意識直後:距離内:延べTick | 8268 | 7248 |
-| ign:意識直後:覚えた主:延べTick | 151 | 308 |
-| ign:意識直後:覚えた場所で触れた海の民:延べTick | 7322 | 5740 |
-| ign:意識直後:蓄積:延べTick | 4969 | 3921 |
-| ign:意識直後:伴侶成立:延べTick | 0 | 3 |
-| ign:意識直後:伴侶の組:延べTick | 0 | 358 |
+| ign:人型になった | 209 | 209 |
+| ign:意識を得た | 209 | 209 |
+| ign:意識を得た時:主（海の民）を覚えた | 21 | 21 |
+| ign:意識を得た時:場所（潮珀の結節）を覚えた | 188 | 188 |
+| ign:意識:伴侶なく佇み終えた | 207 | 207 |
+| ign:意識:伴侶なく登り終えた | 203 | 203 |
+| ign:意識直後:距離内:延べTick | 7248 | 7248 |
+| ign:意識直後:覚えた主:延べTick | 308 | 308 |
+| ign:意識直後:覚えた場所で触れた海の民:延べTick | 5740 | 5740 |
+| ign:意識直後:蓄積:延べTick | 3921 | 3921 |
+| ign:意識直後:伴侶成立:延べTick | 3 | 3 |
+| ign:意識直後:伴侶の組:延べTick | 358 | 358 |
 | ign:意識直後:懐胎:延べTick | 0 | 0 |
 | ign:混血出生 | 0 | 0 |
-| amber:吐き出し:海の民 | 500 | 517 |
-| amber:深海結晶から浮かんだ | 113 | 111 |
-| mate:蓄積の押し出し | 689 | 399 |
-| exc:越境に出た | 803 | 778 |
-| home:帰ろうとした:潮が引いた | 700 | 716 |
-| wbias:引力と斥力がともにある相手と間合いの内Tick:abyssal→abyssal | 2010 | 2130 |
-| wbias:引力と斥力がともにある相手と間合いの内Tick:abyssal→highlander | 207 | 216 |
-| wbias:引力と斥力がともにある相手と間合いの内Tick:highlander→abyssal | 362 | 301 |
-| wbias:引力と斥力がともにある相手と間合いの内Tick:highlander→highlander | 1083 | 733 |
-| wbias:引力と斥力がともにある相手へ接近したTick:abyssal→abyssal | 6143 | 6503 |
-| wbias:引力と斥力がともにある相手へ接近したTick:abyssal→highlander | 897 | 661 |
-| wbias:引力と斥力がともにある相手へ接近したTick:highlander→abyssal | 379 | 563 |
-| wbias:引力と斥力がともにある相手へ接近したTick:highlander→highlander | 2492 | 1840 |
-| wbias:引力の相手が間合いの内にいた（接近不要）Tick:abyssal→abyssal | 31436 | 30624 |
-| wbias:引力の相手が間合いの内にいた（接近不要）Tick:abyssal→highlander | 207 | 216 |
-| wbias:引力の相手が間合いの内にいた（接近不要）Tick:highlander→abyssal | 362 | 301 |
-| wbias:引力の相手が間合いの内にいた（接近不要）Tick:highlander→highlander | 12708 | 12674 |
-| wbias:影響圏内だが見える距離の外（接近の候補にしない） | 303290 | 315126 |
-| wbias:接近が効いたTick:abyssal→abyssal | 89017 | 91725 |
-| wbias:接近が効いたTick:abyssal→highlander | 897 | 661 |
-| wbias:接近が効いたTick:highlander→abyssal | 379 | 563 |
-| wbias:接近が効いたTick:highlander→highlander | 28045 | 27720 |
-| wbias:接近の引力（計） | 117216.61828397872 | 119665.5712561797 |
-| wbias:接近を抑えた:伴侶あり（既存の接近維持） | 0 | 118 |
-| wbias:接近を抑えた:帰還中 | 65287 | 57056 |
-| wbias:接近を抑えた:採食の往復中 | 0 | 218 |
-| wbias:接近を抑えた:生理の線以下 | 65542 | 71538 |
-| wbias:斥力の間合いが効いたTick:abyssal→abyssal | 21908 | 20840 |
-| wbias:斥力の間合いが効いたTick:abyssal→highlander | 6937 | 7229 |
-| wbias:斥力の間合いが効いたTick:highlander→abyssal | 10060 | 10206 |
-| wbias:斥力の間合いが効いたTick:highlander→highlander | 2621 | 2287 |
-| ign:意識直後:距離内（異なる組） | 831 | 750 |
-| ign:意識直後:蓄積（異なる組） | 396 | 343 |
-| ign:意識直後:伴侶成立（異なる組） | 0 | 3 |
-| ign:意識直後:伴侶の組（異なる組） | 0 | 3 |
-| 意識直後の異種の影響圏内の接触（延べTick/異なる組/組ごとの延べの最大/連続の最大） | 11620/936/63/62 | 10269/901/73/73 |
-| 異種の蓄積の最大の分布（<1/1〜5/5〜10/10〜15/15〜20/≥20） | 104/171/73/37/11/0 | 110/148/50/26/4/5 |
-| 結ばれた組 | 0 | 3 |
-| 人口 人間/山/海 | 0/36/75 | 0/29/73 |
+| amber:吐き出し:海の民 | 517 | 517 |
+| amber:深海結晶から浮かんだ | 111 | 111 |
+| mate:蓄積の押し出し | 399 | 399 |
+| exc:越境に出た | 778 | 778 |
+| home:帰ろうとした:潮が引いた | 716 | 716 |
+| wbias:引力と斥力がともにある相手と間合いの内Tick:abyssal→abyssal | 2130 | 2130 |
+| wbias:引力と斥力がともにある相手と間合いの内Tick:abyssal→highlander | 216 | 216 |
+| wbias:引力と斥力がともにある相手と間合いの内Tick:highlander→abyssal | 301 | 301 |
+| wbias:引力と斥力がともにある相手と間合いの内Tick:highlander→highlander | 733 | 733 |
+| wbias:引力と斥力がともにある相手へ接近したTick:abyssal→abyssal | 6503 | 6503 |
+| wbias:引力と斥力がともにある相手へ接近したTick:abyssal→highlander | 661 | 661 |
+| wbias:引力と斥力がともにある相手へ接近したTick:highlander→abyssal | 563 | 563 |
+| wbias:引力と斥力がともにある相手へ接近したTick:highlander→highlander | 1840 | 1840 |
+| wbias:引力の相手が間合いの内にいた（接近不要）Tick:abyssal→abyssal | 30624 | 30624 |
+| wbias:引力の相手が間合いの内にいた（接近不要）Tick:abyssal→highlander | 216 | 216 |
+| wbias:引力の相手が間合いの内にいた（接近不要）Tick:highlander→abyssal | 301 | 301 |
+| wbias:引力の相手が間合いの内にいた（接近不要）Tick:highlander→highlander | 12674 | 12674 |
+| wbias:影響圏内だが見える距離の外（接近の候補にしない） | 315126 | 315126 |
+| wbias:接近が効いたTick:abyssal→abyssal | 91725 | 91725 |
+| wbias:接近が効いたTick:abyssal→highlander | 661 | 661 |
+| wbias:接近が効いたTick:highlander→abyssal | 563 | 563 |
+| wbias:接近が効いたTick:highlander→highlander | 27720 | 27720 |
+| wbias:接近の引力（計） | 119665.5712561797 | 119665.5712561797 |
+| wbias:接近を抑えた:伴侶あり（既存の接近維持） | 118 | 118 |
+| wbias:接近を抑えた:帰還中 | 57056 | 57056 |
+| wbias:接近を抑えた:採食の往復中 | 218 | 218 |
+| wbias:接近を抑えた:生理の線以下 | 71538 | 71538 |
+| wbias:斥力の間合いが効いたTick:abyssal→abyssal | 20840 | 20840 |
+| wbias:斥力の間合いが効いたTick:abyssal→highlander | 7229 | 7229 |
+| wbias:斥力の間合いが効いたTick:highlander→abyssal | 10206 | 10206 |
+| wbias:斥力の間合いが効いたTick:highlander→highlander | 2287 | 2287 |
+| ign:意識直後:距離内（異なる組） | 750 | 750 |
+| ign:意識直後:蓄積（異なる組） | 343 | 343 |
+| ign:意識直後:伴侶成立（異なる組） | 3 | 3 |
+| ign:意識直後:伴侶の組（異なる組） | 3 | 3 |
+| 意識直後の異種の影響圏内の接触（延べTick/異なる組/組ごとの延べの最大/連続の最大） | 10269/901/73/73 | 10269/901/73/73 |
+| 異種の蓄積の最大の分布（<1/1〜5/5〜10/10〜15/15〜20/≥20） | 110/148/50/26/4/5 | 110/148/50/26/4/5 |
+| 結ばれた組 | 3 | 3 |
+| 人口 人間/山/海 | 0/29/73 | 0/29/73 |
 
 - 基準は 2720fec で、関係記憶の最後に見た場所・注意・越境先の置き換えが無い。今回との差は、この変更（と、その後の世界の歩みの違い）から来る。差の良し悪しはここでは評価しない。
 
@@ -1837,7 +1837,7 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parame
 | 経路 | 量（計） | 件数（計） | 起きた場所の数 |
 | --- | --- | --- | --- |
 | 凝結 | 24080.96 | 240392 | 269 |
-| 蒸発 | 42546.69 | n/a（毎Tick全区画） | 384 |
+| 蒸発 | 42390.46 | n/a（毎Tick全区画） | 383 |
 | 山の民が恵んだ | 1651.02 | 19389 | 194 |
 | 神殿で消費された:神殿（HumanBehavior） | 実走0件（未検証） | 0 | 0 |
 | 着いた場所の在庫がなかった:神殿（HumanBehavior） | n/a | 0 | 0 |
@@ -1946,7 +1946,7 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parame
 | 84（x 0.250〜0.313、y 0.208〜0.250） | 130.74 | 1098 | 167.44 | 0.64 | 11 | 0 | 0 | 0 | 0 | 13.94 |
 | 85（x 0.313〜0.375、y 0.208〜0.250） | 125.63 | 1070 | 166.96 | 5.13 | 72 | 0 | 0 | 0 | 0 | 13.80 |
 | 86（x 0.375〜0.438、y 0.208〜0.250） | 117.82 | 1039 | 164.35 | 9.32 | 124 | 0 | 0 | 0 | 0 | 12.78 |
-| 87（x 0.438〜0.500、y 0.208〜0.250） | 114.65 | 1028 | 156.23 | 3.15 | 52 | 0 | 0 | 0 | 0 | 11.57 |
+| 87（x 0.438〜0.500、y 0.208〜0.250） | 114.65 | 1028 | 0 | 3.15 | 52 | 0 | 0 | 0 | 0 | 11.57 |
 | 88（x 0.500〜0.563、y 0.208〜0.250） | 120.96 | 1051 | 167.67 | 9.47 | 121 | 0 | 0 | 0 | 0 | 12.76 |
 | 89（x 0.563〜0.625、y 0.208〜0.250） | 126.50 | 1076 | 173.58 | 10.61 | 152 | 0 | 0 | 0 | 0 | 13.52 |
 | 90（x 0.625〜0.688、y 0.208〜0.250） | 120.86 | 1052 | 164.25 | 5.96 | 100 | 0 | 0 | 0 | 0 | 12.57 |
@@ -2163,15 +2163,19 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parame
 ### カウンタの定義（対象経路・増やす条件と場所）。表の名前はコードの欄の名前そのまま（接頭辞「相互同意:」を除く）
 
 - 対象経路：src/models/AgentInteraction.applyAgentInteractionsAndMovement の伴侶形成（人間同士／意識直後の異種）→ src/engine/MateConsent.mateIntent。本人（agent）の番に、既存の組の条件と copresent（本人が相手を知覚）を満たして本人の相手への蓄積を足した後に呼ばれる。閾値は 人間同士 HUMAN_BOND_THRESHOLD（14）／意識直後の異種 20（従来の値の写し）。
-- 「申し出:<種類>」：本人の蓄積が閾値以上で、相手の本人への申し出が生きていない時、本人の相手ごとの蓄積の記録（bondWith の offer）に申し出のティックを書いた回数（同じ記録への2度目以降は数えない）。partnerId は書かない。【実走】
-- 「同意で成立:<種類>」：本人の蓄積が閾値以上で、相手の本人への申し出が生きている（MateConsent.offerOpen：相手の記録に offer があり、相手の今の蓄積が閾値以上、相手に伴侶なし）時、本人が同意して、本人の処理の中で双方の partnerId を書いた回数。【実走】
+- 申し出の知り方（2026-12-21 判断23）：申し出は申し出る側の行為として表れ（MateConsent.expressOffer）、相手は既存の目撃の経路（見える距離 deedSee 150m の内で、相手が申し出る側をいま知覚している：InterpreterSense.perceivesPerson）で知覚した時だけ、相手自身の記録（bondWith の offerSeen）に覚える。成立の判定は本人の蓄積と本人の覚えた申し出だけを読む（相手の bondWith・蓄積値・partnerId は読まない）。
+- 「申し出:<種類>」：本人の蓄積が閾値以上で、本人が相手の申し出を覚えていない時、本人の相手ごとの蓄積の記録（bondWith の offer）に申し出のティックを書いた回数（同じ記録への2度目以降は数えない）。partnerId は書かない。【実走】
+- 「申し出の表れ（Tick×組）:<種類>」：申し出る側の番で mateIntent が offered になるたびの申し出の行為（2度目以降も表れる）。内訳「見える距離の外」「距離の内だが相手が知覚していない」「知覚されたが相手の記録に枠がない（覚えない）」「知覚されて相手が覚えた」。「知覚されて相手が覚えた（異なる組）」は申し出た側→相手の組の異なり数。【実走】
+- 「同意で成立:<種類>」：本人の蓄積が閾値以上で、本人が相手の申し出の表れを覚えている（本人の記録の offerSeen）時、本人が同意して、本人の処理の中で双方の partnerId を書いた回数。【実走】
+- 「知覚した申し出の表れなしに成立（測定の帳面と照合）」：成立時に、測定の帳面（申し出の表れが知覚されて相手が覚えた組）にその組がない回数。「成立時に本人の記録に覚えた申し出がない」：成立時に本人の記録に offerSeen がない回数。【実走】
+- 「成立時（測定）:申し出た側の記録に申し出がない／今の蓄積が閾値未満／伴侶がいる」：成立の時点の申し出た側の内部を、測定の側だけが外から見た回数（判断には使っていない）。【実走】
 - 「申し出から同意までのTick:<種類>」：成立した申し出の、申し出のティックから同意のティックまでの和（平均＝和÷同意で成立）。【実走】
 - 「知覚していない相手への申し出:<種類>」「知覚していない相手への同意:<種類>」：申し出・同意の時に、本人が相手を知覚していなかった（InterpreterSense.perceivesPerson が偽）回数。呼ぶ側の copresent を通った後なので構造上は0。【実走】
 - 閾値到達の瞬間に双方同時で成立した件数：数える場所はない（双方の partnerId を書くのは mateIntent が consented を返した時だけで、consented は相手の生きている申し出がある時だけ）。確かめは構造確認 scripts/emergence/mateConsentStructureCheck.ts（M0・M1）。【構造確認】
-- 「申し出を受けている側の番:<止まった条件>（Tick×組）:<種類>」：相手（other）の本人（agent）への申し出が生きている組が伴侶形成の距離内にいる、本人の番の1回ごとに、既存の組の条件のどれで止まったか（条件の順の最初。AgentInteraction.humanGateOf／crossGateOf。測定のみで、知覚は perceivesPerson で見る）。「条件はそろった（蓄積へ進む）」はその後の蓄積・同意へ進んだ回数。【実走】
-- 「申し出を受けている側の番:蓄積が閾値未満（Tick×組）:<種類>」：条件がそろって本人の蓄積を足したが、本人の蓄積が閾値未満で同意しなかった回数（mateIntent）。【実走】
+- 「申し出を受けている側の番:<止まった条件>（Tick×組）:<種類>」：本人（agent）が相手（other）の申し出の表れを覚えている組（判断23 以前は「相手の申し出が生きている組」で、相手の内部から数えていた）が伴侶形成の距離内にいる、本人の番の1回ごとに、既存の組の条件のどれで止まったか（条件の順の最初。AgentInteraction.humanGateOf／crossGateOf。測定のみで、知覚は perceivesPerson で見る）。「条件はそろった（蓄積へ進む）」はその後の蓄積・同意へ進んだ回数。【実走】
+- 「申し出を受けている側の番:蓄積が閾値未満（Tick×組）:<種類>」：本人が申し出を覚えていて、条件がそろって本人の蓄積を足したが、本人の蓄積が閾値未満で同意しなかった回数（mateIntent）。【実走】
 - 「成立時に申し出た側が伴侶の場所を覚えた元:<perceived|held|none>」：異種の成立時、申し出た側（other）の伴侶の居場所の覚え（mateX/mateY）を、いま知覚している位置（perceived）／本人の最後に見た場所（held。InterpreterSense.personFix）から書いたか、どちらもなく書き換えなかったか（none）。【実走】
-- 終了時の分類（result.mateConsent。MateConsentMeter.mateConsentSummary）：申し出の帳面（申し出1件ごと）を、成立／同じ組へ再び申し出（前の記録が消えた後）／終了時の状態（死亡・別の相手と成立・記録の押し出し・申し出が薄れた・相手の蓄積不足・相手が知覚していない・体の条件・冷却中・未分離）に、この順の最初で分けた。終了時の状態は終了時点の値で、途中の理由ではない。【実走】
+- 終了時の分類（result.mateConsent。MateConsentMeter.mateConsentSummary）：申し出の帳面（申し出1件ごと）を、成立／同じ組へ再び申し出（前の記録が消えた後）／終了時の状態（死亡・別の相手と成立・記録の押し出し・申し出が薄れた・相手の蓄積不足・相手が申し出の表れを覚えていない・相手が知覚していない・体の条件・冷却中・未分離）に、この順の最初で分けた。終了時の状態は終了時点の値で、途中の理由ではない。【実走】
 
 ### シード1000：申し出・同意
 
@@ -2181,6 +2185,17 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parame
 | 同意で成立 | 実走0件（未検証） | 3 |
 | 申し出から同意までのTick（平均） | n/a | 3 |
 | 同意したが帳面に申し出がない | 0 | 0 |
+| 申し出の表れ（Tick×組） | 0 | 12 |
+| 申し出の表れ:見える距離の外（Tick×組） | 0 | 0 |
+| 申し出の表れ:距離の内だが相手が知覚していない（Tick×組） | 0 | 0 |
+| 申し出の表れ:知覚されたが相手の記録に枠がない（Tick×組） | 0 | 0 |
+| 申し出の表れ:知覚されて相手が覚えた（Tick×組） | 0 | 12 |
+| 申し出の表れ:知覚されて相手が覚えた（異なる組） | 0 | 5 |
+| 知覚した申し出の表れなしに成立（測定の帳面と照合） | 0 | 0 |
+| 成立時に本人の記録に覚えた申し出がない | 0 | 0 |
+| 成立時（測定）:申し出た側の記録に申し出がない | 0 | 0 |
+| 成立時（測定）:申し出た側の今の蓄積が閾値未満 | 0 | 0 |
+| 成立時（測定）:申し出た側に伴侶がいる | 0 | 0 |
 | 知覚していない相手への申し出 | 0 | 0 |
 | 知覚していない相手への同意 | 0 | 0 |
 | 閾値到達の瞬間に双方同時で成立 | 0（経路なし。構造確認 M0・M1） | 0（経路なし。構造確認 M0・M1） |
@@ -2189,7 +2204,6 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parame
 
 | 止まった条件 | 人間同士 | 意識直後の異種 |
 | --- | --- | --- |
-| 本人に伴侶がいる（Tick×組） | 0 | 47 |
 | 条件はそろった（蓄積へ進む）（Tick×組） | 0 | 11 |
 | 蓄積が閾値未満（Tick×組） | 0 | 8 |
 
