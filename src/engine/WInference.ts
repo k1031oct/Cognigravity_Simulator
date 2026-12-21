@@ -13,6 +13,9 @@
  *     語り（話題 vein・recipe・event、手話でない）：黙る人は w2 ≤ −0.3（InformationSituations.processInformation／askForRecipe）→ w2 > −0.3
  *     語り（話題 vein）：鉱脈を独り占めする人は w3 > 0.3 かつ w3 > w2（InformationSituations.hoardsVeins）→ w3 ≤ max(0.3, w2)
  *     見た行い（職）：banker は w3 > 0.65、mercenary は w1 > 0.45 の時だけ就く（JobAssignment.jobConditionBonus）
+ *     見た行い（掘り集める）：潮珀の結節を掘り集めている相手（採掘の巡り rawShiohaku の内で、いま仕事場で働いた＝OwnedStock.atWorkNow）を
+ *       知覚した → w3 ≥ 0.3（2026-12-21 ユーザー判断。値は CommunityPatterns.INVITER_W3「共同体へ誘う」と同じ。「W → 行い」の逆読みではなく、
+ *       ユーザーが認めた対応付け。掘りの潮位の限度 HumanBehavior の w3 > 0.45 とは別の値）
  *     記録：記録に残る書いた時点の語り口（authorW。古い記録は tone）へ寄る（既存の配線。直接の受け取りと同等の点はレポートに）
  *   緊急の話題（threat・sos）は誰でも語るので W の手がかりにしない。手話（失語）の人は w2 に関わらず語るので w2 の手がかりにしない
  * 乱数は使わない。測定（WInferenceMeter）は外から数えるだけで、判断へ戻さない。
@@ -24,6 +27,7 @@ import type { CognitionVector } from '../models/types';
 import type { CommChannel, InfoTopic } from '../models/InformationTypes';
 import { clamp } from '../utils/math';
 import { noteWI } from './WInferenceMeter';
+import { atWorkNow } from './OwnedStock';
 
 export type WGuess = CognitionVector;
 
@@ -41,6 +45,8 @@ const HOARD_W3 = 0.3;
 /** 職に就く条件（JobAssignment.jobConditionBonus） */
 const BANKER_W3 = 0.65;
 const MERCENARY_W1 = 0.45;
+/** 潮珀・結節を掘り集める行いを見た時の推量の w3 の下限（2026-12-21 ユーザー判断。CommunityPatterns.INVITER_W3 と同じ値） */
+export const DIG_DEED_W3 = 0.3;
 
 const copy = (g: readonly number[]): WGuess => [g[0], g[1], g[2], g[3]];
 
@@ -65,6 +71,15 @@ export function deedCue(o: WorldAgent): WCue | null {
   if (o.job === 'banker') return { how: '見た行い', target: (g) => { const t = copy(g); t[2] = Math.max(t[2], BANKER_W3); return t; } };
   if (o.job === 'mercenary') return { how: '見た行い', target: (g) => { const t = copy(g); t[0] = Math.max(t[0], MERCENARY_W1); return t; } };
   return null;
+}
+
+/**
+ * 知覚した相手が潮珀の結節を掘り集めている（採掘の巡りの内で、いま仕事場で働いた）時の手がかり。そうでなければ null。
+ * 掘りの行いの表し方は既存のもの（HumanBehavior の採掘：startRound(…'rawShiohaku') と、実際に掘れた Tick の markWork＝atWorkTick）だけを読む
+ */
+export function digDeedCue(state: SimulationWorldState, o: WorldAgent): WCue | null {
+  if (o.workRound?.kind !== 'rawShiohaku' || !atWorkNow(state, o)) return null;
+  return { how: '見た行い', target: (g) => { const t = copy(g); t[2] = Math.max(t[2], DIG_DEED_W3); return t; } };
 }
 
 /** 記録の手がかり：記録に残る書いた時点の語り口 */
@@ -105,12 +120,17 @@ export function moveGuess(state: SimulationWorldState, observer: WorldAgent, c: 
 
 /** 知覚した相手 o の行いを本人 a が見た（AgentInteraction の影響圏の内、a が o を知覚している時だけ呼ぶ） */
 export function seeDeed(state: SimulationWorldState, a: WorldAgent, o: WorldAgent): void {
-  const cue = deedCue(o);
-  if (!cue) return;
-  const c = a.contacts.find((x) => x.fromId === o.id);
-  if (!c) {
-    noteWI(state, '見た行い:手がかりはあるが接触の記憶にいない相手（推量の器がなく動かない。Tick×組）');
-    return;
+  const cues: [string, WCue | null][] = [[o.job === 'banker' ? '銀行家' : '傭兵', deedCue(o)], ['掘り集める', digDeedCue(state, o)]];
+  for (const [kind, cue] of cues) {
+    if (!cue) continue;
+    // 測定のみ：手がかりの種類別の発火（Tick×組。判断には使わない）
+    noteWI(state, `見た行い:手がかりが出た:${kind}`);
+    const c = a.contacts.find((x) => x.fromId === o.id);
+    if (!c) {
+      noteWI(state, '見た行い:手がかりはあるが接触の記憶にいない相手（推量の器がなく動かない。Tick×組）');
+      noteWI(state, `見た行い:手がかりはあるが接触の記憶にいない相手:${kind}`);
+      continue;
+    }
+    moveGuess(state, a, c, cue, 1, true);
   }
-  moveGuess(state, a, c, cue, 1, true);
 }
