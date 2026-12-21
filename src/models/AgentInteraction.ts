@@ -40,8 +40,8 @@ import { noteApproachPerception, noteCopresentBond, notePartnerHold } from '../e
 import { bumpIndividual } from '../engine/IndividualMeter';
 import { noteW4Input } from '../engine/Upbringing';
 
-/** 個体どうしの力の場の半径を決めた基準の広さ（m）。ワールドの広さとの比で縮める */
-const FORCE_REFERENCE_SIDE_M = 1600;
+/** 個体どうしの力の場の半径を決めた基準の広さ（m）。ワールドの広さとの比で縮める（懐胎・拠点の入口の「そば」も同じ k で縮める。WorldProcesses） */
+export const FORCE_REFERENCE_SIDE_M = 1600;
 /** 目的地へ押す力が止まる距離（正規化座標。ワールドの広さで縮めていない） */
 export const TARGET_PUSH_STOP = 0.015;
 

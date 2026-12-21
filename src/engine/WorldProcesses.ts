@@ -31,6 +31,7 @@ import { BIRTH_FOOD_COST } from './PopulationCarryingCapacity';
 import { nearbyAgents } from './InformationPropagation';
 import { perceivesPerson } from './InterpreterSense';
 import { bumpThreatSpace } from './ThreatSpaceMeter';
+import { FORCE_REFERENCE_SIDE_M } from '../models/AgentInteraction';
 
 /**
  * 原初静寂期明けに自然な混血誕生をトリガーとして次代文明紀（Cycle + 1）を起動する
@@ -94,8 +95,20 @@ export function processReproduction(state: SimulationWorldState, rng: SeededRand
       // 子を成す前に拠点（子の領域の住処）を用意する。拠点が整うまで懐胎しない（Family）
       // 測定のみ（IgnitionFunnel）：伴侶の組の段。条件と副作用（ensureBase）の順はこれまでと同じ
       const pre = isCross ? 'ign:意識直後' : a.species === 'human' && p.species === 'human' ? 'hum' : 'ign:その他の組';
-      const near = dist < 0.085;
+      // そば（near）：伴侶形成の蓄積（AgentInteraction。M-08）と同じ定義。距離 0.085 を同じ k（ワールドの広さとの比）で縮め、
+      // そのうえで二人が互いを実際に知覚している（既存の視界 InterpreterSense.perceivesPerson）ときだけ。世界座標の距離だけでは「そば」にしない
+      const k = FORCE_REFERENCE_SIDE_M / state.scale.sizeM;
+      const inReach = dist < 0.085 * k;
+      const motherSees = inReach && perceivesPerson(state, mother, father);
+      const fatherSees = inReach && perceivesPerson(state, father, mother);
+      const near = inReach && motherSees && fatherSees;
       notePairStage(state, pre, '伴侶の組', 10, a, p);
+      // 測定のみ（判断へ戻さない）：旧定義（世界座標の dist < 0.085、k なし・知覚なし）でそばだった延べTick と、新しい定義の距離内で知覚が落ちた内訳
+      if (dist < 0.085) noteCausal(state, `${pre}:伴侶:旧定義のそば（dist<0.085・kなし・知覚なし）`);
+      if (inReach) {
+        noteCausal(state, `${pre}:伴侶:距離内（0.085×k）`);
+        if (!near) noteCausal(state, `${pre}:伴侶:距離内で知覚が${!motherSees && !fatherSees ? '両方向なし' : motherSees ? '片方向だけ（母だけ知覚）' : '片方向だけ（父だけ知覚）'}`);
+      }
       if (near) notePairStage(state, pre, '伴侶:そばにいる', 11, a, p);
       if (near && mother.isFertile) notePairStage(state, pre, '伴侶:母が子を持てる年齢', 12, a, p);
       // 新しく身ごもるのは、そばにいて子を持てる年齢の時だけ。異種の組（意識直後の山の民と海の民）は伴侶が年齢前に成り立つので、
