@@ -69,7 +69,11 @@ function nearestBandY(a: WorldAgent, bands: readonly BandId[]): number {
 }
 
 const siteOf = (state: SimulationWorldState, id: number): BaseSite | undefined => state.baseBuild.sites.find((s) => s.id === id);
-const partnerOf = (state: SimulationWorldState, a: WorldAgent): WorldAgent | undefined => (a.partnerId === null ? undefined : state.agents.find((x) => x.id === a.partnerId));
+/**
+ * 相方その人（世界にいれば）。InterpreterSense.personFix の o と同じ扱いで、見えているかの判定（perceivesPerson）と、
+ * 範囲外の既存の後段（B-13 の build の moveIn）にだけ渡す。往復の入口（B-08）の判断には使わない（存在・死・状態を確かめない）
+ */
+const partnerBodyOf = (state: SimulationWorldState, id: number): WorldAgent | undefined => state.agents.find((x) => x.id === id);
 
 /** 実際に動ける者か：既存の生理の線（空腹・体力）を下回らず、老いて葬へ向かわず、採食・帰還の往復の中でなく、閉じ込められていない */
 function ableToHaul(a: WorldAgent): boolean {
@@ -182,12 +186,28 @@ function aimAt(state: SimulationWorldState, a: WorldAgent, site: BaseSite): Poin
 export function advanceBasePlan(state: SimulationWorldState, a: WorldAgent): Point2D | null {
   const plan = a.basePlan;
   if (!plan) return null;
-  const site = siteOf(state, plan.siteId);
-  const partner = partnerOf(state, a);
-  if (!site || site.endTick >= 0 || !partner || plan.partnerId !== partner.id) return null;
+  // B-08 の入口は本人の側だけで決める（2026-12-21 Muse 判断）：本人の計画（記憶）・本人の伴侶の記録・本人の体（ableToHaul）。
+  // 相方は、本人の計画に残る partnerId と本人の伴侶の記録 a.partnerId の突き合わせだけ（世界の一覧から相方を引いて存在・死・状態を確かめない）。
+  // 建築地は、台帳（state.baseBuild.sites の endTick 等）を入口では読まない（建築地を知覚・記憶する既存の経路がないため使わない）。
+  // 相方を知覚も記憶もできない時は、自分の計画と体で判断する（2026-12-19 決定A。担い手 isCarrierNow の既存の扱い）
+  if (a.partnerId !== plan.partnerId) {
+    bump(state, 'entry:本人の伴侶の記録が計画の相方と違う（入らない）');
+    return null;
+  }
   // 実際に動けない（既存の生理の線の下・老い・採食の往復中）なら進めない。往復の途中なら荷を持ったまま、既存の留まり方に任せる
   if (headingToRest(a)) noteLeak(state, '拠点づくり:老い', '本人の体（AgeRest.headingToRest）から動けないとした');
-  if (!ableToHaul(a)) return null;
+  if (!ableToHaul(a)) {
+    bump(state, `entry:本人の体が動けない（ableToHaul 偽）:${a.genesis}`);
+    return null;
+  }
+  // ここから先は入口の後（B-09〜B-13。今回の範囲外の既存の後段）：建築地の記録（材の量・座標）と、相方その人（知覚の判定と建てる時の移り住み）
+  const site = siteOf(state, plan.siteId);
+  if (!site) return null; // 建築地の記録は消されない（beginCrossBase が作り、削除の経路はない）。型の上の守り
+  const partner = partnerBodyOf(state, plan.partnerId);
+  // 測定のみ（判断へ戻さない）：入口が世界側の記録を読んでいれば入らなかったTick
+  bump(state, `entry:入った:${a.genesis}`);
+  if (site.endTick >= 0) bump(state, 'entry:測定のみ:建築地の記録は終わっていたが、本人は知らずに入った');
+  if (!partner) bump(state, 'entry:測定のみ:相方は世界にいなかったが、本人は知らずに入った');
   plan.advanced = state.tick;
 
   const trip = plan.trip;
@@ -249,12 +269,13 @@ export function advanceBasePlan(state: SimulationWorldState, a: WorldAgent): Poi
  * 往復を始める担い手か：体力の高い側が第一候補。第一候補が動けない（採食・生理の線・老い・帰還等）時は他方が担う。
  * 荷を背負っている往復の途中では交代しない。荷を持っていない（まだ採っていない・空手で戻る）往復なら、動けない運び手に代わって他方が始めてよい
  */
-function isCarrierNow(state: SimulationWorldState, a: WorldAgent, partner: WorldAgent): boolean {
+function isCarrierNow(state: SimulationWorldState, a: WorldAgent, partner: WorldAgent | undefined): boolean {
   // 伴侶の計画・体力・動けるかは、いま本人が伴侶を知覚している時だけ読む。知覚できなければ伴侶の様子は分からないので、
-  // 自分の記録（自分の計画）と自分の体だけで決める：自分が動ける（advanceBasePlan の ableToHaul を通った）ので自分が担う
-  const seesPartner = perceivesPerson(state, a, partner);
+  // 自分の記録（自分の計画）と自分の体だけで決める：自分が動ける（advanceBasePlan の ableToHaul を通った）ので自分が担う。
+  // 相方が世界にいない（見えるはずがない）時も、知覚できない時と同じ扱い
+  const seesPartner = !!partner && perceivesPerson(state, a, partner);
   noteKinRead(state, 'BaseBuilding:伴侶の計画・体力（往復の担い手）', seesPartner ? '知覚' : '読まなかった', !seesPartner);
-  if (!seesPartner) {
+  if (!seesPartner || !partner) {
     bump(state, 'carrier:伴侶を知覚できず、自分の計画と体で担う');
     bump(state, `carrier:伴侶を知覚できず、自分の計画と体で担う:${a.species}`);
     return true;
@@ -364,7 +385,7 @@ function place(state: SimulationWorldState, a: WorldAgent, plan: BasePlan, site:
 }
 
 /** 建てる：材が揃い、本人が建築地から AT_VENUE_M 以内にいる時だけ。使う材は DWELLING_MIN（建築地の置かれた材から） */
-function build(state: SimulationWorldState, a: WorldAgent, partner: WorldAgent, site: BaseSite): void {
+function build(state: SimulationWorldState, a: WorldAgent, partner: WorldAgent | undefined, site: BaseSite): void {
   bump(state, '建築:試み（材が揃い、建築地に在場）');
   if (!isAt(state, a, site)) {
     bump(state, 'violation:建築地にいないのに建てようとした');
@@ -374,7 +395,9 @@ function build(state: SimulationWorldState, a: WorldAgent, partner: WorldAgent, 
   site.units -= DWELLING_MIN;
   site.consumed += DWELLING_MIN;
   moveIn(a, d);
-  moveIn(partner, d);
+  // 相方が世界にいない時（入口が相方の存在を確かめなくなったため届きうる）は、移り住むのは本人だけ
+  if (partner) moveIn(partner, d);
+  else bump(state, '建築:相方が世界にいず、本人だけが移り住んだ');
   state.necessities.dwellingsBuilt[a.species]++;
   state.family.basesBuilt++;
   if (site.moved) state.family.basesMoved++;
@@ -385,7 +408,7 @@ function build(state: SimulationWorldState, a: WorldAgent, partner: WorldAgent, 
   site.endTick = state.tick;
   site.endReason = '建った';
   a.basePlan = null;
-  partner.basePlan = null;
+  if (partner) partner.basePlan = null;
 }
 
 /** 測定：生態系の材（黒木材）の総量 */
