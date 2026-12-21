@@ -21,6 +21,7 @@ import { engraveSaltStatue } from './RecordedMedia';
 import { DENSE_MIST, SAND_BASE_EROSION, SAND_DENSE_MIST_EROSION, STRONG_WIND } from '../data/informationChannels';
 import {
   NATIVE_REBIRTH_CAPACITY,
+  SHIOHAKU_NODE_VALUE_MAX,
   TIDAL_VEIN_RATE,
   VEIN_TIDAL_EROSION,
 } from '../data/worldConstants';
@@ -304,7 +305,7 @@ export function processEnvironmentMaintenance(
   }
   if (state.veinCredit >= 1) {
     state.veinCredit -= 1;
-    const nodeValue = rng.range(16, 26);
+    const nodeValue = rng.range(16, SHIOHAKU_NODE_VALUE_MAX);
     const x = rng.range(0.15, 0.85);
     const y = rng.range(0.69, 0.78);
     const place = capacityPlaceOf(x, y);

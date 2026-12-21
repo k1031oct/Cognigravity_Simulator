@@ -13,7 +13,7 @@ import type { SeededRandom } from '../utils/prng';
 import { clamp } from '../utils/math';
 import { capacityPlaceOf, nodeRoomAt, sandRoomAt } from '../engine/PlaceCapacity';
 import { noteSand, noteShedAt } from '../engine/PlaceCapacityMeter';
-import { ABYSSAL_SHED_NOISE } from '../data/worldConstants';
+import { ABYSSAL_SHED_NOISE, SHIOHAKU_NODE_VALUE_MAX } from '../data/worldConstants';
 import { feelsExcursionUrge } from './NativeImpulses';
 import { bandAim, highlanderReached, highlanderTideTurn, homeBandAim, partneredHighlanderAim } from '../engine/NativeWays';
 import { bumpIndividual } from '../engine/IndividualMeter';
@@ -350,7 +350,7 @@ function shedAmber(c: JudgeCtx): void {
     // 世界の端の既存の座標制限（0.02〜0.98）だけ。本人は移動でその内側にいるので、ふつうは本人の座標そのまま
     x: sx,
     y: sy,
-    value: clamp(16 + (agent.noise - ABYSSAL_SHED_NOISE) * 0.5, 16, 26),
+    value: clamp(16 + (agent.noise - ABYSSAL_SHED_NOISE) * 0.5, 16, SHIOHAKU_NODE_VALUE_MAX),
     origin: 'shed' as const,
     shedBy: agent.id,
     born: state.tick,

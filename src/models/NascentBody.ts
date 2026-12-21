@@ -25,7 +25,7 @@ import { groundFrom } from '../engine/JudgmentMeter';
 const PROTOTYPE_TICKS = 30;
 /** 潮珀（鉱脈・海の民）に触れて意識が満ちる速さ（1ティック）と、触れているとみなす距離 */
 const AWARENESS_RATE = 0.03;
-const AWARENESS_TOUCH = 0.07;
+export const AWARENESS_TOUCH = 0.07;
 /** 山を登り終えたとみなす高さ */
 const CLIMBED_Y = 0.28;
 /** 意識を得たばかりの山の民が、登り始める前に潮間帯で海の民のそばに佇む長さ（ティック） */

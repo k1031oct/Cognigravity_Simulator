@@ -68,6 +68,7 @@ import { processLearningCycle } from './LearningCycle';
 import { processLearningExchange } from './LearningExchange';
 import { processConcepts } from './ConceptEmergence';
 import { processDesires } from './Desires';
+import { SHIOHAKU_NODE_VALUE_MAX } from '../data/worldConstants';
 
 export interface StepResult {
   /** このティックに年代記へ記された人・物（語りが結晶した事後の記録） */
@@ -142,7 +143,7 @@ export class SimulationEngine {
       this.state.shiohakuNodes.push({
         x: this.rng.range(0.15, 0.85),
         y: this.rng.range(0.69, 0.78),
-        value: this.rng.range(16, 26),
+        value: this.rng.range(16, SHIOHAKU_NODE_VALUE_MAX),
         origin: 'initial',
         born: 0,
       });

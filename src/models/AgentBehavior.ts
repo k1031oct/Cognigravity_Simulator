@@ -14,6 +14,8 @@ import { inNativeMetabolism, naturalFoodAtHand } from '../engine/NativeMetabolis
 import { shedWorkFromChild } from '../engine/ChildWork';
 import { decideOne } from './OneJudgment';
 import { bodyTermsOf } from './BodyTerms';
+import { SHIOHAKU_NODE_VALUE_MAX } from '../data/worldConstants';
+import { AWARENESS_TOUCH } from './NascentBody';
 
 export { excursionHeldBack, departOnExcursion } from './SeaHomeward';
 export { behaveNascentHighlander } from './NascentBody';
@@ -35,11 +37,12 @@ export function decideAgentTarget(
     noteCausal(state, `homeRest:判断の中で体力が増えたTick:${naturalFoodAtHand(agent) ? '帯の内' : '帯の外'}`);
   }
   restOnHomeGround(agent, state);
+  supportByMistAndAmber(agent, state);
   return target;
 }
 
 /** 故郷で休む体力の回復（1 Tick あたり。これまで故郷の台本の分岐の中にあった量そのまま） */
-const HOME_REST_ENERGY = 0.18;
+export const HOME_REST_ENERGY = 0.18;
 
 /**
  * 故郷での体力回復：本人が実際に故郷の帯（海の民は NativeMetabolism.SEA_FEED_Y 以上の海の食料帯、山の民は稜線）にいる
@@ -61,6 +64,50 @@ function restOnHomeGround(agent: WorldAgent, state: SimulationWorldState): void 
     noteCausal(state, 'forage:往復中の体力回復Tick');
     noteCausal(state, 'forage:往復中の体力回復量', gain);
   }
+}
+
+/**
+ * 霧・潮珀の支えが届く範囲（本人の座標からの直線距離）。値は NascentBody.AWARENESS_TOUCH（人型が潮珀に触れているとみなす距離）と同じ値を当てただけ。
+ * AWARENESS_TOUCH の元の用途（意識が満ちる判定）は変えていない。目に入るか（veinsInSight）では絞らない
+ */
+const MIST_AMBER_SUPPORT_REACH = AWARENESS_TOUCH;
+
+/**
+ * 霧・潮珀による体力の支え（2026-12-21 判断26）。既存の身体の代謝の対象外（inNativeMetabolism 偽）の山の民
+ * ＝原型・人型・意識直後だけが、1 Tick に1回受ける。食べる・休む（restOnHomeGround・NativeMetabolism）とは別の経路で、
+ * 食料・満腹（satiety）には結ばない。
+ *   回復 ＝ HOME_REST_ENERGY ×（霧の割合）＋ HOME_REST_ENERGY ×（潮珀の割合）
+ *   霧の割合：本人が場所を感じている（spatial.sensed）時だけ、足元の霧 spatial.mist（0〜1）。sensed でなければ 0。
+ *             世界の霧律 mistLevel へは戻さない（mistOf は使わない）
+ *   潮珀の割合：本人の座標から MIST_AMBER_SUPPORT_REACH 以内の結節の value の合計 ÷ SHIOHAKU_NODE_VALUE_MAX、上限 1。
+ *             結節の value は減らさない。場の潮珀 field.amber は読まない
+ * 上限は restOnHomeGround と同じ 100。
+ */
+export function supportByMistAndAmber(agent: WorldAgent, state: SimulationWorldState): void {
+  if (agent.species !== 'highlander' || inNativeMetabolism(agent)) return;
+  const mistShare = agent.spatial.sensed ? agent.spatial.mist : 0;
+  let amberSum = 0;
+  for (const n of state.shiohakuNodes) {
+    if (n.value > 0 && Math.hypot(n.x - agent.x, n.y - agent.y) <= MIST_AMBER_SUPPORT_REACH) amberSum += n.value;
+  }
+  const amberShare = Math.min(1, amberSum / SHIOHAKU_NODE_VALUE_MAX);
+  const mistPart = HOME_REST_ENERGY * mistShare;
+  const amberPart = HOME_REST_ENERGY * amberShare;
+  const want = mistPart + amberPart;
+  if (want <= 0) {
+    noteCausal(state, `nascentSupport:回復なし（霧も結節もない）:${agent.genesis}`);
+    return;
+  }
+  const e0 = agent.energy;
+  agent.energy = Math.min(100, agent.energy + want);
+  const gain = Math.max(0, agent.energy - e0);
+  // 測定のみ（判断には戻さない）
+  const kind = mistPart > 0 && amberPart > 0 ? '両方' : mistPart > 0 ? '霧のみ' : '潮珀のみ';
+  noteCausal(state, `nascentSupport:回復を受けたTick:${kind}:${agent.genesis}`);
+  noteCausal(state, `nascentSupport:回復量:${kind}:${agent.genesis}`, gain);
+  noteCausal(state, `nascentSupport:霧の分（切る前）:${agent.genesis}`, mistPart);
+  noteCausal(state, `nascentSupport:潮珀の分（切る前）:${agent.genesis}`, amberPart);
+  noteCausal(state, `nascentSupport:上限で切り捨てた量:${agent.genesis}`, want - gain);
 }
 
 /** 測定のみ：故郷の帯にいたTick（種族・伴侶の有無別。回復の対象かどうかも分ける） */

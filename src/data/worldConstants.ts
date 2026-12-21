@@ -63,6 +63,13 @@ export const LAST_WITNESS_COUNT = 1;
 export const REMNANT_ENDURANCE = 1400;
 export const IMMORTAL_ENDURANCE = 1000;
 
+/**
+ * 潮珀の結節が生まれる時の value の上限（創世・満潮の浮上・海の民の吐き出しの3か所で共通。下限 16 は直書きのまま）。
+ * 結節の value は生まれた後は減るだけなので、1つの結節の量の上限でもある。
+ * 意識直後などの山の民を潮珀で支える回復（AgentBehavior.supportByMistAndAmber）で、結節の量の割合の分母にも使う（2026-12-21 判断26）
+ */
+export const SHIOHAKU_NODE_VALUE_MAX = 26;
+
 /** 静寂期は、静寂の始まりに生きていた世代がこの割合まで入れ替わると明ける（世代交代による記憶の風化） */
 export const DORMANT_GENERATION_TURNOVER = 0.5;
 /** 静寂明けは引き潮の底（潮位がこの値以下）で起こる（静寂明けの大干潮） */
