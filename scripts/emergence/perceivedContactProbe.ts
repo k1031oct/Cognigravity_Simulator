@@ -35,6 +35,13 @@ for (let t = 0; t < ticks; t++) {
       if (mem) bump(`蓄積の呼び出し:${a.species}:載っていた:via ${mem.via}:${mem.guessW ? '推量あり' : '推量なし'}`);
     }
   }
+  // 測定のみ（2026-12-21 追加）：掘り集めている個体（採掘の巡り rawShiohaku の内で、いま仕事場で働いた＝atWorkTick が今か直前）の Tick×個体
+  for (const a of state.agents) {
+    if (a.workRound?.kind === 'rawShiohaku' && state.tick - a.atWorkTick <= 1) {
+      const tag = a.species === 'highlander' ? `山の民(${a.genesis})` : a.species === 'abyssal' ? '海の民' : '人間';
+      bump(`掘り集めている:${tag}（Tick×個体）`);
+    }
+  }
   if (state.tick % 50 === 0) {
     for (const a of state.agents) {
       const tag = a.species === 'highlander' ? `山の民(${a.genesis})` : a.species === 'abyssal' ? '海の民' : '人間';
@@ -61,4 +68,6 @@ console.log(JSON.stringify({
   copresentBond: pick('居合わせ:蓄積:'),
   contactPaths: pick('居合わせ:接触:'),
   wInference: pick('W推量:'),
+  voices: { child: pick('声:子:'), responder: pick('応え手:'), threatSpace: Object.fromEntries(Object.entries(fam).filter(([key]) => key.includes('救助:声')).sort()), warnings: state.infoStats.warnings },
+  jobs: Object.fromEntries(Object.entries(state.agents.reduce((m: Record<string, number>, a) => { const k = `${a.species}:${a.job ?? 'null'}`; m[k] = (m[k] ?? 0) + 1; return m; }, {})).sort()),
 }, null, 1));
