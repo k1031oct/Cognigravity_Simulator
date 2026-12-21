@@ -6,7 +6,7 @@
  */
 
 import type { Hypothesis } from './LearningTypes';
-import { yAtLevel } from './Geography';
+import { deepestPoint } from './Geography';
 
 /** 結晶に刻まれた知識（仮説の写しと、刻んだ海の民の数） */
 export interface CrystalRecord {
@@ -17,13 +17,14 @@ export interface CrystalRecord {
 }
 
 export interface GreatCrystal {
-  /** 深海の大結晶の位置（深淵海溝・外洋の帯の中心） */
+  /** 深海の大結晶の位置（地形の標高が最小の点。2026-12-22 ユーザー判断。以前は x 0.5 の列の段 0.88 の所） */
   x: number;
   y: number;
   records: CrystalRecord[];
 }
 
 export function createGreatCrystal(): GreatCrystal {
-  // 深海大結晶は世界の中ほどの x の、深淵の段 0.88 の所（地形から）
-  return { x: 0.5, y: yAtLevel(0.5, 0.88), records: [] };
+  // 深海大結晶は、地形の最も深い場所（標高が最小の点。models/Geography の locateDeepest）
+  const p = deepestPoint();
+  return { x: p.x, y: p.y, records: [] };
 }

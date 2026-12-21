@@ -67,6 +67,22 @@ export interface Geography {
   /** 升ごとのバイオーム（classifyBiome の結果） */
   band: Uint8Array;
   rivers: RiverPath[];
+  /** 大結晶の置き場（標高が最小の升。2026-12-22 ユーザー判断。locateDeepest） */
+  crystal: DeepestPoint;
+}
+
+/** 標高が最小の場所（大結晶の置き場） */
+export interface DeepestPoint {
+  /** 升の番号と、その升の中心 */
+  cell: number;
+  x: number;
+  y: number;
+  /** その升の標高（m。地図全体の最小値） */
+  elevationM: number;
+  /** 最小の標高を持つ升の数（基本勾配の深い端で標高が平らになるため、複数ありうる） */
+  tiedCells: number;
+  /** 選んだ升から、最小より高い升までの距離（m） */
+  shallowerDistM: number;
 }
 
 /* ─────────────── シードからの揺らぎ ─────────────── */
@@ -294,7 +310,35 @@ export function generateGeography(seed: number): Geography {
   const riverDistM = distanceFrom(river);
   const band = new Uint8Array(CELLS);
   for (let i = 0; i < CELLS; i++) band[i] = classifyBiome(level[i], sea[i] === 1, seaDistM[i], riverDistM[i]);
-  return { seed, elevation, level, sea, river, seaDistM, riverDistM, band, rivers };
+  const crystal = locateDeepest(elevation);
+  return { seed, elevation, level, sea, river, seaDistM, riverDistM, band, rivers, crystal };
+}
+
+/**
+ * 標高が最小の点（大結晶の置き場。2026-12-22 ユーザー判断）。地形だけから決まる（乱数は使わない）。
+ * 基本勾配の深い端（段 1 で標高 −600 m）では最小の標高の升が平らに並ぶので、その中から
+ * 「最小より高い升から最も遠い升」（最も深い窪みの奥）を選ぶ。それも並べば升の番号の小さい方
+ */
+export function locateDeepest(elevation: Float32Array): DeepestPoint {
+  let min = Infinity;
+  for (let i = 0; i < CELLS; i++) if (elevation[i] < min) min = elevation[i];
+  const shallower = new Uint8Array(CELLS);
+  let tiedCells = 0;
+  for (let i = 0; i < CELLS; i++) {
+    if (elevation[i] === min) tiedCells++;
+    else shallower[i] = 1;
+  }
+  const d = distanceFrom(shallower);
+  let best = -1;
+  for (let i = 0; i < CELLS; i++) if (elevation[i] === min && (best < 0 || d[i] > d[best])) best = i;
+  return {
+    cell: best,
+    x: ((best % GEO_COLS) + 0.5) / GEO_COLS,
+    y: (Math.floor(best / GEO_COLS) + 0.5) / GEO_ROWS,
+    elevationM: min,
+    tiedCells,
+    shallowerDistM: d[best],
+  };
 }
 
 /* ─────────────── いまの世界の地理 ─────────────── */
@@ -328,6 +372,11 @@ export function geoIndex(x: number, y: number): number {
   const c = Math.max(0, Math.min(GEO_COLS - 1, Math.floor(x * GEO_COLS)));
   const r = Math.max(0, Math.min(GEO_ROWS - 1, Math.floor(y * GEO_ROWS)));
   return r * GEO_COLS + c;
+}
+
+/** 大結晶の置き場（いまの世界の標高が最小の点） */
+export function deepestPoint(): DeepestPoint {
+  return activeGeography().crystal;
 }
 
 /** 場所の帯域（バイオームの正本 classifyBiome の結果を升から読む） */
