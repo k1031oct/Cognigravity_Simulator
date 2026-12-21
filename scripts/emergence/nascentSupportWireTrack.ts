@@ -124,7 +124,7 @@ console.log(
       pairsFormedTransitions: pairsFormed,
       nascentSupportCausal: Object.fromEntries(Object.entries(meterOf(state).causal).filter(([k]) => k.startsWith('nascentSupport:')).sort()),
       energyAtEndOfNascent: { ...energyStats() },
-      mateCausal: Object.fromEntries(Object.entries(meterOf(state).causal).filter(([k]) => /申し出|同意で成立/.test(k)).sort()),
+      homeRestCausal: Object.fromEntries(Object.entries(meterOf(state).causal).filter(([k]) => k.startsWith('homeRest:')).sort()),
       baseBuild: { decided: c['decided'] ?? 0, tripStarted: c['trip:始めた'] ?? 0, gatherTried: c['採取:試み'] ?? 0, gatherGot: c['採取:採れた件数'] ?? 0, built: c['建築:完成した拠点'] ?? 0 },
       population: { human: state.agents.filter((a) => a.species === 'human').length, highlander: state.agents.filter((a) => a.species === 'highlander').length, abyssal: state.agents.filter((a) => a.species === 'abyssal').length },
     },
