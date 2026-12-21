@@ -1,0 +1,226 @@
+/**
+ * 構造確認（測定のみ。src は書き換えない）：地形の要素と自然洞窟（2026-12-22 ユーザー指示）
+ *
+ *   L1. 必須要素がすべてある（面積・数）
+ *   L2. それぞれが成因の条件の上に載っている。できるだけ classifyBiome の読む値ではなく、標高・海・川の升から数え直して確かめる
+ *   L3. 自然洞窟：鍾乳洞は石灰岩体の中だけ、海食洞は海に接した崖の付け根だけ。世界の状態の自然洞窟が地理の洞窟と一致
+ *   L4. 帯域・要素・大きな地形を書くのは classifyBiome の結果だけ。要素・洞窟の位置・石灰岩体を読むのは地形の側だけ（民の判断は読まない）
+ *   L5. 同じシードで同じ地形・要素・洞窟。別のシードでは違う。進めても動かない
+ *   L6. 枠：南が海（約3割）、大結晶は標高の最小の升で、内海の外
+ *
+ * 使い方: npx tsx scripts/emergence/landformStructureCheck.ts [seed ...]（既定 1000 1148 1296 1333）
+ */
+// @ts-ignore 型定義（@types/node）がない環境でも型検査を通す。実行は tsx
+import { readFileSync as readFileSyncRaw, readdirSync as readdirSyncRaw, statSync as statSyncRaw } from 'node:fs';
+const readFileSync = readFileSyncRaw as (f: string, enc: string) => string;
+const readdirSync = readdirSyncRaw as (d: string) => string[];
+const statSync = statSyncRaw as (p: string) => { isDirectory(): boolean };
+import { ELEMENTS, ELEMENT_LABELS, LANDFORMS, LANDFORM_LABELS, type ElementId, type LandformId } from '../../src/data/landforms';
+import { GEO_COLS, GEO_ROWS, generateGeography, geographyFor, type Geography } from '../../src/models/Geography';
+import { createInitialWorldState } from '../../src/models/WorldState';
+import { WorldConfigRepository } from '../../src/repositories/WorldConfigRepository';
+import { SimulationHistoryRepository } from '../../src/repositories/SimulationHistoryRepository';
+import { SimulationEngine } from '../../src/engine/SimulationEngine';
+import { WORLD_SCALE } from '../../src/data/worldScale';
+
+declare const process: { argv: string[] };
+const seeds = process.argv.slice(2).map(Number);
+if (seeds.length === 0) seeds.push(1000, 1148, 1296, 1333);
+const CELLS = GEO_COLS * GEO_ROWS;
+const W = WORLD_SCALE.sizeM / GEO_COLS;
+const H = WORLD_SCALE.sizeM / GEO_ROWS;
+const KM2 = (W * H) / 1e6;
+const out: string[] = [];
+let ok = true;
+const check = (name: string, pass: boolean, detail: string): void => {
+  out.push(`${name} ${detail} ${pass ? '成立' : '不成立'}`);
+  if (!pass) ok = false;
+};
+const col = (i: number): number => i % GEO_COLS;
+const row = (i: number): number => Math.floor(i / GEO_COLS);
+const around = (i: number, reach = 1): number[] => {
+  const r: number[] = [];
+  for (let dr = -reach; dr <= reach; dr++)
+    for (let dc = -reach; dc <= reach; dc++) {
+      const c = col(i) + dc;
+      const q = row(i) + dr;
+      if ((dc || dr) && c >= 0 && q >= 0 && c < GEO_COLS && q < GEO_ROWS) r.push(q * GEO_COLS + c);
+    }
+  return r;
+};
+/** 8方向のひとつながり */
+function groups(sel: (i: number) => boolean): number[][] {
+  const seen = new Uint8Array(CELLS);
+  const list: number[][] = [];
+  for (let s = 0; s < CELLS; s++) {
+    if (seen[s] || !sel(s)) continue;
+    const g = [s];
+    seen[s] = 1;
+    for (let k = 0; k < g.length; k++) for (const j of around(g[k])) if (!seen[j] && sel(j)) {
+      seen[j] = 1;
+      g.push(j);
+    }
+    list.push(g);
+  }
+  return list.sort((a, b) => b.length - a.length);
+}
+const distM = (i: number, j: number): number => Math.hypot((col(i) - col(j)) * W, (row(i) - row(j)) * H);
+const hashGeo = (g: Geography): string => {
+  let h = 2166136261;
+  const mix = (v: number): void => {
+    h = Math.imul(h ^ v, 16777619) >>> 0;
+  };
+  for (let i = 0; i < CELLS; i++) {
+    mix(Math.round(g.elevation[i] * 1000));
+    mix(g.band[i] | (g.element[i] << 4) | (g.landform[i] << 8) | (g.limestone[i] << 12) | (g.river[i] << 13));
+  }
+  for (const c of g.caves) {
+    mix(c.cell);
+    mix(Math.round(c.depth * 1000));
+  }
+  return h.toString(16);
+};
+
+for (const seed of seeds) {
+  const g = generateGeography(seed);
+  const T = `シード${seed}`;
+  const cells = (e: ElementId): number[] => Array.from({ length: CELLS }, (_, i) => i).filter((i) => ELEMENTS[g.element[i]] === e);
+  const form = (f: LandformId): number[] => Array.from({ length: CELLS }, (_, i) => i).filter((i) => LANDFORMS[g.landform[i]] === f);
+  const km2 = (v: number[]): string => (v.length * KM2).toFixed(3);
+  const isE = (i: number, e: ElementId): boolean => ELEMENTS[g.element[i]] === e;
+
+  // L1
+  const need = ELEMENTS.filter((e) => e !== 'grassland');
+  const lack = need.filter((e) => cells(e).length === 0).map((e) => ELEMENT_LABELS[e]);
+  const lackF = (['enclosed_water', 'peninsula', 'island', 'tied_island'] as const).filter((f) => form(f).length === 0).map((f) => LANDFORM_LABELS[f]);
+  check(`L1. ${T}`, lack.length + lackF.length === 0, `${ELEMENTS.map((e) => `${ELEMENT_LABELS[e]} ${km2(cells(e))}`).join('・')}・${LANDFORMS.map((f) => `${LANDFORM_LABELS[f]} ${km2(form(f))}`).join('・')}（km²）${lack.length + lackF.length ? `、ない要素 ${[...lack, ...lackF].join('・')}` : ''}`);
+
+  // L2 内海：囲まれた海のかたまりは1つで、半島の先端より東・島の列より北。南の縁へまっすぐ抜けにくい
+  const enclosed = form('enclosed_water');
+  const eg = groups((i) => LANDFORMS[g.landform[i]] === 'enclosed_water');
+  const tip = g.uplift.peninsulaTip;
+  const isleY = Math.max(...g.uplift.islands.map((p) => p.y));
+  const outEnc = enclosed.filter((i) => !((col(i) + 0.5) / GEO_COLS > tip.x - 0.14 && (row(i) + 0.5) / GEO_ROWS < isleY + 0.02)).length;
+  // 南へまっすぐ（縦の列で）見て、陸に当たる割合
+  const blocked = (v: number[]): number => v.filter((i) => {
+    for (let r = row(i) + 1; r < GEO_ROWS; r++) if (!g.sea[r * GEO_COLS + col(i)]) return true;
+    return false;
+  }).length / Math.max(1, v.length);
+  const open = form('open_water');
+  check(`L2. ${T} 内海`, eg.length === 1 && outEnc === 0 && blocked(enclosed) > blocked(open), `囲まれた海のかたまり ${eg.length}（${eg.map((x) => (x.length * KM2).toFixed(2)).join('・')} km²）、半島より東・島の列より北から外れる升 ${outEnc}、真南が陸で塞がれる割合 内海 ${(blocked(enclosed) * 100).toFixed(0)}%・外の海 ${(blocked(open) * 100).toFixed(0)}%`);
+
+  // 浅瀬
+  const flat = cells('tidal_flat');
+  const shoal = cells('rock_shoal');
+  check(`L2. ${T} 浅瀬`, [...flat, ...shoal].every((i) => g.sea[i] && g.elevation[i] >= -4) && shoal.every((i) => g.rock[i] >= 0.5 && LANDFORMS[g.landform[i]] === 'open_water'),
+    `干潟 ${flat.length} 升（内海の側 ${flat.filter((i) => LANDFORMS[g.landform[i]] === 'enclosed_water').length}・湾の側 ${flat.filter((i) => LANDFORMS[g.landform[i]] === 'open_water').length}）と岩盤 ${shoal.length} 升はすべて海で深さ 4 m（潮の半幅）以内、岩盤はすべて固い岩の上でうねりの届く側（岩壁まで 200 m 以内 ${shoal.filter((i) => around(i, 9).some((j) => isE(j, 'cliff') && distM(i, j) <= 200)).length} 升）`);
+
+  // 半島・島：標高だけから数え直す
+  const land = groups((i) => g.elevation[i] >= 0);
+  const main = new Set(land[0]);
+  const isl = form('island');
+  const pen = form('peninsula');
+  const tied = form('tied_island');
+  const chain = groups((i) => LANDFORMS[g.landform[i]] === 'island').filter((x) => x.length >= 4);
+  check(`L2. ${T} 離島`, isl.length > 0 && isl.every((i) => !main.has(i) || !around(i).some((j) => LANDFORMS[g.landform[j]] === 'mainland')), `本土と離れた島の升 ${isl.length}（うち標高 0 m 以上の8方向のつながりでも本土から離れている ${isl.filter((i) => !main.has(i)).length}）、4升以上の島 ${chain.length}（${chain.map((x) => `x ${(x.reduce((s, i) => s + col(i) + 0.5, 0) / x.length / GEO_COLS).toFixed(2)} y ${(x.reduce((s, i) => s + row(i) + 0.5, 0) / x.length / GEO_ROWS).toFixed(2)}`).join('、')}）、置いた島の中心 ${g.uplift.islands.length}`);
+  check(`L2. ${T} 陸繋島`, tied.length > 0 && tied.every((i) => main.has(i)), `砂州でつながる島の升 ${tied.length}（すべて標高 0 m 以上で本土とつながる）`);
+  const pg = groups((i) => LANDFORMS[g.landform[i]] === 'peninsula');
+  const tipCliff = Array.from({ length: CELLS }, (_, i) => i).filter((i) => isE(i, 'cliff') && Math.hypot((col(i) + 0.5) / GEO_COLS - tip.x, (row(i) + 0.5) / GEO_ROWS - tip.y) < 0.06).length;
+  check(`L2. ${T} 半島`, pen.length > 0 && tipCliff > 0, `突き出した陸のかたまり ${pg.filter((x) => x.length >= 20).map((x) => `${(x.length * KM2).toFixed(2)} km²（x ${(x.reduce((s, i) => s + col(i) + 0.5, 0) / x.length / GEO_COLS).toFixed(2)}）`).join('・')}、半島の先端から 0.06（約 366 m）以内の岩壁 ${tipCliff} 升`);
+
+  // 密林・平野・沼地
+  const nearestSea = (i: number): number => {
+    let best = -1;
+    let d = Infinity;
+    for (let j = 0; j < CELLS; j++) if (g.sea[j]) {
+      const v = distM(i, j);
+      if (v < d) {
+        d = v;
+        best = j;
+      }
+    }
+    return best;
+  };
+  const jungle = cells('jungle');
+  const sample = jungle.filter((_, k) => k % 5 === 0);
+  const jungleSea = sample.filter((i) => LANDFORMS[g.landform[nearestSea(i)]] === 'enclosed_water').length;
+  check(`L2. ${T} 密林`, jungle.length > 0 && jungle.every((i) => g.elevation[i] < 45) && jungleSea / sample.length > 0.95, `${jungle.length} 升すべて標高 45 m 未満、5升おきに直線距離で最も近い海を数え直して内海の側 ${jungleSea}/${sample.length}、湿り気の最小 ${Math.min(...jungle.map((i) => g.wetness[i])).toFixed(2)}`);
+  const plain = cells('plain');
+  const riverNear = (i: number): number => Math.min(...g.rivers.flatMap((r) => r.cells).map((j) => distM(i, j)));
+  const plainFar = Math.max(...plain.map(riverNear));
+  check(`L2. ${T} 平野`, plain.every((i) => g.alluvium[i] >= 0.5 && g.level[i] >= 0.3 && !g.sea[i]), `${plain.length} 升すべて川の土砂のたまった沖積地（川の升から直線で最大 ${plainFar.toFixed(0)} m）、標高 ${Math.min(...plain.map((i) => g.elevation[i])).toFixed(1)}〜${Math.max(...plain.map((i) => g.elevation[i])).toFixed(1)} m`);
+  const marsh = cells('marsh');
+  const back = marsh.filter((i) => g.alluvium[i] >= 0.5);
+  const tidal = marsh.filter((i) => g.alluvium[i] < 0.5);
+  const far = (v: number[]): number => v.reduce((s, i) => s + riverNear(i), 0) / Math.max(1, v.length);
+  check(`L2. ${T} 沼地`, tidal.every((i) => g.elevation[i] <= 4 && g.seaDistM[i] <= 200), `後背湿地 ${back.length} 升（川からの平均 ${far(back).toFixed(0)} m。平野は ${far(plain).toFixed(0)} m）、内海の干潟の陸側の縁 ${tidal.length} 升（すべて満潮の高さ 4 m 以下・海まで 200 m 以内）`);
+
+  // 湖・岩壁・川・山
+  const dammed = new Set(g.dammedLakes.flatMap((l) => l.cells));
+  const oxbow = new Set(g.oxbows.flat());
+  const lake = cells('lake');
+  check(`L2. ${T} 湖`, lake.length > 0 && lake.every((i) => dammed.has(i) || oxbow.has(i)), `堰止湖 ${g.dammedLakes.map((l) => `${l.cells.length} 升・水面 ${l.surfaceM.toFixed(0)} m・堰 ${l.damM} m`).join('／') || 'なし'}、三日月湖 ${g.oxbows.length}（${oxbow.size} 升）、どちらでもない湖の升 ${lake.filter((i) => !dammed.has(i) && !oxbow.has(i)).length}`);
+  const cliff = cells('cliff');
+  const drop = (i: number): number => Math.max(...around(i).map((j) => (g.elevation[i] - g.elevation[j]) / distM(i, j)));
+  const cSea = cliff.filter((i) => around(i, 2).some((j) => g.sea[j]));
+  const cRiver = cliff.filter((i) => !cSea.includes(i) && around(i, 2).some((j) => g.river[j]));
+  check(`L2. ${T} 岩壁`, cliff.every((i) => drop(i) >= 0.8 - 1e-4 && g.rock[i] >= 0.5), `${cliff.length} 升すべて勾配 0.8 以上・固い岩（海ぎわ ${cSea.length}：外の海に面する ${cSea.filter((i) => g.swell[i] > 0.17).length}・内海に面する ${cSea.filter((i) => g.swell[i] <= 0.17).length}、峡谷の川ぎわ ${cRiver.length}、その他の急な岩 ${cliff.length - cSea.length - cRiver.length}）`);
+  let down = true;
+  for (const r of g.rivers) {
+    const run = r.cells.filter((i) => g.river[i] === 1);
+    for (let k = 1; k < run.length; k++) if (!(g.elevation[run[k]] < g.elevation[run[k - 1]])) down = false;
+  }
+  check(`L2. ${T} 河川`, down && g.rivers.some((r) => r.toSea), `${g.rivers.length} 本（海へ ${g.rivers.filter((r) => r.toSea).length}）、必ず下る=${down}、内海へ注ぐ ${g.rivers.filter((r) => r.toSea && LANDFORMS[g.landform[r.cells[r.cells.length - 1]]] === 'enclosed_water').length} 本`);
+  const mt = [...cells('mountain'), ...cells('forest')];
+  check(`L2. ${T} 山間部・森林`, mt.every((i) => g.elevation[i] >= 110 - 0.01), `${mt.length} 升すべて標高 110 m 以上（既存の段 0.28）。北半分 ${((mt.filter((i) => row(i) < GEO_ROWS / 2).length / mt.length) * 100).toFixed(1)}%`);
+
+  // L3 洞窟
+  const karst = g.caves.filter((c) => c.kind === 'karst');
+  const seaCaves = g.caves.filter((c) => c.kind === 'sea');
+  check(`L3. ${T} 鍾乳洞`, karst.length > 0 && karst.every((c) => g.limestone[c.cell] === 1 && g.elevation[c.cell] >= 110), `${karst.length} か所すべて石灰岩体（${(g.limestone.reduce((s, v) => s + v, 0) * KM2).toFixed(2)} km²）の中・標高 110 m 以上`);
+  check(`L3. ${T} 海食洞`, seaCaves.length > 0 && seaCaves.every((c) => isE(c.cell, 'cliff') && around(c.cell).some((j) => g.sea[j]) && g.rock[c.cell] >= 0.5), `${seaCaves.length} か所すべて岩壁の升で隣が海（外海の側 ${seaCaves.filter((c) => c.swell > 0.17).length}・内海の側 ${seaCaves.filter((c) => c.swell <= 0.17).length}。離島・陸繋島に ${seaCaves.filter((c) => ['island', 'tied_island'].includes(LANDFORMS[g.landform[c.cell]])).length}）`);
+  let gap = Infinity;
+  g.caves.forEach((a, k) => g.caves.slice(k + 1).forEach((b) => (gap = Math.min(gap, distM(a.cell, b.cell)))));
+  const st = createInitialWorldState(seed);
+  const natural = st.space.places.filter((p) => p.origin === 'natural');
+  check(`L3. ${T} 世界の状態`, natural.length === g.caves.length && natural.every((p, k) => p.x === g.caves[k].x && p.y === g.caves[k].y) && gap >= 249.9, `自然洞窟 ${natural.length}＝地理の洞窟 ${g.caves.length}、最も近い2つの間 ${gap.toFixed(0)} m`);
+
+  // L6
+  const share = g.sea.reduce((s, v) => s + v, 0) / CELLS;
+  let south = 0;
+  for (let i = CELLS - GEO_COLS; i < CELLS; i++) south += g.sea[i];
+  const min = g.elevation.reduce((m, v) => Math.min(m, v), Infinity);
+  check(`L6. ${T} 枠`, share > 0.25 && share < 0.35 && south === GEO_COLS && g.elevation[g.crystal.cell] === min && LANDFORMS[g.landform[g.crystal.cell]] === 'open_water',
+    `海 ${(share * 100).toFixed(1)}%、南の縁の海の升 ${south}/${GEO_COLS}、大結晶 (x ${g.crystal.x.toFixed(4)}, y ${g.crystal.y.toFixed(4)})・標高 ${g.elevation[g.crystal.cell]} m＝最小 ${min} m、内海のかたまりの最も近い升まで ${Math.min(...enclosed.map((i) => distM(i, g.crystal.cell))).toFixed(0)} m`);
+
+  // L5
+  check(`L5. ${T} 再現`, hashGeo(g) === hashGeo(generateGeography(seed)) && hashGeo(g) !== hashGeo(generateGeography(seed + 1)), `同じシード ${hashGeo(g)}＝${hashGeo(generateGeography(seed))}、別のシード ${hashGeo(generateGeography(seed + 1))}`);
+}
+
+// L5 進めても動かない
+{
+  const e = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), seeds[0]);
+  const before = hashGeo(geographyFor(seeds[0]));
+  for (let t = 0; t < 100; t++) e.step();
+  check('L5. 100 Tick の前後', before === hashGeo(geographyFor(seeds[0])), `${before}→${hashGeo(geographyFor(seeds[0]))}`);
+}
+
+// L4 正本
+{
+  const files = (d: string): string[] => readdirSync(d).flatMap((f) => (statSync(`${d}/${f}`).isDirectory() ? files(`${d}/${f}`) : f.endsWith('.ts') ? [`${d}/${f}`] : []));
+  const code = (p: string): string[] => readFileSync(p, 'utf8').split('\n').filter((l) => !/^\s*(\*|\/\/|\/\*)/.test(l));
+  const src = files('src').map((p) => ({ p, lines: code(p) }));
+  const find = (re: RegExp): string[] => src.flatMap(({ p, lines }) => lines.filter((l) => re.test(l)).map((l) => `${p}: ${l.trim().slice(0, 90)}`));
+  const writes = find(/\b(band|element|landform)\[i\]\s*=[^=]/);
+  check('L4. 分類の升に書く行', writes.length === 3 && writes.every((l) => l.startsWith('src/models/Geography.ts') && /\bk\.(band|element|landform)\b/.test(l)), `${writes.length}（${writes.join(' | ')}）`);
+  const calls = find(/\bclassifyBiome\(/);
+  check('L4. classifyBiome', calls.length === 2 && calls.every((l) => l.startsWith('src/models/Geography.ts')), `定義と呼び出し ${calls.length}（${calls.join(' | ')}）`);
+  const rules = find(/LANDFORM_RULES\.|= LANDFORM_RULES/).map((l) => l.split(':')[0]);
+  check('L4. 判定の値を読むファイル', [...new Set(rules)].every((f) => f === 'src/models/Geography.ts' || f === 'src/models/geo/PlaceTraits.ts'), [...new Set(rules)].join('・'));
+  const readers = [...new Set(find(/\b(elementAt|landformAt|limestone|seaAround|calmAreaKm2|LandformId|ElementId|ELEMENTS|LANDFORMS)\b|geographyFor\(\w+\)\.caves/).map((l) => l.split(':')[0]))];
+  const allowed = ['src/data/landforms.ts', 'src/models/Geography.ts', 'src/models/geo/PlaceTraits.ts', 'src/engine/space/NaturalCaves.ts'];
+  check('L4. 要素・石灰岩体・洞窟の位置を読むファイル', readers.every((f) => allowed.includes(f)), `${readers.join('・')}（地形の側の4ファイルの外 ${readers.filter((f) => !allowed.includes(f)).length}）`);
+}
+
+console.log(out.join('\n'));
+console.log(ok ? 'すべて成立' : '不成立あり');

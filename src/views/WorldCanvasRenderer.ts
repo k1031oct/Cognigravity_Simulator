@@ -99,7 +99,7 @@ export class WorldCanvasRenderer {
       const img = c2.createImageData(GEO_COLS, GEO_ROWS);
       const BAND_RGB: Record<number, [number, number, number]> = { 1: [71, 85, 105], 2: [51, 65, 85], 3: [30, 41, 59], 4: [22, 32, 50], 5: [8, 47, 73], 6: [4, 18, 30] };
       for (let i = 0; i < GEO_COLS * GEO_ROWS; i++) {
-        const [r, gg, b] = g.river[i] ? [56, 140, 190] : BAND_RGB[g.band[i]];
+        const [r, gg, b] = g.river[i] || g.lakeDepth[i] > 0 ? [56, 140, 190] : BAND_RGB[g.band[i]];
         img.data[i * 4] = r;
         img.data[i * 4 + 1] = gg;
         img.data[i * 4 + 2] = b;

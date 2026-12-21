@@ -44,8 +44,10 @@ const codeLines = (s: string): string[] => s.split('\n').filter((l) => !/^\s*(\*
 
 // G1
 const geo = readFileSync('src/models/Geography.ts', 'utf8');
+// 2026-12-22：classifyBiome は帯域・要素・大きな地形をまとめて返す（k）。k がほかから書かれていないことも見る
 const bandWrites = codeLines(geo).filter((l) => /\bband\[[^\]]+\]\s*=[^=]/.test(l));
-check('G1.', bandWrites.length === 1 && /classifyBiome\(/.test(bandWrites[0]), `帯域の升に書く行=${bandWrites.length}（${bandWrites.map((l) => l.trim()).join(' / ')}）`);
+const kWrites = codeLines(geo).filter((l) => /\bconst k = classifyBiome\(/.test(l));
+check('G1.', bandWrites.length === 1 && /=\s*k\.band;/.test(bandWrites[0]) && kWrites.length === 1, `帯域の升に書く行=${bandWrites.length}（${bandWrites.map((l) => l.trim()).join(' / ')}）`);
 
 // G2
 const patterns: [string, RegExp][] = [
@@ -127,7 +129,11 @@ const ex: [string, number, boolean, number, number, number][] = [
   ['段0.90・海', 0.9, true, 0, 3000, 6],
 ];
 const res = ex.map(([l, lv, sea, sd, rd, want]) => {
-  const got = classifyBiome(lv, sea, sd, rd);
+  // 帯域が読むのは段・海・水までの距離だけ（ほかの性質は、帯域に効かないふつうの陸の値）
+  const got = classifyBiome({
+    level: lv, elevationM: sea ? -10 : 50, sea, river: false, lakeDepthM: 0, seaDistM: sd, riverDistM: rd, swell: 0.5, calmAreaKm2: 0,
+    slope: 0.1, bareRock: 0, alluvium: 0, handM: 20, wetness: 0, seaAround: 0, landUnit: 0,
+  }).band;
   return { l, got, want, pass: got === want };
 });
 check('G6.', res.every((r) => r.pass), res.map((r) => `${r.l}→${r.got}`).join('、'));
