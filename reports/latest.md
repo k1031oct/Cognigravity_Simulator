@@ -1,12 +1,12 @@
-<!-- 最新の測定：reports/2026-12-21-037460e-stage1-base-decide-self-main-base.md と同じ内容 -->
+<!-- 最新の測定：reports/2026-12-21-48cc0d6-stage1-base-entry-self-main-base.md と同じ内容 -->
 
-# stage1-base-decide-self 測定（037460e）
+# stage1-base-entry-self 測定（48cc0d6）
 
 - 指示書: docs/emergence-meter-expectation-grid-fix-spec-2026-12-14.md（前々指示 docs/emergence-meter-expectation-grid-fix-spec-2026-12-14.md、前指示 docs/emergence-measurement-trust-returns-expectation-spec-2026-12-14.md。表の定義の整理は docs/human-emergence-causal-repair-spec-2026-12-14.md 事前整理）
 - 実行した条件: main、base
-- 基準コード: 8c7373fc32a68619b6ca6dd7df5175f6fdbacce7
-- 対象コミット: 037460e71ff3c6d03f832d1cedc42ac12a52bc7f（作業ツリーの src・scripts の変更 なし）
-- 変更ファイル（基準から）: scripts/emergence/baseDecideSelfStructureCheck.ts、src/engine/Family.ts
+- 基準コード: 81aa086b23a67f4cddab80b9d7fd9461ec66d364
+- 対象コミット: 48cc0d6cc6d6ec59f62edc1b9ab63f409ef769ff（作業ツリーの src・scripts の変更 なし）
+- 変更ファイル（基準から）: scripts/emergence/baseEntryStructureCheck.ts、scripts/emergence/baseEntryTrack.ts、src/engine/BaseBuilding.ts
 - 型チェック: 失敗
 
 ```
@@ -15,20 +15,20 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,18): error TS7006: Parame
 scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parameter 'i' implicitly has an 'any' type.
 
 ```
-- ビルド: 成功（npx vite build：dist/index.html 29.14 kB │ gzip: 7.76 kB、dist/assets/index-BAPOLPCM.css 55.37 kB │ gzip: 10.60 kB、dist/assets/index-DSV_jhFA.js 1,473.82 kB │ gzip: 480.91 kB）
+- ビルド: 成功（npx vite build：dist/index.html 29.14 kB │ gzip: 7.76 kB、dist/assets/index-BAPOLPCM.css 55.37 kB │ gzip: 10.60 kB、dist/assets/index-OXNEV8BG.js 1,474.31 kB │ gzip: 481.08 kB）
 - 実行環境: Node v22.23.5、CPU 4（Intel(R) Xeon(R) Processor @ 2.30GHz）、メモリ 15.7GB、並列度 2
-- 所要時間（全体）: 27秒
+- 所要時間（全体）: 38秒
 
 ## 基準・前レポート・今回の主要数字（各シード × 3000 Tick、三機構すべて有効）
 
-- 基準: 8c7373fc32a68619b6ca6dd7df5175f6fdbacce7（このスクリプトの base 条件で同じ環境で測った値。測っていなければ n/a）
+- 基準: 81aa086b23a67f4cddab80b9d7fd9461ec66d364（このスクリプトの base 条件で同じ環境で測った値。測っていなければ n/a）
 - 前レポート: b8f31c3（reports/2026-12-14-0dc0c58-emergence.md。表から読んだ値。8,000 Tick の値なので 3000 Tick の表には並べない）
-- 今回: 037460e
+- 今回: 48cc0d6
 
 | シード | 出所 | 人間 | 山の民 | 海の民 | 人間の最多 | 世界の終わり | 混血出生 | 人間同士の出生 | 「混血の誕生（累計）」の欄 | 施設 | 住まい | 概念 試み/命名 | 協定 成立/破棄 | 通訳 | 仲介 会話/売買 | 裁き | 免許料 | 無免許 | 民兵 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | 基準 8c7373f | 0 | 33 | 73 | 0 | 0 | 0 | 0 | 0 | 23 | 0 | 394/2 | 0/0 | 0 | 0/0 | 7 | 0 | 0 | 0 |
-| 1000 | 今回 037460e | 0 | 33 | 73 | 0 | 0 | 0 | 0 | 0 | 23 | 0 | 394/2 | 0/0 | 0 | 0/0 | 7 | 0 | 0 | 0 |
+| 1000 | 基準 81aa086 | 0 | 33 | 73 | 0 | 0 | 0 | 0 | 0 | 23 | 0 | 394/2 | 0/0 | 0 | 0/0 | 7 | 0 | 0 | 0 |
+| 1000 | 今回 48cc0d6 | 0 | 33 | 73 | 0 | 0 | 0 | 0 | 0 | 23 | 0 | 394/2 | 0/0 | 0 | 0/0 | 7 | 0 | 0 | 0 |
 
 - 混血出生・人間同士の出生は Family の出生の内訳（birthsHybrid / birthsPure。お産で子が亡くなった分は入らない）。「混血の誕生（累計）」の欄（state.totalHybridsBorn）は人間同士の出生でも増える、これまでの欄。
 
@@ -36,8 +36,8 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parame
 
 | シード | 出所 | 区間 | 中央値ms | 95%ms | 最大ms | 人口 最小/平均/最大 | 所要秒 | メモリMB |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | 基準 8c7373f | busiest1000（1〜1000） | 10.49 | 35.97 | 70.07 | 76/177/263 | 25 | 266 |
-| 1000 | 今回 037460e | busiest1000（1〜1000） | 10.67 | 36.95 | 89.18 | 76/177/263 | 26 | 286 |
+| 1000 | 基準 81aa086 | busiest1000（1〜1000） | 15.02 | 63.28 | 147.69 | 76/177/263 | 36 | 223 |
+| 1000 | 今回 48cc0d6 | busiest1000（1〜1000） | 16.13 | 62.29 | 148.06 | 76/177/263 | 38 | 235 |
 
 - 基準と今回は世界の歩みが違うので、同じ区間でも人口が違う。人口の欄を並べて出す。
 
@@ -45,7 +45,7 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parame
 
 | シード | 条件 | Tick | 人間 | 山の民 | 海の民 | 人間の最多 | 世界の終わり | 施設 | 住まい | 概念 試み/命名 | 協定 成立/破棄 | 通訳 | 仲介 会話/売買 | 裁き | 科料 | 免許料 | 無免許 | 民兵 | 所要秒 | メモリMB |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | 三機構すべて有効 | 3000 | 0 | 33 | 73 | 0 | 0 | 23 | 0 | 394/2 | 0/0 | 0 | 0/0 | 7 | 0.27 | 0 | 0 | 0 | 26 | 286 |
+| 1000 | 三機構すべて有効 | 3000 | 0 | 33 | 73 | 0 | 0 | 23 | 0 | 394/2 | 0/0 | 0 | 0/0 | 7 | 0.27 | 0 | 0 | 0 | 38 | 235 |
 
 ### 創発測定器（制度別）
 
@@ -129,8 +129,8 @@ scripts/emergence/socialRemainderStructureCheck.ts(231,24): error TS7006: Parame
 
 | シード | 条件 | 区間 | 中央値ms | 95%ms | 最大ms | 人口 最小/平均/最大 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | all | busiest1000（1〜1000） | 10.67 | 36.95 | 89.18 | 76/177/263 |
-| 1000 | all | all（1〜3000） | 5.44 | 24.25 | 89.18 | 76/138/263 |
+| 1000 | all | busiest1000（1〜1000） | 16.13 | 62.29 | 148.06 | 76/177/263 |
+| 1000 | all | all（1〜3000） | 7.56 | 41.01 | 148.06 | 76/138/263 |
 
 ### 上限の確認
 
