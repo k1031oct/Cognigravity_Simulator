@@ -34,7 +34,7 @@ import { noteApproachHeld, noteApproachUsed } from '../engine/AttentionMeter';
 import { perceivesPerson, personFix } from '../engine/InterpreterSense';
 import { guessOf, seeDeed } from '../engine/WInference';
 import { noteWI } from '../engine/WInferenceMeter';
-import { mateIntent, offerOpen } from '../engine/MateConsent';
+import { heldOffer, mateIntent } from '../engine/MateConsent';
 import { notePendingGate, noteOffererFix } from '../engine/MateConsentMeter';
 import { noteApproachPerception, noteCopresentBond, notePartnerHold } from '../engine/CopresenceMeter';
 import { bumpIndividual } from '../engine/IndividualMeter';
@@ -257,8 +257,8 @@ export function applyAgentInteractionsAndMovement(
       const nascentPair = (agent.species === 'highlander' ? agent : other).genesis === 'conscious';
       // 測定のみ：異種の組の段（山の民の側から数える。IgnitionFunnel）
       if (isCrossSpecies && agent.species === 'highlander' && odist < 0.085 * k) crossFunnel(state, agent, other, nascentPair, tidalPair);
-      // 測定のみ：相手（other）の申し出が生きている組で、本人（agent）の番に既存の組の条件のどれで止まったか（MateConsentMeter）
-      if (isCrossSpecies && odist < 0.085 * k && offerOpen(state, other, agent, CROSS_BOND_THRESHOLD)) notePendingGate(state, '意識直後の異種', crossGateOf(state, agent, other, nascentPair, tidalPair));
+      // 測定のみ：本人（agent）が相手（other）の申し出の表れを覚えている組で、本人の番に既存の組の条件のどれで止まったか（MateConsentMeter）
+      if (isCrossSpecies && odist < 0.085 * k && heldOffer(agent, other.id)) notePendingGate(state, '意識直後の異種', crossGateOf(state, agent, other, nascentPair, tidalPair));
       if (isCrossSpecies && (tidalPair || nascentPair) && odist < 0.085 * k) {
         agent.gainTransgression(rng.range(0.3, 0.8), state);
         if (
@@ -280,8 +280,9 @@ export function applyAgentInteractionsAndMovement(
           const gain = (0.35 + 1.7 * (mateDrive(agent.w, other.w) + force.pull)) * (1 - 0.5 * clamp(mateFriction(agent.w, other.w) + force.push, 0, 1)) * (bothStranded ? 1 : 0.6);
           const bond = addBondProgress(state, agent, other, gain);
           notePairBond(state, 'ign:意識直後', agent, other, bond);
-          // 伴侶成立は一方ずつの相互同意（MateConsent）：本人の蓄積が閾値に達した時、相手の申し出が生きていれば本人が同意して成立。
-          // 申し出がなければ本人が申し出るだけで、partnerId は書かない（相手が相手自身の番に同意するまで待つ）
+          // 伴侶成立は一方ずつの相互同意（MateConsent）：本人の蓄積が閾値に達した時、本人が相手の申し出の表れを知覚して覚えていれば
+          // 本人が同意して成立（相手の内部は読まない。判断23）。覚えていなければ本人が申し出る（行為として表れ、相手が知覚すれば覚える）だけで、
+          // partnerId は書かない（相手が相手自身の番に同意するまで待つ）
           if (mateIntent(state, agent, other, bond, CROSS_BOND_THRESHOLD, '意識直後の異種') === 'consented') {
             notePairStage(state, 'ign:意識直後', '伴侶成立', 7, agent, other);
             if (!agent.canConceiveWith(other)) notePairStage(state, 'ign:意識直後', '伴侶成立:年齢前', 7.5, agent, other);
@@ -322,8 +323,8 @@ export function applyAgentInteractionsAndMovement(
         odist < 0.085 * k
       ) {
         if (agent.id < other.id) humanFunnel(state, agent, other);
-        // 測定のみ：相手（other）の申し出が生きている組で、本人（agent）の番にどの条件で止まったか（MateConsentMeter）
-        if (offerOpen(state, other, agent, HUMAN_BOND_THRESHOLD)) notePendingGate(state, '人間同士', humanGateOf(state, agent, other));
+        // 測定のみ：本人（agent）が相手（other）の申し出の表れを覚えている組で、本人の番にどの条件で止まったか（MateConsentMeter）
+        if (heldOffer(agent, other.id)) notePendingGate(state, '人間同士', humanGateOf(state, agent, other));
         const heritageSim = 1.0 - Math.abs(agent.heritage - other.heritage) * 0.5;
 
         if (
