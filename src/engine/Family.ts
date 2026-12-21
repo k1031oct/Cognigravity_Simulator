@@ -22,6 +22,8 @@ import { relationTo } from './Relations';
 import { buildDwellingAt } from './Exposure';
 import { beginCrossBase, hasBasePlan, maintainBasePlans } from './BaseBuilding';
 import { perceivesPerson } from './InterpreterSense';
+import { guessOf } from './WInference';
+import { remembersHomeOf } from './space/Sight';
 import { noteKinRead } from './KinReadMeter';
 import { bumpFamily, trackFamilyTick } from './FamilyMeter';
 import { noteOriginKin } from './NativeOrigin';
@@ -86,14 +88,18 @@ export function ensureBase(state: SimulationWorldState, mother: WorldAgent, fath
     fs.conceptionDeferred++;
     return false;
   }
-  // 拠点を建てるかどうか・速さ：継承第一（w4）・関係値・体力・食料の見込み・既存の住まい（子の領域の外の住まいを移すのは腰が重い）
-  const builder = mother.energy >= father.energy ? mother : father;
-  const w4 = (Math.max(0, mother.w[3]) + Math.max(0, father.w[3])) / 2;
-  const food = clamp((foodHeld(mother) + foodHeld(father)) / 6 + (mother.satiety + father.satiety) / 400, 0, 1);
-  const body = clamp(builder.energy / 100, 0, 1);
-  const hasElsewhere = usable(mother.dwelling) || usable(father.dwelling);
-  const drive = clamp((0.04 + 0.12 * w4 + 0.08 * Math.max(0, rel)) * (0.4 + 0.6 * food) * (0.3 + 0.7 * body) * (hasElsewhere ? 0.6 : 1), 0, 0.5);
-  if (builder.energy < BUILD_ENERGY || spaceHash(builder.id * 131 + 7, state.tick) >= drive) {
+  // 拠点を建てると決める（B-04。2026-12-21 Muse 判断）：世界処理が二人を合算して決めるのでなく、二人のそれぞれが本人の側で決める。
+  // 呼ばれるのは「そば（0.085×k かつ双方が互いを知覚）」の時だけ（WorldProcesses）。母・父の順に本人の判定を見て、先に決めた本人が建てる側（builder）。
+  // 二人の体力を世界側で比べて builder を選ぶことはしない。式の係数・上限 0.5・BUILD_ENERGY・ハッシュ抽選の形（本人の id）はこれまでのまま
+  let builder: WorldAgent | null = null;
+  for (const self of [mother, father]) {
+    if (decidesToBuild(state, self, self === mother ? father : mother)) {
+      builder = self;
+      break;
+    }
+  }
+  bumpFamily(state, `拠点の決定(B-04):呼び出し:${builder === null ? '決めなかった' : builder === mother ? '母が決めた' : '父が決めた'}`);
+  if (!builder) {
     fs.conceptionDeferred++;
     return false;
   }
@@ -124,6 +130,36 @@ export function ensureBase(state: SimulationWorldState, mother: WorldAgent, fath
   fs.basesBuilt++;
   if (old) fs.basesMoved++;
   return true;
+}
+
+/**
+ * B-04：本人 self が、拠点を建てると決めるか（本人の判定。2026-12-21 Muse 判断）。
+ * 読むのは本人の身体（energy）・本人の W4・本人の蓄えと食料値・本人の住まい・本人の接触の記憶（relationTo の本人の側）と、
+ * 相手 other について本人が持っている範囲だけ：
+ *  - 相手の W4：本人の接触の記憶の推量（WInference.guessOf の guessW。判断24と同じ形）。推量がなければその項は 0。本物の W は読まない
+ *  - 相手の住まい：本人がいま相手を知覚しているか、見えたものの記憶に相手の住まいが残っている時だけ（Exposure.processClothingCare の伴侶の住まいと同じ既存の経路）
+ *  - 相手の体力・蓄え・食料値：読まない（その項は 0）
+ * 式の係数・上限 0.5・BUILD_ENERGY・spaceHash(本人の id·131+7, tick) の抽選はこれまでのまま
+ */
+export function decidesToBuild(state: SimulationWorldState, self: WorldAgent, other: WorldAgent): boolean {
+  if (self.energy < BUILD_ENERGY) {
+    bumpFamily(state, '拠点の決定(B-04):本人の判定:体力不足');
+    return false;
+  }
+  const g = guessOf(self, other.id);
+  bumpFamily(state, `拠点の決定(B-04):相手のW4:${g ? '推量を使った' : '推量なし（項0）'}`);
+  const w4 = (Math.max(0, self.w[3]) + (g ? Math.max(0, g[3]) : 0)) / 2;
+  const rel = clamp(relationTo(state, self, other.id), -1, 1);
+  const food = clamp(foodHeld(self) / 6 + self.satiety / 400, 0, 1);
+  const body = clamp(self.energy / 100, 0, 1);
+  const seesOther = !!other.dwelling && perceivesPerson(state, self, other);
+  const holdsOtherHome = !!other.dwelling && !seesOther && remembersHomeOf(state, self, other.id);
+  bumpFamily(state, `拠点の決定(B-04):相手の住まい:${seesOther ? '知覚' : holdsOtherHome ? '保持' : other.dwelling ? '読まなかった（知覚も記憶もない）' : '相手に住まいなし'}`);
+  const hasElsewhere = usable(self.dwelling) || ((seesOther || holdsOtherHome) && usable(other.dwelling));
+  const drive = clamp((0.04 + 0.12 * w4 + 0.08 * Math.max(0, rel)) * (0.4 + 0.6 * food) * (0.3 + 0.7 * body) * (hasElsewhere ? 0.6 : 1), 0, 0.5);
+  const yes = spaceHash(self.id * 131 + 7, state.tick) < drive;
+  bumpFamily(state, `拠点の決定(B-04):本人の判定:${yes ? '決めた' : '抽選外れ'}`);
+  return yes;
 }
 
 /** 出産時の母と、子の住まいになる拠点の実際の距離（拠点がなければ d は null）。AT_BASE 以内なら実際に拠点で生まれた（測定） */
