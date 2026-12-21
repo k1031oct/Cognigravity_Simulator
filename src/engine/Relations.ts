@@ -14,7 +14,7 @@
 
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
-import { CONTACT_STRENGTH_CAP, type ContactMemory } from '../models/RelationTypes';
+import { CONTACT_STRENGTH_CAP, type ContactMemory, type SeenPending } from '../models/RelationTypes';
 import type { CognitionVector } from '../models/types';
 import { calcAffinity, clamp } from '../utils/math';
 import { wForce } from './WForces';
@@ -22,7 +22,7 @@ import { noteCausal } from './EmergenceMeter';
 import { moveGuess, type WCue } from './WInference';
 import { noteWI } from './WInferenceMeter';
 import { noteW4Input } from './Upbringing';
-import { notePerceivedWrite, spOf } from './CopresenceMeter';
+import { notePendingCleared, notePerceivedWrite, spOf } from './CopresenceMeter';
 
 /** 受け手（行）× 送り手（列）の重み */
 export const ASYMMETRIC_W: readonly (readonly number[])[] = [
@@ -50,8 +50,8 @@ export function asymmetricInfluence(r: CognitionVector, s: CognitionVector): num
 
 const contactsOf = (a: WorldAgent): ContactMemory[] => a.contacts;
 
-/** 記憶の強さを今の時点に薄めて読む */
-function liveStrength(state: SimulationWorldState, c: ContactMemory): number {
+/** 記憶の強さを今の時点に薄めて読む（器の外の積み SeenPending も同じ規則で薄める） */
+function liveStrength(state: SimulationWorldState, c: { strength: number; refreshed: number }): number {
   return c.strength * Math.exp(-(state.tick - c.refreshed) / FADE_TICKS);
 }
 
@@ -106,7 +106,10 @@ export function noteContact(
   // clarity：言葉の理解度（三言語。通じにくい相手から受けた記憶ほど弱く残り、W も動きにくい）
   if (senderId === listener.id || senderId < 0) return;
   const rs = state.relationStats;
-  const c = placeContact(state, contactsOf(listener), senderId, clarity, via).c;
+  const placed = placeContact(state, contactsOf(listener), senderId, clarity, via);
+  const c = placed.c;
+  // 器に入った（載った）相手の器の外の積みは、その時点で解消する（二重に効かせない。2026-12-21 ユーザー判断）
+  if (placed.evicted !== c && dropPending(listener, senderId)) notePendingCleared(state, listener, via);
   // 本人が見聞きした手がかりで推量を動かす（知覚していなければ動かさない）
   if (cue) {
     if (perceived) moveGuess(state, listener, c, cue, clarity, true);
@@ -179,8 +182,30 @@ export const PERCEIVED_PRESENCE_STRENGTH = 0.3;
  */
 export function notePerceivedPresence(state: SimulationWorldState, a: WorldAgent, o: WorldAgent): void {
   if (o.id === a.id) return;
-  const r = placeContact(state, contactsOf(a), o.id, PERCEIVED_PRESENCE_STRENGTH, 'seen');
+  const list = contactsOf(a);
+  // 器の外の積み（2026-12-21 ユーザー判断。停止報告 44859f8 の判断1）：相手が器に載っていなければ、器の外に本人ごと・相手ごとの積みを持ち、
+  // 居合わせが続く Tick ごとに一回の強さ（0.3）ずつ積む（上限は器の上限 3）。器へはその積んだ強さ（＝0.3 × 続いた Tick 数）で入れる。
+  // 途切れた後は接触の記憶と同じ規則（liveStrength。600 Tick で 1/e）で薄れた値から積み直す。載っていれば器の既存の規則（placeContact）だけ
+  let pend: SeenPending | null = null;
+  let add = PERCEIVED_PRESENCE_STRENGTH;
+  if (!list.some((x) => x.fromId === o.id)) {
+    pend = a.seenPending.find((x) => x.fromId === o.id) ?? null;
+    if (!pend) {
+      pend = { fromId: o.id, strength: PERCEIVED_PRESENCE_STRENGTH, refreshed: state.tick };
+      a.seenPending.push(pend);
+    } else if (pend.refreshed !== state.tick) {
+      // 前の Tick から続いていれば薄れさせずに積む（0.3 × 続いた Tick 数）。途切れていれば薄れた値に積む
+      const base = pend.refreshed === state.tick - 1 ? pend.strength : liveStrength(state, pend);
+      pend.strength = Math.min(STRENGTH_CAP, base + PERCEIVED_PRESENCE_STRENGTH);
+      pend.refreshed = state.tick;
+    }
+    add = pend.strength;
+  }
+  const r = placeContact(state, list, o.id, add, 'seen');
   const c = r.c;
+  // 器に入った（その場で押し出されなかった）なら、器の外の積みは解消する。押し出されたら積みは器の外に残る
+  const entered = pend !== null && r.evicted !== c;
+  if (entered) dropPending(a, o.id);
   const g = c.guessW;
   if (!g) {
     c.s = 0.5;
@@ -200,7 +225,16 @@ export function notePerceivedPresence(state: SimulationWorldState, a: WorldAgent
     const who = e === c ? o : state.agents.find((x) => x.id === e.fromId);
     ev = { via: e.via, guess: !!e.guessW, species: who ? spOf(who) : '亡くなった人', self: e === c };
   }
-  notePerceivedWrite(state, a, o, r.fresh, ev);
+  notePerceivedWrite(state, a, o, r.fresh, ev, pend ? { strength: add, entered } : null);
+}
+
+/** 本人 a の器の外の積みから、相手 id の分を消す（器に入った時点。消したら true） */
+function dropPending(a: WorldAgent, id: number): boolean {
+  const pl = a.seenPending;
+  const i = pl.findIndex((x) => x.fromId === id);
+  if (i < 0) return false;
+  pl.splice(i, 1);
+  return true;
 }
 
 /** 記憶1件の関係値の重み：非対称の重み × 薄れた強さ × 話し手への信頼（中立0.5で1倍）。S は掛けない */
@@ -233,6 +267,13 @@ export function pruneContacts(state: SimulationWorldState): void {
       state.relationStats.faded += list.length - kept.length;
       a.contacts = kept;
     }
+  }
+  // 器の外の積みも、接触の記憶と同じ薄れの下限で消す（新しい薄れの値は作らない。2026-12-21 ユーザー判断）
+  for (const a of state.agents) {
+    const pl = a.seenPending;
+    if (pl.length === 0) continue;
+    const kept = pl.filter((x) => liveStrength(state, x) >= FADE_FLOOR);
+    if (kept.length !== pl.length) a.seenPending = kept;
   }
 }
 

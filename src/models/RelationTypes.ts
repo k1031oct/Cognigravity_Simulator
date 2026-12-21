@@ -36,6 +36,20 @@ export interface ContactMemory {
   guessW?: [number, number, number, number];
 }
 
+/**
+ * 器の外の、知覚した居合わせの積み（2026-12-21 ユーザー判断。停止報告 44859f8 の判断1）。本人ごと・相手ごとに1件。
+ * via 'seen' の書き込みで相手が器（接触の記憶）に載っていない時にだけ積む。居合わせが続く Tick ごとに一回の強さ（0.3）ずつ増え、
+ * 上限は器の上限（CONTACT_STRENGTH_CAP）。器へ入れる時はこの強さで入れ、器に入った時点で消す（二重に効かせない）。
+ * 途切れたら接触の記憶と同じ規則で薄れ（600 Tick で 1/e）、薄れの下限（0.05）を割ったら消える（Relations）
+ */
+export interface SeenPending {
+  fromId: number;
+  /** 積んだ強さ（最後に積んだ時点の値） */
+  strength: number;
+  /** 最後に積んだティック */
+  refreshed: number;
+}
+
 /** 記憶の強さの上限（Relations。推量の一回の動きの尺にも使う。WInference） */
 export const CONTACT_STRENGTH_CAP = 3;
 

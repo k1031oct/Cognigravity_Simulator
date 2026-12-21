@@ -72,6 +72,13 @@ for (let t = 0; t < ticks; t++) {
       bump(`Tick×組:${dir}:載っておらず器が満杯:いちばん薄い記憶 ${w >= 2.95 ? '≧2.95' : w >= 2 ? '2〜2.95' : w >= 1 ? '1〜2' : w >= 0.3 ? '0.3〜1' : '0.3未満'}`);
       bump(`Tick×組:${dir}:載っておらず器が満杯:いちばん薄い記憶の強さの和`, w);
     } else if (!mem) bump(`Tick×組:${dir}:載っておらず器に空き`);
+    // 器の外の積み（2026-12-21 ユーザー判断。基準のコードには無い欄で、無ければ出ない）
+    const pend = (a as { seenPending?: { fromId: number; strength: number; refreshed: number }[] }).seenPending?.find((x) => x.fromId === o.id);
+    if (pend && mem) bump(`Tick×組:${dir}:器に載っていて器の外の積みもある（二重）`);
+    if (pend && !mem) {
+      bump(`Tick×組:${dir}:載っておらず器の外の積みがある`);
+      bump(`Tick×組:${dir}:載っておらず器の外の積みがある:強さ ${pend.strength >= 2.95 ? '2.95以上' : pend.strength >= 2 ? '2〜2.95' : pend.strength >= 1 ? '1〜2' : pend.strength > 0.31 ? '0.3〜1' : '0.3'}`);
+    }
   };
   for (const a of hl) for (const o of ab) {
     look(a, o, '山の民(意識直後)→海の民');

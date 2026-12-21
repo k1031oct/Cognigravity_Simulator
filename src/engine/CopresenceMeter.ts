@@ -125,10 +125,19 @@ export function notePerceivedWrite(
   a: WorldAgent,
   o: WorldAgent,
   fresh: boolean,
-  evicted: { via: string; guess: boolean; species: string; self: boolean } | null
+  evicted: { via: string; guess: boolean; species: string; self: boolean } | null,
+  pending: { strength: number; entered: boolean } | null = null
 ): void {
   const P = `居合わせ:知覚した居合わせ:${spOf(a)}→${spOf(o)}:`;
   bumpFamily(state, `${P}${fresh ? '新しく器に入れた' : '載っていた相手を書き直した'}`);
+  if (pending) {
+    // 器の外の積み（2026-12-21 ユーザー判断）：器へ入れようとした時の強さ（0.3 × 続いた Tick 数、上限3）と、器に入ったか
+    const s = pending.strength;
+    const sb = s <= 0.31 ? '0.3（1 Tick目）' : s < 1 ? '0.3〜1' : s < 2 ? '1〜2' : s < 2.95 ? '2〜2.95' : '2.95以上（上限近く）';
+    const res = pending.entered ? '器の外の積みが器への入りに至った' : 'その場で押し出され積みは器の外に残った';
+    bumpFamily(state, `${P}器の外の積み:${res}`);
+    bumpFamily(state, `${P}器の外の積み:${res}:強さ ${sb}`);
+  }
   if (!evicted) return;
   if (evicted.self) {
     bumpFamily(state, `${P}入れたばかりの記憶がいちばん薄く、その場で押し出された`);
@@ -142,4 +151,9 @@ export function notePerceivedWrite(
 /** 意識直後の異種の蓄積のゲート：知覚できた相手が本人の接触の記憶に載っていたか */
 export function noteBondMemoryGate(state: SimulationWorldState, a: WorldAgent, inMemory: boolean): void {
   bumpFamily(state, `居合わせ:蓄積のゲート:意識直後の異種:${spOf(a)}:${inMemory ? '接触の記憶に載っていた（積んだ）' : '接触の記憶に載っておらず積まなかった'}`);
+}
+
+/** 器の外の積みが、会話・記録（取り持ちを含む）で相手が器に入ったことで解消した（2026-12-21 ユーザー判断。二重に効かせない） */
+export function notePendingCleared(state: SimulationWorldState, a: WorldAgent, via: string): void {
+  bumpFamily(state, `居合わせ:器の外の積み:${spOf(a)}:${via} で器に入り解消`);
 }

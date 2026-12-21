@@ -7,7 +7,7 @@ import type { BasePlan } from './BaseBuildTypes';
 import { createInitialWarehouse, type WarehouseInventory } from './EcosystemGrid';
 import { createPriceMemory, type CarryTrip, type TradeKind } from './CommerceTypes';
 import { createAgentSpatial, type AgentSpatial } from './SpaceTypes';
-import type { ContactMemory } from './RelationTypes';
+import type { ContactMemory, SeenPending } from './RelationTypes';
 import type { LedgerEntry } from './LedgerTypes';
 import type { PlayerPolicy } from './PlayerTypes';
 import type { SeenThing } from './SightTypes';
@@ -109,6 +109,8 @@ export class WorldAgent {
   public carrier = false;
   /** 会話で聞いた・記録で読んだ送り手ごとの記憶（近似率と非対称の重みを残す。関係値はこの集計として読む。Relations） */
   public contacts: ContactMemory[] = [];
+  /** 器の外の、知覚した居合わせの積み（器に載っていない相手だけ。器に入った時点で消える。Relations.notePerceivedPresence） */
+  public seenPending: SeenPending[] = [];
   /** 母語（人間は山寄り1・独自2・海寄り3。海・山の民は種族の言語で、langOf が種族から読む。LanguageTypes） */
   public tongue: LangId = 2;
   /**
