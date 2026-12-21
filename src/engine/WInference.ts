@@ -20,6 +20,10 @@
  *       聞き手に届いた（InformationPropagation.utter の、言葉の理解を掛ける前の正確さが UNDERSTAND_FIDELITY 以上＝既存の
  *       「声は届いたが言葉で取れなかった」talkLost と同じ届き方）→ w2 ≥ 0.3（2026-12-21 ユーザー判断。沈黙側 SILENT_W2 と対称の大きさ）。
  *       言葉の理解は問わない（明瞭さ1。理解の閾値・聞き取れた語りの経路は変えない）。器（接触の記憶）に話し手がいる時だけ動く
+ *     見た行い（手話を使っている）：話題 vein・recipe・event の手話（finger_sign。目で見る様式）が見る側に届いた（声と同じ届き方）
+ *       → w2 ≥ 0.3（2026-12-22 ユーザー判断。w2 は声ではなく言葉への寄り＝公理2。値は声の手がかり VOICE_W2 と同じ）。
+ *       置き方・前提は声の手がかりと対称：理解は問わない（見たこと自体が手がかり）・見る側が話し手を知覚していて器に話し手がいる時だけ動く・
+ *       緊急の話題（threat・sos）は手話でも手がかりにしない
  *     記録：記録に残る書いた時点の語り口（authorW。古い記録は tone）へ寄る（既存の配線。直接の受け取りと同等の点はレポートに）
  *   緊急の話題（threat・sos）は誰でも語るので W の手がかりにしない。手話（失語）の人は w2 に関わらず語るので w2 の手がかりにしない
  * 乱数は使わない。測定（WInferenceMeter）は外から数えるだけで、判断へ戻さない。
@@ -54,6 +58,9 @@ export const DIG_DEED_W3 = 0.3;
 
 /** ふだんの語り・呼びかけの声を聞いた時の推量の w2 の下限（2026-12-21 ユーザー判断。沈黙側 SILENT_W2 と対称の大きさ） */
 export const VOICE_W2 = 0.3;
+
+/** 手話を使っているのを見た時の推量の w2 の下限（2026-12-22 ユーザー判断。声の手がかり VOICE_W2 と同値） */
+export const SIGN_W2 = 0.3;
 
 const copy = (g: readonly number[]): WGuess => [g[0], g[1], g[2], g[3]];
 
@@ -104,6 +111,44 @@ export function hearVoice(state: SimulationWorldState, l: WorldAgent, speaker: W
     noteWI(state, '声:手がかりはあるが接触の記憶にいない相手（推量の器がなく動かない）');
     return;
   }
+  moveGuess(state, l, c, cue, 1, true);
+}
+
+/**
+ * 手話を使っているのを見た手がかり（2026-12-22。見た行い。言葉の理解は問わない）。緊急の話題（threat・sos）と手話でない様式は null。
+ * 寄せ先は max(推量の w2, 0.3)（それを超えて押し上げない）
+ */
+export function signCue(topic: InfoTopic, channel: CommChannel): WCue | null {
+  if (channel !== 'finger_sign') return null;
+  if (topic === 'threat' || topic === 'sos') return null;
+  return { how: '見た行い', target: (g) => { const t = copy(g); t[1] = Math.max(t[1], SIGN_W2); return t; } };
+}
+
+/**
+ * 見る側 l に話し手 speaker の手話が届いた（呼ぶ側 utter が声と同じ届き方を確かめた）。言葉で取れたかは問わない。
+ * 見る側が話し手を知覚していて、見る側の接触の記憶に話し手がいる時だけ、推量の w2 を下限へ寄せる（器は作らない。hearVoice と対称）
+ */
+export function seeSign(state: SimulationWorldState, l: WorldAgent, speaker: WorldAgent, topic: InfoTopic, channel: CommChannel, perceived: () => boolean): void {
+  if (channel !== 'finger_sign') return;
+  const cue = signCue(topic, channel);
+  if (!cue) {
+    noteWI(state, '見た行い:手話が届いたが手がかりにしない:緊急の話題');
+    return;
+  }
+  // 測定のみ：手がかりの発火（延べ見る側。判断には使わない）
+  noteWI(state, '見た行い:手がかりが出た:手話');
+  if (!perceived()) {
+    noteWI(state, '見た行い:手がかりはあるが本人が話し手を知覚していない（推量は動かない）:手話');
+    return;
+  }
+  const c = l.contacts.find((x) => x.fromId === speaker.id);
+  if (!c) {
+    noteWI(state, '見た行い:手がかりはあるが接触の記憶にいない相手:手話');
+    return;
+  }
+  // 測定のみ：手話で推量が動いた件（見た行いの欄は職・掘ると合わさるので、手話の分を別に数える）
+  if (!c.guessW) noteWI(state, '見た行い:推量を持ち始めた:手話');
+  noteWI(state, '見た行い:推量が動いた:手話');
   moveGuess(state, l, c, cue, 1, true);
 }
 

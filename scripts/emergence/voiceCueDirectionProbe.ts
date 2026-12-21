@@ -21,6 +21,9 @@
  *   C2 聞き手が話し手を知覚していた（perceivesPerson。C1 を通った時だけ呼ばれる）
  *   C3 聞き手の接触の記憶に話し手がいた（V7 の前提。C1・C2 を通った時だけ見る。C1 で止まった件も、器にいたかは外から読んで別欄に出す）
  *   C4 推量が動いた（新しく持ち始めた／既にあった）・動きが 0 か
+ * 2026-12-22 から（seeSign のある src）：手話の手がかり（見た行い）の段を同じ形で S0〜S4 として数える（S0 seeSign が手話で呼ばれた、
+ *   S1 手がかり／緊急の話題で手がかりにしない、S2 知覚していない、S3 器に話し手がいない、S4 推量が動いた）。
+ *   moveGuess の経路名は、手話の発話の中の「見た行い」を「見た行い(手話)」として数える（職・掘るの見た行いは発話の外で呼ばれる）
  */
 import { WorldConfigRepository } from '../../src/repositories/WorldConfigRepository';
 import { SimulationHistoryRepository } from '../../src/repositories/SimulationHistoryRepository';
@@ -51,6 +54,8 @@ interface Ctx {
   channel: string;
   /** 今の hearVoice の聞き手（無ければ null） */
   voice: { l: WorldAgent; key: string; cue: boolean; perceived: boolean | null } | null;
+  /** 今の seeSign の見る側（無ければ null） */
+  sign?: { l: WorldAgent; key: string; cue: boolean; perceived: boolean | null } | null;
 }
 const stack: Ctx[] = [];
 
@@ -147,9 +152,50 @@ const bandOf = (v: number): string => (v >= 0.3 ? '≥0.3' : v >= 0.2 ? '0.2-0.3
     }
     x.voice = null;
   },
-  move(observer: WorldAgent, cm: ContactMemory, how: string, before: number[] | null, perceived: boolean) {
+  sign(l: WorldAgent, speaker: WorldAgent, topic: string, channel: string, cue: boolean) {
+    const x = stack[stack.length - 1];
+    const d = `${tag(speaker)}→${tag(l)}`;
+    const inMem = l.contacts.some((m) => m.fromId === speaker.id);
+    x.sign = { l, key: d, cue, perceived: null };
+    const r = pv(l.id, speaker.id);
+    bump(`S0 seeSign（手話）:${d}`);
+    bump(`S0 seeSign（手話）:${d}:${topic}/${channel}`);
+    if (!cue) {
+      bump(`S1 手がかりにしない:${d}:緊急の話題`);
+      bump(`S1 手がかりにしない:${d}:緊急の話題:${topic}/${channel}:見る側の器に話し手が${inMem ? 'いた' : 'いない'}（外から読んだ）`);
+      r['S1 手話:緊急で手がかりにしない'] = (r['S1 手話:緊急で手がかりにしない'] ?? 0) + 1;
+    } else {
+      bump(`S1 手がかりが出た:${d}`);
+      bump(`S1 手がかりが出た:${d}:${topic}/${channel}`);
+      r['S1 手話:手がかりが出た'] = (r['S1 手話:手がかりが出た'] ?? 0) + 1;
+    }
+  },
+  signPerceived(p: boolean) {
+    const x = stack[stack.length - 1];
+    if (x.sign) x.sign.perceived = p;
+  },
+  signDone() {
+    const x = stack[stack.length - 1];
+    const v = x.sign;
+    if (!v || !v.cue) {
+      x.sign = null;
+      return;
+    }
+    const r = pv(v.l.id, x.speaker.id);
+    if (v.perceived === false) {
+      bump(`S2 知覚していない（動かない）:${v.key}`);
+      r['S2 手話:知覚していない'] = (r['S2 手話:知覚していない'] ?? 0) + 1;
+    } else if (!v.l.contacts.some((m) => m.fromId === x.speaker.id)) {
+      bump(`S3 器に話し手がいない（動かない）:${v.key}`);
+      bump(`S3 器に話し手がいない（動かない）:${v.key}:${x.topic}/${x.channel}`);
+      r['S3 手話:器にいない'] = (r['S3 手話:器にいない'] ?? 0) + 1;
+    }
+    x.sign = null;
+  },
+  move(observer: WorldAgent, cm: ContactMemory, how0: string, before: number[] | null, perceived: boolean) {
     if (!perceived) return;
     const x = stack[stack.length - 1];
+    const how = how0 === '見た行い' && x?.sign ? '見た行い(手話)' : how0;
     const ctxs = x ? `${x.topic}/${x.channel}` : '発話の外';
     const other = byIdNow.get(cm.fromId);
     const d = `${other ? tag(other) : '亡くなった人'}→${tag(observer)}`;
@@ -160,6 +206,11 @@ const bandOf = (v: number): string => (v >= 0.3 ? '≥0.3' : v >= 0.2 ? '0.2-0.3
     if (how === '声') {
       const r = pv(observer.id, cm.fromId);
       r[before ? 'C4 声で動いた（既にあった）' : 'C4 声で持ち始めた'] = (r[before ? 'C4 声で動いた（既にあった）' : 'C4 声で持ち始めた'] ?? 0) + 1;
+    }
+    if (how === '見た行い(手話)') {
+      const r = pv(observer.id, cm.fromId);
+      const k = before ? 'S4 手話で動いた（既にあった）' : 'S4 手話で持ち始めた';
+      r[k] = (r[k] ?? 0) + 1;
     }
     let p = prov.get(cm);
     if (!p || !before) {
@@ -209,7 +260,7 @@ for (let t = 0; t < ticks; t++) {
       if (!p) pairs.set(k, (p = { guessed: false }));
       const mem = a.contacts.find((x) => x.fromId === o.id);
       const r = pairVoice.get(`${a.id}>${o.id}`) ?? {};
-      const hist = Object.keys(r).length ? Object.keys(r).sort().join('＋') : '持ち主が相手の声を一度も hearVoice で受けていない';
+      const hist = Object.keys(r).length ? Object.keys(r).sort().join('＋') : '持ち主が相手の声・手話を一度も受けていない（hearVoice・seeSign とも）';
       bump(`R 蓄積の呼び出し:${dir}`);
       if (!mem) {
         bump(`R 蓄積の呼び出し:${dir}:器に載っていなかった`);
@@ -245,7 +296,7 @@ console.log(
       pairsWithGuessEver: [...pairs.values()].filter((p) => p.guessed).length,
       mateOffers: (mateConsentSummary(state) as any)?.offers ?? null,
       counts: Object.fromEntries(Object.entries(c).sort()),
-      wiVoice: Object.fromEntries(Object.entries(state.familyMeter.counts).filter(([k]) => k.startsWith('W推量:声:') || k.startsWith('W推量:推量が更新された:声') || k.startsWith('W推量:推量を持ち始めた（本人のWから）:声')).sort()),
+      wiVoice: Object.fromEntries(Object.entries(state.familyMeter.counts).filter(([k]) => k.startsWith('W推量:声:') || k.startsWith('W推量:見た行い:') || k.startsWith('W推量:推量が更新された:見た行い') || k.startsWith('W推量:推量を持ち始めた（本人のWから）:見た行い') || k.startsWith('W推量:推量が更新された:声') || k.startsWith('W推量:推量を持ち始めた（本人のWから）:声')).sort()),
     },
     null,
     1

@@ -25,7 +25,7 @@ import { bumpUpbringing } from './Upbringing';
 import { langOf } from '../models/WorldAgent';
 import { hearLanguage, mediateTalk } from './Languages';
 import { noteContact } from './Relations';
-import { guessOf, hearVoice, speechCue } from './WInference';
+import { guessOf, hearVoice, seeSign, speechCue } from './WInference';
 import { noteWI } from './WInferenceMeter';
 import { perceivesPerson } from './InterpreterSense';
 import type { SimulationWorldState } from '../models/WorldState';
@@ -302,7 +302,12 @@ export function utter(
     }
     // 2026-12-21 ユーザー判断：ふだんの語り・呼びかけの声が届いた（言葉の理解を掛ける前の正確さが閾値以上。下の talkLost と同じ届き方）こと自体を、
     // 聞き手の推量の手がかりにする（言葉で取れたかは問わない。緊急の声・手話は WInference.voiceCue が除く）。届かなかった聞き手には付かない
-    if (Math.min(def.maxFidelity, plain) >= UNDERSTAND_FIDELITY) hearVoice(state, l, speaker, sent.topic, channel, () => perceivesPerson(state, l, speaker));
+    if (Math.min(def.maxFidelity, plain) >= UNDERSTAND_FIDELITY) {
+      hearVoice(state, l, speaker, sent.topic, channel, () => perceivesPerson(state, l, speaker));
+      // 2026-12-22 ユーザー判断：手話（目で見る様式）が同じ届き方で届いたことを、見る側の推量の手がかり（見た行い）にする。
+      // 理解は問わない・知覚と器の前提・緊急の話題を除くことは声と対称（WInference.seeSign）。手話でない様式では何もしない
+      seeSign(state, l, speaker, sent.topic, channel, () => perceivesPerson(state, l, speaker));
+    }
     let got = Math.min(def.maxFidelity, plain * clarity);
     if (got < UNDERSTAND_FIDELITY) {
       // 言葉の隔たりで取れなかった時は、両方の言葉がわかる人が近くにいれば取り持つ（一段の伝え直しで正確さが落ちる）
