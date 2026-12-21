@@ -5,10 +5,11 @@
  * ここでは要素の名を決めない（決めるのは classifyBiome だけ）。乱数は使わない（揺らぎはシードの hash）。
  */
 
+import { profileHeight } from '../../data/terrain';
 import { WORLD_SCALE } from '../../data/worldScale';
-import { CAVES, COAST, LANDFORM_RULES, LIMESTONE } from '../../data/landforms';
+import { CAVES, COAST, CORAL, DEEP_WALL, LANDFORM_RULES, LIMESTONE } from '../../data/landforms';
 import {
-  CELLS, CELL_H_M, CELL_W_M, GEO_COLS, GEO_ROWS, NEIGHBORS, cellX, cellY, colOf, components, hash, nearestFrom, neighbor, openSwell, rowOf, smoothNoise, smoothstep,
+  CELLS, CELL_H_M, CELL_W_M, GEO_COLS, GEO_ROWS, NEIGHBORS, cellX, cellY, colOf, components, distanceFrom, hash, nearestFrom, neighbor, openSwell, rowOf, smoothNoise, smoothstep,
 } from './GeoGrid';
 
 /** 升ごとの性質（classifyBiome が読むもののすべて） */
@@ -55,6 +56,8 @@ export interface TraitFields {
 const CELL_KM2 = (CELL_W_M * CELL_H_M) / 1e6;
 /** 陸の突き出し方を見る距離（m） */
 const AROUND_M = 650;
+/** 海溝の底の標高（m。既存の基本勾配の下端 −600） */
+const DEEPEST_M = profileHeight(1, 0.5);
 
 export function measureTraits(f: {
   elevation: Float32Array; sea: Uint8Array; river: Uint8Array; flow: Uint8Array; rock: Float32Array; sand: Uint8Array;
@@ -160,8 +163,37 @@ export function limestoneBody(seed: number, elevation: Float32Array): Uint8Array
   return out;
 }
 
-/** 自然洞窟：鍾乳洞（石灰岩を地下水が溶かした洞）・海食洞（波が崖の基部をうがった洞） */
-export type CaveKind = 'karst' | 'sea';
+/**
+ * 珊瑚の石灰岩体（地形生成の性質）：浅く（光が届き、干潮でも干上がらない）、穏やかで、川の濁りから離れた海の、固い岩の海底。
+ * そのひとつながりが CORAL.minAreaKm2 以上の所だけ
+ */
+export function coralBody(f: { elevation: Float32Array; sea: Uint8Array; rock: Float32Array; swell: Float32Array; flow: Uint8Array; mouths: readonly number[] }): Uint8Array {
+  const clear = new Uint8Array(CELLS).fill(1);
+  for (const m of f.mouths) {
+    const d = distanceFrom(Uint8Array.from(clear, (_, i) => (i === m ? 1 : 0)));
+    const reach = CORAL.clearRiverM * Math.sqrt(Math.max(1, f.flow[m]));
+    for (let i = 0; i < CELLS; i++) if (d[i] < reach) clear[i] = 0;
+  }
+  const [top, foot] = CORAL.depthM;
+  const grows = Uint8Array.from(clear, (c, i) =>
+    c && f.sea[i] && -f.elevation[i] >= top && -f.elevation[i] <= foot && f.swell[i] <= CORAL.maxSwell && f.rock[i] >= CORAL.minRock ? 1 : 0);
+  const { label, sizes } = components(grows);
+  return grows.map((v, i) => (v && sizes[label[i]] * CELL_KM2 >= CORAL.minAreaKm2 ? 1 : 0));
+}
+
+/**
+ * 深海の岩壁（地形生成の性質）：海溝の深さで、堆積物がとどまれない急さに切れ落ちる海底。
+ * 岩の硬さの場（rock）は隆起した尾根と山地の岩だけを表すので読まない（海溝の壁では、急さそのものが下の岩盤を露出させる）
+ */
+export function deepWalls(f: { elevation: Float32Array; sea: Uint8Array; slope: Float32Array }): Uint8Array {
+  return Uint8Array.from(f.sea, (s, i) => (s && -f.elevation[i] >= DEEP_WALL.minDepthM && f.slope[i] >= DEEP_WALL.minGrade ? 1 : 0));
+}
+
+/**
+ * 自然洞窟：鍾乳洞（石灰岩を地下水が溶かした洞）・海食洞（波が崖の基部をうがった洞）・
+ * 珊瑚の海中洞窟（珊瑚の石灰岩体の中の洞）・海溝の海中洞窟（深海の岩壁の壁面の割れ目の洞）
+ */
+export type CaveKind = 'karst' | 'sea' | 'coral' | 'trench';
 
 export interface CaveSite {
   kind: CaveKind;
@@ -171,7 +203,7 @@ export interface CaveSite {
   depth: number;
   /** できやすさ（0〜1。深さはこれで決まる） */
   strength: number;
-  /** 海食洞：波の届く崖の高さ（m）と、うねりの割合。鍾乳洞：最も近い川までの距離（m） */
+  /** 海食洞：波の届く崖の高さ（m。ほかは 0）と、うねりの割合。鍾乳洞：最も近い川までの距離（m） */
   cliffM: number;
   swell: number;
   riverDistM: number;
@@ -181,30 +213,46 @@ export interface CaveSite {
  * 洞窟のできる所：条件を満たす升のうち、できやすい所から順に、間 CAVES.spacingM を空けて置く（数の目標は持たない）
  *  - 鍾乳洞：石灰岩体の中（湖・川の升を除く）。水の集まる谷に近いほどできやすい
  *  - 海食洞：岩壁（cliff）のうち、基部が波打ち際に接する所。うねりが強く、崖が高いほどできやすい
+ *  - 珊瑚の海中洞窟：珊瑚の石灰岩体（coralRock）の中。岩体の縁から内へ入るほど（岩体が厚いほど）できやすい
+ *  - 海溝の海中洞窟：深海の岩壁（deepWall）の壁面。壁が急で、深いほどできやすい
+ * 陸の2種を先に置き、海中の2種はその後に、置いた洞窟すべてから間を空けて置く（海中の洞窟は陸の洞窟の位置を動かさない）
  */
 export function caveSites(seed: number, f: {
   elevation: Float32Array; sea: Uint8Array; river: Uint8Array; lakeDepth: Float32Array; limestone: Uint8Array; cliff: Uint8Array;
+  coralRock: Uint8Array; deepWall: Uint8Array; slope: Float32Array;
   seaDistM: Float32Array; riverDistM: Float32Array; swell: Float32Array;
 }): CaveSite[] {
-  const all: CaveSite[] = [];
+  const land: CaveSite[] = [];
+  const under: CaveSite[] = [];
+  const coralCoreM = distanceFrom(Uint8Array.from(f.coralRock, (v) => 1 - v));
   const span = ([a, b]: readonly [number, number], k: number): number => a + (b - a) * k;
   for (let i = 0; i < CELLS; i++) {
     const x = cellX(i);
     const y = cellY(i);
-    if (f.sea[i] || x < CAVES.edge || x > 1 - CAVES.edge || y < CAVES.edge || y > 1 - CAVES.edge) continue;
+    if (x < CAVES.edge || x > 1 - CAVES.edge || y < CAVES.edge || y > 1 - CAVES.edge) continue;
     const base = { cell: i, x, y, swell: f.swell[i], riverDistM: f.riverDistM[i] };
     const jitter = hash(seed ^ 0xca7e, i);
+    if (f.sea[i]) {
+      if (f.coralRock[i]) {
+        const strength = 0.7 * Math.min(1, coralCoreM[i] / CAVES.coralCoreM) + 0.3 * jitter;
+        under.push({ ...base, kind: 'coral', strength, cliffM: 0, depth: span(CAVES.coralDepth, strength) });
+      } else if (f.deepWall[i]) {
+        const strength = 0.5 * Math.min(1, f.slope[i] - DEEP_WALL.minGrade) + 0.3 * Math.min(1, f.elevation[i] / DEEPEST_M) + 0.2 * jitter;
+        under.push({ ...base, kind: 'trench', strength, cliffM: 0, depth: span(CAVES.trenchDepth, strength) });
+      }
+      continue;
+    }
     if (f.limestone[i] && !f.river[i] && f.lakeDepth[i] <= 0) {
       const strength = 0.7 * Math.exp(-f.riverDistM[i] / 500) + 0.3 * jitter;
-      all.push({ ...base, kind: 'karst', strength, cliffM: 0, depth: span(CAVES.karstDepth, strength) });
+      land.push({ ...base, kind: 'karst', strength, cliffM: 0, depth: span(CAVES.karstDepth, strength) });
     }
     if (f.cliff[i] && f.seaDistM[i] <= CAVES.footM && f.elevation[i] >= CAVES.seaCliffM) {
       const strength = 0.5 * Math.min(1, f.swell[i] / 0.4) + 0.3 * Math.min(1, f.elevation[i] / 60) + 0.2 * jitter;
-      all.push({ ...base, kind: 'sea', strength, cliffM: f.elevation[i], depth: span(CAVES.seaDepth, strength) });
+      land.push({ ...base, kind: 'sea', strength, cliffM: f.elevation[i], depth: span(CAVES.seaDepth, strength) });
     }
   }
-  all.sort((a, b) => b.strength - a.strength || a.cell - b.cell);
   const out: CaveSite[] = [];
-  for (const s of all) if (!out.some((o) => Math.hypot(o.x - s.x, o.y - s.y) * WORLD_SCALE.sizeM < CAVES.spacingM)) out.push(s);
+  const easiest = (v: CaveSite[]): CaveSite[] => v.sort((a, b) => b.strength - a.strength || a.cell - b.cell);
+  for (const s of [...easiest(land), ...easiest(under)]) if (!out.some((o) => Math.hypot(o.x - s.x, o.y - s.y) * WORLD_SCALE.sizeM < CAVES.spacingM)) out.push(s);
   return out;
 }

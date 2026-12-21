@@ -2,7 +2,8 @@
  * 自然洞窟の分布（docs/natural-caves-spec-2026-12-13.md）
  *
  * 自然洞窟は地形の側の状態で、世界生成の時にシードで決まる。2026-12-22 から、帯域ごとの数ではなく成因で置く（ユーザー指示）：
- * 山間部の石灰岩体の中の鍾乳洞と、内海・外海の岩壁の付け根の海食洞（できる所と深さは models/Geography の caves）。
+ * 山間部の石灰岩体の中の鍾乳洞、内海・外海の岩壁の付け根の海食洞、珊瑚の石灰岩体の中の海中洞窟、深海の岩壁の海中洞窟
+ * （できる所と深さは models/Geography の caves）。
  * 掘った洞窟とは場所の origin で区別し、疲労と崩落（PlacePackets.wearPits・CaveIns）は両方に効く。
  * 洞窟は場所として履歴を持ち、初めて人が入った事・誰が入った事が残る。社会の側へは数字を渡さず、
  * 中の気候（壁が霧・風・熱を遮る）と、霧の中でも見分けられる洞窟の口（目印）として知覚される。
@@ -20,7 +21,7 @@ import { windSpeedAt } from './CoarseField';
 import { notePlace } from './PlacePackets';
 
 /** 洞窟の成り立ちごとの呼び名 */
-const LABEL: Record<CaveKind, string> = { karst: '鍾乳洞', sea: '海食洞' };
+const LABEL: Record<CaveKind, string> = { karst: '鍾乳洞', sea: '海食洞', coral: '珊瑚の海中洞窟', trench: '海溝の海中洞窟' };
 /** 入った人として覚えておく数（新しい順） */
 const VISITORS_MAX = 12;
 

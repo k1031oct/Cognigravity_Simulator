@@ -3,7 +3,8 @@
  *
  *   L1. 必須要素がすべてある（面積・数）
  *   L2. それぞれが成因の条件の上に載っている。できるだけ classifyBiome の読む値ではなく、標高・海・川の升から数え直して確かめる
- *   L3. 自然洞窟：鍾乳洞は石灰岩体の中だけ、海食洞は海に接した崖の付け根だけ。世界の状態の自然洞窟が地理の洞窟と一致
+ *   L3. 自然洞窟：鍾乳洞は石灰岩体の中だけ、海食洞は海に接した崖の付け根だけ、珊瑚の海中洞窟は珊瑚の石灰岩体の中だけ、
+ *       海溝の海中洞窟は深海の岩壁だけ。鍾乳洞・海食洞は 3e0b91a の報告の位置（reports/landforms/landform-<seed>.json）のまま。世界の状態の自然洞窟が地理の洞窟と一致
  *   L4. 帯域・要素・大きな地形を書くのは classifyBiome の結果だけ。要素・洞窟の位置・石灰岩体を読むのは地形の側だけ（民の判断は読まない）
  *   L5. 同じシードで同じ地形・要素・洞窟。別のシードでは違う。進めても動かない
  *   L6. 枠：南が海（約3割）、大結晶は標高の最小の升で、内海の外
@@ -72,7 +73,7 @@ const hashGeo = (g: Geography): string => {
   };
   for (let i = 0; i < CELLS; i++) {
     mix(Math.round(g.elevation[i] * 1000));
-    mix(g.band[i] | (g.element[i] << 4) | (g.landform[i] << 8) | (g.limestone[i] << 12) | (g.river[i] << 13));
+    mix(g.band[i] | (g.element[i] << 4) | (g.landform[i] << 8) | (g.limestone[i] << 12) | (g.river[i] << 13) | (g.coralRock[i] << 14) | (g.deepWall[i] << 15));
   }
   for (const c of g.caves) {
     mix(c.cell);
@@ -179,6 +180,32 @@ for (const seed of seeds) {
   const seaCaves = g.caves.filter((c) => c.kind === 'sea');
   check(`L3. ${T} 鍾乳洞`, karst.length > 0 && karst.every((c) => g.limestone[c.cell] === 1 && g.elevation[c.cell] >= 110), `${karst.length} か所すべて石灰岩体（${(g.limestone.reduce((s, v) => s + v, 0) * KM2).toFixed(2)} km²）の中・標高 110 m 以上`);
   check(`L3. ${T} 海食洞`, seaCaves.length > 0 && seaCaves.every((c) => isE(c.cell, 'cliff') && around(c.cell).some((j) => g.sea[j]) && g.rock[c.cell] >= 0.5), `${seaCaves.length} か所すべて岩壁の升で隣が海（外海の側 ${seaCaves.filter((c) => c.swell > 0.17).length}・内海の側 ${seaCaves.filter((c) => c.swell <= 0.17).length}。離島・陸繋島に ${seaCaves.filter((c) => ['island', 'tied_island'].includes(LANDFORMS[g.landform[c.cell]])).length}）`);
+  // 珊瑚：岩体の条件を、標高・岩・うねり・川の口からの直線距離で数え直す
+  const coralCells = Array.from({ length: CELLS }, (_, i) => i).filter((i) => g.coralRock[i] === 1);
+  const mouths = g.rivers.filter((r) => r.toSea).map((r) => r.cells.find((i) => g.sea[i]) ?? r.cells[r.cells.length - 1]);
+  const mouthFar = Math.min(...coralCells.flatMap((i) => mouths.map((j) => distM(i, j))));
+  const deepest = Math.min(...coralCells.map((i) => g.elevation[i]));
+  const shallowest = Math.max(...coralCells.map((i) => g.elevation[i]));
+  const bodies = groups((i) => g.coralRock[i] === 1);
+  const isleCells = [...form('island'), ...form('tied_island')];
+  const byIsle = coralCells.filter((i) => LANDFORMS[g.landform[i]] !== 'enclosed_water' && isleCells.some((j) => distM(i, j) <= 300)).length;
+  const inEnc = coralCells.filter((i) => LANDFORMS[g.landform[i]] === 'enclosed_water').length;
+  check(`L3. ${T} 珊瑚の石灰岩体`, coralCells.length > 0 && coralCells.every((i) => g.sea[i] === 1 && g.rock[i] >= 0.5 && g.swell[i] <= 0.36) && shallowest <= -4 && deepest >= -25 && mouthFar >= 360 && bodies.every((b) => b.length * KM2 >= 0.005),
+    `${coralCells.length} 升（${(coralCells.length * KM2).toFixed(3)} km²）、かたまり ${bodies.length}（${bodies.map((b) => `${b.length} 升 x ${(b.reduce((s, i) => s + col(i) + 0.5, 0) / b.length / GEO_COLS).toFixed(2)} y ${(b.reduce((s, i) => s + row(i) + 0.5, 0) / b.length / GEO_ROWS).toFixed(2)}`).join('・')}）、深さ ${(-shallowest).toFixed(1)}〜${(-deepest).toFixed(1)} m、うねりの最大 ${Math.max(...coralCells.map((i) => g.swell[i])).toFixed(2)}、岩の硬さの最小 ${Math.min(...coralCells.map((i) => g.rock[i])).toFixed(2)}、川の口から直線で最小 ${mouthFar.toFixed(0)} m、内海の中 ${inEnc}・内海の外で島まで 300 m 以内 ${byIsle}・その他 ${coralCells.length - inEnc - byIsle}`);
+  const coralCaves = g.caves.filter((c) => c.kind === 'coral');
+  const trench = g.caves.filter((c) => c.kind === 'trench');
+  check(`L3. ${T} 珊瑚の海中洞窟`, coralCaves.length > 0 && coralCaves.every((c) => g.coralRock[c.cell] === 1), `${coralCaves.length} か所、珊瑚の石灰岩体の外 ${coralCaves.filter((c) => g.coralRock[c.cell] !== 1).length}`);
+  const walls = Array.from({ length: CELLS }, (_, i) => i).filter((i) => g.deepWall[i] === 1);
+  const isWall = (i: number): boolean => g.sea[i] === 1 && g.elevation[i] <= -150 + 1e-3 && drop(i) >= 1 - 1e-4;
+  const deepSlope = Array.from({ length: CELLS }, (_, i) => i).filter((i) => g.sea[i] && g.elevation[i] <= -150).length;
+  check(`L3. ${T} 海溝の海中洞窟`, trench.length > 0 && walls.every(isWall) && trench.every((c) => g.deepWall[c.cell] === 1 && isWall(c.cell) && g.band[c.cell] === 6),
+    `${trench.length} か所、深海の岩壁の外 ${trench.filter((c) => !isWall(c.cell)).length}（岩壁 ${walls.length} 升＝${(walls.length * KM2).toFixed(2)} km²、深さ 150 m 以上の海底 ${deepSlope} 升のうち）、洞窟の深さ ${Math.min(...trench.map((c) => -g.elevation[c.cell])).toFixed(0)}〜${Math.max(...trench.map((c) => -g.elevation[c.cell])).toFixed(0)} m・勾配 ${Math.min(...trench.map((c) => drop(c.cell))).toFixed(2)}〜${Math.max(...trench.map((c) => drop(c.cell))).toFixed(2)}、すべて帯域6`);
+  // 陸の洞窟は、前の報告の位置・深さ・並びのまま
+  type Old = { kind: string; x: number; y: number; depth: number };
+  const old = (JSON.parse(readFileSync(`reports/landforms/landform-${seed}.json`, 'utf8')) as { caves: Old[] }).caves;
+  const onLand = g.caves.filter((c) => c.kind === 'karst' || c.kind === 'sea');
+  const moved = old.filter((o, k) => !onLand[k] || onLand[k].kind !== o.kind || Math.abs(onLand[k].x - o.x) > 1e-4 || Math.abs(onLand[k].y - o.y) > 1e-4 || Math.abs(onLand[k].depth - o.depth) > 0.051).length;
+  check(`L3. ${T} 陸の洞窟の位置`, onLand.length === old.length && moved === 0 && onLand.every((c, k) => g.caves[k] === c), `鍾乳洞・海食洞 ${onLand.length}＝3e0b91a の報告 ${old.length}、種・位置・深さ・並びの違うもの ${moved}`);
   let gap = Infinity;
   g.caves.forEach((a, k) => g.caves.slice(k + 1).forEach((b) => (gap = Math.min(gap, distM(a.cell, b.cell)))));
   const st = createInitialWorldState(seed);
@@ -216,10 +243,10 @@ for (const seed of seeds) {
   const calls = find(/\bclassifyBiome\(/);
   check('L4. classifyBiome', calls.length === 2 && calls.every((l) => l.startsWith('src/models/Geography.ts')), `定義と呼び出し ${calls.length}（${calls.join(' | ')}）`);
   const rules = find(/LANDFORM_RULES\.|= LANDFORM_RULES/).map((l) => l.split(':')[0]);
-  check('L4. 判定の値を読むファイル', [...new Set(rules)].every((f) => f === 'src/models/Geography.ts' || f === 'src/models/geo/PlaceTraits.ts'), [...new Set(rules)].join('・'));
-  const readers = [...new Set(find(/\b(elementAt|landformAt|limestone|seaAround|calmAreaKm2|LandformId|ElementId|ELEMENTS|LANDFORMS)\b|geographyFor\(\w+\)\.caves/).map((l) => l.split(':')[0]))];
+  check('L4. 判定の値を読むファイル', [...new Set(rules)].every((f) => ['src/models/Geography.ts', 'src/models/geo/PlaceTraits.ts', 'src/data/landforms.ts'].includes(f)), [...new Set(rules)].join('・'));
+  const readers = [...new Set(find(/\b(elementAt|landformAt|limestone|coralRock|deepWall|seaAround|calmAreaKm2|LandformId|ElementId|ELEMENTS|LANDFORMS)\b|geographyFor\(\w+\)\.caves/).map((l) => l.split(':')[0]))];
   const allowed = ['src/data/landforms.ts', 'src/models/Geography.ts', 'src/models/geo/PlaceTraits.ts', 'src/engine/space/NaturalCaves.ts'];
-  check('L4. 要素・石灰岩体・洞窟の位置を読むファイル', readers.every((f) => allowed.includes(f)), `${readers.join('・')}（地形の側の4ファイルの外 ${readers.filter((f) => !allowed.includes(f)).length}）`);
+  check('L4. 要素・石灰岩体・珊瑚の岩体・深海の岩壁・洞窟の位置を読むファイル', readers.every((f) => allowed.includes(f)), `${readers.join('・')}（地形の側の4ファイルの外 ${readers.filter((f) => !allowed.includes(f)).length}）`);
 }
 
 console.log(out.join('\n'));

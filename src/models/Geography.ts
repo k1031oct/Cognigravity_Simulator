@@ -11,7 +11,7 @@
  *  - バイオーム（帯域）と要素（内海・密林・岩壁など。data/landforms）：升ごとの性質（models/geo/PlaceTraits）から引く。
  *    正本は classifyBiome の1つだけで、bandAt・elementAt・landformAt はその結果を升から読む。y だけで決める経路は置かない。
  *    要素は地形の側の分類で、民の振る舞いには結び付けていない（民・生き物・流体が読むのは帯域）
- *  - 自然洞窟（caves）：石灰岩体の中の鍾乳洞と、波の届く岩壁の付け根の海食洞
+ *  - 自然洞窟（caves）：石灰岩体の中の鍾乳洞、波の届く岩壁の付け根の海食洞、珊瑚の石灰岩体の中と深海の岩壁の海中洞窟
  *
  * 升の大きさ：横 GEO_COLS × 縦 GEO_ROWS（地面の升の4倍の細かさ。約32×21m）。
  */
@@ -24,7 +24,7 @@ import { CELLS, GEO_COLS, GEO_ROWS, cellX, cellY, distanceFrom, geoIndex, hash, 
 import { raiseRidges, type Uplift } from './geo/Uplift';
 import { buildTombolo, erodeCoast, seaOf, settleMud } from './geo/CoastProcess';
 import { carveRivers, damValleys, depositPlain, leaveOxbows, type DammedLake, type RiverPath } from './geo/RiverProcess';
-import { caveSites, limestoneBody, measureTraits, type CaveKind, type CaveSite, type PlaceTraits, type TraitFields } from './geo/PlaceTraits';
+import { caveSites, coralBody, deepWalls, limestoneBody, measureTraits, type CaveKind, type CaveSite, type PlaceTraits, type TraitFields } from './geo/PlaceTraits';
 
 export { GEO_COLS, GEO_ROWS, geoIndex, levelOfHeight };
 export type { RiverPath, CaveSite, CaveKind, PlaceTraits };
@@ -59,6 +59,9 @@ export interface Geography extends TraitFields {
   /** 岩の硬さ（0〜1）・石灰岩体＝1・沖積地の度合い（0〜1） */
   rock: Float32Array;
   limestone: Uint8Array;
+  /** 珊瑚の石灰岩体＝1・深海の岩壁＝1（洞窟のできる所。帯域・要素の判定は読まない） */
+  coralRock: Uint8Array;
+  deepWall: Uint8Array;
   alluvium: Float32Array;
   /** 升ごとのバイオーム・要素（ELEMENTS の番号）・大きな地形（LANDFORMS の番号）。3つとも classifyBiome の結果 */
   band: Uint8Array;
@@ -220,7 +223,11 @@ export function generateGeography(seed: number): Geography {
   const riverDistM = distanceFrom(flowing);
   const traits = measureTraits({ elevation, sea, river, flow, rock, sand });
   const limestone = limestoneBody(seed, elevation);
-  const base = { seed, elevation, level, sea, river, flow, lakeDepth, seaDistM, riverDistM, rock, limestone, alluvium, ...traits, rivers, dammedLakes, oxbows, uplift };
+  // 川の口：海へ注ぐ川が最初に海に入る升
+  const mouths = rivers.filter((r) => r.toSea).map((r) => r.cells.find((i) => sea[i]) ?? r.cells[r.cells.length - 1]);
+  const coralRock = coralBody({ elevation, sea, rock, swell: traits.swell, flow, mouths });
+  const deepWall = deepWalls({ elevation, sea, slope: traits.slope });
+  const base = { seed, elevation, level, sea, river, flow, lakeDepth, seaDistM, riverDistM, rock, limestone, coralRock, deepWall, alluvium, ...traits, rivers, dammedLakes, oxbows, uplift };
 
   const band = new Uint8Array(CELLS);
   const element = new Uint8Array(CELLS);
@@ -232,7 +239,7 @@ export function generateGeography(seed: number): Geography {
     landform[i] = LANDFORMS.indexOf(k.landform);
   }
   const cliff = Uint8Array.from(element, (e) => (ELEMENTS[e] === 'cliff' ? 1 : 0));
-  const caves = caveSites(seed, { elevation, sea, river, lakeDepth, limestone, cliff, seaDistM, riverDistM, swell: traits.swell });
+  const caves = caveSites(seed, { elevation, sea, river, lakeDepth, limestone, cliff, coralRock, deepWall, slope: traits.slope, seaDistM, riverDistM, swell: traits.swell });
   return { ...base, band, element, landform, caves, crystal: locateDeepest(elevation) };
 }
 

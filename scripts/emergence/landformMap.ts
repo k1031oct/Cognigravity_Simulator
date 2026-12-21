@@ -6,7 +6,7 @@
  *   - landform-<seed>-elevation.svg  標高図（陸は高さ、海は深さの段彩と、100m ごとの等高線）
  *   - landform-<seed>-elements.svg   要素の図（凡例・大きな地形の名つき）
  *   - landform-<seed>-bands.svg      帯域（民・生き物・流体が読む6帯域）の図
- *   - landform-<seed>-caves.svg      洞窟の位置図（石灰岩体・岩壁・鍾乳洞・海食洞）
+ *   - landform-<seed>-caves.svg      洞窟の位置図（石灰岩体・岩壁・珊瑚の石灰岩体・深海の岩壁と、4種の洞窟）
  *   - landform-<seed>-traits.svg     成因の性質（うねりの届く割合・湿り気・岩盤の露出・沖積地）
  *   - landform-<seed>.csv            升ごとの性質と分類
  *   - landform-<seed>.json           要素の面積、湖・島・洞窟・大結晶の位置
@@ -21,7 +21,7 @@ const deflateSync = deflateSyncRaw as (b: Uint8Array) => Uint8Array;
 import { ELEMENTS, ELEMENT_LABELS, LANDFORMS, LANDFORM_LABELS, LANDFORM_RULES, type ElementId } from '../../src/data/landforms';
 import { BANDS, BAND_DEFINITIONS, type BandId } from '../../src/data/biomes';
 import { WORLD_SCALE } from '../../src/data/worldScale';
-import { GEO_COLS, GEO_ROWS, generateGeography } from '../../src/models/Geography';
+import { GEO_COLS, GEO_ROWS, generateGeography, type CaveKind } from '../../src/models/Geography';
 
 declare const process: { argv: string[] };
 declare const Buffer: { from(b: Uint8Array): { toString(enc: string): string } };
@@ -157,19 +157,28 @@ writeFileSync(`${outDir}/landform-${seed}-bands.svg`, frame(`6帯域の図（シ
 
 /* ─────────── 洞窟の位置図 ─────────── */
 
-const caveMarks = g.caves.map((c) => c.kind === 'karst'
-  ? `<circle cx="${px(c.x)}" cy="${px(c.y)}" r="6" fill="#facc15" stroke="#111" stroke-width="1.5"/>`
-  : `<path d="M${px(c.x)} ${px(c.y) - 7}l7 12h-14z" fill="#f43f5e" stroke="#111" stroke-width="1.5"/>`).join('');
+const MARK: Record<CaveKind, (x: number, y: number) => string> = {
+  karst: (x, y) => `<circle cx="${x}" cy="${y}" r="6" fill="#facc15" stroke="#111" stroke-width="1.5"/>`,
+  sea: (x, y) => `<path d="M${x} ${y - 7}l7 12h-14z" fill="#f43f5e" stroke="#111" stroke-width="1.5"/>`,
+  coral: (x, y) => `<rect x="${x - 5.5}" y="${y - 5.5}" width="11" height="11" fill="#ffffff" stroke="#111" stroke-width="1.5"/>`,
+  trench: (x, y) => `<path d="M${x} ${y - 7.5}l7 7.5l-7 7.5l-7 -7.5z" fill="#67e8f9" stroke="#111" stroke-width="1.5"/>`,
+};
+const caveMarks = g.caves.map((c) => MARK[c.kind](px(c.x), px(c.y))).join('');
+const caveCount = (k: CaveKind): number => g.caves.filter((c) => c.kind === k).length;
 const caveBase = cellsUri((i) => {
   if (g.limestone[i]) return g.river[i] ? [40, 110, 240] : [150, 140, 220];
   const e = ELEMENTS[g.element[i]];
   if (e === 'cliff') return [160, 52, 38];
   if (e === 'river' || e === 'lake') return [40, 110, 240];
+  if (g.coralRock[i]) return [240, 130, 60];
+  if (g.deepWall[i]) return [30, 64, 120];
   if (g.sea[i]) return g.swell[i] <= LANDFORM_RULES.calmSwell ? [190, 226, 236] : [140, 180, 214];
   return mix([238, 236, 226], [196, 190, 176], g.elevation[i] / 500);
 });
 writeFileSync(`${outDir}/landform-${seed}-caves.svg`, frame(`自然洞窟の位置図（シード ${seed}）`, image(caveBase) + caveMarks, [
-  ['#facc15', `鍾乳洞（丸）${g.caves.filter((c) => c.kind === 'karst').length} か所`], ['#f43f5e', `海食洞（三角）${g.caves.filter((c) => c.kind === 'sea').length} か所`],
+  ['#facc15', `鍾乳洞（丸）${caveCount('karst')} か所`], ['#f43f5e', `海食洞（三角）${caveCount('sea')} か所`],
+  ['#ffffff', `珊瑚の海中洞窟（四角）${caveCount('coral')} か所`], ['#67e8f9', `海溝の海中洞窟（菱形）${caveCount('trench')} か所`],
+  ['rgb(240,130,60)', '珊瑚の石灰岩体'], ['rgb(30,64,120)', '深海の岩壁'],
   ['rgb(150,140,220)', '石灰岩体'], ['rgb(160,52,38)', '岩壁'], ['rgb(190,226,236)', `うねり ${LANDFORM_RULES.calmSwell} 以下の海`], ['rgb(140,180,214)', 'うねりの届く海'], ['rgb(40,110,240)', '川・湖'],
 ]));
 
@@ -191,12 +200,12 @@ writeFileSync(`${outDir}/landform-${seed}-traits.svg`, frame(`分類が読む空
 
 /* ─────────── 数字 ─────────── */
 
-const H = ['x', 'y', 'elevation_m', 'level', 'sea_dist_m', 'river_dist_m', 'swell', 'calm_area_km2', 'slope', 'bare_rock', 'alluvium', 'hand_m', 'wetness', 'sea_around', 'land_unit', 'limestone', 'lake_depth_m', 'band', 'element', 'landform'];
+const H = ['x', 'y', 'elevation_m', 'level', 'sea_dist_m', 'river_dist_m', 'swell', 'calm_area_km2', 'slope', 'bare_rock', 'alluvium', 'hand_m', 'wetness', 'sea_around', 'land_unit', 'limestone', 'lake_depth_m', 'band', 'element', 'landform', 'coral', 'deep_wall'];
 const n = (v: number, d: number): string => (Number.isFinite(v) ? v.toFixed(d) : '');
 const lines = [H.join(',')];
 for (let i = 0; i < CELLS; i++)
   lines.push([(((i % GEO_COLS) + 0.5) / GEO_COLS).toFixed(4), ((Math.floor(i / GEO_COLS) + 0.5) / GEO_ROWS).toFixed(4), n(g.elevation[i], 2), n(g.level[i], 4), n(g.seaDistM[i], 0), n(g.riverDistM[i], 0),
-    n(g.swell[i], 3), n(g.calmAreaKm2[i], 2), n(g.slope[i], 2), n(g.bareRock[i], 2), n(g.alluvium[i], 2), n(g.handM[i], 1), n(g.wetness[i], 2), n(g.seaAround[i], 2), g.landUnit[i], g.limestone[i], n(g.lakeDepth[i], 1), g.band[i], ELEMENTS[g.element[i]], LANDFORMS[g.landform[i]]].join(','));
+    n(g.swell[i], 3), n(g.calmAreaKm2[i], 2), n(g.slope[i], 2), n(g.bareRock[i], 2), n(g.alluvium[i], 2), n(g.handM[i], 1), n(g.wetness[i], 2), n(g.seaAround[i], 2), g.landUnit[i], g.limestone[i], n(g.lakeDepth[i], 1), g.band[i], ELEMENTS[g.element[i]], LANDFORMS[g.landform[i]], g.coralRock[i], g.deepWall[i]].join(','));
 writeFileSync(`${outDir}/landform-${seed}.csv`, lines.join('\n') + '\n');
 
 const count = (e: Uint8Array, table: readonly string[], labels: Record<string, string>): Record<string, { km2: number; share: number }> =>
@@ -224,8 +233,10 @@ const out = {
   oxbows: g.oxbows.map((o) => ({ ...at(o[Math.floor(o.length / 2)]), cells: o.length })),
   uplift: g.uplift,
   limestoneKm2: r4(karst * CELL_KM2),
-  caves: g.caves.map((c) => ({ kind: c.kind, x: r4(c.x), y: r4(c.y), depth: Math.round(c.depth * 10) / 10, elevationM: Math.round(g.elevation[c.cell]), band: g.band[c.cell], swell: Math.round(c.swell * 100) / 100, riverDistM: Math.round(c.riverDistM), landform: LANDFORMS[g.landform[c.cell]] })),
+  coralKm2: r4(g.coralRock.reduce((s, v) => s + v, 0) * CELL_KM2),
+  deepWallKm2: r4(g.deepWall.reduce((s, v) => s + v, 0) * CELL_KM2),
+  caves: g.caves.map((c) => ({ kind: c.kind, x: r4(c.x), y: r4(c.y), depth: Math.round(c.depth * 10) / 10, elevationM: Math.round(g.elevation[c.cell]), band: g.band[c.cell], swell: Math.round(c.swell * 100) / 100, riverDistM: Math.round(c.riverDistM), slope: Math.round(g.slope[c.cell] * 100) / 100, landform: LANDFORMS[g.landform[c.cell]] })),
   crystal: g.crystal,
 };
 writeFileSync(`${outDir}/landform-${seed}.json`, JSON.stringify(out, null, 1));
-console.log(JSON.stringify({ ...out, caves: `${g.caves.filter((c) => c.kind === 'karst').length} karst / ${g.caves.filter((c) => c.kind === 'sea').length} sea`, uplift: undefined }, null, 0));
+console.log(JSON.stringify({ ...out, caves: `${caveCount('karst')} karst / ${caveCount('sea')} sea / ${caveCount('coral')} coral / ${caveCount('trench')} trench`, uplift: undefined }, null, 0));

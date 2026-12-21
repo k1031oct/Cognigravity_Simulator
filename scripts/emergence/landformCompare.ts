@@ -3,7 +3,8 @@
  * 場所の範囲（東の内海まわり・西の大結晶まわり・要素）は、どちらも今回の地理の同じ升で数える（変更前の世界に要素はないので、「同じ場所」の意味）。
  * 帯域だけは、それぞれの世界の帯域で数える（変更前の帯域は reports/geography/geography-<seed>.csv）。
  *
- * 使い方: npx tsx scripts/emergence/landformCompare.ts <seed> <before.json> <now.json> <out.md>
+ * 使い方: npx tsx scripts/emergence/landformCompare.ts <seed> <before.json> <now.json> <out.md> [変更前の升ごとの表.csv]
+ * 5つ目を省くと変更前の帯域は reports/geography のもの。渡すと、その CSV の band の列を読む（例：landformMap.ts の CSV）
  */
 // @ts-ignore 型定義（@types/node）がない環境でも型検査を通す。実行は tsx
 import { readFileSync as readFileSyncRaw, writeFileSync as writeFileSyncRaw } from 'node:fs';
@@ -14,13 +15,15 @@ import { GEO_COLS, GEO_ROWS, generateGeography } from '../../src/models/Geograph
 import { WORLD_SCALE } from '../../src/data/worldScale';
 
 declare const process: { argv: string[] };
-const [, , seedArg, beforeFile, nowFile, outFile] = process.argv;
+const [, , seedArg, beforeFile, nowFile, outFile, bandFile] = process.argv;
 const seed = Number(seedArg);
 type Run = { grid: Record<string, Record<string, number>>; crystal: { x: number; y: number }; naturalCaves: { band: number }[]; caveStats: { entries: Record<string, number>; found: number; collapses: Record<string, number> } };
 const before = JSON.parse(readFileSync(beforeFile, 'utf8')) as Run;
 const now = JSON.parse(readFileSync(nowFile, 'utf8')) as Run;
 const g = generateGeography(seed);
-const oldBand = readFileSync(`reports/geography/geography-${seed}.csv`, 'utf8').trim().split('\n').slice(1).map((l) => Number(l.split(',').pop()));
+const oldRows = readFileSync(bandFile ?? `reports/geography/geography-${seed}.csv`, 'utf8').trim().split('\n').map((l) => l.split(','));
+const bandCol = oldRows[0].indexOf('band');
+const oldBand = oldRows.slice(1).map((r) => Number(r[bandCol]));
 const cx = (i: number): number => ((i % GEO_COLS) + 0.5) / GEO_COLS;
 const cy = (i: number): number => (Math.floor(i / GEO_COLS) + 0.5) / GEO_ROWS;
 const fromCrystal = (i: number): number => Math.hypot(cx(i) - g.crystal.x, cy(i) - g.crystal.y) * WORLD_SCALE.sizeM;

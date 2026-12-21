@@ -6,7 +6,7 @@
  * 値はすべて 2026-12-22 に新しく置いた（根拠は各行。既存の定数を使った所はその旨を書く）。参考の地形は九州・宮崎県。
  */
 
-import { GRADE_MAX, seaLevelOf } from './terrain';
+import { GRADE_MAX, profileHeight, seaLevelOf } from './terrain';
 
 /** 地表・水面の要素（升ごとに1つ） */
 export const ELEMENTS = [
@@ -157,6 +157,31 @@ export const LIMESTONE = {
   minHeightM: 110,
 } as const;
 
+/**
+ * 珊瑚の石灰岩体（地形生成の性質。2026-12-22 ユーザー判断）：暖かく浅く澄んだ穏やかな海で、固い岩の海底に珊瑚が積み重なった岩体。
+ * 地形に水温の値はないので、暖かさは「日の光の届く浅さ」と「沖の水と入れ替わりにくい穏やかさ」で見る
+ */
+export const CORAL = {
+  /** 深さの幅（m）：上端は干潮でも干上がらない深さ（潮の半幅 TIDE_M＝4）、下端は光の届く所（既存の珊瑚棚の下端の段 0.84＝25 m） */
+  depthM: [TIDE_M, -profileHeight(0.84, 0.5)] as const,
+  /** 穏やかさ：うねりの届く割合の上限（既存の、湾で水の動きが弱まる値と同じ。外海の荒い側に岩体はできない） */
+  maxSwell: LANDFORM_RULES.bayMudSwell,
+  /** 珊瑚が付く固い海底：岩の硬さの下限（既存の「岩」の下限と同じ。泥や砂の底には付かない） */
+  minRock: LANDFORM_RULES.bareRock,
+  /** 澄んだ水：川の口からの隔たり（m）。川の濁りと真水の広がりとして、√流量（合わさった源の数）に掛ける。沖積地の片側の幅 330 m より少し広い */
+  clearRiverM: 400,
+  /** 岩体と呼ぶ広さの下限（km²。最も浅い洞窟〔深さ 5・半径 37 m〕の広さ 0.0043 km² が収まる） */
+  minAreaKm2: 0.005,
+} as const;
+
+/** 深海の岩壁（2026-12-22 ユーザー判断）：海溝の壁のうち、堆積物がとどまれず海底の岩盤が露出した所 */
+export const DEEP_WALL = {
+  /** 深さの下限（m。既存の段 0.90＝海溝の急な斜面が始まる所。150 m） */
+  minDepthM: -profileHeight(0.9, 0.5),
+  /** 勾配の下限（45°。堆積物がとどまれない勾配 0.6 と、海溝の斜面の基本勾配 約0.74〔段 0.90〜1〕を超えて切れ落ちる所） */
+  minGrade: 1,
+} as const;
+
 /** 自然洞窟 */
 export const CAVES = {
   /** 洞窟どうしの最小の間（m。既存の SPACING_M） */
@@ -170,4 +195,9 @@ export const CAVES = {
   footM: 40,
   /** 海食洞ができる崖の高さの下限（m。洞の天井が残る高さ） */
   seaCliffM: 15,
+  /** 海中洞窟の深さの幅（2dc07e4 までの珊瑚の海中洞窟・海溝の海中洞窟の値） */
+  coralDepth: [5, 10] as const,
+  trenchDepth: [6, 12] as const,
+  /** 珊瑚の海中洞窟：岩体の縁からこれだけ内（m）で、できやすさが最大になる（最も浅い洞窟の半径 37 m の2倍） */
+  coralCoreM: 75,
 } as const;
