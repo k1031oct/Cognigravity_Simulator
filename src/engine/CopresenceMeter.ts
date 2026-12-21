@@ -7,6 +7,9 @@
  *      AgentInteraction.applyAgentInteractionsAndMovement の個体対のループ（空間索引の候補）で、既存の距離条件を満たした組ごとに1回。
  *      経路＝伴侶形成の蓄積（人間同士）／伴侶形成の蓄積（意識直後の異種）／伴侶の摩擦（そばにいる1Tick）
  *  - 「居合わせ:接触:<経路>」：Relations.noteContact を呼ぶ箇所ごとに1回（会話で聞き取れた話し手／会話を取り持った人／記録の書き手）
+ *  - 「居合わせ:知覚した居合わせ:…」：Relations.notePerceivedPresence（本人が知覚した居合わせの相手を本人の接触の記憶に書く経路）の一回ごと。
+ *      新しく入れた／載っていた相手を書き直した、器から押し出した記憶の受け取り方・推量の有無・相手の種、入れたばかりの記憶自身が押し出された件
+ *  - 「居合わせ:蓄積のゲート:意識直後の異種:…」：AgentInteraction の意識直後の異種の蓄積で、知覚できた相手が本人の接触の記憶に載っていたか
  *  - 「居合わせ:最後に見た場所の更新:…」：MateBonds.addBondProgress で、相手を見た場所を更新した／しなかった
  *  - 「居合わせ:見えているか（seenById）:…」：Attention.seenById の呼び出しごと。見える距離の内に相手がいたが知覚できなかった件は、
  *      これまでの距離だけの判定なら現在位置を使っていた件（「旧（距離だけ）なら現在位置を使っていた」）
@@ -114,4 +117,29 @@ export function noteHumanoidGlobalTarget(state: SimulationWorldState, perceived:
 /** 今回は変えていない経路の事実（測定のみ）：免許の予期は、組織の領域の職人であることから積まれる（担い手の居合わせの判定なし） */
 export function noteLicenseMembership(state: SimulationWorldState): void {
   bumpFamily(state, '居合わせ:未変更:免許の予期:組織の領域の職人であることから積んだ（居合わせの判定なし）');
+}
+
+/** 知覚した居合わせの書き込み一回（Relations.notePerceivedPresence）。evicted＝押し出された記憶の内訳（無ければ null） */
+export function notePerceivedWrite(
+  state: SimulationWorldState,
+  a: WorldAgent,
+  o: WorldAgent,
+  fresh: boolean,
+  evicted: { via: string; guess: boolean; species: string; self: boolean } | null
+): void {
+  const P = `居合わせ:知覚した居合わせ:${spOf(a)}→${spOf(o)}:`;
+  bumpFamily(state, `${P}${fresh ? '新しく器に入れた' : '載っていた相手を書き直した'}`);
+  if (!evicted) return;
+  if (evicted.self) {
+    bumpFamily(state, `${P}入れたばかりの記憶がいちばん薄く、その場で押し出された`);
+    return;
+  }
+  bumpFamily(state, `${P}押し出した:受け取り方 ${evicted.via}`);
+  bumpFamily(state, `${P}押し出した:${evicted.guess ? '推量あり' : '推量なし'}`);
+  bumpFamily(state, `${P}押し出した:相手の種 ${evicted.species}`);
+}
+
+/** 意識直後の異種の蓄積のゲート：知覚できた相手が本人の接触の記憶に載っていたか */
+export function noteBondMemoryGate(state: SimulationWorldState, a: WorldAgent, inMemory: boolean): void {
+  bumpFamily(state, `居合わせ:蓄積のゲート:意識直後の異種:${spOf(a)}:${inMemory ? '接触の記憶に載っていた（積んだ）' : '接触の記憶に載っておらず積まなかった'}`);
 }

@@ -19,8 +19,11 @@ export interface ContactMemory {
   strength: number;
   /** 最後に受け取ったティック */
   refreshed: number;
-  /** どう受け取ったか */
-  via: 'talk' | 'record';
+  /**
+   * どう受け取ったか（最後に書いた経路）。'seen'＝本人が知覚した居合わせ（2026-12-21 ユーザー判断。Relations.notePerceivedPresence。
+   * 言葉の理解を条件にしない）
+   */
+  via: 'talk' | 'record' | 'seen';
   /**
    * 情報の話し手としての信頼（0〜1。無ければ中立 0.5）。鉱脈・脅威・作り方・記録が当たった・外れたで動く
    * （SpeakerTrust。2026-12-14 指示書 2.3）。取引や治療の成否は混ぜない

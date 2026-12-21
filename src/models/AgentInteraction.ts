@@ -4,7 +4,7 @@
 
 import { bodySpeed, reactionPush } from '../engine/ReactionMove';
 import { noteReactionMove } from '../engine/ReactionMoveMeter';
-import { asymmetricInfluence } from '../engine/Relations';
+import { asymmetricInfluence, notePerceivedPresence } from '../engine/Relations';
 import { spatialStep } from '../engine/space/SpatialMovement';
 import { mistOf } from '../engine/space/Climate';
 import { isInWater } from '../engine/space/Terrain';
@@ -36,7 +36,7 @@ import { guessOf, seeDeed } from '../engine/WInference';
 import { noteWI } from '../engine/WInferenceMeter';
 import { heldOffer, mateIntent } from '../engine/MateConsent';
 import { notePendingGate, noteOffererFix } from '../engine/MateConsentMeter';
-import { noteApproachPerception, noteCopresentBond, notePartnerHold } from '../engine/CopresenceMeter';
+import { noteApproachPerception, noteBondMemoryGate, noteCopresentBond, notePartnerHold } from '../engine/CopresenceMeter';
 import { bumpIndividual } from '../engine/IndividualMeter';
 import { noteW4Input } from '../engine/Upbringing';
 
@@ -156,6 +156,11 @@ export function applyAgentInteractionsAndMovement(
       ((agent.species === 'highlander' && other.species === 'abyssal') ||
         (agent.species === 'abyssal' && other.species === 'highlander'));
 
+    // 知覚した居合わせ → 本人の接触の記憶（2026-12-21 ユーザー判断。言葉の理解は条件にしない）。
+    // 範囲は伴侶形成の蓄積の居合わせと同じ：影響圏の内かつ 0.085k の内で、本人（agent）が相手を実際に知覚している時。
+    // 本人の番に本人の知覚を通して書く（世界の側からの一括書き込みはしない）。書いた後に、同じ Tick の蓄積のゲートが本人の記憶を読む
+    if (odist < influenceRadius && odist < 0.085 * k && perceivesPerson(state, agent, other)) notePerceivedPresence(state, agent, other);
+
     // 伴侶との接近維持（同行）：調べる箱の内にいて、いま実際に知覚できている伴侶だけ（既存の視界の定義。InterpreterSense.perceivesPerson）。
     // 霧・遮蔽で知覚できない伴侶の今の位置へは引かない（最後に見た場所への帰りは既存の目標の側：山の民の mateX・mateY など）
     if (agent.partnerId === other.id) {
@@ -274,7 +279,8 @@ export function applyAgentInteractionsAndMovement(
           nascentMayBond(agent, other) &&
           agent.cooldown === 0 &&
           other.cooldown === 0 &&
-          copresent(state, agent, other, '伴侶形成の蓄積（意識直後の異種）')
+          copresent(state, agent, other, '伴侶形成の蓄積（意識直後の異種）') &&
+          inContactMemory(state, agent, other)
         ) {
           // 伴侶形成の蓄積は相手ごと（MateBonds）。W4 の絶対値が押し、引力で偏り、W4 の差と斥力が鈍らせる。
           // 蓄積は、同じ場所にいて実際に知覚できた相手との間だけ（copresent）。
@@ -452,6 +458,16 @@ function copresent(state: SimulationWorldState, a: WorldAgent, o: WorldAgent, pa
   const seen = perceivesPerson(state, a, o);
   noteCopresentBond(state, path, seen);
   return seen;
+}
+
+/**
+ * 伴侶の蓄積のゲート（2026-12-21 ユーザー判断。M-09／M-12 の系路）：相手 o が本人 a の接触の記憶に載っている時だけ蓄積が進む。
+ * 載っていない相手との蓄積は進まない
+ */
+function inContactMemory(state: SimulationWorldState, a: WorldAgent, o: WorldAgent): boolean {
+  const known = a.contacts.some((c) => c.fromId === o.id);
+  noteBondMemoryGate(state, a, known);
+  return known;
 }
 
 /**

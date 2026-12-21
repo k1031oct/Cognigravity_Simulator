@@ -22,6 +22,7 @@ import { noteCausal } from './EmergenceMeter';
 import { moveGuess, type WCue } from './WInference';
 import { noteWI } from './WInferenceMeter';
 import { noteW4Input } from './Upbringing';
+import { notePerceivedWrite, spOf } from './CopresenceMeter';
 
 /** 受け手（行）× 送り手（列）の重み */
 export const ASYMMETRIC_W: readonly (readonly number[])[] = [
@@ -54,6 +55,39 @@ function liveStrength(state: SimulationWorldState, c: ContactMemory): number {
   return c.strength * Math.exp(-(state.tick - c.refreshed) / FADE_TICKS);
 }
 
+/** placeContact の結果：書いた記憶、新しく器に入れたか、器から押し出された記憶（無ければ null。書いた記憶自身のこともある） */
+interface Placed {
+  c: ContactMemory;
+  fresh: boolean;
+  evicted: ContactMemory | null;
+}
+
+/**
+ * 器の既存の規則で、id の人の記憶を一回書く（会話・記録・知覚した居合わせで共通）。
+ * あれば今の強さに add を積んで上限で止め、受け取った時刻と受け取り方を書き換える。なければ add の強さで新しく入れ、
+ * 器（8人分）を超えたら、いちばん薄れた記憶を押し出す（入れたばかりの記憶がいちばん薄ければ、それが押し出される）
+ */
+function placeContact(state: SimulationWorldState, list: ContactMemory[], id: number, add: number, via: ContactMemory['via']): Placed {
+  let c = list.find((x) => x.fromId === id);
+  if (c) {
+    c.strength = Math.min(STRENGTH_CAP, liveStrength(state, c) + add);
+    c.refreshed = state.tick;
+    c.via = via;
+    return { c, fresh: false, evicted: null };
+  }
+  c = { fromId: id, s: 0.5, pull: 0, push: 0, influence: 0, strength: add, refreshed: state.tick, via };
+  list.push(c);
+  let evicted: ContactMemory | null = null;
+  if (list.length > CAPACITY) {
+    // 器から押し出されるのは、いちばん薄れた記憶
+    let weakest = 0;
+    for (let i = 1; i < list.length; i++) if (liveStrength(state, list[i]) < liveStrength(state, list[weakest])) weakest = i;
+    evicted = list.splice(weakest, 1)[0];
+    state.relationStats.evicted++;
+  }
+  return { c, fresh: true, evicted };
+}
+
 /**
  * 会話・記録で sender から受け取った。2026-12-20（設計判断項目4。WInference）から、送り手の本物の W は受け取らない：
  * cue＝本人が見聞きした言動の手がかり（無ければ null）。本人が送り手を知覚していた（perceived）時だけ、cue で本人の推量（guessW）を動かす。
@@ -72,23 +106,7 @@ export function noteContact(
   // clarity：言葉の理解度（三言語。通じにくい相手から受けた記憶ほど弱く残り、W も動きにくい）
   if (senderId === listener.id || senderId < 0) return;
   const rs = state.relationStats;
-  const list = contactsOf(listener);
-  let c = list.find((x) => x.fromId === senderId);
-  if (c) {
-    c.strength = Math.min(STRENGTH_CAP, liveStrength(state, c) + clarity);
-    c.refreshed = state.tick;
-    c.via = via;
-  } else {
-    c = { fromId: senderId, s: 0.5, pull: 0, push: 0, influence: 0, strength: clarity, refreshed: state.tick, via };
-    list.push(c);
-    if (list.length > CAPACITY) {
-      // 器から押し出されるのは、いちばん薄れた記憶
-      let weakest = 0;
-      for (let i = 1; i < list.length; i++) if (liveStrength(state, list[i]) < liveStrength(state, list[weakest])) weakest = i;
-      list.splice(weakest, 1);
-      rs.evicted++;
-    }
-  }
+  const c = placeContact(state, contactsOf(listener), senderId, clarity, via).c;
   // 本人が見聞きした手がかりで推量を動かす（知覚していなければ動かさない）
   if (cue) {
     if (perceived) moveGuess(state, listener, c, cue, clarity, true);
@@ -142,6 +160,47 @@ export function noteContact(
   // 接触ごとの W の動き（測定器のみ）
   noteCausal(state, influence >= 0 ? 'w:接触で寄った' : 'w:接触で離れた');
   noteCausal(state, influence >= 0 ? 'w:寄った量' : 'w:離れた量', moved);
+}
+
+/**
+ * 知覚した居合わせの一回の書き込みの強さ。既存の経路で記録される一回の最小の強さ（会話・記録で「聞き取れた／読めた」と認める
+ * 最小の受け取り UNDERSTAND_FIDELITY 0.3 で書かれる記憶の強さ）と同じ大きさに置く。言葉を介さず姿だけを捉えた一回は、
+ * 言葉で受け取った一回より強くはしない。器の上限（3）・薄れ（600 Tick で 1/e）・押し出しは会話・記録と同じ規則
+ * （2026-12-21 ユーザー判断。言葉の理解はこの経路の条件にしない）
+ */
+export const PERCEIVED_PRESENCE_STRENGTH = 0.3;
+
+/**
+ * 本人 a が、いま知覚している居合わせの相手 o を、本人の接触の記憶に書く（2026-12-21 ユーザー判断）。
+ * 呼ぶ側（AgentInteraction）が、伴侶形成の蓄積と同じ距離（影響圏の内かつ 0.085k の内）で、本人が o を知覚している
+ * （InterpreterSense.perceivesPerson）ことを確かめた時だけ呼ぶ。世界の側から一括では書かない。
+ * 推量（guessW）は動かさない（推量は会話・記録の手がかりと、見た行い WInference.seeDeed で動く）。W も寄せない（W の伝播は別系統）。
+ * S・引力斥力・非対称の重みは、会話・記録と同じく本人の推量から読み直す（推量なしなら既定：0.5・0・0・0）
+ */
+export function notePerceivedPresence(state: SimulationWorldState, a: WorldAgent, o: WorldAgent): void {
+  if (o.id === a.id) return;
+  const r = placeContact(state, contactsOf(a), o.id, PERCEIVED_PRESENCE_STRENGTH, 'seen');
+  const c = r.c;
+  const g = c.guessW;
+  if (!g) {
+    c.s = 0.5;
+    c.pull = 0;
+    c.push = 0;
+    c.influence = 0;
+  } else {
+    const f = wForce(a.w, g);
+    c.s = calcAffinity(a.w, g);
+    c.pull = f.pull;
+    c.push = f.push;
+    c.influence = asymmetricInfluence(a.w, g);
+  }
+  let ev: { via: string; guess: boolean; species: string; self: boolean } | null = null;
+  if (r.evicted) {
+    const e = r.evicted;
+    const who = e === c ? o : state.agents.find((x) => x.id === e.fromId);
+    ev = { via: e.via, guess: !!e.guessW, species: who ? spOf(who) : '亡くなった人', self: e === c };
+  }
+  notePerceivedWrite(state, a, o, r.fresh, ev);
 }
 
 /** 記憶1件の関係値の重み：非対称の重み × 薄れた強さ × 話し手への信頼（中立0.5で1倍）。S は掛けない */
