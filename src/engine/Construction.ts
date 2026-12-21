@@ -192,5 +192,5 @@ export function collapseBuilding(state: SimulationWorldState, b: Building): void
 
 /** 建築の現場の呼び名（結晶化した施設の名、なければ形と機能の一般名） */
 function venueLabel(state: SimulationWorldState, p: BuildProject): string {
-  return venueAt(state, p.kind as FacilityId, p.x, p.y)?.name ?? genericName(venueDescriptor(p.kind as FacilityId, p.y));
+  return venueAt(state, p.kind as FacilityId, p.x, p.y)?.name ?? genericName(venueDescriptor(p.kind as FacilityId, p.x, p.y));
 }

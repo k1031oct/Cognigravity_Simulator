@@ -12,7 +12,7 @@ import { setMechanisms } from '../../src/engine/Mechanisms';
 import { mendThing } from '../../src/engine/space/Fatigue';
 import { reachableBands } from '../../src/engine/Harvesting';
 import { getSpeciesDefinition } from '../../src/models/EcosystemGrid';
-import { bandAt } from '../../src/data/biomes';
+import { bandAt } from '../../src/models/Geography';
 declare const process: { argv: string[] };
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 {
@@ -46,7 +46,7 @@ for (const species of ['highlander', 'abyssal'] as const) {
       const f0 = thing === 'dwelling' ? a.dwelling!.fatigue : a.toolFatigue;
       const r = mendThing(state, a);
       const f1 = thing === 'dwelling' ? a.dwelling!.fatigue : a.toolFatigue;
-      out.push(`${species}/${thing}/${label}（本人y=${y.toFixed(2)} 帯${bandAt(y)} 届く帯域[${reachableBands(a)}] 材の帯[${materialBands.length ? (thing === 'dwelling' ? materialBands : toolBands) : ''}]）: 戻り値${r} 生態系変化${(biomass(p) - eco0).toFixed(4)} 体力変化${a.energy - e0} 対象の疲労変化${(f1 - f0).toFixed(2)} mended増${st.mended[thing] - md0} mendNoMaterial増${st.mendNoMaterial - nm0}`);
+      out.push(`${species}/${thing}/${label}（本人y=${y.toFixed(2)} 帯${bandAt(0.5, y)} 届く帯域[${reachableBands(a)}] 材の帯[${materialBands.length ? (thing === 'dwelling' ? materialBands : toolBands) : ''}]）: 戻り値${r} 生態系変化${(biomass(p) - eco0).toFixed(4)} 体力変化${a.energy - e0} 対象の疲労変化${(f1 - f0).toFixed(2)} mended増${st.mended[thing] - md0} mendNoMaterial増${st.mendNoMaterial - nm0}`);
     }
   }
 }

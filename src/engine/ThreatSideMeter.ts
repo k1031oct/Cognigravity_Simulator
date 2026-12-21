@@ -11,6 +11,7 @@ import { preservedFoodTotal, rawFoodTotal } from '../models/EcosystemGrid';
 import { bumpFamily } from './FamilyMeter';
 import { meterScope } from './MeterScope';
 import type { Threat } from './ThreatSystem';
+import { levelOf } from '../models/Geography';
 
 export type ThreatGoalSource = 'prey' | 'leader' | 'wander' | 'home-den' | 'home-edge';
 const LABEL: Record<ThreatGoalSource, string> = {
@@ -32,7 +33,7 @@ const GATHER_GRID = 12;
 function omniscientGathering(t: Threat, def: ThreatDefinition, prey: readonly WorldAgent[]): { x: number; y: number } | null {
   const counts = new Map<number, { n: number; sx: number; sy: number }>();
   for (const a of prey) {
-    if (a.y < def.rangeY[0] || a.y > def.rangeY[1]) continue;
+    if (levelOf(a) < def.rangeLevel[0] || levelOf(a) > def.rangeLevel[1]) continue;
     const key = Math.min(GATHER_GRID - 1, Math.floor(a.x * GATHER_GRID)) * GATHER_GRID + Math.min(GATHER_GRID - 1, Math.floor(a.y * GATHER_GRID));
     const c = counts.get(key) ?? { n: 0, sx: 0, sy: 0 };
     c.n++;

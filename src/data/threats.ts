@@ -43,10 +43,10 @@ export interface ThreatDefinition {
   damage: number;
   /** この量だけ満たされたら帰る */
   satiety: number;
-  /** 現れる場所の y 範囲 */
-  spawnY: [number, number];
-  /** 入ってこられる y の範囲（棲み家の帯域から、獲物のいる帯域まで） */
-  rangeY: [number, number];
+  /** 現れる場所の地形の段の範囲（models/Geography。以前の y の範囲と同じ値） */
+  spawnLevel: [number, number];
+  /** 入ってこられる地形の段の範囲（棲み家の帯域から、獲物のいる帯域まで。以前の y の範囲と同じ値） */
+  rangeLevel: [number, number];
   /** 現れる基準確率（MacroTick ごと、動機1のとき） */
   spawnChance: number;
   /** 仕留めたときに得られる肉 */
@@ -58,31 +58,31 @@ export interface ThreatDefinition {
 export const THREAT_DEFINITIONS: Record<ThreatKind, ThreatDefinition> = {
   salt_eel: {
     label: '塩食いウツボ', trophic: 3, pack: [1, 1], hp: 30, speed: 0.007, sense: 0.14, damage: 4.0, satiety: 40,
-    spawnY: [0.74, 0.8], rangeY: [0.58, 0.82], spawnChance: 0.12, meat: 3, body: 1.5,
+    spawnLevel: [0.74, 0.8], rangeLevel: [0.58, 0.82], spawnChance: 0.12, meat: 3, body: 1.5,
   },
   memory_jelly: {
     label: '記憶クラゲ', trophic: 0, pack: [4, 8], hp: 5, speed: 0.003, sense: 0.06, damage: 0.6, satiety: 8,
-    spawnY: [0.72, 0.8], rangeY: [0.6, 0.82], spawnChance: 0.09, meat: 0, body: 0.3,
+    spawnLevel: [0.72, 0.8], rangeLevel: [0.6, 0.82], spawnChance: 0.09, meat: 0, body: 0.3,
   },
   twobreath_crab: {
     label: '二息ガニ', trophic: 2, pack: [6, 12], hp: 7, speed: 0.0045, sense: 0.08, damage: 0.4, satiety: 0.6,
-    spawnY: [0.62, 0.68], rangeY: [0.44, 0.7], spawnChance: 0.1, meat: 0.5, body: 0.2,
+    spawnLevel: [0.62, 0.68], rangeLevel: [0.44, 0.7], spawnChance: 0.1, meat: 0.5, body: 0.2,
   },
   mist_wolf: {
     label: '霧狼', trophic: 3, pack: [2, 4], hp: 14, speed: 0.006, sense: 0.12, damage: 2.5, satiety: 24,
-    spawnY: [0.18, 0.26], rangeY: [0.14, 0.5], spawnChance: 0.12, meat: 2, body: 0.8,
+    spawnLevel: [0.18, 0.26], rangeLevel: [0.14, 0.5], spawnChance: 0.12, meat: 2, body: 0.8,
   },
   scissor_shark: {
     label: '鋏鮫', trophic: 3, pack: [1, 2], hp: 26, speed: 0.0075, sense: 0.14, damage: 3.5, satiety: 36,
-    spawnY: [0.8, 0.88], rangeY: [0.62, 0.92], spawnChance: 0.12, meat: 4, body: 1.6,
+    spawnLevel: [0.8, 0.88], rangeLevel: [0.62, 0.92], spawnChance: 0.12, meat: 4, body: 1.6,
   },
   rock_devourer: {
     label: '岩喰いの巨獣', trophic: 4, pack: [1, 1], hp: 240, speed: 0.005, sense: 0.2, damage: 9, satiety: 80,
-    spawnY: [0.04, 0.1], rangeY: [0.03, 0.55], spawnChance: 0.05, meat: 20, body: 6,
+    spawnLevel: [0.04, 0.1], rangeLevel: [0.03, 0.55], spawnChance: 0.05, meat: 20, body: 6,
   },
   abyss_wyrm: {
     label: '深淵の海竜', trophic: 4, pack: [1, 1], hp: 260, speed: 0.006, sense: 0.2, damage: 10, satiety: 90,
-    spawnY: [0.9, 0.96], rangeY: [0.55, 0.97], spawnChance: 0.05, meat: 24, body: 8,
+    spawnLevel: [0.9, 0.96], rangeLevel: [0.55, 0.97], spawnChance: 0.05, meat: 24, body: 8,
   },
 };
 

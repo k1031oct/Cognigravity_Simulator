@@ -15,7 +15,7 @@ import { aliveById } from '../../src/engine/InstitutionExpectation';
 import { reachableBands } from '../../src/engine/Harvesting';
 import { CLOTHING_MATERIAL } from '../../src/engine/Exposure';
 import { getSpeciesDefinition } from '../../src/models/EcosystemGrid';
-import { bandAt } from '../../src/data/biomes';
+import { bandAt } from '../../src/models/Geography';
 import type { Concept, ConceptInstance } from '../../src/models/LearningTypes';
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
@@ -72,7 +72,7 @@ for (const species of ['human', 'highlander', 'abyssal'] as const) {
     state.tick = t0;
     const b1 = bandBiomass();
     const d = Object.keys(b1).map((k) => `帯${k}:${(b1[+k] - b0[+k]).toFixed(4)}`).join(' ');
-    out.push(`${species}/${label}（担い手y=${y.toFixed(2)} 帯${bandAt(y)} 届く帯域[${r}]）: 帯域別の生態系変化 ${d} 蓄え変化${(inst.stock - stock0).toFixed(4)}（上限5） 体力変化${keeper.energy - e0}`);
+    out.push(`${species}/${label}（担い手y=${y.toFixed(2)} 帯${bandAt(0.5, y)} 届く帯域[${r}]）: 帯域別の生態系変化 ${d} 蓄え変化${(inst.stock - stock0).toFixed(4)}（上限5） 体力変化${keeper.energy - e0}`);
     defs.forEach(({ sp }, i) => sp.patches.splice(0, sp.patches.length, ...saved[i]));
   }
   if (forcedFrom) keeper.species = forcedFrom;

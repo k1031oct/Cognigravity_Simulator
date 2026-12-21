@@ -21,7 +21,7 @@ import type { WorldAgent } from '../models/WorldAgent';
 import type { EnvClocks, Species } from '../models/types';
 import type { EcoProduct } from '../data/ecologyAndIndustries';
 import { getSpeciesDefinition, harvestProduct } from '../models/EcosystemGrid';
-import { bandAt } from '../data/biomes';
+import { bandAt, levelOf } from '../models/Geography';
 import { turbidityAt } from '../models/DecomposerLayer';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import { clamp } from '../utils/math';
@@ -72,12 +72,15 @@ export const DWELLING_MATERIAL: Record<Species, EcoProduct> = { human: 'material
 /** いまの場所と時刻の曝露（守りの前） */
 export function rawExposure(state: SimulationWorldState, a: WorldAgent, env: Pick<EnvClocks, 'rhythmProgress' | 'mistLevel'>): number {
   const t = TOLERANCE[a.species];
-  const altitude = a.y < 0.28 ? (0.28 - a.y) / 0.28 : 0;
-  const deep = a.y > 0.84 ? (a.y - 0.84) / 0.16 : 0;
+  // 高さ・深さは地形から：山の帯域なら段の高さ、深淵海溝の帯域なら段の深さ（以前の y の式を地形の段で）
+  const band = bandAt(a.x, a.y);
+  const level = levelOf(a);
+  const altitude = band <= 2 ? Math.max(0, (0.28 - level) / 0.28) : 0;
+  const deep = band >= 6 ? Math.max(0, (level - 0.84) / 0.16) : 0;
   // 夜の寒さと濃霧は足元の値（谷は霧が残り、水辺は冷えにくく、尾根は風で冷える。engine/space）
   const night = chillOf(a, env);
   const here = mistOf(a, env);
-  const mist = here > 0.45 && a.y < 0.5 ? (here - 0.45) / 0.55 : 0;
+  const mist = here > 0.45 && band <= 3 ? (here - 0.45) / 0.55 : 0;
   const murk = Math.min(1, 2 * turbidityAt(state.ecosystem.decomposer, a.x, a.y));
   return 0.8 * altitude * t[0] + 0.8 * deep * t[1] + 0.3 * night * t[2] + mist * t[3] + murk * t[4];
 }
@@ -170,7 +173,7 @@ function gatherClothingMaterial(
   const cloth0 = wearer.clothing;
   const clothSp0 = wearer.clothingSpecies;
   noteCausal(state, `${mk}試みた延べ（種族）:${a.species}`);
-  noteCausal(state, `${mk}試みた延べ（本人の帯域）:${bandAt(a.y)}`);
+  noteCausal(state, `${mk}試みた延べ（本人の帯域）:${bandAt(a.x, a.y)}`);
   noteCausal(state, `${mk}手の届く帯域に材の帯が${inReach ? '含まれていた' : '含まれていなかった'}`);
   if (!inReach) {
     noteCausal(state, `${mk}手の届く範囲になく採らなかった`);
@@ -183,7 +186,7 @@ function gatherClothingMaterial(
   const got = harvestProduct(state.ecosystem, material, effort, undefined, reach);
   if (got > 0) {
     noteCausal(state, `${mk}採れた件数（種族）:${a.species}`);
-    noteCausal(state, `${mk}採れた件数（本人の帯域）:${bandAt(a.y)}`);
+    noteCausal(state, `${mk}採れた件数（本人の帯域）:${bandAt(a.x, a.y)}`);
     noteCausal(state, `${mk}採れた量（計）`, got);
   }
   if (got < min) noteCausal(state, `${mk}手の届く範囲だったが最低量に足りなかった`);
@@ -447,7 +450,7 @@ function gatherDwellingMaterial(state: SimulationWorldState, a: WorldAgent, rout
     return d.product === material && reach.includes(d.band);
   });
   noteCausal(state, `${mk}試みた延べ（種族）:${a.species}`);
-  noteCausal(state, `${mk}試みた延べ（本人の帯域）:${bandAt(a.y)}`);
+  noteCausal(state, `${mk}試みた延べ（本人の帯域）:${bandAt(a.x, a.y)}`);
   noteCausal(state, `${mk}手の届く帯域に材の帯が${inReach ? '含まれていた' : '含まれていなかった'}`);
   noteCausal(state, `${mk}${inReach ? '手の届く帯域に材の帯が含まれていた' : '手の届く帯域に材の帯が含まれていなかった'}（種族）:${a.species}`);
   if (!inReach) {
@@ -457,7 +460,7 @@ function gatherDwellingMaterial(state: SimulationWorldState, a: WorldAgent, rout
   const got = harvestProduct(state.ecosystem, material, DWELLING_EFFORT, undefined, reach);
   if (got > 0) {
     noteCausal(state, `${mk}採れた件数（種族）:${a.species}`);
-    noteCausal(state, `${mk}採れた件数（本人の帯域）:${bandAt(a.y)}`);
+    noteCausal(state, `${mk}採れた件数（本人の帯域）:${bandAt(a.x, a.y)}`);
     noteCausal(state, `${mk}採れた量（計）`, got);
   }
   if (got < DWELLING_MIN) noteCausal(state, `${mk}手の届く範囲だったが最低量に足りなかった`);
@@ -523,7 +526,7 @@ export function buildDwellingAt(state: SimulationWorldState, a: WorldAgent, x: n
   a.dwelling = newDwelling(state, a, x, y);
   state.necessities.dwellingsBuilt[a.species]++;
   noteCausal(state, `${mk}住まいが建った件数（種族）:${a.species}`);
-  noteCausal(state, `${mk}住まいが建った件数（本人の帯域）:${bandAt(a.y)}`);
+  noteCausal(state, `${mk}住まいが建った件数（本人の帯域）:${bandAt(a.x, a.y)}`);
   return a.dwelling;
 }
 

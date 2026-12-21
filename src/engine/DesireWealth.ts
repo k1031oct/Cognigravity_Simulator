@@ -25,6 +25,7 @@ import { postPersonalQuest } from './QuestBoard';
 import { buyGood } from './Trade';
 import { inEconomyScope } from './LocalEconomy';
 import { desireStrength, satisfyDesire } from './Desires';
+import { yAtLevel } from '../models/Geography';
 
 /** 届くたびに目標が引き上がる割合（慣れ） */
 const HOARD_RAISE = 1.25;
@@ -173,7 +174,7 @@ function hire(state: SimulationWorldState, a: WorldAgent, d: AgentDesire): void 
     targetId: null,
     employerId: a.id,
     x: clamp(a.homeX + 0.06, 0.05, 0.95),
-    y: 0.54,
+    y: yAtLevel(clamp(a.homeX + 0.06, 0.05, 0.95), 0.54),
     slots: 2,
     expiresTick: state.tick + 80,
     text: `#${a.id}が人を雇い、資材の採取を任せる`,

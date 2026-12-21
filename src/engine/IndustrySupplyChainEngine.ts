@@ -52,7 +52,7 @@ import { FIRST_PRICES } from '../models/CommerceTypes';
 import { processDecomposers } from './DecomposerEngine';
 import { closeRound, noteFieldYield, noteSettleInputs, roundReady } from './WorkSettlement';
 import { bumpFamily } from './FamilyMeter';
-import { bandAt } from '../data/biomes';
+import { bandAt } from '../models/Geography';
 import { noteUsedGood } from './OwnGoods';
 
 const MACRO_PER_DAY = FOOD_DAY_TICKS / ECOLOGY_MACRO_TICK;
@@ -172,7 +172,7 @@ export function huntWildForFisher(state: SimulationWorldState, a: WorldAgent, ef
   const larder0 = rawFoodTotal(a.larder);
   const pouch0 = pouchTotal(a);
   noteCausal(state, `${mk}試みた延べ（種族）:${a.species}`);
-  noteCausal(state, `${mk}試みた延べ（本人の帯域）:${bandAt(a.y)}`);
+  noteCausal(state, `${mk}試みた延べ（本人の帯域）:${bandAt(a.x, a.y)}`);
   noteCausal(state, `${mk}手の届く帯域に rawFood の種が${inReach ? '含まれていた' : '含まれていなかった'}`);
   const take = partsTaker(state, a, 'work');
   const got = harvestWildFood(
@@ -180,7 +180,7 @@ export function huntWildForFisher(state: SimulationWorldState, a: WorldAgent, ef
     a.larder,
     effort,
     (id, amount) => {
-      noteCausal(state, `${mk}採れた種の帯域別内訳（本人の帯域:種の帯域）:${bandAt(a.y)}:${getSpeciesDefinition(id).band}`, amount);
+      noteCausal(state, `${mk}採れた種の帯域別内訳（本人の帯域:種の帯域）:${bandAt(a.x, a.y)}:${getSpeciesDefinition(id).band}`, amount);
       take(id, amount);
     },
     reach
@@ -193,7 +193,7 @@ export function huntWildForFisher(state: SimulationWorldState, a: WorldAgent, ef
     return;
   }
   noteCausal(state, `${mk}採れた件数（種族）:${a.species}`);
-  noteCausal(state, `${mk}採れた件数（本人の帯域）:${bandAt(a.y)}`);
+  noteCausal(state, `${mk}採れた件数（本人の帯域）:${bandAt(a.x, a.y)}`);
   noteCausal(state, `${mk}採れた量（計）`, got);
 }
 

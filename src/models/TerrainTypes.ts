@@ -7,6 +7,7 @@
 import type { Species } from './types';
 import { VANTAGE_FULL_M, VANTAGE_GAIN, VANTAGE_MIN, VANTAGE_RING_M, profileHeight } from '../data/terrain';
 import { WORLD_SCALE } from '../data/worldScale';
+import { terrainLevelAt } from './Geography';
 import { clamp } from '../utils/math';
 
 /** 外から数える累計：足し合わせるだけの表（キーはその場で増える） */
@@ -74,17 +75,20 @@ export function bilinear(v: readonly number[], cols: number, rows: number, x: nu
   return (v[i] * (1 - kx) + v[i + 1] * kx) * (1 - ky) + (v[i + cols] * (1 - kx) + v[i + cols + 1] * kx) * ky;
 }
 
-/** シードで決まる尾根と窪地（粗い層の hollow）から、地形を作る */
+/**
+ * 地形を作る：場所の地形の段（models/Geography。北ほど高い基本勾配＋大域のうねり＋川の谷。シードで決まる）の高さに、
+ * シードで決まる尾根と窪地（粗い層の hollow）の起伏を重ねる。呼ぶ前に useGeography で世界の地理にしておく
+ */
 export function createTerrain(hollow: readonly number[], hollowCols: number, hollowRows: number, cols: number, rows: number): TerrainState {
   const height: number[] = [];
   for (let r = 0; r < rows; r++)
     for (let c = 0; c < cols; c++) {
       const x = (c + 0.5) / cols;
       const y = (r + 0.5) / rows;
-      height.push(profileHeight(y, bilinear(hollow, hollowCols, hollowRows, x, y)));
+      height.push(profileHeight(terrainLevelAt(x, y), bilinear(hollow, hollowCols, hollowRows, x, y)));
     }
   // 見晴らしは起伏だけで比べる（山のふもとの平野を、山と比べて窪地と取り違えない）
-  const bump = height.map((h, i) => (h > 0 ? h - profileHeight((Math.floor(i / cols) + 0.5) / rows, 0.5) : 0));
+  const bump = height.map((h, i) => (h > 0 ? h - profileHeight(terrainLevelAt(((i % cols) + 0.5) / cols, (Math.floor(i / cols) + 0.5) / rows), 0.5) : 0));
   const ring = VANTAGE_RING_M / WORLD_SCALE.sizeM;
   const vantage = bump.map((b, i) => {
     const x = ((i % cols) + 0.5) / cols;

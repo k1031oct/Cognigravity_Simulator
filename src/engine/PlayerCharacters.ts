@@ -31,6 +31,7 @@ import { gatherPlace } from './Venues';
 import { buyToLarder } from './Trade';
 import { writeWhatIKnow } from './RecordedMedia';
 import { personalDailyFoodNeed } from './PopulationCarryingCapacity';
+import { clampToLevels, yAtLevel } from '../models/Geography';
 
 const DAY_PHASE = 23;
 const m = (state: SimulationWorldState, meters: number): number => metersToNorm(state.scale, meters);
@@ -45,7 +46,7 @@ function busiestPlace(state: SimulationWorldState): { x: number; y: number } {
   for (const t of liveTerritories(state)) if (!best || t.memberIds.length > best.memberIds.length) best = t;
   if (best) return { x: best.x, y: best.y };
   const hs = state.agents.filter((a) => a.species === 'human' && !a.player);
-  if (hs.length === 0) return { x: 0.5, y: 0.47 };
+  if (hs.length === 0) return { x: 0.5, y: yAtLevel(0.5, 0.47) };
   return { x: hs.reduce((s, a) => s + a.x, 0) / hs.length, y: hs.reduce((s, a) => s + a.y, 0) / hs.length };
 }
 
@@ -55,7 +56,7 @@ export function insertPlayer(state: SimulationWorldState, policy: PlayerPolicy, 
   const place = at ?? busiestPlace(state);
   // 世界の乱数の流れを消費しない別の乱数列（投入しなかった世界とのずれを、投入した人の行いだけにする）
   const rng = new SeededRandom((state.worldSeed * 7919 + state.tick * 31 + policy.length * 101) >>> 0);
-  const a = new WorldAgent(state.nextId++, 'human', place.x, clamp(place.y, 0.34, 0.6), state, rng);
+  const a = new WorldAgent(state.nextId++, 'human', place.x, clampToLevels(place.x, place.y, 0.34, 0.6), state, rng);
   a.player = policy;
   a.w = [...def.w];
   a.age = Math.round(a.maxAge * 0.3);
@@ -224,7 +225,7 @@ function act(state: SimulationWorldState, a: WorldAgent, rec: PlayerRecord): voi
         let bestD = -1;
         for (let i = 0; i < 24; i++) {
           const x = 0.1 + ((i * 0.37) % 0.8);
-          const y = 0.36 + ((i * 0.23) % 0.22);
+          const y = yAtLevel(x, 0.36 + ((i * 0.23) % 0.22));
           const d = ts.reduce((mn, t) => Math.min(mn, Math.hypot(t.x - x, t.y - y)), 9);
           if (d >= far && d > bestD) {
             bestD = d;

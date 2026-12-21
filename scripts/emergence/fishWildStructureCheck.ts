@@ -13,7 +13,7 @@ import { setMechanisms } from '../../src/engine/Mechanisms';
 import { reachableBands } from '../../src/engine/Harvesting';
 import { huntWildForFisher } from '../../src/engine/IndustrySupplyChainEngine';
 import { getSpeciesDefinition, harvestWildFood, rawFoodTotal } from '../../src/models/EcosystemGrid';
-import { bandAt } from '../../src/data/biomes';
+import { bandAt } from '../../src/models/Geography';
 import { meterOf } from '../../src/engine/EmergenceMeter';
 import type { BandId } from '../../src/data/biomes';
 
@@ -44,7 +44,7 @@ const ys = Array.from({ length: 101 }, (_, i) => i / 100);
 const reachAt = (y: number): BandId[] => { who.y = y; return reachableBands(who); };
 const partY = ys.find((y) => reachAt(y).length < rawBands.length && reachAt(y).some((b) => rawBands.includes(b)));
 const noneY = ys.find((y) => !reachAt(y).some((b) => rawBands.includes(b)));
-out.push(`届く帯域が rawFood の帯の一部だけになる位置: ${partY === undefined ? 'なし' : `y=${partY} 帯${bandAt(partY)} 届く[${reachAt(partY)}]`}／rawFood の帯が1つも届かない位置: ${noneY === undefined ? 'なし（構造上どの位置でも rawFood の帯が1つ以上届く）' : `y=${noneY}`}`);
+out.push(`届く帯域が rawFood の帯の一部だけになる位置: ${partY === undefined ? 'なし' : `y=${partY} 帯${bandAt(0.5, partY)} 届く[${reachAt(partY)}]`}／rawFood の帯が1つも届かない位置: ${noneY === undefined ? 'なし（構造上どの位置でも rawFood の帯が1つ以上届く）' : `y=${noneY}`}`);
 const savedLarder = JSON.parse(JSON.stringify(who.larder.food));
 for (const [label, y, zero] of [
   ['届く帯域＝rawFood の帯の一部（届かない帯にも種あり）', partY ?? 0.5, false],
@@ -60,7 +60,7 @@ for (const [label, y, zero] of [
   huntWildForFisher(state, who, 1.0);
   const b1 = bandBiomass();
   const d = rawBands.map((k) => `帯${k}:${((b1[k] ?? 0) - (b0[k] ?? 0)).toFixed(4)}`).join(' ');
-  out.push(`${label}（y=${y.toFixed(2)} 帯${bandAt(y)} 届く[${r}]）: 帯域別の生態系変化 ${d} 蓄え(生食料)変化${(rawFoodTotal(who.larder) - l0).toFixed(4)} パーツ変化${(pouchTotal() - p0).toFixed(4)} personalTaken変化${(takenOf() - t0).toFixed(4)} 体力変化${who.energy - e0}`);
+  out.push(`${label}（y=${y.toFixed(2)} 帯${bandAt(0.5, y)} 届く[${r}]）: 帯域別の生態系変化 ${d} 蓄え(生食料)変化${(rawFoodTotal(who.larder) - l0).toFixed(4)} パーツ変化${(pouchTotal() - p0).toFixed(4)} personalTaken変化${(takenOf() - t0).toFixed(4)} 体力変化${who.energy - e0}`);
   defs.forEach(({ sp }, i) => sp.patches.splice(0, sp.patches.length, ...saved[i]));
 }
 who.larder.food = savedLarder;

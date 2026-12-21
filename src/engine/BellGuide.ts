@@ -4,7 +4,7 @@
  * これまで、鈴守りが白霧の迷子のそば（0.05 の内）に着くと、迷子の y を 0.36 に書き換え（瞬間移動）、失語（isMute）を解き、
  * W を [0,0,0,0.2] に置き直していた。
  * ここでは：
- *  - 迷子は、霧の線（y<0.26）の向こうにいる、鈴守りの目に入る人（失語かどうかでは探さない。失語は霧の線の下へ戻った後も続く）
+ *  - 迷子は、霧の線（地形の段 0.26 より上）の向こうにいる、鈴守りの目に入る人（失語かどうかでは探さない。失語は霧の線の下へ戻った後も続く）
  *  - 鈴守りがそばに着き、迷子が鈴守りをいま知覚していれば（InterpreterSense.perceivesPerson：鈴の音・姿）、迷子は導かれた先
  *    （霧の線の下、以前の書き換え先と同じ高さ 0.36。本人の今いる x）を覚え、自分の足で歩いて戻る（既存の移動。霧の中では迷いうる）
  *  - 失語は解かない：世界のロア（無言の風鈴を越えて白霧に入りすぎると音声言語を失い、鈴守りに保護された者は指折り語で新しい人生を始める）に沿う。
@@ -16,11 +16,12 @@ import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import { perceivesPerson } from './InterpreterSense';
 import { bumpIndividual } from './IndividualMeter';
+import { yAtLevel } from '../models/Geography';
 
-/** 霧の線（失語・霧の毒の境と同じ高さ） */
-export const MIST_LINE_Y = 0.26;
-/** 導かれる先の高さ（以前の救助の書き換え先と同じ値） */
-const GUIDE_Y = 0.36;
+/** 霧の線（失語・霧の毒の境と同じ地形の段。以前の y と同じ値） */
+export const MIST_LINE_LEVEL = 0.26;
+/** 導かれる先の地形の段（以前の救助の書き換え先と同じ値） */
+const GUIDE_LEVEL = 0.36;
 
 /** 鈴守り w が迷子 lost のそばに着いた：迷子が鈴守りを知覚していれば、導かれた先を迷子が覚える */
 export function guideLost(state: SimulationWorldState, w: WorldAgent, lost: WorldAgent): void {
@@ -32,7 +33,7 @@ export function guideLost(state: SimulationWorldState, w: WorldAgent, lost: Worl
     bumpIndividual(state, '10 鈴守り:そばに着いたが迷子が鈴守りを知覚していない（導けない。Tick）');
     return;
   }
-  lost.guidedTo = { x: lost.x, y: GUIDE_Y, by: w.id };
+  lost.guidedTo = { x: lost.x, y: yAtLevel(lost.x, GUIDE_LEVEL), by: w.id };
   bumpIndividual(state, '10 鈴守り:迷子が鈴守りを知覚し、導かれた先を覚えた');
   if (lost.isMute) bumpIndividual(state, '10 鈴守り:導かれた迷子は失語のまま（指折り語）');
 }

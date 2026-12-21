@@ -13,6 +13,7 @@ import type { SimulationWorldState } from '../../models/WorldState';
 import type { WorldAgent } from '../../models/WorldAgent';
 import { spaceHash, coarseIndex, type PlacePacket, type SpaceState } from '../../models/SpaceTypes';
 import { BAND_DEFINITIONS, BANDS, type BandId } from '../../data/biomes';
+import { pointInBands } from '../../models/Geography';
 import type { WorldScale } from '../../data/worldScale';
 import { isSocialBeing } from '../../models/SpeciesSociety';
 import { windSpeedAt } from './CoarseField';
@@ -42,17 +43,16 @@ export function seedNaturalCaves(sp: SpaceState, seed: number, scale: WorldScale
   let k = 0;
   for (const band of BANDS) {
     const def = PER_BAND[band];
-    const [top, bottom] = BAND_DEFINITIONS[band].y;
-    const y0 = top + 0.01;
-    const y1 = Math.min(1 - EDGE, bottom) - 0.01;
     const count = Math.max(1, Math.round(def.count * share * share));
     for (let n = 0; n < count; n++) {
       let x = 0.5;
-      let y = (y0 + y1) / 2;
+      let y = 0.5;
       for (let t = 0; t < TRIES; t++) {
         k++;
-        x = EDGE + (1 - 2 * EDGE) * spaceHash(seed ^ 0xca7e, k * 2);
-        y = y0 + (y1 - y0) * spaceHash(seed ^ 0xca7e, k * 2 + 1);
+        // 帯域の場所（地形から引く）。世界の縁 EDGE の内
+        const at = pointInBands([band], spaceHash(seed ^ 0xca7e, k * 2), spaceHash(seed ^ 0xca7e, k * 2 + 1), EDGE, 1 - EDGE);
+        x = at.x;
+        y = Math.min(1 - EDGE, Math.max(EDGE, at.y));
         if (!placed.some((q) => Math.hypot(q.x - x, q.y - y) < norm(SPACING_M))) break;
       }
       placed.push({ x, y });

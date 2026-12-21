@@ -134,7 +134,7 @@ const ex = 0.4, ey = 0.7; // 塩食いウツボ（rangeY 0.58〜0.82）
 // 5. 帰る時：保持している巣へ（巣がなければ棲み家の側の縁へ）。そばの人へは向かわない
 {
   world([{ i: 0, x: ex + 60 / M, y: ey }]);
-  const edgeUp = THREAT_DEFINITIONS.salt_eel.spawnY[1] < 0.5;
+  const edgeUp = THREAT_DEFINITIONS.salt_eel.spawnLevel[1] < 0.5;
   const t = threat('salt_eel', ex, ey, { retreating: true });
   const y0 = t.y;
   step();

@@ -6,6 +6,7 @@
  */
 
 import type { Hypothesis } from './LearningTypes';
+import { yAtLevel } from './Geography';
 
 /** 結晶に刻まれた知識（仮説の写しと、刻んだ海の民の数） */
 export interface CrystalRecord {
@@ -23,5 +24,6 @@ export interface GreatCrystal {
 }
 
 export function createGreatCrystal(): GreatCrystal {
-  return { x: 0.5, y: 0.88, records: [] };
+  // 深海大結晶は世界の中ほどの x の、深淵の段 0.88 の所（地形から）
+  return { x: 0.5, y: yAtLevel(0.5, 0.88), records: [] };
 }

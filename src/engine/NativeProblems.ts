@@ -24,6 +24,7 @@ import { ABYSSAL_SHED_NOISE } from '../data/worldConstants';
 import { capacityPlaceOf, nodeRoomAt } from './PlaceCapacity';
 import { encounterProblem } from './LearningCycle';
 import { isSocialBeing } from '../models/SpeciesSociety';
+import { levelOf } from '../models/Geography';
 
 const band = (v: number): number => Math.min(0.75, Math.floor(clamp(v, 0, 99.9) / 25) * 0.25);
 
@@ -57,7 +58,7 @@ export function nativeSurface(state: SimulationWorldState, a: WorldAgent): numbe
     v[2] = Math.min(0.75, 0.25 * a.strandedCycles);
   } else if (a.species === 'highlander') {
     const late = a.age >= a.maxAge * NATIVE_LATE_LIFE;
-    v[3] = Math.min(0.75, 0.25 * a.strandedCycles + (late && a.y > 0.3 ? 0.5 : 0));
+    v[3] = Math.min(0.75, 0.25 * a.strandedCycles + (late && levelOf(a) > 0.3 ? 0.5 : 0));
     v[4] = late ? 0 : band(a.etherealness);
     v[5] = Math.min(0.75, clamp(a.wealth / 20, 0, 0.5) + (a.isRebel ? 0 : (a.rebellion / 100) * 0.5));
   }
@@ -81,7 +82,7 @@ export function nativeFailureOf(state: SimulationWorldState, a: WorldAgent): Nat
   }
   if (a.species === 'highlander') {
     const late = a.age >= a.maxAge * NATIVE_LATE_LIFE;
-    if (a.strandedCycles > 0 || (late && a.y > 0.3)) return 'weather';
+    if (a.strandedCycles > 0 || (late && levelOf(a) > 0.3)) return 'weather';
     if (!late && a.etherealness >= OVERMIST_FAILURE) return 'overmist';
     if (a.wealth >= VOW_WEALTH || (!a.isRebel && a.rebellion >= VOW_REBELLION)) return 'vow';
   }

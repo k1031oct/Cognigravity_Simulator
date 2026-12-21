@@ -13,7 +13,7 @@ import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { SeededRandom } from '../utils/prng';
 import { DENSITY_BRAKE, DENSITY_BRAKE_HUMANS, THREAT_DEFINITIONS, isApexKind, isPredatorKind, type ThreatKind } from '../data/threats';
-import { bandAt } from '../data/biomes';
+import { bandAt, clampToLevels, levelOf, yAtLevel } from '../models/Geography';
 import { getSpeciesDefinition, preservedFoodTotal, rawFoodTotal } from '../models/EcosystemGrid';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import { clamp } from '../utils/math';
@@ -45,11 +45,12 @@ export function planSpawn(state: SimulationWorldState, kind: ThreatKind, rng: Se
   const individuals = isPredatorKind(kind) || isApexKind(kind) ? availableIndividuals(state, kind) : null;
   const leader = individuals && individuals.length > 0 ? individuals[0] : null;
   let x = rng.range(0.15, 0.85);
-  let y = rng.range(def.spawnY[0], def.spawnY[1]);
+  // 出現の帯の段の場所（地形から。本人の x の列で段が届く所）
+  let y = yAtLevel(x, rng.range(def.spawnLevel[0], def.spawnLevel[1]));
   const den = leader ? denPlace(state, leader.denId) : null;
   if (den) {
     x = den.x;
-    y = clamp(den.y, def.rangeY[0], def.rangeY[1]);
+    y = clampToLevels(den.x, den.y, def.rangeLevel[0], def.rangeLevel[1]);
   }
   return { kind, individuals, leader, x, y, fromDen: den !== null };
 }
@@ -85,13 +86,13 @@ export function localMotive(plan: SpawnPlan, sensed: readonly WorldAgent[], stat
   switch (plan.kind) {
     case 'salt_eel':
       if (!plan.leader) return 0;
-      return clamp(hunger * (0.8 + 0.4 * shareOf(sensed, (a) => a.y > 0.6)), 0, 1) * (tideLevel > 0.55 ? 1 : 0.2);
+      return clamp(hunger * (0.8 + 0.4 * shareOf(sensed, (a) => levelOf(a) > 0.6)), 0, 1) * (tideLevel > 0.55 ? 1 : 0.2);
     case 'scissor_shark':
       if (!plan.leader) return 0;
-      return clamp(hunger * (0.8 + 0.4 * shareOf(sensed, (a) => a.y > 0.62)), 0, 1) * (tideLevel > 0.6 ? 1 : 0.15);
+      return clamp(hunger * (0.8 + 0.4 * shareOf(sensed, (a) => levelOf(a) > 0.62)), 0, 1) * (tideLevel > 0.6 ? 1 : 0.15);
     case 'mist_wolf':
       if (!plan.leader) return 0;
-      return clamp(hunger * (0.8 + 0.4 * shareOf(sensed, (a) => a.y < 0.42)), 0, 1) * (mistLevel > 0.45 ? 1 : 0.3);
+      return clamp(hunger * (0.8 + 0.4 * shareOf(sensed, (a) => levelOf(a) < 0.42)), 0, 1) * (mistLevel > 0.45 ? 1 : 0.3);
     case 'rock_devourer':
     case 'abyss_wyrm': {
       if (!plan.leader) return 0;
@@ -105,7 +106,7 @@ export function localMotive(plan: SpawnPlan, sensed: readonly WorldAgent[], stat
       let sum = 0;
       let k = 0;
       for (const a of sensed) {
-        const b = bandAt(a.y);
+        const b = bandAt(a.x, a.y);
         if (b !== 3 && b !== 4) continue;
         sum += Math.max(0, a.w[3] - 0.3) + a.noise / 250;
         k++;

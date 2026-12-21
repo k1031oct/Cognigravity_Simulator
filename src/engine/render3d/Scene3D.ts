@@ -12,7 +12,8 @@ import { computeEnvClocks } from '../../models/WorldState';
 import type { EnvClocks, Species } from '../../models/types';
 import { COARSE_COLS, COARSE_ROWS, GROUND_COLS, GROUND_ROWS, coarseIndex, spaceHash } from '../../models/SpaceTypes';
 import { bilinear } from '../../models/TerrainTypes';
-import { BAND_DEFINITIONS, bandAt, type BandId } from '../../data/biomes';
+import { type BandId } from '../../data/biomes';
+import { bandAt, pointInBands } from '../../models/Geography';
 import { ECO_SPECIES } from '../../data/ecologyAndIndustries';
 import { harvestDefOfEco } from '../../data/harvestDefinitions';
 import { seaLevelOf } from '../../data/terrain';
@@ -124,7 +125,7 @@ export interface Fog {
 
 export interface Scene3D {
   tick: number;
-  terrain: { cols: number; rows: number; cellWM: number; cellHM: number; height: readonly number[]; surfaces: { band: BandId; material: string }[] };
+  terrain: { cols: number; rows: number; cellWM: number; cellHM: number; height: readonly number[]; /** 地面の升ごと（行×列）の帯域と表面の材 */ surfaces: { band: BandId; material: string }[] };
   sea: Sea;
   sky: Sky;
   fog: Fog;
@@ -263,7 +264,6 @@ function ledgerCreatures(state: SimulationWorldState, sea: number, out: Creature
     const model = hd ? creatureModelOf(hd.id) : undefined;
     const sp = state.ecosystem.species.find((s) => s.speciesId === def.id);
     if (!model || !sp) return;
-    const [top, bottom] = BAND_DEFINITIONS[def.band].y;
     const n = sp.patches.length;
     sp.patches.forEach((b, pi) => {
       const fill = clamp(b / def.carryingCapacity, 0, 1);
@@ -273,8 +273,8 @@ function ledgerCreatures(state: SimulationWorldState, sea: number, out: Creature
         const hx = spaceHash(seed ^ 0x3d01, key);
         const hy = spaceHash(seed ^ 0x3d02, key);
         const hz = spaceHash(seed ^ 0x3d03, key);
-        const x = (pi + 0.05 + 0.9 * hx) / n;
-        const y = top + (Math.min(1, bottom) - top) * (0.05 + 0.9 * hy);
+        // パッチの x の幅の中で、その種の帯域（地形から引く）の場所
+        const { x, y } = pointInBands([def.band], 0.05 + 0.9 * hx, 0.05 + 0.9 * hy, pi / n, (pi + 1) / n);
         const ground = heightAt(state, x, y);
         const z = zOf(model, ground, sea, hz);
         if (z === null) {
@@ -445,8 +445,8 @@ export function buildScene3D(
     terrain: {
       cols: GROUND_COLS, rows: GROUND_ROWS, cellWM: state.scale.sizeM / GROUND_COLS, cellHM: state.scale.sizeM / GROUND_ROWS,
       height: state.space.terrain.height,
-      surfaces: Array.from({ length: GROUND_ROWS }, (_, r) => {
-        const band = bandAt((r + 0.5) / GROUND_ROWS);
+      surfaces: Array.from({ length: GROUND_ROWS * GROUND_COLS }, (_, i) => {
+        const band = bandAt(((i % GROUND_COLS) + 0.5) / GROUND_COLS, (Math.floor(i / GROUND_COLS) + 0.5) / GROUND_ROWS);
         return { band, material: GROUND_SURFACES[band].material };
       }),
     },

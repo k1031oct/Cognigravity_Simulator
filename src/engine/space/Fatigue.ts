@@ -23,7 +23,7 @@ import { CAVE_MATTER, NATURAL_CAVE_MATTER, DWELLING_MATTER, FACILITY_MATTER, FAT
 import { GRADE_MAX } from '../../data/terrain';
 import { getSpeciesDefinition, harvestProduct } from '../../models/EcosystemGrid';
 import type { EcoProduct } from '../../data/ecologyAndIndustries';
-import { bandAt } from '../../data/biomes';
+import { bandAt } from '../../models/Geography';
 import { reachableBands } from '../Harvesting';
 import { isAt } from '../Venues';
 import { noteCausal } from '../EmergenceMeter';
@@ -373,7 +373,7 @@ function mendPresent(state: SimulationWorldState, a: WorldAgent, t: MendTarget |
   const eco0 = mendProductBiomass(state, product);
   const snap0 = mendSnapshot(state, a, t);
   noteCausal(state, `${mk}試みた延べ（種族）:${a.species}`);
-  noteCausal(state, `${mk}試みた延べ（本人の帯域）:${bandAt(a.y)}`);
+  noteCausal(state, `${mk}試みた延べ（本人の帯域）:${bandAt(a.x, a.y)}`);
   noteCausal(state, `${mk}試みた延べ（材別）:${product}`);
   noteCausal(state, `${mk}手の届く帯域に材の帯が${inReach ? '含まれていた' : '含まれていなかった'}`);
   noteCausal(state, `${mk}${inReach ? '手の届く帯域に材の帯が含まれていた' : '手の届く帯域に材の帯が含まれていなかった'}（種族）:${a.species}`);
@@ -392,7 +392,7 @@ function mendPresent(state: SimulationWorldState, a: WorldAgent, t: MendTarget |
     return false;
   }
   noteCausal(state, `${mk}採れた件数（種族）:${a.species}`);
-  noteCausal(state, `${mk}採れた件数（本人の帯域）:${bandAt(a.y)}`);
+  noteCausal(state, `${mk}採れた件数（本人の帯域）:${bandAt(a.x, a.y)}`);
   noteCausal(state, `${mk}採れた件数（材別）:${product}`);
   noteCausal(state, `${mk}採れた量（計）`, got);
   a.energy -= MEND_ENERGY;
@@ -417,7 +417,7 @@ function mendPresent(state: SimulationWorldState, a: WorldAgent, t: MendTarget |
   }
   st.mended[t.thing]++;
   noteCausal(state, `${mk}成立した件数（種族）:${a.species}`);
-  noteCausal(state, `${mk}成立した件数（本人の帯域）:${bandAt(a.y)}`);
+  noteCausal(state, `${mk}成立した件数（本人の帯域）:${bandAt(a.x, a.y)}`);
   noteCausal(state, `${mk}成立した件数（材別）:${product}`);
   return true;
 }

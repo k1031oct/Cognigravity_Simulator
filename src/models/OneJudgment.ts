@@ -44,7 +44,7 @@ function familyNightStage(c: JudgeCtx): Point2D | null {
 
 /** 形を成していない身体（原型・人型・意識直後）：霧と潮珀・知覚した海の民・覚えた主と場所から（NascentBody） */
 function formingStage(c: JudgeCtx): Point2D | null {
-  if (c.body.formed || c.body.homeBandY === null) return null;
+  if (c.body.formed || c.body.homeBandLevel === null) return null;
   return behaveNascentHighlander(c.agent, c.state);
 }
 
@@ -53,7 +53,7 @@ function formingStage(c: JudgeCtx): Point2D | null {
  * 帯に縛られない身体の務め・職は、人里の暮らしの段の中（体力の線・導かれている途中が先）で扱う
  */
 function purposeStage(c: JudgeCtx): Point2D | null {
-  if (c.body.homeBandY === null) return null;
+  if (c.body.homeBandLevel === null) return null;
   const p = nativePurposeTarget(c.agent, c.env, c.state, c.rng, c.body);
   if (!p) return null;
   if (c.body.mistBody && c.agent.etherealness > 0) c.agent.etherealness = Math.max(0, c.agent.etherealness - HIGHLANDER_MIST_RECOVERY);

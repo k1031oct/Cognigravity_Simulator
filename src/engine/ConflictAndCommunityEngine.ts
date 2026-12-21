@@ -44,6 +44,7 @@ import { noteSkirmish, skirmishActor } from "./MiningSkirmishSense";
 import { perceivesPerson } from "./InterpreterSense";
 import { reportDeed } from './Renown';
 import { noteCrossIncident } from './OrganizationSystem';
+import { yAtLevel } from '../models/Geography';
 
 /** 干潮とみなす潮位 */
 const LOW_TIDE = 0.45;
@@ -301,7 +302,7 @@ function trySaltRiot(state: SimulationWorldState, humans: WorldAgent[]): void {
   // 強制塩化刑：首謀者は防波堤の礎石になる
   leader.saltLevel = 100;
   leader.energy = 0;
-  if (state.statues.length < 70) state.statues.push({ x: leader.x, y: 0.68 });
+  if (state.statues.length < 70) state.statues.push({ x: leader.x, y: yAtLevel(leader.x, 0.68) });
   for (const p of poor) p.rebellion = Math.max(0, p.rebellion - 10);
   recordConflict(
     state,

@@ -17,7 +17,8 @@ import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { InformationPacket } from '../models/InformationTypes';
 import type { EcoZone } from '../data/ecologyAndIndustries';
-import { bandAt, bandZone } from '../data/biomes';
+import { bandZone } from '../data/biomes';
+import { bandAt } from '../models/Geography';
 import type { BandId } from '../data/biomes';
 import { ECOLOGY_MACRO_TICK } from '../data/ecologyAndIndustries';
 import {
@@ -59,7 +60,7 @@ export function depositRemains(state: SimulationWorldState, a: WorldAgent): void
   addDetritusAt(d, a.x, a.y, size);
   d.stats.fromDeaths += size;
   d.stats.bodies++;
-  const band = bandAt(a.y);
+  const band = bandAt(a.x, a.y);
   d.deathPlaces[a.id] = { band, tick: state.tick, human: a.species === 'human' };
   depositFragments(state, a, band);
 }
@@ -133,7 +134,7 @@ function uptakeFragments(state: SimulationWorldState): void {
     else byCell.set(key, [f]);
   }
   for (const a of state.agents) {
-    const band = bandAt(a.y);
+    const band = bandAt(a.x, a.y);
     const list = byCell.get(`${band}:${patchAt(a.x, d.cells[band].length)}`);
     if (!list) continue;
     if (hash01(a.id, state.tick, 1) >= FRAGMENT_UPTAKE_CHANCE) continue;

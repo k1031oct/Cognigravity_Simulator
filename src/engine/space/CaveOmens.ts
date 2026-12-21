@@ -11,7 +11,7 @@ import type { SimulationWorldState } from '../../models/WorldState';
 import type { WorldAgent } from '../../models/WorldAgent';
 import type { OmenKind, PlacePacket } from '../../models/SpaceTypes';
 import { getSpeciesDefinition, harvestProduct } from '../../models/EcosystemGrid';
-import { bandAt } from '../../data/biomes';
+import { bandAt } from '../../models/Geography';
 import { reachableBands } from '../Harvesting';
 import { AT_VENUE_M } from '../Venues';
 import { noteCausal } from '../EmergenceMeter';
@@ -198,7 +198,7 @@ export function shoreUp(state: SimulationWorldState, a: WorldAgent, until: numbe
   const eco0 = shoreBiomass(state);
   const snap0 = shoreSnapshot(state, a, p);
   noteCausal(state, `${mk}試みた延べ（種族）:${a.species}`);
-  noteCausal(state, `${mk}試みた延べ（本人の帯域）:${bandAt(a.y)}`);
+  noteCausal(state, `${mk}試みた延べ（本人の帯域）:${bandAt(a.x, a.y)}`);
   noteCausal(state, `${mk}手の届く帯域に帯4が${inReach ? '含まれていた' : '含まれていなかった'}`);
   noteCausal(state, `${mk}${inReach ? '手の届く帯域に帯4が含まれていた' : '手の届く帯域に帯4が含まれていなかった'}（種族）:${a.species}`);
   if (!inReach) {
@@ -215,7 +215,7 @@ export function shoreUp(state: SimulationWorldState, a: WorldAgent, until: numbe
     return false;
   }
   noteCausal(state, `${mk}採れた件数（種族）:${a.species}`);
-  noteCausal(state, `${mk}採れた件数（本人の帯域）:${bandAt(a.y)}`);
+  noteCausal(state, `${mk}採れた件数（本人の帯域）:${bandAt(a.x, a.y)}`);
   noteCausal(state, `${mk}採れた量（計）`, got);
   a.energy -= SHORE_ENERGY;
   p.integrity = Math.min(1, p.integrity + SHORE_GAIN);
@@ -224,7 +224,7 @@ export function shoreUp(state: SimulationWorldState, a: WorldAgent, until: numbe
   state.space.stats.shored++;
   state.space.fatigue.mended.cave++;
   noteCausal(state, `${mk}成立した件数（種族）:${a.species}`);
-  noteCausal(state, `${mk}成立した件数（本人の帯域）:${bandAt(a.y)}`);
+  noteCausal(state, `${mk}成立した件数（本人の帯域）:${bandAt(a.x, a.y)}`);
   return true;
 }
 

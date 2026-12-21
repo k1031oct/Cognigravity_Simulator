@@ -16,11 +16,13 @@ import type { CrystalRecord } from '../models/GreatCrystalTypes';
 import { addMoment } from '../models/SpeciesEndowment';
 import { addHypothesis, confidenceOf } from './LearningCycle';
 import { learningOf } from './LearningVectors';
+import { levelOf } from '../models/Geography';
 
 /** 同期の番（id でずらす） */
 const SYNC_INTERVAL = 20;
 /** 大結晶と同期できる深さ（深淵海溝・外洋の帯） */
-const SYNC_Y = 0.82;
+/** 同期できる深さの地形の段（以前の y と同じ値） */
+const SYNC_LEVEL = 0.82;
 /** 結晶に刻む条件 */
 const DEPOSIT_MIN_CONFIRMED = 1;
 const DEPOSIT_MIN_CONFIDENCE = 0.5;
@@ -106,7 +108,7 @@ export function processGreatCrystal(state: SimulationWorldState): void {
   const phase = state.tick % SYNC_INTERVAL;
   for (const a of state.agents) {
     if (a.species !== 'abyssal' || a.id % SYNC_INTERVAL !== phase) continue;
-    if (a.cycleState !== 'home' || a.y < SYNC_Y || a.isRebel) continue;
+    if (a.cycleState !== 'home' || levelOf(a) < SYNC_LEVEL || a.isRebel) continue;
     deposit(state, a);
     receive(state, a);
   }

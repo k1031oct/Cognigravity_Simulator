@@ -37,6 +37,7 @@ import { noteFunnelDeath } from './IgnitionFunnel';
 import { noteCausal } from './EmergenceMeter';
 import { bumpThreatSpace } from './ThreatSpaceMeter';
 import { recordOrigin } from './NativeOrigin';
+import { yAtLevel } from '../models/Geography';
 
 /** 海・山の民が死んだ時、空きに応じて生まれ直す力を溜め、満ちていれば1体が生まれ直す */
 function accumulateRebirth(state: SimulationWorldState, species: 'highlander' | 'abyssal'): boolean {
@@ -82,12 +83,12 @@ function redifferentiate(state: SimulationWorldState, a: WorldAgent, to: 'abyssa
   a.gestationTimer = 0;
   if (to === 'abyssal') {
     a.role = '殻の民(深海同化)';
-    a.y = 0.86;
+    a.y = yAtLevel(a.x, 0.86);
     a.saltLevel = 0;
     a.noise = Math.max(a.noise, 40);
   } else {
     a.role = '風の民(山頂昇華)';
-    a.y = 0.14;
+    a.y = yAtLevel(a.x, 0.14);
     a.etherealness = 30;
   }
   state.rediffCount++;
@@ -133,7 +134,8 @@ export function processLifeCycleAndFates(state: SimulationWorldState, rng: Seede
       releasePartner(state, a);
       if (accumulateRebirth(state, 'highlander')) {
         state.reemergedCount++;
-        const reborn = new WorldAgent(state.nextId++, 'highlander', rng.range(0.12, 0.88), 0.24, state, rng);
+        const bx = rng.range(0.12, 0.88);
+        const reborn = new WorldAgent(state.nextId++, 'highlander', bx, yAtLevel(bx, 0.24), state, rng);
         // 元＝この枠の死んだ個体 a（親の記録の片方だけ。NativeOrigin）
         recordOrigin(state, reborn, '再出現', a);
         state.agents.splice(i, 1, reborn);
@@ -155,9 +157,10 @@ export function processLifeCycleAndFates(state: SimulationWorldState, rng: Seede
       depositRemains(state, a);
       state.coreMemory += 25;
       releasePartner(state, a);
+      const rx = clamp(a.x + rng.range(-0.08, 0.08), 0.1, 0.9);
       state.reefNodes.push({
-        x: clamp(a.x + rng.range(-0.08, 0.08), 0.1, 0.9),
-        y: rng.range(0.84, 0.96),
+        x: rx,
+        y: yAtLevel(rx, rng.range(0.84, 0.96)),
         size: rng.range(7, 13),
       });
       if (state.reefNodes.length > 40) state.reefNodes.shift();
@@ -307,7 +310,7 @@ export function processEnvironmentMaintenance(
     state.veinCredit -= 1;
     const nodeValue = rng.range(16, SHIOHAKU_NODE_VALUE_MAX);
     const x = rng.range(0.15, 0.85);
-    const y = rng.range(0.69, 0.78);
+    const y = yAtLevel(x, rng.range(0.69, 0.78));
     const place = capacityPlaceOf(x, y);
     const rose = nodeRoomAt(state, place);
     noteRise(state, place, rose);

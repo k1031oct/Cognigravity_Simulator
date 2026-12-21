@@ -12,7 +12,7 @@ import type { Concept, ConceptInstance } from '../models/LearningTypes';
 import { getSpeciesDefinition, harvestProduct } from '../models/EcosystemGrid';
 import { noteCausal } from './EmergenceMeter';
 import { reachableBands } from './Harvesting';
-import { bandAt } from '../data/biomes';
+import { bandAt } from '../models/Geography';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import { CLOTHING_MATERIAL } from './Exposure';
 import { experienceConcept } from './ConceptViews';
@@ -45,7 +45,7 @@ function forageForStore(state: SimulationWorldState, inst: ConceptInstance, keep
   const stock0 = inst.stock;
   const energy0 = keeper.energy;
   noteCausal(state, `${mk}試みた延べ（種族）:${keeper.species}`);
-  noteCausal(state, `${mk}試みた延べ（本人の帯域）:${bandAt(keeper.y)}`);
+  noteCausal(state, `${mk}試みた延べ（本人の帯域）:${bandAt(keeper.x, keeper.y)}`);
   noteCausal(state, `${mk}手の届く帯域に${material}の種が${inReach ? '含まれていた' : '含まれていなかった'}`);
   const oops = 'storeForage:' + material + ':範囲外で起きた:生態系減少・蓄え・体力';
   if (!inReach) {
@@ -58,7 +58,7 @@ function forageForStore(state: SimulationWorldState, inst: ConceptInstance, keep
     state.ecosystem,
     material,
     STORE_EFFORT,
-    (id, amount) => noteCausal(state, `${mk}採れた種の帯域別内訳（本人の帯域:種の帯域）:${bandAt(keeper.y)}:${getSpeciesDefinition(id).band}`, amount),
+    (id, amount) => noteCausal(state, `${mk}採れた種の帯域別内訳（本人の帯域:種の帯域）:${bandAt(keeper.x, keeper.y)}:${getSpeciesDefinition(id).band}`, amount),
     reach
   );
   inst.stock = Math.min(STORE_CAP, inst.stock + got);
@@ -69,7 +69,7 @@ function forageForStore(state: SimulationWorldState, inst: ConceptInstance, keep
     return;
   }
   noteCausal(state, `${mk}採れた件数（種族）:${keeper.species}`);
-  noteCausal(state, `${mk}採れた件数（本人の帯域）:${bandAt(keeper.y)}`);
+  noteCausal(state, `${mk}採れた件数（本人の帯域）:${bandAt(keeper.x, keeper.y)}`);
   noteCausal(state, `${mk}採れた量（計）`, got);
   const lost = stock0 + got - inst.stock;
   if (lost > 1e-9) noteCausal(state, `${mk}上限で切れて蓄えに入らなかった量（計。生態系からは減ったまま）`, lost);

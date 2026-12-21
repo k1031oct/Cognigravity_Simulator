@@ -21,7 +21,7 @@ import type { SeededRandom } from '../../utils/prng';
 import type { WildIndividual } from '../WildPredators';
 import { THREAT_DEFINITIONS, MAX_THREATS, PREDATOR_PREY, APEX_PREY, HABITAT_BANDS, type ApexKind, type PredatorKind } from '../../data/threats';
 import { ECOLOGY_MACRO_TICK, type EcoSpeciesId } from '../../data/ecologyAndIndustries';
-import { bandAt, bandCenterY } from '../../data/biomes';
+import { bandAt, bandMidLevel, levelOf } from '../../models/Geography';
 import { metersToNorm, scaleCount } from '../../data/worldScale';
 import { getSpeciesDefinition, preservedFoodTotal, rawFoodTotal, takeFood } from '../../models/EcosystemGrid';
 import { isSocialBeing } from '../../models/SpeciesSociety';
@@ -74,8 +74,8 @@ export const denPlace = (state: SimulationWorldState, id: number | null | undefi
 
 export const denResidents = (state: SimulationWorldState, p: PlacePacket): WildIndividual[] => state.wild.roster.filter((w) => w.denId === p.id);
 
-/** その高さがその種類の生息域（巣を作れる帯域）の中か */
-export const inHabitat = (kind: DenKind, y: number): boolean => HABITAT_BANDS[kind].includes(bandAt(y));
+/** その場所がその種類の生息域（巣を作れる帯域。地形から引く）の中か */
+export const inHabitat = (kind: DenKind, x: number, y: number): boolean => HABITAT_BANDS[kind].includes(bandAt(x, y));
 
 /** 巣の縄張りの半径（正規化座標） */
 export const territoryOf = (state: SimulationWorldState, p: PlacePacket): number => p.radius + m(state, TERRITORY_M);
@@ -84,8 +84,8 @@ function peopleNear(state: SimulationWorldState, x: number, y: number, r: number
   return nearbyAgents(state, x, y, r).filter((a) => isSocialBeing(a) && Math.hypot(a.x - x, a.y - y) <= r);
 }
 
-/** 本来の獲物のいる高さ（獲物の台帳の満ち具合で重みをつけた帯域の中心） */
-function preyY(state: SimulationWorldState, kind: DenKind): number {
+/** 本来の獲物のいる地形の段（獲物の台帳の満ち具合で重みをつけた帯域の段の中ほど） */
+function preyLevel(state: SimulationWorldState, kind: DenKind): number {
   const prey: readonly EcoSpeciesId[] = kind === 'rock_devourer' || kind === 'abyss_wyrm' ? APEX_PREY[kind] : PREDATOR_PREY[kind];
   let sum = 0;
   let wsum = 0;
@@ -93,10 +93,10 @@ function preyY(state: SimulationWorldState, kind: DenKind): number {
     if (!prey.includes(sp.speciesId)) continue;
     const def = getSpeciesDefinition(sp.speciesId);
     const full = sp.patches.reduce((s, b) => s + b / def.carryingCapacity, 0) / Math.max(1, sp.patches.length);
-    sum += bandCenterY(def.band) * (full + 0.01);
+    sum += bandMidLevel(def.band) * (full + 0.01);
     wsum += full + 0.01;
   }
-  return wsum > 0 ? sum / wsum : bandCenterY(1);
+  return wsum > 0 ? sum / wsum : bandMidLevel(1);
 }
 
 /** 巣としての良さ（住めなければ −1） */
@@ -104,14 +104,14 @@ function denScore(state: SimulationWorldState, w: WildIndividual, p: PlacePacket
   const kind = kindOf(w);
   const def = THREAT_DEFINITIONS[kind];
   if (p.kind !== 'cave' && p.kind !== 'ruin') return -1;
-  if (p.blocked >= 0.9 || p.shunUntil > state.tick || p.y < def.rangeY[0] || p.y > def.rangeY[1]) return -1;
+  if (p.blocked >= 0.9 || p.shunUntil > state.tick || levelOf(p) < def.rangeLevel[0] || levelOf(p) > def.rangeLevel[1]) return -1;
   // 巣は生息域の中の洞窟・遺跡にだけ作れる
-  if (!inHabitat(kind, p.y)) return -1;
+  if (!inHabitat(kind, p.x, p.y)) return -1;
   if (p.nest) {
     if (p.nest.kind !== kind || w.apex) return -1;
     if (denResidents(state, p).length >= MAX_RESIDENTS) return -1;
   }
-  const prey = Math.max(0, 1 - Math.abs(p.y - py) * 5);
+  const prey = Math.max(0, 1 - Math.abs(levelOf(p) - py) * 5);
   const quiet = 1 / (1 + peopleNear(state, p.x, p.y, p.radius + m(state, QUIET_M)).length / 2);
   return 0.5 * prey + 0.5 * quiet + (p.nest ? 0.3 : 0) + 0.05 * spaceHash(p.id, w.id);
 }
@@ -119,7 +119,7 @@ function denScore(state: SimulationWorldState, w: WildIndividual, p: PlacePacket
 function settle(state: SimulationWorldState, w: WildIndividual, rng: SeededRandom): void {
   const st = state.space.dens;
   const kind = kindOf(w);
-  const py = preyY(state, kind);
+  const py = preyLevel(state, kind);
   let best: PlacePacket | null = null;
   let bs = SETTLE_SCORE;
   for (const p of state.space.places) {

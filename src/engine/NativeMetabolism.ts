@@ -13,7 +13,7 @@
 
 import { partsTaker, reachableBands } from './Harvesting';
 import { noteCausal } from './EmergenceMeter';
-import { bandAt } from '../data/biomes';
+import { bandAt, levelOf } from '../models/Geography';
 import { getSpeciesDefinition } from '../models/EcosystemGrid';
 import type { SimulationWorldState } from '../models/WorldState';
 import { computeEnvClocks } from '../models/WorldState';
@@ -46,11 +46,12 @@ const NATIVE_SATIETY_PER_DAY = 30;
 const FEED_INTERVAL = 4;
 /** 海の民が食べる帯（珊瑚棚・発光藻場、深淵海溝・外洋） */
 export const SEA_BANDS: readonly BandId[] = [5, 6];
-/** 海の民が食べられる深さ（珊瑚棚より下） */
-export const SEA_FEED_Y = 0.68;
-/** 山の民が霧を吸える高さ（稜線＝結晶峰・古岩帯と霧樹林・渓谷帯）と、鉱物を吸える高さ（結晶峰・古岩帯） */
-export const RIDGE_Y = 0.28;
-const PEAK_Y = 0.16;
+/** 海の民が食べられる所：珊瑚棚・深淵海溝の帯域（以前の y ≥ 0.68。帯域は地形から引く Geography.bandAt） */
+export const atSeaFeed = (a: { x: number; y: number }): boolean => SEA_BANDS.includes(bandAt(a.x, a.y));
+/** 山の民が霧を吸える所（稜線＝結晶峰・古岩帯と霧樹林・渓谷帯の帯域。以前の y < 0.28）と、鉱物を吸える地形の段（以前の y < 0.16） */
+export const RIDGE_BANDS: readonly BandId[] = [1, 2];
+export const atRidge = (a: { x: number; y: number }): boolean => RIDGE_BANDS.includes(bandAt(a.x, a.y));
+const PEAK_LEVEL = 0.16;
 /** 濃い霧が潮間帯の上まで下りてくる霧の濃さ */
 const DENSE_MIST_REACH = 0.45;
 /** 霧の濃さ1・1生活日あたりに霧から得る分（1人1日の食料の何倍か） */
@@ -155,7 +156,7 @@ export function feedFromSociety(state: SimulationWorldState, a: WorldAgent, want
  * 故郷の帯（海の食料帯・稜線）の定義そのもので、故郷での体力回復もこれを使う（AgentBehavior）
  */
 export function naturalFoodAtHand(a: WorldAgent): boolean {
-  return a.species === 'abyssal' ? a.y >= SEA_FEED_Y : a.y < RIDGE_Y;
+  return a.species === 'abyssal' ? atSeaFeed(a) : atRidge(a);
 }
 
 /** 既存の身体の代謝（processNativeMetabolism）の対象か：海・山の民のうち、山を登り終えた個体（原型・人型・意識直後は対象外） */
@@ -195,7 +196,7 @@ export function eatSeaBiomass(state: SimulationWorldState, a: WorldAgent, amount
   const sea0 = traits.seaEaten;
   const eaten0 = traits.eaten[a.species];
   const pouch0 = pouchTotal();
-  noteCausal(state, `${mk}試みた延べ（本人の帯域）:${bandAt(a.y)}`);
+  noteCausal(state, `${mk}試みた延べ（本人の帯域）:${bandAt(a.x, a.y)}`);
   noteCausal(state, `${mk}手の届く海の帯域が${bands.length > 0 ? 'あった' : 'なかった'}`);
   if (bands.length === 0) {
     // 手の届く帯域と SEA_BANDS の共通部分が空：何も食べず、何も動かさない
@@ -209,7 +210,7 @@ export function eatSeaBiomass(state: SimulationWorldState, a: WorldAgent, amount
     'rawFood',
     amount,
     (id, n) => {
-      noteCausal(state, `${mk}採れた種の帯域別内訳（本人の帯域:種の帯域）:${bandAt(a.y)}:${getSpeciesDefinition(id).band}`, n);
+      noteCausal(state, `${mk}採れた種の帯域別内訳（本人の帯域:種の帯域）:${bandAt(a.x, a.y)}:${getSpeciesDefinition(id).band}`, n);
       take(id, n);
     },
     bands
@@ -221,14 +222,14 @@ export function eatSeaBiomass(state: SimulationWorldState, a: WorldAgent, amount
     noteCausal(state, `${mk}手の届く範囲だったが量0だった`);
     return got;
   }
-  noteCausal(state, `${mk}食べられた件数（本人の帯域）:${bandAt(a.y)}`);
+  noteCausal(state, `${mk}食べられた件数（本人の帯域）:${bandAt(a.x, a.y)}`);
   noteCausal(state, `${mk}食べられた量（計）`, got);
   return got;
 }
 
 function feedAbyssal(state: SimulationWorldState, a: WorldAgent, byId: Map<number, WorldAgent> | null): void {
   const want = feedFromSociety(state, a, wantedFood(a), byId);
-  if (a.y < SEA_FEED_Y || want <= 0) return;
+  if (!atSeaFeed(a) || want <= 0) return;
   eatSeaBiomass(state, a, want, 'meal');
 }
 
@@ -270,8 +271,8 @@ function feedHighlander(state: SimulationWorldState, a: WorldAgent, mistLevel: n
   let want = feedFromSociety(state, a, want0, byId);
   let ate = Math.max(0, want0 - want);
   if (want <= 0) return ate;
-  // 霧は稜線にかかり、濃い時は潮間帯の上の方まで下りてくる
-  if (a.y < RIDGE_Y || (mistLevel > DENSE_MIST_REACH && a.y < 0.5)) {
+  // 霧は稜線にかかり、濃い時は潮間帯の上の方（沖積平野・境界草原の帯域まで。以前の y < 0.5）まで下りてくる
+  if (atRidge(a) || (mistLevel > DENSE_MIST_REACH && bandAt(a.x, a.y) <= 3)) {
     // 霧を吸う（霧は世界の実体。濃い時ほど満ちる）
     const mist = Math.min(want, (MIST_NUTRITION * DAILY_FOOD_PER_CAPITA * mistLevel * FEED_INTERVAL) / FOOD_DAY_TICKS);
     eat(state, a, mist);
@@ -280,7 +281,7 @@ function feedHighlander(state: SimulationWorldState, a: WorldAgent, mistLevel: n
     want -= mist;
     // 風化欲求が溜まっているほど、霧を吸うことが山へ還ることになる
     spendWeatherUrge(a, mist / Math.max(0.01, nativeDailyNeed(a)));
-    if (want > 0 && a.y < PEAK_Y) {
+    if (want > 0 && levelOf(a) < PEAK_LEVEL) {
       // 結晶峰・古岩帯の鉱物（分解者層の栄養塩）を吸う
       ate += suckMineral(state, a, want);
     }
@@ -305,7 +306,7 @@ function feedHighlander(state: SimulationWorldState, a: WorldAgent, mistLevel: n
  * 返す量は本人がこの食事で実際に口にした量（eatSeaBiomass・feedHighlander の戻り値）。統計の speciesTraits.eaten は読まない
  */
 export function feedSelf(state: SimulationWorldState, a: WorldAgent, effort: number): number {
-  if (a.species === 'abyssal') return a.y >= SEA_FEED_Y ? Math.max(0, eatSeaBiomass(state, a, effort, 'autonomy')) : 0;
+  if (a.species === 'abyssal') return atSeaFeed(a) ? Math.max(0, eatSeaBiomass(state, a, effort, 'autonomy')) : 0;
   if (a.species === 'highlander') return feedHighlander(state, a, computeEnvClocks(state).mistLevel);
   return 0;
 }

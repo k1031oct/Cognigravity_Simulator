@@ -13,7 +13,8 @@
  */
 
 import type { EcoZone } from '../data/ecologyAndIndustries';
-import { BANDS, bandAt, bandZone } from '../data/biomes';
+import { BANDS, bandZone } from '../data/biomes';
+import { bandAt } from './Geography';
 import type { BandId } from '../data/biomes';
 import type { InformationPacket } from './InformationTypes';
 import {
@@ -114,7 +115,7 @@ export function patchAt(x: number, patches: number): number {
 }
 
 export function cellAt(d: DecomposerState, x: number, y: number): DecomposerCell {
-  const row = d.cells[bandAt(y)];
+  const row = d.cells[bandAt(x, y)];
   return row[patchAt(x, row.length)];
 }
 

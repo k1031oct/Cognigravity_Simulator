@@ -13,13 +13,14 @@ import type { WorldAgent } from '../../models/WorldAgent';
 import type { EnvClocks } from '../../models/types';
 import { PERCEIVED_SIGNS, type PerceivedSign } from '../../models/SpaceTypes';
 import { waterDepth } from './Terrain';
+import { levelOf } from '../../models/Geography';
 
 /** 段の境目（ちょうど気づける差。物質の側の値で、社会の側には渡さない） */
 const MIST_STEPS = [0.2, 0.45, 0.7];
 const WIND_STEPS = [0.15, 0.4, 0.7];
 const HEAT_STEPS = [-0.4, 0.3];
 /** 潮に気づける所：水辺（この y より海側）か、足元が水 */
-const SHORE_Y = 0.45;
+const SHORE_LEVEL = 0.45;
 /** 月：明るい夜・闇夜と感じる光の割合と、夜の時刻 */
 const MOON_BRIGHT = 0.8;
 const MOON_DARK = 0.15;
@@ -64,7 +65,7 @@ export function perceive(state: SimulationWorldState, a: WorldAgent, env: EnvClo
 
   // 潮：水辺の外・屋内では気づかない。満ち・引きの向きが変わった時に気づく
   const trend = state.space.terrain.seaLevel >= pv.seaSeen ? 1 : -1;
-  const shore = !indoors && (a.y > SHORE_Y || waterDepth(state, a.x, a.y) > 0);
+  const shore = !indoors && (levelOf(a) > SHORE_LEVEL || waterDepth(state, a.x, a.y) > 0);
   if (shore && pv.tide !== 0 && trend !== pv.tide) note(state, a, trend > 0 ? 'tide_rising' : 'tide_falling');
   pv.tide = shore ? trend : 0;
   pv.seaSeen = state.space.terrain.seaLevel;

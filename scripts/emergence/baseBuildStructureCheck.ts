@@ -24,7 +24,7 @@ import { getSpeciesDefinition } from '../../src/models/EcosystemGrid';
 import { AMBER_KG, MATERIAL_UNIT_KG, carryCapKg, loadKg } from '../../src/engine/space/Load';
 import { DWELLING_MIN } from '../../src/engine/Exposure';
 import { isAt } from '../../src/engine/Venues';
-import { bandAt } from '../../src/data/biomes';
+import { bandAt } from '../../src/models/Geography';
 import type { WorldAgent } from '../../src/models/WorldAgent';
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
@@ -90,7 +90,7 @@ const site = (): NonNullable<typeof state.baseBuild.sites[number]> => state.base
     if (outBefore && !reached) { outTargets++; if (Math.abs(t.x - px) > 1e-12) outTargetXEqual = false; }
     if (cnt('採取:試み') > wasAttempts) {
       if (!reached) beforeReachAttempts++;
-      if (firstGatherTick < 0) { firstGatherTick = state.tick; firstGatherY = py; firstGatherBand = bandAt(py); reachedAtGather = reached; }
+      if (firstGatherTick < 0) { firstGatherTick = state.tick; firstGatherY = py; firstGatherBand = bandAt(0.5, py); reachedAtGather = reached; }
     }
     maxLoadRatio = Math.max(maxLoadRatio, loadKg(state, H) / carryCapKg(H));
     if (H.dwelling) built = true;

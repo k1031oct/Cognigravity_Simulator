@@ -54,9 +54,12 @@ import type { CraftKind } from '../data/harvestDefinitions';
 import { clamp } from '../utils/math';
 import { decideAgentTarget } from './AgentBehavior';
 import { applyAgentInteractionsAndMovement } from './AgentInteraction';
+import { bandAt, clampToLevels, yAtLevel } from './Geography';
+import { bandZone } from '../data/biomes';
 
 /** 海・山の民の生理の故郷の帯の高さ（帰還の旧判定 NativeImpulses.canReturnHome と同じ値。種族の生理と地形） */
-export const NATIVE_HOME_Y: Record<'highlander' | 'abyssal', number> = { highlander: 0.15, abyssal: 0.88 };
+/** 海・山の民の故郷の帯の地形の段（models/Geography。以前の y と同じ値） */
+export const NATIVE_HOME_LEVEL: Record<'highlander' | 'abyssal', number> = { highlander: 0.15, abyssal: 0.88 };
 
 /** 測定のみ（IndividualMeter と同じ欄「個体:」。循環する読み込みを避けてここで直接数える） */
 function bumpCount(state: SimulationWorldState, k: string, n = 1): void {
@@ -433,10 +436,11 @@ export class WorldAgent {
     this.x = clamp(x, 0.05, 0.95);
     this.y = clamp(y, 0.05, 0.95);
     this.homeX = this.x;
-    this.homeY = clamp(this.y, 0.34, 0.60);
+    // 人の住まいは平野〜坩堝の地形の段（0.34〜0.6）の内（本人の x の列で寄せる）
+    this.homeY = clampToLevels(this.x, this.y, 0.34, 0.6);
     // 海・山の民の住まいは、生理の故郷の帯（山の民は稜線、海の民は深み）。帯の高さは種族の生理と地形（NATIVE_HOME_Y。
     // 帰還の旧判定 canReturnHome の故郷の高さと同じ値）。id で個体ごとにずらす式は使わない（2026-12-20 その12 A-個体 2）
-    if (species !== 'human') this.homeY = NATIVE_HOME_Y[species];
+    if (species !== 'human') this.homeY = yAtLevel(this.x, NATIVE_HOME_LEVEL[species]);
 
     this.scaleCharge = rng.range(0, 14);
     this.speedFactor = rng.range(0.8, 1.25);
@@ -585,11 +589,10 @@ export class WorldAgent {
     return `均衡混血(Gen${this.generation})`;
   }
 
-  /** 現在のY座標から領域を判定する */
+  /** 今いる場所の領域（地形から引いた帯域 Geography.bandAt の属する領域。汽水の帯域は潮間帯） */
   public getZone(): ZoneType {
-    if (this.y < 0.28) return 'yama';
-    if (this.y > 0.68) return 'umi';
-    return 'tidal';
+    const z = bandZone(bandAt(this.x, this.y));
+    return z === 'kisui' ? 'tidal' : z;
   }
 
   /** 時間執着 w4 に応じた対人斥力係数を返す */

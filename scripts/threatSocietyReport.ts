@@ -51,7 +51,7 @@ export function sampleThreatSociety(agg: ThreatSocietyAgg, st: SimulationWorldSt
   for (const p of st.space.places) {
     if (!p.nest) continue;
     agg.denChecks++;
-    if (!inHabitat(p.nest.kind, p.y)) {
+    if (!inHabitat(p.nest.kind, p.x, p.y)) {
       agg.denOutside++;
       agg.denOutsideKinds[p.nest.kind] = (agg.denOutsideKinds[p.nest.kind] ?? 0) + 1;
     }

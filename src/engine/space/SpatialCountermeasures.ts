@@ -13,7 +13,7 @@ import type { WorldAgent } from '../../models/WorldAgent';
 import type { CountermeasureId, FactorId, ProblemUnit } from '../../models/LearningTypes';
 import { getSpeciesDefinition, harvestProduct } from '../../models/EcosystemGrid';
 import type { EcoProduct } from '../../data/ecologyAndIndustries';
-import { bandAt } from '../../data/biomes';
+import { bandAt } from '../../models/Geography';
 import { reachableBands } from '../Harvesting';
 import { isAt } from '../Venues';
 import { noteCausal } from '../EmergenceMeter';
@@ -131,7 +131,7 @@ function gatherSpatialMaterial(
     return d.product === product && reach.includes(d.band);
   });
   noteCausal(state, `${mk}試みた延べ（種族）:${a.species}`);
-  noteCausal(state, `${mk}試みた延べ（本人の帯域）:${bandAt(a.y)}`);
+  noteCausal(state, `${mk}試みた延べ（本人の帯域）:${bandAt(a.x, a.y)}`);
   noteCausal(state, `${mk}手の届く帯域に材の帯が${inReach ? '含まれていた' : '含まれていなかった'}`);
   noteCausal(state, `${mk}${inReach ? '手の届く帯域に材の帯が含まれていた' : '手の届く帯域に材の帯が含まれていなかった'}（種族）:${a.species}`);
   if (!inReach) {
@@ -141,7 +141,7 @@ function gatherSpatialMaterial(
   const got = harvestProduct(state.ecosystem, product, effort, undefined, reach);
   if (got > 0) {
     noteCausal(state, `${mk}採れた件数（種族）:${a.species}`);
-    noteCausal(state, `${mk}採れた件数（本人の帯域）:${bandAt(a.y)}`);
+    noteCausal(state, `${mk}採れた件数（本人の帯域）:${bandAt(a.x, a.y)}`);
     noteCausal(state, `${mk}採れた量（計）`, got);
   } else {
     noteCausal(state, `${mk}手の届く範囲だったが量0だった`);
@@ -204,7 +204,7 @@ function setWaymark(state: SimulationWorldState, a: WorldAgent): boolean {
     sp.stats.waymarksSet++;
   }
   noteCausal(state, `spatialMat:${route}:成立した件数（種族）:${a.species}`);
-  noteCausal(state, `spatialMat:${route}:成立した件数（本人の帯域）:${bandAt(a.y)}`);
+  noteCausal(state, `spatialMat:${route}:成立した件数（本人の帯域）:${bandAt(a.x, a.y)}`);
   return true;
 }
 
@@ -227,7 +227,7 @@ function bindLoad(state: SimulationWorldState, a: WorldAgent, until: number): bo
   s.bindUntil = until;
   state.space.stats.loadsBound++;
   noteCausal(state, `spatialMat:bind_load:成立した件数（種族）:${a.species}`);
-  noteCausal(state, `spatialMat:bind_load:成立した件数（本人の帯域）:${bandAt(a.y)}`);
+  noteCausal(state, `spatialMat:bind_load:成立した件数（本人の帯域）:${bandAt(a.x, a.y)}`);
   return true;
 }
 

@@ -31,6 +31,7 @@ import { nearbyAgents } from './InformationPropagation';
 import { crystalThreshold, knowsStoryOf, renownOf, reportDeed } from './Renown';
 import { noteLeak } from './LeakMeter';
 import { findEntry, noteObjectLost } from './LegendChronicle';
+import { inMountainBands, inSeaBands } from '../models/Geography';
 
 export type ObjectOrigin = 'person' | 'craft' | 'ruin' | 'crystal';
 
@@ -300,7 +301,7 @@ export function seizeObject(state: SimulationWorldState, winner: WorldAgent, los
 function weather(state: SimulationWorldState, env: EnvClocks): void {
   for (let i = state.worldObjects.length - 1; i >= 0; i--) {
     const o = state.worldObjects[i];
-    const exposure = o.y > 0.68 ? env.tideLevel * 0.8 : o.y < 0.28 ? env.mistLevel : 0.2;
+    const exposure = inSeaBands(o) ? env.tideLevel * 0.8 : inMountainBands(o) ? env.mistLevel : 0.2;
     o.wear += (0.5 + exposure) * OBJECT_REVIEW_TICKS * (o.holderId !== null ? 0.5 : 1);
     if (o.wear < OBJECT_ENDURANCE) continue;
     state.worldObjects.splice(i, 1);

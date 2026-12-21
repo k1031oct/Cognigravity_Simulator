@@ -12,7 +12,7 @@ import { setMechanisms } from '../../src/engine/Mechanisms';
 import { shoreUp } from '../../src/engine/space/CaveOmens';
 import { reachableBands } from '../../src/engine/Harvesting';
 import { getSpeciesDefinition } from '../../src/models/EcosystemGrid';
-import { bandAt } from '../../src/data/biomes';
+import { bandAt } from '../../src/models/Geography';
 import type { PlacePacket } from '../../src/models/SpaceTypes';
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
@@ -47,7 +47,7 @@ for (const species of ['highlander', 'abyssal'] as const) {
       const eco0 = biomass(), e0 = a.energy, ig0 = p.integrity, h0 = p.history.length, sh0 = state.space.stats.shored, mc0 = state.space.fatigue.mended.cave;
       const edgeM = (Math.hypot(a.x - p.x, a.y - p.y) - p.radius) * state.scale.sizeM;
       const r = shoreUp(state, a, state.tick + 100);
-      out.push(`${species}/${pick}/縁まで${edgeM.toFixed(1)}m/${label}（本人y=${y.toFixed(2)} 帯${bandAt(y)} 届く帯域[${reachableBands(a)}]）: 戻り値${r} 生態系変化${(biomass() - eco0).toFixed(4)} 体力変化${a.energy - e0} 丈夫さ変化${(p.integrity - ig0).toFixed(2)} shoredUntil${p.shoredUntil} 履歴増${p.history.length - h0} shored増${state.space.stats.shored - sh0} mended.cave増${state.space.fatigue.mended.cave - mc0}`);
+      out.push(`${species}/${pick}/縁まで${edgeM.toFixed(1)}m/${label}（本人y=${y.toFixed(2)} 帯${bandAt(0.5, y)} 届く帯域[${reachableBands(a)}]）: 戻り値${r} 生態系変化${(biomass() - eco0).toFixed(4)} 体力変化${a.energy - e0} 丈夫さ変化${(p.integrity - ig0).toFixed(2)} shoredUntil${p.shoredUntil} 履歴増${p.history.length - h0} shored増${state.space.stats.shored - sh0} mended.cave増${state.space.fatigue.mended.cave - mc0}`);
       defs.forEach(({ sp }, i) => sp.patches.splice(0, sp.patches.length, ...saved[i]));
     }
     }

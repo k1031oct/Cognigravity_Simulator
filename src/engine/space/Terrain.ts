@@ -9,7 +9,8 @@ import type { SimulationWorldState } from '../../models/WorldState';
 import type { WorldAgent } from '../../models/WorldAgent';
 import { GROUND_COLS, GROUND_ROWS, groundIndex } from '../../models/SpaceTypes';
 import { bilinear, tally } from '../../models/TerrainTypes';
-import { bandAt, type BandId } from '../../data/biomes';
+import { type BandId } from '../../data/biomes';
+import { bandAt } from '../../models/Geography';
 import { SPACE_MEDIA } from '../../data/spaceMedia';
 import {
   CLIMB_AS_M, CLIMB_WEIGHT, DEEP_WATER_M, DESCENT_AS_M, DESCENT_MAX, DESCENT_RELIEF, GRADE_MARK, GRADE_MAX, IMMERSED_M, SWIM_M, seaLevelOf,
@@ -42,7 +43,7 @@ export const isInWater = (state: SimulationWorldState, p: { x: number; y: number
 
 /** 流体の重さ：水の外では陸の空気、浸かるほど浅い海の水、深ければ深い海の水（海の民は泳げる深さで軽く、潮が引けば重い） */
 export function mediumDrag(state: SimulationWorldState, a: WorldAgent): number {
-  const land = SPACE_MEDIA[Math.min(4, bandAt(a.y)) as BandId].drag[a.species];
+  const land = SPACE_MEDIA[Math.min(4, bandAt(a.x, a.y)) as BandId].drag[a.species];
   const depth = waterDepth(state, a.x, a.y);
   if (depth <= 0) return land;
   const shallow = SPACE_MEDIA[5].drag[a.species];

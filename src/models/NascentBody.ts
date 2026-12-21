@@ -20,14 +20,14 @@ import { naturalFoodAtHand } from '../engine/NativeMetabolism';
 import { FERTILE_START_RATIO } from '../data/worldConstants';
 import { advanceBasePlan } from '../engine/BaseBuilding';
 import { groundFrom } from '../engine/JudgmentMeter';
+import { inMountainBands, yAtLevel } from './Geography';
 
 /** 原型が人型を成すまで（ティック） */
 const PROTOTYPE_TICKS = 30;
 /** 潮珀（鉱脈・海の民）に触れて意識が満ちる速さ（1ティック）と、触れているとみなす距離 */
 const AWARENESS_RATE = 0.03;
 export const AWARENESS_TOUCH = 0.07;
-/** 山を登り終えたとみなす高さ */
-const CLIMBED_Y = 0.28;
+/** 山を登り終えたとみなす所：山の帯域（結晶峰・霧樹林。地形から引く。以前の y ≤ 0.28） */
 /** 意識を得たばかりの山の民が、登り始める前に潮間帯で海の民のそばに佇む長さ（ティック） */
 const CONSCIOUS_LINGER = 70;
 
@@ -112,7 +112,7 @@ export function behaveNascentHighlander(agent: WorldAgent, state: SimulationWorl
       } else noteIgnition(state, '意識を得た時:主も場所もない');
     }
     groundFrom(goal === 'held' ? '最後に見た場所' : target ? '知覚した対象' : '本人の今いる位置＋帯');
-    return target ? { x: target.x, y: target.y } : { x: agent.x, y: 0.5 };
+    return target ? { x: target.x, y: target.y } : { x: agent.x, y: yAtLevel(agent.x, 0.5) };
   }
   // conscious：伴侶がいれば潮間帯に留まり、いなければ山を登る。伴侶の居場所は見える範囲で見えた時だけ覚え直す（全知で追わない）
   const see = infoDistance(state.scale, 'deedSee');
@@ -187,7 +187,7 @@ export function behaveNascentHighlander(agent: WorldAgent, state: SimulationWorl
     }
     return { x: agent.awareX, y: agent.awareY };
   }
-  if (agent.y <= CLIMBED_Y) {
+  if (inMountainBands(agent)) {
     noteIgnition(state, '意識:伴侶なく登り終えた');
     agent.genesis = 'climbed';
     agent.role = '山の民';
@@ -195,7 +195,7 @@ export function behaveNascentHighlander(agent: WorldAgent, state: SimulationWorl
   }
   agent.intent = '意識を得て、風化を望み山を登る';
   groundFrom('本人の今いる位置＋帯');
-  return { x: agent.x, y: 0.15 };
+  return { x: agent.x, y: yAtLevel(agent.x, 0.15) };
 }
 
 /** 測定のみ：意識の主を覚えた時の内訳（判断には戻さない） */

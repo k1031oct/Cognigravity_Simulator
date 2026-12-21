@@ -10,6 +10,7 @@ import type { BandId } from '../data/biomes';
 import { createSightState, type SeenThing, type SightState } from './SightTypes';
 import { createOcclusionState, type OcclusionState } from './OcclusionTypes';
 import { createTerrain, type TerrainState } from './TerrainTypes';
+import { useGeography } from './Geography';
 
 /** 粗い層の升（横16×縦24。約380×250m） */
 import { createLoadStats, type LoadStats } from './LoadTypes';
@@ -362,6 +363,8 @@ export function spaceHash(a: number, b: number): number {
 }
 
 export function createSpaceState(seed: number): SpaceState {
+  // 世界の地理（標高・海・川・バイオーム）をシードから作り、いまの世界の地理にする（models/Geography）
+  useGeography(seed);
   const rough = Array.from({ length: COARSE_CELLS }, (_, i) => spaceHash(seed ^ 0x51ac, i));
   // 隣の升とならして、尾根と窪地が続く地形にする
   const hollow = rough.map((v, i) => {

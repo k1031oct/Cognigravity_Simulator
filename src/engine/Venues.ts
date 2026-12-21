@@ -250,7 +250,7 @@ export function syncFacilityFlags(state: SimulationWorldState): void {
 
 function crystallize(state: SimulationWorldState, c: ActivityCell, x: number, y: number, t: Territory | undefined): void {
   const vs = state.venues;
-  const d = venueDescriptor(c.kind, y);
+  const d = venueDescriptor(c.kind, x, y);
   const generic = genericName(d);
   const name = t ? `${t.baseName}の${generic}` : generic;
   const v: Venue = { id: vs.nextId++, kind: c.kind, x, y, generic, name, foundedTick: state.tick, uses: 0, lastUsedTick: state.tick, built: false };

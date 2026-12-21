@@ -152,7 +152,7 @@ export function societyLines(state: SimulationWorldState): string[] {
   }
   // 結晶化した施設：固有名に一般名・ジャンル・機能を併記する（ItemNaming）
   for (const v of state.venues.venues) {
-    const d = { ...venueDescriptor(v.kind, v.y), proper: v.name !== v.generic ? v.name : undefined };
+    const d = { ...venueDescriptor(v.kind, v.x, v.y), proper: v.name !== v.generic ? v.name : undefined };
     out.push(`[施設] ${displayName(d)} 利用${v.uses}回（${fmtTick(v.foundedTick)}〜${v.built ? '・建物あり' : ''}）`);
   }
   for (const g of state.gatherings) {

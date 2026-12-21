@@ -23,7 +23,7 @@ import { addFood, harvestSpecies, isPatchDepleted, getSpeciesDefinition } from '
 import { ECOLOGY_MACRO_TICK } from '../data/ecologyAndIndustries';
 import type { EcoSpeciesId } from '../data/ecologyAndIndustries';
 import { SPECIES_FOOD_ITEM } from '../data/foodItems';
-import { bandAt } from '../data/biomes';
+import { bandAt, bandsNear, levelOf } from '../models/Geography';
 import type { BandId } from '../data/biomes';
 import type { MaterialId } from '../data/materials';
 import {
@@ -135,10 +135,9 @@ export function gainThreatParts(state: SimulationWorldState, slayer: WorldAgent,
 
 /* ─────────────────────── その場の採取・狩り ─────────────────────── */
 
-/** いる場所から手の届く帯域（境目の前後なら隣の帯域も） */
+/** いる場所から手の届く帯域（境目の前後なら隣の帯域も。地形から引いた帯域の重なり Geography.bandsNear） */
 export function reachableBands(a: WorldAgent): BandId[] {
-  const out = new Set<BandId>([bandAt(a.y), bandAt(Math.max(0, a.y - 0.03)), bandAt(Math.min(1, a.y + 0.03))]);
-  return [...out];
+  return bandsNear(a.x, a.y);
 }
 
 const isCrafter = (a: WorldAgent): boolean => a.job === 'weaponsmith' || a.job === 'artisan';
@@ -173,7 +172,7 @@ function canUse(a: WorldAgent, def: HarvestDefinition): boolean {
     case 'dive':
       return a.species === 'abyssal' || a.job === 'fisher_hunter' || a.job === 'aquaculturist';
     case 'net':
-      return a.species === 'abyssal' || a.job === 'fisher_hunter' || a.y > 0.6;
+      return a.species === 'abyssal' || a.job === 'fisher_hunter' || levelOf(a) > 0.6;
     case 'deer_hunt':
     case 'hunt':
       return a.energy >= 45;
@@ -393,7 +392,7 @@ function craftForSelf(state: SimulationWorldState, a: WorldAgent): void {
 /** 欲しい品（防具・靴・防寒具・装飾具） */
 function wantedGood(state: SimulationWorldState, a: WorldAgent): Exclude<CraftKind, 'weapon' | 'tool'> | null {
   if (!a.hasArmor && wantsProtection(state, a)) return 'armor';
-  if (!a.hasColdwear && bandAt(a.y) <= 2) return 'coldwear';
+  if (!a.hasColdwear && bandAt(a.x, a.y) <= 2) return 'coldwear';
   if (!a.hasShoes && (a.job === 'fisher_hunter' || a.job === 'merchant' || a.job === 'mercenary' || (a.trip && a.trip.phase !== 'stay'))) return 'shoes';
   if (a.ornaments < 1 && a.wealth >= 30) return 'ornament';
   return null;

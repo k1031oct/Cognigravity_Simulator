@@ -2,18 +2,21 @@
  * 身体の条件（2026-12-20 decideTarget の種族切替の統合）。
  *
  * 行き先の判断（OneJudgment.decideOne）は種族を読まない。種族の違いは、ここで本人の身体の条件として一度だけ読み、
- * 判断の流れの各段はこの条件だけを見る。値はすべて既存の値（故郷の帯の高さ NATIVE_HOME_Y、食料帯 SEA_FEED_Y・RIDGE_Y、
- * 葬送の線、潮の段の線、反抗・越境・霧の帯の高さ）をそのまま写したもので、新しい値は置いていない。
+ * 判断の流れの各段はこの条件だけを見る。値はすべて既存の値（故郷の帯の段 NATIVE_HOME_LEVEL、食料帯 SEA_BANDS・RIDGE_BANDS、
+ * 葬送の線、潮の段の線、反抗・越境・霧の帯の段）をそのまま写したもので、新しい値は置いていない。
+ * 帯の「高さ」は 2026-12-22 から y ではなく地形の段（models/Geography。以前の y と同じ値）で、行き先の y は本人の今いる x の列で段から引く。
  */
 import type { WorldAgent } from './WorldAgent';
-import { NATIVE_HOME_Y } from './WorldAgent';
-import { RIDGE_Y, SEA_FEED_Y } from '../engine/NativeMetabolism';
+import { NATIVE_HOME_LEVEL } from './WorldAgent';
+import { RIDGE_BANDS, SEA_BANDS } from '../engine/NativeMetabolism';
+import type { BandId } from '../data/biomes';
+import { bandAt } from './Geography';
 
 export interface BodyTerms {
-  /** 故郷の帯の高さ（NATIVE_HOME_Y。種族の生理と地形）。帯に縛られない身体（人間）は null */
-  homeBandY: number | null;
+  /** 故郷の帯の高さ（NATIVE_HOME_LEVEL。種族の生理と地形）。帯に縛られない身体（人間）は null */
+  homeBandLevel: number | null;
   /** 体が食べ・休める帯（NativeMetabolism.naturalFoodAtHand と同じ線）。帯がなければ null */
-  feedBand: { y: number; deeper: boolean } | null;
+  feedBand: { bands: readonly BandId[] } | null;
   /** 身体が形を成し終えているか（genesis === 'climbed'。霧と潮珀から生まれる身体だけが原型・人型・意識直後を通る） */
   formed: boolean;
   /** 終わりの身体：何が溜まると還るか（霧化 etherealness／濁り noise）、その線、還る先。なければ null */
@@ -27,9 +30,9 @@ export interface BodyTerms {
   /** 伴侶と暮らしながら、腹が減れば故郷の食料帯へ食べに下りる（海の身体は食料帯でしか食べられない） */
   bondForage: boolean;
   /** 反抗した時の帯の高さと、反抗が伴侶との暮らしより先か（既存の分岐の順） */
-  rebel: { bandY: number; overBond: boolean } | null;
+  rebel: { bandLevel: number; overBond: boolean } | null;
   /** 越境中に向かう帯の高さ（以前の式の中心の値） */
-  awayBandY: number | null;
+  awayBandLevel: number | null;
   /** 霧の身体：霧で体が霧化へ寄り、霧水を恵む */
   mistBody: boolean;
   /** 濁りを潮珀として吐く身体 */
@@ -41,16 +44,16 @@ export interface BodyTerms {
 /** 読み込みの循環（WorldAgent → AgentBehavior → ここ）で既存の定数がまだ評価されていない時に読まないよう、最初に使う時に作る */
 function mistBody(): BodyTerms {
   return {
-    homeBandY: NATIVE_HOME_Y.highlander,
-    feedBand: { y: RIDGE_Y, deeper: false },
+    homeBandLevel: NATIVE_HOME_LEVEL.highlander,
+    feedBand: { bands: RIDGE_BANDS },
     formed: true,
     funeral: { dissolve: 'etherealness', line: 85, to: 'mistPeak' },
     tide: { line: 0.48, lowAtLine: false },
     outPhase: 'low_tide',
     homing: 'ridgeWalk',
     bondForage: false,
-    rebel: { bandY: 0.52, overBond: true },
-    awayBandY: 0.46,
+    rebel: { bandLevel: 0.52, overBond: true },
+    awayBandLevel: 0.46,
     mistBody: true,
     shedsAmber: false,
     homeResonance: 'sand',
@@ -59,16 +62,16 @@ function mistBody(): BodyTerms {
 
 function seaBody(): BodyTerms {
   return {
-    homeBandY: NATIVE_HOME_Y.abyssal,
-    feedBand: { y: SEA_FEED_Y, deeper: true },
+    homeBandLevel: NATIVE_HOME_LEVEL.abyssal,
+    feedBand: { bands: SEA_BANDS },
     formed: true,
     funeral: { dissolve: 'noise', line: 94, to: 'deepCrystal' },
     tide: { line: 0.52, lowAtLine: true },
     outPhase: 'high_tide',
     homing: 'seaFeed',
     bondForage: true,
-    rebel: { bandY: 0.44, overBond: false },
-    awayBandY: 0.5,
+    rebel: { bandLevel: 0.44, overBond: false },
+    awayBandLevel: 0.5,
     mistBody: false,
     shedsAmber: true,
     homeResonance: 'crystal',
@@ -78,7 +81,7 @@ function seaBody(): BodyTerms {
 let made: { mist: BodyTerms; sea: BodyTerms } | null = null;
 
 const SETTLED_BODY: BodyTerms = {
-  homeBandY: null,
+  homeBandLevel: null,
   feedBand: null,
   formed: true,
   funeral: null,
@@ -87,7 +90,7 @@ const SETTLED_BODY: BodyTerms = {
   homing: null,
   bondForage: false,
   rebel: null,
-  awayBandY: null,
+  awayBandLevel: null,
   mistBody: false,
   shedsAmber: false,
   homeResonance: null,
@@ -104,7 +107,7 @@ export function bodyTermsOf(a: WorldAgent): BodyTerms {
 export function atFeedBand(body: BodyTerms, a: WorldAgent): boolean {
   const f = body.feedBand;
   if (!f) return false;
-  return f.deeper ? a.y >= f.y : a.y < f.y;
+  return f.bands.includes(bandAt(a.x, a.y));
 }
 
 /** 本人が感じた潮の段（既存の判定：山 tide < 0.48 で干潮、海 tide > 0.52 で満潮） */

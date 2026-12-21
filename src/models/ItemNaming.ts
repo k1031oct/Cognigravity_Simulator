@@ -8,7 +8,7 @@
  */
 
 import type { FacilityId } from './types';
-import { bandAt } from '../data/biomes';
+import { bandAt } from './Geography';
 
 /** 置き場所と扱い */
 export type Placement = 'worn' | 'held' | 'home' | 'site' | 'shared' | 'consumed';
@@ -134,8 +134,8 @@ export const ITEM_CATALOG: Record<string, ItemDescriptor> = {
 const BAND_MATERIAL: Record<number, string> = { 1: '結晶', 2: '霧樹', 3: '黒木', 4: '潮珀', 5: '珊瑚', 6: '深淵' };
 
 /** 施設の形と機能の記述（素材・由来は場所の帯域から） */
-export function venueDescriptor(kind: FacilityId, y: number): ItemDescriptor {
-  const band = bandAt(y);
+export function venueDescriptor(kind: FacilityId, x: number, y: number): ItemDescriptor {
+  const band = bandAt(x, y);
   const material = BAND_MATERIAL[band];
   const shore = band >= 4;
   switch (kind) {

@@ -699,9 +699,9 @@ export class WorldRenderer3D {
     const col = new Float32Array(t.cols * t.rows * 3);
     const tmp = new THREE.Color();
     for (let r = 0; r < t.rows; r++) {
-      const surf = RENDER_MATERIALS[t.surfaces[r].material as keyof typeof RENDER_MATERIALS] ?? RENDER_MATERIALS.stone;
       for (let c = 0; c < t.cols; c++) {
         const i = r * t.cols + c;
+        const surf = RENDER_MATERIALS[t.surfaces[i].material as keyof typeof RENDER_MATERIALS] ?? RENDER_MATERIALS.stone;
         const h = t.height[i];
         pos[i * 3] = (c + 0.5) * t.cellWM;
         pos[i * 3 + 1] = h;

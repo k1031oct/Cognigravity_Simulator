@@ -8,7 +8,8 @@ import type { SimulationWorldState } from '../src/models/WorldState';
 import type { Species } from '../src/models/types';
 import { GROUND_COLS, GROUND_ROWS } from '../src/models/SpaceTypes';
 import { TERRAIN_SPECIES, createTerrainStats, tally, type Tally, type TerrainStats } from '../src/models/TerrainTypes';
-import { BANDS, BAND_DEFINITIONS, bandAt } from '../src/data/biomes';
+import { BANDS, BAND_DEFINITIONS } from '../src/data/biomes';
+import { bandAt } from '../src/models/Geography';
 import { DEEP_WATER_M, IMMERSED_M, SWIM_M, seaLevelOf } from '../src/data/terrain';
 
 const NAME: Record<Species, string> = { human: '人間', highlander: '山の民', abyssal: '海の民' };
@@ -31,7 +32,7 @@ export function collectTerrain(agg: TerrainAgg, st: SimulationWorldState): void 
     else for (const [e, n] of Object.entries(v)) tally(agg.totals[k] as Tally, e, n);
   }
   t.height.forEach((h, i) => {
-    const b = (agg.bands[bandAt((Math.floor(i / GROUND_COLS) + 0.5) / GROUND_ROWS)] ??= { n: 0, sum: 0, min: Infinity, max: -Infinity, wet: TIDES.map(() => 0) });
+    const b = (agg.bands[bandAt(((i % GROUND_COLS) + 0.5) / GROUND_COLS, (Math.floor(i / GROUND_COLS) + 0.5) / GROUND_ROWS)] ??= { n: 0, sum: 0, min: Infinity, max: -Infinity, wet: TIDES.map(() => 0) });
     b.n++;
     b.sum += h;
     b.min = Math.min(b.min, h);

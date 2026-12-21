@@ -18,7 +18,7 @@ import type { WorldAgent } from '../models/WorldAgent';
 import { harvestProduct } from '../models/EcosystemGrid';
 import { SPECIES_FOOD_ITEM } from '../data/foodItems';
 import { FOOD_UNIT_KG } from '../data/materials';
-import { bandAt } from '../data/biomes';
+import { bandAt, clampToLevels } from '../models/Geography';
 import type { BandId } from '../data/biomes';
 import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import { infoDistance } from '../data/informationChannels';
@@ -129,7 +129,8 @@ function pickSpot(state: SimulationWorldState, a: WorldAgent): { x: number; y: n
   // 4. 覚えがなければ、住まいの近くの浜（海側）を、日ごとにずらして歩いて探す
   const day = Math.floor(state.tick / FOOD_DAY_TICKS);
   const step = ((day + a.id) % 5) - 2;
-  return { x: clamp(a.homeX + step * r * 1.2, 0.04, 0.96), y: clamp(a.homeY + 0.06, 0.3, 0.8), src: 'search' };
+  const sx = clamp(a.homeX + step * r * 1.2, 0.04, 0.96);
+  return { x: sx, y: clampToLevels(sx, a.homeY + 0.06, 0.3, 0.8), src: 'search' };
 }
 
 function rememberSpot(state: SimulationWorldState, a: WorldAgent, t: ProvisionTrip, ok: boolean): void {
@@ -226,7 +227,7 @@ export function provisionStep(state: SimulationWorldState, a: WorldAgent, tideLe
   // 着いた：その場所の帯域の野生の食料を、体・道具・技能・潮・霧に応じて採る（台帳の枯渇に従う）
   if ((t.arrived ?? -1) < 0) t.arrived = state.tick;
   t.worked++;
-  const band = bandAt(t.y) as BandId;
+  const band = bandAt(t.x, t.y) as BandId;
   const tide = band === 4 || band === 5 ? clamp(1.3 - tideLevel, 0.3, 1.2) : 1;
   const mist = band <= 2 ? clamp(1 - 0.6 * mistLevel, 0.3, 1) : 1;
   const effort = GATHER_EFFORT * (0.55 + 0.6 * clamp(a.energy / 100, 0, 1)) * (a.hasTool ? TOOL_WORK_BONUS : 1) * (1 + skillLevel(a, 'fisher_hunter')) * tide * mist * a.workCapacity;

@@ -18,7 +18,8 @@ import type { WorldAgent } from '../models/WorldAgent';
 import type { Point2D } from '../models/types';
 import type { BasePlan, BaseSite } from '../models/BaseBuildTypes';
 import type { EcoProduct } from '../data/ecologyAndIndustries';
-import { BAND_DEFINITIONS, bandAt, type BandId } from '../data/biomes';
+import { type BandId } from '../data/biomes';
+import { bandAt, nearestYInBands } from '../models/Geography';
 import { getSpeciesDefinition, harvestProduct, isPatchDepleted } from '../models/EcosystemGrid';
 import { TARGET_PUSH_STOP } from '../models/AgentInteraction';
 import { AWAY_MIN_ENERGY, HUNGRY_NATIVE } from '../models/NativeSocialLife';
@@ -52,20 +53,9 @@ function materialBands(state: SimulationWorldState): BandId[] {
 
 const inReach = (a: WorldAgent, bands: readonly BandId[]): boolean => reachableBands(a).some((b) => bands.includes(b));
 
-/** 今の x のまま、材の帯域に手が届く最も近い y（帯域の境目の内側。reachableBands の判定が先に満たされる） */
+/** 今の x のまま、材の帯域に手が届く最も近い y（地形から引いた帯域の升のうち最も近い所。reachableBands の判定が先に満たされる） */
 function nearestBandY(a: WorldAgent, bands: readonly BandId[]): number {
-  let best = a.y;
-  let bd = Infinity;
-  for (const b of bands) {
-    const [top, bottom] = BAND_DEFINITIONS[b].y;
-    const y = Math.min(Math.max(a.y, top), bottom - 0.001);
-    const d = Math.abs(y - a.y);
-    if (d < bd) {
-      bd = d;
-      best = y;
-    }
-  }
-  return best;
+  return nearestYInBands(a.x, a.y, bands);
 }
 
 const siteOf = (state: SimulationWorldState, id: number): BaseSite | undefined => state.baseBuild.sites.find((s) => s.id === id);
@@ -89,7 +79,7 @@ export function beginCrossBase(state: SimulationWorldState, mother: WorldAgent, 
   const lo = mother.id < father.id ? mother : father;
   const hi = lo === mother ? father : mother;
   const site: BaseSite = {
-    id: bb.nextSiteId++, a: lo.id, b: hi.id, speciesA: lo.species, speciesB: hi.species, x, y, band: bandAt(y), decidedTick: state.tick, moved,
+    id: bb.nextSiteId++, a: lo.id, b: hi.id, speciesA: lo.species, speciesB: hi.species, x, y, band: bandAt(x, y), decidedTick: state.tick, moved,
     units: 0, placed: 0, consumed: 0, stray: 0, trips: 0, delivered: 0, lastCarrier: -1, handovers: 0, builtTick: -1, endTick: -1, endReason: '',
   };
   bb.sites.push(site);
@@ -316,8 +306,8 @@ function gather(state: SimulationWorldState, a: WorldAgent, plan: BasePlan, site
   trip.harvested = state.tick;
   bump(state, '採取:試み');
   bump(state, `採取:試み:${a.species}`);
-  bump(state, `採取:本人の帯域:${bandAt(a.y)}`);
-  bump(state, `採取:建築地の帯域${site.band}から、本人の帯域${bandAt(a.y)}で採った試み`);
+  bump(state, `採取:本人の帯域:${bandAt(a.x, a.y)}`);
+  bump(state, `採取:建築地の帯域${site.band}から、本人の帯域${bandAt(a.x, a.y)}で採った試み`);
   const need = Math.max(0, DWELLING_MIN - site.units);
   const want = fitLoad(state, a, 'base', need, MATERIAL_UNIT_KG);
   trip.phase = 'back';

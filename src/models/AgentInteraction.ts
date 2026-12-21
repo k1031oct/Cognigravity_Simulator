@@ -39,6 +39,8 @@ import { notePendingGate, noteOffererFix } from '../engine/MateConsentMeter';
 import { noteApproachPerception, noteBondMemoryGate, noteCopresentBond, notePartnerHold } from '../engine/CopresenceMeter';
 import { bumpIndividual } from '../engine/IndividualMeter';
 import { noteW4Input } from '../engine/Upbringing';
+import { levelOf } from './Geography';
+import { MIST_LINE_LEVEL } from '../engine/BellGuide';
 
 /** 個体どうしの力の場の半径を決めた基準の広さ（m）。ワールドの広さとの比で縮める（懐胎・拠点の入口の「そば」も同じ k で縮める。WorldProcesses） */
 export const FORCE_REFERENCE_SIDE_M = 1600;
@@ -436,9 +438,9 @@ export function applyAgentInteractionsAndMovement(
     if (agent.noise > TURBID_POISON_NOISE) agent.saltLevel += TURBID_POISON_RATE * ((agent.noise - TURBID_POISON_NOISE) / (100 - TURBID_POISON_NOISE)) * guard * agent.body.saltIntake;
     // 霧の濃さは世界一律ではなく、足元の値（谷に溜まり、建物や集落では薄い）
     const mistHere = mistOf(agent, env);
-    if (agent.y < 0.26 && mistHere > 0.45) agent.etherealness = Math.min(100, agent.etherealness + MIST_POISON_RATE * mistHere * guard * agent.body.mistIntake);
+    if (levelOf(agent) < MIST_LINE_LEVEL && mistHere > 0.45) agent.etherealness = Math.min(100, agent.etherealness + MIST_POISON_RATE * mistHere * guard * agent.body.mistIntake);
     else if (agent.etherealness > 0) agent.etherealness = Math.max(0, agent.etherealness - MIST_POISON_RECOVERY);
-    if (agent.y < 0.26 && mistHere > 0.45 && !agent.isMute) {
+    if (levelOf(agent) < MIST_LINE_LEVEL && mistHere > 0.45 && !agent.isMute) {
       // 失語（霧の毒の体への作用。分類B）と、霧が濁りを洗う作用（霧浴と同じ）は残す。W を固定値（w[1]=−0.85）に書き換えない。
       // 言葉を失った後の W は、その後の接触・指折り語の語りで動く（2026-12-20 その12 A-個体 13）
       agent.isMute = true;

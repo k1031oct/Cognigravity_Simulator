@@ -6,23 +6,24 @@
  *  - 越境・反抗・濃霧に乗る：注意対象（実際に接触して蓄積した相手。見えていれば今の位置、見えていなければ最後に見た場所。Attention）。
  *    なければ、本人の今いる x のまま潮間帯へ下りる・上がる（高さは以前の式の中心の値。id・tick のずれは使わない）
  *  - 伴侶のいる山の民：伴侶が見えていればそのそば、見えなければ結ばれた場所（拠点）、なければ最後に見た伴侶の場所（海の民の伴侶の扱いと同じ）
- *  - 稜線・海の深み・霧の避け場・霧水を恵む所：本人の今いる x のまま、種族の故郷の帯の高さ（WorldAgent.NATIVE_HOME_Y）・既存の高さへ
+ *  - 稜線・海の深み・霧の避け場・霧水を恵む所：本人の今いる x のまま、種族の故郷の帯の段（WorldAgent.NATIVE_HOME_LEVEL）・既存の段へ（y は地形の段から引く。models/Geography）
  *  - 山の民の帰還：潮が満ちた時に稜線へ歩いて帰り始め、本人が実際に稜線の帯（NativeMetabolism.naturalFoodAtHand）に入れば帰り着いた。
  *    次の潮の変わり目までに入れなければ残留と記録する（海の民の homeward と同じ考え方。旧判定 canReturnHome・世界の returnFailBoost は読まない）
  * 種族で違うのは、故郷の帯の高さ（生理と地形）と、既存の体の速さ・生理の線だけ。新しい閾値・確率は置いていない。
  */
 import type { Point2D } from '../models/types';
 import type { SimulationWorldState } from '../models/WorldState';
-import { NATIVE_HOME_Y, type WorldAgent } from '../models/WorldAgent';
+import { NATIVE_HOME_LEVEL, type WorldAgent } from '../models/WorldAgent';
 import type { SeededRandom } from '../utils/prng';
 import { excursionDestination, seenById } from './Attention';
 import { infoDistance } from '../data/informationChannels';
 import { naturalFoodAtHand } from './NativeMetabolism';
 import { bumpIndividual } from './IndividualMeter';
 import { groundFrom } from './JudgmentMeter';
+import { yAtLevel } from '../models/Geography';
 
-/** 越境・反抗・濃霧の行き先：注意対象（見えていれば今の位置、見えなければ最後に見た場所）。なければ本人の今いる x のまま高さ y の帯へ */
-export function bandAim(state: SimulationWorldState, a: WorldAgent, y: number, path: string): Point2D {
+/** 越境・反抗・濃霧の行き先：注意対象（見えていれば今の位置、見えなければ最後に見た場所）。なければ本人の今いる x のまま地形の段 level の帯へ */
+export function bandAim(state: SimulationWorldState, a: WorldAgent, level: number, path: string): Point2D {
   const dest = excursionDestination(state, a);
   if (dest) {
     bumpIndividual(state, `5 行き先:${path}:注意対象の${dest.visible ? '今の位置（見えている）' : '最後に見た場所'}`);
@@ -31,17 +32,17 @@ export function bandAim(state: SimulationWorldState, a: WorldAgent, y: number, p
   }
   bumpIndividual(state, `5 行き先:${path}:本人の今いる所から帯へ`);
   groundFrom('本人の今いる位置＋帯');
-  return { x: a.x, y };
+  return { x: a.x, y: yAtLevel(a.x, level) };
 }
 
 /**
  * 故郷の帯（稜線・海の深み）：本人の今いる x のまま、故郷の帯の高さへ。
- * 行き先の判断（OneJudgment）からは身体の条件の帯の高さ（BodyTerms.homeBandY）を渡す。渡されなければ種族の故郷の帯の高さ
+ * 行き先の判断（OneJudgment）からは身体の条件の帯の高さ（BodyTerms.homeBandLevel）を渡す。渡されなければ種族の故郷の帯の高さ
  */
-export function homeBandAim(state: SimulationWorldState, a: WorldAgent, path: string, y: number = NATIVE_HOME_Y[a.species === 'abyssal' ? 'abyssal' : 'highlander']): Point2D {
+export function homeBandAim(state: SimulationWorldState, a: WorldAgent, path: string, level: number = NATIVE_HOME_LEVEL[a.species === 'abyssal' ? 'abyssal' : 'highlander']): Point2D {
   bumpIndividual(state, `5 行き先:${path}:本人の今いる所から故郷の帯へ`);
   groundFrom('本人の今いる位置＋帯');
-  return { x: a.x, y };
+  return { x: a.x, y: yAtLevel(a.x, level) };
 }
 
 /** 伴侶のいる山の民：伴侶が見えていればそのそば、見えなければ結ばれた場所（拠点）、なければ最後に見た伴侶の場所、それもなければその場 */

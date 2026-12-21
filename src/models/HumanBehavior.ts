@@ -51,7 +51,8 @@ import { bumpIndividual } from '../engine/IndividualMeter';
 import { kirimizuAt, kirimizuPlaceOf, takeKirimizuAt } from '../engine/KirimizuPlaces';
 import { noteConsumed, noteEmptyAt, noteOthersMoved, snapshotPlaces } from '../engine/KirimizuMeter';
 import { partnerHomeAim, seatFacing } from '../engine/HumanWays';
-import { MIST_LINE_Y, guideLost, guidedStep } from '../engine/BellGuide';
+import { MIST_LINE_LEVEL, guideLost, guidedStep } from '../engine/BellGuide';
+import { levelOf, yAtLevel } from './Geography';
 
 /** 自宅で休んで体力を戻せる近さ（既存の値。体力35未満の自宅休息と夜の休息で同じ） */
 const HOME_REST_NEAR = 0.05;
@@ -177,11 +178,11 @@ export function behaveHuman(
 
   noteAutonomyBranch(state, agent, rhythmProgress, '分岐の手前');
   if (agent.humanAutonomy < 0.72) {
-    // 血の生理（山寄り・海寄り）で霧・満潮に引かれる体の引き（heritage）は残し、行き先は本人の今いる x のまま山麓・水辺の高さへ
+    // 血の生理（山寄り・海寄り）で霧・満潮に引かれる体の引き（heritage）は残し、行き先は本人の今いる x のまま山麓・水辺の地形の段へ
     // （id で地点を割り当てる式は使わない）。W の変化は、本人が実際にその場所（既存の 0.06 の内）で霧・潮に浸った時だけ（2026-12-20 その12 A-個体 9）
     if (agent.heritage < -0.25 && mistLevel > 0.32) {
       agent.intent = '山寄り混血周期：白霧に引かれ山麓へ';
-      const spot = { x: agent.x, y: 0.27 };
+      const spot = { x: agent.x, y: yAtLevel(agent.x, 0.27) };
       const there = Math.hypot(agent.x - spot.x, agent.y - spot.y) < 0.06;
       bumpIndividual(state, there ? '9 血の周期:山寄り:山麓の霧に浸りWが動いた（Tick）' : '9 血の周期:山寄り:山麓へ向かう途中（Wは動かない。Tick）');
       if (there) {
@@ -193,7 +194,7 @@ export function behaveHuman(
     }
     if (agent.heritage > 0.25 && tideLevel > 0.50) {
       agent.intent = '海寄り混血周期：満潮の水辺へ引き寄せ';
-      const spot = { x: agent.x, y: 0.67 };
+      const spot = { x: agent.x, y: yAtLevel(agent.x, 0.67) };
       const there = Math.hypot(agent.x - spot.x, agent.y - spot.y) < 0.06;
       bumpIndividual(state, there ? '9 血の周期:海寄り:満潮の水辺に浸りWが動いた（Tick）' : '9 血の周期:海寄り:水辺へ向かう途中（Wは動かない。Tick）');
       if (there) {
@@ -240,7 +241,7 @@ export function behaveHuman(
     // docs/human-emergence-causal-repair-spec-2026-12-14.md）。従来は世界の全員から距離を問わず最初の1人を知っていた
     const lost =
       mistLevel > 0.25
-        ? nearestSeen(state, agent, BELL_ROUTE, (a) => a.species === 'human' && a.y < MIST_LINE_Y, true)
+        ? nearestSeen(state, agent, BELL_ROUTE, (a) => a.species === 'human' && levelOf(a) < MIST_LINE_LEVEL, true)
         : null;
     if (lost && mistLevel > 0.25) {
       agent.intent = `白霧の迷子(#${lost.id})を救助`;
@@ -523,7 +524,8 @@ function prospectSpot(state: SimulationWorldState, a: WorldAgent): { x: number; 
   const r = infoDistance(state.scale, 'deedSee') * 3;
   const day = Math.floor(state.tick / 12);
   const step = ((day + a.id) % 5) - 2;
-  return { x: clamp(a.homeX + step * r * 1.5, 0.15, 0.85), y: 0.735 };
+  const x = clamp(a.homeX + step * r * 1.5, 0.15, 0.85);
+  return { x, y: yAtLevel(x, 0.735) };
 }
 
 /**

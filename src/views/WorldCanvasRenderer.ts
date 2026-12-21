@@ -11,6 +11,7 @@ import { clamp } from '../utils/math';
 import { territoryLabel } from '../models/TerritoryTypes';
 import { paintMoon } from './MoonGlyph';
 import { atmosphereOf } from '../engine/render3d/Scene3D';
+import { GEO_COLS, GEO_ROWS, geographyFor } from '../models/Geography';
 import { drawStructures, drawThreats } from './WorldStructureLayer';
 import { ALL_FILTER_KEYS, type DisplayFilter, type FilterKey } from '../state/DisplayFilter';
 
@@ -83,6 +84,34 @@ export class WorldCanvasRenderer {
     this.centerY = clamp(this.centerY, half, 1 - half);
   }
 
+  private geoSeed: number | null = null;
+  private geoCanvas: HTMLCanvasElement | null = null;
+
+  /** 帯域ごとの地の色と川の色で描いた地理の画像（升1つを1画素） */
+  private geographyImage(seed: number): HTMLCanvasElement {
+    if (this.geoCanvas && this.geoSeed === seed) return this.geoCanvas;
+    const g = geographyFor(seed);
+    const cv = document.createElement('canvas');
+    cv.width = GEO_COLS;
+    cv.height = GEO_ROWS;
+    const c2 = cv.getContext('2d');
+    if (c2) {
+      const img = c2.createImageData(GEO_COLS, GEO_ROWS);
+      const BAND_RGB: Record<number, [number, number, number]> = { 1: [71, 85, 105], 2: [51, 65, 85], 3: [30, 41, 59], 4: [22, 32, 50], 5: [8, 47, 73], 6: [4, 18, 30] };
+      for (let i = 0; i < GEO_COLS * GEO_ROWS; i++) {
+        const [r, gg, b] = g.river[i] ? [56, 140, 190] : BAND_RGB[g.band[i]];
+        img.data[i * 4] = r;
+        img.data[i * 4 + 1] = gg;
+        img.data[i * 4 + 2] = b;
+        img.data[i * 4 + 3] = 255;
+      }
+      c2.putImageData(img, 0, 0);
+    }
+    this.geoSeed = seed;
+    this.geoCanvas = cv;
+    return cv;
+  }
+
   /** 現在の世界状態を Canvas へ描画する */
   public render(state: SimulationWorldState, env: EnvClocks, filter: DisplayFilter = SHOW_ALL): void {
     const show = (k: FilterKey): boolean => filter.has(k);
@@ -101,8 +130,6 @@ export class WorldCanvasRenderer {
     const top = this.centerY - 0.5 / zoom;
     const X = (nx: number): number => (nx - left) * zoom * w;
     const Y = (ny: number): number => (ny - top) * zoom * h;
-    const yamaEnd = Y(0.27);
-    const seaStart = Y(0.68);
     const bottom = Y(1);
     // 人や生き物の点の大きさ：1px≒7m なので小さく描き、拡大するほど少し大きくする
     const dot = 0.4 * clamp(Math.sqrt(zoom), 1, 3);
@@ -112,21 +139,9 @@ export class WorldCanvasRenderer {
     ctx.scale(dpr, dpr);
     ctx.clearRect(0, 0, w, h);
 
-    // 1. 山・潮間帯・海のベースグラデーション
-    const gradYama = ctx.createLinearGradient(0, Y(0), 0, yamaEnd);
-    gradYama.addColorStop(0, '#334155');
-    gradYama.addColorStop(1, '#1e293b');
-    ctx.fillStyle = gradYama;
-    ctx.fillRect(0, Y(0), w, yamaEnd - Y(0));
-
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(0, yamaEnd, w, seaStart - yamaEnd);
-
-    const gradSea = ctx.createLinearGradient(0, seaStart, 0, bottom);
-    gradSea.addColorStop(0, '#082f49');
-    gradSea.addColorStop(1, '#04121e');
-    ctx.fillStyle = gradSea;
-    ctx.fillRect(0, seaStart, w, bottom - seaStart);
+    // 1. 地理：地形から引いた帯域（山・潮間帯・海）と川の地図（models/Geography。シードごとに一度だけ描く）
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(this.geographyImage(state.worldSeed), X(0), Y(0), X(1) - X(0), bottom - Y(0));
 
     // 2〜3b. 月・潮・濃霧は HUD の数字ではなく描画で表す（engine/render3d/Scene3D の空・海・霧）
     const atm = atmosphereOf(state, env);
@@ -193,7 +208,14 @@ export class WorldCanvasRenderer {
       ctx.restore();
     }
 
-    // 4. 領域ラベル
+    // 4. 領域ラベル（左端の列で、地形から引いた帯域が潮間帯・海に変わる所）
+    const geo = geographyFor(state.worldSeed);
+    const firstRow = (minBand: number): number => {
+      for (let r = 0; r < GEO_ROWS; r++) if (geo.band[r * GEO_COLS + 2] >= minBand) return r / GEO_ROWS;
+      return 1;
+    };
+    const yamaEnd = Y(firstRow(3));
+    const seaStart = Y(firstRow(5));
     ctx.font = '10px Inter, sans-serif';
     ctx.fillStyle = 'rgba(203, 213, 225, 0.65)';
     ctx.textAlign = 'left';

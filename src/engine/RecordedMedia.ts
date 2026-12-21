@@ -43,7 +43,6 @@ import {
   MEDIUM_DEFINITIONS,
   NATIVE_CHANNEL,
   TOPIC_DEFINITIONS,
-  WATER_LINE_Y,
   infoDistance,
   translationRate,
 } from '../data/informationChannels';
@@ -64,6 +63,7 @@ import {
 import { satisfyDesire } from './Desires';
 import { goodsReach } from './space/Sight';
 import { bumpInfoLearn } from './InfoLearnMeter';
+import { bandAt, inSeaBands, levelOf } from '../models/Geography';
 
 /** 記録を残す者の w2 の下限（2026-12-20 その11 から、人間の平均との比較はしない） */
 const WRITER_MIN_W2 = 0.12;
@@ -78,7 +78,8 @@ const RECORD_LOG_INTERVAL = 200;
 /** 砂絵を描くのに使う体力（同時に残る砂絵の上限は世界の総数ではなく場所ごと：engine/PlaceCapacity の SAND_ARTS_PER_PLACE。値は従来の MAX_SAND_ARTS の写し） */
 const SAND_DRAW_ENERGY = 25;
 /** 原初炉心の熱で記録が溶ける深さ */
-const CORE_HEAT_Y = 0.93;
+/** 原初炉心の熱の届く地形の段（以前の y と同じ値） */
+const CORE_HEAT_LEVEL = 0.93;
 
 function logOnce(state: SimulationWorldState, key: string, text: string, color: string): void {
   const last = state.infoStats.lastLogTick[key] ?? -9999;
@@ -206,7 +207,7 @@ function writeRecord(state: SimulationWorldState, a: WorldAgent, m: KnownMemory)
     logOnce(state, 'stele', `🪨【石碑】#${a.id}が「${TOPIC_DEFINITIONS[m.packet.topic].label}」を後の世まで残そうと石に刻みました。`, 'text-sky-300');
     return true;
   }
-  const material = a.y > 0.5 ? '塩華アシ紙' : '木札';
+  const material = bandAt(a.x, a.y) >= 4 ? '塩華アシ紙' : '木札';
   inscribe(state, a, 'REED_PAPER_OR_WOOD', material, a.x, a.y, m.packet, m.fidelity);
   logOnce(state, 'reed', `📜【記録】#${a.id}が「${TOPIC_DEFINITIONS[m.packet.topic].label}」を${material}に書き留めました。`, 'text-sky-300');
   return true;
@@ -295,12 +296,12 @@ function decayRecords(state: SimulationWorldState, env: EnvClocks): void {
         def.mistDecay * air.mist +
         (air.mist > DENSE_MIST ? def.denseMistDecay : 0) +
         def.windDecay * air.wind +
-        (r.y > WATER_LINE_Y ? def.saltDecay : 0) +
+        (inSeaBands(r) ? def.saltDecay : 0) +
         (flooded ? def.floodDecay : 0);
       if (r.legibility < LEGIBLE_THRESHOLD) cause = flooded ? '満潮の水没' : '湿気と塩害';
     }
     // 物理的に壊れない記録も、原初炉心の熱には溶ける
-    if (!cause && r.y > CORE_HEAT_Y) cause = '原初炉心の熱';
+    if (!cause && levelOf(r) > CORE_HEAT_LEVEL) cause = '原初炉心の熱';
     if (!cause) continue;
     records.splice(i, 1);
     state.infoStats.recordsLost[r.kind]++;
@@ -321,7 +322,7 @@ function considerTranslating(state: SimulationWorldState, a: WorldAgent, r: Reco
   // 母語が未定着の人には訳して書く先の母語がない（Upbringing）
   if (!canWrite(a) || a.tongueSettled === false || !isPractical(a, r.lang) || r.lang === a.tongue) return;
   if (perceivedRecord(state, a, r.packet.rootId, (o) => o.lang === a.tongue, '訳して書く')) return;
-  const material = a.y > 0.5 ? '塩華アシ紙' : '木札';
+  const material = bandAt(a.x, a.y) >= 4 ? '塩華アシ紙' : '木札';
   inscribe(state, a, 'REED_PAPER_OR_WOOD', material, a.x, a.y, r.packet, got, undefined, r.lang);
   state.languages.translatedRecords++;
   logOnce(state, 'translate', `📜【翻訳】#${a.id}が${LANG_SHORT[r.lang]}の言葉の「${TOPIC_DEFINITIONS[r.packet.topic].label}」を${LANG_SHORT[a.tongue]}の言葉へ訳して${material}に書き留めました。`, 'text-sky-300');

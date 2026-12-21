@@ -16,7 +16,7 @@ import { perceivesPerson } from './InterpreterSense';
 import { bumpInfoLearn } from './InfoLearnMeter';
 import { partsTaker, reachableBands } from './Harvesting';
 import { noteCausal } from './EmergenceMeter';
-import { bandAt } from '../data/biomes';
+import { bandAt, terrainLevelAt, yAtLevel } from '../models/Geography';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -231,12 +231,15 @@ function journey(state: SimulationWorldState, a: WorldAgent): void {
   }
   if (a.task !== null) return;
   const h = hash01(a.id, state.tick);
-  const towardSea = a.homeY < 0.5;
+  // 遠くの土地：住まいの地形の段から、海側か山側へ段をずらした所（本人の行き先の x の列で段から y を引く）
+  const homeLevel = terrainLevelAt(a.homeX, a.homeY);
+  const towardSea = homeLevel < 0.5;
+  const tx = clamp(a.homeX + (h - 0.5) * 0.3, 0.08, 0.92);
   a.task = {
     kind: 'desire',
     refId: -1,
-    x: clamp(a.homeX + (h - 0.5) * 0.3, 0.08, 0.92),
-    y: clamp(towardSea ? a.homeY + 0.12 + 0.1 * h : a.homeY - 0.12 - 0.1 * h, 0.12, 0.88),
+    x: tx,
+    y: yAtLevel(tx, clamp(towardSea ? homeLevel + 0.12 + 0.1 * h : homeLevel - 0.12 - 0.1 * h, 0.12, 0.88)),
     until: state.tick + JOURNEY_TICKS,
     intent: '言葉より直に触れたくて、遠くの土地を歩く',
   };
@@ -269,7 +272,7 @@ export function forageForSelf(state: SimulationWorldState, a: WorldAgent): void 
   const sat0 = a.satiety;
   const en0 = a.energy;
   const fg0 = state.desires.stats.forages;
-  noteCausal(state, `${mk}試みた延べ（本人の帯域）:${bandAt(a.y)}`);
+  noteCausal(state, `${mk}試みた延べ（本人の帯域）:${bandAt(a.x, a.y)}`);
   noteCausal(state, `${mk}手の届く帯域に rawFood の種が${inReach ? '含まれていた' : '含まれていなかった'}`);
   const take = partsTaker(state, a, 'forage');
   const got = harvestProduct(
@@ -277,7 +280,7 @@ export function forageForSelf(state: SimulationWorldState, a: WorldAgent): void 
     'rawFood',
     FORAGE_EFFORT,
     (id, amount) => {
-      noteCausal(state, `${mk}採れた種の帯域別内訳（本人の帯域:種の帯域）:${bandAt(a.y)}:${getSpeciesDefinition(id).band}`, amount);
+      noteCausal(state, `${mk}採れた種の帯域別内訳（本人の帯域:種の帯域）:${bandAt(a.x, a.y)}:${getSpeciesDefinition(id).band}`, amount);
       take(id, amount);
     },
     reach
@@ -290,7 +293,7 @@ export function forageForSelf(state: SimulationWorldState, a: WorldAgent): void 
     noteCausal(state, `${mk}${inReach ? '手の届く範囲だったが量0だった' : '手の届く範囲になく採らなかった'}`);
     return;
   }
-  noteCausal(state, `${mk}採れた件数（本人の帯域）:${bandAt(a.y)}`);
+  noteCausal(state, `${mk}採れた件数（本人の帯域）:${bandAt(a.x, a.y)}`);
   noteCausal(state, `${mk}採れた量（計）`, got);
   a.satiety = Math.min(100, a.satiety + FORAGE_SATIETY * got);
   a.energy -= 4;

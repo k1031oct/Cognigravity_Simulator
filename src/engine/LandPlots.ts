@@ -5,7 +5,7 @@
  * 領域（人間6人以上で「拓かれた土地」）ごとに同じ職の労働力を合算して、1人分＝cultivated(合計,上限,開発度)÷合計 を配っていた。
  *
  * 今は：
- *  - 区画は既存の生態系・分解者層の区切り（帯域 bandAt(y) × x 方向のパッチ patchAt(x, パッチ数)）をそのまま使う。新しい区画の大きさは置いていない。
+ *  - 区画は既存の生態系・分解者層の区切り（帯域 bandAt(x, y)（地形から引く）× x 方向のパッチ patchAt(x, パッチ数)）をそのまま使う。新しい区画の大きさは置いていない。
  *  - 開発度は区画ごと・種類（珊瑚棚 aqua／段々畑・牧草地 farm）ごとに持つ。伸びは、その区画で本人が一巡り働いた分（本人の働いた人日 × 既存の DEVELOPMENT_GROWTH）が積み上がる。
  *    荒廃は、その区画で最後に誰かが働いたティックからの経過（区画の時計）を読む時に、既存の DEVELOPMENT_DECAY（1生活日あたり）で差し引く。世界が全区画を回す処理はない。
  *  - 取り分は、本人がその区画で働いた人日と、その区画に今残っている実り（区画の状態）から決まる：
@@ -18,7 +18,7 @@ import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { JobId } from '../data/ecologyAndIndustries';
 import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
-import { bandAt } from '../data/biomes';
+import { bandAt } from '../models/Geography';
 import { patchAt } from '../models/DecomposerLayer';
 import { clamp } from '../utils/math';
 import { bumpFamily } from './FamilyMeter';
@@ -59,7 +59,7 @@ function plotsOf(state: SimulationWorldState): LandPlots {
 /** 本人が今いる区画のキー（既存の生態系パッチの区切り） */
 export function plotKey(state: SimulationWorldState, kind: LandKind, x: number, y: number): string {
   const n = state.ecosystem.species[0]?.patches.length ?? 1;
-  return `${kind}:${bandAt(y)}:${patchAt(x, n)}`;
+  return `${kind}:${bandAt(x, y)}:${patchAt(x, n)}`;
 }
 
 /** 区画を区画の時計で読む：最後に働かれてからの放置の分だけ開発度が荒れる */

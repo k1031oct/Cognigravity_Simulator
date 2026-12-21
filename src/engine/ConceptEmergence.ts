@@ -19,7 +19,7 @@
 
 import { noteCausal, observeConcept, observeLabel } from './EmergenceMeter';
 import { reachableBands } from './Harvesting';
-import { bandAt } from '../data/biomes';
+import { bandAt } from '../models/Geography';
 import { aliveById } from './InstitutionExpectation';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import { noteFood } from './FoodSources';
@@ -231,7 +231,7 @@ function forageForCache(state: SimulationWorldState, inst: ConceptInstance, keep
   const stock0 = inst.stock;
   const energy0 = keeper.energy;
   noteCausal(state, `${mk}試みた延べ（種族）:${keeper.species}`);
-  noteCausal(state, `${mk}試みた延べ（本人の帯域）:${bandAt(keeper.y)}`);
+  noteCausal(state, `${mk}試みた延べ（本人の帯域）:${bandAt(keeper.x, keeper.y)}`);
   noteCausal(state, `${mk}手の届く帯域に${product}の種が${inReach ? '含まれていた' : '含まれていなかった'}`);
   if (!inReach) {
     // 手の届く帯域にその産出物の種がない：何も採らず、蓄えも体力も動かさない
@@ -243,7 +243,7 @@ function forageForCache(state: SimulationWorldState, inst: ConceptInstance, keep
     state.ecosystem,
     product,
     CACHE_EFFORT,
-    (id, amount) => noteCausal(state, `${mk}採れた種の帯域別内訳（本人の帯域:種の帯域）:${bandAt(keeper.y)}:${getSpeciesDefinition(id).band}`, amount),
+    (id, amount) => noteCausal(state, `${mk}採れた種の帯域別内訳（本人の帯域:種の帯域）:${bandAt(keeper.x, keeper.y)}:${getSpeciesDefinition(id).band}`, amount),
     reach
   );
   inst.stock = Math.min(CACHE_CAP, inst.stock + got);
@@ -254,7 +254,7 @@ function forageForCache(state: SimulationWorldState, inst: ConceptInstance, keep
     return;
   }
   noteCausal(state, `${mk}採れた件数（種族）:${keeper.species}`);
-  noteCausal(state, `${mk}採れた件数（本人の帯域）:${bandAt(keeper.y)}`);
+  noteCausal(state, `${mk}採れた件数（本人の帯域）:${bandAt(keeper.x, keeper.y)}`);
   noteCausal(state, `${mk}採れた量（計）`, got);
   const lost = stock0 + got - inst.stock;
   if (lost > 1e-9) noteCausal(state, `${mk}上限で切れて蓄えに入らなかった量（計。生態系からは減ったまま）`, lost);

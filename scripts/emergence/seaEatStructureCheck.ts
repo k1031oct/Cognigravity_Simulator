@@ -12,7 +12,7 @@ import { setMechanisms } from '../../src/engine/Mechanisms';
 import { reachableBands } from '../../src/engine/Harvesting';
 import { eatSeaBiomass, SEA_BANDS } from '../../src/engine/NativeMetabolism';
 import { getSpeciesDefinition } from '../../src/models/EcosystemGrid';
-import { bandAt } from '../../src/data/biomes';
+import { bandAt } from '../../src/models/Geography';
 import { meterOf } from '../../src/engine/EmergenceMeter';
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
@@ -52,7 +52,7 @@ for (const [label, y, zero] of cases) {
   const b0 = bandBiomass(), s0 = who.satiety, sea0 = state.speciesTraits.seaEaten, p0 = pouchTotal(), t0 = takenOf();
   const got = eatSeaBiomass(state, who, 1.0, 'meal');
   const b1 = bandBiomass();
-  out.push(`${label}（帯${bandAt(y)} 届く[${r}]）: 戻り値${got.toFixed(4)} 帯域別の生態系変化 ${bandsAll.map((k) => `帯${k}:${((b1[k] ?? 0) - (b0[k] ?? 0)).toFixed(4)}`).join(' ')} 食料値変化${(who.satiety - s0).toFixed(3)} seaEaten変化${(state.speciesTraits.seaEaten - sea0).toFixed(4)} パーツ変化${(pouchTotal() - p0).toFixed(4)} personalTaken変化${(takenOf() - t0).toFixed(4)}`);
+  out.push(`${label}（帯${bandAt(0.5, y)} 届く[${r}]）: 戻り値${got.toFixed(4)} 帯域別の生態系変化 ${bandsAll.map((k) => `帯${k}:${((b1[k] ?? 0) - (b0[k] ?? 0)).toFixed(4)}`).join(' ')} 食料値変化${(who.satiety - s0).toFixed(3)} seaEaten変化${(state.speciesTraits.seaEaten - sea0).toFixed(4)} パーツ変化${(pouchTotal() - p0).toFixed(4)} personalTaken変化${(takenOf() - t0).toFixed(4)}`);
   defs.forEach(({ sp }, i) => sp.patches.splice(0, sp.patches.length, ...saved[i]));
 }
 if (forced) who.species = forced;

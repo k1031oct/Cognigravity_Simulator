@@ -12,7 +12,7 @@ import { setMechanisms } from '../../src/engine/Mechanisms';
 import { forageForSelf } from '../../src/engine/Desires';
 import { reachableBands } from '../../src/engine/Harvesting';
 import { getSpeciesDefinition } from '../../src/models/EcosystemGrid';
-import { bandAt } from '../../src/data/biomes';
+import { bandAt } from '../../src/models/Geography';
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
@@ -51,7 +51,7 @@ for (const species of ['human', 'highlander', 'abyssal'] as const) {
     forageForSelf(state, a);
     const b1 = bandBiomass();
     const d = Object.keys(b1).map((k) => `帯${k}:${(b1[+k] - b0[+k]).toFixed(4)}`).join(' ');
-    out.push(`${species}/${label}（本人y=${y.toFixed(2)} 帯${bandAt(y)} 届く帯域[${reachableBands(a)}]）: 帯域別の生態系変化 ${d} 満腹変化${(a.satiety - s0).toFixed(3)} 体力変化${a.energy - e0} forages増${state.desires.stats.forages - f0} personalTaken変化${JSON.stringify(state.harvest.stats.personalTaken) !== pt0} パーツ付与${JSON.stringify(a.pouch) !== pouch0}`);
+    out.push(`${species}/${label}（本人y=${y.toFixed(2)} 帯${bandAt(0.5, y)} 届く帯域[${reachableBands(a)}]）: 帯域別の生態系変化 ${d} 満腹変化${(a.satiety - s0).toFixed(3)} 体力変化${a.energy - e0} forages増${state.desires.stats.forages - f0} personalTaken変化${JSON.stringify(state.harvest.stats.personalTaken) !== pt0} パーツ付与${JSON.stringify(a.pouch) !== pouch0}`);
     defs.forEach(({ sp }, i) => sp.patches.splice(0, sp.patches.length, ...saved[i]));
   }
   if (forcedFrom) a.species = forcedFrom;

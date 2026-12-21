@@ -16,7 +16,7 @@ import { appendWorldLog } from '../models/WorldState';
 import type { SeededRandom } from '../utils/prng';
 import { ECOLOGY_MACRO_TICK } from '../data/ecologyAndIndustries';
 import type { EcoSpeciesId } from '../data/ecologyAndIndustries';
-import { bandCenterY } from '../data/biomes';
+import { bandMidY } from '../models/Geography';
 import { addDetritusToPatch } from '../models/DecomposerLayer';
 import { getSpeciesDefinition, isPatchDepleted } from '../models/EcosystemGrid';
 import {
@@ -153,8 +153,9 @@ function grow(state: SimulationWorldState, w: WildIndividual, fedShare: number):
   if (w.size >= 1) state.wild.matured++;
 }
 
-function lairY(w: WildIndividual): number {
-  return bandCenterY(LAIR_BAND[w.apex ?? w.kind]);
+/** 棲み家の帯域の、x の列での y（地形から引いた帯域の升の中ほど） */
+function lairY(w: WildIndividual, x: number): number {
+  return bandMidY(x, LAIR_BAND[w.apex ?? w.kind]);
 }
 
 /** 毎ティック呼ぶ（MacroTick の境目だけ動く）：食べ、飢え、産み、死に、昇格する */
@@ -189,7 +190,8 @@ export function processWildPredators(state: SimulationWorldState, rng: SeededRan
     const starved = w.hunger > 0.9 && rng.next() < STARVE_CHANCE;
     if (!w.out && (old || starved)) {
       wild.deaths++;
-      depositThreatRemains(state, THREAT_DEFINITIONS[w.apex ?? w.kind].body, rng.range(0.1, 0.9), lairY(w));
+      const rx = rng.range(0.1, 0.9);
+      depositThreatRemains(state, THREAT_DEFINITIONS[w.apex ?? w.kind].body, rx, lairY(w, rx));
       continue;
     }
     survivors.push(w);

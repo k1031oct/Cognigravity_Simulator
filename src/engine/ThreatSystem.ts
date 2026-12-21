@@ -42,7 +42,7 @@ import {
   type ThreatDefinition,
   type ThreatKind,
 } from '../data/threats';
-import { bandAt } from '../data/biomes';
+import { bandAt, clampToLevels, levelOf, yAtLevel } from '../models/Geography';
 import {
   availableIndividuals,
   meanHunger,
@@ -123,9 +123,9 @@ function countPrey(state: SimulationWorldState): number {
 }
 
 /** 水辺（y がこれより大きい所）にいる人の割合 */
-function shareInWater(state: SimulationWorldState, minY: number): number {
+function shareInWater(state: SimulationWorldState, minLevel: number): number {
   const people = Math.max(1, countPrey(state));
-  return state.agents.filter((a) => isPrey(a) && a.y > minY).length / people;
+  return state.agents.filter((a) => isPrey(a) && levelOf(a) > minLevel).length / people;
 }
 
 const heldFood = (a: WorldAgent): number => rawFoodTotal(a.larder) + preservedFoodTotal(a.larder);
@@ -154,7 +154,7 @@ function cognitiveExcess(state: SimulationWorldState): number {
   let n = 0;
   for (const a of state.agents) {
     if (!isPrey(a)) continue;
-    const b = bandAt(a.y);
+    const b = bandAt(a.x, a.y);
     if (b !== 3 && b !== 4) continue;
     sum += Math.max(0, a.w[3] - 0.3) + a.noise / 250;
     n++;
@@ -205,7 +205,7 @@ export function motive(state: SimulationWorldState, kind: ThreatKind, tideLevel:
       return clamp(predatorHunger(state, kind) * (0.8 + 0.4 * shareInWater(state, 0.62)), 0, 1) * (tideLevel > 0.6 ? 1 : 0.15);
     case 'mist_wolf': {
       // 森鹿・カモシカ・岩羊・野生ヤギが減って飢えるほど。霧の濃い時に霧樹林から平野へ下りる
-      const nearForest = state.agents.filter((a) => isPrey(a) && a.y < 0.42).length / Math.max(1, countPrey(state));
+      const nearForest = state.agents.filter((a) => isPrey(a) && levelOf(a) < 0.42).length / Math.max(1, countPrey(state));
       return clamp(predatorHunger(state, kind) * (0.8 + 0.4 * nearForest), 0, 1) * (mistLevel > 0.45 ? 1 : 0.3);
     }
     case 'rock_devourer':
@@ -223,10 +223,10 @@ export function motive(state: SimulationWorldState, kind: ThreatKind, tideLevel:
   }
 }
 
-/** 棲み家の側の縁（山の生き物は上、海の生き物は下へ帰る） */
-function homeEdge(def: ThreatDefinition): { y: number; up: boolean } {
-  const up = def.spawnY[1] < 0.5;
-  return up ? { y: def.spawnY[0] - 0.04, up } : { y: def.spawnY[1] + 0.04, up };
+/** 棲み家の側の縁の地形の段（山の生き物は上、海の生き物は下へ帰る） */
+function homeEdge(def: ThreatDefinition): { level: number; up: boolean } {
+  const up = def.spawnLevel[1] < 0.5;
+  return up ? { level: def.spawnLevel[0] - 0.04, up } : { level: def.spawnLevel[1] + 0.04, up };
 }
 
 function spawnPack(state: SimulationWorldState, plan: SpawnPlan, rng: SeededRandom): void {
@@ -249,11 +249,14 @@ function spawnPack(state: SimulationWorldState, plan: SpawnPlan, rng: SeededRand
     if (w) w.out = true;
     const id = w ? w.id : state.nextThreatId++;
     const size = w ? (w.apex ? 1 : w.size) : 1;
+    const x = clamp(cx + rng.range(-0.03, 0.03), 0.05, 0.95);
+    // 入ってこられる地形の段の内へ（本人の x の列で）
+    const y = clampToLevels(x, cy + rng.range(-0.015, 0.015), def.rangeLevel[0], def.rangeLevel[1]);
     state.threats.push({
       id,
       kind,
-      x: clamp(cx + rng.range(-0.03, 0.03), 0.05, 0.95),
-      y: clamp(cy + rng.range(-0.015, 0.015), def.rangeY[0], def.rangeY[1]),
+      x,
+      y,
       hp: def.hp * sizeFactor(size),
       maxHp: def.hp * sizeFactor(size),
       size,
@@ -341,7 +344,7 @@ export function processThreats(state: SimulationWorldState, rng: SeededRandom, t
       if (den) moveToward(t, den.x, den.y, def.speed * 1.2);
       else {
         const edge = homeEdge(def);
-        moveToward(t, t.x, edge.up ? edge.y - 0.01 : edge.y + 0.01, def.speed * 1.2);
+        moveToward(t, t.x, yAtLevel(t.x, edge.up ? edge.level - 0.01 : edge.level + 0.01), def.speed * 1.2);
       }
       noteThreatStep(state, t, def, den ? 'home-den' : 'home-edge', home, 1.2);
       continue;
@@ -362,13 +365,14 @@ export function processThreats(state: SimulationWorldState, rng: SeededRandom, t
     const source: ThreatGoalSource = target ? 'prey' : goal ? 'leader' : 'wander';
     if (!goal) {
       // 知覚している獲物がなければ、人里の方へうろつく（山の生き物は下へ、海の生き物は上へ）
-      const villageY = homeEdge(def).up ? def.rangeY[1] - 0.05 : def.rangeY[0] + 0.05;
-      goal = { x: t.x + Math.sin(state.tick * 0.05 + t.id) * 0.05, y: villageY };
+      const villageLevel = homeEdge(def).up ? def.rangeLevel[1] - 0.05 : def.rangeLevel[0] + 0.05;
+      const gx = t.x + Math.sin(state.tick * 0.05 + t.id) * 0.05;
+      goal = { x: gx, y: yAtLevel(gx, villageLevel) };
     }
     const from = { x: t.x, y: t.y };
     if (state.threats.length > 0) noteThreatGoal(state, t, def, source, goal, from, sensed.length, anchor, leader);
     moveToward(t, goal.x, goal.y, def.speed);
-    t.y = clamp(t.y, def.rangeY[0], def.rangeY[1]);
+    t.y = clampToLevels(t.x, t.y, def.rangeLevel[0], def.rangeLevel[1]);
     noteThreatStep(state, t, def, source, from);
 
     // 二息ガニは蓄えの持ち主にたどり着くと、その食料を抱えて帰る
@@ -436,7 +440,7 @@ export function processThreats(state: SimulationWorldState, rng: SeededRandom, t
     }
     const edge = homeEdge(def);
     const den = t.retreating ? denPlace(state, t.denId) : null;
-    if (t.retreating && (den ? Math.hypot(t.x - den.x, t.y - den.y) <= Math.max(den.radius, CONTACT) : edge.up ? t.y <= edge.y : t.y >= edge.y)) {
+    if (t.retreating && (den ? Math.hypot(t.x - den.x, t.y - den.y) <= Math.max(den.radius, CONTACT) : edge.up ? levelOf(t) <= edge.level : levelOf(t) >= edge.level)) {
       // 棲み家へ帰りきった：野に生きる個体は、満たされた分と人を襲った履歴を持ち帰る
       returnToWild(state, t.id, t.fed, def.satiety);
       continue;
@@ -456,7 +460,7 @@ export function launchFromDen(state: SimulationWorldState, w: WildIndividual, de
     id: w.id,
     kind,
     x: den.x,
-    y: clamp(den.y, def.rangeY[0], def.rangeY[1]),
+    y: clampToLevels(den.x, den.y, def.rangeLevel[0], def.rangeLevel[1]),
     hp: def.hp * sizeFactor(size),
     maxHp: def.hp * sizeFactor(size),
     size,

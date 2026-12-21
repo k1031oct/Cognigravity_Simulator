@@ -9,7 +9,6 @@ import type { CommChannel, InfoTopic, MediumKind } from '../models/InformationTy
 import type { Species } from '../models/types';
 import { metersToNorm, type WorldScale } from './worldScale';
 
-export const WATER_LINE_Y = 0.68;
 /** 濃霧（砂絵が数時間で消える霧の濃さ） */
 export const DENSE_MIST = 0.65;
 /** 強風（砂絵が数時間で消える風の強さ。風の仕組みが入るまで windLevel は常に 0） */
@@ -138,7 +137,7 @@ export interface MediumDefinition {
   windDecay: number;
   /** 水没しているティックの追加の低下 */
   floodDecay: number;
-  /** 海の領域（y > WATER_LINE_Y）に置かれている間の塩害 */
+  /** 海の領域（海の帯域。地形から引く Geography.inSeaBands）に置かれている間の塩害 */
   saltDecay: number;
 }
 

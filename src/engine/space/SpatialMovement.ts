@@ -22,6 +22,7 @@ import { seesAim } from './Sight';
 import { gradeAlong, gradeDrag, mediumDrag, noteStep } from './Terrain';
 import { loadDrag, noteLoadedStep } from './Load';
 import { bumpThreatSpace } from '../ThreatSpaceMeter';
+import { inSeaBands } from '../../models/Geography';
 
 const noteHeardDanger = (state: SimulationWorldState): void => bumpThreatSpace(state, '危ない升:人から聞いた升を危ないと見た（延べ）');
 
@@ -129,7 +130,7 @@ export function spatialStep(state: SimulationWorldState, a: WorldAgent, dx: numb
   const aimSeen = seesAim(state, a, a.x + dx, a.y + dy, dist);
 
   // 霧は山の民の住みか、水の中の海の民は潮の響きで方角を知る
-  const thick = s.mist > THICK_MIST && a.species !== 'highlander' && !(a.species === 'abyssal' && a.y > 0.68);
+  const thick = s.mist > THICK_MIST && a.species !== 'highlander' && !(a.species === 'abyssal' && inSeaBands(a));
   if (!far || !thick) {
     s.stray = Math.max(0, s.stray - STRAY_RECOVERY);
     if (s.inMistTrip) {

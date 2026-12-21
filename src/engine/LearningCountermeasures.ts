@@ -25,7 +25,7 @@ import { noteConsumed, noteEmptyAt, noteOthersMoved, snapshotPlaces } from './Ki
 import { departOnExcursion, excursionHeldBack } from '../models/AgentBehavior';
 import { noteSnapshot } from './IgnitionFunnel';
 import { getSpeciesDefinition, harvestProduct, takeFood } from '../models/EcosystemGrid';
-import { bandAt } from '../data/biomes';
+import { bandAt, clampToLevels, terrainLevelAt } from '../models/Geography';
 import { MEDICAL_JOBS, careSkillOf, careJobsFor } from './Medicine';
 import { learnFrom, learnTrade, skillLevel } from './Skills';
 import type { JobId } from '../data/ecologyAndIndustries';
@@ -187,7 +187,7 @@ export function rankCandidates(
     if (isSocialBeing(owner) && owner.workCapacity > 0) list.push({ factor: 'no_trade', counter: 'learn_trade', score: owner.wealth < BROKE ? 0.6 : 0.2 });
   } else {
     const zone = owner.getZone();
-    const exposedPlace = (unit === 'salt' && (zone === 'umi' || owner.homeY > 0.55)) || (unit === 'mist' && (zone === 'yama' || owner.homeY < 0.4));
+    const exposedPlace = (unit === 'salt' && (zone === 'umi' || terrainLevelAt(owner.homeX, owner.homeY) > 0.55)) || (unit === 'mist' && (zone === 'yama' || terrainLevelAt(owner.homeX, owner.homeY) < 0.4));
     list.push({ factor: 'no_care', counter: 'seek_skilled_healer', score: seen.untreated ? 0.35 : 0.45 + 0.5 * vec[STRUCT_CONTENTION] });
     // 治せる人がいないなら、自分がその道に入る（職業の選択の仕組みで実行する。働ける年齢の人だけ）
     if (owner.workCapacity > 0 && (owner.job === null || !MEDICAL_JOBS.has(owner.job))) {
@@ -460,7 +460,7 @@ export function executeCountermeasure(
       const reserve0 = learningOf(owner).herbReserve;
       const energy0 = owner.energy;
       noteCausal(state, `${mk}試みた延べ（種族）:${owner.species}`);
-      noteCausal(state, `${mk}試みた延べ（本人の帯域）:${bandAt(owner.y)}`);
+      noteCausal(state, `${mk}試みた延べ（本人の帯域）:${bandAt(owner.x, owner.y)}`);
       noteCausal(state, `${mk}手の届く帯域に薬草の帯が${inReach ? '含まれていた' : '含まれていなかった'}`);
       const got = harvestProduct(state.ecosystem, 'herbs', FORAGE_EFFORT, partsTaker(state, owner, 'forage'), reach);
       if (got <= 0) {
@@ -472,7 +472,7 @@ export function executeCountermeasure(
       owner.energy -= FORAGE_ENERGY;
       noteCausal(state, `${mk}集められた件数（種族）:${owner.species}`);
       noteCausal(state, `${mk}集められた量（計）`, got);
-      noteCausal(state, `${mk}集められた件数（本人の帯域）:${bandAt(owner.y)}`);
+      noteCausal(state, `${mk}集められた件数（本人の帯域）:${bandAt(owner.x, owner.y)}`);
       if (!inReach) noteCausal(state, `${mk}範囲外で起きた:蓄え・生態系減少・体力消費`);
       return true;
     }
@@ -518,7 +518,7 @@ export function executeCountermeasure(
       // 毒の場所から離れる：塩化なら海から、霧の毒なら山から、潮間帯の真ん中のほうへ住まいを移す
       const toward = unit === 'mist' ? 0.05 : unit === 'salt' ? -0.05 : 0;
       if (toward === 0) return false;
-      owner.homeY = clamp(owner.homeY + toward, 0.34, 0.6);
+      owner.homeY = clampToLevels(owner.homeX, owner.homeY + toward, 0.34, 0.6);
       return true;
     }
     case 'learn_trade':
