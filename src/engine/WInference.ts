@@ -16,6 +16,10 @@
  *     見た行い（掘り集める）：潮珀の結節を掘り集めている相手（採掘の巡り rawShiohaku の内で、いま仕事場で働いた＝OwnedStock.atWorkNow）を
  *       知覚した → w3 ≥ 0.3（2026-12-21 ユーザー判断。値は CommunityPatterns.INVITER_W3「共同体へ誘う」と同じ。「W → 行い」の逆読みではなく、
  *       ユーザーが認めた対応付け。掘りの潮位の限度 HumanBehavior の w3 > 0.45 とは別の値）
+ *     声（ふだんの語り・呼びかけの声を聞いた）：話題 vein・recipe・event の声（音声 voice・共鳴 resonance。手話は声でないので除く）が
+ *       聞き手に届いた（InformationPropagation.utter の、言葉の理解を掛ける前の正確さが UNDERSTAND_FIDELITY 以上＝既存の
+ *       「声は届いたが言葉で取れなかった」talkLost と同じ届き方）→ w2 ≥ 0.3（2026-12-21 ユーザー判断。沈黙側 SILENT_W2 と対称の大きさ）。
+ *       言葉の理解は問わない（明瞭さ1。理解の閾値・聞き取れた語りの経路は変えない）。器（接触の記憶）に話し手がいる時だけ動く
  *     記録：記録に残る書いた時点の語り口（authorW。古い記録は tone）へ寄る（既存の配線。直接の受け取りと同等の点はレポートに）
  *   緊急の話題（threat・sos）は誰でも語るので W の手がかりにしない。手話（失語）の人は w2 に関わらず語るので w2 の手がかりにしない
  * 乱数は使わない。測定（WInferenceMeter）は外から数えるだけで、判断へ戻さない。
@@ -33,7 +37,7 @@ export type WGuess = CognitionVector;
 
 /** 手がかり：今の推量から、その言動と両立する W（寄せる先）を返す。how は測定の経路名 */
 export interface WCue {
-  how: '語り' | '見た行い' | '記録';
+  how: '語り' | '見た行い' | '記録' | '声';
   target: (g: readonly number[]) => WGuess;
 }
 
@@ -47,6 +51,9 @@ const BANKER_W3 = 0.65;
 const MERCENARY_W1 = 0.45;
 /** 潮珀・結節を掘り集める行いを見た時の推量の w3 の下限（2026-12-21 ユーザー判断。CommunityPatterns.INVITER_W3 と同じ値） */
 export const DIG_DEED_W3 = 0.3;
+
+/** ふだんの語り・呼びかけの声を聞いた時の推量の w2 の下限（2026-12-21 ユーザー判断。沈黙側 SILENT_W2 と対称の大きさ） */
+export const VOICE_W2 = 0.3;
 
 const copy = (g: readonly number[]): WGuess => [g[0], g[1], g[2], g[3]];
 
@@ -64,6 +71,40 @@ export function speechCue(topic: InfoTopic, channel: CommChannel): WCue | null {
       return t;
     },
   };
+}
+
+/**
+ * ふだんの語り・呼びかけの声を聞いた手がかり（言葉の理解は問わない）。緊急の声（threat・sos）と手話（声でない）は null。
+ * 寄せ先は max(推量の w2, 0.3)（それを超えて押し上げない）
+ */
+export function voiceCue(topic: InfoTopic, channel: CommChannel): WCue | null {
+  if (topic === 'threat' || topic === 'sos') return null;
+  if (channel === 'finger_sign') return null;
+  return { how: '声', target: (g) => { const t = copy(g); t[1] = Math.max(t[1], VOICE_W2); return t; } };
+}
+
+/**
+ * 聞き手 l に話し手 speaker の声が届いた（呼ぶ側 utter が届き方を確かめた）。言葉で取れたかは問わない。
+ * 聞き手が話し手を知覚していて、聞き手の接触の記憶に話し手がいる時だけ、推量の w2 を下限へ寄せる（器は作らない）
+ */
+export function hearVoice(state: SimulationWorldState, l: WorldAgent, speaker: WorldAgent, topic: InfoTopic, channel: CommChannel, perceived: () => boolean): void {
+  const cue = voiceCue(topic, channel);
+  if (!cue) {
+    noteWI(state, `声:届いたが手がかりにしない:${topic === 'threat' || topic === 'sos' ? '緊急の声' : '手話'}`);
+    return;
+  }
+  // 測定のみ：手がかりの発火（延べ聞き手。判断には使わない）
+  noteWI(state, '声:手がかりが出た:語りの声');
+  if (!perceived()) {
+    noteWI(state, '声:手がかりはあるが本人が話し手を知覚していない（推量は動かない）');
+    return;
+  }
+  const c = l.contacts.find((x) => x.fromId === speaker.id);
+  if (!c) {
+    noteWI(state, '声:手がかりはあるが接触の記憶にいない相手（推量の器がなく動かない）');
+    return;
+  }
+  moveGuess(state, l, c, cue, 1, true);
 }
 
 /** 知覚した相手の行い（就いている職）の手がかり。手がかりがなければ null */

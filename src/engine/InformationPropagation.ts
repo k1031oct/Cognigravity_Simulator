@@ -25,7 +25,7 @@ import { bumpUpbringing } from './Upbringing';
 import { langOf } from '../models/WorldAgent';
 import { hearLanguage, mediateTalk } from './Languages';
 import { noteContact } from './Relations';
-import { guessOf, speechCue } from './WInference';
+import { guessOf, hearVoice, speechCue } from './WInference';
 import { noteWI } from './WInferenceMeter';
 import { perceivesPerson } from './InterpreterSense';
 import type { SimulationWorldState } from '../models/WorldState';
@@ -300,6 +300,9 @@ export function utter(
       clarity = understanding(l, lang);
       if (clarity < 1) hearLanguage(state, l, lang);
     }
+    // 2026-12-21 ユーザー判断：ふだんの語り・呼びかけの声が届いた（言葉の理解を掛ける前の正確さが閾値以上。下の talkLost と同じ届き方）こと自体を、
+    // 聞き手の推量の手がかりにする（言葉で取れたかは問わない。緊急の声・手話は WInference.voiceCue が除く）。届かなかった聞き手には付かない
+    if (Math.min(def.maxFidelity, plain) >= UNDERSTAND_FIDELITY) hearVoice(state, l, speaker, sent.topic, channel, () => perceivesPerson(state, l, speaker));
     let got = Math.min(def.maxFidelity, plain * clarity);
     if (got < UNDERSTAND_FIDELITY) {
       // 言葉の隔たりで取れなかった時は、両方の言葉がわかる人が近くにいれば取り持つ（一段の伝え直しで正確さが落ちる）

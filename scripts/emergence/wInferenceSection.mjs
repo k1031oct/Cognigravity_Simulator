@@ -9,6 +9,7 @@ const P = 'W推量:';
 const DEFS = [
   ['推量が更新された:語り', 'InformationPropagation.utter → Relations.noteContact → WInference.moveGuess', '言葉で聞き取れ（garbled でない）・記憶に入る（fresh）語りで、話題・様式に W の手がかり（speechCue）があり、聞き手が話し手を知覚していた（perceivesPerson）時'],
   ['推量が更新された:見た行い', 'AgentInteraction（影響圏の内）→ WInference.seeDeed → moveGuess', '受け手が送り手を知覚し、送り手の職に手がかり（banker・mercenary）があり、受け手の接触の記憶に送り手がいる時（Tick×組）'],
+  ['推量が更新された:声', 'InformationPropagation.utter → WInference.hearVoice → moveGuess', 'ふだんの語りの声（vein・recipe・event、音声・共鳴）が聞き手に届き（言葉の理解を掛ける前の正確さが閾値以上。理解は問わない）、聞き手が話し手を知覚し、聞き手の接触の記憶に話し手がいる時（2026-12-21）'],
   ['推量が更新された:記録', 'RecordedMedia.readRecords → noteContact → moveGuess', '記録が読めて記憶に入り、記録に語り口（authorW、古い記録は tone）がある時'],
   ['推量が更新された:<経路>:既に範囲の内（動きは0）', 'WInference.moveGuess', '上の更新のうち、推量が既に手がかりの範囲の内で動かなかった回数（上の件数に含まれる）'],
   ['推量を持ち始めた（本人のWから）:<経路>', 'WInference.moveGuess', 'その相手について初めて手がかりを得て、推量を本人自身の W から始めた回数'],
