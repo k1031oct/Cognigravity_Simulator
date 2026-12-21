@@ -61,6 +61,13 @@ function setup(dB: number, mist: number): void {
   for (const x of [A, B, C, D]) x.spatial.mist = mist;
   beginReactions(state);
 }
+/**
+ * 本人が相手について持つ推量（接触の記憶の guessW）を持たせる fixture（2026-12-21 判断24 の後始末）。
+ * 判断24 以降、伴侶の摩擦は相手の本物の W ではなく本人の推量で読む（推量なしは W の項 0）。wGuessForceStructureCheck と同じ形で接触の記憶を直接置く
+ */
+const guessContact = (o: WorldAgent, g: [number, number, number, number]) => ({
+  fromId: o.id, s: 0.5, pull: 0, push: 0, influence: 0, strength: 1, refreshed: state.tick, via: 'talk' as const, guessW: [...g] as [number, number, number, number],
+});
 const reachAB = (): number => Math.hypot(B.x - A.x, B.y - A.y) * M;
 
 // E. 関係の蓄積
@@ -79,13 +86,15 @@ const reachAB = (): number => Math.hypot(B.x - A.x, B.y - A.y) * M;
   // 伴侶の摩擦（そばにいる1Tick）
   setup(115, 1);
   A.partnerId = B.id; B.partnerId = A.id; A.w = [0.2, 0.2, 0.2, 0.9]; B.w = [-0.9, 0.2, 0.2, -0.9];
+  A.contacts = [guessContact(B, [-0.9, 0.2, 0.2, -0.9])] as typeof A.contacts;
   applyAgentInteractionsAndMovement(A, { x: A.x, y: A.y }, env, state, rng);
   const strainFog = A.partnerStrain;
   setup(115, 0);
   A.partnerId = B.id; B.partnerId = A.id; A.w = [0.2, 0.2, 0.2, 0.9]; B.w = [-0.9, 0.2, 0.2, -0.9];
+  A.contacts = [guessContact(B, [-0.9, 0.2, 0.2, -0.9])] as typeof A.contacts;
   applyAgentInteractionsAndMovement(A, { x: A.x, y: A.y }, env, state, rng);
   const strainClear = A.partnerStrain;
-  out.push(`E3. 伴侶の摩擦（W4 の差の大きい伴侶・115m）：晴れ（知覚できる）で ${strainClear.toFixed(4)}、濃い霧（知覚できない）で ${strainFog.toFixed(4)}（知覚できたそばの1Tickだけ溜まる） ${ok(strainClear > 0 && strainFog === 0)}`);
+  out.push(`E3. 伴侶の摩擦（W4 の差の大きい伴侶・115m）：晴れ（知覚できる）で ${strainClear.toFixed(4)}、濃い霧（知覚できない）で ${strainFog.toFixed(4)}（A は B について W4 の差の大きい推量を持つ。知覚できたそばの1Tickだけ溜まる） ${ok(strainClear > 0 && strainFog === 0)}`);
 }
 
 // F. 知覚外の現在位置

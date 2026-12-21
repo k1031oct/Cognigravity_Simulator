@@ -46,8 +46,8 @@ const grid = state.agentGrid;
 const env = computeEnvClocks(state);
 const rng = new SeededRandom(7);
 const tick = state.tick;
-type Save = { x: WorldAgent; px: number; py: number; vx: number; vy: number; w: number[]; bw: WorldAgent['bondWith']; ps: number | null; cs: string; hw: unknown; fg: unknown; sat: number; en: number; gen: string; ao: unknown; ax: number; ay: number; as: number; gt: number; lc: unknown; noise: number };
-const saves: Save[] = [A, N1, N2, H, H2].map((x) => ({ x, px: x.x, py: x.y, vx: x.vx, vy: x.vy, w: [...x.w], bw: x.bondWith, ps: x.partnerId, cs: x.cycleState, hw: x.homeward, fg: x.forage, sat: x.satiety, en: x.energy, gen: x.genesis, ao: x.awareOf, ax: x.awareX, ay: x.awareY, as: x.awareSeen, gt: x.genesisTimer, lc: x.lastCyclePhase, noise: x.noise }));
+type Save = { x: WorldAgent; px: number; py: number; vx: number; vy: number; w: number[]; bw: WorldAgent['bondWith']; ps: number | null; cs: string; hw: unknown; fg: unknown; sat: number; en: number; gen: string; ao: unknown; ax: number; ay: number; as: number; gt: number; lc: unknown; noise: number; ct: WorldAgent['contacts'] };
+const saves: Save[] = [A, N1, N2, H, H2].map((x) => ({ x, px: x.x, py: x.y, vx: x.vx, vy: x.vy, w: [...x.w], bw: x.bondWith, ps: x.partnerId, cs: x.cycleState, hw: x.homeward, fg: x.forage, sat: x.satiety, en: x.energy, gen: x.genesis, ao: x.awareOf, ax: x.awareX, ay: x.awareY, as: x.awareSeen, gt: x.genesisTimer, lc: x.lastCyclePhase, noise: x.noise, ct: x.contacts }));
 const reset = (x: WorldAgent): void => { x.bondWith = []; x.partnerId = null; x.homeward = null; x.forage = null; x.satiety = 80; x.energy = 80; x.noise = 0; x.vx = 0; x.vy = 0; };
 const live = (xs: WorldAgent[]): void => { state.agents = xs as typeof state.agents; state.agentGrid = null; };
 const entry = (o: WorldAgent, v: number, seen: number, ox = o.x, oy = o.y) => ({ id: o.id, v, t: tick, x: ox, y: oy, seen });
@@ -121,6 +121,9 @@ const tideNow = (x: WorldAgent): 'high_tide' | 'low_tide' => (feltClimate(x, env
   N2.w = [0.2, 0.2, 0.2, 0];
   const pStrong = wForce(A.w, N1.w).pull;
   const pWeak = wForce(A.w, N2.w).pull;
+  // 判断24 以降、引力・斥力は相手の本物の W ではなく本人の推量（接触の記憶の guessW）で読む（推量なしは引力斥力 0）。
+  // A が N1・N2 について、それぞれの W と同じ推量を持つ状態を作る（wGuessForceStructureCheck と同じ形で接触の記憶を直接置く）
+  const guessContact = (o: WorldAgent) => ({ fromId: o.id, s: 0.5, pull: 0, push: 0, influence: 0, strength: 1, refreshed: tick, via: 'talk' as const, guessW: [...o.w] as [number, number, number, number] });
   const moveOnce = (att: boolean): { vx: number; picked: string } => {
     state.tick++;
     A.x = 0.5; A.y = 0.88; A.vx = 0; A.vy = 0;
@@ -128,6 +131,7 @@ const tideNow = (x: WorldAgent): 'high_tide' | 'low_tide' => (feltClimate(x, env
     N1.x = A.x - 90 / sizeM; N1.y = A.y; N2.x = A.x + 90 / sizeM; N2.y = A.y;
     N1.vx = N1.vy = N2.vx = N2.vy = 0;
     A.bondWith = att ? [entry(N2, 6, state.tick)] : [];
+    A.contacts = [guessContact(N1), guessContact(N2)] as typeof A.contacts;
     A.cycleState = 'home'; A.lastCyclePhase = tideNow(A);
     live([A, N1, N2]);
     const before = causal('attn:接近の相手:海の民:蓄積中の注意対象');
@@ -136,7 +140,7 @@ const tideNow = (x: WorldAgent): 'high_tide' | 'low_tide' => (feltClimate(x, env
   };
   const withAtt = moveOnce(true);
   const without = moveOnce(false);
-  out.push(`3. W接近：引力 #${N1.id}(左)=${pStrong.toFixed(3)} > #${N2.id}(右)=${pWeak.toFixed(3)}。注意対象＝#${N2.id}（蓄積6・90mで見えている）：注意あり vx=${withAtt.vx.toFixed(5)}（右へ＝注意対象へ。${ok(withAtt.vx > 0)}、分類=${withAtt.picked}）／注意なし vx=${without.vx.toFixed(5)}（左へ＝一般の最強引力。${ok(without.vx < 0)}）`);
+  out.push(`3. W接近（A は #${N1.id}・#${N2.id} について各々の W と同じ推量を持つ）：推量での引力 #${N1.id}(左)=${pStrong.toFixed(3)} > #${N2.id}(右)=${pWeak.toFixed(3)}。注意対象＝#${N2.id}（蓄積6・90mで見えている）：注意あり vx=${withAtt.vx.toFixed(5)}（右へ＝注意対象へ。${ok(withAtt.vx > 0)}、分類=${withAtt.picked}）／注意なし vx=${without.vx.toFixed(5)}（左へ＝一般の最強引力。${ok(without.vx < 0)}）`);
 }
 
 // ── 4. 見えていない時は最後に見た場所（海の民の越境先） ──
@@ -224,7 +228,7 @@ const excursion = (att: WorldAgent | null, e: ReturnType<typeof entry> | null, o
 for (const s of saves) {
   const x = s.x;
   x.x = s.px; x.y = s.py; x.vx = s.vx; x.vy = s.vy; x.w = s.w as typeof x.w; x.bondWith = s.bw; x.partnerId = s.ps; x.cycleState = s.cs as typeof x.cycleState; x.homeward = s.hw as typeof x.homeward; x.forage = s.fg as typeof x.forage;
-  x.satiety = s.sat; x.energy = s.en; x.genesis = s.gen as typeof x.genesis; x.awareOf = s.ao as typeof x.awareOf; x.awareX = s.ax; x.awareY = s.ay; x.awareSeen = s.as; x.genesisTimer = s.gt; x.lastCyclePhase = s.lc as typeof x.lastCyclePhase; x.noise = s.noise;
+  x.satiety = s.sat; x.energy = s.en; x.genesis = s.gen as typeof x.genesis; x.awareOf = s.ao as typeof x.awareOf; x.awareX = s.ax; x.awareY = s.ay; x.awareSeen = s.as; x.genesisTimer = s.gt; x.lastCyclePhase = s.lc as typeof x.lastCyclePhase; x.noise = s.noise; x.contacts = s.ct;
 }
 state.agents = allAgents;
 state.agentGrid = grid;
