@@ -135,47 +135,6 @@ function neighborMean64(v: Float64Array, r: number, c: number): number {
   return (l + rr + u + d) / 4;
 }
 
-/** 深海結晶から潮珀が浮かぶ x の範囲と、浮かぶ段の中ほど（FateAndMortalityProcessor の 0.15〜0.85・段 0.69〜0.78） */
-export const AMBER_RISE_X: readonly [number, number] = [0.15, 0.85];
-const AMBER_RISE_MID_LEVEL = (0.69 + 0.78) / 2;
-let amberSeed: number | null = null;
-let AMBER_CDF: { xs: number[]; cdf: number[] } | null = null;
-
-/**
- * 深海結晶から浮かぶ潮珀の x を、0〜1 の乱数 u から決める。
- * 浮かぶ所の重みは「1（以前の一様）＋ その所（x の列の浮かぶ段の中ほど）の大結晶の効き」。
- * 効きがどこも 0 なら以前と同じ x（0.15 + 0.7·u）になる。乱数の引く数は以前と同じ1つ
- */
-export function amberRiseX(seed: number, u: number, levelY: (x: number, level: number) => number): number {
-  if (amberSeed !== seed || !AMBER_CDF) {
-    const [x0, x1] = AMBER_RISE_X;
-    const n = GEO_COLS;
-    const xs: number[] = [];
-    const cdf: number[] = [0];
-    for (let j = 0; j <= n; j++) xs.push(x0 + ((x1 - x0) * j) / n);
-    for (let j = 0; j < n; j++) {
-      const xm = (xs[j] + xs[j + 1]) / 2;
-      const w = 1 + crystalPullAt(seed, xm, levelY(xm, AMBER_RISE_MID_LEVEL));
-      cdf.push(cdf[j] + w);
-    }
-    const total = cdf[n];
-    for (let j = 0; j <= n; j++) cdf[j] /= total;
-    AMBER_CDF = { xs, cdf };
-    amberSeed = seed;
-  }
-  const { xs, cdf } = AMBER_CDF;
-  let j = 0;
-  while (j < cdf.length - 2 && cdf[j + 1] < u) j++;
-  const span = cdf[j + 1] - cdf[j];
-  const k = span > 0 ? (u - cdf[j]) / span : 0;
-  return xs[j] + (xs[j + 1] - xs[j]) * Math.min(1, Math.max(0, k));
-}
-
-/** 場所での大結晶の効き（粗い層の升の値。0〜1） */
-export function crystalPullAt(seed: number, x: number, y: number): number {
-  return crystalFieldFor(seed).pull[coarseIndex(x, y)];
-}
-
 /** 昼か（曝露の夜と同じ区切り） */
 const isNight = (p: number): boolean => p < 0.22 || p > 0.62;
 

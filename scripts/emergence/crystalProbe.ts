@@ -163,6 +163,12 @@ const seenNodes = new Set<object>();
 const risen: { tick: number; x: number; y: number }[] = [];
 const samples: { tick: number; pop: Record<string, number>; amberNodes: number }[] = [];
 const amberSnap: Tally = {};
+// 粗い升ごとの潮珀の結節（10 ティックごとの写しの延べ）：数と値（value）。深海結晶からの分（origin crystal）は別にも数える
+const amberCount = new Float64Array(COARSE_CELLS);
+const amberValue = new Float64Array(COARSE_CELLS);
+const amberCrystalCount = new Float64Array(COARSE_CELLS);
+const amberCrystalValue = new Float64Array(COARSE_CELLS);
+let amberSamples = 0;
 const t0 = Date.now();
 let error: string | null = null;
 try {
@@ -203,7 +209,15 @@ try {
         add(sp, `${distLabel(dm)}:件`);
         add(sp, '|x−大結晶のx| の延べ', Math.abs(a.x - crystalX));
       }
+      amberSamples++;
       for (const n of s.shiohakuNodes) {
+        const ni = coarseIndex(n.x, n.y);
+        amberCount[ni]++;
+        amberValue[ni] += n.value;
+        if (n.origin === 'crystal') {
+          amberCrystalCount[ni]++;
+          amberCrystalValue[ni] += n.value;
+        }
         const dm = Math.hypot((n.x - crystalX) * WORLD_SCALE.sizeM, (n.y - crystalY) * WORLD_SCALE.sizeM);
         amberSnap[distLabel(dm)] = (amberSnap[distLabel(dm)] ?? 0) + 1;
         amberSnap[n.x < crystalX ? '西' : '東'] = (amberSnap[n.x < crystalX ? '西' : '東'] ?? 0) + 1;
@@ -269,6 +283,8 @@ const out = {
     risenEast: risen.filter((p) => p.x >= crystalX).length,
     risenMeanAbsDx: risen.length ? risen.reduce((s, p) => s + Math.abs(p.x - crystalX), 0) / risen.length : null,
     nodesEvery10Ticks: amberSnap,
+    byCoarseCell: { samples: amberSamples, count: Array.from(amberCount), value: Array.from(amberValue), crystalCount: Array.from(amberCrystalCount), crystalValue: Array.from(amberCrystalValue) },
+    risen,
     finalNodes: st.shiohakuNodes.length,
   },
 };
@@ -295,4 +311,4 @@ writeFileSync(
     return [Math.round(30 + 220 * v), Math.round(30 + 220 * v), Math.round(50 + 205 * v)];
   })
 );
-console.log(JSON.stringify({ ...out, crystalField: crystalField ? { iterations: crystalField.iterations, cell: crystalField.cell } : null, field: undefined, occupancyByCoarseCell: undefined }, null, 1));
+console.log(JSON.stringify({ ...out, amber: { ...out.amber, byCoarseCell: undefined, risen: undefined }, crystalField: crystalField ? { iterations: crystalField.iterations, cell: crystalField.cell } : null, field: undefined, occupancyByCoarseCell: undefined }, null, 1));

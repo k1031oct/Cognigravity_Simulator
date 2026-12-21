@@ -38,7 +38,7 @@ import { noteCausal } from './EmergenceMeter';
 import { bumpThreatSpace } from './ThreatSpaceMeter';
 import { recordOrigin } from './NativeOrigin';
 import { yAtLevel } from '../models/Geography';
-import { amberRiseX } from './space/CoarseField';
+import { amberRiseX } from './space/AmberRise';
 
 /** 海・山の民が死んだ時、空きに応じて生まれ直す力を溜め、満ちていれば1体が生まれ直す */
 function accumulateRebirth(state: SimulationWorldState, species: 'highlander' | 'abyssal'): boolean {
@@ -310,7 +310,7 @@ export function processEnvironmentMaintenance(
   if (state.veinCredit >= 1) {
     state.veinCredit -= 1;
     const nodeValue = rng.range(16, SHIOHAKU_NODE_VALUE_MAX);
-    // 浮かぶ x は大結晶の場の偏りで寄る（大結晶の効きがない所では以前と同じ一様。engine/space/CoarseField の amberRiseX）
+    // 浮かぶ x は大結晶の場の偏りで寄る（重みは 1＋効き。届く範囲は潮珀専用の値。engine/space/AmberRise）
     const x = amberRiseX(state.worldSeed, rng.range(0, 1), yAtLevel);
     const y = yAtLevel(x, rng.range(0.69, 0.78));
     const place = capacityPlaceOf(x, y);
