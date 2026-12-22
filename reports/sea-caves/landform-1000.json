@@ -1,0 +1,769 @@
+{
+ "seed": 1000,
+ "seaShare": 0.2859,
+ "bands": {
+  "1": 0.1307,
+  "2": 0.1637,
+  "3": 0.2297,
+  "4": 0.1799,
+  "5": 0.1609,
+  "6": 0.1351
+ },
+ "elements": {
+  "外海": {
+   "km2": 7.891,
+   "share": 0.2121
+  },
+  "内海": {
+   "km2": 1.003,
+   "share": 0.0269
+  },
+  "浅瀬（堆積の干潟）": {
+   "km2": 1.305,
+   "share": 0.0351
+  },
+  "浅瀬（地層の露出する岩盤）": {
+   "km2": 0.439,
+   "share": 0.0118
+  },
+  "山間部": {
+   "km2": 5.08,
+   "share": 0.1365
+  },
+  "森林": {
+   "km2": 5.212,
+   "share": 0.1401
+  },
+  "密林": {
+   "km2": 1.007,
+   "share": 0.0271
+  },
+  "平野": {
+   "km2": 1.252,
+   "share": 0.0337
+  },
+  "沼地": {
+   "km2": 1.423,
+   "share": 0.0382
+  },
+  "台地の草原": {
+   "km2": 11.405,
+   "share": 0.3065
+  },
+  "岩壁": {
+   "km2": 0.505,
+   "share": 0.0136
+  },
+  "河川": {
+   "km2": 0.559,
+   "share": 0.015
+  },
+  "湖": {
+   "km2": 0.13,
+   "share": 0.0035
+  }
+ },
+ "landforms": {
+  "外に開いた海": {
+   "km2": 9.101,
+   "share": 0.2446
+  },
+  "囲まれた海": {
+   "km2": 1.536,
+   "share": 0.0413
+  },
+  "本土": {
+   "km2": 26.077,
+   "share": 0.7008
+  },
+  "半島": {
+   "km2": 0.377,
+   "share": 0.0101
+  },
+  "離島": {
+   "km2": 0.072,
+   "share": 0.0019
+  },
+  "陸繋島": {
+   "km2": 0.046,
+   "share": 0.0012
+  }
+ },
+ "rivers": [
+  {
+   "source": {
+    "x": 0.1224,
+    "y": 0.0156
+   },
+   "end": {
+    "x": 0.1276,
+    "y": 0.6615
+   },
+   "lengthM": 3851,
+   "toSea": true
+  },
+  {
+   "source": {
+    "x": 0.2891,
+    "y": 0.0816
+   },
+   "end": {
+    "x": 0.4349,
+    "y": 0.6441
+   },
+   "lengthM": 3809,
+   "toSea": true
+  },
+  {
+   "source": {
+    "x": 0.4193,
+    "y": 0.026
+   },
+   "end": {
+    "x": 0.4245,
+    "y": 0.5642
+   },
+   "lengthM": 3754,
+   "toSea": false
+  },
+  {
+   "source": {
+    "x": 0.5495,
+    "y": 0.0677
+   },
+   "end": {
+    "x": 0.4661,
+    "y": 0.1997
+   },
+   "lengthM": 1180,
+   "toSea": false
+  },
+  {
+   "source": {
+    "x": 0.7578,
+    "y": 0.1441
+   },
+   "end": {
+    "x": 0.9557,
+    "y": 0.6476
+   },
+   "lengthM": 3803,
+   "toSea": true
+  },
+  {
+   "source": {
+    "x": 0.9349,
+    "y": 0.0538
+   },
+   "end": {
+    "x": 0.9349,
+    "y": 0.5122
+   },
+   "lengthM": 3235,
+   "toSea": false
+  }
+ ],
+ "dammedLakes": [
+  {
+   "x": 0.3307,
+   "y": 0.1094,
+   "cells": 127,
+   "km2": 0.0855,
+   "surfaceM": 458,
+   "damM": 80,
+   "maxDepthM": 71
+  },
+  {
+   "x": 0.1224,
+   "y": 0.092,
+   "cells": 38,
+   "km2": 0.0256,
+   "surfaceM": 435,
+   "damM": 50,
+   "maxDepthM": 40
+  }
+ ],
+ "oxbows": [
+  {
+   "x": 0.4245,
+   "y": 0.3906,
+   "cells": 7
+  },
+  {
+   "x": 0.4714,
+   "y": 0.4427,
+   "cells": 7
+  },
+  {
+   "x": 0.4141,
+   "y": 0.4878,
+   "cells": 8
+  },
+  {
+   "x": 0.4609,
+   "y": 0.5469,
+   "cells": 6
+  }
+ ],
+ "uplift": {
+  "peninsulaTip": {
+   "x": 0.7876041666666667,
+   "y": 0.88
+  },
+  "spurTip": {
+   "x": 0.21614583333333334,
+   "y": 0.753024691358025
+  },
+  "islands": [
+   {
+    "x": 0.8689333724910395,
+    "y": 0.9087800038340837,
+    "crestM": 76.46630258765072
+   },
+   {
+    "x": 0.9236837635982189,
+    "y": 0.915220631918304,
+    "crestM": 80.06822196301073
+   },
+   {
+    "x": 1.0007661440106048,
+    "y": 0.9066471003486819,
+    "crestM": 84.7666854574345
+   }
+  ],
+  "tied": {
+   "x": 0.6484375,
+   "y": 0.8038194444444444,
+   "crestM": 60
+  }
+ },
+ "limestoneKm2": 0.8842,
+ "coralKm2": 0.1521,
+ "deepWallKm2": 0.7685,
+ "caves": [
+  {
+   "kind": "sea",
+   "x": 0.9193,
+   "y": 0.9184,
+   "depth": 8,
+   "elevationM": 61,
+   "band": 4,
+   "swell": 0.46,
+   "riverDistM": 2046,
+   "slope": 1.65,
+   "landform": "island"
+  },
+  {
+   "kind": "sea",
+   "x": 0.2318,
+   "y": 0.7691,
+   "depth": 7.9,
+   "elevationM": 58,
+   "band": 4,
+   "swell": 0.42,
+   "riverDistM": 1353,
+   "slope": 1.56,
+   "landform": "peninsula"
+  },
+  {
+   "kind": "karst",
+   "x": 0.4818,
+   "y": 0.1545,
+   "depth": 15.6,
+   "elevationM": 319,
+   "band": 2,
+   "swell": 0,
+   "riverDistM": 32,
+   "slope": 1.43,
+   "landform": "mainland"
+  },
+  {
+   "kind": "sea",
+   "x": 0.7995,
+   "y": 0.8906,
+   "depth": 7.8,
+   "elevationM": 60,
+   "band": 4,
+   "swell": 0.4,
+   "riverDistM": 2268,
+   "slope": 1.6,
+   "landform": "peninsula"
+  },
+  {
+   "kind": "karst",
+   "x": 0.763,
+   "y": 0.1441,
+   "depth": 15.5,
+   "elevationM": 551,
+   "band": 2,
+   "swell": 0,
+   "riverDistM": 32,
+   "slope": 0.53,
+   "landform": "mainland"
+  },
+  {
+   "kind": "sea",
+   "x": 0.8672,
+   "y": 0.9115,
+   "depth": 7.6,
+   "elevationM": 65,
+   "band": 4,
+   "swell": 0.47,
+   "riverDistM": 2174,
+   "slope": 1.72,
+   "landform": "island"
+  },
+  {
+   "kind": "karst",
+   "x": 0.4557,
+   "y": 0.1927,
+   "depth": 15.1,
+   "elevationM": 229,
+   "band": 2,
+   "swell": 0,
+   "riverDistM": 64,
+   "slope": 0.4,
+   "landform": "mainland"
+  },
+  {
+   "kind": "sea",
+   "x": 0.7578,
+   "y": 0.8733,
+   "depth": 7.6,
+   "elevationM": 52,
+   "band": 4,
+   "swell": 0.37,
+   "riverDistM": 2298,
+   "slope": 1.39,
+   "landform": "peninsula"
+  },
+  {
+   "kind": "karst",
+   "x": 0.4401,
+   "y": 0.1476,
+   "depth": 15,
+   "elevationM": 354,
+   "band": 2,
+   "swell": 0,
+   "riverDistM": 76,
+   "slope": 0.4,
+   "landform": "mainland"
+  },
+  {
+   "kind": "karst",
+   "x": 0.5234,
+   "y": 0.1267,
+   "depth": 15,
+   "elevationM": 432,
+   "band": 1,
+   "swell": 0,
+   "riverDistM": 98,
+   "slope": 0.37,
+   "landform": "mainland"
+  },
+  {
+   "kind": "sea",
+   "x": 0.6589,
+   "y": 0.8003,
+   "depth": 7.4,
+   "elevationM": 46,
+   "band": 4,
+   "swell": 0.34,
+   "riverDistM": 2057,
+   "slope": 1.4,
+   "landform": "tied_island"
+  },
+  {
+   "kind": "sea",
+   "x": 0.7422,
+   "y": 0.8351,
+   "depth": 7.4,
+   "elevationM": 52,
+   "band": 4,
+   "swell": 0.32,
+   "riverDistM": 2116,
+   "slope": 1.65,
+   "landform": "peninsula"
+  },
+  {
+   "kind": "sea",
+   "x": 0.2005,
+   "y": 0.7344,
+   "depth": 7.2,
+   "elevationM": 56,
+   "band": 4,
+   "swell": 0.29,
+   "riverDistM": 1039,
+   "slope": 1.82,
+   "landform": "peninsula"
+  },
+  {
+   "kind": "karst",
+   "x": 0.5078,
+   "y": 0.1892,
+   "depth": 14.3,
+   "elevationM": 277,
+   "band": 2,
+   "swell": 0,
+   "riverDistM": 178,
+   "slope": 0.44,
+   "landform": "mainland"
+  },
+  {
+   "kind": "karst",
+   "x": 0.7214,
+   "y": 0.1406,
+   "depth": 13.7,
+   "elevationM": 554,
+   "band": 1,
+   "swell": 0,
+   "riverDistM": 229,
+   "slope": 0.41,
+   "landform": "mainland"
+  },
+  {
+   "kind": "sea",
+   "x": 0.2422,
+   "y": 0.7205,
+   "depth": 6.7,
+   "elevationM": 39,
+   "band": 4,
+   "swell": 0.22,
+   "riverDistM": 1090,
+   "slope": 1.25,
+   "landform": "peninsula"
+  },
+  {
+   "kind": "karst",
+   "x": 0.4089,
+   "y": 0.1788,
+   "depth": 13.3,
+   "elevationM": 319,
+   "band": 2,
+   "swell": 0,
+   "riverDistM": 318,
+   "slope": 0.42,
+   "landform": "mainland"
+  },
+  {
+   "kind": "sea",
+   "x": 0.7161,
+   "y": 0.7934,
+   "depth": 6.6,
+   "elevationM": 35,
+   "band": 4,
+   "swell": 0.26,
+   "riverDistM": 1947,
+   "slope": 1.16,
+   "landform": "peninsula"
+  },
+  {
+   "kind": "karst",
+   "x": 0.5703,
+   "y": 0.1337,
+   "depth": 13,
+   "elevationM": 472,
+   "band": 1,
+   "swell": 0,
+   "riverDistM": 344,
+   "slope": 0.29,
+   "landform": "mainland"
+  },
+  {
+   "kind": "karst",
+   "x": 0.5495,
+   "y": 0.1719,
+   "depth": 12.8,
+   "elevationM": 382,
+   "band": 2,
+   "swell": 0,
+   "riverDistM": 369,
+   "slope": 0.37,
+   "landform": "mainland"
+  },
+  {
+   "kind": "sea",
+   "x": 0.1953,
+   "y": 0.6927,
+   "depth": 6.3,
+   "elevationM": 31,
+   "band": 4,
+   "swell": 0.22,
+   "riverDistM": 768,
+   "slope": 0.85,
+   "landform": "mainland"
+  },
+  {
+   "kind": "karst",
+   "x": 0.6745,
+   "y": 0.151,
+   "depth": 12.4,
+   "elevationM": 438,
+   "band": 1,
+   "swell": 0.19,
+   "riverDistM": 515,
+   "slope": 0.38,
+   "landform": "mainland"
+  },
+  {
+   "kind": "karst",
+   "x": 0.6276,
+   "y": 0.1267,
+   "depth": 12.1,
+   "elevationM": 451,
+   "band": 1,
+   "swell": 0,
+   "riverDistM": 605,
+   "slope": 0.27,
+   "landform": "mainland"
+  },
+  {
+   "kind": "karst",
+   "x": 0.6016,
+   "y": 0.1649,
+   "depth": 11.9,
+   "elevationM": 408,
+   "band": 2,
+   "swell": 0,
+   "riverDistM": 611,
+   "slope": 0.34,
+   "landform": "mainland"
+  },
+  {
+   "kind": "karst",
+   "x": 0.6432,
+   "y": 0.1823,
+   "depth": 11.5,
+   "elevationM": 347,
+   "band": 2,
+   "swell": 0,
+   "riverDistM": 763,
+   "slope": 0.3,
+   "landform": "mainland"
+  },
+  {
+   "kind": "sea",
+   "x": 0.7943,
+   "y": 0.8212,
+   "depth": 5.7,
+   "elevationM": 30,
+   "band": 4,
+   "swell": 0.06,
+   "riverDistM": 1861,
+   "slope": 0.8,
+   "landform": "peninsula"
+  },
+  {
+   "kind": "sea",
+   "x": 0.7682,
+   "y": 0.7622,
+   "depth": 5.7,
+   "elevationM": 31,
+   "band": 4,
+   "swell": 0.05,
+   "riverDistM": 1586,
+   "slope": 0.99,
+   "landform": "peninsula"
+  },
+  {
+   "kind": "sea",
+   "x": 0.7057,
+   "y": 0.7483,
+   "depth": 5.5,
+   "elevationM": 34,
+   "band": 4,
+   "swell": 0.1,
+   "riverDistM": 1794,
+   "slope": 1.07,
+   "landform": "mainland"
+  },
+  {
+   "kind": "coral",
+   "x": 0.9505,
+   "y": 0.8698,
+   "depth": 9.7,
+   "elevationM": -11,
+   "band": 5,
+   "swell": 0.12,
+   "riverDistM": 1648,
+   "slope": 0.15,
+   "landform": "enclosed_water"
+  },
+  {
+   "kind": "trench",
+   "x": 0.7474,
+   "y": 0.9566,
+   "depth": 10.5,
+   "elevationM": -185,
+   "band": 6,
+   "swell": 0.5,
+   "riverDistM": 2841,
+   "slope": 2.13,
+   "landform": "open_water"
+  },
+  {
+   "kind": "trench",
+   "x": 0.8984,
+   "y": 0.9566,
+   "depth": 9.9,
+   "elevationM": -206,
+   "band": 6,
+   "swell": 0.5,
+   "riverDistM": 2347,
+   "slope": 1.77,
+   "landform": "open_water"
+  },
+  {
+   "kind": "coral",
+   "x": 0.9036,
+   "y": 0.8802,
+   "depth": 8.1,
+   "elevationM": -13,
+   "band": 5,
+   "swell": 0.14,
+   "riverDistM": 1864,
+   "slope": 0.45,
+   "landform": "enclosed_water"
+  },
+  {
+   "kind": "trench",
+   "x": 0.4714,
+   "y": 0.9566,
+   "depth": 9.7,
+   "elevationM": -555,
+   "band": 6,
+   "swell": 0.5,
+   "riverDistM": 2398,
+   "slope": 1.29,
+   "landform": "open_water"
+  },
+  {
+   "kind": "trench",
+   "x": 0.4818,
+   "y": 0.8733,
+   "depth": 9.4,
+   "elevationM": -244,
+   "band": 6,
+   "swell": 0.48,
+   "riverDistM": 1924,
+   "slope": 1.49,
+   "landform": "open_water"
+  },
+  {
+   "kind": "trench",
+   "x": 0.3516,
+   "y": 0.9566,
+   "depth": 9.3,
+   "elevationM": -520,
+   "band": 6,
+   "swell": 0.5,
+   "riverDistM": 2483,
+   "slope": 1.19,
+   "landform": "open_water"
+  },
+  {
+   "kind": "trench",
+   "x": 0.4818,
+   "y": 0.9149,
+   "depth": 8.9,
+   "elevationM": -375,
+   "band": 6,
+   "swell": 0.5,
+   "riverDistM": 2178,
+   "slope": 1.36,
+   "landform": "open_water"
+  },
+  {
+   "kind": "coral",
+   "x": 0.8359,
+   "y": 0.8698,
+   "depth": 7.3,
+   "elevationM": -24,
+   "band": 5,
+   "swell": 0.21,
+   "riverDistM": 2022,
+   "slope": 0.36,
+   "landform": "open_water"
+  },
+  {
+   "kind": "trench",
+   "x": 0.4661,
+   "y": 0.8351,
+   "depth": 8.4,
+   "elevationM": -154,
+   "band": 6,
+   "swell": 0.45,
+   "riverDistM": 1640,
+   "slope": 1.34,
+   "landform": "open_water"
+  },
+  {
+   "kind": "trench",
+   "x": 0.3672,
+   "y": 0.908,
+   "depth": 8.4,
+   "elevationM": -351,
+   "band": 6,
+   "swell": 0.5,
+   "riverDistM": 2136,
+   "slope": 1.05,
+   "landform": "open_water"
+  },
+  {
+   "kind": "trench",
+   "x": 0.5964,
+   "y": 0.9531,
+   "depth": 8.3,
+   "elevationM": -338,
+   "band": 6,
+   "swell": 0.5,
+   "riverDistM": 2785,
+   "slope": 1.06,
+   "landform": "open_water"
+  },
+  {
+   "kind": "trench",
+   "x": 0.3099,
+   "y": 0.9462,
+   "depth": 8.3,
+   "elevationM": -239,
+   "band": 6,
+   "swell": 0.5,
+   "riverDistM": 2556,
+   "slope": 1.13,
+   "landform": "open_water"
+  },
+  {
+   "kind": "trench",
+   "x": 0.0703,
+   "y": 0.9566,
+   "depth": 7.8,
+   "elevationM": -203,
+   "band": 6,
+   "swell": 0.5,
+   "riverDistM": 2309,
+   "slope": 1,
+   "landform": "open_water"
+  },
+  {
+   "kind": "trench",
+   "x": 0.6328,
+   "y": 0.9288,
+   "depth": 7.8,
+   "elevationM": -189,
+   "band": 6,
+   "swell": 0.5,
+   "riverDistM": 2756,
+   "slope": 1.04,
+   "landform": "open_water"
+  }
+ ],
+ "crystal": {
+  "cell": 55183,
+  "x": 0.4140625,
+  "y": 0.9982638888888888,
+  "elevationM": -600,
+  "tiedCells": 502,
+  "shallowerDistM": 400.7827453613281
+ }
+}
