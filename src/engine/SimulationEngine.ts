@@ -59,8 +59,9 @@ import { processEstates } from './Inheritance';
 import { processGreatCrystal } from './GreatCrystal';
 import { processMissions } from './MissionSystem';
 import { moveThreats, processThreats } from './ThreatSystem';
-import { advanceBody, moveAgent } from '../models/AgentMotion';
+import { advanceBody, moveAgentFor } from '../models/AgentMotion';
 import { BEAT_SECONDS, DEFAULT_DAY_PACE, periodicDue } from '../data/timeScale';
+import { activityOf, QUIET_STEPS, STEP_WIDTHS, takeBaseline, ticksToTake, type Activity } from './AdaptiveStep';
 import type { EnvClocks } from '../models/types';
 import { processWildPredators } from './WildPredators';
 import { processDens } from './space/ThreatDens';
@@ -210,12 +211,32 @@ export class SimulationEngine {
     return res;
   }
 
+  /**
+   * デバッグ用の早送り：世界が静かな間は刻み幅を広げて1ステップ進める（条件は AdaptiveStep）。limit を超えては進まない。
+   * 返す ticks は実際に進めた Tick 数、activity は静けさを破った条件（空なら静かだった）
+   */
+  public stepAdaptive(limit = Infinity): StepResult & { ticks: number; activity: Activity[] } {
+    const state = this.state;
+    const ticks = ticksToTake(state, limit);
+    const before = takeBaseline(state);
+    const res = this.step(ticks);
+    const activity = activityOf(state, before, ticks);
+    if (activity.length > 0) {
+      state.macroDt = STEP_WIDTHS[0];
+      state.quietSteps = 0;
+    } else if (++state.quietSteps >= QUIET_STEPS) {
+      state.macroDt = STEP_WIDTHS.find((w) => w > state.macroDt) ?? state.macroDt;
+      state.quietSteps = 0;
+    }
+    return { ...res, ticks, activity };
+  }
+
   /** 移動（個体・脅威）と身体の連続の率を進める */
   private move(ticks: number, env: EnvClocks, meter: boolean): void {
     const state = this.state;
     const dtBeats = (ticks * state.dayPace) / BEAT_SECONDS;
     for (const a of state.agents) {
-      moveAgent(a, state, ticks, dtBeats, meter);
+      moveAgentFor(a, state, ticks, dtBeats, meter);
       const advance = (): void => advanceBody(a, state, env, dtBeats);
       if (state.hasLocalEconomies && (a.species === 'human' || a.job !== null)) withAgentEconomy(state, a, advance);
       else advance();

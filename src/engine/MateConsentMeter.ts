@@ -1,5 +1,6 @@
 /**
  * 伴侶成立の相互同意（2026-12-20。MateConsent）の測定の欄。外から数えるだけで、判断・移動・関係へは戻さない。
+ * 例外は offerCount だけ：デバッグ用の早送り（AdaptiveStep）が、刻み幅を決めるために申し出の数を読む。
  * 欄は FamilyMeter.bumpFamily（result.family.counts）に接頭辞「相互同意:」で置く。
  * 申し出ごとの記録（申し出た側・相手・種類・ティック・成立したか）は state ごとの帳面に持ち、終了時に成立しなかった理由を分ける。
  */
@@ -27,6 +28,8 @@ const bookOf = (state: SimulationWorldState): OfferRec[] => {
   if (!b) books.set(state, (b = []));
   return b;
 };
+/** これまでの申し出（noteOffered）の数 */
+export const offerCount = (state: SimulationWorldState): number => bookOf(state).length;
 /** 測定の帳面：相手が申し出の表れを知覚して自分の記録に残した組（申し出た側 id → 相手 id の集合）。判断とは別に、成立時に照合するだけ */
 const seenBooks = new WeakMap<SimulationWorldState, Map<number, Set<number>>>();
 const seenOf = (state: SimulationWorldState): Map<number, Set<number>> => {

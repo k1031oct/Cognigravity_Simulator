@@ -92,6 +92,10 @@ export interface SimulationWorldState {
   motionTick: number;
   /** 創世からの暦秒 */
   calendarSec: number;
+  /** 早送りの今の刻み幅（Tick。1→4→16→60。engine/AdaptiveStep）。通常モードは読まず、1 のまま */
+  macroDt: number;
+  /** 早送りで静かなステップが続いた数 */
+  quietSteps: number;
   /** 設定「一日の早さ」：動作 1 Tick で進む暦秒（1 = 圧縮なし） */
   dayPace: number;
   eraName: string;
@@ -339,6 +343,8 @@ export function createInitialWorldState(worldSeed: number, scale: WorldScale = W
     tick: 0,
     motionTick: 0,
     calendarSec: 0,
+    macroDt: 1,
+    quietSteps: 0,
     dayPace: DEFAULT_DAY_PACE,
     eraName: INITIAL_ERA_NAME,
     eraObservation: createEraObservation(),

@@ -76,15 +76,30 @@ export const minSpaceOf = (pull: number, push: number, repel: number, k: number)
 const alive = (state: SimulationWorldState, o: WorldAgent): boolean => o.energy > 0 && state.agents.includes(o);
 
 /**
- * 動作 ticks Tick 分の移動。力は初めの位置で決め、その間は一定とみなす（ticks = 1 が通常の刻み）。
+ * 粗い刻みの移動：個体ごとに 1 Tick ずつ力を組み直して進め、力がなく止まった所で残りを飛ばす（ほかの個体は刻みの初めか、先に進めた後の位置）。
+ * 力を刻みの間ずっと一定とみなすと、目標のそばや間合いの境で釣り合っている人を押し続けて動かし、世界が静まらない
+ */
+export function moveAgentFor(agent: WorldAgent, state: SimulationWorldState, ticks: number, dtBeats: number, meter: boolean): void {
+  for (let i = 0; i < ticks; i++) {
+    const vx = agent.vx;
+    const vy = agent.vy;
+    moveAgent(agent, state, dtBeats / ticks, meter && i === 0);
+    const force = Math.hypot(agent.vx / BODY_DAMPING - vx, agent.vy / BODY_DAMPING - vy);
+    if (force < REST_FORCE && Math.hypot(agent.vx, agent.vy) < REST_SPEED) return;
+  }
+}
+/** 止まったとみなす速さと力（正規化座標／Tick。広さ 6,100m で 0.6mm/秒。残りの惰性は 3mm ほど）。力は丸め誤差の分だけ許す */
+const REST_SPEED = 1e-7;
+const REST_FORCE = 1e-12;
+
+/**
+ * 動作 1 Tick 分の移動。
  * meter は拍の Tick だけ真：測定（力ごとの分解・反応の移動）は拍ごとの標本として数える
  */
-export function moveAgent(agent: WorldAgent, state: SimulationWorldState, ticks: number, dtBeats: number, meter: boolean): void {
+export function moveAgent(agent: WorldAgent, state: SimulationWorldState, dtBeats: number, meter: boolean): void {
   const plan = agent.motion;
   if (!plan) return;
   const kt = meter && agent.species === 'human' && agent.tooYoungToWork ? new KidTrace(agent) : null;
-  const vx0 = agent.vx;
-  const vy0 = agent.vy;
 
   // 目標へ押す力
   const dx = plan.target.x - agent.x;
@@ -158,26 +173,9 @@ export function moveAgent(agent: WorldAgent, state: SimulationWorldState, ticks:
 
   // 速度減衰と座標クランプ
   const from = { x: agent.x, y: agent.y };
-  let sx: number;
-  let sy: number;
-  if (ticks === 1) {
-    agent.vx *= BODY_DAMPING;
-    agent.vy *= BODY_DAMPING;
-    sx = agent.vx;
-    sy = agent.vy;
-  } else {
-    // 力を一定とみなした ticks 回分の v ← (v + F)·d と x ← x + v を閉じた形でまとめる
-    const fx = agent.vx - vx0;
-    const fy = agent.vy - vy0;
-    const g = BODY_DAMPING ** ticks;
-    const c = (BODY_DAMPING * (1 - g)) / (1 - BODY_DAMPING);
-    const steady = BODY_DAMPING / (1 - BODY_DAMPING);
-    agent.vx = vx0 * g + fx * c;
-    agent.vy = vy0 * g + fy * c;
-    sx = vx0 * c + fx * steady * (ticks - c);
-    sy = vy0 * c + fy * steady * (ticks - c);
-  }
-  const raw = { x: agent.x + sx, y: agent.y + sy };
+  agent.vx *= BODY_DAMPING;
+  agent.vy *= BODY_DAMPING;
+  const raw = { x: agent.x + agent.vx, y: agent.y + agent.vy };
   agent.x = clamp(raw.x, 0.04, 0.96);
   agent.y = clamp(raw.y, 0.04, 0.96);
   if (meter && react) noteReactionMove(state, agent, from, raw, react);
