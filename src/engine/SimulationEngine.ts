@@ -60,7 +60,8 @@ import { processGreatCrystal } from './GreatCrystal';
 import { processMissions } from './MissionSystem';
 import { moveThreats, processThreats } from './ThreatSystem';
 import { advanceBody, moveAgent } from '../models/AgentMotion';
-import { BEAT_SECONDS, DEFAULT_DAY_PACE, periodicDue } from '../data/timeScale';
+import { BEAT_SECONDS, DEFAULT_DAY_PACE, MAX_RATE_SECONDS, periodicDue } from '../data/timeScale';
+import { FastForward, type Activity } from './FastForward';
 import type { EnvClocks } from '../models/types';
 import { processWildPredators } from './WildPredators';
 import { processDens } from './space/ThreatDens';
@@ -88,6 +89,7 @@ export class SimulationEngine {
   /** ワールドの規模（広さと人口の目安。規模は1つに統一） */
   private readonly scale = WORLD_SCALE;
   private dayPace = DEFAULT_DAY_PACE;
+  private readonly fastForward = new FastForward();
   /** 近くの相手探しの区切り（人と人の距離は実寸で短いので、升目も細かくする） */
   private agentGrid = new SpatialGrid<WorldAgent>(0.02);
 
@@ -117,6 +119,7 @@ export class SimulationEngine {
     this.rng.reset(seed);
     this.state = createInitialWorldState(seed);
     this.state.dayPace = this.dayPace;
+    this.fastForward.reset();
     this.historyRepo.clear();
     const natives = scaleCount(this.scale, 20);
 
@@ -185,6 +188,22 @@ export class SimulationEngine {
    * 番の数は刻み幅によらない（periodicDue）。移動と身体の連続の率は、進んだ分だけまとめて進む
    */
   public step(ticks = 1): StepResult {
+    this.fastForward.reset();
+    return this.advance(ticks);
+  }
+
+  /**
+   * 早送りの1歩：世界が静かな間は刻みを 1 → 4 → 16 → 60秒と広げ、活動があれば 1秒へ戻す（FastForward）。最大 limit Tick。
+   * 通常の step() を挟むと 1秒からやり直す。ticks は進んだ Tick、broken は静けさを破った条件（静かなら空）
+   */
+  public stepFast(limit = Infinity): StepResult & { ticks: number; broken: Activity[] } {
+    const ticks = this.fastForward.nextTicks(this.state, limit);
+    this.fastForward.before(this.state);
+    const res = this.advance(ticks);
+    return { ...res, ticks, broken: this.fastForward.after(this.state, ticks) };
+  }
+
+  private advance(ticks: number): StepResult {
     const state = this.state;
     const prevSec = state.calendarSec;
     state.motionTick += ticks;
@@ -194,11 +213,14 @@ export class SimulationEngine {
     let res: StepResult = { chronicled: null, newCivilizationStarted: false };
     for (let i = 0; i < beats; i++) {
       const last = i === beats - 1;
-      // 1 Tick に何拍も進む時（「一日の早さ」が 360 を超える時）は、拍ごとにその拍の時刻で環境を読む
-      state.calendarSec = last ? nowSec : Math.min(nowSec, (state.tick + 1) * BEAT_SECONDS);
+      // 1 Tick に何拍も進む時（「一日の早さ」が 360 を超える時）は、拍ごとにその拍の時刻で環境を読む。
+      // 粗い刻みでは、歩の終わりでなく、刻み 1秒ならその拍が進む Tick の時刻で読む
+      const beatTick = Math.floor((state.tick * BEAT_SECONDS - prevSec) / state.dayPace) + 1;
+      state.calendarSec = !last ? Math.min(nowSec, (state.tick + 1) * BEAT_SECONDS) : ticks > 1 ? Math.min(nowSec, prevSec + beatTick * state.dayPace) : nowSec;
       const r = this.beat(last ? ticks : 0);
       res = { chronicled: r.chronicled ?? res.chronicled, newCivilizationStarted: res.newCivilizationStarted || r.newCivilizationStarted };
     }
+    state.calendarSec = nowSec;
     if (beats === 0) {
       useGeography(state.worldSeed);
       WorldAgent.currentTick = state.tick;
@@ -214,9 +236,13 @@ export class SimulationEngine {
   private move(ticks: number, env: EnvClocks, meter: boolean): void {
     const state = this.state;
     const dtBeats = (ticks * state.dayPace) / BEAT_SECONDS;
+    // 粗い刻みでは、身体の率を暦 MAX_RATE_SECONDS 以下に分けて積む（1 Tick の通常の刻みは分けない）
+    const parts = ticks > 1 ? Math.ceil((dtBeats * BEAT_SECONDS) / MAX_RATE_SECONDS) : 1;
     for (const a of state.agents) {
       moveAgent(a, state, ticks, dtBeats, meter);
-      const advance = (): void => advanceBody(a, state, env, dtBeats);
+      const advance = (): void => {
+        for (let i = 0; i < parts; i++) advanceBody(a, state, env, dtBeats / parts);
+      };
       if (state.hasLocalEconomies && (a.species === 'human' || a.job !== null)) withAgentEconomy(state, a, advance);
       else advance();
     }

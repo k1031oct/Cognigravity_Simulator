@@ -44,6 +44,15 @@ export function setReaction(state: SimulationWorldState, a: WorldAgent, g: Omit<
   else state.reactionGoals.set(a.id, [goal]);
 }
 
+/** 置かれた点が効くのは、置いた拍の残りと、次の拍の判断が置き直すまでの間だけ */
+const isLive = (state: SimulationWorldState, g: ReactionGoal): boolean => g.tick >= state.tick - 1;
+
+/** これからの移動が読む点が、誰かに置かれているか（早送りの静けさ。FastForward） */
+export function hasPendingReactions(state: SimulationWorldState): boolean {
+  for (const list of state.reactionGoals.values()) if (list.some((g) => isLive(state, g))) return true;
+  return false;
+}
+
 export interface ReactionPush {
   /** 速度へ足した分 */
   dx: number;
@@ -59,8 +68,7 @@ export function reactionPush(state: SimulationWorldState, a: WorldAgent, dtBeats
   if (!list) return null;
   const out: ReactionPush = { dx: 0, dy: 0, goals: [], trapped: 0 };
   for (const g of list) {
-    // 置いた拍の残りと、次の拍の判断が置き直すまでの間だけ効く
-    if (g.tick < state.tick - 1) continue;
+    if (!isLive(state, g)) continue;
     const dx = g.x - a.x;
     const dy = g.y - a.y;
     const d = Math.hypot(dx, dy);

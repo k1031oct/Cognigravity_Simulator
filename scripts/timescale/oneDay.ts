@@ -18,7 +18,7 @@ let errors = 0;
 const prev = travelled(state);
 const hours: Record<string, { m: number; n: number }>[] = Array.from({ length: 24 }, () => ({}));
 let maxSpeed = 0;
-const hitSec = new Map<number, number>();
+const hitTick = new Map<number, number>();
 let minHitGap = Infinity;
 const deaths: Record<string, number> = { highlander: 0, abyssal: 0, human: 0 };
 let births = 0;
@@ -49,10 +49,10 @@ for (let t = 0; t < total; ) {
     } else prev.set(a.id, { x: a.x, y: a.y });
   }
   for (const th of state.threats)
-    if (th.nextHitSec !== undefined) {
-      const was = hitSec.get(th.id);
-      if (was !== undefined && was !== th.nextHitSec) minHitGap = Math.min(minHitGap, th.nextHitSec - was);
-      hitSec.set(th.id, th.nextHitSec);
+    if (th.nextHitTick !== undefined) {
+      const was = hitTick.get(th.id);
+      if (was !== undefined && was !== th.nextHitTick) minHitGap = Math.min(minHitGap, th.nextHitTick - was);
+      hitTick.set(th.id, th.nextHitTick);
     }
   if (state.tick !== lastTick) {
     lastTick = state.tick;
@@ -67,7 +67,7 @@ const sec = (performance.now() - t0) / 1000;
 console.log(`シード ${seed}  刻み ${dt}  ${total} Tick  ${sec.toFixed(1)}秒（測定込み） ${Math.round(total / sec)} Tick/秒`);
 console.log(`エラー ${errors}  暦秒 ${state.calendarSec}  暦の日 ${state.calendarSec / 86400}  拍 ${state.tick}`);
 console.log(`人口 始め ${JSON.stringify(start)} → 終わり ${JSON.stringify(countOf(state))}  新しく現れた ${births}  いなくなった ${JSON.stringify(deaths)}`);
-console.log(`1 Tick の最大の移動 ${maxSpeed.toFixed(3)} m/秒  脅威の傷の間隔の最小 ${minHitGap} 秒  傷の数 ${JSON.stringify(state.threatEncounters.hitsOn)}`);
+console.log(`1 Tick の最大の移動 ${maxSpeed.toFixed(3)} m/秒  脅威の傷の間隔の最小 ${minHitGap} Tick  傷の数 ${JSON.stringify(state.threatEncounters.hitsOn)}`);
 console.log('時  山の民 m/秒  海の民 m/秒  夜');
 for (let h = 0; h < 24; h++) {
   const v = (s: string): string => (hours[h][s] ? (hours[h][s].m / hours[h][s].n).toFixed(4) : '-');

@@ -16,7 +16,7 @@ import type { SimulatorUiState } from '../state/SimulatorUiState';
 import type { RecordsTab } from '../state/RecordsUiState';
 import type { DisplayFilter } from '../state/DisplayFilter';
 import { POLICIES } from '../models/PlayerTypes';
-import { OBSERVE_SPEED } from '../viewmodels/SimulatorViewModel';
+import { FAST_FORWARD_SPEED, OBSERVE_SPEED } from '../viewmodels/SimulatorViewModel';
 import { WorldCanvasRenderer } from './WorldCanvasRenderer';
 import { WorldRenderer3D } from './WorldRenderer3D';
 import { ChartCanvasRenderer } from './ChartCanvasRenderer';
@@ -645,7 +645,7 @@ export class SimulatorView {
     const playing = ui.running;
     $('icon-play').textContent = playing ? '⏸ 停止' : '▶ 開始';
     $('btn-toggle').className = `btn ${playing ? 'btn-selected' : 'btn-primary'}`;
-    $('btn-speed').textContent = ui.speed === OBSERVE_SPEED ? '観察 1/秒' : `×${ui.speed}`;
+    $('btn-speed').textContent = ui.speed === OBSERVE_SPEED ? '観察 1/秒' : ui.speed === FAST_FORWARD_SPEED ? '早送り' : `×${ui.speed}`;
     $('btn-day-pace').textContent = `一日の早さ ×${ui.dayPace}`;
     // 観察再生と補間：一時停止・再開・速度変更・創世・一括実行・プレイヤー投入の直後は、古い Tick との補間を捨てる
     if (this.world3d) {

@@ -16,6 +16,8 @@ export const SECONDS_PER_DAY = 86400;
 export const DAYS_PER_YEAR = 365;
 /** 暦の拍の長さ（暦秒） */
 export const BEAT_SECONDS = 360;
+/** 粗い刻みで率を積分する時の、1回の長さの上限（暦秒） */
+export const MAX_RATE_SECONDS = 300;
 export const BEATS_PER_DAY = SECONDS_PER_DAY / BEAT_SECONDS;
 export const BEATS_PER_YEAR = BEATS_PER_DAY * DAYS_PER_YEAR;
 /** 設定「一日の早さ」の既定（動作 1 Tick あたりの暦秒。1 ＝ 圧縮なし） */
@@ -35,6 +37,8 @@ export const BODY_PUSH = 0.0000328;
 export const BODY_PUSH_SALTED = 0.0000175;
 /** 変換前の身体の押し（0.0045）との比。脅威・隊商・人どうしの力も、身体との速さの比を保ってこの比で直す */
 export const MOTION_SCALE = BODY_PUSH / 0.0045;
+/** 接触した脅威が次に傷を与えるまで（動作の Tick。脅威ごと）。6分。「一日の早さ」では縮まない */
+export const HIT_INTERVAL_TICKS = 360;
 /** 速度の減衰（動作 1 Tick ごと。押しの後に掛かる） */
 export const BODY_DAMPING = 0.84;
 

@@ -27,6 +27,8 @@ const bookOf = (state: SimulationWorldState): OfferRec[] => {
   if (!b) books.set(state, (b = []));
   return b;
 };
+/** これまでの申し出の数（帳面は消さないので減らない）。早送りの刻み幅（FastForward）だけが読む */
+export const offerCount = (state: SimulationWorldState): number => books.get(state)?.length ?? 0;
 /** 測定の帳面：相手が申し出の表れを知覚して自分の記録に残した組（申し出た側 id → 相手 id の集合）。判断とは別に、成立時に照合するだけ */
 const seenBooks = new WeakMap<SimulationWorldState, Map<number, Set<number>>>();
 const seenOf = (state: SimulationWorldState): Map<number, Set<number>> => {

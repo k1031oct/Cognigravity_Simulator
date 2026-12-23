@@ -20,15 +20,17 @@ import {
 export type SimulatorStateListener = (uiState: SimulatorUiState, worldState: SimulationWorldState) => void;
 
 /**
- * 速度の循環：観察 1/秒 → ×1 → ×2 → ×4 → ×8 → 観察 1/秒（docs/player-viewpoint-inspection-spec-2026-12-13.md）。
+ * 速度の循環：観察 1/秒 → ×1 → ×2 → ×4 → ×8 → 早送り → 観察 1/秒（docs/player-viewpoint-inspection-spec-2026-12-13.md）。
  * 0 は観察再生（約 1 Tick／秒。遅れても複数 Tick をまとめて追いつかせない）
  */
 export const OBSERVE_SPEED = 0;
 export const OBS_TICK_MS = 1000;
-const SPEED_OPTIONS = [OBSERVE_SPEED, 1, 2, 4, 8] as const;
+/** 早送り：静かな間だけ刻みを広げる（engine/FastForward）。ほかの速度は、どれも刻み 1秒のまま */
+export const FAST_FORWARD_SPEED = -1;
+const SPEED_OPTIONS = [OBSERVE_SPEED, 1, 2, 4, 8, FAST_FORWARD_SPEED] as const;
 /** 設定「一日の早さ」の選択肢（動作 1 Tick で進む暦秒。1 = 圧縮なし） */
 export const DAY_PACE_OPTIONS = [1, 2, 6, 24] as const;
-/** 一括実行の Tick 数と、1回のひと区切りで使ってよい時間（ms。画面を止めないため） */
+/** 一括実行の Tick 数と、一括実行・早送りの1回のひと区切りで使ってよい時間（ms。画面を止めないため） */
 export const BULK_TICKS = 20000;
 const BULK_SLICE_MS = 30;
 
@@ -90,7 +92,7 @@ export class SimulatorViewModel {
     this.emitChange();
   }
 
-  /** 再生速度（観察 1/秒 → ×1 → ×2 → ×4 → ×8 → 観察 1/秒）を切り替える */
+  /** 再生速度（観察 1/秒 → ×1 → ×2 → ×4 → ×8 → 早送り → 観察 1/秒）を切り替える */
   public cycleSpeed(): void {
     const idx = SPEED_OPTIONS.indexOf(this.speed as (typeof SPEED_OPTIONS)[number]);
     this.speed = SPEED_OPTIONS[(idx + 1) % SPEED_OPTIONS.length];
@@ -271,6 +273,10 @@ export class SimulatorViewModel {
   /** requestAnimationFrame ループから毎フレーム呼ばれる進行ティック処理 */
   public onAnimationFrame(timestampMs: number): void {
     if (!this.running || this.bulk) return;
+    if (this.speed === FAST_FORWARD_SPEED) {
+      this.fastForwardFrame(timestampMs);
+      return;
+    }
     const interval = this.speed === OBSERVE_SPEED ? OBS_TICK_MS : this.stepIntervalMs / this.speed;
     if (timestampMs - this.lastStepTimestamp >= interval) {
       const stepRes = this.engine.step();
@@ -287,6 +293,17 @@ export class SimulatorViewModel {
       }
       this.emitChange();
     }
+  }
+
+  /** 早送りの1フレーム：決めた時間の内で進められるだけ進める。歩の並びは区切り方によらない */
+  private fastForwardFrame(timestampMs: number): void {
+    const until = performance.now() + BULK_SLICE_MS;
+    let last: string | null = null;
+    do last = this.engine.stepFast().chronicled?.fullName ?? last;
+    while (performance.now() < until);
+    this.lastStepTimestamp = timestampMs;
+    this.toastMessage = last ? `📜 「${last}」が語られ、年代記に記された` : null;
+    this.emitChange();
   }
 
   /** 観察再生で Tick を進めた時刻（検査用：実際の Tick 間隔） */

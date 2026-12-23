@@ -84,7 +84,7 @@
 | 　 ├─ `WorldAgent` | Entity Model | 個体の座標・認知重力ベクトル `W`・18職業・寿命・資産・反逆度・ペアリング状態を保持（行動は `AgentBehavior` / `HumanBehavior` / `NativeImpulses` / `LifestyleFeedback`、相互作用は `AgentInteraction` に分離） |
 | 　 └─ `SimulationEngine` | Domain Service | 1 Tick 単位の状態遷移パイプライン（`JobAssignment` / `IndustrySupplyChainEngine` / `PopulationCarryingCapacity` / `MissionSystem` / `Grievance` / `Renown` / `WorldObjects` / `ConflictAndCommunityEngine` / `CommunityPatterns` / `SocietySystem` / `Construction` / `BeliefSystem` / `NamelessTravelers` / `WorldProcesses` / `WorldLifecycleProcesses` / `FateAndMortalityProcessor` / `EraObserver`。0章を参照）を統合実行 |
 | └─ `ViewModels` | ViewModel | View からのユーザー操作を受け取り、Engine / Repository を駆動して不変 `UiState` を発行 |
-| 　 ├─ `SimulatorViewModel` | ViewModel | 再生/停止・速度切替（×1/×2/×4/×8）・20,000T 一括実行（進捗と中止）・シード指定再生成・個体選択・見えない間の停止を制御 → `SimulatorUiState` 発行 |
+| 　 ├─ `SimulatorViewModel` | ViewModel | 再生/停止・速度切替（観察 1/秒・×1/×2/×4/×8・早送り）・20,000T 一括実行（進捗と中止）・シード指定再生成・個体選択・見えない間の停止を制御 → `SimulatorUiState` 発行 |
 | 　 ├─ `ChronicleViewModel` | ViewModel | ステータスの「年代記（長編）」を見ている間の開閉・Markdown形式コピーテキスト生成を制御 → `ChronicleUiState` 発行 |
 | 　 └─ `LoreWikiViewModel` | ViewModel | 記事遷移・履歴戻る/進む・キーワード/タグ検索・カテゴリ開閉を制御 → `LoreWikiUiState` 発行 |
 | └─ `Views` | View (UI/Canvas) | `UiState` を購読して DOM / Canvas 2D を描画し、DOMイベントを ViewModel のコマンドへ委譲 |
@@ -193,6 +193,7 @@
 
 **時間の二つの時計（2026-12-24 時間尺度の全面変換。`src/data/timeScale.ts`）**：動作の時計は 1 Tick = 1秒（`SimulationEngine.step()` 1回。`state.motionTick`）で、個体（`models/AgentMotion.ts`）と脅威（`moveThreats`）の移動だけが毎 Tick 進む。暦の時計は 1日 = 86,400 暦秒・1年 = 365日（`state.calendarSec`）で、動作 1 Tick につき設定「一日の早さ」（`state.dayPace`、既定 1 = 圧縮なし）だけ進む。
 判断・相互作用・社会・環境は、暦の拍（暦360秒。240拍 = 1日。`state.tick` はこの拍を数える）の番が来た Tick に1回だけ進む（`periodicDue`）。**この章と他の章の表にある tick は、特に断らない限り拍で読む。** 変換前にあった3つの「1日」（暦 12・生活日 40・社会のリズム 240 tick）は暦の1日へ揃えた：生活日で読む値は ×6拍（`lifeBeats`）、旧い暦で読む値は ×20拍（`calendarBeats`）、社会のリズムで読む値はそのまま。表に残る「40tick」「10tick = 1 MacroTick」は 240拍・60拍と読み替える。
+**早送り**（`engine/FastForward.ts`、`SimulationEngine.stepFast()`。画面の速度の「早送り」だけが使う。ほかの速度と一括実行は刻み 1秒のまま）：世界の静けさが3歩続くごとに1歩を 1→4→16→60秒と広げ、活動があれば次の歩から 1秒へ戻す。静けさは、(a) 平均の移動量 < 0.02 m/秒/個体、(b) 速度 0.3 m/秒以上の個体 < 2%、(c) 出生・死亡・出現なし、(d) 申し出の数が不変、(e) 反応目標の待ちなし、の5つがすべて成り立つこと。歩は拍の境目をまたがないので、拍ごとの処理は刻み幅によらず同じ回数・同じ時刻で進む。粗い歩でも、力を受けている個体の移動は 1秒ごとに力を読み直す（`moveAgent`）。
 太陽高度・季節・月齢（29.53日）は暦秒だけの式（`models/SkyClock.ts`）で、光と気温の日周は太陽高度から、民の昼夜の行動は社会のリズムから取る。寿命の平均は山の民 20年・人間 60年・海の民 100年。
 
 

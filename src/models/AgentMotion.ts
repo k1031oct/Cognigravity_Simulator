@@ -76,12 +76,23 @@ export const minSpaceOf = (pull: number, push: number, repel: number, k: number)
 const alive = (state: SimulationWorldState, o: WorldAgent): boolean => o.energy > 0 && state.agents.includes(o);
 
 /**
- * 動作 ticks Tick 分の移動。力は初めの位置で決め、その間は一定とみなす（ticks = 1 が通常の刻み）。
+ * 動作 ticks Tick 分の移動（ticks = 1 が通常の刻み）。dtBeats は ticks Tick で進む暦の拍。
+ * 間合い・W の引力・目標は決まった距離で切れる力なので、力を受けている間は 1 Tick ごとに力を読み直し（長く一定とみなすと、切れる距離を通り過ぎて群れが散る）、
+ * 力がなくなれば残りを一度に進める。粗い刻みの間、ほかの個体の位置は止まって見える。
  * meter は拍の Tick だけ真：測定（力ごとの分解・反応の移動）は拍ごとの標本として数える
  */
 export function moveAgent(agent: WorldAgent, state: SimulationWorldState, ticks: number, dtBeats: number, meter: boolean): void {
+  for (let left = ticks; left > 0; ) {
+    const done = moveOnce(agent, state, left, dtBeats / ticks, meter && left === ticks);
+    if (done === 0) return;
+    left -= done;
+  }
+}
+
+/** 1 Tick 進める。力を受けていなければ、減衰だけの残り left Tick をまとめて進める。進めた Tick 数を返す（歩みの決めごとがなければ 0） */
+function moveOnce(agent: WorldAgent, state: SimulationWorldState, left: number, dtBeats: number, meter: boolean): number {
   const plan = agent.motion;
-  if (!plan) return;
+  if (!plan) return 0;
   const kt = meter && agent.species === 'human' && agent.tooYoungToWork ? new KidTrace(agent) : null;
   const vx0 = agent.vx;
   const vy0 = agent.vy;
@@ -160,28 +171,27 @@ export function moveAgent(agent: WorldAgent, state: SimulationWorldState, ticks:
   const from = { x: agent.x, y: agent.y };
   let sx: number;
   let sy: number;
+  const ticks = agent.vx === vx0 && agent.vy === vy0 ? left : 1;
   if (ticks === 1) {
     agent.vx *= BODY_DAMPING;
     agent.vy *= BODY_DAMPING;
     sx = agent.vx;
     sy = agent.vy;
   } else {
-    // 力を一定とみなした ticks 回分の v ← (v + F)·d と x ← x + v を閉じた形でまとめる
-    const fx = agent.vx - vx0;
-    const fy = agent.vy - vy0;
+    // 力のない ticks 回分の v ← v·d と x ← x + v を閉じた形でまとめる
     const g = BODY_DAMPING ** ticks;
     const c = (BODY_DAMPING * (1 - g)) / (1 - BODY_DAMPING);
-    const steady = BODY_DAMPING / (1 - BODY_DAMPING);
-    agent.vx = vx0 * g + fx * c;
-    agent.vy = vy0 * g + fy * c;
-    sx = vx0 * c + fx * steady * (ticks - c);
-    sy = vy0 * c + fy * steady * (ticks - c);
+    agent.vx = vx0 * g;
+    agent.vy = vy0 * g;
+    sx = vx0 * c;
+    sy = vy0 * c;
   }
   const raw = { x: agent.x + sx, y: agent.y + sy };
   agent.x = clamp(raw.x, 0.04, 0.96);
   agent.y = clamp(raw.y, 0.04, 0.96);
   if (meter && react) noteReactionMove(state, agent, from, raw, react);
   kt?.finish(state, agent.intent.startsWith('年齢でまだ働けない'), !!plan.leave);
+  return ticks;
 }
 
 /** 基本代謝（1拍あたり） */
