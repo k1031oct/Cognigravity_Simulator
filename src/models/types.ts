@@ -63,11 +63,11 @@ export type FacilityActiveMap = Record<FacilityId, boolean>;
 
 /**
  * 環境クロック情報
- * - day / gameHour / physicalTide / physicalMist はゲーム時間（1 tick = 2 ゲーム時間）
- * - rhythmProgress / tideLevel / mistLevel は歴史クロック側の「社会のリズム」で、個体の行動判定はこちらを使う
+ * - すべて創世からの暦秒（SimulationWorldState.calendarSec）から導く
+ * - rhythmProgress / tideLevel / mistLevel は「社会のリズム」（1巡 = 暦の1日）で、個体の行動判定はこちらを使う
  */
 export interface EnvClocks {
-  /** ゲーム内の日付（1始まり、TICKS_PER_GAME_DAY tick で1日） */
+  /** ゲーム内の日付（1始まり） */
   day: number;
   /** ゲーム内の時刻（0〜24 時間） */
   gameHour: number;
@@ -79,9 +79,11 @@ export interface EnvClocks {
   rhythmProgress: number;
   /** 社会のリズムの潮律（SOCIAL_TIDE_TICKS 周期）。越境の衝動・帰還判定に使う。振幅は月齢で変わる（新月・満月で大潮） */
   tideLevel: number;
-  /** 月齢 [0, 1)（MOON_CYCLE_TICKS 周期）。0 = 新月、0.5 = 満月 */
+  /** 月齢 [0, 1)（29.53日周期。SkyClock）。0 = 新月、0.5 = 満月 */
   moonPhase: number;
-  /** 社会のリズムの霧律（SOCIAL_RHYTHM_TICKS 周期＋mistBoost）。濃霧は新月の頃に訪れ、満月の頃に晴れる */
+  /** 太陽高度（度。SkyClock）。光と気温の日周はここから導く */
+  sunAltitude: number;
+  /** 社会のリズムの霧律（SOCIAL_RHYTHM_TICKS 周期＋mistBoost）。暦の1日に一度濃くなる */
   mistLevel: number;
   /**
    * 風の強さ [0, 1]。風の仕組みはまだ無く常に 0（後で風の時計を入れるとここに値が入る）。

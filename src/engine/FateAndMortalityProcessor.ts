@@ -18,7 +18,7 @@ import type { SeededRandom } from '../utils/prng';
 import { clamp } from '../utils/math';
 import { concludeWithNamelessTravelers } from './NamelessTravelers';
 import { engraveSaltStatue } from './RecordedMedia';
-import { DENSE_MIST, SAND_BASE_EROSION, SAND_DENSE_MIST_EROSION, STRONG_WIND } from '../data/informationChannels';
+import { DENSE_MIST, SAND_BASE_EROSION, SAND_DENSE_MIST_EROSION, SAND_MIST_EROSION, STRONG_WIND } from '../data/informationChannels';
 import {
   NATIVE_REBIRTH_CAPACITY,
   SHIOHAKU_NODE_VALUE_MAX,
@@ -298,7 +298,7 @@ export function processEnvironmentMaintenance(
     // 砂絵は晴れていても1日ほど（約12tick）で崩れ、濃霧に呑まれるか強風に吹かれると数時間（約3tick）で消える（記録媒体としての寿命。RecordedMedia）
     const air = placeClimate(state, state.sandArts[i].x, state.sandArts[i].y, { mistLevel, windLevel });
     state.sandArts[i].life -=
-      SAND_BASE_EROSION + air.mist * 0.8 + (air.mist > DENSE_MIST || air.wind > STRONG_WIND ? SAND_DENSE_MIST_EROSION : 0);
+      SAND_BASE_EROSION + air.mist * SAND_MIST_EROSION + (air.mist > DENSE_MIST || air.wind > STRONG_WIND ? SAND_DENSE_MIST_EROSION : 0);
     if (state.sandArts[i].life <= 0) state.sandArts.splice(i, 1);
   }
 

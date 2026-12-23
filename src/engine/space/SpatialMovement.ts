@@ -44,6 +44,8 @@ export interface SpatialStep {
   uy: number;
   /** 進む力の倍率（0 なら留まる） */
   mul: number;
+  /** 足元の倍率を除いた歩みの割合（0 なら留まる。迷っている間は 0.7）。拍の間はこれと向きを保つ（AgentMotion） */
+  rel: number;
   /** 行き先に着いていても動く（崩れそうな穴から出る） */
   leave?: boolean;
 }
@@ -78,10 +80,10 @@ function dangerous(state: SimulationWorldState, a: WorldAgent, cell: number): bo
 }
 
 /**
- * 向き (ux, uy) へ歩く時の、足元・勾配・荷・向かい風・霧による歩みの倍率（1 がふつう）。歩けば疲れる（距離が 0.015 を超えれば）。
+ * 向き (ux, uy) へ歩く時の、足元・勾配・荷・向かい風・霧による歩みの倍率（1 がふつう）。歩けば、進んだ暦の長さ dtBeats（拍）だけ疲れる（距離が 0.015 を超えれば）。
  * 目標へ歩く時（spatialStep）と、脅威への反応で歩く時（ReactionMove）が同じ身体の因果を通る
  */
-export function bodyPace(state: SimulationWorldState, a: WorldAgent, ux: number, uy: number, dist: number): number {
+export function bodyPace(state: SimulationWorldState, a: WorldAgent, ux: number, uy: number, dist: number, dtBeats: number, meter: boolean): number {
   const s = a.spatial;
   const grade = gradeAlong(state, a, ux, uy);
   // 背負った荷が重いほど歩みが遅く、疲れる（space/Load。重さそのものは社会の側へ渡さない）
@@ -91,9 +93,10 @@ export function bodyPace(state: SimulationWorldState, a: WorldAgent, ux: number,
   const mul = (1 / drag) * (1 - 0.2 * Math.max(0, s.mist - THICK_MIST)) * (1 - 0.15 * Math.min(1, head));
   if (dist > 0.015) {
     const fatigue = FATIGUE * Math.max(0, 1 / mul - 1);
-    a.energy -= fatigue;
-    noteStep(state, a, grade, mul, fatigue);
-    if (load > 1) noteLoadedStep(state, load, fatigue, FATIGUE * Math.max(0, 1 / (mul * load) - 1));
+    a.energy -= fatigue * dtBeats;
+    // 測定は拍ごとの標本（その場の歩みが1拍続いた時の疲れ）
+    if (meter) noteStep(state, a, grade, mul, fatigue);
+    if (meter && load > 1) noteLoadedStep(state, load, fatigue, FATIGUE * Math.max(0, 1 / (mul * load) - 1));
   }
   return mul;
 }
@@ -102,10 +105,10 @@ export function spatialStep(state: SimulationWorldState, a: WorldAgent, dx: numb
   const s = a.spatial;
   const st = state.space.stats;
   // 崩れた穴に閉じ込められていれば動けない（CaveIns）
-  if (s.trapped) return { ux: dx / dist, uy: dy / dist, mul: 0 };
+  if (s.trapped) return { ux: dx / dist, uy: dy / dist, mul: 0, rel: 0 };
   let ux = dx / dist;
   let uy = dy / dist;
-  const mul = bodyPace(state, a, ux, uy, dist);
+  const mul = bodyPace(state, a, ux, uy, dist, 0, true);
   const far = dist > metersToNorm(state.scale, FAR_M);
 
   // 迷っている間は、ずれた向きへ歩く
@@ -115,17 +118,17 @@ export function spatialStep(state: SimulationWorldState, a: WorldAgent, dx: numb
       st.astrayTicks++;
       const c = Math.cos(s.astrayTurn);
       const n = Math.sin(s.astrayTurn);
-      return { ux: ux * c - uy * n, uy: ux * n + uy * c, mul: mul * 0.7 };
+      return { ux: ux * c - uy * n, uy: ux * n + uy * c, mul: mul * 0.7, rel: 0.7 };
     }
   }
 
   // 埋まった人を助けに向かう人は、穴を避けない
   const aid = rescueWay(state, a);
-  if (aid) return aid.stop ? { ux, uy, mul: 0 } : { ux: aid.ux, uy: aid.uy, mul, leave: true };
+  if (aid) return aid.stop ? { ux, uy, mul: 0, rel: 0 } : { ux: aid.ux, uy: aid.uy, mul, rel: 1, leave: true };
 
   // 予兆のある穴・深い穴を避けると決めた人
   const flee = avoidOmens(state, a, dx, dy) ?? avoidCaves(state, a, dx, dy) ?? avoidDens(state, a, dx, dy);
-  if (flee) return flee.stop ? { ux, uy, mul: 0 } : { ux: flee.ux, uy: flee.uy, mul, leave: true };
+  if (flee) return flee.stop ? { ux, uy, mul: 0, rel: 0 } : { ux: flee.ux, uy: flee.uy, mul, rel: 1, leave: true };
 
   const aimSeen = seesAim(state, a, a.x + dx, a.y + dy, dist);
 
@@ -138,14 +141,14 @@ export function spatialStep(state: SimulationWorldState, a: WorldAgent, dx: numb
       s.inMistTrip = false;
       noteChance(state, a, 'astray', false);
     }
-    return { ux, uy, mul };
+    return { ux, uy, mul, rel: 1 };
   }
 
   if (s.waitClearUntil > state.tick) {
     // 霧が晴れるまで待つと決めた人は、遠出をしない（待ったことも、迷わずに済んだ機会に数える）
     st.waits++;
     if (!s.inMistTrip) s.inMistTrip = true;
-    return { ux, uy, mul: 0 };
+    return { ux, uy, mul: 0, rel: 0 };
   }
 
   s.inMistTrip = true;
@@ -170,7 +173,7 @@ export function spatialStep(state: SimulationWorldState, a: WorldAgent, dx: numb
   if (aimSeen) state.space.sight.stats.strayAverted++;
   if (aimSeen || nearLandmark(state, a)) {
     s.stray = Math.max(0, s.stray - STRAY_RECOVERY);
-    return { ux, uy, mul };
+    return { ux, uy, mul, rel: 1 };
   }
   const depth = (s.mist - THICK_MIST) / (1 - THICK_MIST);
   const familiar = 1 / (1 + (s.known.get(s.cell) ?? 0) / 3);
@@ -185,5 +188,5 @@ export function spatialStep(state: SimulationWorldState, a: WorldAgent, dx: numb
     noteChance(state, a, 'astray', true);
     spatialFailure(state, a, 'astray');
   }
-  return { ux, uy, mul };
+  return { ux, uy, mul, rel: 1 };
 }

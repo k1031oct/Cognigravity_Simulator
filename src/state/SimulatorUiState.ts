@@ -7,6 +7,7 @@ import type { SimulationWorldState } from '../models/WorldState';
 import { computeEnvClocks } from '../models/WorldState';
 import type { WorldConfigRepository } from '../repositories/WorldConfigRepository';
 import type { SimulationHistoryRepository } from '../repositories/SimulationHistoryRepository';
+import { BEATS_PER_YEAR } from '../data/timeScale';
 import { clamp } from '../utils/math';
 import { FOOD_REGIME_LABELS } from '../engine/PopulationCarryingCapacity';
 import { personName } from '../data/organizations';
@@ -56,6 +57,8 @@ export interface SimulatorUiState {
   cycleCount: number;
   running: boolean;
   speed: number;
+  /** 設定「一日の早さ」（動作 1 Tick で進む暦秒） */
+  dayPace: number;
   /** 一括実行の進み（0〜1。実行中でなければ null） */
   bulkProgress: number | null;
   eraName: string;
@@ -107,7 +110,7 @@ export function buildSimulatorUiState(params: {
         role: target.role,
         scaleText: `${target.scaleFactor.toFixed(1)}x (${Math.round(target.scaleCharge)}/100)`,
         scalePercent: clamp(target.scaleCharge, 0, 100),
-        energyText: `${target.age}/${target.maxAge} | ${Math.round(target.energy)}`,
+        energyText: `${(target.age / BEATS_PER_YEAR).toFixed(1)}/${(target.maxAge / BEATS_PER_YEAR).toFixed(1)}年 | ${Math.round(target.energy)}`,
         energyPercent: clamp(target.energy, 0, 100),
         noiseText: `${Math.round(target.rebellion)} / ${Math.round(target.noise)}`,
         rebellionPercent: clamp(target.rebellion, 0, 100),
@@ -168,7 +171,8 @@ export function buildSimulatorUiState(params: {
     playerSummary,
     totalPop: latest?.totalPop ?? worldState.agents.length,
     worldSeed: worldState.worldSeed,
-    tick: worldState.tick,
+    tick: worldState.motionTick,
+    dayPace: worldState.dayPace,
     cycleCount: worldState.cycleCount,
     running,
     speed,

@@ -3,27 +3,24 @@
  */
 
 import type { FacilityDefinition, Species } from '../models/types';
+import { BEATS_PER_DAY, yearsToBeats } from './timeScale';
 
 /**
- * 時間の二つのクロック（ゲーム統合仕様：現実1時間 = ゲーム内1日）
+ * 時間（data/timeScale）：動作の時計（1 Tick = 1秒）と暦の時計（1日 = 86,400 暦秒）。ここの *_TICKS は暦の拍（暦360秒。240拍 = 1日）で数える。
  *
- * - 歴史クロック：1 tick = ゲーム内 GAME_HOURS_PER_TICK 時間。寿命・時代・社会の変化はすべて tick で進む。
- *   人間の寿命 280〜400 tick は 23〜33 ゲーム日（≒ 現実 23〜33 時間）、時代は中央値 約23日、世界1周は約225日。
- *   寿命と時代の長さの比率は変えていないので、一人が一生で見る時代の移り変わりは 0〜2 回（全うした人の約3分の2が1回）。
+ * - 暦の1日は1つだけ。変換前にあった3つの「1日」（暦 12・生活日 40・社会のリズム 240 Tick）は、どれも暦の1日（240拍）に揃えた。
  * - 社会のリズム：越境の衝動・帰還・日中の行き先などの行動を刻む潮律（SOCIAL_TIDE_TICKS 周期）と霧律（SOCIAL_RHYTHM_TICKS 周期）。
- *   歴史クロック側に置くため、ゲーム時間の潮汐・白霧（GameTimeClock）とは独立している。
+ *   位相は暦秒から取る。月齢は社会のリズムから切り離した 29.53日の周期（models/SkyClock）。
  */
-export const TICKS_PER_GAME_DAY = 12;
-/** 1 tick が表すゲーム内の時間（時間） */
+export const TICKS_PER_GAME_DAY = BEATS_PER_DAY;
+/** 1拍が表す暦の時間（時間） */
 export const GAME_HOURS_PER_TICK = 24 / TICKS_PER_GAME_DAY;
-/** 社会のリズムの1巡（霧律・日中の行動サイクル）のティック数 */
-export const SOCIAL_RHYTHM_TICKS = 240;
-/** 社会のリズムの潮律（満ち引き1回）のティック数 */
-export const SOCIAL_TIDE_TICKS = 120;
-/** 月齢の1巡（新月 → 満月 → 新月）のティック数（docs/threat-society-spec-2026-12-13.md） */
-export const MOON_CYCLE_TICKS = 240;
-/** 新月の来る社会のリズムの位置（濃霧の頂点。これまでの霧律の頂点の近く） */
-export const NEW_MOON_RHYTHM = 0.75;
+/** 社会のリズムの1巡（霧律・日中の行動サイクル）の拍数 = 暦の1日 */
+export const SOCIAL_RHYTHM_TICKS = BEATS_PER_DAY;
+/** 社会のリズムの潮律（満ち引き1回）の拍数 = 半日 */
+export const SOCIAL_TIDE_TICKS = SOCIAL_RHYTHM_TICKS / 2;
+/** 霧律の頂点（濃霧）の来る社会のリズムの位置 */
+export const MIST_PEAK_RHYTHM = 0.75;
 /** 潮の振幅の最小（上弦・下弦の小潮）。新月・満月の大潮で 1 */
 export const NEAP_TIDE_AMPLITUDE = 0.4;
 
@@ -99,13 +96,18 @@ export const FERTILE_START_RATIO = 0.2;
 export const FEMALE_FERTILE_END_RATIO = 0.6;
 export const MALE_FERTILE_END_RATIO = 0.8;
 /**
- * 人間同士の懐胎に要する時間と、出産後に次の子を持つまでの間（ティック）。戦乱期は長い。
- * 寿命 280〜400 tick を人の一生（約75年）に重ねると 1年 ≒ 4.5 tick。懐胎は約1年強、出産の間隔は2〜3年にあたる。
+ * 寿命の平均（年）。個体の幅は変換前の相対半幅のまま（WorldAgent）：
+ * 山の民 17.14〜22.86年、人間 49.41〜70.59年、海の民 85.71〜114.29年
  */
-export const HUMAN_GESTATION_TICKS = 6;
-export const HUMAN_GESTATION_WAR_TICKS = 12;
-export const HUMAN_BIRTH_COOLDOWN = 10;
-export const HUMAN_BIRTH_COOLDOWN_WAR = 24;
+export const LIFESPAN_YEARS: Record<Species, number> = { highlander: 20, human: 60, abyssal: 100 };
+/**
+ * 懐胎に要する時間（約9か月）と、出産後に次の子を持つまでの間（2年）。拍で数える。異種の組も同じ値を使う。
+ * 戦乱期の値は、通常の値との比（懐胎 2.0・間隔 2.4）を保った定数だけで、どこからも使われていない
+ */
+export const HUMAN_GESTATION_TICKS = yearsToBeats(0.75);
+export const HUMAN_GESTATION_WAR_TICKS = HUMAN_GESTATION_TICKS * 2;
+export const HUMAN_BIRTH_COOLDOWN = yearsToBeats(2);
+export const HUMAN_BIRTH_COOLDOWN_WAR = HUMAN_BIRTH_COOLDOWN * 2.4;
 /** 人間同士が伴侶になるまでの滞在の蓄積。異性で子を持てる年齢の相手に限られるため、出会えた相手とは早めに結ばれる */
 export const HUMAN_BOND_THRESHOLD = 14;
 /**

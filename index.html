@@ -25,7 +25,7 @@
         <span id="era-badge" class="font-serif font-bold text-amber-300 truncate">第I期</span>
         <span class="sep"></span><span class="text-slate-400">Seed</span><span id="world-seed-lbl" class="font-mono text-amber-200">#1</span>
         <span class="sep"></span><span class="text-slate-400">Tick</span><span id="tick-counter" class="font-mono text-sky-300">0</span>
-        <span class="sep"></span><span id="game-time" class="font-mono text-emerald-300" title="ゲーム時間（1 tick = 2時間）">1日目 00:00</span>
+        <span class="sep"></span><span id="game-time" class="font-mono text-emerald-300" title="暦の時計（1日 = 86,400 暦秒）。Tick は動作の時計（1 Tick = 1秒）">1日目 00:00</span>
         <span class="sep"></span><span id="cycle-lbl" class="font-mono text-slate-300">1周目</span>
         <span class="sep"></span><span class="text-slate-400">人口</span><span id="pop-lbl" class="font-mono text-white">0</span>
       </div>
@@ -105,6 +105,7 @@
           <span class="catlabel">実行</span>
           <button id="btn-toggle" type="button" class="btn btn-primary"><span id="icon-play">▶ 開始</span></button>
           <button id="btn-speed" type="button" class="btn btn-outline font-mono" title="押すごとに ×1→×2→×4→×8">×1</button>
+          <button id="btn-day-pace" type="button" class="btn btn-outline font-mono" title="暦の進む早さ（1 Tick あたりの暦秒）。動きの速さは変わらない。×1 = 圧縮なし。押すごとに ×1→×2→×6→×24">一日の早さ ×1</button>
           <button id="btn-fast-sim" type="button" class="btn btn-gold" title="20,000 Tick を一気に進める（実行中にもう一度押すと中止）">⏩ 20,000T</button>
         </div>
         <div class="catbox" role="group" aria-label="創世">

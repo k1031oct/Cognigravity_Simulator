@@ -15,8 +15,8 @@ export const mistOf = (a: WorldAgent, env: Pick<EnvClocks, 'mistLevel'>): number
 export const windOf = (a: WorldAgent, env: Pick<EnvClocks, 'windLevel'>): number => (a.spatial.sensed ? a.spatial.wind : env.windLevel);
 
 /** 冷え（0〜。夜の寒さ1回分を 1 とする）：温まった空気では減り、風に当たると増える */
-export function chillOf(a: WorldAgent, env: Pick<EnvClocks, 'rhythmProgress'>): number {
-  if (!a.spatial.sensed) return env.rhythmProgress < 0.22 || env.rhythmProgress > 0.62 ? 1 : 0;
+export function chillOf(a: WorldAgent, env: Pick<EnvClocks, 'sunAltitude'>): number {
+  if (!a.spatial.sensed) return env.sunAltitude <= 0 ? 1 : 0;
   return Math.max(0, (1 - a.spatial.heat) / 2 + 0.6 * Math.max(0, a.spatial.wind - 0.25));
 }
 

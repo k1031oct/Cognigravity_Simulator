@@ -11,6 +11,7 @@
  * 海の捕食者は深淵の海竜（棲み家：外洋）になる。特異点獣は繁栄（人の多さと倉庫の蓄え）に呼応して人里へ来る。
  */
 
+import { lifeBeats } from '../data/timeScale';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog } from '../models/WorldState';
 import type { SeededRandom } from '../utils/prng';
@@ -79,8 +80,8 @@ const CAP: Record<PredatorKind, number> = { mist_wolf: 12, salt_eel: 8, scissor_
 /** 1回の MacroTick に食べる量（②の台帳から）。特異点獣は大食い */
 const APPETITE: Record<PredatorKind, number> = { mist_wolf: 0.12, salt_eel: 0.15, scissor_shark: 0.2 };
 const APEX_APPETITE = 1;
-const LIFESPAN: Record<PredatorKind, number> = { mist_wolf: 3000, salt_eel: 4000, scissor_shark: 4000 };
-const APEX_LIFESPAN = 12000;
+const LIFESPAN: Record<PredatorKind, number> = { mist_wolf: lifeBeats(3000), salt_eel: lifeBeats(4000), scissor_shark: lifeBeats(4000) };
+const APEX_LIFESPAN = lifeBeats(12000);
 /** 飢えの寄り方（食べられなかった割合へ） */
 const HUNGER_ADAPT = 0.1;
 /**
@@ -97,7 +98,7 @@ const ADULT_SIZE = 0.95;
 const BIRTH_CHANCE = 0.012;
 const STARVE_CHANCE = 0.02;
 /** 昇格の条件：生きた長さ・人を襲った履歴（傷の累計か倒した人数）。獣自身の体と経験だけ（語られる大きさの人数の条件は 2026-12-20 に外した） */
-const APEX_MIN_AGE = 2000;
+const APEX_MIN_AGE = lifeBeats(2000);
 const APEX_MIN_HARM = 60;
 const APEX_MIN_KILLS = 2;
 /** 同じ種類の特異点獣は世界に1体まで（基準の値。規模の倍率 scaleCount を掛ける） */

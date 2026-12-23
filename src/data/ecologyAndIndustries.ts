@@ -8,6 +8,7 @@
  * 後半に18職業（v3_5.md 第3節）を定義する。10共同体（第5節）は後続の段階で追加する。
  */
 
+import { lifeBeats } from '../data/timeScale';
 import type { BandId } from './biomes';
 
 /** 生態系の領域（海・山・汽水=潮間帯） */
@@ -64,15 +65,14 @@ export interface EcoSpeciesDefinition {
   harvestPreference?: number;
 }
 
-/** 生態系を更新する間隔（ティック） */
-export const ECOLOGY_MACRO_TICK = 10;
+/** 生態系を更新する間隔（拍。生活日の 1/4） */
+export const ECOLOGY_MACRO_TICK = lifeBeats(10);
 
 /**
  * 経済・食料の「1日」（生活日）のティック数。v3_5.md の「1日35%腐敗」「1日の1人あたり消費量」はこの単位。
- * 歴史クロック上の社会の単位で、寿命が約7〜10生活日になるよう 40 ティックとする（食料と出生の釣り合いのため）。
- * ゲーム時間では 1生活日 = 40 / TICKS_PER_GAME_DAY ≒ 3.3 ゲーム日にあたる。
+ * 生活日は暦の1日（240拍）と同じ長さ（変換前は 40 Tick で、暦の日・社会のリズムと別の「1日」だった）。
  */
-export const FOOD_DAY_TICKS = 40;
+export const FOOD_DAY_TICKS = lifeBeats(40);
 
 /** 1領域あたりのパッチ数（x方向に並ぶ）。隣接パッチ間で再定着が起こる */
 export const PATCHES_PER_ZONE = 4;
@@ -208,4 +208,4 @@ export function getJobDefinition(id: JobId): JobDefinition {
 }
 
 /** 職業を見直す間隔（ティック、v3_5.md 3.1） */
-export const JOB_REVIEW_INTERVAL = 20;
+export const JOB_REVIEW_INTERVAL = lifeBeats(20);

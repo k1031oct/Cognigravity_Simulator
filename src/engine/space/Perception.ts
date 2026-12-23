@@ -33,7 +33,7 @@ const stepOf = (v: number, steps: readonly number[]): number => {
   return i;
 };
 
-const isNightHour = (h: number): boolean => h < 5 || h >= 19;
+const isDark = (sunAltitude: number): boolean => sunAltitude <= -6;
 
 function note(state: SimulationWorldState, a: WorldAgent, kind: PerceivedSign): void {
   const s = a.spatial;
@@ -71,7 +71,7 @@ export function perceive(state: SimulationWorldState, a: WorldAgent, env: EnvClo
   pv.seaSeen = state.space.terrain.seaLevel;
 
   // 月：夜に外にいて、濃霧でなければ見える。明るい夜・闇夜に変わった時に気づく
-  const visible = !indoors && isNightHour(env.gameHour) && mist < 2;
+  const visible = !indoors && isDark(env.sunAltitude) && mist < 2;
   if (visible) {
     const light = (1 - Math.cos(env.moonPhase * Math.PI * 2)) / 2;
     const moon = light >= MOON_BRIGHT ? 1 : light <= MOON_DARK ? -1 : 0;

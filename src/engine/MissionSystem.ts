@@ -22,6 +22,7 @@
  * 税の制度はない。
  */
 
+import { lifeBeats } from '../data/timeScale';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import { addGrievance, easeGrievance } from './Grievance';
 import { withAgentEconomyScoped } from './LocalEconomy';
@@ -91,29 +92,29 @@ const MISSION_GOOD: Partial<Record<MissionKind, GoodKind>> = {
   clear_mind: 'mistWater',
 };
 /** 課題を見直す間隔（ティック。人間の一生は7〜10生活日と短いため、1日に4回見直す） */
-const MISSION_REVIEW_TICKS = 10;
+const MISSION_REVIEW_TICKS = lifeBeats(10);
 /** 見直し1回ごとに武具・装具が壊れる確率（道具はマテリアルの疲労で壊れる。space/Fatigue） */
 const WEAPON_BREAK_PER_REVIEW = 0.005;
 const GEAR_BREAK_PER_REVIEW = 0.006;
 /** 食費の蓄えの目標（何日分の食費か） */
 export const FOOD_RESERVE_DAYS = 3;
 /** このティック数で解決できなければ助けを求める（1.5生活日） */
-const STUCK_TICKS = 60;
+const STUCK_TICKS = lifeBeats(60);
 /** 課題の期限：差し迫った課題ほど短い（ティック） */
-const DEADLINE_MIN_TICKS = 80;
-const DEADLINE_MAX_TICKS = 240;
+const DEADLINE_MIN_TICKS = lifeBeats(80);
+const DEADLINE_MAX_TICKS = lifeBeats(240);
 /** 期限を過ぎた課題が残す不満（差し迫り具合 1 のとき） */
 const GRIEVANCE_PER_EXPIRED = 18;
 /** やり遂げた課題が和らげる不満 */
 const GRIEVANCE_EASED_PER_SUCCESS = 4;
 /** 作る手間（ティック、2生活日） */
-const MAKE_TICKS = 80;
+const MAKE_TICKS = lifeBeats(80);
 /** 課題として引き受ける差し迫り具合の下限 */
 const MIN_URGENCY = 0.25;
 /** 課題の破綻率の移動平均のならし（1回の結末が占める重み） */
 const FAIL_RATE_SMOOTHING = 0.3;
 /** 助けを求めるイベントのログ間隔（ティック） */
-const SOS_LOG_INTERVAL = 120;
+const SOS_LOG_INTERVAL = lifeBeats(120);
 
 function isAdultCitizen(a: WorldAgent): boolean {
   return (

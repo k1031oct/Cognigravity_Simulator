@@ -135,9 +135,6 @@ function neighborMean64(v: Float64Array, r: number, c: number): number {
   return (l + rr + u + d) / 4;
 }
 
-/** 昼か（曝露の夜と同じ区切り） */
-const isNight = (p: number): boolean => p < 0.22 || p > 0.62;
-
 /** 天気の揺れ（周期の違う波の重なり。−1〜1） */
 function weather(seed: number, tick: number, lane: number): number {
   const ph = (k: number): number => spaceHash(seed ^ 0x77e1, k) * Math.PI * 2;
@@ -150,7 +147,8 @@ function weather(seed: number, tick: number, lane: number): number {
 
 export function stepCoarseField(space: SpaceState, env: EnvClocks, seed: number, tick: number): void {
   const f = space.field;
-  const sun = isNight(env.rhythmProgress) ? -1 : 1;
+  // 日が地平線の上にある間は暖まり、下にある間は冷える（太陽高度は暦から。models/SkyClock）
+  const sun = env.sunAltitude > 0 ? 1 : -1;
   const mist = new Array<number>(COARSE_CELLS);
   const heat = new Array<number>(COARSE_CELLS);
   const lanes = Array.from({ length: COARSE_ROWS }, (_, r) => weather(seed, tick, r * 0.25));

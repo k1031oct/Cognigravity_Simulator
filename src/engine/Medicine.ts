@@ -17,6 +17,7 @@
  * - 老化・風化は治らない（医療は不自然な死を減らすもの）
  */
 
+import { daysToBeats } from '../data/timeScale';
 import { meterOf, noteCausal } from './EmergenceMeter';
 import { infoDistance } from '../data/informationChannels';
 import { metersToNorm } from '../data/worldScale';
@@ -83,8 +84,8 @@ const CARE_HERBS = 0.3;
 const CARE_FOOD = 0.3;
 /** 医療の需要をならす速さ（見直しごと） */
 const CARE_DEMAND_SMOOTHING = 0.05;
-/** 新生児の脆弱期（ティック）。この終わりに新生児自身の健康度で生死が決まる */
-export const NEWBORN_FRAGILE_TICKS = 30;
+/** 新生児の脆弱期（28日。拍）。この終わりに新生児自身の健康度で生死が決まる */
+export const NEWBORN_FRAGILE_TICKS = daysToBeats(28);
 /** 健康度の帯域（出産・新生児）：高い ≥ HIGH、中ほど ≥ MID、それより下は低い */
 const HEALTH_HIGH = 0.45;
 const HEALTH_MID = 0.25;
@@ -467,7 +468,8 @@ export function resolveBirth(state: SimulationWorldState, mother: WorldAgent, ne
 /** 新生児の脆弱期の終わり：新生児自身の健康度で判定し、ケアする医療職の習熟が帯域を引き上げる */
 function checkNewborns(state: SimulationWorldState): void {
   for (const a of state.agents) {
-    if (a.species !== 'human' || a.age !== NEWBORN_FRAGILE_TICKS || a.generation === 0) continue;
+    if (a.species !== 'human' || a.newbornChecked || a.age < NEWBORN_FRAGILE_TICKS || a.generation === 0) continue;
+    a.newbornChecked = true;
     const carer = bestCarer(state, a, 'newborn');
     const group = carer ? state.medicalStats.newbornsWithHealer : state.medicalStats.newbornsWithoutHealer;
     noteCausal(state, carer ? 'med:新生児:在場のケアする人がいた' : 'med:新生児:在場のケアする人がいなかった');

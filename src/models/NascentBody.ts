@@ -15,7 +15,7 @@ import { infoDistance } from '../data/informationChannels';
 import { attentionOf, seenById } from '../engine/Attention';
 import { noteLingerAttention } from '../engine/AttentionMeter';
 import { noteAwakened, noteHumanoidTick } from '../engine/AwakeningMeter';
-import { TARGET_PUSH_STOP } from './AgentInteraction';
+import { TARGET_PUSH_STOP } from './AgentMotion';
 import { naturalFoodAtHand } from '../engine/NativeMetabolism';
 import { FERTILE_START_RATIO } from '../data/worldConstants';
 import { advanceBasePlan } from '../engine/BaseBuilding';

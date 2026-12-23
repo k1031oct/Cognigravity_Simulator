@@ -30,7 +30,7 @@ function assert(condition: boolean, message: string): void {
 }
 
 function env(mistLevel: number, tideLevel: number, windLevel = 0): EnvClocks {
-  return { day: 1, gameHour: 0, physicalTide: tideLevel, physicalMist: mistLevel, rhythmProgress: 0, tideLevel, moonPhase: 0, mistLevel, windLevel };
+  return { day: 1, gameHour: 0, physicalTide: tideLevel, physicalMist: mistLevel, rhythmProgress: 0, tideLevel, moonPhase: 0, sunAltitude: 60, mistLevel, windLevel };
 }
 
 function makeAgent(state: SimulationWorldState, rng: SeededRandom, species: Species, x: number, y: number): WorldAgent {

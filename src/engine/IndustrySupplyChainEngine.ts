@@ -12,6 +12,7 @@
  * 量はすべて「1人1生活日あたり」で定義する。
  */
 
+import { calendarBeats } from '../data/timeScale';
 import { learnRecipeByPractice } from './InformationSituations';
 import { noteRound } from './WorkReturns';
 import { addMade, finishProduction, producedLot, startRound } from './WorkRounds';
@@ -81,15 +82,15 @@ const BREW_PER_WORKER = 0.8;
 const perMacro = (perDay: number): number => perDay / MACRO_PER_DAY;
 
 /**
- * 食料を納める職業ごとの仕事の周期（ティック。1 tick = ゲーム内2時間）。
+ * 食料を納める職業ごとの仕事の周期（拍。変換前の 1 tick = ゲーム内2時間で読む）。
  * 漁師・猟師は潮の満ち引き1回、牧畜師は朝夕の乳搾り、農耕師・養殖師は1日の収穫、商人は交易の往復。
  */
 const SUPPLY_CYCLE_TICKS: Partial<Record<JobId, number>> = {
-  fisher_hunter: 6,
-  herder: 6,
-  farmer: 12,
-  aquaculturist: 12,
-  merchant: 24,
+  fisher_hunter: calendarBeats(6),
+  herder: calendarBeats(6),
+  farmer: calendarBeats(12),
+  aquaculturist: calendarBeats(12),
+  merchant: calendarBeats(24),
 };
 
 /** 保存食づくりの手間賃（覚えている食料の値段に対する割合）と、保存の手を貸す範囲（m。歩いて預けに来られる範囲） */

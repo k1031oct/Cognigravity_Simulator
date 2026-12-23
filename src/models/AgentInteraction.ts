@@ -2,12 +2,9 @@
  * 個体間の認知重力相互作用・斥力・W伝播・反逆蓄積・ボンディング・物理移動（DATA_FLOW.md Step 2e〜2f 準拠）
  */
 
-import { bodySpeed, reactionPush } from '../engine/ReactionMove';
-import { noteReactionMove } from '../engine/ReactionMoveMeter';
 import { asymmetricInfluence, notePerceivedPresence } from '../engine/Relations';
 import { spatialStep } from '../engine/space/SpatialMovement';
 import { mistOf } from '../engine/space/Climate';
-import { isInWater } from '../engine/space/Terrain';
 import { markGuard } from '../engine/ConceptEmergence';
 import { mechanisms } from '../engine/Mechanisms';
 import { auditCandidates } from '../engine/InformationPropagation';
@@ -29,7 +26,6 @@ import { inNativeMetabolism } from '../engine/NativeMetabolism';
 import { AWAY_MIN_ENERGY, HUNGRY_NATIVE } from './NativeSocialLife';
 import { noteContact } from '../engine/IgnitionFunnel';
 import { attentionOf } from '../engine/Attention';
-import { KidTrace } from '../engine/ChildMoveMeter';
 import { noteApproachHeld, noteApproachUsed } from '../engine/AttentionMeter';
 import { perceivesPerson, personFix } from '../engine/InterpreterSense';
 import { guessOf, seeDeed } from '../engine/WInference';
@@ -41,18 +37,9 @@ import { bumpIndividual } from '../engine/IndividualMeter';
 import { noteW4Input } from '../engine/Upbringing';
 import { levelOf } from './Geography';
 import { MIST_LINE_LEVEL } from '../engine/BellGuide';
+import { DENSE_MIST_POISON, forceScale, minSpaceOf, PARTNER_HOLD_STOP, planMotion, PROTECTIVE_GEAR_FACTOR, TARGET_PUSH_STOP } from './AgentMotion';
 
-/** 個体どうしの力の場の半径を決めた基準の広さ（m）。ワールドの広さとの比で縮める（懐胎・拠点の入口の「そば」も同じ k で縮める。WorldProcesses） */
-export const FORCE_REFERENCE_SIDE_M = 1600;
-/** 目的地へ押す力が止まる距離（正規化座標。ワールドの広さで縮めていない） */
-export const TARGET_PUSH_STOP = 0.015;
-
-/**
- * ターゲットへの推進力・近傍個体との相互作用・座標更新・境界越境判定を適用する
- */
-/** 伴侶への接近維持の強さ（1ティック）と止まる距離（基準の広さの正規化座標）。W の引力による接近の上限・尺度にも使う */
-const PARTNER_HOLD_PULL = 0.0032;
-const PARTNER_HOLD_STOP = 0.022;
+export { FORCE_REFERENCE_SIDE_M, TARGET_PUSH_STOP } from './AgentMotion';
 
 /**
  * W の引力による局所的な接近を抑える理由（生理と既に始まっている身体の往復が先）。抑えないなら null。
@@ -66,19 +53,15 @@ function wApproachHeldBy(a: WorldAgent): string | null {
   return null;
 }
 
-/** 濃霧の毒が体に溜まる速さ（1ティック・霧の濃さ1あたり）と、霧の外で抜ける速さ */
-const MIST_POISON_RATE = 0.9;
 /** 人間どうしの一組あたりの考え方の伝播（1ティック・影響の大きさ1あたり） */
 const HUMAN_W_TRANSFER = 0.0001;
 /** 意識直後の異種の伴侶成立の閾値（従来の値 20 の写し） */
 const CROSS_BOND_THRESHOLD = 20;
-const MIST_POISON_RECOVERY = 0.15;
-/** 防護具をつけた人に溜まる毒の割合 */
-const PROTECTIVE_GEAR_FACTOR = 0.3;
-/** 濁りが毒として体に残り始める濃さと、その速さ（1ティック） */
-const TURBID_POISON_NOISE = 60;
-const TURBID_POISON_RATE = 0.05;
 
+/**
+ * 拍ごと：近傍個体との相互作用（知覚・W の伝播・伴侶の蓄積）と越境の判定を行い、次の拍までの歩み（AgentMotion）を置く。
+ * 座標はここでは動かさない（AgentMotion.moveAgent が毎 Tick 動かす）
+ */
 export function applyAgentInteractionsAndMovement(
   agent: WorldAgent,
   target: Point2D,
@@ -87,35 +70,18 @@ export function applyAgentInteractionsAndMovement(
   rng: SeededRandom
 ): void {
   const allAgents = state.agents;
-  // 測定のみ：年齢由来で働けない子の座標の動きを力ごとに分ける（ChildMoveMeter）
-  const kt = agent.species === 'human' && agent.tooYoungToWork ? new KidTrace(agent) : null;
-
   const dx = target.x - agent.x;
   const dy = target.y - agent.y;
   const dist = Math.hypot(dx, dy) || 0.001;
-  const speed = bodySpeed(agent);
 
   // 流体の重さ・風・霧で歩みが変わり、霧の中では迷い、危ない所は避ける（engine/space/SpatialMovement）
   const step = spatialStep(state, agent, dx, dy, dist);
   // 測定のみ：目的地へ押す力の止まる距離（0.015）の内だが、場所に着いたとみなす距離（Venues.AT_VENUE_M）の外にいるティック
   if (dist <= TARGET_PUSH_STOP && dist * state.scale.sizeM > AT_VENUE_M) noteCausal(state, `move:${agent.species}:押す力が止まったが着いていないTick`);
   else if (dist * state.scale.sizeM <= AT_VENUE_M) noteCausal(state, `move:${agent.species}:目的地に着いているTick`);
-  if (dist > TARGET_PUSH_STOP || step.leave) {
-    agent.vx += step.ux * speed * step.mul;
-    agent.vy += step.uy * speed * step.mul;
-  }
-  kt?.mark('目標へ押す力（避ける・救助の向きを含む）');
-  // 脅威への反応（逃げる・向かう・通訳のそばへ寄る）は、前の Tick に置かれた点への力として、目標へ押す力と同じ身体の因果を通って足される（ReactionMove）。目標は書き換えない
-  const react = reactionPush(state, agent);
-  if (react) {
-    agent.vx += react.dx;
-    agent.vy += react.dy;
-  }
-  kt?.mark('脅威への反応の力');
-
   const myRepel = agent.getRepulsion();
   // 人と人の距離（影響圏・間合い・伴侶との距離）は、基準の1辺1600m で決めた値と同じメートルに揃える
-  const k = FORCE_REFERENCE_SIDE_M / state.scale.sizeM;
+  const k = forceScale(state);
   const influenceRadius = 0.075 * Math.sqrt(Math.max(0.1, agent.scaleFactor)) * k;
   const maxCheckBox = Math.max(0.09 * k, influenceRadius);
   // どの作用も届かない距離（影響圏・いちばん広い間合いのうち大きいほう）。これより遠い相手は近似率も計算せず飛ばす
@@ -133,6 +99,7 @@ export function applyAgentInteractionsAndMovement(
   const att = attentionOf(state, agent);
   let approach: Approach | null = null;
   let attApproach: Approach | null = null;
+  let partnerSeenNow: WorldAgent | null = null;
   for (let i = 0; i < candidates.length; i++) {
     const other = candidates[i];
     if (other.id === agent.id) continue;
@@ -176,23 +143,12 @@ export function applyAgentInteractionsAndMovement(
         notePartnerHold(state, agent, false, false);
         continue;
       }
-      if (odist > PARTNER_HOLD_STOP * k) {
-        agent.vx += (odx / odist) * PARTNER_HOLD_PULL;
-        agent.vy += (ody / odist) * PARTNER_HOLD_PULL;
-        notePartnerHold(state, agent, true, true);
-      } else notePartnerHold(state, agent, true, false);
+      partnerSeenNow = other;
       continue;
     }
 
     // 間合い：引力が弱いほど・斥力が強いほど広い（両方高い相手は近づきつつ摩擦も残る。w4 の斥力は myRepel）
-    const minSpace = (0.020 + (1 - force.pull) * 0.016 + force.push * 0.032) * myRepel * k;
-    if (odist < minSpace) {
-      const push = ((minSpace - odist) / minSpace) * 0.0030 * myRepel;
-      agent.vx -= (odx / odist) * push;
-      agent.vy -= (ody / odist) * push;
-      // 測定のみ：斥力で広がった間合いの押し返しが効いた Tick
-      if (force.push > 0 && odist < influenceRadius) noteCausal(state, `wbias:斥力の間合いが効いたTick:${agent.species}→${other.species}`);
-    }
+    const minSpace = minSpaceOf(force.pull, force.push, myRepel, k);
 
     // 影響圏内での W 伝播・反逆思想蓄積・滞在ボンディング
     if (odist < influenceRadius) {
@@ -377,7 +333,6 @@ export function applyAgentInteractionsAndMovement(
     }
   }
 
-  kt?.mark('間合いの押し返し');
   // 一般の最強引力の相手（従来の選び方）と、注意対象が見えていればその相手のどちらを使うか
   const plainApproach = approach as Approach | null;
   if (attApproach) approach = attApproach;
@@ -389,10 +344,6 @@ export function applyAgentInteractionsAndMovement(
       if (attApproach) noteApproachHeld(state, agent, att, held);
     } else if (approach.d > approach.stop) {
       noteApproachUsed(state, agent, att, approach.o, plainApproach ? plainApproach.o : null);
-      // 引力の強さ（0〜1）× 伴侶への接近維持の強さ。止まる距離は伴侶の距離と、その相手との間合いの大きいほう
-      agent.vx += (approach.dx / approach.d) * PARTNER_HOLD_PULL * approach.pull;
-      agent.vy += (approach.dy / approach.d) * PARTNER_HOLD_PULL * approach.pull;
-      if (kt) kt.approachTo = approach.o;
       noteCausal(state, `wbias:接近が効いたTick:${pair}`);
       noteCausal(state, 'wbias:接近の引力（計）', approach.pull);
       if (approach.push > 0) noteCausal(state, `wbias:引力と斥力がともにある相手へ接近したTick:${pair}`);
@@ -403,16 +354,8 @@ export function applyAgentInteractionsAndMovement(
     }
   }
 
-  kt?.mark('Wの接近');
-  // 速度減衰と座標クランプ
-  agent.vx *= 0.84;
-  agent.vy *= 0.84;
-  const from = react ? { x: agent.x, y: agent.y } : null;
-  const raw = react ? { x: agent.x + agent.vx, y: agent.y + agent.vy } : null;
-  agent.x = clamp(agent.x + agent.vx, 0.04, 0.96);
-  agent.y = clamp(agent.y + agent.vy, 0.04, 0.96);
-  if (react && from && raw) noteReactionMove(state, agent, from, raw, react);
-  kt?.finish(state, agent.intent.startsWith('年齢でまだ働けない'), !!step.leave);
+  const goes = approach && !wApproachHeldBy(agent) ? { o: approach.o, pull: approach.pull, stop: approach.stop } : null;
+  planMotion(agent, target, step, partnerSeenNow, goes);
 
   // Step 2f: 領域越境カウントと境界事故（半塩化・白霧失語）
   const currentZone = agent.getZone();
@@ -424,23 +367,13 @@ export function applyAgentInteractionsAndMovement(
   }
 
   if (agent.species === 'human') {
-    if (isInWater(state, agent, env.tideLevel)) {
-      agent.saltLevel += 0.85 * (agent.hasGear ? PROTECTIVE_GEAR_FACTOR : 1) * markGuard(agent, state.tick) * agent.body.saltIntake;
-      agent.noise += 0.4;
-      agent.gainTransgression(0.5, state);
-    }
-    // 濃霧は毒：吸うほど体が霧に満たされていく（満ちると、山寄りの血なら風の民へ、そうでなければ霧に溶けて死ぬ）
     // 毒場の印（概念の実体）を知っている人は、印の近くで毒を浴びる量が減る（ConceptEmergence）
     const guard = (agent.hasGear ? PROTECTIVE_GEAR_FACTOR : 1) * markGuard(agent, state.tick);
-    // 濁り（思考の濁り noise）も霧と同じ毒：濃く溜まった濁りは体に塩となって残る（塩化は毒の進行）
     // 分解の滞りによる場所の濁りも、思考の濁りと塩化を押し上げる（分解者層）
     applyTurbidityPressure(state, agent, guard * agent.body.saltIntake);
-    if (agent.noise > TURBID_POISON_NOISE) agent.saltLevel += TURBID_POISON_RATE * ((agent.noise - TURBID_POISON_NOISE) / (100 - TURBID_POISON_NOISE)) * guard * agent.body.saltIntake;
     // 霧の濃さは世界一律ではなく、足元の値（谷に溜まり、建物や集落では薄い）
     const mistHere = mistOf(agent, env);
-    if (levelOf(agent) < MIST_LINE_LEVEL && mistHere > 0.45) agent.etherealness = Math.min(100, agent.etherealness + MIST_POISON_RATE * mistHere * guard * agent.body.mistIntake);
-    else if (agent.etherealness > 0) agent.etherealness = Math.max(0, agent.etherealness - MIST_POISON_RECOVERY);
-    if (levelOf(agent) < MIST_LINE_LEVEL && mistHere > 0.45 && !agent.isMute) {
+    if (levelOf(agent) < MIST_LINE_LEVEL && mistHere > DENSE_MIST_POISON && !agent.isMute) {
       // 失語（霧の毒の体への作用。分類B）と、霧が濁りを洗う作用（霧浴と同じ）は残す。W を固定値（w[1]=−0.85）に書き換えない。
       // 言葉を失った後の W は、その後の接触・指折り語の語りで動く（2026-12-20 その12 A-個体 13）
       agent.isMute = true;

@@ -14,6 +14,7 @@
  * - 二層の評価（提供側の暫定評価と、患者の事後の評価の伝播）は LearningExchange
  */
 
+import { calendarBeats, lifeBeats } from '../data/timeScale';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import {
@@ -51,12 +52,12 @@ import { perceivesPerson } from './InterpreterSense';
 import { clearReach } from './space/Sight';
 import { bumpInfoLearn } from './InfoLearnMeter';
 
-/** 問題の単位ごとの評価の窓の初期値（ティック。1tick=2時間：傷は3日、毒は5日、飢えは4日） */
+/** 問題の単位ごとの評価の窓の初期値（拍。傷は3日、毒は5日、飢えは4日：変換前の 1tick=2時間で読む。物の傷み・獣の往来は生活日、霧と潮の一巡りは社会のリズム） */
 const BASE_WINDOW: Record<ProblemUnit, number> = {
-  wound: 36,
-  salt: 60,
-  mist: 60,
-  hunger: 48,
+  wound: calendarBeats(36),
+  salt: calendarBeats(60),
+  mist: calendarBeats(60),
+  hunger: calendarBeats(48),
   // 曝露：衣が擦り切れ、住まいが傷むまでを見る（霧の一巡り）
   exposure: 120,
   // 空間の出来事：同じ霧の続くうちに、危ない機会がまた来る（人の一生は霧の一巡りより少し長いだけ）
@@ -70,11 +71,11 @@ const BASE_WINDOW: Record<ProblemUnit, number> = {
   trapped: 12,
   cavein: 100,
   // 物の傷み：直してから兆しが消えるまで（数日）
-  decay: 120,
+  decay: lifeBeats(120),
   // 脅威の巣：獣が巣と里を行き来する一巡り（数日）
-  den: 120,
+  den: lifeBeats(120),
   // 脅威との意思疎通：獣が里へ来る一巡り
-  beast_talk: 120,
+  beast_talk: lifeBeats(120),
   // 海・山の民の生理：潮の一巡り（120tick＝10日）・霧の一巡り（240tick）を単位にする
   murk: 120,
   shed: 60,
@@ -84,6 +85,10 @@ const BASE_WINDOW: Record<ProblemUnit, number> = {
   vow: 120,
 };
 export const MAX_WINDOW = 960;
+/** 窓の上限は、その単位を読んだ周期で同じ長さにする */
+const CALENDAR_UNITS = new Set<ProblemUnit>(['wound', 'salt', 'mist', 'hunger']);
+const LIFE_UNITS = new Set<ProblemUnit>(['decay', 'den', 'beast_talk']);
+const maxWindowOf = (unit: ProblemUnit): number => (CALENDAR_UNITS.has(unit) ? calendarBeats(MAX_WINDOW) : LIFE_UNITS.has(unit) ? lifeBeats(MAX_WINDOW) : MAX_WINDOW);
 /** 器の大きさ */
 const MAX_HYPOTHESES = 8;
 const MAX_PROBLEMS = 10;
@@ -112,7 +117,7 @@ export function confidenceOf(h: Hypothesis): number {
 }
 
 function initialWindow(L: AgentLearning, unit: ProblemUnit, intellect: number): number {
-  return Math.min(MAX_WINDOW, Math.max(L.windowByUnit[unit] ?? 0, Math.round(BASE_WINDOW[unit] * (1 + intellect))));
+  return Math.min(maxWindowOf(unit), Math.max(L.windowByUnit[unit] ?? 0, Math.round(BASE_WINDOW[unit] * (1 + intellect))));
 }
 
 /**
@@ -545,7 +550,7 @@ function reviewEvaluations(state: SimulationWorldState, byId: Map<number, WorldA
         // 短期成功・長期失敗の食い違い：仮説を改訂の対象にし、この単位の評価の窓を延ばす
         st.mismatches++;
         st.windowExtensions++;
-        h.window = Math.min(MAX_WINDOW, h.window * 2);
+        h.window = Math.min(maxWindowOf(ev.unit), h.window * 2);
         const L = learningOf(owner);
         L.windowByUnit[ev.unit] = Math.max(L.windowByUnit[ev.unit] ?? 0, h.window);
         st.maxWindow = Math.max(st.maxWindow, h.window);

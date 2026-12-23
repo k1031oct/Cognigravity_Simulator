@@ -26,6 +26,8 @@ import type { AgentLearning } from './LearningTypes';
 import type { AgentDesire } from './DesireTypes';
 import { innateIntellect, oppositeSexParent, recordIntellectBirth } from './IntellectEndowment';
 import { drawBody, noteEndowment, SPECIES_MIGHT, wDeviation } from './SpeciesEndowment';
+import type { AgentMotion } from './AgentMotion';
+import { yearsToBeats } from '../data/timeScale';
 import type { SexTraits } from '../data/sexTraits';
 import type { Dwelling } from './NecessityTypes';
 import { GRUDGE_BASE_TICKS } from '../data/conflictsAndCommunities';
@@ -33,6 +35,7 @@ import {
   FEMALE_BIRTH_RATIO,
   FEMALE_FERTILE_END_RATIO,
   FERTILE_START_RATIO,
+  LIFESPAN_YEARS,
   VIGOR_COMBAT_BONUS,
   WEAPON_COMBAT_BONUS,
   MALE_FERTILE_END_RATIO,
@@ -523,13 +526,13 @@ export class WorldAgent {
     noteEndowment(state.speciesTraits, this);
 
     if (species === 'highlander') {
-      this.maxAge = Math.floor(rng.range(420, 560));
+      this.maxAge = lifespanOf('highlander', rng.range(420, 560), 490);
       this.role = '山の流動氏族';
     } else if (species === 'abyssal') {
-      this.maxAge = Math.floor(rng.range(450, 600));
+      this.maxAge = lifespanOf('abyssal', rng.range(450, 600), 525);
       this.role = '深海結晶民';
     } else {
-      this.maxAge = Math.floor(rng.range(280, 400));
+      this.maxAge = lifespanOf('human', rng.range(280, 400), 340);
       // 職業は次の職業見直し（JobAssignment.reviewJobs）で W と都市の需要から決まる
       this.role = '見習い';
     }
@@ -767,11 +770,21 @@ export class WorldAgent {
     }
   }
 
-  /** 1ティック分の個体状態更新を実行する */
+  /** 次の拍までの歩み（拍ごとの判断が置き、毎 Tick の移動が読む。AgentMotion） */
+  public motion: AgentMotion | null = null;
+  /** 新生児の脆弱期（28日）の終わりの判定を済ませたか（Medicine.checkNewborns） */
+  public newbornChecked = false;
+
+  /** 1拍分の判断と相互作用を行う（移動と身体の連続の率は AgentMotion が毎 Tick 進める） */
   public step(env: EnvClocks, state: SimulationWorldState, rng: SeededRandom): void {
     const target = decideAgentTarget(this, env, state, rng);
     applyAgentInteractionsAndMovement(this, target, env, state, rng);
   }
+}
+
+/** 寿命（拍）：変換前の幅から引いた値 drawn を、その幅の平均 mean との比のまま新しい平均年数へ移す（相対の幅を保つ） */
+export function lifespanOf(species: Species, drawn: number, mean: number): number {
+  return Math.floor(yearsToBeats((drawn / mean) * LIFESPAN_YEARS[species]));
 }
 
 /** 話す言葉（人間は母語、海・山の民は種族の言語） */

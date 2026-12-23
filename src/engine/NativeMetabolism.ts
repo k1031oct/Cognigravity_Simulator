@@ -11,6 +11,7 @@
  * 乱数は使わない。
  */
 
+import { lifeBeats } from '../data/timeScale';
 import { partsTaker, reachableBands } from './Harvesting';
 import { noteCausal } from './EmergenceMeter';
 import { bandAt, levelOf } from '../models/Geography';
@@ -43,7 +44,7 @@ import {
  */
 const NATIVE_SATIETY_PER_DAY = 30;
 /** 食事の番（id でずらす） */
-const FEED_INTERVAL = 4;
+const FEED_INTERVAL = lifeBeats(4);
 /** 海の民が食べる帯（珊瑚棚・発光藻場、深淵海溝・外洋） */
 export const SEA_BANDS: readonly BandId[] = [5, 6];
 /** 海の民が食べられる所：珊瑚棚・深淵海溝の帯域（以前の y ≥ 0.68。帯域は地形から引く Geography.bandAt） */

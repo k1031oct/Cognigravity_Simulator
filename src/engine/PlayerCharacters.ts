@@ -60,6 +60,7 @@ export function insertPlayer(state: SimulationWorldState, policy: PlayerPolicy, 
   a.player = policy;
   a.w = [...def.w];
   a.age = Math.round(a.maxAge * 0.3);
+  a.newbornChecked = true;
   a.energy = 95;
   a.satiety = 90;
   a.wealth = 20;

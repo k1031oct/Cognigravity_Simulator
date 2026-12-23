@@ -31,7 +31,7 @@ import { BIRTH_FOOD_COST } from './PopulationCarryingCapacity';
 import { nearbyAgents } from './InformationPropagation';
 import { perceivesPerson } from './InterpreterSense';
 import { bumpThreatSpace } from './ThreatSpaceMeter';
-import { FORCE_REFERENCE_SIDE_M } from '../models/AgentInteraction';
+import { FORCE_REFERENCE_SIDE_M } from '../models/AgentMotion';
 
 /**
  * 原初静寂期明けに自然な混血誕生をトリガーとして次代文明紀（Cycle + 1）を起動する
@@ -120,7 +120,7 @@ export function processReproduction(state: SimulationWorldState, rng: SeededRand
       if (near && ageOk) {
         if (mother.gestationTimer > 0 || a.sex === p.sex || !(isCross || a.species === 'human')) conceiving = true;
         else if (mother.cooldown > 0) {
-          // 母本人の出産後の間隔（cooldown。HUMAN_BIRTH_COOLDOWN／異種出生後70）が終わるまで、新しい懐胎は始まらない（始まっている胎は上の分岐で止めない）。
+          // 母本人の出産後の間隔（cooldown。HUMAN_BIRTH_COOLDOWN。異種の出生後も同じ）が終わるまで、新しい懐胎は始まらない（始まっている胎は上の分岐で止めない）。
           // 父の cooldown は見ない：胎を担い出産で身体が変わるのは母であり、cooldown の他の消費者（新しい伴侶の関係蓄積）は新しい相手との成立の条件だったため
           conceiving = false;
           noteCooldownDeferred(state, mother, father);
@@ -150,7 +150,8 @@ export function processReproduction(state: SimulationWorldState, rng: SeededRand
           else noteCausal(state, `${pre}:食料・子の飢えで懐胎が進まないTick`);
         }
         mother.gestationTimer += isCross ? Math.min(1, gestation) : gestation;
-        const reqTime = isCross ? 34 : HUMAN_GESTATION_TICKS;
+        // 異種の組も人間と同じ長さ（約9か月）
+        const reqTime = HUMAN_GESTATION_TICKS;
 
         // 人口に固定の上限はない。食料充足率が下がると懐胎が止まり、人口は糧の釣り合いで自然に収束する
         const birthFoodBefore = isCross ? 0 : foodHeld(mother) + foodHeld(mother === a ? p : a);
@@ -188,9 +189,9 @@ export function processReproduction(state: SimulationWorldState, rng: SeededRand
               );
             }
             // 伴侶関係と周期（cycleState）は出産の台本で切らない。残留は帰ろうとして届かなかった結果としてだけ起きる。
-            // 出産後の間隔（70）は値のまま、母本人の次の懐胎の条件として働く（上）
-            a.cooldown = 70;
-            p.cooldown = 70;
+            // 出産後の間隔（2年。人間と同じ）は、母本人の次の懐胎の条件として働く（上）
+            a.cooldown = HUMAN_BIRTH_COOLDOWN;
+            p.cooldown = HUMAN_BIRTH_COOLDOWN;
             noteBirth(state, 'hybrid', mother, father, hybrid, metered, birthBaseOf(mother, father));
           } else if (a.species === 'human') {
             // お産は母体の健康度で決まる（医療職の介助者の習熟が帯域を引き上げる。Medicine）

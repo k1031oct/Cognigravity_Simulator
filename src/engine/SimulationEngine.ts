@@ -58,7 +58,10 @@ import { processWorkRounds } from './WorkRounds';
 import { processEstates } from './Inheritance';
 import { processGreatCrystal } from './GreatCrystal';
 import { processMissions } from './MissionSystem';
-import { processThreats } from './ThreatSystem';
+import { moveThreats, processThreats } from './ThreatSystem';
+import { advanceBody, moveAgent } from '../models/AgentMotion';
+import { BEAT_SECONDS, DEFAULT_DAY_PACE, periodicDue } from '../data/timeScale';
+import type { EnvClocks } from '../models/types';
 import { processWildPredators } from './WildPredators';
 import { processDens } from './space/ThreatDens';
 import { processFamilies } from './Family';
@@ -84,6 +87,7 @@ export class SimulationEngine {
   private rng: SeededRandom;
   /** ワールドの規模（広さと人口の目安。規模は1つに統一） */
   private readonly scale = WORLD_SCALE;
+  private dayPace = DEFAULT_DAY_PACE;
   /** 近くの相手探しの区切り（人と人の距離は実寸で短いので、升目も細かくする） */
   private agentGrid = new SpatialGrid<WorldAgent>(0.02);
 
@@ -101,11 +105,18 @@ export class SimulationEngine {
     return this.state;
   }
 
+  /** 設定「一日の早さ」：動作 1 Tick で進む暦秒（1 = 圧縮なし）。動きの速さは変わらない。新しい世界を創っても保つ */
+  public setDayPace(pace: number): void {
+    this.dayPace = Number.isFinite(pace) && pace > 0 ? pace : DEFAULT_DAY_PACE;
+    this.state.dayPace = this.dayPace;
+  }
+
   /** 指定シード（省略時は新ランダムシード）で世界を創世初期化する */
   public initSimulation(customSeed?: number): void {
     const seed = customSeed ?? generateRandomSeed();
     this.rng.reset(seed);
     this.state = createInitialWorldState(seed);
+    this.state.dayPace = this.dayPace;
     this.historyRepo.clear();
     const natives = scaleCount(this.scale, 20);
 
@@ -168,8 +179,64 @@ export class SimulationEngine {
     this.historyRepo.recordSnapshot(this.state);
   }
 
-  /** 1ティック分のシミュレーションを進行させる */
-  public step(): StepResult {
+  /**
+   * 動作の時計を ticks Tick（1 Tick = 1秒）進める。通常は 1。
+   * 暦の時計は 1 Tick につき dayPace 暦秒だけ進み、拍（360暦秒）の番が来るたびに判断・相互作用・社会・環境を1回進める。
+   * 番の数は刻み幅によらない（periodicDue）。移動と身体の連続の率は、進んだ分だけまとめて進む
+   */
+  public step(ticks = 1): StepResult {
+    const state = this.state;
+    const prevSec = state.calendarSec;
+    state.motionTick += ticks;
+    const nowSec = prevSec + ticks * state.dayPace;
+    state.calendarSec = nowSec;
+    const beats = periodicDue(prevSec, nowSec, BEAT_SECONDS);
+    let res: StepResult = { chronicled: null, newCivilizationStarted: false };
+    for (let i = 0; i < beats; i++) {
+      const last = i === beats - 1;
+      // 1 Tick に何拍も進む時（「一日の早さ」が 360 を超える時）は、拍ごとにその拍の時刻で環境を読む
+      state.calendarSec = last ? nowSec : Math.min(nowSec, (state.tick + 1) * BEAT_SECONDS);
+      const r = this.beat(last ? ticks : 0);
+      res = { chronicled: r.chronicled ?? res.chronicled, newCivilizationStarted: res.newCivilizationStarted || r.newCivilizationStarted };
+    }
+    if (beats === 0) {
+      useGeography(state.worldSeed);
+      WorldAgent.currentTick = state.tick;
+      const held = holdManualBegin(state);
+      this.indexAgents();
+      this.move(ticks, computeEnvClocks(state), false);
+      holdManualEnd(state, held);
+    }
+    return res;
+  }
+
+  /** 移動（個体・脅威）と身体の連続の率を進める */
+  private move(ticks: number, env: EnvClocks, meter: boolean): void {
+    const state = this.state;
+    const dtBeats = (ticks * state.dayPace) / BEAT_SECONDS;
+    for (const a of state.agents) {
+      moveAgent(a, state, ticks, dtBeats, meter);
+      const advance = (): void => advanceBody(a, state, env, dtBeats);
+      if (state.hasLocalEconomies && (a.species === 'human' || a.job !== null)) withAgentEconomy(state, a, advance);
+      else advance();
+    }
+    moveThreats(state, ticks, meter);
+  }
+
+  /** 個体が多い規模では、近くの相手を探す空間の区切りを今の位置で作る */
+  private indexAgents(): void {
+    const state = this.state;
+    if (state.agents.length >= (mechanisms.gridMinAgents ?? state.scale.spatialIndexMinAgents)) {
+      // 生きている配列そのものを区切る。誕生・死・場所の生成で配列が書き換わると invalidate され、次の問い合わせで区切り直す
+      this.agentGrid.rebuild(state.agents);
+      state.agentGrid = this.agentGrid;
+    } else {
+      state.agentGrid = null;
+    }
+  }
+
+  /** 暦の1拍（360暦秒）：判断・相互作用・社会・環境を1回進める。ticks はこの Tick に合わせて進める移動の分 */
+  private beat(ticks: number): StepResult {
     const state = this.state;
     const rng = this.rng;
     state.tick++;
@@ -182,14 +249,7 @@ export class SimulationEngine {
     // 手動確認モードの対象は Tick で位置を変えない（使っていなければ何もしない）
     const manualHeld = holdManualBegin(state);
 
-    // 個体が多い規模では、近くの相手を探す空間の区切りをこのティックの初めの位置で作る
-    if (state.agents.length >= (mechanisms.gridMinAgents ?? state.scale.spatialIndexMinAgents)) {
-      // 生きている配列そのものを区切る。誕生・死・場所の生成で配列が書き換わると invalidate され、次の問い合わせで区切り直す
-      this.agentGrid.rebuild(state.agents);
-      state.agentGrid = this.agentGrid;
-    } else {
-      state.agentGrid = null;
-    }
+    this.indexAgents();
 
     // 空間：粗い層と中区画を進め、個体の足元の霧・風・熱を入れる（engine/space）
     beginSpace(state, env);
@@ -200,6 +260,7 @@ export class SimulationEngine {
       if (state.hasLocalEconomies && (a.species === 'human' || a.job !== null)) withAgentEconomy(state, a, () => a.step(env, state, rng));
       else a.step(env, state, rng);
     }
+    if (ticks > 0) this.move(ticks, env, true);
     forEachEconomy(state, () => reviewJobs(state));
     processEcologyAndSupply(state, env.tideLevel, env.mistLevel);
     forEachEconomy(state, () => processFoodConsumptionAndRegime(state));

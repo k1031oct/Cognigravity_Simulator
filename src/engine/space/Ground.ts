@@ -5,12 +5,13 @@
  * 空間の側の状態で、歩きやすさ（動く重さ・迷いにくさ・道中の体力の費え）はこの値だけで決まる。乱数は使わない。
  */
 
+import { perCalendarBeat } from '../../data/timeScale';
 import type { SimulationWorldState } from '../../models/WorldState';
 import { GROUND_COLS, GROUND_ROWS, groundIndex } from '../../models/SpaceTypes';
 
 /** 1回通るごとの踏み固め（残りの柔らかさに掛かる）と、1ティックに戻る割合（半分に戻るまで約29日） */
 const TREAD = 0.012;
-const RECOVERY = 0.002;
+const RECOVERY = perCalendarBeat(0.002);
 /** 踏み固まった道と数える度合いと、元に戻ったと数える度合い */
 export const HARD_GROUND = 0.5;
 export const SOFT_AGAIN = 0.25;

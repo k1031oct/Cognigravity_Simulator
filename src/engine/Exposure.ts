@@ -14,6 +14,7 @@
  * 乱数は使わない。
  */
 
+import { lifeBeats } from '../data/timeScale';
 import { bumpThreatSpace } from './ThreatSpaceMeter';
 import type { Dwelling } from '../models/NecessityTypes';
 import type { SimulationWorldState } from '../models/WorldState';
@@ -70,7 +71,7 @@ export const CLOTHING_MATERIAL: Record<Species, EcoProduct> = { human: 'reeds', 
 export const DWELLING_MATERIAL: Record<Species, EcoProduct> = { human: 'materials', abyssal: 'coral', highlander: 'mistMoss' };
 
 /** いまの場所と時刻の曝露（守りの前） */
-export function rawExposure(state: SimulationWorldState, a: WorldAgent, env: Pick<EnvClocks, 'rhythmProgress' | 'mistLevel'>): number {
+export function rawExposure(state: SimulationWorldState, a: WorldAgent, env: Pick<EnvClocks, 'sunAltitude' | 'mistLevel'>): number {
   const t = TOLERANCE[a.species];
   // 高さ・深さは地形から：山の帯域なら段の高さ、深淵海溝の帯域なら段の深さ（以前の y の式を地形の段で）
   const band = bandAt(a.x, a.y);
@@ -194,7 +195,7 @@ function gatherClothingMaterial(
 }
 
 /** 繕う・子に作るのを考える間隔（1生活日に1度、id で位相をずらす）と、繕う目安・繕いに要る材 */
-export const CARE_INTERVAL = 40;
+export const CARE_INTERVAL = lifeBeats(40);
 const MEND_BELOW = 0.35;
 const MEND_EFFORT = 0.6;
 const MEND_MIN = 0.25;

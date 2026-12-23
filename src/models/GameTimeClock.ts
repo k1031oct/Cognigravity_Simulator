@@ -1,13 +1,12 @@
 /**
- * ゲーム時間クロック（ゲーム統合仕様：現実1時間 = ゲーム内1日）
+ * 暦の時計（data/timeScale）
  *
- * 歴史クロックの tick を、ゲーム内の日付・時刻と、その時刻の物理的な潮汐・白霧に変換する。
- * シミュレーションの行動判定には使わない（行動は歴史クロック側の「社会のリズム」で刻む）。
+ * 創世からの暦秒を、日付・時刻と、その時刻の物理的な潮汐・白霧に変換する。
+ * シミュレーションの行動判定には使わない（行動は「社会のリズム」で刻む）。
  * ゲーム本体のミクロ層が境界条件として読むための値で、DOM 非依存・乱数なし（決定論的）。
  */
 
 import {
-  GAME_HOURS_PER_TICK,
   PHYSICAL_MIST_PEAK_HOUR,
   PHYSICAL_TIDE_PERIOD_HOURS,
 } from '../data/worldConstants';
@@ -23,14 +22,9 @@ export interface GameTimeClock {
   physicalMist: number;
 }
 
-/** 世界創世からの経過ゲーム時間（時間） */
-export function gameHoursAtTick(tick: number): number {
-  return tick * GAME_HOURS_PER_TICK;
-}
-
-/** 歴史クロックの tick からゲーム時間クロックを算出する */
-export function computeGameTimeClock(tick: number): GameTimeClock {
-  const totalHours = gameHoursAtTick(tick);
+/** 創世からの暦秒から日付・時刻を算出する */
+export function computeGameTimeClock(calendarSec: number): GameTimeClock {
+  const totalHours = calendarSec / 3600;
   const gameDay = Math.floor(totalHours / 24) + 1;
   const gameHour = totalHours % 24;
   const physicalTide = 0.5 - 0.5 * Math.cos((totalHours / PHYSICAL_TIDE_PERIOD_HOURS) * Math.PI * 2);

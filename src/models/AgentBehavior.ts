@@ -32,8 +32,8 @@ export function decideAgentTarget(
 ): Point2D {
   const before = agent.energy;
   const target = decideTarget(agent, env, state, rng);
-  // 測定のみ：判断の中（台本の分岐を含む）で体力が減り（0.10）より多く戻っていないか（故郷の帯の外で回復する経路が残っていないことの確認）
-  if (inNativeMetabolism(agent) && agent.energy > before - 0.10 + 1e-9) {
+  // 測定のみ：判断の中（台本の分岐を含む）で体力が増えていないか（故郷の帯の外で回復する経路が残っていないことの確認）
+  if (inNativeMetabolism(agent) && agent.energy > before + 1e-9) {
     noteCausal(state, `homeRest:判断の中で体力が増えたTick:${naturalFoodAtHand(agent) ? '帯の内' : '帯の外'}`);
   }
   restOnHomeGround(agent, state);
@@ -133,20 +133,11 @@ function decideTarget(
   const mistLevel = felt.mist;
   agent.age++;
   if (agent.cooldown > 0) agent.cooldown--;
-  agent.energy -= 0.10;
-  agent.rebellion = Math.max(0, (agent.rebellion || 0) - 0.015);
+  // 基本代謝・反抗の薄れ・塩貨の融けは連続の率として毎 Tick 進む（AgentMotion.advanceBody）
   if (agent.attackCooldown > 0) agent.attackCooldown--;
 
   if (state.returnFailBoost > 0 && agent.id === state.agents[0]?.id) {
     state.returnFailBoost = Math.max(0, state.returnFailBoost - 0.004);
-  }
-
-  if (agent.wealth > 0) {
-    const meltFactor = agent.species === 'human' ? (agent.hasGloves ? 0.25 : 0.65) : 1.5;
-    const before = agent.wealth;
-    agent.wealth = Math.max(0, agent.wealth - agent.wealth * 0.0012 * meltFactor);
-    if (agent.wealth < 0.05) agent.wealth = 0;
-    agent.dayExemptLoss += before - agent.wealth;
   }
 
   // 海・山の民の文化反抗（種族の戒律への反発は、本人の濁り・残留・好奇心から溜まる）

@@ -46,7 +46,7 @@ export interface RecordsUiState {
   sections: RecordsSection[];
 }
 
-const fmtTick = (t: number): string => `T${String(t).padStart(5, '0')}`;
+const fmtTick = (t: number): string => `拍${String(t).padStart(5, '0')}`;
 const fmtCoin = (v: number): string => v.toFixed(1);
 
 const RELATION_LABELS = { neutral: '中立', trade: '交易協定', alliance: '同盟', war: '戦争' } as const;

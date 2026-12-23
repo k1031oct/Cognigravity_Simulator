@@ -26,6 +26,8 @@ export type SimulatorStateListener = (uiState: SimulatorUiState, worldState: Sim
 export const OBSERVE_SPEED = 0;
 export const OBS_TICK_MS = 1000;
 const SPEED_OPTIONS = [OBSERVE_SPEED, 1, 2, 4, 8] as const;
+/** 設定「一日の早さ」の選択肢（動作 1 Tick で進む暦秒。1 = 圧縮なし） */
+export const DAY_PACE_OPTIONS = [1, 2, 6, 24] as const;
 /** 一括実行の Tick 数と、1回のひと区切りで使ってよい時間（ms。画面を止めないため） */
 export const BULK_TICKS = 20000;
 const BULK_SLICE_MS = 30;
@@ -95,6 +97,13 @@ export class SimulatorViewModel {
     this.emitChange();
   }
 
+  /** 設定「一日の早さ」を切り替える（動きの速さは変わらず、暦だけが早く進む） */
+  public cycleDayPace(): void {
+    const idx = DAY_PACE_OPTIONS.indexOf(this.engine.getState().dayPace as (typeof DAY_PACE_OPTIONS)[number]);
+    this.engine.setDayPace(DAY_PACE_OPTIONS[(idx + 1) % DAY_PACE_OPTIONS.length]);
+    this.emitChange();
+  }
+
   /** 一括実行の進み（実行中でなければ null） */
   private bulk: { done: number; total: number; world: SimulationWorldState } | null = null;
 
@@ -106,7 +115,7 @@ export class SimulatorViewModel {
     if (this.bulk) {
       const done = this.bulk.done;
       this.bulk = null;
-      this.notifyToast(`一括実行を中止しました（${done.toLocaleString()} Tick 進めた所。Tick ${this.engine.getState().tick}）`);
+      this.notifyToast(`一括実行を中止しました（${done.toLocaleString()} Tick 進めた所。Tick ${this.engine.getState().motionTick}）`);
       return;
     }
     this.running = false;
@@ -188,7 +197,7 @@ export class SimulatorViewModel {
     const sel = world.selectedId !== null ? world.agents.find((a) => a.id === world.selectedId) : undefined;
     const a = insertPlayer(world, policy, sel ? { x: sel.x, y: sel.y } : undefined);
     world.selectedId = a.id;
-    this.notifyToast(`${POLICIES[policy].label}の方針を持つ #${a.id} を投入しました（Tick ${world.tick}）`);
+    this.notifyToast(`${POLICIES[policy].label}の方針を持つ #${a.id} を投入しました（Tick ${world.motionTick}）`);
   }
 
   /**
@@ -204,9 +213,10 @@ export class SimulatorViewModel {
     }
     this.comparing = true;
     this.comparison = null;
-    const target = world.tick;
+    const target = world.motionTick;
     const current = interventionMetrics(world);
     const base = new EngineClass(new ConfigRepoClass(), new HistoryRepoClass(), world.worldSeed);
+    base.setDayPace(world.dayPace);
     this.notifyToast(`介入しなかった世界 #${world.worldSeed} を Tick ${target} まで進めています…`);
     const chunk = (): void => {
       if (this.engine.getState() !== world) {
@@ -214,8 +224,8 @@ export class SimulatorViewModel {
         this.comparing = false;
         return;
       }
-      for (let k = 0; k < 200 && base.getState().tick < target; k++) base.step();
-      if (base.getState().tick < target) {
+      for (let k = 0; k < 200 && base.getState().motionTick < target; k++) base.step();
+      if (base.getState().motionTick < target) {
         setTimeout(chunk, 0);
         return;
       }
@@ -254,7 +264,7 @@ export class SimulatorViewModel {
     if (this.historyRepo.getAllRecords().length === 0) return null;
     const world = this.engine.getState();
     const content = this.historyRepo.exportToCsvString();
-    const filename = `procedural_world_${world.worldSeed}_tick_${world.tick}.csv`;
+    const filename = `procedural_world_${world.worldSeed}_tick_${world.motionTick}.csv`;
     return { filename, content };
   }
 

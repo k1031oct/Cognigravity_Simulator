@@ -14,6 +14,7 @@
  * 人間同士の出産には「育児の糧」BIRTH_FOOD_COST を母と父の蓄えから出す。
  */
 
+import { lifeBeats, perLifeBeat } from '../data/timeScale';
 import { inEconomyScope } from './LocalEconomy';
 import type { SimulationWorldState } from '../models/WorldState';
 import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
@@ -35,7 +36,7 @@ export const DAILY_FOOD_PER_CAPITA = 1;
 export const BIRTH_FOOD_COST = 2;
 
 /** 飢えの毎ティックのダメージ（食料値 0 のとき。高齢・虚弱ほど重い） */
-export const FAMINE_ENERGY_DAMAGE = 1.2;
+export const FAMINE_ENERGY_DAMAGE = perLifeBeat(1.2);
 
 /** 1生活日の標準の食事量（1日分）を食べたときに戻る食料値。暮らしで1日に減る量も同じ */
 export const SATIETY_PER_DAY = 60;
@@ -47,7 +48,7 @@ const MEAL_DAY_SHARE = 0.5;
 export const STARVING_SATIETY = 15;
 /** 空腹で思考が濁る（食料値がこれを下回ると、毎ティック noise が増える） */
 const HUNGER_NOISE_SATIETY = 30;
-const HUNGER_NOISE = 0.4;
+const HUNGER_NOISE = perLifeBeat(0.4);
 /** 伴侶と結ばれるのに必要な食料値（自分が食べられていないと、人を想う余裕がない） */
 export const BOND_SATIETY = 60;
 /** 胎の子が育つ食料値（これより下では胎の子は育たない）と、よく育つ食料値 */
@@ -63,8 +64,8 @@ const PARENT_SELF_FIRST = 30;
 const CHILD_HUNGRY_SATIETY = 15;
 /** 満ち足りた体に蓄えられる滋養（vigor）：食料値がこれ以上で満ち、下回ると抜ける */
 const VIGOR_SATIETY = 80;
-const VIGOR_GAIN_TICKS = 120;
-const VIGOR_DECAY_TICKS = 240;
+const VIGOR_GAIN_TICKS = lifeBeats(120);
+const VIGOR_DECAY_TICKS = lifeBeats(240);
 
 /** 観測のためのラベル（行いを決めない） */
 export type FoodRegime = 'abundance' | 'balance' | 'austerity' | 'famine';

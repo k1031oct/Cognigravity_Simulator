@@ -14,6 +14,7 @@
  * 食料は隊商の積荷として道中にある間も数え、脅威に奪われた分だけ減る。
  */
 
+import { BEAT_SECONDS, MOTION_SCALE } from '../data/timeScale';
 import { followCaravan, noteEscortPay, presentAtCaravan } from './CaravanCompany';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import { MATERIAL_UNIT_KG, carryCapKg, fitLoad, foodMixKg, foodUnitKg, loadDragAt, noteHaul } from './space/Load';
@@ -40,7 +41,7 @@ const QUEST_REVIEW_OFFSET = 7;
 const GATHER_AMOUNT = 2;
 const GATHER_WORK_TICKS = 6;
 
-const CARAVAN_SPEED = 0.01;
+const CARAVAN_SPEED = 0.01 * MOTION_SCALE * BEAT_SECONDS;
 const ROAD_SPEED_BONUS = 1.4;
 const ROAD_TRIPS = 2;
 const CARAVAN_LOSS_PER_TICK = 0.05;

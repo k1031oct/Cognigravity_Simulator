@@ -127,6 +127,7 @@ export class SimulatorView {
 
     $('btn-toggle').addEventListener('click', () => this.viewModel.toggleRunning(performance.now()));
     $('btn-speed').addEventListener('click', () => this.viewModel.cycleSpeed());
+    $('btn-day-pace').addEventListener('click', () => this.viewModel.cycleDayPace());
     $('btn-fast-sim').addEventListener('click', () => this.viewModel.toggleBulkRun());
 
     // シードは数字だけ
@@ -144,7 +145,7 @@ export class SimulatorView {
     };
     resetBtn.addEventListener('click', () => {
       const now = performance.now();
-      if (this.viewModel.getWorldState().tick > 0 && now > this.resetArmedUntil) {
+      if (this.viewModel.getWorldState().motionTick > 0 && now > this.resetArmedUntil) {
         this.resetArmedUntil = now + RESET_CONFIRM_MS;
         resetBtn.textContent = '本当に？';
         resetBtn.classList.add('btn-warn');
@@ -449,7 +450,7 @@ export class SimulatorView {
     const d = new Date();
     const p2 = (n: number): string => String(n).padStart(2, '0');
     const stamp = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`;
-    const filename = `cognigravity_seed${w.worldSeed}_t${w.tick}_${three ? '3d' : '2d'}${pov !== null ? `_pov${pov}` : ''}_${stamp}.png`;
+    const filename = `cognigravity_seed${w.worldSeed}_t${w.motionTick}_${three ? '3d' : '2d'}${pov !== null ? `_pov${pov}` : ''}_${stamp}.png`;
     let width = 0;
     let height = 0;
     try {
@@ -615,7 +616,7 @@ export class SimulatorView {
 
     if (ui.toastMessage) this.ticker.notify(ui.toastMessage);
     const log = ui.logs[0];
-    this.ticker.idle(log ? `[Day ${log.day} / T${log.tick}] ${log.message}` : '世界はまだ静かです。▶ 開始 で時間が流れ始めます。');
+    this.ticker.idle(log ? `[Day ${log.day} / 拍${log.tick}] ${log.message}` : '世界はまだ静かです。▶ 開始 で時間が流れ始めます。');
 
     // 時代見出しの1行
     const { day, gameHour } = ui.envClocks;
@@ -645,6 +646,7 @@ export class SimulatorView {
     $('icon-play').textContent = playing ? '⏸ 停止' : '▶ 開始';
     $('btn-toggle').className = `btn ${playing ? 'btn-selected' : 'btn-primary'}`;
     $('btn-speed').textContent = ui.speed === OBSERVE_SPEED ? '観察 1/秒' : `×${ui.speed}`;
+    $('btn-day-pace').textContent = `一日の早さ ×${ui.dayPace}`;
     // 観察再生と補間：一時停止・再開・速度変更・創世・一括実行・プレイヤー投入の直後は、古い Tick との補間を捨てる
     if (this.world3d) {
       this.world3d.setObserve(ui.speed === OBSERVE_SPEED);

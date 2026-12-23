@@ -17,6 +17,7 @@
  * 脅威から受ける傷は紛争の消耗として闘う力で割って受ける。
  */
 
+import { BEAT_SECONDS, MOTION_SCALE } from '../data/timeScale';
 import { ARMOR_DAMAGE_FACTOR, gainThreatParts } from './Harvesting';
 import { shelterDamageFactor } from './Exposure';
 import { CONTACT, reactToThreats } from './ThreatReaction';
@@ -92,6 +93,18 @@ export interface Threat {
   /** 傷ついて退いているか・山の民の言葉で巣へ帰されたか */
   wounded?: boolean;
   guided?: boolean;
+  /** 次の拍までの歩みの行き先（拍ごとの判断が置き、毎 Tick の移動が読む）。ref があればその今の位置＋dx を追う */
+  goal?: ThreatGoal;
+  /** 次に傷を与えられる暦秒（脅威ごとに 360秒に1回まで） */
+  nextHitSec?: number;
+}
+
+export interface ThreatGoal {
+  ref: { x: number; y: number } | null;
+  x: number;
+  y: number;
+  mult: number;
+  source: ThreatGoalSource | 'home-den' | 'home-edge';
 }
 
 /** 育ちの体力・与える傷への倍率（幼体は弱い） */
@@ -310,7 +323,50 @@ function moveToward(t: Threat, x: number, y: number, speed: number): void {
   t.y += (dy / d) * step;
 }
 
-/** 毎ティック呼ぶ。脅威の出現・移動・襲撃・人間の逃走と反撃を処理する */
+/** 帰る時の歩幅の倍率 */
+const HOMEWARD_SPEED = 1.2;
+/** 接触した脅威が次に傷を与えるまで（暦秒。脅威ごと。変換前は 1 Tick ＝ 360秒に1回） */
+const HIT_INTERVAL_SECONDS = BEAT_SECONDS;
+
+/** 動作の時計：脅威を行き先へ ticks Tick 分だけ歩かせ、接触した者を襲わせる。歩幅は身体の速さとの比を保って MOTION_SCALE で直す */
+export function moveThreats(state: SimulationWorldState, ticks: number, meter: boolean): void {
+  for (const t of state.threats) {
+    const g = t.goal;
+    if (!g || t.hp <= 0) continue;
+    const def = THREAT_DEFINITIONS[t.kind];
+    const from = { x: t.x, y: t.y };
+    const stride = def.speed * MOTION_SCALE * g.mult * ticks;
+    if (g.ref && g.source === 'leader') moveToward(t, g.ref.x + g.x, g.ref.y, stride);
+    else if (g.ref) moveToward(t, g.ref.x, g.ref.y, stride);
+    else moveToward(t, g.x, g.y, stride);
+    if (!t.retreating) t.y = clampToLevels(t.x, t.y, def.rangeLevel[0], def.rangeLevel[1]);
+    if (meter) noteThreatStep(state, t, def, g.source, from, g.mult * MOTION_SCALE * ticks);
+    if (!t.retreating && state.calendarSec >= (t.nextHitSec ?? 0)) hitPrey(state, t);
+  }
+}
+
+/** 接触した人間を襲う（一人だけ）。次に襲えるのは HIT_INTERVAL_SECONDS の後 */
+function hitPrey(state: SimulationWorldState, t: Threat): void {
+  for (const a of preyWithin(state, t.x, t.y, CONTACT, isPrey)) {
+    // 住まいの中にいれば傷は和らぐ（Exposure）
+    a.sufferCombatAttrition(damageOf(t) * shelterDamageFactor(a) * (a.hasArmor ? ARMOR_DAMAGE_FACTOR : 1));
+    state.threatEncounters.hitsOn[a.species]++;
+    // 巣から出た獣に襲われた（同じ獣の続けての傷は1件）
+    if (t.denId !== undefined && (a.lastThreatHitBy !== t.id || state.tick - a.lastThreatHitTick > 24)) noteDenAttack(state, a, t.denId);
+    a.lastThreatHitTick = state.tick;
+    a.lastThreatHitBy = t.id;
+    if (isPredatorKind(t.kind) || isApexKind(t.kind)) noteHumanHarm(state, t.id, damageOf(t));
+    t.fed += t.kind === 'twobreath_crab' ? 0 : damageOf(t);
+    if (t.kind === 'memory_jelly') {
+      a.noise = Math.min(100, a.noise + 0.8);
+      a.w[3] = clamp(a.w[3] - 0.004, -1, 1);
+    }
+    t.nextHitSec = state.calendarSec + HIT_INTERVAL_SECONDS;
+    return;
+  }
+}
+
+/** 拍ごとに呼ぶ。脅威の出現・行き先・人間の逃走と反撃を処理する（移動と襲撃は moveThreats が毎 Tick） */
 export function processThreats(state: SimulationWorldState, rng: SeededRandom, tideLevel: number, mistLevel = 0): void {
   const humans = state.agents.filter(isPrey);
 
@@ -340,13 +396,10 @@ export function processThreats(state: SimulationWorldState, rng: SeededRandom, t
     if (t.retreating) {
       // 帰る先は、この個体が保持している巣（denId）か、棲み家の側の縁（種類の既存の定義）。人の位置は使わない
       const den = denPlace(state, t.denId);
-      const home = { x: t.x, y: t.y };
-      if (den) moveToward(t, den.x, den.y, def.speed * 1.2);
-      else {
-        const edge = homeEdge(def);
-        moveToward(t, t.x, yAtLevel(t.x, edge.up ? edge.level - 0.01 : edge.level + 0.01), def.speed * 1.2);
-      }
-      noteThreatStep(state, t, def, den ? 'home-den' : 'home-edge', home, 1.2);
+      const edge = homeEdge(def);
+      t.goal = den
+        ? { ref: null, x: den.x, y: den.y, mult: HOMEWARD_SPEED, source: 'home-den' }
+        : { ref: null, x: t.x, y: yAtLevel(t.x, edge.up ? edge.level - 0.01 : edge.level + 0.01), mult: HOMEWARD_SPEED, source: 'home-edge' };
       continue;
     }
 
@@ -371,9 +424,7 @@ export function processThreats(state: SimulationWorldState, rng: SeededRandom, t
     }
     const from = { x: t.x, y: t.y };
     if (state.threats.length > 0) noteThreatGoal(state, t, def, source, goal, from, sensed.length, anchor, leader);
-    moveToward(t, goal.x, goal.y, def.speed);
-    t.y = clampToLevels(t.x, t.y, def.rangeLevel[0], def.rangeLevel[1]);
-    noteThreatStep(state, t, def, source, from);
+    t.goal = { ref: target ?? (source === 'leader' ? anchor : null), x: source === 'leader' ? goal.x - anchor.x : goal.x, y: goal.y, mult: 1, source };
 
     // 二息ガニは蓄えの持ち主にたどり着くと、その食料を抱えて帰る
     if (t.kind === 'twobreath_crab' && larder && Math.hypot(t.x - larder.x, t.y - larder.y) < 0.05) {
@@ -381,24 +432,6 @@ export function processThreats(state: SimulationWorldState, rng: SeededRandom, t
       t.fed += stolen;
       state.threatStats.foodStolen += stolen;
       if (stolen <= 0) t.retreating = true;
-    }
-
-    // 接触した人間を襲う
-    for (const a of preyWithin(state, t.x, t.y, CONTACT, isPrey)) {
-      // 住まいの中にいれば傷は和らぐ（Exposure）
-      a.sufferCombatAttrition(damageOf(t) * shelterDamageFactor(a) * (a.hasArmor ? ARMOR_DAMAGE_FACTOR : 1));
-      state.threatEncounters.hitsOn[a.species]++;
-      // 巣から出た獣に襲われた（同じ獣の続けての傷は1件）
-      if (t.denId !== undefined && (a.lastThreatHitBy !== t.id || state.tick - a.lastThreatHitTick > 24)) noteDenAttack(state, a, t.denId);
-      a.lastThreatHitTick = state.tick;
-      a.lastThreatHitBy = t.id;
-      if (isPredatorKind(t.kind) || isApexKind(t.kind)) noteHumanHarm(state, t.id, damageOf(t));
-      t.fed += t.kind === 'twobreath_crab' ? 0 : damageOf(t);
-      if (t.kind === 'memory_jelly') {
-        a.noise = Math.min(100, a.noise + 0.8);
-        a.w[3] = clamp(a.w[3] - 0.004, -1, 1);
-      }
-      break;
     }
   }
 

@@ -4,6 +4,7 @@
  * デトリタス・栄養塩の単位は生態系のバイオマスと同じ「食料ユニット」。人間1体の死骸を 1.0 とする。
  */
 
+import { perLifeBeat } from '../data/timeScale';
 import type { EcoZone } from './ecologyAndIndustries';
 
 /** 帯域ごとの分解の速さ（海が最速、山が最遅） */
@@ -29,7 +30,7 @@ export const BODY_SIZE = {
   abyssal: 1.2,
 } as const;
 /** 1人の1ティックあたりの排泄（人と海・山の民） */
-export const EXCRETA_PER_TICK = 0.005;
+export const EXCRETA_PER_TICK = perLifeBeat(0.005);
 /** 採取・狩猟で出る残渣（獲った量に対する割合） */
 export const HARVEST_RESIDUE = 0.15;
 /** 野生の動植物の入れ替わりで出る死骸・落ち葉（成長率 × バイオマス に対する割合、MacroTick ごと） */

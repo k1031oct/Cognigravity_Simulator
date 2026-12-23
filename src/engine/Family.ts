@@ -11,6 +11,7 @@
  * 乱数は個体の id とティックのハッシュ（spaceHash）で、世界の乱数の流れを消費しない。
  */
 
+import { yearsToBeats } from '../data/timeScale';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { Dwelling } from '../models/NecessityTypes';
@@ -40,8 +41,10 @@ export const CHILD_STRAY = 0.06;
 /** 親が拠点へ戻る夜（社会のリズムの位置） */
 const NIGHT_FROM = 0.85;
 const NIGHT_TO = 0.12;
-/** 独り立ちの基準（寿命に対する年齢の割合）と、見直しの間隔・拠点共有の標本の間隔 */
+/** 独り立ちの線の動きの基準（W・関係・体力で 0.12〜0.32 に動く。中心 0.2 との比だけを使う）と、線の中心の年齢、見直しの間隔・拠点共有の標本の間隔 */
 const INDEPENDENCE_BASE = 0.2;
+/** 独り立ちの中心の年齢（約3年。線は ×0.6〜×1.6 ＝ 1.8〜4.8年に動く） */
+export const INDEPENDENCE_AGE = yearsToBeats(3);
 const REVIEW_TICKS = 40;
 const SAMPLE_TICKS = 50;
 
@@ -235,12 +238,14 @@ export function processFamilies(state: SimulationWorldState, env: EnvClocks): vo
   trackFamilyTick(state, isFamilyNight(env), env.rhythmProgress);
 }
 
+/** 線（0.12〜0.32。中心 0.2）を絶対年齢（拍）へ直す */
+export const independenceAge = (line: number): number => (INDEPENDENCE_AGE * clamp(line, 0.12, 0.32)) / INDEPENDENCE_BASE;
+
 /**
- * 独り立ちしてよいか：年齢（寿命に対する割合）が、W・親との関係値・身体・食料・自分の住まいで動く線を越えたか。
+ * 独り立ちしてよいか：年齢（寿命によらない絶対の年齢）が、W・親との関係値・身体・食料・自分の住まいで動く線を越えたか。
  * 親がいなくなった子は、働けるようになれば独り立ちする
  */
 function readyToLeave(state: SimulationWorldState, c: WorldAgent, parents: readonly WorldAgent[]): boolean {
-  const ratio = c.age / Math.max(1, c.maxAge);
   if (parents.length === 0) return c.workCapacity > 0;
   const rel = parents.reduce((s, p) => s + relationTo(state, c, p.id), 0) / parents.length;
   // 親の蓄えは、いま子が知覚している親の分だけ読む。知覚している親がいなければ、親の蓄えの項は読まない（遠くの親の今の蓄えは読まない）
@@ -254,5 +259,5 @@ function readyToLeave(state: SimulationWorldState, c: WorldAgent, parents: reado
   line -= 0.03 * clamp(c.energy / 100 - 0.7, -1, 1); // 体ができていれば早い
   line += parentFood < 1 ? -0.03 : 0; // 親の蓄えが乏しければ早く出る
   line -= usable(c.dwelling) && c.dwelling.builtTick > 0 && !parents.some((p) => p.dwelling === c.dwelling) ? 0.05 : 0; // 自分の住まいがあれば早い
-  return ratio >= clamp(line, 0.12, 0.32);
+  return c.age >= independenceAge(line);
 }

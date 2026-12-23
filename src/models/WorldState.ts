@@ -61,7 +61,9 @@ import { createInitialEcosystem, createInitialWarehouse } from './EcosystemGrid'
 import type { FoodRegime } from '../engine/PopulationCarryingCapacity';
 import type { ConflictType } from '../data/conflictsAndCommunities';
 import { clamp } from '../utils/math';
-import { INITIAL_ERA_NAME, KIRIMIZU_PLACE_INITIAL, MOON_CYCLE_TICKS, NEAP_TIDE_AMPLITUDE, NEW_MOON_RHYTHM, SOCIAL_RHYTHM_TICKS, SOCIAL_TIDE_TICKS } from '../data/worldConstants';
+import { DEFAULT_DAY_PACE, SECONDS_PER_DAY } from '../data/timeScale';
+import { moonPhaseAt, sunAltitudeAt, tideAmplitudeOf } from './SkyClock';
+import { INITIAL_ERA_NAME, KIRIMIZU_PLACE_INITIAL, MIST_PEAK_RHYTHM, NEAP_TIDE_AMPLITUDE, SOCIAL_RHYTHM_TICKS, SOCIAL_TIDE_TICKS } from '../data/worldConstants';
 import { computeGameTimeClock } from './GameTimeClock';
 import { WORLD_SCALE, scaleCount, type WorldScale } from '../data/worldScale';
 import { PATCHES_PER_ZONE } from '../data/ecologyAndIndustries';
@@ -84,7 +86,14 @@ import { createBeliefStats } from './BeliefTypes';
  */
 export interface SimulationWorldState {
   worldSeed: number;
+  /** 暦の拍（暦360秒。240拍 = 1日）。*_TICKS・*Tick の値はすべてこれで数える（data/timeScale） */
   tick: number;
+  /** 動作の時計（1 Tick = 1秒）で進んだ Tick 数 */
+  motionTick: number;
+  /** 創世からの暦秒 */
+  calendarSec: number;
+  /** 設定「一日の早さ」：動作 1 Tick で進む暦秒（1 = 圧縮なし） */
+  dayPace: number;
   eraName: string;
   /** 時代の観測（事後のラベルと、その記録。EraObserver） */
   eraObservation: EraObservation;
@@ -328,6 +337,9 @@ export function createInitialWorldState(worldSeed: number, scale: WorldScale = W
   return {
     worldSeed,
     tick: 0,
+    motionTick: 0,
+    calendarSec: 0,
+    dayPace: DEFAULT_DAY_PACE,
     eraName: INITIAL_ERA_NAME,
     eraObservation: createEraObservation(),
     chronicleEntries: [],
@@ -466,20 +478,18 @@ export function createInitialWorldState(worldSeed: number, scale: WorldScale = W
 }
 
 /**
- * 現在のTickからゲーム時間クロックと社会のリズム（潮律・霧律）を算出する（mistBoost減衰を含む場合は consumeBoost=true）
+ * 現在の暦秒からゲーム時間クロックと社会のリズム（潮律・霧律）を算出する（mistBoost減衰を含む場合は consumeBoost=true）
  */
 export function computeEnvClocks(state: SimulationWorldState, consumeBoost = false): EnvClocks {
-  const { gameDay, gameHour, physicalTide, physicalMist } = computeGameTimeClock(state.tick);
-  const tickInRhythm = state.tick % SOCIAL_RHYTHM_TICKS;
-  const rhythmProgress = tickInRhythm / SOCIAL_RHYTHM_TICKS;
+  const sec = state.calendarSec;
+  const { gameDay, gameHour, physicalTide, physicalMist } = computeGameTimeClock(sec);
+  const rhythmProgress = (sec % SECONDS_PER_DAY) / SECONDS_PER_DAY;
   // 月齢：0 = 新月、0.5 = 満月。潮の振幅は新月・満月で大きく（大潮）、上弦・下弦で小さい（小潮）
-  const moonPhase = ((((state.tick % MOON_CYCLE_TICKS) / MOON_CYCLE_TICKS - (NEW_MOON_RHYTHM * SOCIAL_RHYTHM_TICKS) / MOON_CYCLE_TICKS) % 1) + 1) % 1;
-  const moonCos = Math.cos(moonPhase * Math.PI * 2);
-  const tideAmp = NEAP_TIDE_AMPLITUDE + (1 - NEAP_TIDE_AMPLITUDE) * Math.abs(moonCos);
-  const tideLevel =
-    0.5 - 0.5 * tideAmp * Math.cos(((tickInRhythm % SOCIAL_TIDE_TICKS) / SOCIAL_TIDE_TICKS) * Math.PI * 2);
-  // 濃霧は新月の頃に訪れ、満月の頃に晴れる
-  let mistLevel = Math.max(0, (moonCos - 0.1) / 0.9);
+  const moonPhase = moonPhaseAt(sec);
+  const tideAmp = tideAmplitudeOf(moonPhase, NEAP_TIDE_AMPLITUDE);
+  const tideLevel = 0.5 - 0.5 * tideAmp * Math.cos(rhythmProgress * (SOCIAL_RHYTHM_TICKS / SOCIAL_TIDE_TICKS) * Math.PI * 2);
+  // 霧律：暦の1日に一度濃くなる（変換前も 240 Tick に一度。月齢の周期が 29.53日になっても、霧は社会のリズムの側に残す）
+  let mistLevel = Math.max(0, (Math.cos((rhythmProgress - MIST_PEAK_RHYTHM) * Math.PI * 2) - 0.1) / 0.9);
 
   if (state.mistBoost > 0) {
     mistLevel = clamp(mistLevel + state.mistBoost, 0, 1);
@@ -495,6 +505,7 @@ export function computeEnvClocks(state: SimulationWorldState, consumeBoost = fal
     rhythmProgress,
     tideLevel,
     moonPhase,
+    sunAltitude: sunAltitudeAt(sec),
     mistLevel,
     // 風の仕組みは未実装。入れるときはここに値を渡せば、情報の伝播と記録媒体に効く
     windLevel: 0,

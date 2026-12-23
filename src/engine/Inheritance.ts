@@ -13,6 +13,7 @@
  * 測定は EmergenceMeter の causal（estate:…）へ量を数えるだけ。
  */
 
+import { perLifeBeat } from '../data/timeScale';
 import { dropBaseLoadOnDeath } from './BaseBuilding';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import { inheritLedger } from './TradeLedger';
@@ -42,7 +43,7 @@ export interface Estate {
 /** 同居者とみなす住まいの近さ（m） */
 const COHABIT_M = 60;
 /** 原料（潮珀以外）が1生活日に朽ちる割合 */
-const RAW_DECAY_PER_TICK = 0.002 / 40;
+const RAW_DECAY_PER_TICK = perLifeBeat(0.002 / 40);
 /** 残った物を見回す間隔（ティック） */
 const ESTATE_SCAN_TICKS = 5;
 

@@ -5,6 +5,7 @@
  * （engine/space/Terrain。浅瀬の塩害と同じ境界）。
  */
 
+import { perCalendarBeat } from '../data/timeScale';
 import type { CommChannel, InfoTopic, MediumKind } from '../models/InformationTypes';
 import type { Species } from '../models/types';
 import { metersToNorm, type WorldScale } from './worldScale';
@@ -147,12 +148,12 @@ export const MEDIUM_DEFINITIONS: Record<MediumKind, MediumDefinition> = {
   // 乾いた内陸なら判読の下限まで約1500tick（ゲーム内4か月）、霧の湿気で縮み、満潮に浸かると数ティックで滲む
   REED_PAPER_OR_WOOD: {
     label: '塩華アシ紙・木札',
-    baseDecay: 0.0005,
-    mistDecay: 0.003,
+    baseDecay: perCalendarBeat(0.0005),
+    mistDecay: perCalendarBeat(0.003),
     denseMistDecay: 0,
-    windDecay: 0.01,
-    floodDecay: 0.12,
-    saltDecay: 0.004,
+    windDecay: perCalendarBeat(0.01),
+    floodDecay: perCalendarBeat(0.12),
+    saltDecay: perCalendarBeat(0.004),
   },
   SHIOHAKU_CRYSTAL_OR_SALT_STATUE: {
     label: '潮珀結晶・塩像・石碑',
@@ -167,10 +168,12 @@ export const MEDIUM_DEFINITIONS: Record<MediumKind, MediumDefinition> = {
 
 /** 判読できる下限 */
 export const LEGIBLE_THRESHOLD = 0.25;
-/** 砂絵がふだん1ティックで失う life（晴れていても約12ティック＝1日で崩れる） */
-export const SAND_BASE_EROSION = 7.5;
-/** 砂絵が濃霧・強風の1ティックで失う life（100 から約3ティック＝6時間で消える） */
-export const SAND_DENSE_MIST_EROSION = 35;
+/** 砂絵がふだん1拍で失う life（晴れていても約1日で崩れる） */
+export const SAND_BASE_EROSION = perCalendarBeat(7.5);
+/** 霧の濃さ1あたりに加わる分 */
+export const SAND_MIST_EROSION = perCalendarBeat(0.8);
+/** 砂絵が濃霧・強風の1拍で失う life（100 から約6時間で消える） */
+export const SAND_DENSE_MIST_EROSION = perCalendarBeat(35);
 
 /**
  * 情報の伝播で使う距離（現実の長さ m）。ワールドの広さで割って正規化座標にする

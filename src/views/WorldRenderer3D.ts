@@ -290,7 +290,7 @@ export class WorldRenderer3D {
   /** 観察再生：Tick ごとに組み直す（台帳の群れだけは 12 Tick ごと） */
   private updateObserved(world: SimulationWorldState, env: EnvClocks): void {
     const sameWorld = this.lastWorld === world;
-    if (sameWorld && this.cur?.tick === world.tick && !this.interpDirty) return;
+    if (sameWorld && this.cur?.tick === world.motionTick && !this.interpDirty) return;
     const t0 = performance.now();
     const key = `${world.worldSeed}|${Math.floor(world.tick / LEDGER_TICKS)}`;
     let ledgerBuilt = false;
@@ -304,9 +304,9 @@ export class WorldRenderer3D {
     }
     this.worldSeed = world.worldSeed;
     const poses = this.posesOf(this.rawScene);
-    const follows = sameWorld && !this.interpDirty && this.cur !== null && this.cur.tick === world.tick - 1;
+    const follows = sameWorld && !this.interpDirty && this.cur !== null && this.cur.tick === world.motionTick - 1;
     this.prev = follows ? this.cur!.poses : null;
-    this.cur = { tick: world.tick, poses };
+    this.cur = { tick: world.motionTick, poses };
     this.tickAt = performance.now();
     this.interpDirty = false;
     this.lastWorld = world;
@@ -566,7 +566,7 @@ export class WorldRenderer3D {
     this.worldSeed = world.worldSeed;
     this.rawScene = buildScene3D(world, env);
     // ×1 以上は補間しない（現 Tick の姿勢だけ。プレイヤー視点の追従に使う）
-    this.cur = { tick: world.tick, poses: this.posesOf(this.rawScene) };
+    this.cur = { tick: world.motionTick, poses: this.posesOf(this.rawScene) };
     this.prev = null;
     this.lastWorld = world;
     this.ledger = null;

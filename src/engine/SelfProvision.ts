@@ -13,6 +13,7 @@
  * 海・山の民は人間と同じ細かさにしていない（種族の食料は NativeMetabolism のまま）。
  */
 
+import { lifeBeats, perLifeBeat } from '../data/timeScale';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import { harvestProduct } from '../models/EcosystemGrid';
@@ -35,7 +36,7 @@ import { skillLevel } from './Skills';
 import { noteCausal } from './EmergenceMeter';
 import { FOOD_JOBS } from './JobAssignment';
 import { foodHeld } from './Trade';
-import { TARGET_PUSH_STOP } from '../models/AgentInteraction';
+import { TARGET_PUSH_STOP } from '../models/AgentMotion';
 
 export interface FoodSpot {
   x: number;
@@ -67,9 +68,11 @@ const HOLD_DAYS = 1;
 /** これより食料値が高ければ、子が飢えていない限り出かけない */
 const PROVISION_SATIETY = 65;
 /** 1ティックに採れる手間（台帳のユニット。一人前・道具なし・技能なし） */
-const GATHER_EFFORT = 0.09;
+const GATHER_EFFORT = perLifeBeat(0.09);
 /** 着いてから採り続けられるティック、道中を含めた一巡りの上限 */
-const GATHER_TICKS = 10;
+const GATHER_TICKS = lifeBeats(10);
+/** 採る1拍の体力の費え */
+const GATHER_ENERGY = perLifeBeat(0.25);
 const TRIP_TICKS = FOOD_DAY_TICKS / 2;
 /** 着いたとみなす距離（m） */
 const ARRIVE_M = 80;
@@ -248,7 +251,7 @@ export function provisionStep(state: SimulationWorldState, a: WorldAgent, tideLe
   if (mist < 1) c(state, '採集Tick:霧で減った');
   if (want < Math.min(effort, t.target - t.got + got) - 1e-9) c(state, '採集Tick:運べる重さで減った');
   if (want > 1e-6 && got < want * 0.5) c(state, '採集Tick:枯渇（求めた量の半分未満）');
-  a.energy = Math.max(0, a.energy - 0.25);
+  a.energy = Math.max(0, a.energy - GATHER_ENERGY);
   if (t.got >= t.target - 1e-6) {
     endTrip(state, a, '持ち帰れる分を採った');
     return null;

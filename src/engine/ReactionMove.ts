@@ -10,6 +10,7 @@
  */
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
+import { BODY_PUSH, BODY_PUSH_SALTED } from '../data/timeScale';
 import { bodyPace } from './space/SpatialMovement';
 
 export type ReactionMode = 'flee' | 'approach';
@@ -24,12 +25,12 @@ export interface ReactionGoal {
   stop: number;
   kind: ReactionKind;
   action: string;
-  /** 置いた Tick（次の Tick の通常移動だけが読む） */
+  /** 置いた Tick（次の拍で置き直されるまで通常移動が読む） */
   tick: number;
 }
 
-/** 身体の速さ（目標へ押す力と反応の力で共通）。塩化が進むと遅い */
-export const bodySpeed = (a: WorldAgent): number => (a.saltLevel > 30 ? 0.0024 : 0.0045) * (a.speedFactor || 1);
+/** 身体の速さ（動作 1 Tick に速度へ足す押し。目標へ押す力と反応の力で共通）。塩化が進むと遅い */
+export const bodySpeed = (a: WorldAgent): number => (a.saltLevel > 30 ? BODY_PUSH_SALTED : BODY_PUSH) * (a.speedFactor || 1);
 
 /** 前の Tick に置いた点を消す（反応を決める側が Tick の初めに呼ぶ。通常移動はそれより前に読み終えている） */
 export function beginReactions(state: SimulationWorldState): void {
@@ -53,12 +54,13 @@ export interface ReactionPush {
 }
 
 /** 通常移動の中で呼ぶ：前の Tick に置かれた点の分だけ、速度へ足す量を返す（なければ null） */
-export function reactionPush(state: SimulationWorldState, a: WorldAgent): ReactionPush | null {
+export function reactionPush(state: SimulationWorldState, a: WorldAgent, dtBeats = 1): ReactionPush | null {
   const list = state.reactionGoals.get(a.id);
   if (!list) return null;
   const out: ReactionPush = { dx: 0, dy: 0, goals: [], trapped: 0 };
   for (const g of list) {
-    if (g.tick !== state.tick - 1) continue;
+    // 置いた拍の残りと、次の拍の判断が置き直すまでの間だけ効く
+    if (g.tick < state.tick - 1) continue;
     const dx = g.x - a.x;
     const dy = g.y - a.y;
     const d = Math.hypot(dx, dy);
@@ -71,7 +73,7 @@ export function reactionPush(state: SimulationWorldState, a: WorldAgent): Reacti
     const sign = g.mode === 'approach' ? 1 : -1;
     const ux = (sign * dx) / d;
     const uy = (sign * dy) / d;
-    const mul = bodyPace(state, a, ux, uy, d);
+    const mul = bodyPace(state, a, ux, uy, d, dtBeats, false);
     out.dx += ux * bodySpeed(a) * mul;
     out.dy += uy * bodySpeed(a) * mul;
   }

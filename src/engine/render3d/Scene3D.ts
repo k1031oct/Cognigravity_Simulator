@@ -144,7 +144,7 @@ const DEG = 180 / Math.PI;
 export function skyOf(env: EnvClocks, meanMist: number): Sky {
   const hour = env.gameHour;
   const altOf = (transit: number): number => 70 * Math.cos(((hour - transit) / 24) * Math.PI * 2) - 10;
-  const sunAltitude = altOf(12);
+  const sunAltitude = env.sunAltitude;
   const moonTransit = (12 + env.moonPhase * 24) % 24;
   const moonAltitude = altOf(moonTransit);
   // 日は山（東）から昇り海（西）へ沈むとする。月も同じ道を通る
