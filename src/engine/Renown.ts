@@ -36,6 +36,7 @@ import { newPacket, nearbyAgents } from './InformationPropagation';
 import { onMemoryDisplaced } from './RecordedMedia';
 import { crystallizeLegend, noteForgotten } from './LegendChronicle';
 import { deathPlaceForgetFactor, noteForgottenAfterDeath } from './DecomposerEngine';
+import { homeland, homelandX } from '../models/Geography';
 
 /* ─────────────────────────── 定数 ─────────────────────────── */
 
@@ -197,8 +198,8 @@ export function reportDeed(
   text: string,
   opts: DeedOptions = {}
 ): InformationPacket {
-  const x = opts.x ?? actor?.x ?? 0.5;
-  const y = opts.y ?? actor?.y ?? 0.5;
+  const x = opts.x ?? actor?.x ?? homelandX(0.5);
+  const y = opts.y ?? actor?.y ?? homeland().y + 0.5;
   const about: EventSubject[] = opts.about ? [...opts.about] : actor ? [{ kind: 'person', id: actor.id }] : [];
   if (!opts.about && actor && actor.heldObjectId !== null) about.push({ kind: 'object', id: actor.heldObjectId });
   for (const s of opts.alsoAbout ?? []) if (!about.some((t) => t.kind === s.kind && t.id === s.id)) about.push(s);

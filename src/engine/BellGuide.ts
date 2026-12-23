@@ -33,7 +33,7 @@ export function guideLost(state: SimulationWorldState, w: WorldAgent, lost: Worl
     bumpIndividual(state, '10 鈴守り:そばに着いたが迷子が鈴守りを知覚していない（導けない。Tick）');
     return;
   }
-  lost.guidedTo = { x: lost.x, y: yAtLevel(lost.x, GUIDE_LEVEL), by: w.id };
+  lost.guidedTo = { x: lost.x, y: yAtLevel(lost.x, GUIDE_LEVEL, lost.y), by: w.id };
   bumpIndividual(state, '10 鈴守り:迷子が鈴守りを知覚し、導かれた先を覚えた');
   if (lost.isMute) bumpIndividual(state, '10 鈴守り:導かれた迷子は失語のまま（指折り語）');
 }

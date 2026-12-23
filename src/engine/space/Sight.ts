@@ -10,7 +10,7 @@
 
 import type { SimulationWorldState } from '../../models/WorldState';
 import type { WorldAgent } from '../../models/WorldAgent';
-import { GROUND_COLS, GROUND_ROWS, coarseIndex, groundIndex, spaceHash } from '../../models/SpaceTypes';
+import { GROUND_COLS, GROUND_PER_X, GROUND_PER_Y, GROUND_ROWS, coarseIndex, groundIndex, spaceHash } from '../../models/SpaceTypes';
 import type { SceneItem, SeenKind, SeenThing } from '../../models/SightTypes';
 import { SEEN_SIZE, sensesOf, type Senses } from '../../data/senses';
 import { THICK_MIST } from '../../data/spaceMedia';
@@ -229,7 +229,7 @@ function roadsAround(state: SimulationWorldState, a: WorldAgent): SceneItem[] {
   for (let r = Math.max(0, r0 - 2); r <= Math.min(GROUND_ROWS - 1, r0 + 2); r++) {
     for (let c = Math.max(0, c0 - 2); c <= Math.min(GROUND_COLS - 1, c0 + 2); c++) {
       const i = r * GROUND_COLS + c;
-      if (hard[i]) out.push({ key: ROAD_KEY + i, kind: 'road', x: (c + 0.5) / GROUND_COLS, y: (r + 0.5) / GROUND_ROWS });
+      if (hard[i]) out.push({ key: ROAD_KEY + i, kind: 'road', x: (c + 0.5) / GROUND_PER_X, y: (r + 0.5) / GROUND_PER_Y });
     }
   }
   return out;

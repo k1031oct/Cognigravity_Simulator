@@ -6,10 +6,11 @@
  */
 
 import { profileHeight } from '../../data/terrain';
-import { WORLD_SCALE } from '../../data/worldScale';
+import { openSwell, seaAroundOf } from './Swell';
+import { WORLD_SCALE, WORLD_SPAN } from '../../data/worldScale';
 import { CAVES, COAST, CORAL, DEEP_WALL, LANDFORM_RULES, LIMESTONE } from '../../data/landforms';
 import {
-  CELLS, CELL_H_M, CELL_W_M, GEO_COLS, GEO_ROWS, NEIGHBORS, cellX, cellY, colOf, components, distanceFrom, hash, nearestFrom, neighbor, openSwell, rowOf, smoothNoise, smoothstep,
+  CELLS, CELL_H_M, CELL_W_M, GEO_COLS, NEIGHBORS, cellX, cellY, components, distanceFrom, hash, markWhere, nearestFrom, neighbor, smoothNoise, smoothstep,
 } from './GeoGrid';
 
 /** 升ごとの性質（classifyBiome が読むもののすべて） */
@@ -54,18 +55,18 @@ export interface TraitFields {
 }
 
 const CELL_KM2 = (CELL_W_M * CELL_H_M) / 1e6;
-/** 陸の突き出し方を見る距離（m） */
-const AROUND_M = 650;
+/** 陸の突き出し方を見る距離（m。幅数 km の半島の三方の海が入る） */
+const AROUND_M = 3500;
 /** 海溝の底の標高（m。既存の基本勾配の下端 −600） */
 const DEEPEST_M = profileHeight(1, 0.5);
 
 export function measureTraits(f: {
-  elevation: Float32Array; sea: Uint8Array; river: Uint8Array; flow: Uint8Array; rock: Float32Array; sand: Uint8Array;
+  elevation: Float32Array; sea: Uint8Array; river: Uint8Array; flow: Float32Array; rock: Float32Array; sand: Uint8Array;
 }): TraitFields {
   const { elevation, sea, river, flow, rock, sand } = f;
   // 波の弱さ：海の升で測り、陸の升は最も近い海の値を持つ
   const raw = openSwell(sea, COAST.rays);
-  const calm = Uint8Array.from(sea, (s, i) => (s && raw[i] <= LANDFORM_RULES.calmSwell ? 1 : 0));
+  const calm = markWhere((i) => sea[i] === 1 && raw[i] <= LANDFORM_RULES.calmSwell);
   const body = components(calm);
   const coast = nearestFrom(sea);
   const swell = new Float32Array(CELLS);
@@ -77,11 +78,20 @@ export function measureTraits(f: {
   }
 
   const slope = new Float32Array(CELLS);
-  for (let i = 0; i < CELLS; i++)
-    for (const [dc, dr, m] of NEIGHBORS) {
-      const j = neighbor(i, dc, dr);
-      if (j >= 0) slope[i] = Math.max(slope[i], (elevation[i] - elevation[j]) / m);
-    }
+  const diag = Math.hypot(CELL_W_M, CELL_H_M);
+  for (let i = 0; i < CELLS; i++) {
+    const c = i % GEO_COLS;
+    const h = elevation[i];
+    let s = 0;
+    for (let dr = -1; dr <= 1; dr++)
+      for (let dc = -1; dc <= 1; dc++) {
+        const j = i + dr * GEO_COLS + dc;
+        if (c + dc < 0 || c + dc >= GEO_COLS || j < 0 || j >= CELLS) continue;
+        const g = (h - elevation[j]) / (dc === 0 ? CELL_H_M : dr === 0 ? CELL_W_M : diag);
+        if (g > s) s = g;
+      }
+    slope[i] = s;
+  }
   const bareRock = new Float32Array(CELLS);
   for (let i = 0; i < CELLS; i++) {
     const washed = sea[i] ? smoothstep(0.08, 0.25, swell[i]) : 0;
@@ -106,27 +116,10 @@ export function measureTraits(f: {
     wetness[i] = 1 - (1 - fromSea) * (1 - fromRiver) * (1 - low);
   }
 
-  const seaAround = new Float32Array(CELLS);
-  for (let i = 0; i < CELLS; i++) {
-    if (sea[i] || coast.dist[i] > AROUND_M) continue;
-    let n = 0;
-    for (let k = 0; k < 16; k++) {
-      const a = (k / 16) * Math.PI * 2;
-      for (let d = CELL_W_M; d <= AROUND_M; d += CELL_W_M) {
-        const c = Math.floor(colOf(i) + 0.5 + (Math.cos(a) * d) / CELL_W_M);
-        const r = Math.floor(rowOf(i) + 0.5 + (Math.sin(a) * d) / CELL_H_M);
-        if (c < 0 || c >= GEO_COLS || r < 0 || r >= GEO_ROWS) break;
-        if (sea[r * GEO_COLS + c]) {
-          n++;
-          break;
-        }
-      }
-    }
-    seaAround[i] = n / 16;
-  }
+  const seaAround = seaAroundOf(sea, AROUND_M);
 
   // 陸のつながり：砂州を除いて本土とつながらない陸は島。砂州に触れる島は陸繋島
-  const land = components(Uint8Array.from(sea, (s, i) => (s || sand[i] ? 0 : 1)));
+  const land = components(markWhere((i) => !sea[i] && !sand[i]));
   let main = 0;
   land.sizes.forEach((n, k) => {
     if (n > land.sizes[main]) main = k;
@@ -155,8 +148,11 @@ export function limestoneBody(seed: number, elevation: Float32Array): Uint8Array
     const x = cellX(i);
     const y = cellY(i);
     if (elevation[i] < L.minHeightM) continue;
-    const off = Math.abs(y - (L.y + L.strike * (x - 0.5))) * WORLD_SCALE.sizeM;
-    const lens = smoothNoise(seed ^ 0x11e5, x, 0.5, L.lensFreq, 1);
+    // 走向に直交する向きの位置（m）。帯は beltPitchM ごとに並ぶ
+    const across = (y - L.strike * (x - WORLD_SPAN / 2)) * WORLD_SCALE.sizeM + L.wanderM * smoothNoise(seed ^ 0x2c1, x, y, 0.35, 0.35);
+    const belt = Math.round(across / L.beltPitchM);
+    const off = Math.abs(across - belt * L.beltPitchM);
+    const lens = smoothNoise(seed ^ 0x11e5, x, belt + 0.5, L.lensFreq, 1);
     // レンズの中ほどで厚く、端で薄い
     if (lens > L.lensMin && off < L.halfWidthM * Math.sqrt(Math.min(1, (lens - L.lensMin) / 0.4))) out[i] = 1;
   }
@@ -167,16 +163,23 @@ export function limestoneBody(seed: number, elevation: Float32Array): Uint8Array
  * 珊瑚の石灰岩体（地形生成の性質）：浅く（光が届き、干潮でも干上がらない）、穏やかで、川の濁りから離れた海の、固い岩の海底。
  * そのひとつながりが CORAL.minAreaKm2 以上の所だけ
  */
-export function coralBody(f: { elevation: Float32Array; sea: Uint8Array; rock: Float32Array; swell: Float32Array; flow: Uint8Array; mouths: readonly number[] }): Uint8Array {
+export function coralBody(f: { elevation: Float32Array; sea: Uint8Array; rock: Float32Array; swell: Float32Array; mouths: readonly { cell: number; flow: number }[] }): Uint8Array {
   const clear = new Uint8Array(CELLS).fill(1);
-  for (const m of f.mouths) {
-    const d = distanceFrom(Uint8Array.from(clear, (_, i) => (i === m ? 1 : 0)));
-    const reach = CORAL.clearRiverM * Math.sqrt(Math.max(1, f.flow[m]));
-    for (let i = 0; i < CELLS; i++) if (d[i] < reach) clear[i] = 0;
+  for (const { cell: m, flow } of f.mouths) {
+    const reach = CORAL.clearRiverM * Math.sqrt(Math.max(1, flow));
+    const w = Math.ceil(reach / CELL_W_M);
+    const h = Math.ceil(reach / CELL_H_M);
+    const c0 = m % GEO_COLS;
+    for (let dr = -h; dr <= h; dr++)
+      for (let dc = -w; dc <= w; dc++) {
+        const j = m + dr * GEO_COLS + dc;
+        if (c0 + dc < 0 || c0 + dc >= GEO_COLS || j < 0 || j >= CELLS) continue;
+        if (Math.hypot(dc * CELL_W_M, dr * CELL_H_M) < reach) clear[j] = 0;
+      }
   }
   const [top, foot] = CORAL.depthM;
-  const grows = Uint8Array.from(clear, (c, i) =>
-    c && f.sea[i] && -f.elevation[i] >= top && -f.elevation[i] <= foot && f.swell[i] <= CORAL.maxSwell && f.rock[i] >= CORAL.minRock ? 1 : 0);
+  const grows = markWhere((i) =>
+    clear[i] === 1 && f.sea[i] === 1 && -f.elevation[i] >= top && -f.elevation[i] <= foot && f.swell[i] <= CORAL.maxSwell && f.rock[i] >= CORAL.minRock);
   const { label, sizes } = components(grows);
   return grows.map((v, i) => (v && sizes[label[i]] * CELL_KM2 >= CORAL.minAreaKm2 ? 1 : 0));
 }
@@ -186,7 +189,7 @@ export function coralBody(f: { elevation: Float32Array; sea: Uint8Array; rock: F
  * 岩の硬さの場（rock）は隆起した尾根と山地の岩だけを表すので読まない（海溝の壁では、急さそのものが下の岩盤を露出させる）
  */
 export function deepWalls(f: { elevation: Float32Array; sea: Uint8Array; slope: Float32Array }): Uint8Array {
-  return Uint8Array.from(f.sea, (s, i) => (s && -f.elevation[i] >= DEEP_WALL.minDepthM && f.slope[i] >= DEEP_WALL.minGrade ? 1 : 0));
+  return markWhere((i) => f.sea[i] === 1 && -f.elevation[i] >= DEEP_WALL.minDepthM && f.slope[i] >= DEEP_WALL.minGrade);
 }
 
 /**
@@ -224,12 +227,12 @@ export function caveSites(seed: number, f: {
 }): CaveSite[] {
   const land: CaveSite[] = [];
   const under: CaveSite[] = [];
-  const coralCoreM = distanceFrom(Uint8Array.from(f.coralRock, (v) => 1 - v));
+  const coralCoreM = distanceFrom(f.coralRock.map((v) => 1 - v));
   const span = ([a, b]: readonly [number, number], k: number): number => a + (b - a) * k;
   for (let i = 0; i < CELLS; i++) {
     const x = cellX(i);
     const y = cellY(i);
-    if (x < CAVES.edge || x > 1 - CAVES.edge || y < CAVES.edge || y > 1 - CAVES.edge) continue;
+    if (x < CAVES.edge || x > WORLD_SPAN - CAVES.edge || y < CAVES.edge || y > WORLD_SPAN - CAVES.edge) continue;
     const base = { cell: i, x, y, swell: f.swell[i], riverDistM: f.riverDistM[i] };
     const jitter = hash(seed ^ 0xca7e, i);
     if (f.sea[i]) {
@@ -252,7 +255,25 @@ export function caveSites(seed: number, f: {
     }
   }
   const out: CaveSite[] = [];
+  // 間を空ける判定は、間隔の大きさの区切りで近くだけを見る
+  const gap = CAVES.spacingM / WORLD_SCALE.sizeM;
+  const near = new Map<number, CaveSite[]>();
+  const keyOf = (cx: number, cy: number): number => cy * 100000 + cx;
+  const crowded = (s: CaveSite): boolean => {
+    const cx = Math.floor(s.x / gap);
+    const cy = Math.floor(s.y / gap);
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) for (const o of near.get(keyOf(cx + dx, cy + dy)) ?? []) if (Math.hypot(o.x - s.x, o.y - s.y) < gap) return true;
+    return false;
+  };
   const easiest = (v: CaveSite[]): CaveSite[] => v.sort((a, b) => b.strength - a.strength || a.cell - b.cell);
-  for (const s of [...easiest(land), ...easiest(under)]) if (!out.some((o) => Math.hypot(o.x - s.x, o.y - s.y) * WORLD_SCALE.sizeM < CAVES.spacingM)) out.push(s);
+  for (const s of [...easiest(land), ...easiest(under)]) {
+    if (crowded(s)) continue;
+    out.push(s);
+    const k = keyOf(Math.floor(s.x / gap), Math.floor(s.y / gap));
+    const list = near.get(k);
+    if (list) list.push(s);
+    else near.set(k, [s]);
+  }
   return out;
 }

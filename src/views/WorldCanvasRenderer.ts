@@ -11,13 +11,15 @@ import { clamp } from '../utils/math';
 import { territoryLabel } from '../models/TerritoryTypes';
 import { paintMoon } from './MoonGlyph';
 import { atmosphereOf } from '../engine/render3d/Scene3D';
-import { GEO_COLS, GEO_ROWS, geographyFor } from '../models/Geography';
+import { GEO_COLS, GEO_PER_X, GEO_PER_Y, GEO_ROWS, geographyFor } from '../models/Geography';
+import { COARSE_PER_X, COARSE_PER_Y } from '../models/SpaceTypes';
+import { WORLD_M, WORLD_SPAN } from '../data/worldScale';
 import { drawStructures, drawThreats } from './WorldStructureLayer';
 import { ALL_FILTER_KEYS, type DisplayFilter, type FilterKey } from '../state/DisplayFilter';
 
 const SHOW_ALL: DisplayFilter = new Set(ALL_FILTER_KEYS);
 
-/** 拡大の上限（画面の横幅が約300m になる） */
+/** 座標1単位あたりの拡大の上限（画面の横幅が約300m になる） */
 const MAX_ZOOM = 20;
 
 export class WorldCanvasRenderer {
@@ -25,10 +27,12 @@ export class WorldCanvasRenderer {
   private readonly container: HTMLElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly facilities: readonly FacilityDefinition[];
-  /** 表示の倍率（1 = 世界全体）と、画面の中心に来る世界の位置（正規化座標） */
+  /** 表示の倍率（1 = 世界全体）と、画面の中心に来る位置（世界全体に対する割合 0〜1） */
   private zoom = 1;
   private centerX = 0.5;
   private centerY = 0.5;
+  /** 最初の枠を始まりの土地に合わせた世界 */
+  private framedSeed: number | null = null;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -50,15 +54,20 @@ export class WorldCanvasRenderer {
     return this.zoom;
   }
 
-  /** 画面上の位置（キャンバスの幅・高さに対する割合 0〜1）を世界の正規化座標に直す */
+  /** 画面上の位置（キャンバスの幅・高さに対する割合 0〜1）を世界の座標に直す */
   public toWorld(fx: number, fy: number): { x: number; y: number } {
+    const p = this.toFraction(fx, fy);
+    return { x: p.x * WORLD_SPAN, y: p.y * WORLD_SPAN };
+  }
+
+  private toFraction(fx: number, fy: number): { x: number; y: number } {
     return { x: this.centerX + (fx - 0.5) / this.zoom, y: this.centerY + (fy - 0.5) / this.zoom };
   }
 
   /** 画面上の位置を中心に拡大・縮小する（倍率 1〜MAX_ZOOM）。指した場所は画面上で動かない */
   public zoomAt(fx: number, fy: number, factor: number): void {
-    const before = this.toWorld(fx, fy);
-    this.zoom = clamp(this.zoom * factor, 1, MAX_ZOOM);
+    const before = this.toFraction(fx, fy);
+    this.zoom = clamp(this.zoom * factor, 1, MAX_ZOOM * WORLD_SPAN);
     this.centerX = before.x - (fx - 0.5) / this.zoom;
     this.centerY = before.y - (fy - 0.5) / this.zoom;
     this.clampView();
@@ -124,13 +133,23 @@ export class WorldCanvasRenderer {
       this.canvas.height = Math.floor(h * dpr);
     }
 
-    // 世界の正規化座標 → 画面の位置（拡大・移動を反映）
-    const zoom = this.zoom;
-    const left = this.centerX - 0.5 / zoom;
-    const top = this.centerY - 0.5 / zoom;
+    // 新しい世界は、始まりの土地を画面いっぱいにして始める
+    if (this.framedSeed !== state.worldSeed) {
+      this.framedSeed = state.worldSeed;
+      const o = geographyFor(state.worldSeed).homeland;
+      this.zoom = WORLD_SPAN;
+      this.centerX = (o.x + 0.5) / WORLD_SPAN;
+      this.centerY = (o.y + 0.5) / WORLD_SPAN;
+      this.clampView();
+    }
+
+    // 世界の座標 → 画面の位置（拡大・移動を反映）。zoom は座標1単位を画面の何倍に描くか
+    const zoom = this.zoom / WORLD_SPAN;
+    const left = (this.centerX - 0.5 / this.zoom) * WORLD_SPAN;
+    const top = (this.centerY - 0.5 / this.zoom) * WORLD_SPAN;
     const X = (nx: number): number => (nx - left) * zoom * w;
     const Y = (ny: number): number => (ny - top) * zoom * h;
-    const bottom = Y(1);
+    const bottom = Y(WORLD_SPAN);
     // 人や生き物の点の大きさ：1px≒7m なので小さく描き、拡大するほど少し大きくする
     const dot = 0.4 * clamp(Math.sqrt(zoom), 1, 3);
     const ctx = this.ctx;
@@ -141,7 +160,7 @@ export class WorldCanvasRenderer {
 
     // 1. 地理：地形から引いた帯域（山・潮間帯・海）と川の地図（models/Geography。シードごとに一度だけ描く）
     ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(this.geographyImage(state.worldSeed), X(0), Y(0), X(1) - X(0), bottom - Y(0));
+    ctx.drawImage(this.geographyImage(state.worldSeed), X(0), Y(0), X(WORLD_SPAN) - X(0), bottom - Y(0));
 
     // 2〜3b. 月・潮・濃霧は HUD の数字ではなく描画で表す（engine/render3d/Scene3D の空・海・霧）
     const atm = atmosphereOf(state, env);
@@ -149,18 +168,19 @@ export class WorldCanvasRenderer {
 
     // 2. 潮：地面の升の列ごとの岸の線まで海を満たす（満ち潮で岸が山側へ上がる）。大潮ほど波打ち際の泡が広い
     const cols = sea.shoreline.length;
+    const colX = (c: number): number => X((c / cols) * WORLD_SPAN);
     if (show('tide')) {
     const wave = (c: number): number => Math.sin(c * 0.9 + state.tick * 0.35) * (1 + sea.waveM);
     ctx.beginPath();
     ctx.moveTo(X(0), bottom);
-    for (let c = 0; c < cols; c++) ctx.lineTo(X((c + 0.5) / cols), Y(sea.shoreline[c]) + wave(c));
-    ctx.lineTo(X(1), bottom);
+    for (let c = 0; c < cols; c++) ctx.lineTo(colX(c + 0.5), Y(sea.shoreline[c]) + wave(c));
+    ctx.lineTo(X(WORLD_SPAN), bottom);
     ctx.closePath();
     ctx.fillStyle = `rgba(6, 182, 212, ${0.18 + 0.1 * sea.range})`;
     ctx.fill();
     ctx.beginPath();
     for (let c = 0; c < cols; c++) {
-      const px = X((c + 0.5) / cols);
+      const px = colX(c + 0.5);
       const py = Y(sea.shoreline[c]) + wave(c);
       if (c === 0) ctx.moveTo(px, py);
       else ctx.lineTo(px, py);
@@ -179,9 +199,12 @@ export class WorldCanvasRenderer {
         const d = fog.density[r * fog.cols + c];
         if (d < 0.05) continue;
         ctx.fillStyle = `rgba(${fr}, ${fg}, ${fb}, ${(0.6 * d ** 1.3).toFixed(3)})`;
-        const x0 = X(c / fog.cols);
-        const y0 = Y(r / fog.rows);
-        ctx.fillRect(x0, y0, X((c + 1) / fog.cols) - x0 + 0.5, Y((r + 1) / fog.rows) - y0 + 0.5);
+        const x0 = X(c / COARSE_PER_X);
+        const y0 = Y(r / COARSE_PER_Y);
+        const x1 = X((c + 1) / COARSE_PER_X);
+        const y1 = Y((r + 1) / COARSE_PER_Y);
+        if (x1 < 0 || y1 < 0 || x0 > w || y0 > h) continue;
+        ctx.fillRect(x0, y0, x1 - x0 + 0.5, y1 - y0 + 0.5);
       }
     }
 
@@ -208,20 +231,24 @@ export class WorldCanvasRenderer {
       ctx.restore();
     }
 
-    // 4. 領域ラベル（左端の列で、地形から引いた帯域が潮間帯・海に変わる所）
+    // 4. 領域ラベル（始まりの土地の左端の列で、地形から引いた帯域が潮間帯・海に変わる所）
     const geo = geographyFor(state.worldSeed);
+    const home = geo.homeland;
+    const labelCol = Math.round(home.x * GEO_PER_X) + 2;
+    const homeRow = Math.round(home.y * GEO_PER_Y);
     const firstRow = (minBand: number): number => {
-      for (let r = 0; r < GEO_ROWS; r++) if (geo.band[r * GEO_COLS + 2] >= minBand) return r / GEO_ROWS;
-      return 1;
+      for (let r = homeRow; r < homeRow + GEO_PER_Y; r++) if (geo.band[r * GEO_COLS + labelCol] >= minBand) return r / GEO_PER_Y;
+      return home.y + 1;
     };
     const yamaEnd = Y(firstRow(3));
     const seaStart = Y(firstRow(5));
+    const labelX = Math.max(10, X(home.x) + 10);
     ctx.font = '10px Inter, sans-serif';
     ctx.fillStyle = 'rgba(203, 213, 225, 0.65)';
     ctx.textAlign = 'left';
-    ctx.fillText('▲ 山の領域（白霧・無言の稜線・霧散葬）', 10, Y(0) + 16);
-    ctx.fillText('◆ タイダルゾーン（残留交わり・文化反抗・桟橋都市）', 10, yamaEnd + 14);
-    ctx.fillText('▼ 海の領域（水没市場・深海記憶結晶都市・熱水炉心）', 10, seaStart + 14);
+    ctx.fillText('▲ 山の領域（白霧・無言の稜線・霧散葬）', labelX, Y(home.y) + 16);
+    ctx.fillText('◆ タイダルゾーン（残留交わり・文化反抗・桟橋都市）', labelX, yamaEnd + 14);
+    ctx.fillText('▼ 海の領域（水没市場・深海記憶結晶都市・熱水炉心）', labelX, seaStart + 14);
 
     // 4b. 創発した領域（集落・街は境界の点線と集まり場の名前、廃墟は薄い灰色、国は都に王冠）
     for (const t of show('territory') ? state.territories : []) {
@@ -334,8 +361,8 @@ export class WorldCanvasRenderer {
       ctx.fillRect(X(rec.x) - 2, Y(rec.y) - 2, 4, 4);
     }
 
-    const coreX = X(0.5);
-    const coreY = Y(0.9);
+    const coreX = X(geo.homeland.x + 0.5);
+    const coreY = Y(geo.homeland.y + 0.9);
     for (const n of show('seabed') ? state.reefNodes : []) {
       ctx.fillStyle = 'rgba(59, 130, 246, 0.35)';
       ctx.fillRect(X(n.x) - 4, Y(n.y) - 4, 8, 8);
@@ -580,8 +607,8 @@ export class WorldCanvasRenderer {
     if (show('threat')) drawThreats(ctx, state, X, Y, zoom);
 
     // 10. 縮尺（右下。横方向の実寸）と、拡大中の倍率
-    const metersPerPx = state.scale.sizeM / (w * zoom);
-    const nice = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000].find((m) => m / metersPerPx >= 60) ?? 2000;
+    const metersPerPx = WORLD_M / (w * this.zoom);
+    const nice = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000].find((m) => m / metersPerPx >= 60) ?? 20000;
     const barPx = nice / metersPerPx;
     const bx = w - 16 - barPx;
     const by = h - 14;
@@ -599,7 +626,7 @@ export class WorldCanvasRenderer {
     ctx.fillText(nice >= 1000 ? `${nice / 1000} km` : `${nice} m`, bx + barPx / 2, by - 6);
     ctx.textAlign = 'right';
     ctx.fillText(
-      zoom > 1.01 ? `×${zoom.toFixed(1)}（ダブルクリックで全体に戻る）` : 'ホイールで拡大・ドラッグで移動',
+      this.zoom > 1.01 ? `×${this.zoom.toFixed(1)}（ダブルクリックで全体に戻る）` : 'ホイールで拡大・ドラッグで移動',
       w - 16,
       by - 20
     );

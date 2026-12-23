@@ -6,7 +6,7 @@
  */
 
 import type { EnvClocks } from '../../models/types';
-import { COARSE_CELLS, COARSE_COLS, COARSE_ROWS, coarseIndex, spaceHash, type CoarseField, type SpaceState } from '../../models/SpaceTypes';
+import { COARSE_CELLS, COARSE_COLS, COARSE_PER_X, COARSE_PER_Y, COARSE_ROWS, coarseIndex, spaceHash, type CoarseField, type SpaceState } from '../../models/SpaceTypes';
 import { type BandId } from '../../data/biomes';
 import { geographyFor, GEO_COLS, GEO_ROWS } from '../../models/Geography';
 import { SPACE_MEDIA, type MediumDefinition } from '../../data/spaceMedia';
@@ -88,13 +88,17 @@ export function crystalFieldFor(seed: number): CrystalField {
   const { x, y } = g.crystal;
   const cell = coarseIndex(x, y);
   let k = new Float64Array(COARSE_CELLS);
+  let next = new Float64Array(COARSE_CELLS);
   k[cell] = 1;
+  const r0 = Math.floor(cell / COARSE_COLS);
+  const c0 = cell % COARSE_COLS;
   let iterations = 0;
   for (; iterations < CRYSTAL_MAX_ITER; iterations++) {
-    const next = new Float64Array(COARSE_CELLS);
     let change = 0;
-    for (let r = 0; r < COARSE_ROWS; r++)
-      for (let c = 0; c < COARSE_COLS; c++) {
+    // 効きは1回の繰り返しで1升しか広がらない。届いていない升は 0 のままなので調べない
+    const reach = iterations + 1;
+    for (let r = Math.max(0, r0 - reach); r <= Math.min(COARSE_ROWS - 1, r0 + reach); r++)
+      for (let c = Math.max(0, c0 - reach); c <= Math.min(COARSE_COLS - 1, c0 + reach); c++) {
         const i = r * COARSE_COLS + c;
         if (i === cell) {
           next[i] = 1;
@@ -105,7 +109,7 @@ export function crystalFieldFor(seed: number): CrystalField {
         next[i] = Math.max(0, v);
         change = Math.max(change, Math.abs(next[i] - k[i]));
       }
-    k = next;
+    [k, next] = [next, k];
     if (change < CRYSTAL_EPS) break;
   }
   const pull = Float32Array.from(k);
@@ -113,8 +117,8 @@ export function crystalFieldFor(seed: number): CrystalField {
   const towardY = new Float32Array(COARSE_CELLS);
   for (let i = 0; i < COARSE_CELLS; i++) {
     if (i === cell) continue;
-    const cx = ((i % COARSE_COLS) + 0.5) / COARSE_COLS;
-    const cy = (Math.floor(i / COARSE_COLS) + 0.5) / COARSE_ROWS;
+    const cx = ((i % COARSE_COLS) + 0.5) / COARSE_PER_X;
+    const cy = (Math.floor(i / COARSE_COLS) + 0.5) / COARSE_PER_Y;
     const d = Math.hypot(x - cx, y - cy);
     if (d > 0) {
       towardX[i] = (x - cx) / d;

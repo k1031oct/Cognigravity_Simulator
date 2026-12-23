@@ -17,7 +17,7 @@ import { appendWorldLog } from '../models/WorldState';
 import type { SeededRandom } from '../utils/prng';
 import { ECOLOGY_MACRO_TICK } from '../data/ecologyAndIndustries';
 import type { EcoSpeciesId } from '../data/ecologyAndIndustries';
-import { bandMidY } from '../models/Geography';
+import { bandMidY, homelandX } from '../models/Geography';
 import { addDetritusToPatch } from '../models/DecomposerLayer';
 import { getSpeciesDefinition, isPatchDepleted } from '../models/EcosystemGrid';
 import {
@@ -193,7 +193,7 @@ export function processWildPredators(state: SimulationWorldState, rng: SeededRan
     const starved = w.hunger > 0.9 && rng.next() < STARVE_CHANCE;
     if (!w.out && (old || starved)) {
       wild.deaths++;
-      const rx = rng.range(0.1, 0.9);
+      const rx = homelandX(rng.range(0.1, 0.9));
       depositThreatRemains(state, THREAT_DEFINITIONS[w.apex ?? w.kind].body, rx, lairY(w, rx));
       continue;
     }

@@ -105,7 +105,6 @@ const names = [
   label(g.uplift.peninsulaTip.x - 0.005, g.uplift.peninsulaTip.y - 0.1, '半島'),
   label(isleMid.x, isleMid.y + 0.035, '離島の列'),
   g.uplift.tied ? label(g.uplift.tied.x - 0.01, g.uplift.tied.y + 0.03, '陸繋島') : '',
-  label(g.uplift.spurTip.x, g.uplift.spurTip.y - 0.12, '西の山脚'),
   label(0.3, 0.9, '外海'),
   ...g.dammedLakes.map((l) => {
     const c = l.cells[Math.floor(l.cells.length / 2)];

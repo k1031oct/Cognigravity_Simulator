@@ -26,6 +26,7 @@ import { buyGood } from './Trade';
 import { inEconomyScope } from './LocalEconomy';
 import { desireStrength, satisfyDesire } from './Desires';
 import { yAtLevel } from '../models/Geography';
+import { clampWorld } from '../data/worldScale';
 
 /** 届くたびに目標が引き上がる割合（慣れ） */
 const HOARD_RAISE = 1.25;
@@ -173,8 +174,8 @@ function hire(state: SimulationWorldState, a: WorldAgent, d: AgentDesire): void 
     territoryId: a.territoryId,
     targetId: null,
     employerId: a.id,
-    x: clamp(a.homeX + 0.06, 0.05, 0.95),
-    y: yAtLevel(clamp(a.homeX + 0.06, 0.05, 0.95), 0.54),
+    x: clampWorld(a.homeX + 0.06, 0.05),
+    y: yAtLevel(clampWorld(a.homeX + 0.06, 0.05), 0.54, a.y),
     slots: 2,
     expiresTick: state.tick + 80,
     text: `#${a.id}が人を雇い、資材の採取を任せる`,

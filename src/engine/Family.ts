@@ -28,8 +28,10 @@ import { remembersHomeOf } from './space/Sight';
 import { noteKinRead } from './KinReadMeter';
 import { bumpFamily, trackFamilyTick } from './FamilyMeter';
 import { noteOriginKin } from './NativeOrigin';
+import { clampWorld } from '../data/worldScale';
+import { clampToLevels, levelOf } from '../models/Geography';
 
-/** 子の領域（人間・混血の子は潮間帯で育つ） */
+/** 子の領域（人間・混血の子は潮間帯で育つ）。始まりの土地の中の縦の位置 */
 const CHILD_DOMAIN: [number, number] = [0.34, 0.6];
 /** 拠点として住めるとみなす住まいの傷み具合 */
 const BASE_INTEGRITY = 0.3;
@@ -48,13 +50,13 @@ export const INDEPENDENCE_AGE = yearsToBeats(3);
 const REVIEW_TICKS = 40;
 const SAMPLE_TICKS = 50;
 
-const inDomain = (y: number): boolean => y >= CHILD_DOMAIN[0] && y <= CHILD_DOMAIN[1];
+const inDomain = (p: { x: number; y: number }): boolean => levelOf(p) >= CHILD_DOMAIN[0] && levelOf(p) <= CHILD_DOMAIN[1];
 const usable = (d: Dwelling | null): d is Dwelling => !!d && d.integrity >= BASE_INTEGRITY;
 const foodHeld = (a: WorldAgent): number => rawFoodTotal(a.larder) + preservedFoodTotal(a.larder);
 
 /** 子を成すのに使える拠点（子の領域の中の、住める住まい） */
 export function baseOf(a: WorldAgent): Dwelling | null {
-  return usable(a.dwelling) && inDomain(a.dwelling.y) ? a.dwelling : null;
+  return usable(a.dwelling) && inDomain(a.dwelling) ? a.dwelling : null;
 }
 
 export function moveIn(a: WorldAgent, d: Dwelling): void {
@@ -114,8 +116,8 @@ export function ensureBase(state: SimulationWorldState, mother: WorldAgent, fath
     x = (x + old.x) / 2;
     y = (y + old.y) / 2;
   }
-  x = clamp(x, 0.05, 0.95);
-  y = clamp(y, CHILD_DOMAIN[0] + 0.01, CHILD_DOMAIN[1] - 0.01);
+  x = clampWorld(x, 0.05);
+  y = clampToLevels(x, y, CHILD_DOMAIN[0] + 0.01, CHILD_DOMAIN[1] - 0.01);
   if (cross) {
     // 異種の組：現地の既存建材を歩いて採り、運び、置き、建てる往復へ（BaseBuilding）。建築地は上の式のまま。この場では建てない
     beginCrossBase(state, mother, father, x, y, !!old);

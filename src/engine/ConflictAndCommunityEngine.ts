@@ -302,7 +302,7 @@ function trySaltRiot(state: SimulationWorldState, humans: WorldAgent[]): void {
   // 強制塩化刑：首謀者は防波堤の礎石になる
   leader.saltLevel = 100;
   leader.energy = 0;
-  if (state.statues.length < 70) state.statues.push({ x: leader.x, y: yAtLevel(leader.x, 0.68) });
+  if (state.statues.length < 70) state.statues.push({ x: leader.x, y: yAtLevel(leader.x, 0.68, leader.y) });
   for (const p of poor) p.rebellion = Math.max(0, p.rebellion - 10);
   recordConflict(
     state,

@@ -11,7 +11,8 @@ import { preservedFoodTotal, rawFoodTotal } from '../models/EcosystemGrid';
 import { bumpFamily } from './FamilyMeter';
 import { meterScope } from './MeterScope';
 import type { Threat } from './ThreatSystem';
-import { levelOf } from '../models/Geography';
+import { levelOf, homeland, homelandX } from '../models/Geography';
+import { WORLD_SPAN } from '../data/worldScale';
 
 export type ThreatGoalSource = 'prey' | 'leader' | 'wander' | 'home-den' | 'home-edge';
 const LABEL: Record<ThreatGoalSource, string> = {
@@ -29,12 +30,14 @@ const maxOf = (state: SimulationWorldState, k: string, v: number): void => {
 };
 
 /** これまでの全知の判定（測定の比較のためだけ）：世界全体の社会の者から、近いほど寄りやすい密な升を選ぶ */
+/** 座標1単位あたりの升の数 */
 const GATHER_GRID = 12;
 function omniscientGathering(t: Threat, def: ThreatDefinition, prey: readonly WorldAgent[]): { x: number; y: number } | null {
   const counts = new Map<number, { n: number; sx: number; sy: number }>();
   for (const a of prey) {
     if (levelOf(a) < def.rangeLevel[0] || levelOf(a) > def.rangeLevel[1]) continue;
-    const key = Math.min(GATHER_GRID - 1, Math.floor(a.x * GATHER_GRID)) * GATHER_GRID + Math.min(GATHER_GRID - 1, Math.floor(a.y * GATHER_GRID));
+    const n = GATHER_GRID * WORLD_SPAN;
+    const key = Math.min(n - 1, Math.floor(a.x * GATHER_GRID)) * n + Math.min(n - 1, Math.floor(a.y * GATHER_GRID));
     const c = counts.get(key) ?? { n: 0, sx: 0, sy: 0 };
     c.n++;
     c.sx += a.x;
@@ -102,7 +105,7 @@ export function noteThreatGoal(
       if (!isSocialBeing(a) || heldFood(a) <= 0.5) continue;
       if (!best || heldFood(a) > heldFood(best)) best = a;
     }
-    old = best ?? { x: 0.5, y: 0.5 };
+    old = best ?? { x: homelandX(0.5), y: homeland().y + 0.5 };
     kind = best ? '世界でいちばん蓄えの多い人' : '倉庫の位置（固定の座標）';
   } else if (t.kind !== 'memory_jelly' && source === 'wander') {
     old = omniscientGathering(t, def, state.agents.filter(isSocialBeing));

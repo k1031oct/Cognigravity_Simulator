@@ -23,7 +23,7 @@ import type { WorldAgent } from '../models/WorldAgent';
 import { DESIRE_AXIS, DESIRE_IDS, createAgentDesire, type AgentDesire, type DesireId } from '../models/DesireTypes';
 import { FERTILE_START_RATIO } from '../data/worldConstants';
 import { infoDistance } from '../data/informationChannels';
-import { metersToNorm } from '../data/worldScale';
+import { metersToNorm, clampWorld } from '../data/worldScale';
 import { getSpeciesDefinition, harvestProduct } from '../models/EcosystemGrid';
 import { clamp } from '../utils/math';
 import { nearbyAgents } from './InformationPropagation';
@@ -234,12 +234,12 @@ function journey(state: SimulationWorldState, a: WorldAgent): void {
   // 遠くの土地：住まいの地形の段から、海側か山側へ段をずらした所（本人の行き先の x の列で段から y を引く）
   const homeLevel = terrainLevelAt(a.homeX, a.homeY);
   const towardSea = homeLevel < 0.5;
-  const tx = clamp(a.homeX + (h - 0.5) * 0.3, 0.08, 0.92);
+  const tx = clampWorld(a.homeX + (h - 0.5) * 0.3, 0.08);
   a.task = {
     kind: 'desire',
     refId: -1,
     x: tx,
-    y: yAtLevel(tx, clamp(towardSea ? homeLevel + 0.12 + 0.1 * h : homeLevel - 0.12 - 0.1 * h, 0.12, 0.88)),
+    y: yAtLevel(tx, clamp(towardSea ? homeLevel + 0.12 + 0.1 * h : homeLevel - 0.12 - 0.1 * h, 0.12, 0.88), a.y),
     until: state.tick + JOURNEY_TICKS,
     intent: '言葉より直に触れたくて、遠くの土地を歩く',
   };
@@ -325,7 +325,7 @@ function release(state: SimulationWorldState, a: WorldAgent): void {
     }
   }
   const h = hash01(a.id ^ 0x5f3, state.tick);
-  a.homeX = clamp(a.homeX + (h - 0.5) * 2 * RELOCATE_SPAN, 0.06, 0.94);
+  a.homeX = clampWorld(a.homeX + (h - 0.5) * 2 * RELOCATE_SPAN, 0.06);
   st.relocations++;
   satisfyDesire(state, a, 'release');
 }

@@ -10,7 +10,7 @@
 import type { SimulationWorldState } from '../../models/WorldState';
 import type { WorldAgent } from '../../models/WorldAgent';
 import { coarseIndex, type SocialPacket } from '../../models/SpaceTypes';
-import { metersToNorm } from '../../data/worldScale';
+import { metersToNorm, WORLD_SPAN } from '../../data/worldScale';
 import { signsSince } from './Perception';
 
 const INTERVAL = 120;
@@ -60,7 +60,7 @@ export function processSocialPackets(state: SimulationWorldState): void {
     const head = parent ?? a;
     const fid = head.partnerId !== null && alive.has(head.partnerId) ? Math.min(head.id, head.partnerId) : head.id;
     const hk = `n${homeKey(state, head)}`;
-    const rk = head.territoryId !== null ? `t${head.territoryId}` : `w${Math.floor(head.homeY * 4) * 4 + Math.floor(head.homeX * 4)}`;
+    const rk = head.territoryId !== null ? `t${head.territoryId}` : `w${Math.floor(head.homeY * 4) * (4 * WORLD_SPAN) + Math.floor(head.homeX * 4)}`;
     const g = groupOf(families, `f${fid}`, 'family', hk);
     const p = g.packet;
     p.members++;

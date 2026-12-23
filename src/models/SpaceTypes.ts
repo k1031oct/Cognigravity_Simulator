@@ -9,31 +9,37 @@ import type { FoodItemId } from '../data/foodItems';
 import type { BandId } from '../data/biomes';
 import { createSightState, type SeenThing, type SightState } from './SightTypes';
 import { createOcclusionState, type OcclusionState } from './OcclusionTypes';
-import { createTerrain, type TerrainState } from './TerrainTypes';
+import { blockMean, createTerrain, type TerrainState } from './TerrainTypes';
 import { useGeography } from './Geography';
 
 /** 粗い層の升（横16×縦24。約380×250m） */
 import { createLoadStats, type LoadStats } from './LoadTypes';
 import { createFatigueStats, type FatigueStats } from './FatigueTypes';
 import { createDenStats, type DenNest, type DenStats } from './DenTypes';
+import { WORLD_SPAN } from '../data/worldScale';
 
-export const COARSE_COLS = 16;
-export const COARSE_ROWS = 24;
+/** 座標1単位あたりの升の数（位置↔升はこちら）。COLS・ROWS は世界全体の升の数（配列の並びはこちら） */
+export const COARSE_PER_X = 16;
+export const COARSE_PER_Y = 24;
+export const COARSE_COLS = COARSE_PER_X * WORLD_SPAN;
+export const COARSE_ROWS = COARSE_PER_Y * WORLD_SPAN;
 export const COARSE_CELLS = COARSE_COLS * COARSE_ROWS;
 
 export function coarseIndex(x: number, y: number): number {
-  const c = Math.max(0, Math.min(COARSE_COLS - 1, Math.floor(x * COARSE_COLS)));
-  const r = Math.max(0, Math.min(COARSE_ROWS - 1, Math.floor(y * COARSE_ROWS)));
+  const c = Math.max(0, Math.min(COARSE_COLS - 1, Math.floor(x * COARSE_PER_X)));
+  const r = Math.max(0, Math.min(COARSE_ROWS - 1, Math.floor(y * COARSE_PER_Y)));
   return r * COARSE_COLS + c;
 }
 
 /** 踏み固めを覚える地面の升（粗い層の3倍の細かさ。約127×85m） */
-export const GROUND_COLS = COARSE_COLS * 3;
-export const GROUND_ROWS = COARSE_ROWS * 3;
+export const GROUND_PER_X = COARSE_PER_X * 3;
+export const GROUND_PER_Y = COARSE_PER_Y * 3;
+export const GROUND_COLS = GROUND_PER_X * WORLD_SPAN;
+export const GROUND_ROWS = GROUND_PER_Y * WORLD_SPAN;
 
 export function groundIndex(x: number, y: number): number {
-  const c = Math.max(0, Math.min(GROUND_COLS - 1, Math.floor(x * GROUND_COLS)));
-  const r = Math.max(0, Math.min(GROUND_ROWS - 1, Math.floor(y * GROUND_ROWS)));
+  const c = Math.max(0, Math.min(GROUND_COLS - 1, Math.floor(x * GROUND_PER_X)));
+  const r = Math.max(0, Math.min(GROUND_ROWS - 1, Math.floor(y * GROUND_PER_Y)));
   return r * GROUND_COLS + c;
 }
 
@@ -362,29 +368,38 @@ export function spaceHash(a: number, b: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
+/** この起伏（m）より小さい所は平らとみなす */
+const FLAT_RELIEF_M = 5;
+
 export function createSpaceState(seed: number): SpaceState {
   // 世界の地理（標高・海・川・バイオーム）をシードから作り、いまの世界の地理にする（models/Geography）
   useGeography(seed);
-  const rough = Array.from({ length: COARSE_CELLS }, (_, i) => spaceHash(seed ^ 0x51ac, i));
-  // 隣の升とならして、尾根と窪地が続く地形にする
-  const hollow = rough.map((v, i) => {
+  // 窪み（0 尾根〜1 窪地）は、地理の標高から：まわり（隣の升まで、約1 km）の平均より低い所ほど窪地
+  const mean = blockMean(COARSE_COLS, COARSE_ROWS);
+  const regional: number[] = [];
+  const hollow = mean.map((z, i) => {
     const c = i % COARSE_COLS;
     const r = Math.floor(i / COARSE_COLS);
-    let sum = v * 2;
-    let n = 2;
-    for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const cc = c + dc;
-      const rr = r + dr;
-      if (cc < 0 || rr < 0 || cc >= COARSE_COLS || rr >= COARSE_ROWS) continue;
-      sum += rough[rr * COARSE_COLS + cc];
-      n++;
-    }
-    return Math.max(0, Math.min(1, 0.5 + (sum / n - 0.5) * 1.8));
+    let sum = 0;
+    let sq = 0;
+    let n = 0;
+    for (let rr = Math.max(0, r - 1); rr <= Math.min(COARSE_ROWS - 1, r + 1); rr++)
+      for (let cc = Math.max(0, c - 1); cc <= Math.min(COARSE_COLS - 1, c + 1); cc++) {
+        const v = mean[rr * COARSE_COLS + cc];
+        sum += v;
+        sq += v * v;
+        n++;
+      }
+    const around = sum / n;
+    regional.push(around);
+    // まわりの高さのばらつきの2倍で、尾根・窪地の端になる（平らな所は中ほど）
+    const spread = Math.sqrt(Math.max(0, sq / n - around * around));
+    return Math.max(0, Math.min(1, 0.5 - (0.5 * (z - around)) / (2 * spread + FLAT_RELIEF_M)));
   });
   return {
     running: false,
     field: { mist: zeros(), windX: zeros(), windY: zeros(), heat: zeros(), hollow, trodden: new Array<number>(GROUND_COLS * GROUND_ROWS).fill(0), hard: new Array<number>(GROUND_COLS * GROUND_ROWS).fill(0), amber: zeros() },
-    terrain: createTerrain(hollow, COARSE_COLS, COARSE_ROWS, GROUND_COLS, GROUND_ROWS),
+    terrain: createTerrain(regional, COARSE_COLS, COARSE_ROWS, GROUND_COLS, GROUND_ROWS),
     places: [],
     waymarks: [],
     drops: [],

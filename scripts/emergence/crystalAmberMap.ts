@@ -19,7 +19,7 @@ const readFileSync = readFileSyncRaw as (f: string, enc: string) => string;
 const writeFileSync = writeFileSyncRaw as (f: string, d: string | Uint8Array) => void;
 const deflateSync = deflateSyncRaw as (b: Uint8Array) => Uint8Array;
 import { COARSE_CELLS, COARSE_COLS, COARSE_ROWS, coarseIndex } from '../../src/models/SpaceTypes';
-import { useGeography, yAtLevel } from '../../src/models/Geography';
+import { useGeography, homelandYAtLevel } from '../../src/models/Geography';
 import { AMBER_CRYSTAL_REACH, AMBER_RISE_MID_LEVEL, AMBER_RISE_X, amberCrystalPullAt, amberRiseX } from '../../src/engine/space/AmberRise';
 import { WORLD_SCALE } from '../../src/data/worldScale';
 
@@ -110,12 +110,12 @@ const share = (xOf: (u: number) => number): Float64Array => {
   const out = new Float64Array(COARSE_CELLS);
   for (let a = 0; a < NU; a++) {
     const x = xOf((a + 0.5) / NU);
-    for (let b = 0; b < NL; b++) out[coarseIndex(x, yAtLevel(x, 0.69 + (0.09 * (b + 0.5)) / NL))] += 1 / (NU * NL);
+    for (let b = 0; b < NL; b++) out[coarseIndex(x, homelandYAtLevel(x, 0.69 + (0.09 * (b + 0.5)) / NL))] += 1 / (NU * NL);
   }
   return out;
 };
 const riseNone = share((u) => AMBER_RISE_X[0] + (AMBER_RISE_X[1] - AMBER_RISE_X[0]) * u);
-const riseNow = share((u) => amberRiseX(seed, u, yAtLevel));
+const riseNow = share((u) => amberRiseX(seed, u, homelandYAtLevel));
 const maxRise = Math.max(...riseNone, ...riseNow);
 map('rise-none', (i) => amberTone(riseNone[i] / maxRise));
 map('rise-now', (i) => amberTone(riseNow[i] / maxRise));
@@ -147,7 +147,7 @@ const pct = (v: number): string => `${(v * 100).toFixed(2)}%`;
 const N = 10;
 const bin = (x: number): number => Math.min(N - 1, Math.max(0, Math.floor(((x - AMBER_RISE_X[0]) / (AMBER_RISE_X[1] - AMBER_RISE_X[0])) * N)));
 const theory = new Array<number>(N).fill(0);
-for (let a = 0; a < 100000; a++) theory[bin(amberRiseX(seed, (a + 0.5) / 100000, yAtLevel))] += 1e-5;
+for (let a = 0; a < 100000; a++) theory[bin(amberRiseX(seed, (a + 0.5) / 100000, homelandYAtLevel))] += 1e-5;
 const bins = (p: Probe['amber']): number[] => p.risen.reduce((s, r) => ((s[bin(r.x)] += 1), s), new Array<number>(N).fill(0));
 const bb = bins(before);
 const bn = bins(now);
@@ -155,7 +155,7 @@ md.push(`### 浮かぶ x の分布（10等分。式からの割合と、実走�
 for (let k = 0; k < N; k++) {
   const x0 = AMBER_RISE_X[0] + 0.07 * k;
   const xm = x0 + 0.035;
-  md.push(`| ${x0.toFixed(2)}〜${(x0 + 0.07).toFixed(2)} | ${amberCrystalPullAt(seed, xm, yAtLevel(xm, AMBER_RISE_MID_LEVEL)).toFixed(4)} | ${pct(1 / N)} | ${pct(theory[k])} | ${(theory[k] * N).toFixed(4)} | ${bb[k]} | ${bn[k]} |`);
+  md.push(`| ${x0.toFixed(2)}〜${(x0 + 0.07).toFixed(2)} | ${amberCrystalPullAt(seed, xm, homelandYAtLevel(xm, AMBER_RISE_MID_LEVEL)).toFixed(4)} | ${pct(1 / N)} | ${pct(theory[k])} | ${(theory[k] * N).toFixed(4)} | ${bb[k]} | ${bn[k]} |`);
 }
 md.push('', '### 大結晶の升と周辺の潮珀の値（粗い升の輪ごとの合計。輪＝大結晶の升からの升の隔たりの大きい方。値は 10 ティックごとの写しの平均）', '', '| 輪 | 升 | 結節の数 変更前 | 今回 | 潮珀の値 変更前 | 今回 | 差 | うち深海結晶から 変更前 | 今回 | 差 |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
 const ring = (i: number): number => Math.max(Math.abs((i % COARSE_COLS) - (cc % COARSE_COLS)), Math.abs(Math.floor(i / COARSE_COLS) - Math.floor(cc / COARSE_COLS)));
@@ -173,7 +173,7 @@ for (const i of all.filter((j) => riseNone[j] >= 0.005).sort((p, q) => distM(p) 
 /* 参考：届く範囲を別の値にした時の重みの幅（式だけ。src の値は変えない） */
 md.push('', '### 参考：届く範囲を別の潮珀側の尺度にした時（式だけの計算。実走していない）', '', '| 尺度 | 届く範囲 | 浮かぶ段での効き 最小〜最大 | 浮かぶ割合の比（一様に対する）最小〜最大 |', '| --- | --- | --- | --- |');
 for (const [name, L] of [['浮かぶ段の幅 0.69〜0.78', 0.78 - 0.69], ['浮かぶ x の範囲の標準偏差（0.7/√12）', 0.7 / Math.sqrt(12)], ['浮かぶ x の範囲の半幅（今回）', AMBER_CRYSTAL_REACH], ['浮かぶ x の範囲の全幅', 0.7]] as [string, number][]) {
-  const k = Array.from({ length: 192 }, (_, j) => AMBER_RISE_X[0] + (0.7 * (j + 0.5)) / 192).map((x) => Math.exp(-Math.hypot(x - crystal.x, yAtLevel(x, AMBER_RISE_MID_LEVEL) - crystal.y) / L));
+  const k = Array.from({ length: 192 }, (_, j) => AMBER_RISE_X[0] + (0.7 * (j + 0.5)) / 192).map((x) => Math.exp(-Math.hypot(x - crystal.x, homelandYAtLevel(x, AMBER_RISE_MID_LEVEL) - crystal.y) / L));
   const m = k.reduce((s, v) => s + 1 + v, 0) / k.length;
   md.push(`| ${name} | ${L.toFixed(4)}（${(L * WORLD_SCALE.sizeM).toFixed(0)} m） | ${Math.min(...k).toFixed(4)}〜${Math.max(...k).toFixed(4)} | ${((1 + Math.min(...k)) / m).toFixed(4)}〜${((1 + Math.max(...k)) / m).toFixed(4)} |`);
 }

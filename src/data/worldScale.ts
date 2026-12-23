@@ -22,6 +22,13 @@ export const WORLD_SCALE: WorldScale = {
   spatialIndexMinAgents: 400,
 };
 
+/** 世界の1辺（座標の単位の数。座標は 0〜WORLD_SPAN。1単位＝WORLD_SCALE.sizeM m なので、行動の距離の定数はメートルの意味を変えない） */
+export const WORLD_SPAN: number = 10;
+/** 世界の1辺の長さ（m） */
+export const WORLD_M = WORLD_SCALE.sizeM * WORLD_SPAN;
+/** 座標を世界の縁から margin だけ内側に収める（以前の clamp(v, margin, 1 − margin)） */
+export const clampWorld = (v: number, margin: number): number => Math.max(margin, Math.min(WORLD_SPAN - margin, v));
+
 /** メートルを正規化座標の距離に直す */
 export function metersToNorm(scale: WorldScale, meters: number): number {
   return meters / scale.sizeM;

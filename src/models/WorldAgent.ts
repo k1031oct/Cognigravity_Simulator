@@ -14,7 +14,7 @@ import type { SeenThing } from './SightTypes';
 import type { SkillId, SkillSet } from './SkillTypes';
 import { createUpbringing, type Upbringing } from './UpbringingTypes';
 import { LANG_COUNT, langPos, motherTongue, nativeLangOf, speaksNoWords, spokenLang, type LangId } from './LanguageTypes';
-import { metersToNorm } from '../data/worldScale';
+import { metersToNorm, clampWorld } from '../data/worldScale';
 import { perceivesPerson } from '../engine/InterpreterSense';
 import type { BeliefMission } from './BeliefTypes';
 import type { SocialTask } from './SocietyTypes';
@@ -436,14 +436,14 @@ export class WorldAgent {
     this.species = species;
     // 仕事の周期の始まりを人ごとにずらす（全員が同じ瞬間に納品しない）
     this.supplyProgress = (id * 0.6180339887) % 1;
-    this.x = clamp(x, 0.05, 0.95);
-    this.y = clamp(y, 0.05, 0.95);
+    this.x = clampWorld(x, 0.05);
+    this.y = clampWorld(y, 0.05);
     this.homeX = this.x;
     // 人の住まいは平野〜坩堝の地形の段（0.34〜0.6）の内（本人の x の列で寄せる）
     this.homeY = clampToLevels(this.x, this.y, 0.34, 0.6);
     // 海・山の民の住まいは、生理の故郷の帯（山の民は稜線、海の民は深み）。帯の高さは種族の生理と地形（NATIVE_HOME_Y。
     // 帰還の旧判定 canReturnHome の故郷の高さと同じ値）。id で個体ごとにずらす式は使わない（2026-12-20 その12 A-個体 2）
-    if (species !== 'human') this.homeY = yAtLevel(this.x, NATIVE_HOME_LEVEL[species]);
+    if (species !== 'human') this.homeY = yAtLevel(this.x, NATIVE_HOME_LEVEL[species], this.y);
 
     this.scaleCharge = rng.range(0, 14);
     this.speedFactor = rng.range(0.8, 1.25);

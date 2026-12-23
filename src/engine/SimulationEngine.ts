@@ -73,7 +73,7 @@ import { processLearningExchange } from './LearningExchange';
 import { processConcepts } from './ConceptEmergence';
 import { processDesires } from './Desires';
 import { SHIOHAKU_NODE_VALUE_MAX } from '../data/worldConstants';
-import { useGeography, yAtLevel } from '../models/Geography';
+import { useGeography, homelandX, homelandYAtLevel } from '../models/Geography';
 
 export interface StepResult {
   /** このティックに年代記へ記された人・物（語りが結晶した事後の記録） */
@@ -123,12 +123,12 @@ export class SimulationEngine {
 
     // 生まれる場所は地形から：x を引き、その列で以前の y の範囲と同じ地形の段の所（山の民は結晶峰〜霧樹林、海の民は珊瑚棚〜深淵）
     for (let i = 0; i < natives; i++) {
-      const x = this.rng.range(0.10, 0.90);
+      const x = homelandX(this.rng.range(0.10, 0.90));
       const first = new WorldAgent(
         this.state.nextId++,
         'highlander',
         x,
-        yAtLevel(x, this.rng.range(0.08, 0.28)),
+        homelandYAtLevel(x, this.rng.range(0.08, 0.28)),
         this.state,
         this.rng
       );
@@ -137,12 +137,12 @@ export class SimulationEngine {
       this.state.agents.push(first);
     }
     for (let i = 0; i < natives; i++) {
-      const x = this.rng.range(0.10, 0.90);
+      const x = homelandX(this.rng.range(0.10, 0.90));
       const first = new WorldAgent(
         this.state.nextId++,
         'abyssal',
         x,
-        yAtLevel(x, this.rng.range(0.68, 0.94)),
+        homelandYAtLevel(x, this.rng.range(0.68, 0.94)),
         this.state,
         this.rng
       );
@@ -152,24 +152,24 @@ export class SimulationEngine {
 
     for (let i = 0; i < scaleCount(this.scale, 14); i++) {
       // 珊瑚の結節は深淵の段、潮珀の結節は浅瀬の段（以前の y の範囲と同じ段。x の列で段から y を引く）
-      const rx = this.rng.range(0.15, 0.85);
+      const rx = homelandX(this.rng.range(0.15, 0.85));
       this.state.reefNodes.push({
         x: rx,
-        y: yAtLevel(rx, this.rng.range(0.84, 0.96)),
+        y: homelandYAtLevel(rx, this.rng.range(0.84, 0.96)),
         size: this.rng.range(6, 12),
       });
-      const sx = this.rng.range(0.15, 0.85);
+      const sx = homelandX(this.rng.range(0.15, 0.85));
       this.state.shiohakuNodes.push({
         x: sx,
-        y: yAtLevel(sx, this.rng.range(0.69, 0.78)),
+        y: homelandYAtLevel(sx, this.rng.range(0.69, 0.78)),
         value: this.rng.range(16, SHIOHAKU_NODE_VALUE_MAX),
         origin: 'initial',
         born: 0,
       });
     }
     this.state.sandArts.push(
-      { x: 0.35, y: yAtLevel(0.35, 0.16), life: 90 },
-      { x: 0.68, y: yAtLevel(0.68, 0.14), life: 75 }
+      { x: homelandX(0.35), y: homelandYAtLevel(homelandX(0.35), 0.16), life: 90 },
+      { x: homelandX(0.68), y: homelandYAtLevel(homelandX(0.68), 0.14), life: 75 }
     );
 
     appendWorldLog(

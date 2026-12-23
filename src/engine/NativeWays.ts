@@ -32,7 +32,7 @@ export function bandAim(state: SimulationWorldState, a: WorldAgent, level: numbe
   }
   bumpIndividual(state, `5 行き先:${path}:本人の今いる所から帯へ`);
   groundFrom('本人の今いる位置＋帯');
-  return { x: a.x, y: yAtLevel(a.x, level) };
+  return { x: a.x, y: yAtLevel(a.x, level, a.y) };
 }
 
 /**
@@ -42,7 +42,7 @@ export function bandAim(state: SimulationWorldState, a: WorldAgent, level: numbe
 export function homeBandAim(state: SimulationWorldState, a: WorldAgent, path: string, level: number = NATIVE_HOME_LEVEL[a.species === 'abyssal' ? 'abyssal' : 'highlander']): Point2D {
   bumpIndividual(state, `5 行き先:${path}:本人の今いる所から故郷の帯へ`);
   groundFrom('本人の今いる位置＋帯');
-  return { x: a.x, y: yAtLevel(a.x, level) };
+  return { x: a.x, y: yAtLevel(a.x, level, a.y) };
 }
 
 /** 伴侶のいる山の民：伴侶が見えていればそのそば、見えなければ結ばれた場所（拠点）、なければ最後に見た伴侶の場所、それもなければその場 */

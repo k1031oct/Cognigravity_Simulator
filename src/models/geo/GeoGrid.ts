@@ -1,27 +1,30 @@
 /**
  * 地理の升と、升の上の計算の道具（models/Geography・models/geo が使う。乱数は使わない）
  *
- * 升の大きさ：横 GEO_COLS × 縦 GEO_ROWS（地面の升の4倍の細かさ。約32×21m）。
+ * 升の大きさ：横 GEO_COLS × 縦 GEO_ROWS（1単位あたり 192×288。地面の升の4倍の細かさ。約32×21m）。
  */
 
 import { PROFILE_LEVELS } from '../../data/terrain';
-import { WORLD_SCALE } from '../../data/worldScale';
+import { WORLD_SCALE, WORLD_SPAN } from '../../data/worldScale';
 
-export const GEO_COLS = 192;
-export const GEO_ROWS = 288;
+/** 座標1単位（WORLD_SCALE.sizeM）あたりの升の数 */
+export const GEO_PER_X = 192;
+export const GEO_PER_Y = 288;
+export const GEO_COLS = GEO_PER_X * WORLD_SPAN;
+export const GEO_ROWS = GEO_PER_Y * WORLD_SPAN;
 export const CELLS = GEO_COLS * GEO_ROWS;
-export const CELL_W_M = WORLD_SCALE.sizeM / GEO_COLS;
-export const CELL_H_M = WORLD_SCALE.sizeM / GEO_ROWS;
+export const CELL_W_M = WORLD_SCALE.sizeM / GEO_PER_X;
+export const CELL_H_M = WORLD_SCALE.sizeM / GEO_PER_Y;
 const DIAG_M = Math.hypot(CELL_W_M, CELL_H_M);
 
 export const colOf = (i: number): number => i % GEO_COLS;
 export const rowOf = (i: number): number => Math.floor(i / GEO_COLS);
-export const cellX = (i: number): number => (colOf(i) + 0.5) / GEO_COLS;
-export const cellY = (i: number): number => (rowOf(i) + 0.5) / GEO_ROWS;
+export const cellX = (i: number): number => (colOf(i) + 0.5) / GEO_PER_X;
+export const cellY = (i: number): number => (rowOf(i) + 0.5) / GEO_PER_Y;
 
 export function geoIndex(x: number, y: number): number {
-  const c = Math.max(0, Math.min(GEO_COLS - 1, Math.floor(x * GEO_COLS)));
-  const r = Math.max(0, Math.min(GEO_ROWS - 1, Math.floor(y * GEO_ROWS)));
+  const c = Math.max(0, Math.min(GEO_COLS - 1, Math.floor(x * GEO_PER_X)));
+  const r = Math.max(0, Math.min(GEO_ROWS - 1, Math.floor(y * GEO_PER_Y)));
   return r * GEO_COLS + c;
 }
 
@@ -42,6 +45,13 @@ export const smoothstep = (a: number, b: number, v: number): number => {
   return k * k * (3 - 2 * k);
 };
 
+/** 升ごとの印（条件に合えば 1） */
+export function markWhere(test: (i: number) => boolean): Uint8Array {
+  const out = new Uint8Array(CELLS);
+  for (let i = 0; i < CELLS; i++) if (test(i)) out[i] = 1;
+  return out;
+}
+
 /* ─────────────── シードからの揺らぎ ─────────────── */
 
 export function hash(a: number, b: number): number {
@@ -60,10 +70,12 @@ export function smoothNoise(seed: number, x: number, y: number, freqX: number, f
   const ky = fy - iy;
   const sx = kx * kx * (3 - 2 * kx);
   const sy = ky * ky * (3 - 2 * ky);
-  const v = (i: number, j: number): number => hash(seed, (j + 97) * 4099 + (i + 97)) * 2 - 1;
-  const a = v(ix, iy) + (v(ix + 1, iy) - v(ix, iy)) * sx;
-  const b = v(ix, iy + 1) + (v(ix + 1, iy + 1) - v(ix, iy + 1)) * sx;
-  return a + (b - a) * sy;
+  const k0 = (iy + 97) * 4099 + ix + 97;
+  const v00 = hash(seed, k0);
+  const v01 = hash(seed, k0 + 4099);
+  const a = v00 + (hash(seed, k0 + 1) - v00) * sx;
+  const b = v01 + (hash(seed, k0 + 4100) - v01) * sx;
+  return (a + (b - a) * sy) * 2 - 1;
 }
 
 /* ─────────────── 標高と段 ─────────────── */
@@ -84,8 +96,8 @@ export function levelOfHeight(h: number): number {
 
 /** 升の値を、まわりの4升からならして読む */
 export function smoothRead(v: Float32Array, x: number, y: number): number {
-  const fx = Math.max(0, Math.min(GEO_COLS - 1, x * GEO_COLS - 0.5));
-  const fy = Math.max(0, Math.min(GEO_ROWS - 1, y * GEO_ROWS - 0.5));
+  const fx = Math.max(0, Math.min(GEO_COLS - 1, x * GEO_PER_X - 0.5));
+  const fy = Math.max(0, Math.min(GEO_ROWS - 1, y * GEO_PER_Y - 0.5));
   const c = Math.min(GEO_COLS - 2, Math.floor(fx));
   const r = Math.min(GEO_ROWS - 2, Math.floor(fy));
   const kx = fx - c;
@@ -96,7 +108,7 @@ export function smoothRead(v: Float32Array, x: number, y: number): number {
 
 /* ─────────────── 距離・つながり ─────────────── */
 
-/** 印のついた升からの距離（m。8方向のつながりの最短）と、その最も近い印の升（なければ −1） */
+/** 印のついた升からの距離（m。8方向のつながりの最短）と、その最も近い印の升（なければ −1）。行きと戻りの掃き出し1回ずつで決まる */
 export function nearestFrom(mark: Uint8Array): { dist: Float32Array; from: Int32Array } {
   const d = new Float32Array(CELLS).fill(Infinity);
   const from = new Int32Array(CELLS).fill(-1);
@@ -105,19 +117,34 @@ export function nearestFrom(mark: Uint8Array): { dist: Float32Array; from: Int32
       d[i] = 0;
       from[i] = i;
     }
-  // 小さい世界なので、行ったり来たりの掃き出しで足りる
-  const relax = (i: number, dc: number, dr: number, m: number): void => {
-    const j = neighbor(i, dc, dr);
-    if (j < 0) return;
-    const v = d[j] + m;
-    if (v < d[i]) {
-      d[i] = v;
-      from[i] = from[j];
+  const W = GEO_COLS;
+  for (let i = 0; i < CELLS; i++) {
+    const c = i % W;
+    let v = d[i];
+    let f = from[i];
+    if (v === 0) continue;
+    if (c > 0 && d[i - 1] + CELL_W_M < v) { v = d[i - 1] + CELL_W_M; f = from[i - 1]; }
+    if (i >= W) {
+      if (d[i - W] + CELL_H_M < v) { v = d[i - W] + CELL_H_M; f = from[i - W]; }
+      if (c > 0 && d[i - W - 1] + DIAG_M < v) { v = d[i - W - 1] + DIAG_M; f = from[i - W - 1]; }
+      if (c < W - 1 && d[i - W + 1] + DIAG_M < v) { v = d[i - W + 1] + DIAG_M; f = from[i - W + 1]; }
     }
-  };
-  for (let pass = 0; pass < 3; pass++) {
-    for (let i = 0; i < CELLS; i++) for (const [dc, dr, m] of NEIGHBORS) if (dr < 0 || (dr === 0 && dc < 0)) relax(i, dc, dr, m);
-    for (let i = CELLS - 1; i >= 0; i--) for (const [dc, dr, m] of NEIGHBORS) if (dr > 0 || (dr === 0 && dc > 0)) relax(i, dc, dr, m);
+    d[i] = v;
+    from[i] = f;
+  }
+  for (let i = CELLS - 1; i >= 0; i--) {
+    const c = i % W;
+    let v = d[i];
+    let f = from[i];
+    if (v === 0) continue;
+    if (c < W - 1 && d[i + 1] + CELL_W_M < v) { v = d[i + 1] + CELL_W_M; f = from[i + 1]; }
+    if (i < CELLS - W) {
+      if (d[i + W] + CELL_H_M < v) { v = d[i + W] + CELL_H_M; f = from[i + W]; }
+      if (c < W - 1 && d[i + W + 1] + DIAG_M < v) { v = d[i + W + 1] + DIAG_M; f = from[i + W + 1]; }
+      if (c > 0 && d[i + W - 1] + DIAG_M < v) { v = d[i + W - 1] + DIAG_M; f = from[i + W - 1]; }
+    }
+    d[i] = v;
+    from[i] = f;
   }
   return { dist: d, from };
 }
@@ -128,80 +155,29 @@ export const distanceFrom = (mark: Uint8Array): Float32Array => nearestFrom(mark
 export function components(mark: Uint8Array): { label: Int32Array; sizes: number[] } {
   const label = new Int32Array(CELLS).fill(-1);
   const sizes: number[] = [];
+  const stack = new Int32Array(CELLS);
   for (let s = 0; s < CELLS; s++) {
     if (!mark[s] || label[s] >= 0) continue;
     const id = sizes.length;
-    const stack = [s];
+    let top = 0;
+    stack[top++] = s;
     label[s] = id;
     let n = 0;
-    while (stack.length > 0) {
-      const i = stack.pop()!;
+    while (top > 0) {
+      const i = stack[--top];
       n++;
-      for (const [dc, dr] of NEIGHBORS) {
-        const j = neighbor(i, dc, dr);
-        if (j >= 0 && mark[j] && label[j] < 0) {
-          label[j] = id;
-          stack.push(j);
+      const c = i % GEO_COLS;
+      for (let dr = -1; dr <= 1; dr++)
+        for (let dc = -1; dc <= 1; dc++) {
+          const j = i + dr * GEO_COLS + dc;
+          if (c + dc < 0 || c + dc >= GEO_COLS || j < 0 || j >= CELLS) continue;
+          if (mark[j] && label[j] < 0) {
+            label[j] = id;
+            stack[top++] = j;
+          }
         }
-      }
     }
     sizes.push(n);
   }
   return { label, sizes };
-}
-
-/**
- * 外海のうねりが届く向きの割合（0〜1）：升から rays 本の向きへまっすぐ見て、陸に当たらずに南の外洋（世界の南の縁）へ抜ける向きの割合。
- * 東西の縁の外は、縁の内と同じ地形が折り返して続くとみなす（縁の外の地形はないため）。
- * 波は陰へ回り込むので、最後にまわりの海の升とならす（SPREAD 升まで。向きを数える粗さの筋も消える）
- */
-const SPREAD = 3;
-export function openSwell(sea: Uint8Array, rays: number): Float32Array {
-  const out = new Float32Array(CELLS);
-  const dirs = Array.from({ length: rays }, (_, k) => {
-    const a = ((k + 0.5) / rays) * Math.PI * 2;
-    // 1歩＝約 CELL_H_M。向きは実際の距離で測る（升は正方形ではない）
-    return [(Math.cos(a) * CELL_H_M) / CELL_W_M, Math.sin(a)] as const;
-  }).filter(([, dy]) => dy > 0.02);
-  for (let i = 0; i < CELLS; i++) {
-    if (!sea[i]) continue;
-    let open = 0;
-    for (const [dx, dy] of dirs) {
-      let c = colOf(i) + 0.5;
-      let r = rowOf(i) + 0.5;
-      let sx = dx;
-      for (;;) {
-        c += sx;
-        r += dy;
-        if (r >= GEO_ROWS) {
-          open++;
-          break;
-        }
-        if (c < 0) {
-          c = -c;
-          sx = -sx;
-        } else if (c >= GEO_COLS) {
-          c = 2 * GEO_COLS - c - 1e-6;
-          sx = -sx;
-        }
-        if (!sea[Math.floor(r) * GEO_COLS + Math.floor(c)]) break;
-      }
-    }
-    out[i] = open / rays;
-  }
-  const even = new Float32Array(CELLS);
-  for (let i = 0; i < CELLS; i++) {
-    if (!sea[i]) continue;
-    let s = 0;
-    let n = 0;
-    for (let dr = -SPREAD; dr <= SPREAD; dr++)
-      for (let dc = -SPREAD; dc <= SPREAD; dc++) {
-        const j = neighbor(i, dc, dr);
-        if (j < 0 || !sea[j]) continue;
-        s += out[j];
-        n++;
-      }
-    even[i] = s / n;
-  }
-  return even;
 }

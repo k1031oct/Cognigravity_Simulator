@@ -23,7 +23,7 @@ import { guessedForce } from '../engine/WForces';
 import { guessOf } from '../engine/WInference';
 import { noteCausal } from '../engine/EmergenceMeter';
 import { levelOf } from './Geography';
-import { clamp } from '../utils/math';
+import { clampWorld } from '../data/worldScale';
 
 /** 個体どうしの力の場の半径を決めた基準の広さ（m）。ワールドの広さとの比で縮める（懐胎・拠点の入口の「そば」も同じ k で縮める。WorldProcesses） */
 export const FORCE_REFERENCE_SIDE_M = 1600;
@@ -176,8 +176,8 @@ export function moveAgent(agent: WorldAgent, state: SimulationWorldState, dtBeat
   agent.vx *= BODY_DAMPING;
   agent.vy *= BODY_DAMPING;
   const raw = { x: agent.x + agent.vx, y: agent.y + agent.vy };
-  agent.x = clamp(raw.x, 0.04, 0.96);
-  agent.y = clamp(raw.y, 0.04, 0.96);
+  agent.x = clampWorld(raw.x, 0.04);
+  agent.y = clampWorld(raw.y, 0.04);
   if (meter && react) noteReactionMove(state, agent, from, raw, react);
   kt?.finish(state, agent.intent.startsWith('年齢でまだ働けない'), !!plan.leave);
 }

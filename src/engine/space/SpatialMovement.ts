@@ -10,7 +10,7 @@
 
 import type { SimulationWorldState } from '../../models/WorldState';
 import type { WorldAgent } from '../../models/WorldAgent';
-import { COARSE_COLS, COARSE_ROWS, coarseIndex, groundIndex, spaceHash } from '../../models/SpaceTypes';
+import { COARSE_PER_X, COARSE_PER_Y, coarseIndex, groundIndex, spaceHash } from '../../models/SpaceTypes';
 import { THICK_MIST } from '../../data/spaceMedia';
 import { metersToNorm } from '../../data/worldScale';
 import { noteChance, spatialFailure } from './SpatialEvents';
@@ -153,11 +153,11 @@ export function spatialStep(state: SimulationWorldState, a: WorldAgent, dx: numb
 
   s.inMistTrip = true;
   // 道を選ぶ：行く先の升が危ないと知っていれば、左右の霧の薄いほうへ逸れる
-  const ahead = coarseIndex(a.x + ux / COARSE_COLS, a.y + uy / COARSE_ROWS);
+  const ahead = coarseIndex(a.x + ux / COARSE_PER_X, a.y + uy / COARSE_PER_Y);
   const wary = dangerous(state, a, ahead) || dangerous(state, a, s.cell);
   if (wary && ahead !== s.cell) {
     const f = state.space.field;
-    const side = (k: number): number => f.mist[coarseIndex(a.x + (ux * 0.5 - uy * k) / COARSE_COLS, a.y + (uy * 0.5 + ux * k) / COARSE_ROWS)];
+    const side = (k: number): number => f.mist[coarseIndex(a.x + (ux * 0.5 - uy * k) / COARSE_PER_X, a.y + (uy * 0.5 + ux * k) / COARSE_PER_Y)];
     const l = side(1);
     const r = side(-1);
     if (Math.min(l, r) < f.mist[ahead] - 0.03) {

@@ -19,7 +19,7 @@ import { perceivesPerson } from '../../src/engine/InterpreterSense';
 import { clearReach } from '../../src/engine/space/Sight';
 import { refreshBlockers } from '../../src/engine/space/Occlusion';
 import { feedSelf } from '../../src/engine/NativeMetabolism';
-import { yAtLevel } from '../../src/models/Geography';
+import { homelandYAtLevel } from '../../src/models/Geography';
 import { processWorldObjects, type WorldObject } from '../../src/engine/WorldObjects';
 import { processEcologyAndSupply } from '../../src/engine/IndustrySupplyChainEngine';
 import { fieldSpot, ROUND_WORK_TICKS } from '../../src/engine/WorkSettlement';
@@ -139,7 +139,7 @@ function humanoid(h: WorldAgent): void {
   const Hh = W2;
   prep(Hh, 'highlander');
   Hh.satiety = 20;
-  place(0, [Hh, 0.5, yAtLevel(0.5, 0.14)]);
+  place(0, [Hh, 0.5, homelandYAtLevel(0.5, 0.14)]);
   state.speciesTraits.eaten.highlander = 1e300;
   const sat0 = Hh.satiety;
   const ate = feedSelf(state, Hh, 1);

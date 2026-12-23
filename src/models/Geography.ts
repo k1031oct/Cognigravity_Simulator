@@ -17,22 +17,18 @@
  */
 
 import { BANDS, BAND_DEFINITIONS, type BandId } from '../data/biomes';
-import { ELEMENTS, LANDFORMS, LANDFORM_RULES, TIDE_M, type ElementId, type LandformId } from '../data/landforms';
-import { profileHeight } from '../data/terrain';
-import { WORLD_SCALE } from '../data/worldScale';
-import { CELLS, GEO_COLS, GEO_ROWS, cellX, cellY, distanceFrom, geoIndex, hash, levelOfHeight, smoothNoise, smoothRead, smoothstep } from './geo/GeoGrid';
-import { raiseRidges, type Uplift } from './geo/Uplift';
+import { ELEMENTS, LANDFORMS, LANDFORM_RULES, TIDE_M, VALLEYS, type ElementId, type LandformId } from '../data/landforms';
+import { WORLD_SCALE, WORLD_SPAN } from '../data/worldScale';
+import { CELLS, GEO_COLS, GEO_ROWS, GEO_PER_X, GEO_PER_Y, NEIGHBORS, cellX, cellY, distanceFrom, geoIndex, levelOfHeight, markWhere, nearestFrom, neighbor, smoothRead, smoothstep } from './geo/GeoGrid';
+import { buildMacro } from './geo/Macro';
+import { macroRead, raiseTiedIsle, roughen, smoothSurface } from './geo/Detail';
+import { rankHomelands, type HomelandSite } from './geo/Homeland';
 import { buildTombolo, erodeCoast, seaOf, settleMud } from './geo/CoastProcess';
-import { carveRivers, damValleys, depositPlain, leaveOxbows, type DammedLake, type RiverPath } from './geo/RiverProcess';
+import { carveValleys, depositPlain, drawRivers, dropDams, fillLakes, leaveOxbows, type DammedLake, type RiverPath } from './geo/RiverProcess';
 import { caveSites, coralBody, deepWalls, limestoneBody, measureTraits, type CaveKind, type CaveSite, type PlaceTraits, type TraitFields } from './geo/PlaceTraits';
 
-export { GEO_COLS, GEO_ROWS, geoIndex, levelOfHeight };
+export { GEO_COLS, GEO_ROWS, GEO_PER_X, GEO_PER_Y, geoIndex, levelOfHeight };
 export type { RiverPath, CaveSite, CaveKind, PlaceTraits };
-
-/** 大域のうねりの大きさ（段の単位。海岸線が南北に約 ±0.08 揺れ、湾が複数できる程度） */
-const UNDULATION = 0.085;
-/** 南北に長い尾根と谷の揺らぎの大きさ（段の単位。川が谷筋へ集まる程度） */
-const VALLEY = 0.06;
 
 /** 水への近さでバイオームが変わる距離（m） */
 const SHORE_REACH_M = 200;
@@ -48,9 +44,9 @@ export interface Geography extends TraitFields {
   level: Float32Array;
   /** 海（標高が平均の海水面を下回る）＝1 */
   sea: Uint8Array;
-  /** 川の流れる升＝1 と、流量（合わさった源の数） */
+  /** 川の流れる升＝1 と、流量（流域 10 km² を 1 とする） */
   river: Uint8Array;
-  flow: Uint8Array;
+  flow: Float32Array;
   /** 湖の深さ（m。湖でなければ 0） */
   lakeDepth: Float32Array;
   /** 海・川までの距離（m） */
@@ -72,9 +68,15 @@ export interface Geography extends TraitFields {
   dammedLakes: DammedLake[];
   oxbows: number[][];
   caves: CaveSite[];
-  uplift: Omit<Uplift, 'rock'>;
-  /** 大結晶の置き場（標高が最小の升。2026-12-22 ユーザー判断。locateDeepest） */
+  uplift: { peninsulaTip: { x: number; y: number }; islands: { x: number; y: number; crestM: number }[]; tied: { x: number; y: number; crestM: number } | null };
+  /** 大結晶の置き場（始まりの土地の中で標高が最小の升。locateDeepest） */
   crystal: DeepestPoint;
+  /** 始まりの土地（1単位四方）の北西の角 */
+  homeland: { x: number; y: number };
+  /** 始まりの土地の候補（点の高い順。Homeland） */
+  homelands: HomelandSite[];
+  /** 世界全体で標高が最小の点（大結晶の置き場の候補として残す。置き場には使っていない） */
+  worldDeepest: DeepestPoint;
 }
 
 /** 標高が最小の場所（大結晶の置き場） */
@@ -89,25 +91,6 @@ export interface DeepestPoint {
   tiedCells: number;
   /** 選んだ升から、最小より高い升までの距離（m） */
   shallowerDistM: number;
-}
-
-/**
- * 大域のうねり（段の単位）。横方向の長い波の重なりで海岸線に湾と岬をつくり（UNDULATION）、
- * 南北に長い尾根と谷の揺らぎ（VALLEY）で川の集まる谷筋をつくる。
- * 縦の変化は小さく抑える（段が南へ必ず増える＝窪みに水が溜まって止まらない）
- */
-function undulation(seed: number, x: number, y: number): number {
-  const ph = (k: number): number => hash(seed ^ 0x6e0a, k) * Math.PI * 2;
-  const f1 = 1.6 + hash(seed ^ 0x6e0a, 11) * 0.6;
-  const f2 = 3.1 + hash(seed ^ 0x6e0a, 12) * 0.8;
-  const f3 = 5.6 + hash(seed ^ 0x6e0a, 13) * 1.2;
-  const wave =
-    0.5 * Math.sin(Math.PI * 2 * f1 * x + ph(1) + 0.9 * y) +
-    0.3 * Math.sin(Math.PI * 2 * f2 * x + ph(2) - 1.4 * y) +
-    0.2 * Math.sin(Math.PI * 2 * f3 * x + ph(3) + 2.1 * y);
-  const rough = 0.35 * smoothNoise(seed ^ 0x3d11, x, y, 4, 3);
-  const valley = 0.7 * smoothNoise(seed ^ 0x7a2f, x, y, 8, 5) + 0.3 * smoothNoise(seed ^ 0x19c3, x, y, 15, 9);
-  return UNDULATION * (wave + rough) + VALLEY * valley;
 }
 
 /* ─────────────── バイオームと要素の正本 ─────────────── */
@@ -173,11 +156,8 @@ export function classifyBiome(p: PlaceTraits): PlaceClass {
 
 /* ─────────────── 生成 ─────────────── */
 
-/** 段 → 標高（基本勾配） */
-const heightOfLevel = (level: number): number => profileHeight(level, 0.5);
-
 /** 升の性質を、正本が読む形に集める */
-export function traitsAt(g: Omit<Geography, 'band' | 'element' | 'landform' | 'caves' | 'crystal'>, i: number): PlaceTraits {
+export function traitsAt(g: Omit<Geography, 'band' | 'element' | 'landform' | 'caves' | 'crystal' | 'homeland' | 'homelands' | 'worldDeepest'>, i: number): PlaceTraits {
   return {
     level: g.level[i], elevationM: g.elevation[i], sea: g.sea[i] === 1, river: g.river[i] === 1, lakeDepthM: g.lakeDepth[i],
     seaDistM: g.seaDistM[i], riverDistM: g.riverDistM[i], swell: g.swell[i], calmAreaKm2: g.calmAreaKm2[i], slope: g.slope[i], bareRock: g.bareRock[i],
@@ -185,50 +165,81 @@ export function traitsAt(g: Omit<Geography, 'band' | 'element' | 'landform' | 'c
   };
 }
 
+/** 岩の硬さ（0〜1）：標高 60〜150 m から上の古い地層と、隆起の速い所（海岸に山が迫る所・半島・島）は固い */
+const ROCK_UPLIFT: readonly [number, number] = [22, 50];
+
 /**
  * 地理をつくる。成り立ちの順：
- * 基本勾配とうねり → 尾根・島の隆起 → 波が岩の岸を削る → 川が谷を刻む（峡谷） → 谷が塞がれて堰止湖 → 下流に沖積地と三日月湖
- * → 静かな海に泥がたまる・島の陰に砂州 → 升ごとの性質を測る → 分類（classifyBiome） → 洞窟
+ * 隆起と川の浸食のつり合いで大きな山・谷・流域と海底（Macro） → 細かい起伏 → 川の道筋と谷・峡谷 → 波が岩の岸を削る
+ * → 下流に沖積地 → 谷を塞ぐ土砂と、窪地にたまる水（湖） → 三日月湖 → 静かな海に泥・島の陰に砂州 → 升ごとの性質 → 分類（classifyBiome） → 洞窟
+ * → 始まりの土地（Homeland）と大結晶の置き場
  */
 export function generateGeography(seed: number): Geography {
-  const elevation = new Float32Array(CELLS);
-  for (let i = 0; i < CELLS; i++) {
-    const y = cellY(i);
-    elevation[i] = heightOfLevel(Math.min(1, Math.max(0, y + undulation(seed, cellX(i), y))));
-  }
-  const { rock, ...uplift } = raiseRidges(seed, elevation);
-  // 山地の古い地層（標高 60〜150 m から上で固い）
-  for (let i = 0; i < CELLS; i++) rock[i] = Math.max(rock[i], 0.9 * smoothstep(60, 150, elevation[i]));
+  const macro = buildMacro(seed);
+  const elevation = smoothSurface(seed, macro);
+  const rockAt = (x: number, y: number): number =>
+    Math.max(0.9 * smoothstep(60, 150, macroRead(macro.z, x, y)), smoothstep(ROCK_UPLIFT[0], ROCK_UPLIFT[1], macroRead(macro.uplift, x, y)));
+  const map = drawRivers(seed, macro, rockAt);
+  const { river, flow, rivers } = map;
+  const near = nearestFrom(river);
+  roughen(seed, elevation, macro, near.dist);
+  const rock = new Float32Array(CELLS);
+  for (let i = 0; i < CELLS; i++) rock[i] = rockAt(cellX(i), cellY(i));
+  carveValleys(elevation, map, near);
+  const tied = raiseTiedIsle(seed, elevation, rock, macro.peninsulaTip);
+  const uplift = { peninsulaTip: macro.peninsulaTip, islands: macro.islands, tied };
   erodeCoast(elevation, rock);
 
-  const { river, flow, rivers } = carveRivers(seed, elevation, rock);
+  const alluvium = depositPlain(seed, elevation, rock, map, near);
   const lakeDepth = new Float32Array(CELLS);
-  const dammedLakes = damValleys(elevation, river, rivers, lakeDepth);
-  for (const l of dammedLakes) for (const i of l.dam) rock[i] = Math.min(rock[i], 0.2);
-  const alluvium = depositPlain(seed, elevation, rock, river, flow);
-  const oxbows = leaveOxbows(seed, elevation, alluvium, river, flow, rivers, lakeDepth);
+  const dams = dropDams(seed, elevation, map);
+  const pools = fillLakes(elevation, lakeDepth, dams);
+  const dammedLakes: DammedLake[] = [];
+  const poolCells = new Map<number, number[]>();
+  for (let i = 0; i < CELLS; i++) {
+    if (lakeDepth[i] <= 0) continue;
+    river[i] = 0;
+    alluvium[i] = 0;
+    const list = poolCells.get(pools.label[i]);
+    if (list) list.push(i);
+    else poolCells.set(pools.label[i], [i]);
+  }
+  for (const d of dams) {
+    for (const i of d.dam) rock[i] = Math.min(rock[i], 0.2);
+    const touch = new Set<number>();
+    for (const i of d.dam) for (const [dc, dr] of NEIGHBORS) {
+      const j = neighbor(i, dc, dr);
+      if (j >= 0 && lakeDepth[j] > 0) touch.add(pools.label[j]);
+    }
+    for (const l of touch) {
+      const cells = poolCells.get(l) ?? [];
+      if (cells.length > 0) dammedLakes.push({ cells, dam: d.dam, damM: d.damM, surfaceM: elevation[cells[0]] });
+    }
+  }
+  const oxbows = leaveOxbows(seed, elevation, alluvium, map, near.dist, lakeDepth);
 
   settleMud(elevation);
-  const sand = buildTombolo(elevation, uplift.tied);
+  const sand = buildTombolo(elevation, tied);
   for (let i = 0; i < CELLS; i++) if (sand[i]) rock[i] = 0;
 
   const sea = seaOf(elevation);
-  const level = Float32Array.from(elevation, levelOfHeight);
+  const level = elevation.map(levelOfHeight);
   // 海に入った後の川の升は川として数えない（川は陸の上の流れ）
   for (let i = 0; i < CELLS; i++) if (sea[i]) river[i] = 0;
   const seaDistM = distanceFrom(sea);
-  // 堰止湖は川の続きなので、川べりの距離に数える
-  const flowing = Uint8Array.from(river);
-  for (const l of dammedLakes) for (const i of l.cells) flowing[i] = 1;
+  // 湖は川の続きなので、川べりの距離に数える
+  const flowing = river.slice();
+  for (let i = 0; i < CELLS; i++) if (lakeDepth[i] > 0) flowing[i] = 1;
   const riverDistM = distanceFrom(flowing);
   const traits = measureTraits({ elevation, sea, river, flow, rock, sand });
   const limestone = limestoneBody(seed, elevation);
   // 川の口：海へ注ぐ川が最初に海に入る升
-  const mouths = rivers.filter((r) => r.toSea).map((r) => r.cells.find((i) => sea[i]) ?? r.cells[r.cells.length - 1]);
-  const coralRock = coralBody({ elevation, sea, rock, swell: traits.swell, flow, mouths });
+  const mouths = rivers.filter((r) => r.toSea).map((r) => ({ cell: r.cells.find((i) => sea[i]) ?? r.cells[r.cells.length - 1], flow: r.areaKm2 / VALLEYS.flowKm2 }));
+  const coralRock = coralBody({ elevation, sea, rock, swell: traits.swell, mouths });
   const deepWall = deepWalls({ elevation, sea, slope: traits.slope });
   const base = { seed, elevation, level, sea, river, flow, lakeDepth, seaDistM, riverDistM, rock, limestone, coralRock, deepWall, alluvium, ...traits, rivers, dammedLakes, oxbows, uplift };
 
+  const CLIFF = ELEMENTS.indexOf('cliff');
   const band = new Uint8Array(CELLS);
   const element = new Uint8Array(CELLS);
   const landform = new Uint8Array(CELLS);
@@ -238,9 +249,11 @@ export function generateGeography(seed: number): Geography {
     element[i] = ELEMENTS.indexOf(k.element);
     landform[i] = LANDFORMS.indexOf(k.landform);
   }
-  const cliff = Uint8Array.from(element, (e) => (ELEMENTS[e] === 'cliff' ? 1 : 0));
+  const cliff = markWhere((i) => element[i] === CLIFF);
   const caves = caveSites(seed, { elevation, sea, river, lakeDepth, limestone, cliff, coralRock, deepWall, slope: traits.slope, seaDistM, riverDistM, swell: traits.swell });
-  return { ...base, band, element, landform, caves, crystal: locateDeepest(elevation) };
+  const homelands = rankHomelands({ level, elevation, sea, river, lakeDepth, band, caves });
+  const home = homelands[0];
+  return { ...base, band, element, landform, caves, homeland: { x: home.x, y: home.y }, homelands, crystal: locateDeepest(elevation, home), worldDeepest: locateDeepest(elevation, null) };
 }
 
 /**
@@ -248,22 +261,33 @@ export function generateGeography(seed: number): Geography {
  * 基本勾配の深い端（段 1 で標高 −600 m）では最小の標高の升が平らに並ぶので、その中から
  * 「最小より高い升から最も遠い升」（最も深い窪みの奥）を選ぶ。それも並べば升の番号の小さい方
  */
-export function locateDeepest(elevation: Float32Array): DeepestPoint {
+export function locateDeepest(elevation: Float32Array, home: { x: number; y: number } | null): DeepestPoint {
+  // 始まりの土地の内だけを見る（null なら世界全体）
+  const c0 = home ? Math.round(home.x * GEO_PER_X) : 0;
+  const r0 = home ? Math.round(home.y * GEO_PER_Y) : 0;
+  const c1 = home ? c0 + GEO_PER_X : GEO_COLS;
+  const r1 = home ? r0 + GEO_PER_Y : GEO_ROWS;
+  const within: number[] = [];
   let min = Infinity;
-  for (let i = 0; i < CELLS; i++) if (elevation[i] < min) min = elevation[i];
+  for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) if (elevation[r * GEO_COLS + c] < min) min = elevation[r * GEO_COLS + c];
   const shallower = new Uint8Array(CELLS);
   let tiedCells = 0;
-  for (let i = 0; i < CELLS; i++) {
-    if (elevation[i] === min) tiedCells++;
-    else shallower[i] = 1;
-  }
+  for (let r = r0; r < r1; r++)
+    for (let c = c0; c < c1; c++) {
+      const i = r * GEO_COLS + c;
+      if (elevation[i] === min) {
+        tiedCells++;
+        within.push(i);
+      }
+    }
+  for (let i = 0; i < CELLS; i++) if (elevation[i] > min) shallower[i] = 1;
   const d = distanceFrom(shallower);
   let best = -1;
-  for (let i = 0; i < CELLS; i++) if (elevation[i] === min && (best < 0 || d[i] > d[best])) best = i;
+  for (const i of within) if (best < 0 || d[i] > d[best]) best = i;
   return {
     cell: best,
-    x: ((best % GEO_COLS) + 0.5) / GEO_COLS,
-    y: (Math.floor(best / GEO_COLS) + 0.5) / GEO_ROWS,
+    x: ((best % GEO_COLS) + 0.5) / GEO_PER_X,
+    y: (Math.floor(best / GEO_COLS) + 0.5) / GEO_PER_Y,
     elevationM: min,
     tiedCells,
     shallowerDistM: d[best],
@@ -281,7 +305,7 @@ export function geographyFor(seed: number): Geography {
   if (!g) {
     g = generateGeography(seed);
     cache.set(seed, g);
-    if (cache.size > 8) cache.delete(cache.keys().next().value as number);
+    if (cache.size > 2) cache.delete(cache.keys().next().value as number);
   }
   return g;
 }
@@ -335,38 +359,93 @@ export function bandWeights(x: number, y: number): Partial<Record<BandId, number
   const pts: [number, number, number][] = [[x, y, 4], [x + dx, y, 1], [x - dx, y, 1], [x, y + dx, 1], [x, y - dx, 1]];
   const out: Partial<Record<BandId, number>> = {};
   for (const [px, py, w] of pts) {
-    const b = bandAt(Math.min(1, Math.max(0, px)), Math.min(1, Math.max(0, py)));
+    const b = bandAt(Math.min(WORLD_SPAN, Math.max(0, px)), Math.min(WORLD_SPAN, Math.max(0, py)));
     out[b] = (out[b] ?? 0) + w / 8;
   }
   return out;
 }
 
-/**
- * 地形の段 level の場所の y：本人の今いる x の列を北から南へ見て、段が初めて level に届く所。
- * 以前 y の値で書かれていた行き先・生まれる高さを、同じ段の地形へ移すのに使う
- */
-export function yAtLevel(x: number, level: number): number {
+/* ─────────────── 始まりの土地（故郷） ─────────────── */
+
+/** 始まりの土地の北西の角（座標の単位）。広さは1単位四方（以前の世界1つ分、約37km²）。創世と湧きの場所はすべてこの内 */
+export const homeland = (): { x: number; y: number } => activeGeography().homeland;
+/** 始まりの土地の中での横の位置 u（0〜1。以前の世界の x）→ 世界の x */
+export const homelandX = (u: number): number => homeland().x + u;
+
+/** 列 c の行 [r0, r1) を北から見て、段が初めて level に届く所の行（小数）。届かなければ −1 */
+function firstRowAtLevel(c: number, level: number, r0: number, r1: number): number {
   const g = activeGeography();
-  const c = Math.max(0, Math.min(GEO_COLS - 1, Math.floor(x * GEO_COLS)));
-  let prev = g.level[c];
-  if (level <= prev) return 0.5 / GEO_ROWS;
-  for (let r = 1; r < GEO_ROWS; r++) {
+  let prev = g.level[r0 * GEO_COLS + c];
+  if (level <= prev) return r0;
+  for (let r = r0 + 1; r < r1; r++) {
     const v = g.level[r * GEO_COLS + c];
-    if (v >= level) {
-      const k = v > prev ? (level - prev) / (v - prev) : 0;
-      return (r - 0.5 + k) / GEO_ROWS;
-    }
+    if (v >= level) return r - 0.5 + (v > prev ? (level - prev) / (v - prev) : 0);
     prev = v;
   }
-  return 1 - 0.5 / GEO_ROWS;
+  return -1;
+}
+
+/** 始まりの土地の中で、x の列を北から見て地形の段 level に届く所の y（創世・湧きの場所。届かなければ始まりの土地の南の縁） */
+export function homelandYAtLevel(x: number, level: number): number {
+  const c = colAt(x);
+  const r0 = Math.round(homeland().y * GEO_PER_Y);
+  const r1 = r0 + GEO_PER_Y;
+  const r = firstRowAtLevel(c, level, r0, r1);
+  if (r === r0) return (r0 + 0.5) / GEO_PER_Y;
+  return r < 0 ? (r1 - 0.5) / GEO_PER_Y : r / GEO_PER_Y;
+}
+
+const colAt = (x: number): number => Math.max(0, Math.min(GEO_COLS - 1, Math.floor(x * GEO_PER_X)));
+
+/**
+ * 地形の段 level の場所の y：x の列で、nearY に最も近い、段が level をまたぐ所。
+ * 以前 y の値で書かれていた行き先・生まれる高さを、同じ段の地形へ移すのに使う
+ */
+export function yAtLevel(x: number, level: number, nearY: number): number {
+  const v = activeGeography().level;
+  const c = colAt(x);
+  const at = (r: number): number => v[r * GEO_COLS + c];
+  const from = Math.max(0, Math.min(GEO_ROWS - 1, Math.floor(nearY * GEO_PER_Y)));
+  if (at(from) === level) return nearY;
+  // r−1 と r の間でまたぐ所（どちら向きでも）
+  const cross = (r: number): number | null => {
+    const a = at(r - 1);
+    const b = at(r);
+    return a !== b && (a - level) * (b - level) <= 0 ? (r - 0.5 + (level - a) / (b - a)) / GEO_PER_Y : null;
+  };
+  let near = from;
+  for (let d = 0; d < GEO_ROWS; d++) {
+    const north = from - d;
+    const south = from + 1 + d;
+    let best: number | null = null;
+    for (const r of [north, south]) {
+      if (r < 1 || r >= GEO_ROWS) continue;
+      const y = cross(r);
+      if (y !== null && (best === null || Math.abs(y - nearY) < Math.abs(best - nearY))) best = y;
+      if (Math.abs(at(r) - level) < Math.abs(at(near) - level)) near = r;
+    }
+    if (best !== null) return best;
+    if (north < 1 && south >= GEO_ROWS) break;
+  }
+  // この列に段がなければ、いちばん近い段の所
+  return (near + 0.5) / GEO_PER_Y;
 }
 
 /** 段の範囲 [lo, hi] の内へ、本人の今いる x の列で y を寄せる（以前の clamp(y, lo, hi) を地形の段で） */
 export function clampToLevels(x: number, y: number, lo: number, hi: number): number {
   const L = terrainLevelAt(x, y);
-  if (L < lo) return yAtLevel(x, lo);
-  if (L > hi) return yAtLevel(x, hi);
-  return y;
+  if (L >= lo && L <= hi) return y;
+  // 同じ列で、ならした段が範囲に入るいちばん近い行（範囲の内に必ず入る所を返す）
+  const r0 = Math.max(0, Math.min(GEO_ROWS - 1, Math.floor(y * GEO_PER_Y)));
+  for (let d = 0; d < GEO_ROWS; d++) {
+    for (const r of [r0 - d, r0 + d]) {
+      if (r < 0 || r >= GEO_ROWS) continue;
+      const yy = (r + 0.5) / GEO_PER_Y;
+      const v = terrainLevelAt(x, yy);
+      if (v >= lo && v <= hi) return yy;
+    }
+  }
+  return yAtLevel(x, L < lo ? lo : hi, y);
 }
 
 /** 帯域の升の数（面積の比を外から読む） */
@@ -376,43 +455,45 @@ export function bandAreas(g: Geography): Record<BandId, number> {
   return out;
 }
 
-/** 本人の今いる x の列で、帯域 band の升の y の中ほど（飛び地があって中ほどが別の帯域なら、最も近い band の升。なければ段の範囲の中ほどの y） */
+/** 始まりの土地の中で、x の列の帯域 band の升の y の中ほど（飛び地があって中ほどが別の帯域なら、最も近い band の升。なければ段の範囲の中ほどの y） */
 export function bandMidY(x: number, band: BandId): number {
   const g = activeGeography();
-  const c = Math.max(0, Math.min(GEO_COLS - 1, Math.floor(x * GEO_COLS)));
+  const c = Math.max(0, Math.min(GEO_COLS - 1, Math.floor(x * GEO_PER_X)));
   let sum = 0;
   let n = 0;
-  for (let r = 0; r < GEO_ROWS; r++)
+  const r0 = Math.round(homeland().y * GEO_PER_Y);
+  for (let r = r0; r < r0 + GEO_PER_Y; r++)
     if (g.band[r * GEO_COLS + c] === band) {
       sum += r + 0.5;
       n++;
     }
-  if (n > 0) return nearestYInBands(x, sum / n / GEO_ROWS, [band]);
+  if (n > 0) return nearestYInBands(x, sum / n / GEO_PER_Y, [band]);
   const [lo, hi] = BAND_DEFINITIONS[band].level;
-  return yAtLevel(x, (lo + Math.min(1, hi)) / 2);
+  return homelandYAtLevel(x, (lo + Math.min(1, hi)) / 2);
 }
 
-/** x の範囲 [x0, x1] の中で、帯域 bands のどれかの場所を、乱数 u・v（0〜1）から決める（決まらなければ段の範囲の中ほど） */
+/** 始まりの土地の中の横の位置 [x0, x1]（0〜1）で、帯域 bands のどれかの場所を、乱数 u・v（0〜1）から決める（決まらなければ段の範囲の中ほど） */
 export function pointInBands(bands: readonly BandId[], u: number, v: number, x0 = 0.04, x1 = 0.96): { x: number; y: number } {
   const g = activeGeography();
-  const x = x0 + (x1 - x0) * u;
-  const c = Math.max(0, Math.min(GEO_COLS - 1, Math.floor(x * GEO_COLS)));
+  const x = homelandX(x0 + (x1 - x0) * u);
+  const c = Math.max(0, Math.min(GEO_COLS - 1, Math.floor(x * GEO_PER_X)));
   const rows: number[] = [];
-  for (let r = 0; r < GEO_ROWS; r++) if (bands.includes(g.band[r * GEO_COLS + c] as BandId)) rows.push(r);
+  const r0 = Math.round(homeland().y * GEO_PER_Y);
+  for (let r = r0; r < r0 + GEO_PER_Y; r++) if (bands.includes(g.band[r * GEO_COLS + c] as BandId)) rows.push(r);
   if (rows.length === 0) return { x, y: bandMidY(x, bands[0]) };
   const r = rows[Math.min(rows.length - 1, Math.floor(v * rows.length))];
-  return { x, y: (r + 0.5) / GEO_ROWS };
+  return { x, y: (r + 0.5) / GEO_PER_Y };
 }
 
 /** 本人の今いる x の列で、帯域 bands のどれかの升のうち y に最も近い所の y（なければ y のまま） */
 export function nearestYInBands(x: number, y: number, bands: readonly BandId[]): number {
   const g = activeGeography();
-  const c = Math.max(0, Math.min(GEO_COLS - 1, Math.floor(x * GEO_COLS)));
-  const r0 = Math.max(0, Math.min(GEO_ROWS - 1, Math.floor(y * GEO_ROWS)));
+  const c = Math.max(0, Math.min(GEO_COLS - 1, Math.floor(x * GEO_PER_X)));
+  const r0 = Math.max(0, Math.min(GEO_ROWS - 1, Math.floor(y * GEO_PER_Y)));
   for (let d = 0; d < GEO_ROWS; d++) {
     for (const r of d === 0 ? [r0] : [r0 - d, r0 + d]) {
       if (r < 0 || r >= GEO_ROWS) continue;
-      if (bands.includes(g.band[r * GEO_COLS + c] as BandId)) return d === 0 ? y : (r + 0.5) / GEO_ROWS;
+      if (bands.includes(g.band[r * GEO_COLS + c] as BandId)) return d === 0 ? y : (r + 0.5) / GEO_PER_Y;
     }
   }
   return y;

@@ -1,7 +1,7 @@
 /**
  * 近くの相手を速く探すための空間の区切り（一様グリッド）
  *
- * 0〜1 の正規化座標を cellSize の升目に区切り、各升目に個体の添字を入れておく。
+ * 世界の座標（0〜WORLD_SPAN）を cellSize の升目に区切り、各升目に個体の添字を入れておく。
  * 半径 r の問い合わせは、その円にかかる升目の中だけを調べる。全員と比べると O(n²) になる処理を、
  * 人数にほぼ比例する手間に抑える。
  *
@@ -17,6 +17,8 @@
  * 将来は、創発した領域（集落・街・国）をこの区切りの上位の単位として使う。
  */
 
+import { WORLD_SPAN } from '../data/worldScale';
+
 export interface Positioned {
   x: number;
   y: number;
@@ -25,6 +27,7 @@ export interface Positioned {
 export class SpatialGrid<T extends Positioned> {
   private readonly cols: number;
   private readonly cells: number[][];
+  private readonly used: number[][] = [];
   private items: readonly T[] = [];
   /** 配列が書き換わって、次の問い合わせの前に区切り直す必要がある */
   private stale = false;
@@ -37,7 +40,7 @@ export class SpatialGrid<T extends Positioned> {
   movedRebuilds = 0;
 
   constructor(private readonly cellSize: number) {
-    this.cols = Math.max(1, Math.ceil(1 / cellSize));
+    this.cols = Math.max(1, Math.ceil(WORLD_SPAN / cellSize));
     this.cells = Array.from({ length: this.cols * this.cols }, () => []);
   }
 
@@ -50,7 +53,9 @@ export class SpatialGrid<T extends Positioned> {
     this.items = items;
     this.stale = false;
     this.rebuilds++;
-    for (const c of this.cells) c.length = 0;
+    // 升は多いので、前の区切りで使った升だけを空にする
+    for (const c of this.used) c.length = 0;
+    this.used.length = 0;
     if (this.posX.length < items.length) {
       this.posX = new Float64Array(Math.max(items.length, this.posX.length * 2, 64));
       this.posY = new Float64Array(this.posX.length);
@@ -58,7 +63,9 @@ export class SpatialGrid<T extends Positioned> {
     for (let i = 0; i < items.length; i++) {
       this.posX[i] = items[i].x;
       this.posY[i] = items[i].y;
-      this.cells[this.cellIndex(items[i].y) * this.cols + this.cellIndex(items[i].x)].push(i);
+      const cell = this.cells[this.cellIndex(items[i].y) * this.cols + this.cellIndex(items[i].x)];
+      if (cell.length === 0) this.used.push(cell);
+      cell.push(i);
     }
   }
 

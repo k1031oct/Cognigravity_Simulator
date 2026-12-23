@@ -21,7 +21,7 @@ import {
 import { clamp } from '../utils/math';
 import { noteCausal } from './EmergenceMeter';
 import { kirimizuAt, kirimizuPlaceOf, takeKirimizuAt } from './KirimizuPlaces';
-import { noteConsumed, noteEmptyAt, noteOthersMoved, snapshotPlaces } from './KirimizuMeter';
+import { noteConsumed, noteEmptyAt, noteOthersMoved, placesDropped, snapshotPlaces } from './KirimizuMeter';
 import { departOnExcursion, excursionHeldBack } from '../models/AgentBehavior';
 import { noteSnapshot } from './IgnitionFunnel';
 import { getSpeciesDefinition, harvestProduct, takeFood } from '../models/EcosystemGrid';
@@ -291,7 +291,7 @@ function executeNativeCountermeasure(state: SimulationWorldState, counter: Count
           noteCausal(state, `${mk}神殿に着いておらず使わなかった（種族）:${owner.species}`);
           // 場所なしに支払い・在庫減少・濁り低下が起きていないかの確認（起きていれば数える。構造上は0）
           if (owner.wealth < wealth0) noteCausal(state, `${mk}場所なしに起きた:支払い`);
-          if (state.kirimizuPlaces.some((v, i) => v < before[i])) noteCausal(state, `${mk}場所なしに起きた:在庫減少`);
+          if (placesDropped(state, before)) noteCausal(state, `${mk}場所なしに起きた:在庫減少`);
           noteOthersMoved(state, '神殿の代替に着いていない（LearningCountermeasures）', before, null);
           if (owner.noise < noise0) noteCausal(state, `${mk}場所なしに起きた:濁り低下`);
           return false;

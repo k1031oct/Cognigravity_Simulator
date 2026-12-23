@@ -4,6 +4,7 @@
  */
 import type { SimulationWorldState } from '../models/WorldState';
 import { bumpFamily } from './FamilyMeter';
+import { changedSince, markPlaces, type PlacesMark } from './KirimizuPlaces';
 
 export const KQ = '霧水在庫:';
 const bump = (state: SimulationWorldState, k: string, n = 1): void => bumpFamily(state, KQ + k, n);
@@ -17,6 +18,12 @@ export function noteCondensed(state: SimulationWorldState, place: number, amount
 /** 蒸発：場所ごとの量（同じ場所） */
 export function noteEvaporated(state: SimulationWorldState, place: number, amount: number): void {
   bump(state, `蒸発:量:${place}`, amount);
+}
+
+/** 始まりの土地の外の凝結・蒸発の量の合計 */
+export function noteOutside(state: SimulationWorldState, condensed: number, evaporated: number): void {
+  bump(state, '凝結:量:始まりの土地の外', condensed);
+  bump(state, '蒸発:量:始まりの土地の外', evaporated);
 }
 
 /** 山の民が恵んだ：本人のいる場所ごとの量と件数（BandStages.mistStage） */
@@ -35,18 +42,22 @@ export function noteEmptyAt(state: SimulationWorldState, path: string, place: nu
   bump(state, `着いた場所の在庫がなかった:${path}:${place}`);
 }
 
-/** 在庫の全ての場所の写し（前後を比べるためだけ） */
-export const snapshotPlaces = (state: SimulationWorldState): number[] => state.kirimizuPlaces.slice();
+/** 在庫の前の状態の印（前後を比べるためだけ） */
+export const snapshotPlaces = (state: SimulationWorldState): PlacesMark => markPlaces(state);
 
 /**
  * 前後を比べ、本人の場所（own。null なら場所なし）以外で在庫が動いた場所の数を「着いていない場所の在庫が動いた」に数える。
  * 経路ごと。構造上は0
  */
-export function noteOthersMoved(state: SimulationWorldState, path: string, before: number[], own: number | null): number {
+export function noteOthersMoved(state: SimulationWorldState, path: string, before: PlacesMark, own: number | null): number {
   const s = state.kirimizuPlaces;
   let n = 0;
-  for (let i = 0; i < s.length; i++) if (i !== own && s[i] !== before[i]) n++;
+  for (const [i, v] of changedSince(before)) if (i !== own && s[i] !== v) n++;
   bump(state, `比べた:${path}`);
   if (n > 0) bump(state, `着いていない場所の在庫が動いた:${path}`, n);
   return n;
 }
+
+/** 印の後に在庫の減った場所があるか */
+export const placesDropped = (state: SimulationWorldState, before: PlacesMark): boolean =>
+  [...changedSince(before)].some(([i, v]) => state.kirimizuPlaces[i] < v);

@@ -450,7 +450,9 @@ export class WorldRenderer3D {
 
   /** 手動確認モード：対象の位置（正規化座標 x・y と足元の高さ z m）を置く。null で解除 */
   setManualPose(p: { id: number; x: number; y: number; z: number } | null): void {
-    this.manualPose = p ? { id: p.id, x: p.x * this.sizeM, y: p.y * this.sizeM, z: p.z } : null;
+    // p は世界の座標。場面は窓の角からの座標
+    const o = this.rawScene?.origin ?? { x: 0, y: 0 };
+    this.manualPose = p ? { id: p.id, x: (p.x - o.x) * this.sizeM, y: (p.y - o.y) * this.sizeM, z: p.z } : null;
   }
 
   /** 海面の高さ（m。場面がまだなければ 0） */
@@ -620,7 +622,10 @@ export class WorldRenderer3D {
   }
 
   /** 視点のプリセット：正規化座標の位置へ寄る（選んだ個体・プレイヤー） */
-  viewFocus(nx: number, ny: number): void {
+  viewFocus(wx: number, wy: number): void {
+    const o = this.rawScene?.origin ?? { x: 0, y: 0 };
+    const nx = wx - o.x;
+    const ny = wy - o.y;
     const z = this.rawScene ? groundAt(this.rawScene, nx, ny) : 0;
     this.lookAt(nx * this.sizeM, ny * this.sizeM, z, 90, 0.6);
   }

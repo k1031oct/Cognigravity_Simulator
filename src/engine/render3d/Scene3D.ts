@@ -10,10 +10,10 @@
 import type { SimulationWorldState } from '../../models/WorldState';
 import { computeEnvClocks } from '../../models/WorldState';
 import type { EnvClocks, Species } from '../../models/types';
-import { COARSE_COLS, COARSE_ROWS, GROUND_COLS, GROUND_ROWS, coarseIndex, spaceHash } from '../../models/SpaceTypes';
+import { COARSE_COLS, COARSE_PER_X, COARSE_PER_Y, GROUND_COLS, GROUND_PER_X, GROUND_PER_Y, GROUND_ROWS, coarseIndex, spaceHash } from '../../models/SpaceTypes';
 import { bilinear } from '../../models/TerrainTypes';
 import { type BandId } from '../../data/biomes';
-import { bandAt, pointInBands } from '../../models/Geography';
+import { bandAt, homeland, pointInBands } from '../../models/Geography';
 import { ECO_SPECIES } from '../../data/ecologyAndIndustries';
 import { harvestDefOfEco } from '../../data/harvestDefinitions';
 import { seaLevelOf } from '../../data/terrain';
@@ -24,6 +24,32 @@ import {
 } from '../../data/placeModels';
 import { HARVEST_DEFINITIONS } from '../../data/harvestDefinitions';
 import { clamp } from '../../utils/math';
+import { WORLD_SPAN } from '../../data/worldScale';
+
+/*
+ * 3D の場面は始まりの土地（1単位四方）の窓だけを作る（世界全体の地面の升は描くには多すぎる）。
+ * 場面の中の位置は、窓の北西の角（Scene3D.origin）からの座標（0〜1）。窓の外の物は置かない。
+ * atmosphereOf を単独で呼ぶ時（2D の地図）は世界全体。
+ */
+interface View {
+  /** 北西の角と広さ（世界の座標） */
+  x: number;
+  y: number;
+  span: number;
+}
+const worldView = (): View => ({ x: 0, y: 0, span: WORLD_SPAN });
+const homeView = (): View => ({ ...homeland(), span: 1 });
+const inView = (v: View, p: { x: number; y: number }): boolean => p.x >= v.x && p.y >= v.y && p.x <= v.x + v.span && p.y <= v.y + v.span;
+/** 升の並び（全体 cols 列）から窓の分だけを抜き出す */
+function crop<T>(all: readonly T[], cols: number, perX: number, perY: number, v: View): T[] {
+  const c0 = Math.round(v.x * perX);
+  const r0 = Math.round(v.y * perY);
+  const w = v.span * perX;
+  const h = v.span * perY;
+  const out = new Array<T>(w * h);
+  for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) out[r * w + c] = all[(r0 + r) * cols + c0 + c];
+  return out;
+}
 
 /* ─────────────────────── 場面の型 ─────────────────────── */
 
@@ -125,6 +151,8 @@ export interface Fog {
 
 export interface Scene3D {
   tick: number;
+  /** 場面の窓の北西の角（世界の座標）。場面の中の位置はここからの座標 */
+  origin: { x: number; y: number };
   terrain: { cols: number; rows: number; cellWM: number; cellHM: number; height: readonly number[]; /** 地面の升ごと（行×列）の帯域と表面の材 */ surfaces: { band: BandId; material: string }[] };
   sea: Sea;
   sky: Sky;
@@ -157,18 +185,20 @@ export function skyOf(env: EnvClocks, meanMist: number): Sky {
 
 /* ─────────────────────── 海と潮 ─────────────────────── */
 
-function seaOf(state: SimulationWorldState, env: EnvClocks, prevTide: number, wind: number): Sea {
+function seaOf(state: SimulationWorldState, env: EnvClocks, prevTide: number, wind: number, v: View): Sea {
   const level = state.space.terrain.seaLevel;
   const before = seaLevelOf(prevTide);
   const d = level - before;
   const trend = Math.abs(d) < 0.02 ? 'slack' : d > 0 ? 'rising' : 'falling';
   const h = state.space.terrain.height;
   const shoreline: number[] = [];
-  for (let c = 0; c < GROUND_COLS; c++) {
-    let y = 1;
-    for (let r = 0; r < GROUND_ROWS; r++) {
+  const c0 = Math.round(v.x * GROUND_PER_X);
+  const r0 = Math.round(v.y * GROUND_PER_Y);
+  for (let c = c0; c < c0 + v.span * GROUND_PER_X; c++) {
+    let y = v.span;
+    for (let r = r0; r < r0 + v.span * GROUND_PER_Y; r++) {
       if (h[r * GROUND_COLS + c] < level) {
-        y = r / GROUND_ROWS;
+        y = (r - r0) / GROUND_PER_Y;
         break;
       }
     }
@@ -180,8 +210,7 @@ function seaOf(state: SimulationWorldState, env: EnvClocks, prevTide: number, wi
 
 /* ─────────────────────── 霧 ─────────────────────── */
 
-function fogOf(state: SimulationWorldState, sky: Sky): Fog {
-  const density = state.space.field.mist.slice();
+function fogOf(sky: Sky, density: number[], v: View): Fog {
   const max = density.reduce((m, v) => Math.max(m, v), 0);
   // 昼は白、夜は月の光で青白く、新月の闇では暗い灰
   const night = 1 - sky.daylight;
@@ -189,8 +218,8 @@ function fogOf(state: SimulationWorldState, sky: Sky): Fog {
   const blue = Math.min(255, lum + Math.round(night * 25));
   const hex = (v: number): string => v.toString(16).padStart(2, '0');
   return {
-    cols: COARSE_COLS,
-    rows: COARSE_ROWS,
+    cols: v.span * COARSE_PER_X,
+    rows: v.span * COARSE_PER_Y,
     density,
     color: `#${hex(lum)}${hex(lum)}${hex(blue)}`,
     layerTopM: 20 + 180 * max,
@@ -258,6 +287,7 @@ function wetOf(state: SimulationWorldState, x: number, y: number, z: number, sea
 
 function ledgerCreatures(state: SimulationWorldState, sea: number, out: CreatureInstance[]): number {
   let skipped = 0;
+  const o = homeland();
   const seed = state.worldSeed;
   ECO_SPECIES.forEach((def, si) => {
     const hd = harvestDefOfEco(def.id);
@@ -283,7 +313,7 @@ function ledgerCreatures(state: SimulationWorldState, sea: number, out: Creature
         }
         const [gMin, gMax] = model.group;
         out.push({
-          creature: model.id, x, y, z,
+          creature: model.id, x: x - o.x, y: y - o.y, z,
           yaw: yawOf(state, model.facing, x, y, hz, null),
           scale: model.juvenileScale + (1 - model.juvenileScale) * (0.6 + 0.4 * hx),
           count: Math.max(1, Math.round((gMin + (gMax - gMin) * hz) * (0.4 + 0.6 * fill))),
@@ -298,7 +328,9 @@ function ledgerCreatures(state: SimulationWorldState, sea: number, out: Creature
 }
 
 function threatCreatures(state: SimulationWorldState, sea: number, out: CreatureInstance[]): void {
+  const v = homeView();
   for (const t of state.threats) {
+    if (!inView(v, t)) continue;
     const hd = HARVEST_DEFINITIONS.find((d) => d.threat === t.kind);
     const model = hd ? creatureModelOf(hd.id) : undefined;
     if (!model) continue; // 記憶クラゲは生物21種の外
@@ -307,7 +339,7 @@ function threatCreatures(state: SimulationWorldState, sea: number, out: Creature
     const z = zOf(model, ground, sea, h) ?? (model.layer === 'ground' ? Math.max(ground, sea) : Math.min(sea - 0.5, Math.max(ground + 0.5, sea - 1)));
     const heading = Math.atan2(t.homeY - t.y, 0) + (t.retreating ? 0 : Math.PI);
     out.push({
-      creature: model.id, x: t.x, y: t.y, z, yaw: yawOf(state, model.facing, t.x, t.y, h, heading),
+      creature: model.id, x: t.x - v.x, y: t.y - v.y, z, yaw: yawOf(state, model.facing, t.x, t.y, h, heading),
       scale: t.size ?? 1, count: 1, moving: true, wet: wetOf(state, t.x, t.y, z, sea), source: 'threat', id: t.id,
     });
   }
@@ -321,8 +353,9 @@ function threatCreatures(state: SimulationWorldState, sea: number, out: Creature
     const h = spaceHash(state.worldSeed ^ 0x7e12, w.id);
     const x = p.x + (h - 0.5) * p.radius;
     const y = p.y + (spaceHash(state.worldSeed ^ 0x7e13, w.id) - 0.5) * p.radius;
+    if (!inView(v, { x, y })) continue;
     const z = heightAt(state, x, y);
-    out.push({ creature: model.id, x, y, z, yaw: h * Math.PI * 2, scale: w.size, count: 1, moving: false, wet: wetOf(state, x, y, z, sea), source: 'den' });
+    out.push({ creature: model.id, x: x - v.x, y: y - v.y, z, yaw: h * Math.PI * 2, scale: w.size, count: 1, moving: false, wet: wetOf(state, x, y, z, sea), source: 'den' });
   }
 }
 
@@ -365,13 +398,15 @@ function placesOf(state: SimulationWorldState, sea: number): PlaceInstance[] {
     }
     return best;
   };
+  const v = homeView();
   const push = (model: PlaceModel, x: number, y: number, key: number, integrity: number, blocked: number, nested: boolean, radiusM?: number): void => {
+    if (!inView(v, { x, y })) return;
     const ground = heightAt(state, x, y);
     const z = placeZ(model, ground);
     const h = spaceHash(state.worldSeed ^ 0x9a01, key);
     const [w, d] = radiusM ? [Math.max(model.footprintM[0], radiusM * 2), Math.max(model.footprintM[1], radiusM * 2)] : model.footprintM;
     out.push({
-      model: model.id, label: model.label, x, y, z, yaw: placeYaw(state, model, x, y, h, nearest(x, y)),
+      model: model.id, label: model.label, x: x - v.x, y: y - v.y, z, yaw: placeYaw(state, model, x, y, h, nearest(x, y)),
       widthM: w, depthM: d, heightM: model.heightM, damage: damageStageOf(model, integrity), blocked,
       wet: z < sea ? 1 : state.space.field.mist[coarseIndex(x, y)], nested,
     });
@@ -400,27 +435,32 @@ export function personZAt(state: SimulationWorldState, x: number, y: number, spe
 }
 
 function peopleOf(state: SimulationWorldState, sea: number): PersonInstance[] {
-  return state.agents.map((a) => {
+  const v = homeView();
+  return state.agents.filter((a) => inView(v, a)).map((a) => {
     const z = personZAt(state, a.x, a.y, a.species, sea);
     const goal = a.trip ? (a.trip.phase === 'back' ? { x: a.trip.fromX, y: a.trip.fromY } : { x: a.trip.toX, y: a.trip.toY }) : a.foodSource ?? a.demandAt;
     const heading =
       Math.hypot(a.vx, a.vy) > 1e-7 ? Math.atan2(a.vy, a.vx) : goal && Math.hypot(goal.x - a.x, goal.y - a.y) > 1e-6 ? Math.atan2(goal.y - a.y, goal.x - a.x) : null;
-    return { species: a.species, x: a.x, y: a.y, z, indoors: a.spatial.placeId !== null, id: a.id, heading };
+    return { species: a.species, x: a.x - v.x, y: a.y - v.y, z, indoors: a.spatial.placeId !== null, id: a.id, heading };
   });
 }
 
 /* ─────────────────────── 組み立て ─────────────────────── */
 
 /** 空・海・霧だけ（2D の画面でも、月・潮・濃霧を HUD ではなく描画で表すのに使う） */
-export function atmosphereOf(state: SimulationWorldState, env: EnvClocks): { sky: Sky; sea: Sea; fog: Fog } {
+export function atmosphereOf(state: SimulationWorldState, env: EnvClocks, v: View = worldView()): { sky: Sky; sea: Sea; fog: Fog } {
   const f = state.space.field;
-  const meanMist = f.mist.reduce((s, v) => s + v, 0) / f.mist.length;
+  const window = (a: readonly number[]): number[] => crop(a, COARSE_COLS, COARSE_PER_X, COARSE_PER_Y, v);
+  const mist = window(f.mist);
+  const windX = window(f.windX);
+  const windY = window(f.windY);
+  const meanMist = mist.reduce((s, m) => s + m, 0) / mist.length;
   let wind = 0;
-  for (let i = 0; i < f.windX.length; i++) wind += Math.hypot(f.windX[i], f.windY[i]);
-  wind = clamp(wind / f.windX.length, 0, 1);
+  for (let i = 0; i < windX.length; i++) wind += Math.hypot(windX[i], windY[i]);
+  wind = clamp(wind / windX.length, 0, 1);
   const prev = state.tick > 0 ? computeEnvClocks({ ...state, tick: state.tick - 1 }, false).tideLevel : env.tideLevel;
   const sky = skyOf(env, meanMist);
-  return { sky, sea: seaOf(state, env, prev, wind), fog: fogOf(state, sky) };
+  return { sky, sea: seaOf(state, env, prev, wind, v), fog: fogOf(sky, mist, v) };
 }
 
 /** 台帳の群れ・群生だけ（重いので、観察再生では 12 Tick ごとに組み直して使い回す） */
@@ -435,18 +475,20 @@ export function buildScene3D(
   env: EnvClocks = computeEnvClocks(state, false),
   opts: { ledger?: { creatures: CreatureInstance[]; skipped: number } } = {}
 ): Scene3D {
-  const { sky, sea, fog } = atmosphereOf(state, env);
+  const view = homeView();
+  const { sky, sea, fog } = atmosphereOf(state, env, view);
   const ledger = opts.ledger ?? ledgerCreaturesOf(state, sea.level);
   const creatures: CreatureInstance[] = [...ledger.creatures];
   const skipped = ledger.skipped;
   threatCreatures(state, sea.level, creatures);
   return {
     tick: state.tick,
+    origin: { x: view.x, y: view.y },
     terrain: {
-      cols: GROUND_COLS, rows: GROUND_ROWS, cellWM: state.scale.sizeM / GROUND_COLS, cellHM: state.scale.sizeM / GROUND_ROWS,
-      height: state.space.terrain.height,
-      surfaces: Array.from({ length: GROUND_ROWS * GROUND_COLS }, (_, i) => {
-        const band = bandAt(((i % GROUND_COLS) + 0.5) / GROUND_COLS, (Math.floor(i / GROUND_COLS) + 0.5) / GROUND_ROWS);
+      cols: GROUND_PER_X, rows: GROUND_PER_Y, cellWM: state.scale.sizeM / GROUND_PER_X, cellHM: state.scale.sizeM / GROUND_PER_Y,
+      height: crop(state.space.terrain.height, GROUND_COLS, GROUND_PER_X, GROUND_PER_Y, view),
+      surfaces: Array.from({ length: GROUND_PER_Y * GROUND_PER_X }, (_, i) => {
+        const band = bandAt(view.x + ((i % GROUND_PER_X) + 0.5) / GROUND_PER_X, view.y + (Math.floor(i / GROUND_PER_X) + 0.5) / GROUND_PER_Y);
         return { band, material: GROUND_SURFACES[band].material };
       }),
     },

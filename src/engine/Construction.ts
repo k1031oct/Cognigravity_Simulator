@@ -28,7 +28,7 @@ import type { Venue } from '../models/VenueTypes';
 import { venueAt, venueFor } from './Venues';
 import { genericName, venueDescriptor } from '../models/ItemNaming';
 import { personName } from '../data/organizations';
-import { metersToNorm } from '../data/worldScale';
+import { metersToNorm, clampWorld } from '../data/worldScale';
 import { purposeOf } from './CommunityPatterns';
 import { knowsRecipe } from './InformationPropagation';
 import { reportDeed } from './Renown';
@@ -126,7 +126,7 @@ function reviewConstruction(state: SimulationWorldState): void {
         kind: 'gather',
         territoryId: owner.territoryId,
         targetId: p.id,
-        x: Math.min(0.95, Math.max(0.05, p.x + 0.08)),
+        x: clampWorld(p.x + 0.08, 0.05),
         y: p.y,
         slots: 2,
         expiresTick: state.tick + 80,

@@ -7,7 +7,7 @@
 
 import { perCalendarBeat } from '../../data/timeScale';
 import type { SimulationWorldState } from '../../models/WorldState';
-import { GROUND_COLS, GROUND_ROWS, groundIndex } from '../../models/SpaceTypes';
+import { GROUND_PER_X, GROUND_PER_Y, groundIndex } from '../../models/SpaceTypes';
 
 /** 1回通るごとの踏み固め（残りの柔らかさに掛かる）と、1ティックに戻る割合（半分に戻るまで約29日） */
 const TREAD = 0.012;
@@ -20,7 +20,7 @@ const LEAP = 0.1;
 
 /** 線分の上の升を順に見る（始まりの升は含めない） */
 function eachCell(ax: number, ay: number, bx: number, by: number, f: (cell: number) => void): void {
-  const steps = Math.max(1, Math.ceil(Math.max(Math.abs(bx - ax) * GROUND_COLS, Math.abs(by - ay) * GROUND_ROWS) * 2));
+  const steps = Math.max(1, Math.ceil(Math.max(Math.abs(bx - ax) * GROUND_PER_X, Math.abs(by - ay) * GROUND_PER_Y) * 2));
   let last = groundIndex(ax, ay);
   for (let i = 1; i <= steps; i++) {
     const c = groundIndex(ax + ((bx - ax) * i) / steps, ay + ((by - ay) * i) / steps);

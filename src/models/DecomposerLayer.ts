@@ -14,7 +14,7 @@
 
 import type { EcoZone } from '../data/ecologyAndIndustries';
 import { BANDS, bandZone } from '../data/biomes';
-import { bandAt } from './Geography';
+import { bandAt, homeland } from './Geography';
 import type { BandId } from '../data/biomes';
 import type { InformationPacket } from './InformationTypes';
 import {
@@ -109,9 +109,9 @@ export function createDecomposerState(patchesPerZone: number): DecomposerState {
   };
 }
 
-/** 位置のパッチ（x 方向に並ぶ） */
+/** 位置のパッチ（x 方向に並ぶ）。パッチは始まりの土地を分けたもので、その外は両端のパッチに入る */
 export function patchAt(x: number, patches: number): number {
-  return Math.max(0, Math.min(patches - 1, Math.floor(x * patches)));
+  return Math.max(0, Math.min(patches - 1, Math.floor((x - homeland().x) * patches)));
 }
 
 export function cellAt(d: DecomposerState, x: number, y: number): DecomposerCell {

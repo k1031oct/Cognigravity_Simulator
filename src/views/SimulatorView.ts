@@ -27,6 +27,7 @@ import { PolicyDropdown } from './PolicyDropdown';
 import { ManualInput } from './ManualInput';
 import { personZAt } from '../engine/render3d/Scene3D';
 import { renderInspector, renderLegendSlots, renderLogs, renderMetrics, renderPlayers } from './StatusContentRenderer';
+import { WORLD_SPAN } from '../data/worldScale';
 
 /** 創世の確認：1回目から 2回目までの猶予（ms） */
 const RESET_CONFIRM_MS = 4000;
@@ -254,7 +255,7 @@ export class SimulatorView {
       }
       // 非表示にした種族の個体は選べない
       const f = this.filterPanel.filter;
-      this.viewModel.selectAgentAt(p.x, p.y, 0.045 / this.worldRenderer.getZoom(), (a) => f.has(a.species));
+      this.viewModel.selectAgentAt(p.x, p.y, (0.045 * WORLD_SPAN) / this.worldRenderer.getZoom(), (a) => f.has(a.species));
       if (this.viewModel.getWorldState().selectedId !== null) this.status.open('agent');
     });
   }

@@ -6,10 +6,11 @@
  */
 
 import { COAST } from '../../data/landforms';
+import { openSwell } from './Swell';
 import { WORLD_SCALE } from '../../data/worldScale';
-import { CELLS, cellX, cellY, components, geoIndex, nearestFrom, openSwell, smoothstep } from './GeoGrid';
+import { CELLS, cellX, cellY, components, geoIndex, markWhere, nearestFrom, smoothstep } from './GeoGrid';
 
-export const seaOf = (elev: Float32Array): Uint8Array => Uint8Array.from(elev, (h) => (h < 0 ? 1 : 0));
+export const seaOf = (elev: Float32Array): Uint8Array => markWhere((i) => elev[i] < 0);
 
 /** 地層の筋（−1〜1）：硬い層と軟らかい層が交互に、岸へ斜めに走る */
 export function strataAt(x: number, y: number): number {
@@ -39,7 +40,7 @@ export function erodeCoast(elev: Float32Array, rock: Float32Array): Uint8Array {
 export function settleMud(elev: Float32Array): void {
   const sea = seaOf(elev);
   const swell = openSwell(sea, COAST.rays);
-  const land = Uint8Array.from(sea, (s) => 1 - s);
+  const land = sea.map((s) => 1 - s);
   const { dist } = nearestFrom(land);
   for (let i = 0; i < CELLS; i++) {
     if (!sea[i]) continue;
@@ -57,7 +58,7 @@ export function settleMud(elev: Float32Array): void {
 export function buildTombolo(elev: Float32Array, tied: { x: number; y: number } | null): Uint8Array {
   const sand = new Uint8Array(CELLS);
   if (!tied) return sand;
-  const land = Uint8Array.from(elev, (h) => (h >= 0 ? 1 : 0));
+  const land = markWhere((i) => elev[i] >= 0);
   const { label, sizes } = components(land);
   let main = 0;
   sizes.forEach((n, k) => {
@@ -66,7 +67,7 @@ export function buildTombolo(elev: Float32Array, tied: { x: number; y: number } 
   // 島の中心の升（削られて残った岩）
   let isle = label[geoIndex(tied.x, tied.y)];
   if (isle < 0 || isle === main) return sand;
-  const near = (id: number): Float32Array => nearestFrom(Uint8Array.from(label, (l) => (l === id ? 1 : 0))).dist;
+  const near = (id: number): Float32Array => nearestFrom(markWhere((i) => label[i] === id)).dist;
   const dIsle = near(isle);
   const dMain = near(main);
   let gap = Infinity;

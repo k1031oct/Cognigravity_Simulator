@@ -3,7 +3,6 @@
  */
 
 import { noteIgnition } from './IgnitionFunnel';
-import { clamp } from '../utils/math';
 import type { Species } from '../models/types';
 import type { SimulationWorldState } from '../models/WorldState';
 import { agentsChanged, appendWorldLog } from '../models/WorldState';
@@ -14,7 +13,8 @@ import { emergeCulture, emergeFaith } from './CultureLabels';
 import { getSpeciesDefinition, weatherAbandonedWarehouse } from '../models/EcosystemGrid';
 import { SEA_BANDS } from './NativeMetabolism';
 import { recordOrigin } from './NativeOrigin';
-import { clampToLevels, levelOf, yAtLevel } from '../models/Geography';
+import { clampToLevels, levelOf, homelandX, homelandYAtLevel } from '../models/Geography';
+import { clampWorld } from '../data/worldScale';
 
 /** Step 7: 海・山の場所からの環境収容力に応じた呼吸発生（定常バイオリズム波を形成） */
 /** 山の民の原型が生まれる霧の濃さ */
@@ -84,7 +84,7 @@ export function processPlaceGeneration(
           continue;
         }
         const src = exhalers[Math.floor(rng.next() * exhalers.length)];
-        const hx = clamp(src.x + rng.range(-0.04, 0.04), 0.05, 0.95);
+        const hx = clampWorld(src.x + rng.range(-0.04, 0.04), 0.05);
         const h = new WorldAgent(state.nextId++, 'highlander', hx, clampToLevels(hx, src.y - rng.range(0.02, 0.08), 0.4, 0.66), state, rng);
         h.genesis = 'prototype';
         noteIgnition(state, '原型が生まれた');
@@ -94,8 +94,8 @@ export function processPlaceGeneration(
         state.agents.push(h);
         agentsChanged(state);
       } else {
-        const sx = rng.range(0.12, 0.88);
-        const spawned = new WorldAgent(state.nextId++, sp, sx, yAtLevel(sx, rng.range(0.80, 0.92)), state, rng);
+        const sx = homelandX(rng.range(0.12, 0.88));
+        const spawned = new WorldAgent(state.nextId++, sp, sx, homelandYAtLevel(sx, rng.range(0.80, 0.92)), state, rng);
         // 元にあたる個体を選ぶ行がない（位置は乱数、条件は人数と海の食料の比の集計）。記録しない
         recordOrigin(state, spawned, '湧き', null, '元にあたる個体がコードにない（位置は乱数・条件は集計）');
         state.agents.push(spawned);

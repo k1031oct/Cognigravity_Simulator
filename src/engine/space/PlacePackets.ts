@@ -10,7 +10,7 @@
 import type { SimulationWorldState } from '../../models/WorldState';
 import type { WorldAgent } from '../../models/WorldAgent';
 import type { Building } from '../../models/SocialTypes';
-import { coarseIndex, COARSE_COLS, COARSE_ROWS, type PlaceEventKind, type PlaceKind, type PlacePacket } from '../../models/SpaceTypes';
+import { coarseIndex, COARSE_COLS, COARSE_PER_X, COARSE_PER_Y, COARSE_ROWS, type PlaceEventKind, type PlaceKind, type PlacePacket } from '../../models/SpaceTypes';
 import { metersToNorm } from '../../data/worldScale';
 import { clamp } from '../../utils/math';
 import { deepenCell, windSpeedAt } from './CoarseField';
@@ -203,10 +203,10 @@ export type PlaceIndex = Map<number, PlacePacket[]>;
 function indexPlaces(places: readonly PlacePacket[]): PlaceIndex {
   const out: PlaceIndex = new Map();
   for (const p of places) {
-    const c0 = Math.max(0, Math.floor((p.x - p.radius) * COARSE_COLS));
-    const c1 = Math.min(COARSE_COLS - 1, Math.floor((p.x + p.radius) * COARSE_COLS));
-    const r0 = Math.max(0, Math.floor((p.y - p.radius) * COARSE_ROWS));
-    const r1 = Math.min(COARSE_ROWS - 1, Math.floor((p.y + p.radius) * COARSE_ROWS));
+    const c0 = Math.max(0, Math.floor((p.x - p.radius) * COARSE_PER_X));
+    const c1 = Math.min(COARSE_COLS - 1, Math.floor((p.x + p.radius) * COARSE_PER_X));
+    const r0 = Math.max(0, Math.floor((p.y - p.radius) * COARSE_PER_Y));
+    const r1 = Math.min(COARSE_ROWS - 1, Math.floor((p.y + p.radius) * COARSE_PER_Y));
     for (let r = r0; r <= r1; r++)
       for (let c = c0; c <= c1; c++) {
         const list = out.get(r * COARSE_COLS + c);

@@ -38,7 +38,7 @@ import { checkMisledByRumor, confirmVeinRumor, recalledVeinTarget } from '../eng
 import { TOOL_WORK_BONUS } from '../data/worldConstants';
 import { seenGathering } from '../engine/space/SightChoices';
 import { AT_VENUE_M, gatherPlace, isAt, noteActivity, noteWatch, venueFor } from '../engine/Venues';
-import { metersToNorm } from '../data/worldScale';
+import { metersToNorm, clampWorld } from '../data/worldScale';
 import { REST_MEAL_ENERGY, thriftyForMeal } from '../engine/RestMeal';
 import { AMBER_KG, fitLoad } from '../engine/space/Load';
 import { stayIfTooYoung } from '../engine/ChildWork';
@@ -182,7 +182,7 @@ export function behaveHuman(
     // （id で地点を割り当てる式は使わない）。W の変化は、本人が実際にその場所（既存の 0.06 の内）で霧・潮に浸った時だけ（2026-12-20 その12 A-個体 9）
     if (agent.heritage < -0.25 && mistLevel > 0.32) {
       agent.intent = '山寄り混血周期：白霧に引かれ山麓へ';
-      const spot = { x: agent.x, y: yAtLevel(agent.x, 0.27) };
+      const spot = { x: agent.x, y: yAtLevel(agent.x, 0.27, agent.y) };
       const there = Math.hypot(agent.x - spot.x, agent.y - spot.y) < 0.06;
       bumpIndividual(state, there ? '9 血の周期:山寄り:山麓の霧に浸りWが動いた（Tick）' : '9 血の周期:山寄り:山麓へ向かう途中（Wは動かない。Tick）');
       if (there) {
@@ -194,7 +194,7 @@ export function behaveHuman(
     }
     if (agent.heritage > 0.25 && tideLevel > 0.50) {
       agent.intent = '海寄り混血周期：満潮の水辺へ引き寄せ';
-      const spot = { x: agent.x, y: yAtLevel(agent.x, 0.67) };
+      const spot = { x: agent.x, y: yAtLevel(agent.x, 0.67, agent.y) };
       const there = Math.hypot(agent.x - spot.x, agent.y - spot.y) < 0.06;
       bumpIndividual(state, there ? '9 血の周期:海寄り:満潮の水辺に浸りWが動いた（Tick）' : '9 血の周期:海寄り:水辺へ向かう途中（Wは動かない。Tick）');
       if (there) {
@@ -397,13 +397,13 @@ export function behaveHuman(
 
   if (behavior === 'field' && agent.job) {
     // 一次産業：浜・珊瑚棚・段々畑・牧草地・黒木林で働く（作業の合間に小さな越境チャージ）
-    const y = getJobDefinition(agent.job).workY ?? 0.5;
+    const y = yAtLevel(clampWorld(agent.homeX, 0.02), getJobDefinition(agent.job).workY ?? 0.5, agent.homeY);
     agent.intent = `独自人間周期[昼]：${getJobDefinition(agent.job).label}として働く`;
     // 浜・汽水域・山麓の境界で働く者ほど越境に触れる（市場・工房と同程度の蓄積になるよう調整）
     agent.gainTransgression(boundaryTouch(agent, FIELD_TRANSGRESSION), state);
     // 働き手は、自分が働いて獲れた場所の覚えがあればそこ、なければ住まいのxの職の帯域で働く（WorkSettlement。id から作る職場の式は使わない）。
     // 着いている間だけ仕事が進む（IndustrySupplyChainEngine）
-    const spot = fieldSpot(state, agent, agent.job, clamp(agent.homeX, 0.02, 0.98), y);
+    const spot = fieldSpot(state, agent, agent.job, clampWorld(agent.homeX, 0.02), y);
     // 食料を獲る仕事の一巡りは、仕事場へ向かう時に始まる（WorkRounds）
     if (FOOD_JOBS.has(agent.job) && agent.job !== 'food_preserver') startRound(state, agent, agent.job, 'food_work', 'food');
     if (isAt(state, agent, spot) || Math.hypot(agent.x - spot.x, agent.y - spot.y) < metersToNorm(state.scale, 80)) markWork(state, agent);
@@ -524,8 +524,8 @@ function prospectSpot(state: SimulationWorldState, a: WorldAgent): { x: number; 
   const r = infoDistance(state.scale, 'deedSee') * 3;
   const day = Math.floor(state.tick / 12);
   const step = ((day + a.id) % 5) - 2;
-  const x = clamp(a.homeX + step * r * 1.5, 0.15, 0.85);
-  return { x, y: yAtLevel(x, 0.735) };
+  const x = clampWorld(a.homeX + step * r * 1.5, 0.15);
+  return { x, y: yAtLevel(x, 0.735, a.y) };
 }
 
 /**

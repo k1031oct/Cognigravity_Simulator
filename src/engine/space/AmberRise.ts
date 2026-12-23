@@ -7,9 +7,9 @@
  * 人物の判断はここを読まない（人物に届くのは、浮かんだ結節を知覚・採取する既存の経路だけ）。乱数は使わない
  */
 
-import { geographyFor, GEO_COLS } from '../../models/Geography';
+import { geographyFor, GEO_PER_X, homelandX } from '../../models/Geography';
 
-/** 深海結晶から潮珀が浮かぶ x の範囲と、浮かぶ段の中ほど（FateAndMortalityProcessor の段 0.69〜0.78） */
+/** 深海結晶から潮珀が浮かぶ x の範囲（始まりの土地の中の横の位置）と、浮かぶ段の中ほど（FateAndMortalityProcessor の段 0.69〜0.78） */
 export const AMBER_RISE_X: readonly [number, number] = [0.15, 0.85];
 export const AMBER_RISE_MID_LEVEL = (0.69 + 0.78) / 2;
 
@@ -31,12 +31,13 @@ let AMBER_CDF: { xs: number[]; cdf: number[] } | null = null;
 /**
  * 深海結晶から浮かぶ潮珀の x を、0〜1 の乱数 u から決める。
  * 浮かぶ所の重みは「1（以前の一様）＋ その所（x の列の浮かぶ段の中ほど）の大結晶の効き（amberCrystalPullAt）」。
- * 効きがどこも 0 なら以前と同じ x（0.15 + 0.7·u）になる。乱数の引く数は以前と同じ1つ
+ * 効きがどこも 0 なら以前と同じ x（始まりの土地の 0.15 + 0.7·u）になる。乱数の引く数は以前と同じ1つ
  */
 export function amberRiseX(seed: number, u: number, levelY: (x: number, level: number) => number): number {
   if (amberSeed !== seed || !AMBER_CDF) {
-    const [x0, x1] = AMBER_RISE_X;
-    const n = GEO_COLS;
+    const [x0, x1] = AMBER_RISE_X.map(homelandX);
+    // 浮かぶのは始まりの土地だけ
+    const n = GEO_PER_X;
     const xs: number[] = [];
     const cdf: number[] = [0];
     for (let j = 0; j <= n; j++) xs.push(x0 + ((x1 - x0) * j) / n);

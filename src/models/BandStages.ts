@@ -34,7 +34,8 @@ import { giveKirimizuAt, kirimizuPlaceOf } from '../engine/KirimizuPlaces';
 import { noteGift, noteOthersMoved, snapshotPlaces } from '../engine/KirimizuMeter';
 import { atFeedBand, tidePhaseOf, type BodyTerms } from './BodyTerms';
 import { arriveHomeward, belowNativeLines, departOnExcursion, endHomeward, excursionHeldBack, homewardRecovered, lineReason, startHomeward } from './SeaHomeward';
-import { yAtLevel } from './Geography';
+import { homelandX, homelandYAtLevel, yAtLevel } from './Geography';
+import { clampWorld } from '../data/worldScale';
 
 /** 判断の段が読むもの（本人・本人が感じた潮と霧・本人の身体の条件） */
 export interface JudgeCtx {
@@ -68,10 +69,10 @@ export function funeralStage(c: JudgeCtx): Point2D | null {
   if (f.to === 'mistPeak') {
     agent.etherealness += 0.45;
     agent.intent = '霧散葬（山頂の白霧へ還る）';
-    return { x: agent.x, y: yAtLevel(agent.x, 0.04) };
+    return { x: agent.x, y: yAtLevel(agent.x, 0.04, agent.y) };
   }
   agent.intent = '沈殿葬（深海大結晶の土台へ同化）';
-  return { x: 0.5, y: yAtLevel(0.5, 0.94) };
+  return { x: homelandX(0.5), y: homelandYAtLevel(homelandX(0.5), 0.94) };
 }
 
 /** 反抗が伴侶との暮らしより先の身体：反抗すれば反抗の帯へ（注意対象／本人の今いる所から帯へ） */
@@ -321,7 +322,7 @@ export function awayStage(c: JudgeCtx): Point2D | null {
   agent.intent = agent.cycleState === 'stranded' ? `帰還失敗・残留中(${agent.strandedCycles}周期目)` : '満潮のタイダルゾーンへ越境';
   bumpIndividual(state, '5 行き先:越境した海の民:本人の今いる所から帯へ');
   groundFrom('本人の今いる位置＋帯');
-  return { x: agent.x, y: yAtLevel(agent.x, body.awayBandLevel) };
+  return { x: agent.x, y: yAtLevel(agent.x, body.awayBandLevel, agent.y) };
 }
 
 /**
@@ -337,8 +338,8 @@ function shedAmber(c: JudgeCtx): void {
   }
   if (agent.noise < ABYSSAL_SHED_NOISE || zone !== 'tidal') return;
   // 結節は本人のいる場所に生じる。吐けるかはその場所（粗い場の区画）にいまある結節の数だけで決まり、世界の総数は見ない（engine/PlaceCapacity）
-  const sx = clamp(agent.x, 0.02, 0.98);
-  const sy = clamp(agent.y, 0.02, 0.98);
+  const sx = clampWorld(agent.x, 0.02);
+  const sy = clampWorld(agent.y, 0.02);
   const place = capacityPlaceOf(sx, sy);
   if (!nodeRoomAt(state, place)) {
     noteShedAt(state, place, false);
@@ -348,7 +349,7 @@ function shedAmber(c: JudgeCtx): void {
   }
   noteShedAt(state, place, true);
   const node = {
-    // 世界の端の既存の座標制限（0.02〜0.98）だけ。本人は移動でその内側にいるので、ふつうは本人の座標そのまま
+    // 世界の端の既存の座標制限（縁から 0.02）だけ。本人は移動でその内側にいるので、ふつうは本人の座標そのまま
     x: sx,
     y: sy,
     value: clamp(16 + (agent.noise - ABYSSAL_SHED_NOISE) * 0.5, 16, SHIOHAKU_NODE_VALUE_MAX),
@@ -381,7 +382,7 @@ export function mistStage(c: JudgeCtx): Point2D | null {
     if (agent.etherealness > 0) agent.etherealness = Math.max(0, agent.etherealness - HIGHLANDER_MIST_RECOVERY);
     bumpIndividual(state, '5 行き先:霧を避ける山の民:本人の今いる所から避け場の高さへ');
     groundFrom('本人の今いる位置＋帯');
-    return { x: agent.x, y: yAtLevel(agent.x, MIST_SHELTER_LEVEL) };
+    return { x: agent.x, y: yAtLevel(agent.x, MIST_SHELTER_LEVEL, agent.y) };
   }
   // 霧の濃い稜線に居続けると、老いる前でも体が霧へ寄っていく（霧化の進み過ぎ。毒場の印を知っていれば和らぐ）
   agent.etherealness = Math.min(100, agent.etherealness + HIGHLANDER_MIST_DRIFT * rawMist * markGuard(agent, state.tick));
@@ -392,7 +393,7 @@ export function mistStage(c: JudgeCtx): Point2D | null {
   agent.intent = '白霧と共に境界へ霧水を恵む';
   bumpIndividual(state, '5 行き先:霧水を恵む山の民:本人の今いる所から境界の高さへ');
   groundFrom('本人の今いる位置＋帯');
-  return { x: agent.x, y: yAtLevel(agent.x, 0.24) };
+  return { x: agent.x, y: yAtLevel(agent.x, 0.24, agent.y) };
 }
 
 /** 故郷の帯：本人の今いる x のまま故郷の帯の高さへ（稜線の砂絵・深海大結晶との同期は身体の共鳴） */

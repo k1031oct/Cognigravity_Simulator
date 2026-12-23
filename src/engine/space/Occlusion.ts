@@ -7,7 +7,7 @@
  */
 
 import type { SimulationWorldState } from '../../models/WorldState';
-import { GROUND_COLS, GROUND_ROWS } from '../../models/SpaceTypes';
+import { GROUND_COLS, GROUND_PER_X, GROUND_PER_Y, GROUND_ROWS } from '../../models/SpaceTypes';
 import type { Blocker, ShadeCause } from '../../models/OcclusionTypes';
 import type { Dwelling } from '../../models/NecessityTypes';
 import { FACILITY_HALF_M, HOME_HALF_M } from '../../data/occlusion';
@@ -16,8 +16,8 @@ import { metersToNorm } from '../../data/worldScale';
 import { clamp } from '../../utils/math';
 import { EYE_M, groundBlocks, surfaceAt } from './Terrain';
 
-const colOf = (x: number): number => clamp(Math.floor(x * GROUND_COLS), 0, GROUND_COLS - 1);
-const rowOf = (y: number): number => clamp(Math.floor(y * GROUND_ROWS), 0, GROUND_ROWS - 1);
+const colOf = (x: number): number => clamp(Math.floor(x * GROUND_PER_X), 0, GROUND_COLS - 1);
+const rowOf = (y: number): number => clamp(Math.floor(y * GROUND_PER_Y), 0, GROUND_ROWS - 1);
 
 /** 視線を遮る建物を集め直す */
 export function refreshBlockers(state: SimulationWorldState): void {
@@ -69,10 +69,10 @@ function buildingBlocks(state: SimulationWorldState, a: { x: number; y: number }
   const sc = dx > 0 ? 1 : -1;
   const sr = dy > 0 ? 1 : -1;
   // 次の升の境までの、線の上の割合
-  let kc = dx === 0 ? Infinity : ((c + (dx > 0 ? 1 : 0)) / GROUND_COLS - a.x) / dx;
-  let kr = dy === 0 ? Infinity : ((r + (dy > 0 ? 1 : 0)) / GROUND_ROWS - a.y) / dy;
-  const stepC = dx === 0 ? Infinity : 1 / GROUND_COLS / Math.abs(dx);
-  const stepR = dy === 0 ? Infinity : 1 / GROUND_ROWS / Math.abs(dy);
+  let kc = dx === 0 ? Infinity : ((c + (dx > 0 ? 1 : 0)) / GROUND_PER_X - a.x) / dx;
+  let kr = dy === 0 ? Infinity : ((r + (dy > 0 ? 1 : 0)) / GROUND_PER_Y - a.y) / dy;
+  const stepC = dx === 0 ? Infinity : 1 / GROUND_PER_X / Math.abs(dx);
+  const stepR = dy === 0 ? Infinity : 1 / GROUND_PER_Y / Math.abs(dy);
   for (let left = Math.abs(c1 - c) + Math.abs(r1 - r); ; left--) {
     const list = cells.get(r * GROUND_COLS + c);
     if (list) for (const b of list) if (over(b)) return true;

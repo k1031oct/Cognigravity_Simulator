@@ -54,6 +54,7 @@ import { bump, meterOf } from './EmergenceMeter';
 import { dugTraceAt } from './space/PlacePackets';
 import { tellHazards } from './space/WayTelling';
 import { bumpInfoLearn } from './InfoLearnMeter';
+import { clampWorld } from '../data/worldScale';
 
 /** 届く距離がこの割合より縮む空気を、声の弱まる空気とみなす */
 const WEAKENED_AIR = 0.9;
@@ -216,8 +217,8 @@ export function corruptOnReceipt(
     ...p,
     scope: exaggerated,
     id: state.infoStats.nextPacketId++,
-    x: clamp(p.x + Math.cos(angle) * drift, 0.02, 0.98),
-    y: clamp(p.y + Math.sin(angle) * drift, 0.02, 0.98),
+    x: clampWorld(p.x + Math.cos(angle) * drift, 0.02),
+    y: clampWorld(p.y + Math.sin(angle) * drift, 0.02),
     detail: fidelity < TEXT_LOSS_FIDELITY ? garbleText(p.detail, fidelity, p.id + listenerId) : p.detail,
     corrupted: true,
   };

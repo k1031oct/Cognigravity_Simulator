@@ -25,13 +25,13 @@ import { calcAffinity, clamp } from '../utils/math';
 import { drawnBy, wForce } from './WForces';
 import { POLICIES, type PlayerPolicy, type PlayerRecord } from '../models/PlayerTypes';
 import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
-import { metersToNorm } from '../data/worldScale';
+import { metersToNorm, clampWorld } from '../data/worldScale';
 import { addFood, preservedFoodTotal, rawFoodTotal } from '../models/EcosystemGrid';
 import { gatherPlace } from './Venues';
 import { buyToLarder } from './Trade';
 import { writeWhatIKnow } from './RecordedMedia';
 import { personalDailyFoodNeed } from './PopulationCarryingCapacity';
-import { clampToLevels, yAtLevel } from '../models/Geography';
+import { clampToLevels, homelandX, homelandYAtLevel } from '../models/Geography';
 
 const DAY_PHASE = 23;
 const m = (state: SimulationWorldState, meters: number): number => metersToNorm(state.scale, meters);
@@ -46,7 +46,7 @@ function busiestPlace(state: SimulationWorldState): { x: number; y: number } {
   for (const t of liveTerritories(state)) if (!best || t.memberIds.length > best.memberIds.length) best = t;
   if (best) return { x: best.x, y: best.y };
   const hs = state.agents.filter((a) => a.species === 'human' && !a.player);
-  if (hs.length === 0) return { x: 0.5, y: yAtLevel(0.5, 0.47) };
+  if (hs.length === 0) return { x: homelandX(0.5), y: homelandYAtLevel(homelandX(0.5), 0.47) };
   return { x: hs.reduce((s, a) => s + a.x, 0) / hs.length, y: hs.reduce((s, a) => s + a.y, 0) / hs.length };
 }
 
@@ -108,7 +108,7 @@ export function guardedBy(state: SimulationWorldState, a: WorldAgent): boolean {
 function setTarget(state: SimulationWorldState, a: WorldAgent, x: number, y: number, intent: string): void {
   // ほかの務め（依頼・隊商・民兵など）を負っている間はそちらを優先する
   if (a.task && a.task.kind !== 'player') return;
-  a.task = { kind: 'player', refId: a.id, x: clamp(x, 0.05, 0.95), y: clamp(y, 0.05, 0.95), until: state.tick + FOOD_DAY_TICKS, intent };
+  a.task = { kind: 'player', refId: a.id, x: clampWorld(x, 0.05), y: clampWorld(y, 0.05), until: state.tick + FOOD_DAY_TICKS, intent };
 }
 
 function near(state: SimulationWorldState, a: WorldAgent, meters: number): WorldAgent[] {
@@ -225,8 +225,8 @@ function act(state: SimulationWorldState, a: WorldAgent, rec: PlayerRecord): voi
         let spot = { x: a.x, y: a.y };
         let bestD = -1;
         for (let i = 0; i < 24; i++) {
-          const x = 0.1 + ((i * 0.37) % 0.8);
-          const y = yAtLevel(x, 0.36 + ((i * 0.23) % 0.22));
+          const x = homelandX(0.1 + ((i * 0.37) % 0.8));
+          const y = homelandYAtLevel(x, 0.36 + ((i * 0.23) % 0.22));
           const d = ts.reduce((mn, t) => Math.min(mn, Math.hypot(t.x - x, t.y - y)), 9);
           if (d >= far && d > bestD) {
             bestD = d;
@@ -241,8 +241,8 @@ function act(state: SimulationWorldState, a: WorldAgent, rec: PlayerRecord): voi
       const cand = near(state, a, 2000).filter((o) => o.territoryId === null && o.homeX !== a.homeX && drawnBy(o.w, a.w));
       if (cand.length > 0) {
         const o = cand.reduce((x, y) => (x.id < y.id ? x : y));
-        o.homeX = clamp(a.homeX + 0.01 * Math.cos(o.id), 0.05, 0.95);
-        o.homeY = clamp(a.homeY + 0.01 * Math.sin(o.id), 0.34, 0.6);
+        o.homeX = clampWorld(a.homeX + 0.01 * Math.cos(o.id), 0.05);
+        o.homeY = clampToLevels(o.homeX, a.homeY + 0.01 * Math.sin(o.id), 0.34, 0.6);
         rec.acts++;
       }
       break;
@@ -368,7 +368,6 @@ export function interventionMetrics(state: SimulationWorldState): InterventionMe
 
 /** 手動操作で動かせる範囲（通常の移動 AgentInteraction と同じ） */
 const MANUAL_MIN = 0.04;
-const MANUAL_MAX = 0.96;
 
 /** 手動操作の対象（いなければ null。対象がいなくなっていれば解除する） */
 export function manualAgent(state: SimulationWorldState): WorldAgent | null {
@@ -409,8 +408,8 @@ export function setManual(state: SimulationWorldState, id: number | null): World
 export function placeManual(state: SimulationWorldState, x: number, y: number): { x: number; y: number } | null {
   const a = manualAgent(state);
   if (!a) return null;
-  a.x = clamp(x, MANUAL_MIN, MANUAL_MAX);
-  a.y = clamp(y, MANUAL_MIN, MANUAL_MAX);
+  a.x = clampWorld(x, MANUAL_MIN);
+  a.y = clampWorld(y, MANUAL_MIN);
   holdStill(a);
   return { x: a.x, y: a.y };
 }

@@ -53,44 +53,19 @@ export const LANDFORM_RULES = {
   peninsulaSeaAround: 0.7,
 } as const;
 
-/** 隆起した山脚・半島の尾根・島 */
-export const RIDGE = {
-  /** 半島の尾根の付け根を探す x の範囲（中央の湾と東の湾の間の岬） */
-  peninsulaX: [0.58, 0.8] as const,
-  /** 西の山脚を探す x の範囲（中央の湾の西の岬） */
-  spurX: [0.12, 0.4] as const,
-  /** 山脚が始まる y（山地の前面。既存の段 0.28 の前後） */
-  startY: 0.27,
-  /** 稜線の高さ（m）：半島の付け根〜先端・山脚の海側 */
-  peninsulaCrestM: [150, 105] as const,
-  spurCrestM: [150, 95] as const,
-  /** 稜線から両側へ下る勾配（岩の斜面。岩壁の勾配より緩い＝そのままでは岩壁にならない）と、支尾根・沢による幅の揺らぎの割合 */
-  flank: 0.44,
-  flankWave: 0.32,
-  /** 尾根の裾が大陸棚の縁（m）より深い所へ落ちる時の急さの倍率（深い海の底まで裾を広げない） */
-  shelfM: -60,
-  slopeSteepen: 3,
-  /** 稜線の横の揺らぎ（正規化）と、高さの揺らぎの割合（峠と峰） */
-  wander: 0.034,
-  crestWave: 0.22,
-  /** 半島の先端が岬の海岸線より沖へ出る長さ・西の山脚の出る長さ（正規化。約 790 m・約 120 m） */
-  peninsulaReach: 0.13,
-  spurReach: 0.02,
-  /** 先端の東への寄り（内海を抱える向き） */
-  peninsulaBend: 0.035,
-  /** 沈んだ延長の稜線の深さ（m）と、東の縁までに沖へ下がる長さ（正規化） */
-  sillM: -9,
-  chainDrop: 0.03,
-  /** 延長に並ぶ島の間隔（m。数は延長の長さで決まる）・頂の高さの幅（m）・稜線に沿った平らな頂の半分の長さの幅（m） */
-  islandPitchM: 420,
-  islandCrestM: [55, 85] as const,
-  islandHalfM: [35, 75] as const,
-  /** 島の斜面の勾配（波に裾を削られた、尾根より急な岩山） */
-  islandFlank: 0.55,
-  /** 陸繋島：岸からの隔たり（m）・頂の高さ（m）・頂の半径（m） */
-  tiedOffshoreM: 330,
-  tiedCrestM: 60,
-  tiedHalfM: 50,
+/** 岸の近くの独立した岩（砂州がつなぐ陸繋島）：岸からの隔たり（m）・頂の高さ（m）・頂の半分の長さ（m）・斜面の勾配 */
+export const TIED_ISLE = { offshoreM: 330, crestM: 60, halfM: 50, flank: 0.55 } as const;
+
+/** 細かい地形（骨組みの升〔約254 m〕より細かい起伏）：波長（m）と、大きな斜面の勾配に掛ける起伏の割合（陸・深い海底）、平らな所の起伏（勾配）、川べりで起伏が消える幅（m） */
+export const DETAIL = {
+  wavesM: [520, 260, 130, 70] as const,
+  land: 0.12,
+  deep: 0.5,
+  flat: 0.004,
+  riverCalmM: 260,
+  /** 骨組みの升の向きのくせを消す、位置のゆがみの大きさ（m）と波長（m） */
+  warpM: 330,
+  warpWaveM: [1500, 640] as const,
 } as const;
 
 /** 波の浸食・堆積 */
@@ -107,9 +82,9 @@ export const COAST = {
   strataM: 0.8,
   strataSpacingM: 110,
   /** 静かな海に泥の干潟が広がる幅（m）・その沖の海底の深さ（m）・そこまでの幅（m） */
-  mudFlatM: 230,
-  basinM: 16,
-  basinReachM: 450,
+  mudFlatM: 600,
+  basinM: 36,
+  basinReachM: 3500,
   /** 堆積が満ちる・なくなるうねりの割合 */
   settleSwell: [0.1, 0.24] as const,
   /** 陸繋砂州の高さ（m） */
@@ -128,17 +103,31 @@ export const VALLEYS = {
   /** 川べりの土砂の高まり（自然堤防）の高さ（m）と、沖積地の幅に対する広がりの割合。その外の低い所が後背地 */
   leveeM: 1.6,
   leveeShare: 0.5,
-  /** 峡谷：硬い岩の山地で川が余分に刻む深さ（m）と段の範囲 */
+  /** 川として刻む流域の下限（km²）。沖積地の幅などに掛ける流量は 流域÷flowKm2 */
+  riverKm2: 2,
+  flowKm2: 10,
+  /** 川が刻む深さ（m）：平地での深さ・標高1mあたり・その上限。硬い岩の山地では峡谷としてさらに gorgeM（標高の幅 gorgeHeightM で増す）。谷壁の勾配 */
+  cutM: 2,
+  cutPerM: 0.03,
+  cutMaxM: 18,
   gorgeM: 42,
-  gorgeLevel: [0.17, 0.27] as const,
-  /** 堰止湖：谷を塞ぐ土砂の高さの候補（m。大きい順に、谷に収まるもの）と段の範囲・最大の湖の数・最小の升 */
-  damM: [80, 65, 50, 40, 30] as const,
-  damLevel: [0.08, 0.165] as const,
-  damLakes: 2,
-  damMinCells: 6,
-  /** 旧河道の蛇行の振幅（m）・波長（m）・残る頂の範囲（振幅に対する割合） */
-  meanderM: 170,
-  meanderLengthM: 640,
+  gorgeHeightM: [90, 200] as const,
+  wallGrade: 1.2,
+  /** 沖積地にならない、川の面からの高さ（m。これより高い丘は残る） */
+  plainMaxRiseM: [12, 35] as const,
+  /** 堰止湖：谷を塞ぐ土砂の高さの幅（m）・堰のできる標高（m）・流域（km²）・堰どうしの間（m） */
+  damM: [30, 80] as const,
+  damHeightM: [250, 900] as const,
+  damAreaKm2: [6, 60] as const,
+  damPitchM: 9000,
+  /** 窪地の水が湖になる深さ（m）と広さ（km²）の下限・谷を塞ぐ土砂に接する水の広さの下限 */
+  lakeMinDepthM: 2,
+  lakeMinKm2: 0.1,
+  damLakeMinKm2: 0.02,
+  /** 旧河道の残る川の流域の下限（km²）と、蛇行の振幅（m）・波長（m。流量 1 の川での値。√流量に比例）・残る頂の範囲（振幅に対する割合） */
+  oxbowKm2: 40,
+  meanderM: 90,
+  meanderLengthM: 420,
   oxbowApex: 0.72,
   /** 旧河道の残る段の上端（既存の河口の汽水の段 0.42＝勾配の緩い下流） */
   oxbowLevel: 0.42,
@@ -146,13 +135,14 @@ export const VALLEYS = {
 
 /** 石灰岩体（地形生成の性質）：山地を横切る帯の中のレンズ */
 export const LIMESTONE = {
-  /** 帯の中心の y（x=0.5 で）・走向の傾き（東へ行くほど北。西南日本の帯状の地質の向き）・帯の半幅（m） */
-  y: 0.165,
-  strike: -0.07,
-  halfWidthM: 260,
+  /** 帯の並ぶ間隔（m）・走向の傾き（東へ行くほど北。西南日本の帯状の地質の向き）・帯の揺らぎ（m）・帯の半幅（m） */
+  beltPitchM: 9000,
+  strike: -0.15,
+  wanderM: 2500,
+  halfWidthM: 700,
   /** レンズの並び（x の揺らぎの周波数）と、岩体になる揺らぎの下限 */
-  lensFreq: 7,
-  lensMin: 0.02,
+  lensFreq: 1.2,
+  lensMin: 0.1,
   /** 山間部の下端（m。既存の段 0.28 の高さ） */
   minHeightM: 110,
 } as const;
@@ -200,4 +190,52 @@ export const CAVES = {
   trenchDepth: [6, 12] as const,
   /** 珊瑚の海中洞窟：岩体の縁からこれだけ内（m）で、できやすさが最大になる（最も浅い洞窟の半径 37 m の2倍） */
   coralCoreM: 75,
+} as const;
+
+/**
+ * 大きな地形の骨組み（models/geo/Macro。2026-12-24 地理の再構築：約61 km四方）。量感は現実の活動的な沈み込み帯の海岸山地
+ * （流域数百 km²・標高 3,000 m 級・棚の縁 130 m・斜面 10°前後）に合わせて置いた値。世界の結果を見て寄せる値ではない
+ */
+export const MACRO = {
+  /** 海岸線の位置（世界の1辺を1とした北からの割合）・大きな湾と岬の揺れ・細かい出入り（m） */
+  coastY: 0.62,
+  coastWave: 0.05,
+  coastRoughM: 5500,
+  /** 山地の奥行き（m。海岸からここまで隆起が増す）と増し方・隆起の揺らぎの割合 */
+  rangeM: 34000,
+  rangePower: 1.3,
+  upliftNoise: 0.9,
+  /** 隆起と浸食の比：主稜・平野・山が迫る海岸とその奥行き（m） */
+  peakUplift: 170,
+  lowUplift: 5,
+  coastUplift: 170,
+  coastUpliftReachM: 7000,
+  tectonicRange: [0.45, 0.85] as const,
+  /** 川の下刻：流域面積の効き方・1歩の長さ・歩の数。岩の斜面が保てる勾配（約32°） */
+  areaPower: 0.45,
+  stepK: 0.25,
+  steps: 90,
+  maxGrade: 0.62,
+  /** 半島：付け根の x の幅・海岸線からの長さ（m）・付け根〜先端の半幅（m）・隆起 */
+  peninsulaX: [0.58, 0.68] as const,
+  peninsulaReachM: 10000,
+  peninsulaHalfM: [2800, 1300] as const,
+  peninsulaUplift: 70,
+  /** 島の列：間隔（m）・列に沿った半分の長さ（m）・列からのずれ（m）・半幅（m）・隆起 */
+  islandPitchM: 3300,
+  islandScatterM: 2200,
+  islandHalfM: [600, 1100] as const,
+  islandWidthM: [650, 950] as const,
+  islandUplift: [30, 75] as const,
+  /** 内海の深さ（m。海の民の故郷の段 0.88＝108 m より浅い）と、岸からそこまでの距離（m） */
+  innerSeaM: 40,
+  innerReachM: 4000,
+  /** 大陸棚の幅（m。開けた海岸〜山が迫る海岸）・縁の深さ（m）・斜面の勾配（約13°）・深海底（m） */
+  shelfM: [7000, 800] as const,
+  shelfEdgeM: 130,
+  slopeGrade: 0.23,
+  abyssM: 2600,
+  /** 海底谷：つくる川の流域（km²）と深さ（m） */
+  canyonAreaKm2: 60,
+  canyonM: 320,
 } as const;

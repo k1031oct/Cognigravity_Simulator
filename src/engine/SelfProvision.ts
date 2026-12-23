@@ -23,7 +23,7 @@ import { bandAt, clampToLevels } from '../models/Geography';
 import type { BandId } from '../data/biomes';
 import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import { infoDistance } from '../data/informationChannels';
-import { metersToNorm } from '../data/worldScale';
+import { metersToNorm, clampWorld } from '../data/worldScale';
 import { TOOL_WORK_BONUS } from '../data/worldConstants';
 import { clamp } from '../utils/math';
 import { partsTaker } from './Harvesting';
@@ -132,7 +132,7 @@ function pickSpot(state: SimulationWorldState, a: WorldAgent): { x: number; y: n
   // 4. 覚えがなければ、住まいの近くの浜（海側）を、日ごとにずらして歩いて探す
   const day = Math.floor(state.tick / FOOD_DAY_TICKS);
   const step = ((day + a.id) % 5) - 2;
-  const sx = clamp(a.homeX + step * r * 1.2, 0.04, 0.96);
+  const sx = clampWorld(a.homeX + step * r * 1.2, 0.04);
   return { x: sx, y: clampToLevels(sx, a.homeY + 0.06, 0.3, 0.8), src: 'search' };
 }
 
