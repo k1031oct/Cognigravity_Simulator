@@ -48,6 +48,8 @@ export interface WildIndividual {
   /** 人に与えた傷の累計と、もとで倒れた人の数 */
   humanHarm: number;
   humanKills: number;
+  /** 次に傷を与えられる動作の Tick。巣へ帰ってすぐ出直しても、命中の間隔は続く（ThreatSystem.hitPrey） */
+  nextHitTick?: number;
   /** 住み着いた巣（場所の id。なければ null。space/ThreatDens） */
   denId: number | null;
   /** 体の育ち（幼体 JUVENILE_SIZE → 成体 1）。獲物を食べて育つ。傷の強さ・体力・与える傷に掛かる */

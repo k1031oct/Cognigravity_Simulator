@@ -17,7 +17,7 @@
  * 脅威から受ける傷は紛争の消耗として闘う力で割って受ける。
  */
 
-import { BEAT_SECONDS, MOTION_SCALE } from '../data/timeScale';
+import { HIT_INTERVAL_TICKS, MOTION_SCALE } from '../data/timeScale';
 import { ARMOR_DAMAGE_FACTOR, gainThreatParts } from './Harvesting';
 import { shelterDamageFactor } from './Exposure';
 import { CONTACT, reactToThreats } from './ThreatReaction';
@@ -50,6 +50,7 @@ import {
   noteHumanHarm,
   returnToWild,
   slainInVillage,
+  wildIndividual,
 } from './WildPredators';
 import { clamp } from '../utils/math';
 import { scaleCount } from '../data/worldScale';
@@ -95,8 +96,8 @@ export interface Threat {
   guided?: boolean;
   /** 次の拍までの歩みの行き先（拍ごとの判断が置き、毎 Tick の移動が読む）。ref があればその今の位置＋dx を追う */
   goal?: ThreatGoal;
-  /** 次に傷を与えられる暦秒（脅威ごとに 360秒に1回まで） */
-  nextHitSec?: number;
+  /** 次に傷を与えられる動作の Tick（state.motionTick。脅威ごとに 360 Tick に1回まで） */
+  nextHitTick?: number;
 }
 
 export interface ThreatGoal {
@@ -278,6 +279,7 @@ function spawnPack(state: SimulationWorldState, plan: SpawnPlan, rng: SeededRand
       retreating: false,
       bornTick: state.tick,
       homeY: cy,
+      nextHitTick: w?.nextHitTick,
       denId: w && w.denId !== null && denPlace(state, w.denId) ? w.denId : undefined,
     });
     if (leaderId === null) leaderId = id;
@@ -325,8 +327,6 @@ function moveToward(t: Threat, x: number, y: number, speed: number): void {
 
 /** 帰る時の歩幅の倍率 */
 const HOMEWARD_SPEED = 1.2;
-/** 接触した脅威が次に傷を与えるまで（暦秒。脅威ごと。変換前は 1 Tick ＝ 360秒に1回） */
-const HIT_INTERVAL_SECONDS = BEAT_SECONDS;
 
 /** 動作の時計：脅威を行き先へ ticks Tick 分だけ歩かせ、接触した者を襲わせる。歩幅は身体の速さとの比を保って MOTION_SCALE で直す */
 export function moveThreats(state: SimulationWorldState, ticks: number, meter: boolean): void {
@@ -341,11 +341,11 @@ export function moveThreats(state: SimulationWorldState, ticks: number, meter: b
     else moveToward(t, g.x, g.y, stride);
     if (!t.retreating) t.y = clampToLevels(t.x, t.y, def.rangeLevel[0], def.rangeLevel[1]);
     if (meter) noteThreatStep(state, t, def, g.source, from, g.mult * MOTION_SCALE * ticks);
-    if (!t.retreating && state.calendarSec >= (t.nextHitSec ?? 0)) hitPrey(state, t);
+    if (!t.retreating && state.motionTick >= (t.nextHitTick ?? 0)) hitPrey(state, t);
   }
 }
 
-/** 接触した人間を襲う（一人だけ）。次に襲えるのは HIT_INTERVAL_SECONDS の後 */
+/** 接触した人間を襲う（一人だけ）。次に襲えるのは HIT_INTERVAL_TICKS の後 */
 function hitPrey(state: SimulationWorldState, t: Threat): void {
   for (const a of preyWithin(state, t.x, t.y, CONTACT, isPrey)) {
     // 住まいの中にいれば傷は和らぐ（Exposure）
@@ -361,7 +361,9 @@ function hitPrey(state: SimulationWorldState, t: Threat): void {
       a.noise = Math.min(100, a.noise + 0.8);
       a.w[3] = clamp(a.w[3] - 0.004, -1, 1);
     }
-    t.nextHitSec = state.calendarSec + HIT_INTERVAL_SECONDS;
+    t.nextHitTick = state.motionTick + HIT_INTERVAL_TICKS;
+    const beast = wildIndividual(state, t.id);
+    if (beast) beast.nextHitTick = t.nextHitTick;
     return;
   }
 }
@@ -503,6 +505,7 @@ export function launchFromDen(state: SimulationWorldState, w: WildIndividual, de
     bornTick: state.tick,
     homeY: den.y,
     denId: den.id,
+    nextHitTick: w.nextHitTick,
   });
   state.threatStats.appeared++;
   kindStats(state, kind).appeared++;
