@@ -21,7 +21,7 @@ import type { SeededRandom } from '../../utils/prng';
 import type { WildIndividual } from '../WildPredators';
 import { THREAT_DEFINITIONS, MAX_THREATS, PREDATOR_PREY, APEX_PREY, HABITAT_BANDS, type ApexKind, type PredatorKind } from '../../data/threats';
 import { ECOLOGY_MACRO_TICK, type EcoSpeciesId } from '../../data/ecologyAndIndustries';
-import { bandAt, bandMidLevel, levelOf } from '../../models/Geography';
+import { inHomeland, bandAt, bandMidLevel, levelOf } from '../../models/Geography';
 import { metersToNorm, scaleCount } from '../../data/worldScale';
 import { getSpeciesDefinition, preservedFoodTotal, rawFoodTotal, takeFood } from '../../models/EcosystemGrid';
 import { isSocialBeing } from '../../models/SpeciesSociety';
@@ -105,6 +105,8 @@ function denScore(state: SimulationWorldState, w: WildIndividual, p: PlacePacket
   const def = THREAT_DEFINITIONS[kind];
   if (p.kind !== 'cave' && p.kind !== 'ruin') return -1;
   if (p.blocked >= 0.9 || p.shunUntil > state.tick || levelOf(p) < def.rangeLevel[0] || levelOf(p) > def.rangeLevel[1]) return -1;
+  // 名簿の獣（数・獲物の台帳）は始まりの土地の分なので、巣もその中だけ（世界じゅうの洞窟から選ぶと、人のいない遠くへ散る）
+  if (!inHomeland(p)) return -1;
   // 巣は生息域の中の洞窟・遺跡にだけ作れる
   if (!inHabitat(kind, p.x, p.y)) return -1;
   if (p.nest) {

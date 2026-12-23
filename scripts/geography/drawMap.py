@@ -1,5 +1,5 @@
-"""地図の材料（terrainHealth.ts の書き出し）と、拡散テストの終わりの位置から PNG を描く。
-使い方：python3 drawMap.py <材料のフォルダ> <シード> <出力.png> [diffusion の .jsonl]"""
+"""地図の材料（terrainHealth.ts の書き出し）と、拡散テストの終わりの位置から地図（JPEG）を描く。
+使い方：python3 drawMap.py <材料のフォルダ> <シード> <出力.jpg> [diffusion の .jsonl]"""
 import gzip, json, sys
 import numpy as np
 from PIL import Image, ImageDraw
@@ -31,4 +31,4 @@ if len(sys.argv) > 4:
         d.ellipse([x * k - 2, y * k - 2, x * k + 2, y * k + 2], fill=col.get(s, (255, 120, 0)))
 d.line([30, S - 30, 30 + 10 / km * S, S - 30], fill=(255, 255, 255), width=4)
 d.text((30, S - 50), '10 km', fill=(255, 255, 255))
-im.quantize(128).save(out, optimize=True)
+im.save(out, quality=88)

@@ -372,6 +372,12 @@ export const homeland = (): { x: number; y: number } => activeGeography().homela
 /** 始まりの土地の中での横の位置 u（0〜1。以前の世界の x）→ 世界の x */
 export const homelandX = (u: number): number => homeland().x + u;
 
+/** 始まりの土地の中か */
+export const inHomeland = (p: { x: number; y: number }): boolean => {
+  const h = homeland();
+  return p.x >= h.x && p.x < h.x + 1 && p.y >= h.y && p.y < h.y + 1;
+};
+
 /** 列 c の行 [r0, r1) を北から見て、段が初めて level に届く所の行（小数）。届かなければ −1 */
 function firstRowAtLevel(c: number, level: number, r0: number, r1: number): number {
   const g = activeGeography();
