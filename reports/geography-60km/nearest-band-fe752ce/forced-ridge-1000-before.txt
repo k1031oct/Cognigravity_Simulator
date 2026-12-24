@@ -1,0 +1,3 @@
+{"version":"列の中だけ","mode":"forced","seed":1000,"material":[4]}
+{"made":20,"sites":"ridge"}
+{"beat":60,"sec":32,"count":{"highlander":110,"abyssal":116,"human":0},"fingerprint":"3cdc6676b1bc44dd","errors":0,"wildDeaths":0,"highlander":{"inFoodPct":94.8,"areaEverKm2":13,"foodDistMedianM":179},"abyssal":{"inFoodPct":82.3,"areaEverKm2":22.7,"foodDistMedianM":3191},"trips":{"sites":20,"started":54,"alreadyInReach":0,"arrived":39,"harvested":39,"harvestCoarse":12,"haltedTrips":5,"haltedBeatsMax":45,"outNow":15,"delivered":26,"built":2,"outTicksMedian":12,"sideways":0,"seenOut":54,"violations":[]}}

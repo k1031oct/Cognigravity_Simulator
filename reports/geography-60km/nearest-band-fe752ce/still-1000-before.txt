@@ -1,0 +1,20 @@
+{"version":"列の中だけ","mode":"still","seed":1000,"material":[4]}
+{"what":"材の採取先／始まりの土地の一様な2000点","bands":"4","points":2000,"away":1792,"sameColumn":1792,"dir":{"北":945,"東":0,"南":847,"西":0},"targets":456,"coarse":89,"outside":101,"distM":{"median":1360,"p90":4109,"max":7562},"trueNearestM":{"median":721,"max":3610}}
+{"what":"手の届く所まで歩けるか（直線の試算）／始まりの土地の一様な2000点","walk":1531,"reached":1522,"stuck":9,"walkedM":{"median":1403,"p90":3953,"max":5966},"stuckLeftM":{"median":59,"max":91}}
+{"what":"手の届く所まで歩けるか（直線の試算。手前で止まる時は行き先の少し先を目指すと仮定。src にはない）／始まりの土地の一様な2000点","walk":1531,"reached":1531,"stuck":0,"walkedM":{"median":1391,"p90":3953,"max":5966},"stuckLeftM":{"median":null,"max":null}}
+{"what":"材の採取先／創世の山の民","bands":"4","points":110,"away":110,"sameColumn":110,"dir":{"北":0,"東":0,"南":110,"西":0},"targets":50,"coarse":11,"outside":0,"distM":{"median":4095,"p90":5846,"max":6014},"trueNearestM":{"median":1030,"max":2175}}
+{"what":"手の届く所まで歩けるか（直線の試算）／創世の山の民","walk":110,"reached":110,"stuck":0,"walkedM":{"median":3831,"p90":5661,"max":5819},"stuckLeftM":{"median":null,"max":null}}
+{"what":"手の届く所まで歩けるか（直線の試算。手前で止まる時は行き先の少し先を目指すと仮定。src にはない）／創世の山の民","walk":110,"reached":110,"stuck":0,"walkedM":{"median":3831,"p90":5661,"max":5819},"stuckLeftM":{"median":null,"max":null}}
+{"what":"材の採取先／創世の海の民","bands":"4","points":110,"away":110,"sameColumn":110,"dir":{"北":110,"東":0,"南":0,"西":0},"targets":72,"coarse":22,"outside":0,"distM":{"median":1053,"p90":2031,"max":4270},"trueNearestM":{"median":674,"max":2022}}
+{"what":"手の届く所まで歩けるか（直線の試算）／創世の海の民","walk":77,"reached":77,"stuck":0,"walkedM":{"median":1061,"p90":1867,"max":4087},"stuckLeftM":{"median":null,"max":null}}
+{"what":"手の届く所まで歩けるか（直線の試算。手前で止まる時は行き先の少し先を目指すと仮定。src にはない）／創世の海の民","walk":77,"reached":77,"stuck":0,"walkedM":{"median":1061,"p90":1867,"max":4087},"stuckLeftM":{"median":null,"max":null}}
+{"what":"食料帯／創世の山の民","bands":"1・2","points":110,"away":0,"sameColumn":0,"dir":{"北":0,"東":0,"南":0,"西":0},"targets":0,"coarse":0,"outside":0,"distM":{"median":null,"p90":null,"max":null},"trueNearestM":{"median":null,"max":null}}
+{"what":"食料帯／創世の海の民","bands":"5・6","points":110,"away":0,"sameColumn":0,"dir":{"北":0,"東":0,"南":0,"西":0},"targets":0,"coarse":0,"outside":0,"distM":{"median":null,"p90":null,"max":null},"trueNearestM":{"median":null,"max":null}}
+{"what":"測定器の「食料帯までの距離」 highlander","zero":110,"n":110,"median":0,"max":0}
+{"what":"測定器の「食料帯までの距離」 abyssal","zero":110,"n":110,"median":0,"max":0}
+{"what":"巣で死んだ獣の体の置き場 帯1","n":400,"inBand":400,"moved":385,"outside":0,"coarse":3}
+{"what":"巣で死んだ獣の体の置き場 帯2","n":400,"inBand":400,"moved":252,"outside":0,"coarse":15}
+{"what":"巣で死んだ獣の体の置き場 帯3","n":400,"inBand":400,"moved":10,"outside":0,"coarse":39}
+{"what":"巣で死んだ獣の体の置き場 帯4","n":400,"inBand":400,"moved":0,"outside":0,"coarse":31}
+{"what":"巣で死んだ獣の体の置き場 帯5","n":400,"inBand":400,"moved":0,"outside":0,"coarse":34}
+{"what":"巣で死んだ獣の体の置き場 帯6","n":400,"inBand":400,"moved":159,"outside":0,"coarse":20}
