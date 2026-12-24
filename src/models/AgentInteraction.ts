@@ -57,6 +57,11 @@ function wApproachHeldBy(a: WorldAgent): string | null {
 const HUMAN_W_TRANSFER = 0.0001;
 /** 意識直後の異種の伴侶成立の閾値（従来の値 20 の写し） */
 const CROSS_BOND_THRESHOLD = 20;
+/**
+ * 意識直後の異種の蓄積の速さ（増分全体に掛ける。推量の有無・双方残留か否かの比は変えない）。
+ * 推量なしで 0.42／拍＝49拍で閾値に届き、満潮の窓（60拍。実際に蓄積できるのは59拍）と佇み（69拍）に収まる。1 だと101拍かかり、どちらにも収まらない
+ */
+const CROSS_BOND_RATE = 2;
 
 /**
  * 拍ごと：近傍個体との相互作用（知覚・W の伝播・伴侶の蓄積）と越境の判定を行い、次の拍までの歩み（AgentMotion）を置く。
@@ -247,7 +252,7 @@ export function applyAgentInteractionsAndMovement(
           // 相手の W4 は本人の推量で読む（判断24。M-12。推量なしは W の項 0）
           const mt = guessedMateTerms(agent.w, myGuess);
           noteWI(state, myGuess ? '蓄積:推量を使った:意識直後の異種（Tick×組）' : '蓄積:推量なしで既定（Wの項0）:意識直後の異種（Tick×組）');
-          const gain = (0.35 + 1.7 * (mt.drive + force.pull)) * (1 - 0.5 * clamp(mt.friction + force.push, 0, 1)) * (bothStranded ? 1 : 0.6);
+          const gain = (0.35 + 1.7 * (mt.drive + force.pull)) * (1 - 0.5 * clamp(mt.friction + force.push, 0, 1)) * (bothStranded ? 1 : 0.6) * CROSS_BOND_RATE;
           const bond = addBondProgress(state, agent, other, gain);
           notePairBond(state, 'ign:意識直後', agent, other, bond);
           // 伴侶成立は一方ずつの相互同意（MateConsent）：本人の蓄積が閾値に達した時、本人が相手の申し出の表れを知覚して覚えていれば
