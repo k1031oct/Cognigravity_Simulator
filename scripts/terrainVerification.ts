@@ -13,11 +13,11 @@ import type { Species } from '../src/models/types';
 import { SeededRandom } from '../src/utils/prng';
 import { GROUND_COLS, GROUND_ROWS, coarseIndex, groundIndex } from '../src/models/SpaceTypes';
 import { BANDS } from '../src/data/biomes';
-import { bandMidPoint } from '../src/models/Geography';
+import { bandMidPoint, homelandAtLevel, homelandX, useGeography } from '../src/models/Geography';
 import { seaLevelOf } from '../src/data/terrain';
-import { metersToNorm } from '../src/data/worldScale';
+import { metersToNorm, WORLD_SPAN } from '../src/data/worldScale';
 import { sightReach } from '../src/engine/space/Sight';
-import { dragOf, spatialStep } from '../src/engine/space/SpatialMovement';
+import { bodyPace, dragOf, spatialStep } from '../src/engine/space/SpatialMovement';
 import { climbAlong, heightAt, hillyKm, isInWater } from '../src/engine/space/Terrain';
 
 function assert(condition: boolean, message: string): void {
@@ -32,17 +32,22 @@ function put(state: SimulationWorldState, species: Species, x: number, y: number
   return a;
 }
 
+/** 始まりの土地（1単位四方）を東西に見る標本の数（以前の世界の1辺の地面の升の数） */
+const SAMPLES = GROUND_COLS / WORLD_SPAN;
+
 function shapeScenario(): void {
   const s = createInitialWorldState(1000);
   assert(JSON.stringify(s.space.terrain) === JSON.stringify(createInitialWorldState(1000).space.terrain), '同じシードの地形が一致しません');
   assert(JSON.stringify(s.space.terrain.height) !== JSON.stringify(createInitialWorldState(1148).space.terrain.height), '違うシードの地形が同じです');
+  // 上で別のシードの世界を作ったので、読む地理をこの世界のものへ戻す
+  useGeography(s.worldSeed);
   const means = BANDS.map((b) => {
     let sum = 0;
-    for (let c = 0; c < GROUND_COLS; c++) {
-      const p = bandMidPoint((c + 0.5) / GROUND_COLS, b);
+    for (let c = 0; c < SAMPLES; c++) {
+      const p = bandMidPoint(homelandX((c + 0.5) / SAMPLES), b);
       sum += heightAt(s, p.x, p.y);
     }
-    return sum / GROUND_COLS;
+    return sum / SAMPLES;
   });
   assert(means.every((h, i) => Number.isFinite(h) && (i === 0 || h < means[i - 1])), `帯域の並びどおりに低くなっていません（${means.map((h) => h.toFixed(1)).join('・')}）`);
   assert(means[3] > 0 && means[4] < seaLevelOf(0), '潮汐の坩堝が海の底、または珊瑚棚が陸になっています');
@@ -51,11 +56,13 @@ function shapeScenario(): void {
 function slopeScenario(species: Species): { up: number; flat: number; down: number; upTired: number; downTired: number } {
   const state = createInitialWorldState(7);
   // x が増えるほど高い、勾配 0.3 の斜面
-  state.space.terrain.height = state.space.terrain.height.map((_, i) => 20 + 0.3 * (((i % GROUND_COLS) + 0.5) / GROUND_COLS) * state.scale.sizeM);
+  state.space.terrain.height = state.space.terrain.height.map((_, i) => 20 + 0.3 * (((i % GROUND_COLS) + 0.5) / GROUND_COLS) * WORLD_SPAN * state.scale.sizeM);
   const walk = (dx: number, dy: number): { mul: number; tired: number } => {
     const a = put(state, species, 0.5, 0.4);
-    const before = a.energy;
     const mul = spatialStep(state, a, dx, dy, 0.03).mul;
+    // 歩みの疲れは、判断（spatialStep）ではなく動作の移動が進んだ暦の長さだけ積む。ここでは同じ歩みを1拍続けた分
+    const before = a.energy;
+    bodyPace(state, a, dx / 0.03, dy / 0.03, 0.03, 1, false);
     return { mul, tired: before - a.energy };
   };
   const up = walk(0.03, 0);
@@ -84,13 +91,15 @@ function sightScenario(): { ridge: number; plain: number; hollow: number; behind
 
 function tideScenario(): void {
   const state = createInitialWorldState(7);
+  // 場所は始まりの土地の、以前 y で書いていた地形の段の所
+  const at = (level: number): { x: number; y: number } => homelandAtLevel(homelandX(0.5), level);
+  const p = at(0.69);
   const drag = (species: Species, tide: number): number => {
     state.space.terrain.seaLevel = seaLevelOf(tide);
-    return dragOf(state, put(state, species, 0.5, 0.69));
+    return dragOf(state, put(state, species, p.x, p.y));
   };
-  const p = { x: 0.5, y: 0.69 };
   assert(isInWater(state, p, 1) && !isInWater(state, p, 0), '満潮で浸かり干潮で出る所がありません');
-  assert(isInWater(state, { x: 0.5, y: 0.9 }, 0) && !isInWater(state, { x: 0.5, y: 0.45 }, 1), '深い海が干上がる、または平野が海に沈んでいます');
+  assert(isInWater(state, at(0.9), 0) && !isInWater(state, at(0.45), 1), '深い海が干上がる、または平野が海に沈んでいます');
   assert(drag('abyssal', 1) < drag('abyssal', 0), '海の民が、潮の満ちた所で軽く動けていません');
   assert(drag('human', 1) > drag('human', 0), '人間が、潮の満ちた所で重くなっていません');
 }

@@ -20,6 +20,8 @@ import { motive, predatorHunger, prosperity } from '../src/engine/ThreatSystem';
 import { meanHunger, processWildPredators } from '../src/engine/WildPredators';
 import type { SimulationWorldState } from '../src/models/WorldState';
 
+import { homelandAtLevel, homelandX } from '../src/models/Geography';
+
 function assert(condition: boolean, message: string): void {
   if (!condition) throw new Error(`検証失敗: ${message}`);
 }
@@ -40,7 +42,8 @@ function world(humans: number): SimulationWorldState {
   const state = createInitialWorldState(4446);
   const rng = new SeededRandom(4446);
   for (let i = 0; i < humans; i++) {
-    const a = new WorldAgent(state.nextId++, 'human', 0.2 + (i % 10) * 0.06, 0.38 + (i % 3) * 0.05, state, rng);
+    const p = homelandAtLevel(homelandX(0.2 + (i % 10) * 0.06), 0.38 + (i % 3) * 0.05);
+    const a = new WorldAgent(state.nextId++, 'human', p.x, p.y, state, rng);
     state.agents.push(a);
   }
   state.lastFedHumans = humans;

@@ -31,11 +31,15 @@ import { WorldConfigRepository } from '../src/repositories/WorldConfigRepository
 import { SimulationHistoryRepository } from '../src/repositories/SimulationHistoryRepository';
 import { runBeats } from './timescale/clock';
 
+import { homelandAtLevel, homelandX } from '../src/models/Geography';
+
 function assert(condition: boolean, message: string): void {
   if (!condition) throw new Error(`検証失敗: ${message}`);
 }
 
-function being(state: SimulationWorldState, rng: SeededRandom, species: 'human' | 'abyssal' | 'highlander', x: number, y: number): WorldAgent {
+/** 始まりの土地の、東西の割合 u・地形の段 level の所に置く（以前は世界が1単位四方で、x・y がそのまま割合と段だった） */
+function being(state: SimulationWorldState, rng: SeededRandom, species: 'human' | 'abyssal' | 'highlander', u: number, level: number): WorldAgent {
+  const { x, y } = homelandAtLevel(homelandX(u), level);
   const a = new WorldAgent(state.nextId++, species, x, y, state, rng);
   a.age = a.maxAge * 0.4;
   a.energy = 90;

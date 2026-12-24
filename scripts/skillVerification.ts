@@ -17,6 +17,8 @@ import { noteMediation } from '../src/engine/Languages';
 import { executeCountermeasure } from '../src/engine/LearningCountermeasures';
 import { noteEarning, processSkills, skillLevel, skillOf } from '../src/engine/Skills';
 
+import { FOOD_DAY_TICKS } from '../src/data/ecologyAndIndustries';
+
 function assert(condition: boolean, message: string): void {
   if (!condition) throw new Error(`検証失敗: ${message}`);
 }
@@ -70,7 +72,7 @@ export function runSkillVerification(): void {
   assert((state.skills.unpaid.interpret ?? 0) === 2 && poor.wealth === 0, '持ち合わせのない人から取り立てています');
 
   // 呼び名：稼ぎと使用から後で付く（この人は農耕師だが、取り持つことで暮らしている）
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < FOOD_DAY_TICKS; i++) {
     state.tick++;
     processSkills(state);
   }
