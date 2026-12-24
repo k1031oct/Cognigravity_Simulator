@@ -1,7 +1,8 @@
 /**
  * 構造確認（測定のみ。src は書き換えない）：大結晶を最も深い場所に置き、空間の場を偏らせる（2026-12-22 ユーザー判断）
  *
- *   C1. 大結晶の置き場は地図の標高の最小の升（シード 1000・1148・1296）。最小の升が複数ある時は、最小より高い升から最も遠い升
+ *   C1. 大結晶の置き場は始まりの土地（故郷。北西の角 geo.homeland から1単位四方）の中で標高が最小の升（シード 1000・1148・1296。2026-12-24 ユーザー判断）。
+ *       故郷の範囲の升を地形の標高から数え直す（src の locateDeepest は使わない）。最小の升が複数ある時は、最小より高い升から最も遠い升（直線距離で数え直す）
  *   C2. 世界の状態の大結晶（state.greatCrystal）の位置が、地形の最も深い点と一致する
  *   C3. 大結晶の場・置き場を読む所は、地形（Geography）・大結晶の型・粗い層の場（CoarseField）・潮珀の偏り（AmberRise）・潮珀の浮かぶ所（FateAndMortalityProcessor）だけ。
  *       人物の判断の側のファイルは大結晶の場・置き場を読まない（場経由だけ）。state.greatCrystal の x・y を読む所がない
@@ -19,7 +20,7 @@ import { readFileSync as readFileSyncRaw, readdirSync as readdirSyncRaw, statSyn
 const readFileSync = readFileSyncRaw as (f: string, enc: string) => string;
 const readdirSync = readdirSyncRaw as (d: string) => string[];
 const statSync = statSyncRaw as (p: string) => { isDirectory(): boolean };
-import { GEO_COLS, GEO_ROWS, generateGeography, useGeography, homelandAtLevel } from '../../src/models/Geography';
+import { GEO_COLS, GEO_PER_X, GEO_PER_Y, GEO_ROWS, generateGeography, useGeography, homelandAtLevel } from '../../src/models/Geography';
 import { createInitialWorldState } from '../../src/models/WorldState';
 import { WorldConfigRepository } from '../../src/repositories/WorldConfigRepository';
 import { SimulationHistoryRepository } from '../../src/repositories/SimulationHistoryRepository';
@@ -60,13 +61,29 @@ const hashArr = (a: ArrayLike<number>): string => {
 // C1
 for (const seed of [1000, 1148, 1296]) {
   const g = generateGeography(seed);
-  let min = Infinity;
-  for (let i = 0; i < g.elevation.length; i++) if (g.elevation[i] < min) min = g.elevation[i];
   const c = g.crystal;
+  // 故郷の範囲：升の中心が [x, x+1) × [y, y+1) に入る升（models/Geography の homeland・inHomeland の定義）
+  const h = g.homeland;
+  const inHome = (i: number): boolean => {
+    const x = ((i % GEO_COLS) + 0.5) / GEO_PER_X;
+    const y = (Math.floor(i / GEO_COLS) + 0.5) / GEO_PER_Y;
+    return x >= h.x && x < h.x + 1 && y >= h.y && y < h.y + 1;
+  };
+  let min = Infinity;
+  let cellsHome = 0;
+  let worldMin = Infinity;
+  for (let i = 0; i < g.elevation.length; i++) {
+    if (g.elevation[i] < worldMin) worldMin = g.elevation[i];
+    if (!inHome(i)) continue;
+    cellsHome++;
+    if (g.elevation[i] < min) min = g.elevation[i];
+  }
+  const tied: number[] = [];
+  for (let i = 0; i < g.elevation.length; i++) if (inHome(i) && g.elevation[i] === min) tied.push(i);
   check(
     `C1. シード${seed}`,
-    g.elevation[c.cell] === min && c.elevationM === min,
-    `置き場 (x ${c.x.toFixed(4)}, y ${c.y.toFixed(4)}) 升 ${c.cell}（列 ${c.cell % GEO_COLS}・行 ${Math.floor(c.cell / GEO_COLS)}／${GEO_COLS}×${GEO_ROWS}）、標高 ${g.elevation[c.cell]} m＝地図の最小 ${min} m、最小の升 ${c.tiedCells}、最小より高い升まで ${c.shallowerDistM.toFixed(0)} m`
+    cellsHome === GEO_PER_X * GEO_PER_Y && inHome(c.cell) && g.elevation[c.cell] === min && c.elevationM === min && c.tiedCells === tied.length && tied.length === 1,
+    `置き場 (x ${c.x.toFixed(4)}, y ${c.y.toFixed(4)}) 升 ${c.cell}（列 ${c.cell % GEO_COLS}・行 ${Math.floor(c.cell / GEO_COLS)}／${GEO_COLS}×${GEO_ROWS}）、故郷 (x ${h.x}, y ${h.y}) の ${cellsHome} 升の中か=${inHome(c.cell)}、標高 ${g.elevation[c.cell]} m＝故郷の最小 ${min} m（世界全体の最小 ${worldMin} m）、故郷の最小の升 ${tied.length}`
   );
 }
 

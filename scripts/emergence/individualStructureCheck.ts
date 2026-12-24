@@ -12,7 +12,8 @@ import { SimulationHistoryRepository } from '../../src/repositories/SimulationHi
 import { SimulationEngine } from '../../src/engine/SimulationEngine';
 import { setMechanisms } from '../../src/engine/Mechanisms';
 import { NATIVE_HOME_LEVEL, WorldAgent } from '../../src/models/WorldAgent';
-import { bandAt, homelandAtLevel, homelandX, terrainLevelAt } from '../../src/models/Geography';
+import { GEO_COLS, GEO_PER_X, GEO_PER_Y, GEO_ROWS, bandAt, geographyFor, homeland, homelandAtLevel, homelandX, terrainLevelAt } from '../../src/models/Geography';
+import { bodyTermsOf } from '../../src/models/BodyTerms';
 import { RIDGE_BANDS } from '../../src/engine/NativeMetabolism';
 import { agentsChanged, computeEnvClocks } from '../../src/models/WorldState';
 import { decideAgentTarget } from '../../src/models/AgentBehavior';
@@ -148,7 +149,7 @@ const native = (sp: 'highlander' | 'abyssal', dxM: number, y: number): WorldAgen
 };
 const envTide = (t: number) => ({ ...env, tideLevel: t, mistLevel: 0 });
 
-// P5（5）：同じ場所の id の違う山の民2人・海の民2人の越境先は、関係記憶がなければ同じ（本人の今いる x のまま帯へ）
+// P5（5）：同じ場所の id の違う山の民2人・海の民2人の越境先は、関係記憶がなければ同じ（本人の今いる所から四方で最も近い越境の段の所へ。2026-12-24 ユーザー判断）
 {
   const h1 = native('highlander', 0, 0.45);
   const h2 = native('highlander', 0, 0.45);
@@ -168,8 +169,6 @@ const envTide = (t: number) => ({ ...env, tideLevel: t, mistLevel: 0 });
   const t3 = decideAgentTarget(a1, envTide(0.9), state, rng);
   const t4 = decideAgentTarget(a2, envTide(0.9), state, rng);
   out.push(`P5（5）：山の民 #${h1.id}・#${h2.id} の越境先 (${t1.x.toFixed(3)}, ${t1.y.toFixed(3)})・(${t2.x.toFixed(3)}, ${t2.y.toFixed(3)})、海の民 #${a1.id}・#${a2.id} (${t3.x.toFixed(3)}, ${t3.y.toFixed(3)})・(${t4.x.toFixed(3)}, ${t4.y.toFixed(3)})：id によらず同じ ${ok(t1.x === t2.x && t1.y === t2.y && t3.x === t4.x && t3.y === t4.y)}`);
-  // 旧い規則（行き先の x は本人の今いる x のまま）。行き先が「四方で最も近い段の所」（nearestAtLevel）に変わったので、判断待ちで残す
-  out.push(`P5x（5）：越境先の x は本人の今いる x：山の民 ${t1.x.toFixed(3)}（本人 ${h1.x.toFixed(3)}）・海の民 ${t3.x.toFixed(3)}（本人 ${a1.x.toFixed(3)}） ${ok(Math.abs(t1.x - h1.x) < 1e-12 && Math.abs(t3.x - a1.x) < 1e-12)}`);
   // 伴侶のいる山の民：伴侶が見えていればそのそば（以前は 0.32 + (min(id)%5)×0.09, 0.48）
   h1.partnerId = a1.id;
   a1.partnerId = h1.id;
@@ -177,6 +176,53 @@ const envTide = (t: number) => ({ ...env, tideLevel: t, mistLevel: 0 });
   a1.y = h1.y;
   const tp = decideAgentTarget(h1, envTide(0.2), state, rng);
   out.push(`P5（5）：伴侶のいる山の民：40m 先に見えている伴侶のそば (${tp.x.toFixed(4)}, ${tp.y.toFixed(4)})＝伴侶の今の位置 ${ok(Math.abs(tp.x - a1.x) < 1e-12 && Math.abs(tp.y - a1.y) < 1e-12)}`);
+  // P5x：行き先が「四方で最も近い越境の段の所」であることを、src の探索を使わず地形の段の升を総当たりして確かめる。
+  // 行き先は隣り合う升の中心の間を段の値で按分した点（Geography.nearestAtLevel）で、升の中心の値が本人と同じ側にしかない円の中には段の線は通らない。
+  // 升の中心だけを見るので、許容は升の対角 1つ分（約38m）：本人から「行き先までの距離 − 対角」より近い升の中心は、すべて本人と同じ側
+  const diag = Math.hypot(1 / GEO_PER_X, 1 / GEO_PER_Y);
+  const lv = geographyFor(state.worldSeed).level;
+  const closerCells = (from: { x: number; y: number }, level: number, d: number): number => {
+    const r = d - diag;
+    if (r <= 0) return 0;
+    const side = Math.sign(terrainLevelAt(from.x, from.y) - level);
+    let n = 0;
+    for (let row = Math.max(0, Math.floor((from.y - r) * GEO_PER_Y)); row <= Math.min(GEO_ROWS - 1, Math.floor((from.y + r) * GEO_PER_Y)); row++)
+      for (let col = Math.max(0, Math.floor((from.x - r) * GEO_PER_X)); col <= Math.min(GEO_COLS - 1, Math.floor((from.x + r) * GEO_PER_X)); col++)
+        if (Math.hypot((col + 0.5) / GEO_PER_X - from.x, (row + 0.5) / GEO_PER_Y - from.y) < r && Math.sign(lv[row * GEO_COLS + col] - level) !== side) n++;
+    return n;
+  };
+  const h = homeland();
+  const starts = [O, { x: h.x + 0.2, y: h.y + 0.3 }, { x: h.x + 0.7, y: h.y + 0.5 }, { x: h.x + 0.4, y: h.y + 0.8 }, { x: 3.2, y: 4.1 }];
+  let total = 0, offLevel = 0, closer = 0, movedX = 0, columnRejected = 0, columnTried = 0;
+  const lines: string[] = [];
+  for (const p of starts)
+    for (const sp of ['highlander', 'abyssal'] as const) {
+      const a = native(sp, 0, p.y);
+      a.x = p.x;
+      a.homeX = p.x;
+      a.cycleState = 'excursion';
+      a.lastCyclePhase = sp === 'highlander' ? 'low_tide' : 'high_tide';
+      setWorld([a]);
+      const level = bodyTermsOf(a).awayBandLevel!;
+      const t = decideAgentTarget(a, envTide(sp === 'highlander' ? 0.2 : 0.9), state, rng);
+      const d = Math.hypot(t.x - p.x, t.y - p.y);
+      total++;
+      if (Math.abs(terrainLevelAt(t.x, t.y) - level) > 1e-5) offLevel++;
+      if (closerCells(p, level, d) > 0) closer++;
+      if (Math.abs(t.x - p.x) > diag) movedX++;
+      lines.push(`${sp} (${p.x.toFixed(2)}, ${p.y.toFixed(2)})→(${t.x.toFixed(3)}, ${t.y.toFixed(3)}) ${(d * state.scale.sizeM).toFixed(0)}m`);
+      // 対照：旧い行き先（本人の x の列の中で段をまたぐ最も近い所）は、同じ検査に落ちるはず
+      const col = Math.floor(p.x * GEO_PER_X);
+      const side = Math.sign(lv[Math.floor(p.y * GEO_PER_Y) * GEO_COLS + col] - level);
+      let column = Infinity;
+      for (let row = 0; row < GEO_ROWS; row++)
+        if (Math.sign(lv[row * GEO_COLS + col] - level) !== side) column = Math.min(column, Math.abs((row + 0.5) / GEO_PER_Y - p.y));
+      if (column < Infinity && column - d > diag) {
+        columnTried++;
+        if (closerCells(p, level, column) > 0) columnRejected++;
+      }
+    }
+  out.push(`P5x（5）：越境先は四方で最も近い越境の段の所：${total} 標本（${lines.join('、')}）。段の外 ${offLevel}・より近い升のある標本 ${closer}・x が本人と違う標本 ${movedX}（対照：x の列の中の行き先が落ちる ${columnRejected}/${columnTried}） ${ok(offLevel === 0 && closer === 0 && movedX > 0 && columnTried > 0 && columnRejected === columnTried)}`);
 }
 
 // P6（6）：山の民の帰還は実際に歩いて稜線の帯に入ったかで決まる

@@ -2,7 +2,8 @@
  * 異種の組の拠点づくり（BaseBuilding）の構造確認。**実走の事例ではない**。位置・体力・食料値・組の記憶を強制して、AgentBehavior の実際の経路（decideAgentTarget）を通す。
  * 使い方: npx tsx scripts/emergence/baseBuildStructureCheck.ts
  * 確認：
- *  1. 帯域3の建築地から、今の x のまま帯域4へ歩いて採る（材の帯に手が届くまで採らない・手の届いた所で1回採る）。生態系のパッチ・残量を見ない（行き先は残量を空にしても同じ）
+ *  1. 帯域3の建築地から材の帯域へ歩いて採る（材の帯に手が届くまで採らない・手の届いた所で1回採る）。生態系のパッチ・残量を見ない（行き先は残量を空にしても同じ）
+ *  1x. 採る前の往路の行き先は、四方で最も近い材の帯の升（2026-12-24 ユーザー判断）。src の探索を使わず升を総当たりして、より近い材の帯の升がないことを確かめる
  *  2. 持ちきれない量（必要量 DWELLING_MIN ≒ 29kg > 山の民の持てる上限）は、持てる分だけ持って往復に分かれる。携行は上限を越えない
  *  3. 生理の線（食料値）以下では採食が先になり、荷は持ったまま、往復はその間進まない
  *  4. 建築地に在場していなければ建たない。材が揃い、建築地にいれば建つ
@@ -24,7 +25,7 @@ import { getSpeciesDefinition } from '../../src/models/EcosystemGrid';
 import { AMBER_KG, MATERIAL_UNIT_KG, carryCapKg, loadKg } from '../../src/engine/space/Load';
 import { DWELLING_MIN } from '../../src/engine/Exposure';
 import { isAt } from '../../src/engine/Venues';
-import { bandAt, bandsNear, homeland, nearestInBands } from '../../src/models/Geography';
+import { GEO_COLS, GEO_PER_X, GEO_PER_Y, GEO_ROWS, bandAt, bandsNear, geographyFor, homeland, nearestInBands } from '../../src/models/Geography';
 import { SEA_BANDS } from '../../src/engine/NativeMetabolism';
 import { DWELLING_MATERIAL } from '../../src/engine/Exposure';
 import type { WorldAgent } from '../../src/models/WorldAgent';
@@ -75,6 +76,23 @@ function step(x: WorldAgent, walk = true): { x: number; y: number } {
 }
 const site = (): NonNullable<typeof state.baseBuild.sites[number]> => state.baseBuild.sites[0];
 
+// 行き先の総当たり：升の中心の帯域を直に読む（src の nearestInBands は使わない）。行き先は升の中心そのもの（Geography.nearestInBands）なので許容は丸めの 1e-9 だけ
+const bandGrid = geographyFor(state.worldSeed).band;
+/** from から d より近い所にある、bands の升の中心の数 */
+function closerBandCells(from: { x: number; y: number }, d: number, bands: readonly number[]): number {
+  let n = 0;
+  for (let row = Math.max(0, Math.floor((from.y - d) * GEO_PER_Y)); row <= Math.min(GEO_ROWS - 1, Math.floor((from.y + d) * GEO_PER_Y)); row++)
+    for (let col = Math.max(0, Math.floor((from.x - d) * GEO_PER_X)); col <= Math.min(GEO_COLS - 1, Math.floor((from.x + d) * GEO_PER_X)); col++)
+      if (bands.includes(bandGrid[row * GEO_COLS + col]) && Math.hypot((col + 0.5) / GEO_PER_X - from.x, (row + 0.5) / GEO_PER_Y - from.y) < d - 1e-9) n++;
+  return n;
+}
+/** t が bands の升の中心で、from から見てそれより近い bands の升がない */
+function isNearestBandCell(from: { x: number; y: number }, t: { x: number; y: number }, bands: readonly number[]): boolean {
+  const col = Math.floor(t.x * GEO_PER_X), row = Math.floor(t.y * GEO_PER_Y);
+  const center = Math.abs((col + 0.5) / GEO_PER_X - t.x) < 1e-9 && Math.abs((row + 0.5) / GEO_PER_Y - t.y) < 1e-9;
+  return center && bands.includes(bandGrid[row * GEO_COLS + col]) && closerBandCells(from, Math.hypot(t.x - from.x, t.y - from.y), bands) === 0;
+}
+
 // 建築地は地形から選ぶ（世界の地理が変わって、座標の直書きはもう帯域を決めない）。材の帯域は src の建材の定義から
 const wantBands = [...new Set(state.ecosystem.species.map((sp) => getSpeciesDefinition(sp.speciesId)).filter((d) => d.product === DWELLING_MATERIAL.human).map((d) => d.band))];
 /** 始まりの土地の中心から近い順に升目をたどり、条件に合う所を返す */
@@ -101,14 +119,15 @@ const inSpot = findSpot((x, y) => wantBands.includes(bandAt(x, y)));
 /** 相方を置く所（建築地から遠く、知覚できない） */
 const apart = (p: { x: number; y: number }): [number, number] => [p.x + 0.4, p.y + 0.5];
 
-// ── 1・2. 帯域3の建築地から帯域4へ歩いて採る。持ちきれない量は往復に分かれる ──
+let walkTargets = 0, walkNotNearest = 0;
+// ── 1・2. 帯域3の建築地から材の帯へ歩いて採る。持ちきれない量は往復に分かれる ──
 {
   setup(farSpot.x, farSpot.y, { h: [farSpot.x, farSpot.y], a: apart(farSpot) });
   H.energy = 95; A.energy = 60; // 山の民が第一候補
   A.satiety = 80;
   const bio0 = matBiomass();
   let firstGatherY = -1, firstGatherBand = -1, beforeReachAttempts = 0, firstGatherTick = -1;
-  let outTargetXEqual = true, outTargets = 0, reachedAtGather = false;
+  let outTargets = 0, notNearest = 0, reachedAtGather = false;
   let maxLoadRatio = 0, built = false;
   const t0 = state.tick;
   for (let i = 0; i < 400 && !built; i++) {
@@ -116,7 +135,7 @@ const apart = (p: { x: number; y: number }): [number, number] => [p.x + 0.4, p.y
     const reached = reachableBands(H).some((b) => matBands.includes(b));
     const px = H.x, py = H.y, outBefore = H.basePlan?.trip?.phase === 'out' && cnt('採取:試み') === 0;
     const t = step(H);
-    if (outBefore && !reached) { outTargets++; if (Math.abs(t.x - px) > 1e-12) outTargetXEqual = false; }
+    if (outBefore && !reached) { outTargets++; if (!isNearestBandCell({ x: px, y: py }, t, wantBands)) notNearest++; }
     if (cnt('採取:試み') > wasAttempts) {
       if (!reached) beforeReachAttempts++;
       if (firstGatherTick < 0) { firstGatherTick = state.tick; firstGatherY = py; firstGatherBand = bandAt(px, py); reachedAtGather = reached; }
@@ -124,12 +143,12 @@ const apart = (p: { x: number; y: number }): [number, number] => [p.x + 0.4, p.y
     maxLoadRatio = Math.max(maxLoadRatio, loadKg(state, H) / carryCapKg(H));
     if (H.dwelling) built = true;
   }
+  walkTargets = outTargets;
+  walkNotNearest = notNearest;
   const s = site();
   const cap = carryCapKg(H);
   const trips = cnt('trip:始めた');
   out.push(`1. 帯域3（${farSpot.x.toFixed(3)}, ${farSpot.y.toFixed(3)}）の建築地から：材の帯に手が届く前に採った試み＝${beforeReachAttempts}（0なら成立）・最初に採ったのは本人の y=${firstGatherY.toFixed(3)}（本人の帯域${firstGatherBand}。採る時に手の届く帯域に材の帯が含まれていた＝${reachedAtGather}）・採る前の往路 ${outTargets} Tick＝${ok(beforeReachAttempts === 0 && reachedAtGather && outTargets > 0)}／始めた往復 ${trips}・要した Tick ${state.tick - t0}・生態系の材の減少 ${(bio0 - matBiomass()).toFixed(3)}（採れた量 ${cnt('採取:採れた量（計）').toFixed(3)} と一致＝${ok(Math.abs(bio0 - matBiomass() - cnt('採取:採れた量（計）')) < 1e-9)}）`);
-  // 旧い規則（往路の行き先は本人の今の x のまま）。行き先が「四方で最も近い材の帯の所」（nearestInBands）に変わったので、判断待ちで残す
-  out.push(`1x. 採る前の往路の目標 x は本人の今の x のまま＝${outTargetXEqual}＝${ok(outTargetXEqual && outTargets > 0)}`);
   out.push(`2. 持ちきれない量：必要 ${DWELLING_MIN} 単位（${(DWELLING_MIN * MATERIAL_UNIT_KG).toFixed(1)}kg）に対し山の民の持てる上限 ${cap.toFixed(1)}kg → 往復 ${trips} 回に分かれ（2以上なら成立）、最大の携行は上限の ${(maxLoadRatio * 100).toFixed(1)}%（100%を越えない）＝${ok(trips >= 2 && maxLoadRatio <= 1 + 1e-9)}／持ちきれず分けた件数 ${cnt('採取:持ちきれず、持てる分だけにした（残りは次の往復）')}・置かれた材 ${s.placed.toFixed(3)} 単位のうち建築で使った ${s.consumed} ・完成 ${built ? 'した' : 'しなかった'}＝${ok(built)}`);
   out.push(`   上限を越えた携行 ${cnt('violation:持てる上限を越えて携行した')}・手の届かない所での採取 ${cnt('violation:手の届かない所で採ろうとした')}・建築地にいない置き ${cnt('violation:建築地にいないのに置いた')}・建築地にいない建築 ${cnt('violation:建築地にいないのに建てようとした')}（すべて0なら成立）`);
 }
@@ -150,6 +169,46 @@ const apart = (p: { x: number; y: number }): [number, number] => [p.x + 0.4, p.y
   state.ecosystem.species.forEach((sp, i) => sp.patches.splice(0, sp.patches.length, ...saved[i]));
   const moved = Math.hypot(t1.x - farSpot.x, t1.y - farSpot.y) > 0;
   out.push(`1b. 往路の目標：材の量があるとき (${t1.x.toFixed(4)}, ${t1.y.toFixed(4)})／材のパッチをすべて0にしたとき (${t2.x.toFixed(4)}, ${t2.y.toFixed(4)})（建築地の外の同じ所なら残量を見ていない）＝${ok(moved && Math.hypot(t1.x - t2.x, t1.y - t2.y) < 1e-12)}`);
+}
+
+// ── 1x. 往路の行き先は四方で最も近い材の帯の升。建築地を変えて、x も動く標本を含める ──
+{
+  const h = homeland();
+  const samples: { x: number; y: number }[] = [farSpot];
+  // 始まりの土地を 0.02 間隔でたどり、材の帯に手が届かず歩いて届く（0.05〜0.5）所を、互いに 0.15 以上離して拾う
+  for (let i = 0; i < 50 && samples.length < 8; i++)
+    for (let j = 0; j < 50 && samples.length < 8; j++) {
+      const p = { x: h.x + 0.01 + j * 0.02, y: h.y + 0.01 + i * 0.02 };
+      if (bandsNear(p.x, p.y).some((b) => wantBands.includes(b)) || samples.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 0.15)) continue;
+      const n = nearestInBands(p.x, p.y, wantBands);
+      const d = Math.hypot(n.x - p.x, n.y - p.y);
+      if (d >= 0.05 && d <= 0.5) samples.push(p);
+    }
+  let bad = 0, movedX = 0, columnTried = 0, columnRejected = 0;
+  const lines: string[] = [];
+  for (const p of samples) {
+    setup(p.x, p.y, { h: [p.x, p.y], a: apart(p) });
+    H.energy = 95; A.energy = 60;
+    step(H, false);
+    const t = step(H, false);
+    const d = Math.hypot(t.x - p.x, t.y - p.y);
+    if (!isNearestBandCell(p, t, wantBands)) bad++;
+    if (Math.abs(t.x - p.x) > 1 / GEO_PER_X) movedX++;
+    lines.push(`(${p.x.toFixed(2)}, ${p.y.toFixed(2)})→(${t.x.toFixed(3)}, ${t.y.toFixed(3)}) ${(d * state.scale.sizeM).toFixed(0)}m`);
+    // 対照：旧い行き先（本人の x の列の中の最も近い材の帯の升）が別の遠い所なら、同じ検査に落ちるはず
+    const col = Math.floor(p.x * GEO_PER_X);
+    let old: { x: number; y: number } | null = null;
+    for (let row = 0; row < GEO_ROWS; row++)
+      if (wantBands.includes(bandGrid[row * GEO_COLS + col] as never)) {
+        const c = { x: (col + 0.5) / GEO_PER_X, y: (row + 0.5) / GEO_PER_Y };
+        if (!old || Math.abs(c.y - p.y) < Math.abs(old.y - p.y)) old = c;
+      }
+    if (old && Math.hypot(old.x - p.x, old.y - p.y) - d > 1 / GEO_PER_Y) {
+      columnTried++;
+      if (!isNearestBandCell(p, old, wantBands)) columnRejected++;
+    }
+  }
+  out.push(`1x. 往路の目標は四方で最も近い材の帯の升：往復の歩きの間の ${walkTargets} Tick 中そうでない ${walkNotNearest}／建築地を変えた ${samples.length} 標本（${lines.join('、')}）でそうでない ${bad}・x が本人と違う標本 ${movedX}（対照：x の列の中の行き先が落ちる ${columnRejected}/${columnTried}）＝${ok(walkTargets > 0 && walkNotNearest === 0 && samples.length >= 3 && bad === 0 && movedX > 0 && columnTried > 0 && columnRejected === columnTried)}`);
 }
 
 // ── 6. 材が枯渇していれば、無から補わず空手で戻る ──

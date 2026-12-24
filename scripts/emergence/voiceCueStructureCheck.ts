@@ -5,7 +5,8 @@
  *  V1. 海の民 A が共鳴で鉱脈（vein）を語り、そばの海の民 B（言葉が通じる・器に A・推量 w2=−0.6）が聞く：w2 は 0.3 へ 1/3 寄る（−0.3）
  *  V2. 言葉の通じない山の民 B（習熟0・仲介者なし）でも、声が届けば w2 は 0.3 へ 1/3 寄る（理解は問わない）。届いたが取れなかった（garbled）こと
  *  V3. 声の届かない遠さ（200m）の B：推量は動かない
- *  V4. 緊急の声（sos・threat）と手話（finger_sign）：推量は動かない
+ *  V4. 緊急の話題（sos・threat）は声でも手話でも推量の w2 が動かない。手話（finger_sign）の vein・recipe・event は、見る側が話し手を知覚していれば
+ *      w2 が 0.3 へ 1/3 寄り（2026-12-22 ユーザー判断。コミット f039a27 の WInference.seeSign。声の手がかり voiceCue は手話では null のまま）、知覚していなければ動かない
  *  V5. 推量の w2 が既に 0.5：動かない／−0.9 から 60 回聞いても 0.3 を越えない
  *  V6. 話し手 A・聞き手 B の実際の W は utter の前後で変わらない。推量の w2 以外の成分も（この話題では）動かない
  *  V7. 知覚していない（hearVoice に perceived=偽）・器に話し手がいない：推量は動かず、器も作られない
@@ -23,7 +24,8 @@ import { SimulationEngine } from '../../src/engine/SimulationEngine';
 import { setMechanisms } from '../../src/engine/Mechanisms';
 import { computeEnvClocks } from '../../src/models/WorldState';
 import { newPacket, utter } from '../../src/engine/InformationPropagation';
-import { hearVoice, voiceCue, VOICE_W2 } from '../../src/engine/WInference';
+import { hearVoice, seeSign, signCue, voiceCue, SIGN_W2, VOICE_W2 } from '../../src/engine/WInference';
+import { perceivesPerson } from '../../src/engine/InterpreterSense';
 import type { WorldAgent } from '../../src/models/WorldAgent';
 import type { ContactMemory } from '../../src/models/RelationTypes';
 import type { CommChannel, InfoTopic } from '../../src/models/InformationTypes';
@@ -99,20 +101,51 @@ const g3 = gBA();
 out.push(`V3. 200m 先の B・event：聞き取れた=${u3.includes(B)}、推量→${fmt(g3)}（動かない） ${ok(!u3.includes(B) && !!g3 && g3[1] === -0.6)}`);
 
 // V4
+const emergencySigns = (): number => state.familyMeter.counts['W推量:見た行い:手話が届いたが手がかりにしない:緊急の話題'] ?? 0;
 const v4: string[] = [];
 let v4ok = true;
-for (const [topic, channel, sp] of [['sos', 'resonance', 'abyssal'], ['threat', 'resonance', 'abyssal'], ['vein', 'finger_sign', 'highlander']] as [InfoTopic, CommChannel, 'highlander' | 'abyssal'][]) {
+const v4cases: [InfoTopic, CommChannel, 'highlander' | 'abyssal'][] = [
+  ['sos', 'resonance', 'abyssal'], ['threat', 'resonance', 'abyssal'], ['sos', 'finger_sign', 'highlander'], ['threat', 'finger_sign', 'highlander'],
+];
+for (const [topic, channel, sp] of v4cases) {
   reset();
   prep(A, sp);
   B.contacts = [mem(A.id, [0, -0.6, 0, 0])];
+  const skip0 = emergencySigns();
   const u = speak(topic, channel);
   const g = gBA()!;
-  // sos・threat は speechCue も null。手話の vein は speechCue が w3 だけを読む（w2 は手がかりにしない）
-  const unchanged = g[1] === -0.6;
-  v4ok = v4ok && unchanged && voiceCue(topic, channel) === null;
-  v4.push(`${topic}/${channel}：届いた=${u.includes(B)}・w2=${g[1]}`);
+  // 届いたことの確かめ：声は聞き取れた相手の一覧、手話は「緊急の話題の手話が届いた」の測定の件数（手話は言葉で取れなくても届く）
+  const reached = channel === 'finger_sign' ? emergencySigns() - skip0 === 1 : u.includes(B);
+  v4ok = v4ok && reached && g[1] === -0.6 && voiceCue(topic, channel) === null && signCue(topic, channel) === null;
+  v4.push(`${topic}/${channel}：届いた=${reached}・w2=${g[1]}`);
 }
-out.push(`V4. 緊急の声・手話：${v4.join('、')}（w2 は動かない・voiceCue=null） ${ok(v4ok)}`);
+out.push(`V4. 緊急の話題（声・手話）：${v4.join('、')}（届いても w2 は動かない・voiceCue も signCue も null） ${ok(v4ok)}`);
+// 手話：知覚していれば w2 が寄る
+const v4s: string[] = [];
+let v4sok = true;
+const toward = -0.6 + (SIGN_W2 + 0.6) / 3;
+for (const topic of ['vein', 'recipe', 'event'] as InfoTopic[]) {
+  reset();
+  prep(A, 'highlander');
+  B.contacts = [mem(A.id, [0, -0.6, 0, 0])];
+  const sees = perceivesPerson(state, B, A);
+  const u = speak(topic, 'finger_sign');
+  const g = gBA()!;
+  v4sok = v4sok && sees && near(g[1], toward) && voiceCue(topic, 'finger_sign') === null;
+  v4s.push(`${topic}：言葉で取れた=${u.includes(B)}・知覚=${sees}・w2=${+g[1].toFixed(4)}`);
+}
+out.push(`V4. 手話を知覚して見た：${v4s.join('、')}（w2 期待 ${toward.toFixed(4)}・voiceCue=null） ${ok(v4sok)}`);
+// 対照：同じ置き方で、見えていない（perceived=偽）なら動かず、見えている（perceived=真）なら同じ呼び出しで動く
+const signDirect = (seen: boolean): number => {
+  reset();
+  prep(A, 'highlander');
+  B.contacts = [mem(A.id, [0, -0.6, 0, 0])];
+  seeSign(state, B, A, 'vein', 'finger_sign', () => seen);
+  return gBA()![1];
+};
+const unseen = signDirect(false);
+const seen = signDirect(true);
+out.push(`V4. 手話の対照：見えていない（perceived=偽）w2=${unseen}（動かない）／見えている（perceived=真）w2=${+seen.toFixed(4)} ${ok(unseen === -0.6 && near(seen, toward))}`);
 
 // V5
 reset();

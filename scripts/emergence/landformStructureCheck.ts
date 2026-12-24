@@ -2,12 +2,14 @@
  * 構造確認（測定のみ。src は書き換えない）：地形の要素と自然洞窟（2026-12-22 ユーザー指示）
  *
  *   L1. 必須要素がすべてある（面積・数）
- *   L2. それぞれが成因の条件の上に載っている。できるだけ classifyBiome の読む値ではなく、標高・海・川の升から数え直して確かめる
+ *   L2. それぞれが成因の条件の上に載っている。できるだけ classifyBiome の読む値ではなく、標高・海・川の升から数え直して確かめる。
+ *       湖は堰止湖・三日月湖・出口のない窪地の水（深さ・広さが VALLEYS の下限以上で、水面がほぼ水平）のどれか
  *   L3. 自然洞窟：鍾乳洞は石灰岩体の中だけ、海食洞は海に接した崖の付け根だけ、珊瑚の海中洞窟は珊瑚の石灰岩体の中だけ、
- *       海溝の海中洞窟は深海の岩壁だけ。鍾乳洞・海食洞は 3e0b91a の報告の位置（reports/landforms/landform-<seed>.json）のまま。世界の状態の自然洞窟が地理の洞窟と一致
+ *       海溝の海中洞窟は深海の岩壁だけ。陸の洞窟（鍾乳洞・海食洞）は現行の配置規則どおり（地形から数え直した候補の升がすべて陸の洞窟から 250 m 以内・
+ *       陸の洞窟どうしは 250 m 以上・できやすい順に並ぶ・海中の洞窟より先）。世界の状態の自然洞窟が地理の洞窟と一致
  *   L4. 帯域・要素・大きな地形を書くのは classifyBiome の結果だけ。要素・洞窟の位置・石灰岩体を読むのは地形の側だけ（民の判断は読まない）
  *   L5. 同じシードで同じ地形・要素・洞窟。別のシードでは違う。進めても動かない
- *   L6. 枠：南が海（約3割）、大結晶は標高の最小の升で、内海の外
+ *   L6. 枠：南が海（約3割）。大結晶は始まりの土地（故郷）の中で標高が最小の升で、外に開いた海（2026-12-24 ユーザー判断。海の割合とは別の項目）
  *
  * 使い方: npx tsx scripts/emergence/landformStructureCheck.ts [seed ...]（既定 1000 1148 1296 1333）
  */
@@ -16,13 +18,13 @@ import { readFileSync as readFileSyncRaw, readdirSync as readdirSyncRaw, statSyn
 const readFileSync = readFileSyncRaw as (f: string, enc: string) => string;
 const readdirSync = readdirSyncRaw as (d: string) => string[];
 const statSync = statSyncRaw as (p: string) => { isDirectory(): boolean };
-import { ELEMENTS, ELEMENT_LABELS, LANDFORMS, LANDFORM_LABELS, type ElementId, type LandformId } from '../../src/data/landforms';
-import { GEO_COLS, GEO_ROWS, generateGeography, geographyFor, type Geography } from '../../src/models/Geography';
+import { CAVES, ELEMENTS, ELEMENT_LABELS, LANDFORMS, LANDFORM_LABELS, VALLEYS, type ElementId, type LandformId } from '../../src/data/landforms';
+import { GEO_COLS, GEO_PER_X, GEO_PER_Y, GEO_ROWS, generateGeography, geographyFor, type Geography } from '../../src/models/Geography';
 import { createInitialWorldState } from '../../src/models/WorldState';
 import { WorldConfigRepository } from '../../src/repositories/WorldConfigRepository';
 import { SimulationHistoryRepository } from '../../src/repositories/SimulationHistoryRepository';
 import { SimulationEngine } from '../../src/engine/SimulationEngine';
-import { WORLD_M, WORLD_SPAN } from '../../src/data/worldScale';
+import { WORLD_M, WORLD_SCALE, WORLD_SPAN } from '../../src/data/worldScale';
 import { runBeats } from '../timescale/clock';
 
 declare const process: { argv: string[] };
@@ -185,7 +187,35 @@ for (const seed of seeds) {
   const dammed = new Set(g.dammedLakes.flatMap((l) => l.cells));
   const oxbow = new Set(g.oxbows.flat());
   const lake = cells('lake');
-  check(`L2. ${T} 湖`, lake.length > 0 && lake.every((i) => dammed.has(i) || oxbow.has(i)), `堰止湖 ${g.dammedLakes.map((l) => `${l.cells.length} 升・水面 ${l.surfaceM.toFixed(0)} m・堰 ${l.damM} m`).join('／') || 'なし'}、三日月湖 ${g.oxbows.length}（${oxbow.size} 升）、どちらでもない湖の升 ${lake.filter((i) => !dammed.has(i) && !oxbow.has(i)).length}`);
+  // 堰止湖でも三日月湖でもない湖の升は、出口のない窪地の水（RiverProcess.fillLakes）。8方向のひとつながりごとに地形から確かめる
+  //  深さ（水面−湖底）と広さが下限以上、かつ窪地：水面の高さより 0.2 m 以上低い所だけを通っては、湖から海へ出られない
+  //  （0.2 m は水位の刻み 0.1 m と、升ごとの水面の傾き 0.0005 m を含む余裕。湖底は 水面の高さ−lakeDepth）
+  const other = lake.filter((i) => !dammed.has(i) && !oxbow.has(i));
+  const otherSet = new Set(other);
+  const basins = groups((i) => otherSet.has(i));
+  const ground = (i: number): number => g.elevation[i] - g.lakeDepth[i];
+  const reach = new Int32Array(CELLS);
+  const escapes = (b: number[], tag: number): boolean => {
+    const level = b.reduce((m, i) => Math.min(m, g.elevation[i]), Infinity) - 0.2;
+    const q = b.filter((i) => ground(i) < level);
+    for (const i of q) reach[i] = tag;
+    for (let k = 0; k < q.length; k++) {
+      if (g.sea[q[k]]) return true;
+      for (const j of around(q[k])) if (reach[j] !== tag && ground(j) < level) {
+        reach[j] = tag;
+        q.push(j);
+      }
+    }
+    return false;
+  };
+  const shallow = basins.filter((b) => !(maxOf(b.map((i) => g.lakeDepth[i])) >= VALLEYS.lakeMinDepthM - 1e-4));
+  const small = basins.filter((b) => b.length * KM2 < VALLEYS.lakeMinKm2);
+  const leaks = basins.filter((b, k) => escapes(b, k + 1));
+  //  水面はほぼ水平：fillLakes は越え口から升ごとに 0.0005 m ずつ上げるだけなので、ひとつながりの中の高低は 0.1 m（刻み）＋0.0005 m×升の数まで
+  const spread = (b: number[]): number => maxOf(b.map((i) => g.elevation[i])) - minOf(b.map((i) => g.elevation[i]));
+  const tilted = basins.filter((b) => !(spread(b) <= 0.1 + 5e-4 * b.length));
+  check(`L2. ${T} 湖`, lake.length > 0 && lake.every((i) => g.lakeDepth[i] > 0 && !g.sea[i]) && shallow.length + small.length + leaks.length + tilted.length === 0,
+    `堰止湖 ${g.dammedLakes.map((l) => `${l.cells.length} 升・水面 ${l.surfaceM.toFixed(0)} m・堰 ${l.damM} m`).join('／') || 'なし'}、三日月湖 ${g.oxbows.length}（${oxbow.size} 升）、窪地の湖 ${basins.length}（${other.length} 升。最も浅い深さ ${basins.length ? minOf(basins.map((b) => maxOf(b.map((i) => g.lakeDepth[i])))).toFixed(2) : '−'} m・最も小さい広さ ${basins.length ? minOf(basins.map((b) => b.length * KM2)).toFixed(3) : '−'} km²。深さ ${VALLEYS.lakeMinDepthM} m 未満 ${shallow.length}・広さ ${VALLEYS.lakeMinKm2} km² 未満 ${small.length}・下って海へ抜けるもの ${leaks.length}・水面の高低が最大 ${basins.length ? maxOf(basins.map(spread)).toFixed(3) : '−'} m で水平でないもの ${tilted.length}）`);
   const cliff = cells('cliff');
   const drop = (i: number): number => Math.max(...around(i).map((j) => (g.elevation[i] - g.elevation[j]) / distM(i, j)));
   const cSea = cliff.filter((i) => around(i, 2).some((j) => g.sea[j]));
@@ -228,12 +258,51 @@ for (const seed of seeds) {
   const deepSlope = Array.from({ length: CELLS }, (_, i) => i).filter((i) => g.sea[i] && g.elevation[i] <= -150).length;
   check(`L3. ${T} 海溝の海中洞窟`, trench.length > 0 && walls.every(isWall) && trench.every((c) => g.deepWall[c.cell] === 1 && isWall(c.cell) && g.band[c.cell] === 6),
     `${trench.length} か所、深海の岩壁の外 ${trench.filter((c) => !isWall(c.cell)).length}（岩壁 ${walls.length} 升＝${(walls.length * KM2).toFixed(2)} km²、深さ 150 m 以上の海底 ${deepSlope} 升のうち）、洞窟の深さ ${Math.min(...trench.map((c) => -g.elevation[c.cell])).toFixed(0)}〜${Math.max(...trench.map((c) => -g.elevation[c.cell])).toFixed(0)} m・勾配 ${Math.min(...trench.map((c) => drop(c.cell))).toFixed(2)}〜${Math.max(...trench.map((c) => drop(c.cell))).toFixed(2)}、すべて帯域6`);
-  // 陸の洞窟は、前の報告の位置・深さ・並びのまま
-  type Old = { kind: string; x: number; y: number; depth: number };
-  const old = (JSON.parse(readFileSync(`reports/landforms/landform-${seed}.json`, 'utf8')) as { caves: Old[] }).caves;
+  // 陸の洞窟の位置：現行の配置規則（models/geo/PlaceTraits の caveSites）。候補の升は地形から数え直す
+  //  鍾乳洞の候補：石灰岩体の中の、海・川・湖でない升。海食洞の候補：海に接する（隣の8升に海。40 m 以内はこれだけ）高さ 15 m 以上の岩壁の升
+  const gapU = CAVES.spacingM / WORLD_SCALE.sizeM;
   const onLand = g.caves.filter((c) => c.kind === 'karst' || c.kind === 'sea');
-  const moved = old.filter((o, k) => !onLand[k] || onLand[k].kind !== o.kind || Math.abs(onLand[k].x - o.x) > 1e-4 || Math.abs(onLand[k].y - o.y) > 1e-4 || Math.abs(onLand[k].depth - o.depth) > 0.051).length;
-  check(`L3. ${T} 陸の洞窟の位置`, onLand.length === old.length && moved === 0 && onLand.every((c, k) => g.caves[k] === c), `鍾乳洞・海食洞 ${onLand.length}＝3e0b91a の報告 ${old.length}、種・位置・深さ・並びの違うもの ${moved}`);
+  const inside = (i: number): boolean => {
+    const x = (col(i) + 0.5) / GEO_PER_X;
+    const y = (row(i) + 0.5) / GEO_PER_Y;
+    return x >= CAVES.edge && x <= WORLD_SPAN - CAVES.edge && y >= CAVES.edge && y <= WORLD_SPAN - CAVES.edge;
+  };
+  const karstCand = (i: number): boolean => inside(i) && !g.sea[i] && g.limestone[i] === 1 && !g.river[i] && !(g.lakeDepth[i] > 0);
+  const seaCand = (i: number): boolean => inside(i) && !g.sea[i] && isE(i, 'cliff') && g.elevation[i] >= CAVES.seaCliffM && around(i).some((j) => g.sea[j]);
+  const boxes = new Map<string, { x: number; y: number }[]>();
+  for (const c of onLand) {
+    const k = `${Math.floor(c.x / gapU)},${Math.floor(c.y / gapU)}`;
+    const list = boxes.get(k);
+    if (list) list.push(c);
+    else boxes.set(k, [c]);
+  }
+  const covered = (i: number): boolean => {
+    const x = (col(i) + 0.5) / GEO_PER_X;
+    const y = (row(i) + 0.5) / GEO_PER_Y;
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) if ((boxes.get(`${Math.floor(x / gapU) + dx},${Math.floor(y / gapU) + dy}`) ?? []).some((c) => Math.hypot(c.x - x, c.y - y) < gapU)) return true;
+    return false;
+  };
+  let candidates = 0;
+  let uncovered = 0;
+  for (let i = 0; i < CELLS; i++) {
+    if (!karstCand(i) && !seaCand(i)) continue;
+    candidates++;
+    if (!covered(i)) uncovered++;
+  }
+  const offCand = onLand.filter((c) => !(c.kind === 'karst' ? karstCand(c.cell) : seaCand(c.cell)) || c.x !== (col(c.cell) + 0.5) / GEO_PER_X || c.y !== (row(c.cell) + 0.5) / GEO_PER_Y).length;
+  let tooNear = 0;
+  onLand.forEach((a, k) => onLand.slice(k + 1).forEach((b) => (tooNear += Math.hypot(a.x - b.x, a.y - b.y) < gapU ? 1 : 0)));
+  // できやすさ（0〜1）は深さから戻せる（深さは種類ごとの幅の中の位置）。並びはできやすい順
+  const strength = onLand.map((c) => {
+    const [a, b] = c.kind === 'karst' ? CAVES.karstDepth : CAVES.seaDepth;
+    return (c.depth - a) / (b - a);
+  });
+  const disordered = strength.filter((v, k) => k > 0 && v > strength[k - 1] + 1e-9).length;
+  const badDepth = strength.filter((v) => !(v >= -1e-9 && v <= 1 + 1e-9)).length;
+  const landFirst = onLand.every((c, k) => g.caves[k] === c);
+  check(`L3. ${T} 陸の洞窟の位置`, onLand.length > 0 && uncovered === 0 && offCand === 0 && tooNear === 0 && disordered === 0 && badDepth === 0 && landFirst,
+    `鍾乳洞・海食洞 ${onLand.length}：候補の升 ${candidates} のうち陸の洞窟から ${CAVES.spacingM} m 以内にないもの ${uncovered}、候補の外にある洞窟 ${offCand}、${CAVES.spacingM} m 未満の組 ${tooNear}、できやすい順でない並び ${disordered}、深さが幅の外 ${badDepth}、海中の洞窟より先に並ぶ ${landFirst}`);
   let gap = Infinity;
   g.caves.forEach((a, k) => g.caves.slice(k + 1).forEach((b) => (gap = Math.min(gap, distM(a.cell, b.cell)))));
   const st = createInitialWorldState(seed);
@@ -244,9 +313,28 @@ for (const seed of seeds) {
   const share = g.sea.reduce((s, v) => s + v, 0) / CELLS;
   let south = 0;
   for (let i = CELLS - GEO_COLS; i < CELLS; i++) south += g.sea[i];
-  const min = g.elevation.reduce((m, v) => Math.min(m, v), Infinity);
-  check(`L6. ${T} 枠`, share > 0.25 && share < 0.35 && south === GEO_COLS && g.elevation[g.crystal.cell] === min && LANDFORMS[g.landform[g.crystal.cell]] === 'open_water',
-    `海 ${(share * 100).toFixed(1)}%、南の縁の海の升 ${south}/${GEO_COLS}、大結晶 (x ${g.crystal.x.toFixed(4)}, y ${g.crystal.y.toFixed(4)})・標高 ${g.elevation[g.crystal.cell]} m＝最小 ${min} m、内海のかたまりの最も近い升まで ${minOf(enclosed.map((i) => distM(i, g.crystal.cell))).toFixed(0)} m`);
+  check(`L6. ${T} 枠`, share > 0.25 && share < 0.35 && south === GEO_COLS, `海 ${(share * 100).toFixed(1)}%、南の縁の海の升 ${south}/${GEO_COLS}`);
+  // 大結晶：故郷の範囲（升の中心が北西の角から1単位四方の中）の標高の最小を地形から数え直す
+  const home = g.homeland;
+  const inHome = (i: number): boolean => {
+    const x = (col(i) + 0.5) / GEO_PER_X;
+    const y = (row(i) + 0.5) / GEO_PER_Y;
+    return x >= home.x && x < home.x + 1 && y >= home.y && y < home.y + 1;
+  };
+  let min = Infinity;
+  let homeCells = 0;
+  let tiedHome = 0;
+  for (let i = 0; i < CELLS; i++) {
+    if (!inHome(i)) continue;
+    homeCells++;
+    if (g.elevation[i] < min) {
+      min = g.elevation[i];
+      tiedHome = 1;
+    } else if (g.elevation[i] === min) tiedHome++;
+  }
+  const cc = g.crystal.cell;
+  check(`L6. ${T} 大結晶`, homeCells === GEO_PER_X * GEO_PER_Y && inHome(cc) && g.elevation[cc] === min && tiedHome === 1 && LANDFORMS[g.landform[cc]] === 'open_water',
+    `大結晶 (x ${g.crystal.x.toFixed(4)}, y ${g.crystal.y.toFixed(4)})・故郷 (x ${home.x}, y ${home.y}) の中か=${inHome(cc)}・標高 ${g.elevation[cc]} m＝故郷の最小 ${min} m（最小の升 ${tiedHome}）・大きな地形 ${LANDFORM_LABELS[LANDFORMS[g.landform[cc]]]}、内海のかたまりの最も近い升まで ${minOf(enclosed.map((i) => distM(i, cc))).toFixed(0)} m`);
 
   // L5
   const [h0, h1, h2] = [hashGeo(g), hashGeo(generateGeography(seed)), hashGeo(generateGeography(seed + 1))];
