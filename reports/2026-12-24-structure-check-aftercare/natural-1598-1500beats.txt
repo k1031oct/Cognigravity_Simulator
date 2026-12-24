@@ -1,0 +1,15 @@
+beat 100 agents 231 conscious 0 pairsEver 0 preg 0 maxTimer 0 86.236
+beat 200 agents 246 conscious 0 pairsEver 0 preg 0 maxTimer 0 193.974
+beat 300 agents 249 conscious 4 pairsEver 0 preg 0 maxTimer 0 281.475
+beat 400 agents 255 conscious 0 pairsEver 0 preg 0 maxTimer 0 368.829
+beat 500 agents 251 conscious 7 pairsEver 0 preg 0 maxTimer 0 464.48
+beat 600 agents 237 conscious 1 pairsEver 0 preg 0 maxTimer 0 549.788
+beat 700 agents 250 conscious 5 pairsEver 0 preg 0 maxTimer 0 633.056
+beat 800 agents 250 conscious 9 pairsEver 0 preg 0 maxTimer 0 719.222
+beat 900 agents 253 conscious 0 pairsEver 0 preg 0 maxTimer 0 804.511
+beat 1000 agents 255 conscious 15 pairsEver 0 preg 0 maxTimer 0 904.524
+beat 1100 agents 250 conscious 5 pairsEver 0 preg 0 maxTimer 0 1001.385
+beat 1200 agents 254 conscious 8 pairsEver 0 preg 0 maxTimer 0 1091.249
+beat 1300 agents 251 conscious 8 pairsEver 0 preg 0 maxTimer 0 1193.458
+beat 1400 agents 259 conscious 0 pairsEver 0 preg 0 maxTimer 0 1293.684
+beat 1500 agents 257 conscious 14 pairsEver 0 preg 0 maxTimer 0 1411.705
