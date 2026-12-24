@@ -1,0 +1,5 @@
+{"when":"創世","seed":1001,"species":"highlander","n":110,"outside":0,"northEdge":47,"southEdge":0,"westEdge":0,"eastEdge":0,"coarseCells":40,"crowded":10,"medianM":3057,"maxM":3839}
+{"when":"創世","seed":1001,"species":"abyssal","n":110,"outside":0,"northEdge":0,"southEdge":29,"westEdge":0,"eastEdge":0,"coarseCells":49,"crowded":6,"medianM":2415,"maxM":3858}
+{"when":"86400 Tick","seed":1001,"species":"highlander","n":115,"outside":5,"northEdge":0,"southEdge":0,"westEdge":0,"eastEdge":0,"coarseCells":41,"crowded":10,"medianM":1622,"maxM":5678}
+{"when":"86400 Tick","seed":1001,"species":"abyssal","n":136,"outside":83,"northEdge":0,"southEdge":2,"westEdge":0,"eastEdge":0,"coarseCells":24,"crowded":14,"medianM":3463,"maxM":4726}
+{"seed":1001,"ticks":86400,"sec":78.1,"ticksPerSec":1106,"count":{"highlander":115,"abyssal":136,"human":0},"fingerprint":"f23b76ed54eeaa31"}
