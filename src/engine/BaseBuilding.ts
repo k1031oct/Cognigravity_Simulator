@@ -12,6 +12,8 @@
  *  - 置いた材は BaseSite として建築地に残り、その建築地の建築にだけ使う。建てるのは、材が揃い、建てる本人が建築地から Venues.AT_VENUE_M 以内にいる時だけ
  *  - 担い手は伴侶のどちらか実際に動ける者。体力の高い側を第一候補に保つが、動けない時は他方が担う。荷を持つ往復の途中では交代しない
  *  - 総量は従来のまま：必要な材 DWELLING_MIN・採る手間 DWELLING_EFFORT・体力の費え DWELLING_ENERGY は、往復に分けても採った手間に比例して払う
+ * 同種の組（kin）：建てる本人が建築地から AT_VENUE_M より遠い時は、本人だけが建築地を覚え、既存の移動で歩いて、着いたら1度だけ buildDwellingAt を試みる（材の往復はない）。
+ * 終わりの扱いは異種と同じで、測定は「同種:」の欄に分ける。
  * 乱数は使わない。測定は BaseBuildMeter（判断には戻さない）。
  */
 import type { SimulationWorldState } from '../models/WorldState';
@@ -24,7 +26,8 @@ import { bandAt, nearestInBands } from '../models/Geography';
 import { getSpeciesDefinition, harvestProduct, isPatchDepleted } from '../models/EcosystemGrid';
 import { TARGET_PUSH_STOP } from '../models/AgentInteraction';
 import { AWAY_MIN_ENERGY, HUNGRY_NATIVE } from '../models/NativeSocialLife';
-import { DWELLING_EFFORT, DWELLING_ENERGY, DWELLING_MATERIAL, DWELLING_MIN, newDwelling } from './Exposure';
+import { DWELLING_EFFORT, DWELLING_ENERGY, DWELLING_MATERIAL, DWELLING_MIN, buildDwellingAt, newDwelling } from './Exposure';
+import { TRIP_TICKS } from './SelfProvision';
 import { reachableBands } from './Harvesting';
 import { isAt } from './Venues';
 import { MATERIAL_UNIT_KG, carryCapKg, fitLoad, loadKg, noteHaul } from './space/Load';
@@ -74,25 +77,80 @@ function ableToHaul(a: WorldAgent): boolean {
   return a.energy >= AWAY_MIN_ENERGY && a.satiety >= HUNGRY_NATIVE && !headingToRest(a) && !a.forage && !a.homeward && !a.spatial.trapped;
 }
 
-export const hasBasePlan = (a: WorldAgent, b: WorldAgent): boolean => a.basePlan?.partnerId === b.id && b.basePlan?.partnerId === a.id;
+export const hasBasePlan = (a: WorldAgent, b: WorldAgent): boolean => !a.basePlan?.kin && a.basePlan?.partnerId === b.id && b.basePlan?.partnerId === a.id;
+/** 同種の組の建築地の記憶が、二人のどちらかに残っているか */
+export const hasKinPlan = (a: WorldAgent, b: WorldAgent): boolean =>
+  (!!a.basePlan?.kin && a.basePlan.partnerId === b.id) || (!!b.basePlan?.kin && b.basePlan.partnerId === a.id);
 
-/** Family.ensureBase が建てると決めた時：建築地と拠点づくりを二人の記憶として持つ（その場では建てない） */
-export function beginCrossBase(state: SimulationWorldState, mother: WorldAgent, father: WorldAgent, x: number, y: number, moved: boolean): void {
+/** 建築地の記録を1つ作る（組は id の小さい順） */
+function newSite(state: SimulationWorldState, p: WorldAgent, q: WorldAgent, x: number, y: number, moved: boolean): BaseSite {
   const bb = state.baseBuild;
-  for (const p of [mother, father]) if (p.basePlan) endPlan(state, p, '新しい決定で置き換わった');
-  const lo = mother.id < father.id ? mother : father;
-  const hi = lo === mother ? father : mother;
+  const lo = p.id < q.id ? p : q;
+  const hi = lo === p ? q : p;
   const site: BaseSite = {
     id: bb.nextSiteId++, a: lo.id, b: hi.id, speciesA: lo.species, speciesB: hi.species, x, y, band: bandAt(x, y), decidedTick: state.tick, moved,
     units: 0, placed: 0, consumed: 0, stray: 0, trips: 0, delivered: 0, lastCarrier: -1, handovers: 0, builtTick: -1, endTick: -1, endReason: '',
   };
   bb.sites.push(site);
+  return site;
+}
+
+/** Family.ensureBase が建てると決めた時：建築地と拠点づくりを二人の記憶として持つ（その場では建てない） */
+export function beginCrossBase(state: SimulationWorldState, mother: WorldAgent, father: WorldAgent, x: number, y: number, moved: boolean): void {
+  const bb = state.baseBuild;
+  for (const p of [mother, father]) if (p.basePlan) endPlan(state, p, '新しい決定で置き換わった');
+  const site = newSite(state, mother, father, x, y, moved);
   for (const [p, q] of [[mother, father], [father, mother]] as const) {
-    p.basePlan = { siteId: site.id, partnerId: q.id, x, y, decidedTick: state.tick, trip: null, carry: 0, advanced: state.tick };
+    p.basePlan = { siteId: site.id, partnerId: q.id, x, y, decidedTick: state.tick, trip: null, carry: 0, advanced: state.tick, kin: false };
   }
   bump(state, 'decided');
   bump(state, `decided:帯${site.band}`);
   bb.samples.siteY.push(y);
+}
+
+/** 同種の組：建てる本人が建築地から離れている時、本人だけが建築地を覚える（相方は場所を選んでいないので持たない） */
+export function beginKinBase(state: SimulationWorldState, builder: WorldAgent, partner: WorldAgent, x: number, y: number, moved: boolean): void {
+  if (builder.basePlan) endPlan(state, builder, '新しい決定で置き換わった');
+  const site = newSite(state, builder, partner, x, y, moved);
+  builder.basePlan = { siteId: site.id, partnerId: partner.id, x, y, decidedTick: state.tick, trip: null, carry: 0, advanced: state.tick, kin: true };
+  bump(state, '同種:決めた');
+}
+
+/**
+ * 同種の組の建築地へ歩く一歩（HumanBehavior の伴侶のいる枝から毎Tick呼ぶ）。歩くなら行き先、そうでなければ null。
+ * 着いていれば1度だけ建てる。時間の限りは maintainBasePlans が見る（体が動けず、務め・自給でここへ届かない間も打ち切れるように）
+ */
+export function advanceKinBase(state: SimulationWorldState, a: WorldAgent): Point2D | null {
+  const plan = a.basePlan;
+  if (!plan?.kin || a.partnerId !== plan.partnerId) return null;
+  if (!ableToHaul(a)) {
+    bump(state, '同種:体が動けず進まなかったTick');
+    return null;
+  }
+  plan.advanced = state.tick;
+  if (!isAt(state, a, plan)) {
+    bump(state, '同種:歩いたTick');
+    a.intent = '決めた拠点の建築地へ歩く';
+    return aimAt(a, plan, false);
+  }
+  bump(state, '同種:着いた');
+  bump(state, '同種:着くまでのTick（計）', state.tick - plan.decidedTick);
+  const site = siteOf(state, plan.siteId);
+  const d = buildDwellingAt(state, a, plan.x, plan.y, 'family');
+  if (!d) {
+    state.family.baseBuildFailed++;
+    endPlan(state, a, '着いたが建てられなかった（材）');
+    return null;
+  }
+  const partner = partnerBodyOf(state, plan.partnerId);
+  moveIn(a, d);
+  if (partner) moveIn(partner, d);
+  state.family.basesBuilt++;
+  if (site?.moved) state.family.basesMoved++;
+  if (site) site.builtTick = state.tick;
+  bump(state, '同種:建った');
+  endPlan(state, a, '建った');
+  return null;
 }
 
 /** 拠点づくりの記憶を終える。背負っていた材は、その場（建築地の外）に落ちた分として残す（物は消えも増えもしない） */
@@ -106,6 +164,7 @@ function endPlan(state: SimulationWorldState, a: WorldAgent, reason: string): vo
     bump(state, `stray:${reason}`, plan.carry);
   }
   if (plan.trip) bump(state, `trip:終えられず記憶が終わった:${plan.trip.phase === 'out' ? '往路' : '復路'}:${reason}`);
+  if (plan.kin) bump(state, `同種:終わり:${reason}`);
   plan.carry = 0;
   plan.trip = null;
   a.basePlan = null;
@@ -119,7 +178,7 @@ function endPlan(state: SimulationWorldState, a: WorldAgent, reason: string): vo
 export function dropBaseLoadOnDeath(state: SimulationWorldState, a: WorldAgent): void {
   const plan = a.basePlan;
   if (!plan) return;
-  bump(state, 'dead:拠点づくりの記憶を持っていた');
+  bump(state, plan.kin ? '同種:dead:拠点づくりの記憶を持っていた' : 'dead:拠点づくりの記憶を持っていた');
   if (plan.carry > 0) bump(state, 'dead:材を背負っていた');
   endPlan(state, a, '死');
 }
@@ -154,6 +213,16 @@ export function maintainBasePlans(state: SimulationWorldState): void {
       endPlan(state, a, '既存の拠点を共有');
       continue;
     }
+    if (plan.kin) {
+      bump(state, '同種:記憶を持つ人のTick');
+      // 時間の限りは自給の往復と同じ TRIP_TICKS。超えれば覚えを終え、B-04 の決定へ戻る
+      if (state.tick - plan.decidedTick > TRIP_TICKS) {
+        endPlan(state, a, isAt(state, a, plan) ? '建築地にいたが建てられないまま時間切れ' : '建築地に着けなかった（時間切れ）');
+        continue;
+      }
+      if (plan.advanced !== state.tick) bump(state, `同種:進まなかったTick:${a.provision ? '自給の往復' : a.task ? '務め' : 'その他'}`);
+      continue;
+    }
     bump(state, 'plan:記憶を持つ人のTick');
     if (plan.trip || plan.carry > 0) {
       bump(state, `trip:往復中のTick:${plan.trip?.phase === 'out' ? '往路' : '復路'}`);
@@ -182,7 +251,7 @@ export function aimAt(a: WorldAgent, to: Point2D, arrived: boolean): Point2D {
  */
 export function advanceBasePlan(state: SimulationWorldState, a: WorldAgent): Point2D | null {
   const plan = a.basePlan;
-  if (!plan) return null;
+  if (!plan || plan.kin) return null;
   // B-08 の入口は本人の側だけで決める（2026-12-21 Muse 判断）：本人の計画（記憶）・本人の伴侶の記録・本人の体（ableToHaul）。
   // 相方は、本人の計画に残る partnerId と本人の伴侶の記録 a.partnerId の突き合わせだけ（世界の一覧から相方を引いて存在・死・状態を確かめない）。
   // 建築地は、台帳（state.baseBuild.sites の endTick 等）を入口では読まない（建築地を知覚・記憶する既存の経路がないため使わない）。

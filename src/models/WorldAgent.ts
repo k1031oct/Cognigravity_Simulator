@@ -398,7 +398,7 @@ export class WorldAgent {
   public bondX = 0;
   public bondY = 0;
   public bondSet = false;
-  /** 異種の組の拠点づくり：決めた建築地と、その往復の進み（本人の記憶。BaseBuilding） */
+  /** 拠点づくりの記憶（BaseBuilding）。異種の組：決めた建築地と往復の進み。同種の組：建てる本人だけが、歩いて向かう建築地を持つ（kin） */
   public basePlan: BasePlan | null = null;
   public forage: { start: number; reached: number; fed: number; ate: number; energyLine: boolean } | null = null;
   /**

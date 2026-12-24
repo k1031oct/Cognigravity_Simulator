@@ -73,7 +73,7 @@ const GATHER_EFFORT = perLifeBeat(0.09);
 const GATHER_TICKS = lifeBeats(10);
 /** 採る1拍の体力の費え */
 const GATHER_ENERGY = perLifeBeat(0.25);
-const TRIP_TICKS = FOOD_DAY_TICKS / 2;
+export const TRIP_TICKS = FOOD_DAY_TICKS / 2;
 /** 着いたとみなす距離（m） */
 const ARRIVE_M = 80;
 /** 出かける体力の下限 */

@@ -4,6 +4,7 @@
  * 固定の家族システムとしてではなく、W・関係値・身体・食料・既存の住まいから創発する形にする。
  *  - 混血・純血を問わず、子を成す前に住処（拠点）を用意する。拠点の場所は子の領域（人間・混血の子は潮間帯）に合わせて選ぶ。
  *    伴侶が子の領域に住まいを持っていればそこへ移り、なければ、建てると決めた本人が見えている・覚えている子の領域の中から地理を読んで選んで建てる（BaseSiteChoice）。
+ *    同種の組で建てる本人が選んだ所から離れていれば、本人が建築地を覚えて歩き、着いてから建てる（BaseBuilding）
  *    建てると決める速さは W（継承第一 w4 が強いほど早い）・二人の関係値・体力・食料の見込みで決まる
  *  - 拠点が整うまで懐胎しない（WorldProcesses が ensureBase を見る）
  *  - 子は拠点で生まれ、拠点を親と共にする。親は働き・採食へ出ながら、夜には拠点へ戻る（戻るかどうかも W と子への関係値と食料で決まる）
@@ -22,7 +23,8 @@ import { clamp } from '../utils/math';
 import { relationTo } from './Relations';
 import { buildDwellingAt } from './Exposure';
 import { chooseBaseSite } from './BaseSiteChoice';
-import { beginCrossBase, hasBasePlan, maintainBasePlans } from './BaseBuilding';
+import { beginCrossBase, beginKinBase, hasBasePlan, hasKinPlan, maintainBasePlans } from './BaseBuilding';
+import { isAt } from './Venues';
 import { perceivesPerson } from './InterpreterSense';
 import { guessOf } from './WInference';
 import { remembersHomeOf } from './space/Sight';
@@ -94,6 +96,11 @@ export function ensureBase(state: SimulationWorldState, mother: WorldAgent, fath
     fs.conceptionDeferred++;
     return false;
   }
+  // 同種の組：建築地を覚えて歩いている間も、引き直さない
+  if (!cross && hasKinPlan(mother, father)) {
+    fs.conceptionDeferred++;
+    return false;
+  }
   // 拠点を建てると決める（B-04。2026-12-21 Muse 判断）：世界処理が二人を合算して決めるのでなく、二人のそれぞれが本人の側で決める。
   // 呼ばれるのは「そば（0.085×k かつ双方が互いを知覚）」の時だけ（WorldProcesses）。母・父の順に本人の判定を見て、先に決めた本人が建てる側（builder）。
   // 二人の体力を世界側で比べて builder を選ぶことはしない。式の係数・上限 0.5・BUILD_ENERGY・ハッシュ抽選の形（本人の id）はこれまでのまま
@@ -130,6 +137,12 @@ export function ensureBase(state: SimulationWorldState, mother: WorldAgent, fath
   if (cross) {
     // 異種の組：現地の既存建材を歩いて採り、運び、置き、建てる往復へ（BaseBuilding）。建築地は上で決めた所。この場では建てない
     beginCrossBase(state, mother, father, x, y, !!old);
+    fs.conceptionDeferred++;
+    return false;
+  }
+  // 同種の組：建築地に着いていなければ、建てる本人が覚えて歩く（BaseBuilding）。この場では建てない
+  if (!isAt(state, builder, { x, y })) {
+    beginKinBase(state, builder, builder === mother ? father : mother, x, y, !!old);
     fs.conceptionDeferred++;
     return false;
   }

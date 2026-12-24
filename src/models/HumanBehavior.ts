@@ -2,6 +2,7 @@
  * 人間（Human）の昼夜生活周期・施設利用・職能別行動ロジック（DATA_FLOW.md Step 2d 準拠）
  */
 
+import { advanceKinBase } from '../engine/BaseBuilding';
 import { addMade, finishProduction, freshOutlets, producedLot, startRound, workTick } from '../engine/WorkRounds';
 import { countWorkTick, fieldSpot } from '../engine/WorkSettlement';
 import { bumpFamily } from '../engine/FamilyMeter';
@@ -91,6 +92,9 @@ export function behaveHuman(
   }
 
   if (agent.partnerId !== null) {
+    // 自分で決めた拠点の建築地を覚えていれば、そこへ歩く（BaseBuilding。伴侶は付いて来ない）
+    const walk = advanceKinBase(state, agent);
+    if (walk) return walk;
     // 伴侶とは住まいで暮らしを共にする。行き先は本人の住まい（共に住めば同じ住まい。Family.moveIn）。自分の住まいを持たず、
     // 伴侶の住まいを見た覚え（見えたものの記憶 spatial.seen の住まい）があればそこへ。id の小さいほうを世界から引く式は使わない（2026-12-20 その12 A-個体 9）
     agent.intent = '伴侶と境界の営みを共にする';

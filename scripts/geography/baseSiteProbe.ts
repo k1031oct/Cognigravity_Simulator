@@ -5,6 +5,7 @@
  *  tsx scripts/geography/baseSiteProbe.ts still <シード> <positions.jsonl> [名]   記録された位置に個体を置き、建築地だけを比べる（世界を進めない）
  *  tsx scripts/geography/baseSiteProbe.ts forced <シード> <拍> <old|new> [組=20]  30拍の通常の世界の後、異種の組を置き、本人の知覚で選んで往復させる
  *  tsx scripts/geography/baseSiteProbe.ts human <シード> <拍> <old|new> [組=20]   人間同士の組。実際の ensureBase を通す。old は変更前の版（git worktree）で走らせる
+ *  tsx scripts/geography/baseSiteProbe.ts walk <シード>                          仮想計算（世界を進めない）：一様な点の人間が選ぶ建築地までの距離と、歩く拍の見積もり
  */
 import { countOf, fingerprint, newEngine } from '../timescale/lib';
 import { stepBeat } from '../timescale/clock';
@@ -18,6 +19,10 @@ import { getSpeciesDefinition } from '../../src/models/EcosystemGrid';
 import { FORCE_REFERENCE_SIDE_M } from '../../src/models/AgentInteraction';
 import { coarseIndex } from '../../src/models/SpaceTypes';
 import { clampWorld } from '../../src/data/worldScale';
+import { BEAT_SECONDS, BODY_DAMPING } from '../../src/data/timeScale';
+import { bodySpeed } from '../../src/engine/ReactionMove';
+import { bodyPace } from '../../src/engine/space/SpatialMovement';
+import { FOOD_DAY_TICKS } from '../../src/data/ecologyAndIndustries';
 import { GRADE_MAX } from '../../src/data/terrain';
 import { AT_VENUE_M } from '../../src/engine/Venues';
 import { SeededRandom } from '../../src/utils/prng';
@@ -324,6 +329,8 @@ async function forced(): Promise<void> {
 
 /* ───────────── human ───────────── */
 
+const isKin = (a: WorldAgent): boolean => !!(a.basePlan as { kin?: boolean } | null)?.kin;
+
 async function human(): Promise<void> {
   const beats = Number(rest[0]);
   const rule = rest[1] as 'old' | 'new';
@@ -385,6 +392,10 @@ async function human(): Promise<void> {
         couplesWithBase: done.length, basesBuilt: state.family.basesBuilt - built0, baseBuildFailed: state.family.baseBuildFailed - failed0,
         beatsToFirstBaseMedian: q(done.map((c) => c.first), 0.5), beatsToFirstBaseMax: q(done.map((c) => c.first), 1),
         calls: counts('拠点の決定(B-04):呼び出し'), sites: counts('建築地:'),
+        // 同種の組の建築地の記憶（変更前の版にはないので空）
+        kin: Object.fromEntries(Object.entries(state.baseBuild.counts).filter(([k]) => k.startsWith('同種:')).sort()),
+        openKinPlans: state.agents.filter(isKin).length,
+        couplesUnfinishedPlan: couples.filter((c) => !c.row && [c.m, c.f].some((a) => state.agents.includes(a) && isKin(a))).length,
         dwellAtFamily: Object.fromEntries(Object.entries(causal).filter(([k]) => k.startsWith('dwellAt:family:')).sort()),
         dwellFamily: Object.fromEntries(Object.entries(causal).filter(([k]) => k.startsWith('dwell:family:')).sort()),
       });
@@ -393,10 +404,64 @@ async function human(): Promise<void> {
   say({ completedBaseSites: summary(couples.flatMap((c) => (c.row ? [c.row] : []))), note: 'toBuilderM は建った拍の前の母の位置から' });
 }
 
+/* ───────────── walk ───────────── */
+
+/**
+ * 直線で建築地の AT_VENUE_M 手前まで歩く拍の見積もり。速さは通常移動の式の釣り合い：1動作Tickの歩幅 ＝ bodySpeed × bodyPace × BODY_DAMPING / (1 − BODY_DAMPING)。
+ * bodyPace（足元・勾配・荷・風・霧）は道の 20 m ごとに読む。回り道・避け・自給の中断・加減速は数えない
+ */
+function walkBeats(a: WorldAgent, from: P, to: P): number {
+  const d = distM(from, to);
+  const go = d - AT_VENUE_M;
+  if (go <= 0) return 0;
+  const ux = (to.x - from.x) * M / d;
+  const uy = (to.y - from.y) * M / d;
+  let ticks = 0;
+  for (let s = 0; s < go; s += 20) {
+    const len = Math.min(20, go - s);
+    Object.assign(a, { x: from.x + (ux * (s + len / 2)) / M, y: from.y + (uy * (s + len / 2)) / M });
+    const mul = bodyPace(state, a, ux, uy, (d - s) / M, 0, false);
+    ticks += len / (((bodySpeed(a) * mul * BODY_DAMPING) / (1 - BODY_DAMPING)) * M);
+  }
+  return ticks / (BEAT_SECONDS / state.dayPace);
+}
+
+async function walk(): Promise<void> {
+  const choose = await chooser();
+  if (!choose) throw new Error('walk は BaseSiteChoice のある版でだけ走る');
+  const a = [...state.agents].sort((p, q0) => p.id - q0.id).filter((x) => x.species === 'highlander')[1];
+  Object.assign(a, { species: 'human', genesis: 'climbed', speedFactor: 1, saltLevel: 0 });
+  const trip = FOOD_DAY_TICKS / 2;
+  const got: { fell: boolean; d: number; beats: number }[] = [];
+  for (const p of domainPoints(2000, seed + 1)) {
+    Object.assign(a, { x: p.x, y: p.y, vx: 0, vy: 0 });
+    a.spatial.mist = state.space.field.mist[coarseIndex(a.x, a.y)];
+    a.spatial.seen.clear();
+    for (const c of caves) {
+      if (distM(a, c) / M > sightReach(state, a, 'cave', c.x, c.y)) continue;
+      const key = 2e8 + c.id;
+      a.spatial.seen.set(key, { key, kind: 'cave', x: c.x, y: c.y, tick: state.tick, load: false, clothed: false, unsure: false, wrong: false, bySound: false });
+    }
+    const chosen = choose(state, a, p, LO, HI);
+    const site = chosen ?? oldSite(p, p);
+    got.push({ fell: !chosen, d: distM(p, site), beats: walkBeats(a, p, site) });
+  }
+  const far = got.filter((x) => x.d > AT_VENUE_M);
+  const dist = (list: typeof got, k: 'd' | 'beats', digits: number): unknown => [q(list.map((x) => x[k]), 0.5, digits), q(list.map((x) => x[k]), 0.9, digits), q(list.map((x) => x[k]), 1, digits)];
+  say({
+    mode, seed, sizeM: M, n: got.length, fellBack: got.filter((x) => x.fell).length, tripTicksLimit: trip,
+    flatMetersPerBeat: +(((bodySpeed(a) * BODY_DAMPING) / (1 - BODY_DAMPING)) * M * (BEAT_SECONDS / state.dayPace)).toFixed(0),
+    distanceM_med_p90_max: dist(got, 'd', 0), within60pct: share(got.map((x) => x.d <= AT_VENUE_M)),
+    walkBeats_med_p90_max_all: dist(got, 'beats', 2), farCases: far.length, farDistanceM: dist(far, 'd', 0), farWalkBeats: dist(far, 'beats', 2),
+    overTripTicksPct: share(got.map((x) => x.beats > trip)),
+  });
+}
+
 async function main(): Promise<void> {
   if (mode === 'still') await still();
   else if (mode === 'forced') await forced();
   else if (mode === 'human') await human();
-  else throw new Error('still | forced | human');
+  else if (mode === 'walk') await walk();
+  else throw new Error('still | forced | human | walk');
 }
 void main();
