@@ -347,6 +347,14 @@ export function elevationAt(x: number, y: number): number {
 
 export const isSeaAt = (x: number, y: number): boolean => activeGeography().sea[geoIndex(x, y)] === 1;
 export const isRiverAt = (x: number, y: number): boolean => activeGeography().river[geoIndex(x, y)] === 1;
+/** 水の升か（海・川・湖。seaDistM・riverDistM が距離 0 と数える升と同じ） */
+export const isWaterAt = (x: number, y: number): boolean => {
+  const g = activeGeography();
+  const i = geoIndex(x, y);
+  return g.sea[i] === 1 || g.river[i] === 1 || g.lakeDepth[i] > 0;
+};
+/** 場所の勾配（隣の升へ下る最も急な向き。models/geo/PlaceTraits） */
+export const slopeAt = (x: number, y: number): number => activeGeography().slope[geoIndex(x, y)];
 export const seaDistanceAt = (x: number, y: number): number => activeGeography().seaDistM[geoIndex(x, y)];
 export const riverDistanceAt = (x: number, y: number): number => activeGeography().riverDistM[geoIndex(x, y)];
 

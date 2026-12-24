@@ -4,6 +4,7 @@
  *   L1. 必須要素がすべてある（面積・数）
  *   L2. それぞれが成因の条件の上に載っている。できるだけ classifyBiome の読む値ではなく、標高・海・川の升から数え直して確かめる。
  *       湖は堰止湖・三日月湖・出口のない窪地の水（深さ・広さが VALLEYS の下限以上で、水面がほぼ水平）のどれか
+ *       半島の岩壁は有無を問わない（種で決まる）。標高と岩の固さから数え直した地質の条件の升と岩壁の升が過不足なく一致すること（2026-12-25 ユーザー判断）
  *   L3. 自然洞窟：鍾乳洞は石灰岩体の中だけ、海食洞は海に接した崖の付け根だけ、珊瑚の海中洞窟は珊瑚の石灰岩体の中だけ、
  *       海溝の海中洞窟は深海の岩壁だけ。陸の洞窟（鍾乳洞・海食洞）は現行の配置規則どおり（地形から数え直した候補の升がすべて陸の洞窟から 250 m 以内・
  *       陸の洞窟どうしは 250 m 以上・できやすい順に並ぶ・海中の洞窟より先）。世界の状態の自然洞窟が地理の洞窟と一致
@@ -18,8 +19,9 @@ import { readFileSync as readFileSyncRaw, readdirSync as readdirSyncRaw, statSyn
 const readFileSync = readFileSyncRaw as (f: string, enc: string) => string;
 const readdirSync = readdirSyncRaw as (d: string) => string[];
 const statSync = statSyncRaw as (p: string) => { isDirectory(): boolean };
-import { CAVES, ELEMENTS, ELEMENT_LABELS, LANDFORMS, LANDFORM_LABELS, VALLEYS, type ElementId, type LandformId } from '../../src/data/landforms';
+import { CAVES, ELEMENTS, ELEMENT_LABELS, LANDFORMS, LANDFORM_LABELS, LANDFORM_RULES, VALLEYS, type ElementId, type LandformId } from '../../src/data/landforms';
 import { GEO_COLS, GEO_PER_X, GEO_PER_Y, GEO_ROWS, generateGeography, geographyFor, type Geography } from '../../src/models/Geography';
+import { CELL_H_M, CELL_W_M } from '../../src/models/geo/GeoGrid';
 import { createInitialWorldState } from '../../src/models/WorldState';
 import { WorldConfigRepository } from '../../src/repositories/WorldConfigRepository';
 import { SimulationHistoryRepository } from '../../src/repositories/SimulationHistoryRepository';
@@ -164,7 +166,19 @@ for (const seed of seeds) {
   check(`L2. ${T} 陸繋島`, tied.length > 0 && tied.every((i) => main.has(i)), `砂州でつながる島の升 ${tied.length}（すべて標高 0 m 以上で本土とつながる）`);
   const pg = groups((i) => LANDFORMS[g.landform[i]] === 'peninsula');
   const tipCliff = Array.from({ length: CELLS }, (_, i) => i).filter((i) => isE(i, 'cliff') && Math.hypot(((col(i) + 0.5) / GEO_COLS) * WORLD_SPAN - tip.x, ((row(i) + 0.5) / GEO_ROWS) * WORLD_SPAN - tip.y) < 0.06).length;
-  check(`L2. ${T} 半島`, pen.length > 0 && tipCliff > 0, `突き出した陸のかたまり ${pg.filter((x) => x.length >= 20).map((x) => `${(x.length * KM2).toFixed(2)} km²（x ${(x.reduce((s, i) => s + col(i) + 0.5, 0) / x.length / GEO_COLS).toFixed(2)}）`).join('・')}、半島の先端から 0.06（約 366 m）以内の岩壁 ${tipCliff} 升`);
+  // 岩壁は地質の条件の升にだけ、漏れなく置く。勾配と岩の露出は生の標高・岩の固さから数え直す（Float32 の丸めは src の持ち方に合わせる）
+  const diagM = Math.hypot(CELL_W_M, CELL_H_M);
+  const steepest = (i: number): number => Math.fround(around(i).reduce((s, j) => Math.max(s, (g.elevation[i] - g.elevation[j]) / (col(j) === col(i) ? CELL_H_M : row(j) === row(i) ? CELL_W_M : diagM)), 0));
+  const cliffSite = (i: number): boolean => {
+    if (g.sea[i] || g.lakeDepth[i] > 0 || g.river[i]) return false;
+    const slope = steepest(i);
+    return slope >= LANDFORM_RULES.cliffGrade && Math.fround(g.rock[i] * Math.min(1, slope / LANDFORM_RULES.bareGrade)) >= LANDFORM_RULES.bareRock;
+  };
+  const penCliff = pen.filter((i) => isE(i, 'cliff'));
+  const penSite = pen.filter(cliffSite);
+  const stray = penCliff.filter((i) => !cliffSite(i)).length;
+  const missed = penSite.filter((i) => !isE(i, 'cliff')).length;
+  check(`L2. ${T} 半島`, pen.length > 0 && stray === 0 && missed === 0, `突き出した陸のかたまり ${pg.filter((x) => x.length >= 20).map((x) => `${(x.length * KM2).toFixed(2)} km²（x ${(x.reduce((s, i) => s + col(i) + 0.5, 0) / x.length / GEO_COLS).toFixed(2)}）`).join('・')}、半島の岩壁 ${penCliff.length} 升・地質の条件を満たす升 ${penSite.length}（条件のない岩壁 ${stray}・条件があるのに岩壁でない ${missed}${penCliff.length + penSite.length === 0 ? '。半島には岩壁も条件を満たす升もない' : ''}）、半島の先端から 0.06（約 366 m）以内の岩壁 ${tipCliff} 升`);
 
   // 密林・平野・沼地
   const nearestSea = nearestOf(Array.from({ length: CELLS }, (_, i) => i).filter((i) => g.sea[i]));

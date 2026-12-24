@@ -3,7 +3,7 @@
  *
  * 固定の家族システムとしてではなく、W・関係値・身体・食料・既存の住まいから創発する形にする。
  *  - 混血・純血を問わず、子を成す前に住処（拠点）を用意する。拠点の場所は子の領域（人間・混血の子は潮間帯）に合わせて選ぶ。
- *    伴侶が子の領域に住まいを持っていればそこへ移り、なければ二人のあいだ（子の領域の中）に建てる。
+ *    伴侶が子の領域に住まいを持っていればそこへ移り、なければ、建てると決めた本人が見えている・覚えている子の領域の中から地理を読んで選んで建てる（BaseSiteChoice）。
  *    建てると決める速さは W（継承第一 w4 が強いほど早い）・二人の関係値・体力・食料の見込みで決まる
  *  - 拠点が整うまで懐胎しない（WorldProcesses が ensureBase を見る）
  *  - 子は拠点で生まれ、拠点を親と共にする。親は働き・採食へ出ながら、夜には拠点へ戻る（戻るかどうかも W と子への関係値と食料で決まる）
@@ -21,6 +21,7 @@ import { preservedFoodTotal, rawFoodTotal } from '../models/EcosystemGrid';
 import { clamp } from '../utils/math';
 import { relationTo } from './Relations';
 import { buildDwellingAt } from './Exposure';
+import { chooseBaseSite } from './BaseSiteChoice';
 import { beginCrossBase, hasBasePlan, maintainBasePlans } from './BaseBuilding';
 import { perceivesPerson } from './InterpreterSense';
 import { guessOf } from './WInference';
@@ -108,7 +109,8 @@ export function ensureBase(state: SimulationWorldState, mother: WorldAgent, fath
     fs.conceptionDeferred++;
     return false;
   }
-  // 場所：二人のあいだ（子の領域の中へ寄せる）。既存の住まいがあれば、そちらに少し寄せる
+  // 場所：使える住まいがなければ、建てると決めた本人が知覚・記憶する子の領域の中から、地理を読んで選ぶ（BaseSiteChoice。2026-12-24 ユーザー判断）。
+  // 既存の住まいがある時と、本人の知覚・記憶に子の領域の候補が1つもない時は、これまでの式：二人のあいだ（子の領域の中へ寄せる。既存の住まいがあれば、そちらに少し寄せる）
   const old = usable(mother.dwelling) ? mother.dwelling : usable(father.dwelling) ? father.dwelling : null;
   let x = (mother.x + father.x) / 2;
   let y = (mother.y + father.y) / 2;
@@ -116,10 +118,17 @@ export function ensureBase(state: SimulationWorldState, mother: WorldAgent, fath
     x = (x + old.x) / 2;
     y = (y + old.y) / 2;
   }
-  x = clampWorld(x, 0.05);
-  ({ x, y } = nearestInLevels(x, y, CHILD_DOMAIN[0] + 0.01, CHILD_DOMAIN[1] - 0.01));
+  const [lo, hi] = [CHILD_DOMAIN[0] + 0.01, CHILD_DOMAIN[1] - 0.01];
+  const chosen = old ? null : chooseBaseSite(state, builder, { x, y }, lo, hi);
+  // 測定のみ（判断に戻さない）
+  bumpFamily(state, `建築地:決め方:${old ? '既存の住まいへ寄せる式' : chosen ? '知覚・記憶から選んだ' : '候補がなく、これまでの式に落ちた'}:${cross ? '異種' : '同種'}`);
+  if (chosen) ({ x, y } = chosen);
+  else {
+    x = clampWorld(x, 0.05);
+    ({ x, y } = nearestInLevels(x, y, lo, hi));
+  }
   if (cross) {
-    // 異種の組：現地の既存建材を歩いて採り、運び、置き、建てる往復へ（BaseBuilding）。建築地は上の式のまま。この場では建てない
+    // 異種の組：現地の既存建材を歩いて採り、運び、置き、建てる往復へ（BaseBuilding）。建築地は上で決めた所。この場では建てない
     beginCrossBase(state, mother, father, x, y, !!old);
     fs.conceptionDeferred++;
     return false;
