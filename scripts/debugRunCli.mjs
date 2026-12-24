@@ -9,8 +9,8 @@ import { runDebugSimulation } from './debugRun.ts';
 
 const WORKSPACE_ROOT = 'C:\\Engineering\\Cognigravity_Simulator';
 /**
- * 既定の実行 Tick 数。世界ループ（文明紀）3周を網羅する長さ（= 1,000 ゲーム日）。
- * 40シード実測で3周完了は 7,055〜10,220 Tick（中央 7,925）だったため、最も遅いシードにも余裕を持たせる。
+ * 既定の実行の拍数（1拍 = 360暦秒。12,000 拍 = 50 ゲーム日）。
+ * 時間の尺度の変換より前は、40シード実測で世界ループ（文明紀）3周の完了が 7,055〜10,220 Tick（中央 7,925）だった。変換後は測り直していない。
  */
 const DEFAULT_TICKS = 12000;
 

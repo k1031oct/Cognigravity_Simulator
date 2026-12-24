@@ -30,6 +30,7 @@ import { SPACE_MEDIA } from '../../src/data/spaceMedia';
 import { COARSE_CELLS, COARSE_COLS } from '../../src/models/SpaceTypes';
 import { setMechanisms } from '../../src/engine/Mechanisms';
 import { setMeterCompare } from '../../src/engine/MeterScope';
+import { runBeats } from '../timescale/clock';
 
 const out: string[] = [];
 let ok = true;
@@ -111,7 +112,7 @@ check('C3. state.greatCrystal の x・y を許した外で読む所', posReads.l
   setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
   const run = (seed: number): string => {
     const e = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), seed);
-    for (let t = 0; t < 100; t++) e.step();
+    runBeats(e, 100);
     const f = e.getState().space.field;
     return `${hashArr(f.mist)}/${hashArr(f.windX)}/${hashArr(f.windY)}`;
   };
@@ -155,7 +156,7 @@ check('C3. state.greatCrystal の x・y を許した外で読む所', posReads.l
 {
   const run = (seed: number): { n: number; h: string } => {
     const e = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), seed);
-    for (let t = 0; t < 300; t++) e.step();
+    runBeats(e, 300);
     const ns = e.getState().shiohakuNodes;
     return { n: ns.filter((n) => n.origin === 'crystal').length, h: hashArr(ns.flatMap((n) => [n.x, n.y, n.value])) };
   };

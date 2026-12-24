@@ -14,6 +14,7 @@ import { purchasedFoodShare } from '../src/engine/FoodMarket';
 import { FOOD_DAY_TICKS } from '../src/data/ecologyAndIndustries';
 import { VENUE_KINDS, type VenueKind } from '../src/models/VenueTypes';
 import type { SimulationWorldState } from '../src/models/WorldState';
+import { stepBeat } from './timescale/clock';
 
 declare const process: { argv: string[] };
 const ALL = [1000, 1148, 1296, 1333, 1703, 2026, 4242, 7, 4446];
@@ -89,7 +90,7 @@ for (const seed of ALL.slice(0, n)) {
   const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), seed);
   let peak = 0;
   for (let t = 0; t < ticks; t++) {
-    engine.step();
+    stepBeat(engine);
     const st = engine.getState();
     let h = 0;
     for (const a of st.agents) if (a.species === 'human') h++;

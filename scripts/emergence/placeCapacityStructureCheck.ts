@@ -25,16 +25,19 @@ import { processEnvironmentMaintenance } from '../../src/engine/FateAndMortality
 import { newPacket } from '../../src/engine/InformationPropagation';
 import { capacityPlaceOf, nodesAt, sandArtsAt, NODES_PER_PLACE, SAND_ARTS_PER_PLACE } from '../../src/engine/PlaceCapacity';
 import { scaleCount } from '../../src/data/worldScale';
-import { ABYSSAL_SHED_NOISE } from '../../src/data/worldConstants';
+import { ABYSSAL_SHED_NOISE, SHIOHAKU_NODE_VALUE_MAX } from '../../src/data/worldConstants';
 import { SeededRandom } from '../../src/utils/prng';
 import type { KnownMemory } from '../../src/models/InformationTypes';
+import { runBeats } from '../timescale/clock';
+import { homelandAtLevel, homelandX } from '../../src/models/Geography';
+import { amberRiseX } from '../../src/engine/space/AmberRise';
 
 declare const process: { exitCode?: number };
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const out: string[] = [];
 const ok = (c: boolean): string => (c ? '成立' : '【不成立】');
 const env = { ...computeEnvClocks(state), rhythmProgress: 0.4 };
@@ -150,11 +153,13 @@ const fillNodes = (x: number, y: number, n: number): void => {
   s.homeward = null;
   state.agents = [A, s] as typeof state.agents;
   state.agentGrid = null;
-  const FULL = { x: 0.33, y: 0.6 };
-  const FREE = { x: 0.66, y: 0.6 };
+  // 世界の座標の y は地形の段ではないので、潮間帯の段の場所を地形から引く
+  const FULL = homelandAtLevel(homelandX(0.33), 0.6);
+  const FREE = homelandAtLevel(homelandX(0.66), 0.6);
+  const OTHER = homelandAtLevel(homelandX(0.5), 0.74);
   state.shiohakuNodes = [];
   fillNodes(FULL.x, FULL.y, NODE_CAP);
-  fillNodes(0.5, 0.74, OLD_WORLD_NODE - NODE_CAP + 3);
+  fillNodes(OTHER.x, OTHER.y, OLD_WORLD_NODE - NODE_CAP + 3);
   const run = (pos: { x: number; y: number }): { own: number; total: number; zone: string } => {
     s.x = pos.x; s.y = pos.y; s.noise = ABYSSAL_SHED_NOISE + 10; s.cycleState = 'excursion';
     const place = capacityPlaceOf(pos.x, pos.y);
@@ -164,7 +169,7 @@ const fillNodes = (x: number, y: number, n: number): void => {
     return { own: nodesAt(state, place) - b, total: state.shiohakuNodes.length - t, zone: s.getZone() };
   };
   const r1 = run(FULL);
-  out.push(`P3. 潮珀：容量いっぱい（${NODE_CAP}）の場所 ${capacityPlaceOf(FULL.x, FULL.y)}（領域 ${r1.zone}）で吐こうとした：その場所の増分 ${r1.own}、世界の増分 ${r1.total}、吐けなかった印（shedBlockedTick=${s.shedBlockedTick}／今 ${state.tick}） ${ok(r1.own === 0 && r1.total === 0 && s.shedBlockedTick === state.tick)}`);
+  out.push(`P3. 潮珀：容量いっぱい（${NODE_CAP}）の場所 ${capacityPlaceOf(FULL.x, FULL.y)}（領域 ${r1.zone}）で吐こうとした：その場所の増分 ${r1.own}、世界の増分 ${r1.total}、吐けなかった印（shedBlockedTick=${s.shedBlockedTick}／今 ${state.tick}） ${ok(r1.zone === 'tidal' && r1.own === 0 && r1.total === 0 && s.shedBlockedTick === state.tick)}`);
   const before = state.shiohakuNodes.length;
   const r2 = run(FREE);
   out.push(`P3. 潮珀：世界の総数 ${before}（従来の世界の上限 ${OLD_WORLD_NODE} 以上）で、空きのある場所 ${capacityPlaceOf(FREE.x, FREE.y)}：その場所の増分 ${r2.own}、世界の増分 ${r2.total} ${ok(r2.own === 1 && r2.total === 1)}`);
@@ -179,9 +184,10 @@ const fillNodes = (x: number, y: number, n: number): void => {
 {
   const SEED = 77;
   const peek = new SeededRandom(SEED);
-  peek.range(16, 26);
-  const x = peek.range(0.15, 0.85);
-  const y = peek.range(0.69, 0.78);
+  // processEnvironmentMaintenance と同じ順に乱数を読んで、浮かぶ場所を先に知る
+  peek.range(16, SHIOHAKU_NODE_VALUE_MAX);
+  const riseX = amberRiseX(state.worldSeed, peek.range(0, 1), homelandAtLevel);
+  const { x, y } = homelandAtLevel(riseX, peek.range(0.69, 0.78));
   const place = capacityPlaceOf(x, y);
   const tryRise = (): { own: number; total: number; core: number } => {
     state.veinCredit = 1;
@@ -196,8 +202,9 @@ const fillNodes = (x: number, y: number, n: number): void => {
   const r1 = tryRise();
   out.push(`P4. 深海結晶：浮かぶ場所 ${place}（x ${x.toFixed(3)}, y ${y.toFixed(3)}）が容量いっぱい：その場所の増分 ${r1.own}、世界の増分 ${r1.total}、深海記憶 400→${r1.core} ${ok(r1.own === 0 && r1.total === 0 && r1.core === 400)}`);
   state.shiohakuNodes = [];
-  fillNodes(0.2, 0.72, NODE_CAP);
-  fillNodes(0.8, 0.72, OLD_WORLD_NODE - NODE_CAP + 3);
+  const others = [0.2, 0.8, 0.5].map((u) => homelandAtLevel(homelandX(u), 0.72)).filter((p) => capacityPlaceOf(p.x, p.y) !== place);
+  fillNodes(others[0].x, others[0].y, NODE_CAP);
+  fillNodes(others[1].x, others[1].y, OLD_WORLD_NODE - NODE_CAP + 3);
   const before = state.shiohakuNodes.length;
   const r2 = tryRise();
   out.push(`P4. 深海結晶：世界の総数 ${before}（従来の世界の上限 ${OLD_WORLD_NODE} 以上。別の場所に）で、浮かぶ場所 ${place} は空き：その場所の増分 ${r2.own}、世界の増分 ${r2.total}、深海記憶 400→${r2.core.toFixed(2)} ${ok(r2.own === 1 && r2.total === 1 && r2.core < 400)}`);

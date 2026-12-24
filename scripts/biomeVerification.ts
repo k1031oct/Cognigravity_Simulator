@@ -8,6 +8,7 @@
  * 実測（出現・撃退・死者・盗難・特異点獣）は multiSeedVerification で報告する。
  */
 
+import { ECOLOGY_MACRO_TICK } from '../src/data/ecologyAndIndustries';
 import { createInitialWorldState } from '../src/models/WorldState';
 import { WorldAgent } from '../src/models/WorldAgent';
 import { SeededRandom } from '../src/utils/prng';
@@ -43,7 +44,7 @@ function world(humans: number): SimulationWorldState {
     state.agents.push(a);
   }
   state.lastFedHumans = humans;
-  state.tick = 10;
+  state.tick = ECOLOGY_MACRO_TICK;
   processWildPredators(state, rng);
   return state;
 }
@@ -64,7 +65,7 @@ function runStarvationSwitch(): void {
   const fullHunger = predatorHunger(state, 'mist_wolf');
   setPrey(state, 0.12);
   for (let i = 0; i < 30; i++) {
-    state.tick += 10;
+    state.tick += ECOLOGY_MACRO_TICK;
     processWildPredators(state, rng);
     setPrey(state, 0.12);
   }

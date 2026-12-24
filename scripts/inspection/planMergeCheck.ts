@@ -8,11 +8,12 @@ import { WorldConfigRepository } from '../../src/repositories/WorldConfigReposit
 import { SimulationHistoryRepository } from '../../src/repositories/SimulationHistoryRepository';
 import { buildScene3D } from '../../src/engine/render3d/Scene3D';
 import { buildRenderPlan, mergeRenderPlans, summarizePlan } from '../../src/engine/render3d/RenderPlan';
+import { stepBeat } from '../timescale/clock';
 
 declare const process: { argv: string[] };
 const [seed = '1598', ticks = '1500'] = process.argv.slice(2);
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), Number(seed));
-while (engine.getState().tick < Number(ticks)) engine.step();
+while (engine.getState().tick < Number(ticks)) stepBeat(engine);
 const st = engine.getState();
 let t0 = performance.now();
 const scene = buildScene3D(st);

@@ -16,6 +16,8 @@ import { SimulationHistoryRepository } from '../../src/repositories/SimulationHi
 import { SimulationEngine } from '../../src/engine/SimulationEngine';
 import { setMechanisms } from '../../src/engine/Mechanisms';
 import { applyAgentInteractionsAndMovement } from '../../src/models/AgentInteraction';
+import { moveAgent } from '../../src/models/AgentMotion';
+import { threatSense } from '../../src/engine/ThreatPerception';
 import { computeEnvClocks } from '../../src/models/WorldState';
 import { seenById, attentionOf } from '../../src/engine/Attention';
 import { perceivesPerson } from '../../src/engine/InterpreterSense';
@@ -27,13 +29,14 @@ import { infoDistance } from '../../src/data/informationChannels';
 import { SeededRandom } from '../../src/utils/prng';
 import type { WorldAgent } from '../../src/models/WorldAgent';
 import type { Caravan } from '../../src/models/SocietyTypes';
+import { runBeats, ticksPerBeat } from '../timescale/clock';
 
 declare const process: { exitCode?: number };
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const rng = new SeededRandom(7);
 const M = state.scale.sizeM;
 const out: string[] = [];
@@ -140,8 +143,10 @@ const reachAB = (): number => Math.hypot(B.x - A.x, B.y - A.y) * M;
   // 噂の脅威の確かめ
   const runTrust = (mist: number): { ok: number; ng: number } => {
     setup(50, mist);
-    state.threats = [{ id: 5, kind: 'salt_eel', x: 0.4, y: 0.5 + 60 / M, hp: 30, leaderId: null, fed: 0, retreating: false, bornTick: state.tick, homeY: 0.5 } as never];
-    A.knownMemories.threat = { packet: { id: 9, topic: 'threat', subject: 5, x: 0.4, y: 0.5, detail: 'salt_eel', originTick: state.tick, originId: C.id, rootId: 9, corrupted: false }, fidelity: 1, heardTick: state.tick, via: 'talk', src: C.id, confidence: 1 } as never;
+    // 2026-12-24 の地理の再構築で (0.4, 0.5) は脅威を目で見て取れる距離が 60m に足りないので、この項目は足りる (0.4, 0.6) で行う
+    A.y = 0.6;
+    state.threats = [{ id: 5, kind: 'salt_eel', x: 0.4, y: A.y + 60 / M, hp: 30, leaderId: null, fed: 0, retreating: false, bornTick: state.tick, homeY: 0.5 } as never];
+    A.knownMemories.threat = { packet: { id: 9, topic: 'threat', subject: 5, x: A.x, y: A.y, detail: 'salt_eel', originTick: state.tick, originId: C.id, rootId: 9, corrupted: false }, fidelity: 1, heardTick: state.tick, via: 'talk', src: C.id, confidence: 1 } as never;
     const okK = '居合わせ:信頼:噂の脅威の確かめ:脅威を知覚できた（裏付け）';
     const ngK = '居合わせ:信頼:噂の脅威の確かめ:脅威を知覚できなかった（外れ）';
     const o0 = cnt(okK), n0 = cnt(ngK);
@@ -151,24 +156,31 @@ const reachAB = (): number => Math.hypot(B.x - A.x, B.y - A.y) * M;
     state.tick = t0;
     return { ok: cnt(okK) - o0, ng: cnt(ngK) - n0 };
   };
-  const tc = runTrust(0), tf = runTrust(1);
-  out.push(`G3. 噂の脅威（60m 先にいる）の確かめ：晴れで裏付け ${tc.ok}・外れ ${tc.ng}、濃い霧で裏付け ${tf.ok}・外れ ${tf.ng}（見えない脅威の今の位置では裏付けない） ${ok(tc.ok === 1 && tf.ok === 0 && tf.ng === 1)}`);
+  const tc = runTrust(0);
+  const heard = threatSense(state, A, state.threats[0], 60 / M).by;
+  const tf = runTrust(1);
+  out.push(`G3. 噂の脅威（60m 先にいる）の確かめ：晴れで裏付け ${tc.ok}・外れ ${tc.ng}、濃い霧で裏付け ${tf.ok}・外れ ${tf.ng}（晴れの知覚の経路=${heard}。見えない脅威の今の位置では裏付けない） ${ok(tc.ok === 1 && tf.ok === 0 && tf.ng === 1)}`);
 }
 
 // H. 同行
 {
   const k = '同行:伴侶の接近維持:人間:箱の内だが知覚できず引かなかった（旧なら現在位置へ引いていた）';
-  setup(115, 1);
-  A.partnerId = B.id; B.partnerId = A.id;
+  // 相互作用は歩みの決めごとを置くだけ。引く力と「知覚中で引いた」の計数は動作の移動（拍の Tick の moveAgent）が行う
+  const holdOnce = (mist: number): { movedM: number } => {
+    setup(115, mist);
+    A.partnerId = B.id; B.partnerId = A.id;
+    const y0 = A.y;
+    applyAgentInteractionsAndMovement(A, { x: A.x, y: A.y }, env, state, rng);
+    moveAgent(A, state, 1 / ticksPerBeat(state), true);
+    return { movedM: (A.y - y0) * M };
+  };
   const n0 = cnt(k);
-  applyAgentInteractionsAndMovement(A, { x: A.x, y: A.y }, env, state, rng);
+  const fog = holdOnce(1);
   const fogN = cnt(k) - n0;
-  setup(115, 0);
-  A.partnerId = B.id; B.partnerId = A.id;
   const p0 = cnt('同行:伴侶の接近維持:人間:知覚中で引いた');
-  applyAgentInteractionsAndMovement(A, { x: A.x, y: A.y }, env, state, rng);
+  const clear = holdOnce(0);
   const clearN = cnt('同行:伴侶の接近維持:人間:知覚中で引いた') - p0;
-  out.push(`H1. 伴侶の接近維持（115m）：濃い霧で「知覚できず引かなかった」+${fogN}、晴れで「知覚中で引いた」+${clearN} ${ok(fogN === 1 && clearN === 1)}`);
+  out.push(`H1. 伴侶の接近維持（115m）：濃い霧で「知覚できず引かなかった」+${fogN}（伴侶の方への移動 ${fog.movedM.toFixed(3)}m）、晴れで「知覚中で引いた」+${clearN}（移動 ${clear.movedM.toFixed(3)}m） ${ok(fogN === 1 && clearN === 1 && fog.movedM === 0 && clear.movedM > 0)}`);
   // 隊商
   const mk = (dy: number): Caravan => ({ id: 77, fromId: 0, toId: 1, fromName: '', toName: '', x: 0.4, y: 0.5 + dy / M, cargo: {}, leaderId: null, escortIds: [A.id], departedTick: state.tick, attacks: 0, lost: 0 });
   setup(1, 0);

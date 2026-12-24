@@ -11,6 +11,7 @@ import { SimulationHistoryRepository } from '../src/repositories/SimulationHisto
 import { SimulationEngine } from '../src/engine/SimulationEngine';
 import { insertPlayer, interventionMetrics } from '../src/engine/PlayerCharacters';
 import { POLICIES, POLICY_ACT_LABELS, POLICY_ORDER, type PlayerPolicy } from '../src/models/PlayerTypes';
+import { stepBeat } from './timescale/clock';
 
 const SEEDS = [4242, 2026, 1000];
 const INSERT_AT = 800;
@@ -38,7 +39,7 @@ function run(seed: number, policy: PlayerPolicy | null): Run {
   let orgSamples = 0;
   for (let t = 0; t < END; t++) {
     if (t === INSERT_AT && policy) insertPlayer(e.getState(), policy);
-    e.step();
+    stepBeat(e);
     if (t >= INSERT_AT && t % 100 === 0) {
       const s = e.getState();
       hSum += s.agents.filter((a) => a.species === 'human' && !a.player).length;

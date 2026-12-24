@@ -9,6 +9,7 @@
 // @ts-ignore 型定義（@types/node）がない環境でも型検査を通す。実行は tsx
 import { readFileSync as readFileSyncRaw } from 'node:fs';
 const readFileSync = readFileSyncRaw as (f: string, enc: string) => string;
+import { homelandAtLevel, homelandX } from '../../src/models/Geography';
 import { WorldConfigRepository } from '../../src/repositories/WorldConfigRepository';
 import { SimulationHistoryRepository } from '../../src/repositories/SimulationHistoryRepository';
 import { SimulationEngine } from '../../src/engine/SimulationEngine';
@@ -18,13 +19,14 @@ import { agentsChanged, computeEnvClocks } from '../../src/models/WorldState';
 import { decideOne, JUDGMENT_STAGES, type JudgeTrace } from '../../src/models/OneJudgment';
 import { bodyTermsOf, type BodyTerms } from '../../src/models/BodyTerms';
 import { SeededRandom } from '../../src/utils/prng';
+import { runBeats } from '../timescale/clock';
 
 declare const process: { exitCode?: number };
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const out: string[] = [];
 let bad = 0;
 const ok = (c: boolean): string => {
@@ -80,15 +82,16 @@ interface Scenario {
   tide: number;
   mist: number;
 }
-const P0 = { x: 0.5, y: 0.5 };
+/** 以前の世界の座標（x＝横の位置、y＝地形の段）の所。始まりの土地の中に置く（地理を使い始めてから呼ぶ） */
+const at = (u: number, level: number): { x: number; y: number } => homelandAtLevel(homelandX(u), level);
 const SCENARIOS: Scenario[] = [
-  { name: '故郷の帯にいる（伴侶なし・潮と霧は穏やか）', set: (a) => ((a.y = 0.2), (a.cycleState = 'home')), tide: 0.5, mist: 0.1 },
+  { name: '故郷の帯にいる（伴侶なし・潮と霧は穏やか）', set: (a) => (Object.assign(a, at(0.5, 0.2)), (a.cycleState = 'home')), tide: 0.5, mist: 0.1 },
   { name: '老い（終わりの身体）', set: (a) => (a.age = Math.ceil(a.maxAge * 0.9)), tide: 0.5, mist: 0.1 },
   { name: '越境中（注意対象なし）', set: (a) => (a.cycleState = 'excursion'), tide: 0.5, mist: 0.1 },
-  { name: '伴侶がいて結ばれた場所がある（腹は満ちている）', set: (a, p) => ((a.partnerId = p.id), (a.bondSet = true), (a.bondX = 0.4), (a.bondY = 0.5)), tide: 0.5, mist: 0.1 },
-  { name: '伴侶がいて空腹（食料帯の外）', set: (a, p) => ((a.partnerId = p.id), (a.bondSet = true), (a.bondX = 0.4), (a.bondY = 0.5), (a.satiety = 10)), tide: 0.5, mist: 0.1 },
+  { name: '伴侶がいて結ばれた場所がある（腹は満ちている）', set: (a, p) => ((a.partnerId = p.id), (a.bondSet = true), (a.bondX = at(0.4, 0.5).x), (a.bondY = at(0.4, 0.5).y)), tide: 0.5, mist: 0.1 },
+  { name: '伴侶がいて空腹（食料帯の外）', set: (a, p) => ((a.partnerId = p.id), (a.bondSet = true), (a.bondX = at(0.4, 0.5).x), (a.bondY = at(0.4, 0.5).y), (a.satiety = 10)), tide: 0.5, mist: 0.1 },
   { name: '反抗者（伴侶なし・腹は満ちている）', set: (a) => (a.isRebel = true), tide: 0.5, mist: 0.1 },
-  { name: '濃い霧（故郷の帯）', set: (a) => ((a.y = 0.2), (a.cycleState = 'home')), tide: 0.5, mist: 0.5 },
+  { name: '濃い霧（故郷の帯）', set: (a) => (Object.assign(a, at(0.5, 0.2)), (a.cycleState = 'home')), tide: 0.5, mist: 0.5 },
   { name: '潮の変わり目（干潮へ。越境中）', set: (a) => ((a.cycleState = 'excursion'), (a.lastCyclePhase = 'high_tide')), tide: 0.3, mist: 0.1 },
   { name: '潮の変わり目（満潮へ。越境中）', set: (a) => ((a.cycleState = 'excursion'), (a.lastCyclePhase = 'low_tide')), tide: 0.7, mist: 0.1 },
 ];
@@ -110,9 +113,8 @@ const same = (a: Result, b: Result): boolean => JSON.stringify(a) === JSON.strin
 
 /** 一つの場面を、指定の種族の個体に指定の身体の条件を強制して通す */
 function runOnce(sc: Scenario, species: 'human' | 'highlander' | 'abyssal', body: BodyTerms): Result {
-  const tmpl = new WorldAgent(state.nextId++, 'highlander', P0.x, P0.y, state, new SeededRandom(11));
-  tmpl.x = P0.x;
-  tmpl.y = P0.y;
+  const tmpl = new WorldAgent(state.nextId++, 'highlander', at(0.5, 0.5).x, at(0.5, 0.5).y, state, new SeededRandom(11));
+  Object.assign(tmpl, at(0.5, 0.5));
   tmpl.genesis = 'climbed';
   tmpl.age = Math.floor(tmpl.maxAge * 0.3);
   tmpl.energy = 90;
@@ -131,9 +133,8 @@ function runOnce(sc: Scenario, species: 'human' | 'highlander' | 'abyssal', body
   tmpl.forage = null;
   tmpl.ridgeReturnStart = -1;
   tmpl.excursionUrge = 0;
-  const partner = new WorldAgent(state.nextId++, 'abyssal', 0.9, 0.9, state, new SeededRandom(12));
-  partner.x = 0.9;
-  partner.y = 0.9;
+  const partner = new WorldAgent(state.nextId++, 'abyssal', at(0.9, 0.9).x, at(0.9, 0.9).y, state, new SeededRandom(12));
+  Object.assign(partner, at(0.9, 0.9));
   sc.set(tmpl, partner);
   const a = twin(tmpl, 900000, species);
   state.agents = [a, partner];

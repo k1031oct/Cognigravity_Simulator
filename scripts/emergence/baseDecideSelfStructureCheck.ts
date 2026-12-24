@@ -19,13 +19,14 @@ import { preservedFoodTotal, rawFoodTotal } from '../../src/models/EcosystemGrid
 import type { WorldAgent } from '../../src/models/WorldAgent';
 import type { Dwelling } from '../../src/models/NecessityTypes';
 import type { ContactMemory } from '../../src/models/RelationTypes';
+import { runBeats } from '../timescale/clock';
 
 declare const process: { exitCode?: number };
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const M = state.scale.sizeM;
 const out: string[] = [];
 let fails = 0;

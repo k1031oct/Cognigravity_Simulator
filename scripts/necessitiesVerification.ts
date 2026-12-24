@@ -8,6 +8,7 @@
  * - 同じ場面は同じ結果になる（決定性）
  */
 
+import { lifeBeats } from '../src/data/timeScale';
 import { createInitialWorldState, computeEnvClocks, type SimulationWorldState } from '../src/models/WorldState';
 import { WorldAgent } from '../src/models/WorldAgent';
 import { SeededRandom } from '../src/utils/prng';
@@ -42,7 +43,7 @@ function exposureScenario(seed: number): { bare: number; clothed: number; failur
   let failures = 0;
   const before = { bare: 0, clothed: 0 };
   const first = { bare: 0, clothed: 0 };
-  for (let i = 0; i < 400; i++) {
+  for (let i = 0; i < lifeBeats(400); i++) {
     // 削れの比較は、最初の失敗（対策で衣・住まいを作る）より前の 32tick で見る
     if (i === 32) Object.assign(first, before);
     state.tick++;

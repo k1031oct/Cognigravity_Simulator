@@ -28,13 +28,14 @@ import { noteContact, pruneContacts } from '../../src/engine/Relations';
 import { SeededRandom } from '../../src/utils/prng';
 import type { WorldAgent } from '../../src/models/WorldAgent';
 import type { ContactMemory } from '../../src/models/RelationTypes';
+import { runBeats } from '../timescale/clock';
 
 declare const process: { exitCode?: number };
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const rng = new SeededRandom(7);
 const M = state.scale.sizeM;
 const out: string[] = [];
@@ -66,7 +67,8 @@ function reset(): void {
 /** 1 Tick 進めて（state.tick を1つ進める）、A の番を1回通す。fog なら霧を強制して知覚させない */
 let fogSet = { d: 40, m: 1, f: 1 };
 function place(d: number, m: number, f: number): void {
-  A.x = 0.4; A.y = 0.5; B.x = 0.4; B.y = 0.5 + d / M; A.vx = A.vy = B.vx = B.vy = 0;
+  // 見通しのきく低地（(0.4,0.5) は今の地形では尾根の陰で 50m ほどしか目に入らず、霧でなく地形で知覚が切れる）
+  A.x = 2; A.y = 5; B.x = 2; B.y = 5 + d / M; A.vx = A.vy = B.vx = B.vy = 0;
   if (state.space.running) state.space.field.mist.fill(f);
   A.spatial.mist = m; B.spatial.mist = m;
   A.spatial.seen.clear();
@@ -135,10 +137,12 @@ for (const d of [40, 60, 80, 100]) {
     if (!perceivesPerson(state, A, B)) { fogSet = { d, m, f }; found = true; }
   }
 }
+place(fogSet.d, 0, 0);
+const clearSees = perceivesPerson(state, A, B); // 対照：同じ距離でも霧がなければ知覚する
 const fogSees = tickA(true);
 const q3b = pendOf();
 const q3bt = A.seenPending.find((x) => x.fromId === B.id)?.refreshed;
-out.push(`Q3. 2 Tick 知覚した後に霧で知覚しない Tick（${fogSet.d}m・霧 本人 ${fogSet.m}・場 ${fogSet.f}。見つかった=${found}）：知覚=${fogSees}、積み ${q3a} → ${q3b}（最後に積んだ tick ${q3bt}、今 ${state.tick}） ${ok(!fogSees && q3a !== null && q3b === q3a && q3bt === state.tick - 1)}`);
+out.push(`Q3. 2 Tick 知覚した後に霧で知覚しない Tick（${fogSet.d}m・霧 本人 ${fogSet.m}・場 ${fogSet.f}。見つかった=${found}）：知覚=${fogSees}（対照：霧なし=${clearSees}）、積み ${q3a} → ${q3b}（最後に積んだ tick ${q3bt}、今 ${state.tick}） ${ok(clearSees && !fogSees && q3a !== null && q3b === q3a && q3bt === state.tick - 1)}`);
 
 // Q4
 reset();

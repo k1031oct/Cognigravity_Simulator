@@ -22,6 +22,7 @@ import { DESIRE_REVIEW_TICKS, desireOf, processDesires } from '../src/engine/Des
 import { WorldConfigRepository } from '../src/repositories/WorldConfigRepository';
 import { SimulationHistoryRepository } from '../src/repositories/SimulationHistoryRepository';
 import { SimulationEngine } from '../src/engine/SimulationEngine';
+import { runBeats } from './timescale/clock';
 
 const M = (meters: number): number => meters / WORLD_SCALE.sizeM;
 
@@ -173,7 +174,7 @@ function runLending(): string {
 function runDeterminism(): void {
   const run = (): string => {
     const e = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 2026);
-    for (let t = 0; t < 1500; t++) e.step();
+    runBeats(e, 1500);
     const s = e.getState();
     return JSON.stringify([s.desires.stats, s.learning.stats.intellectBirths.hist, s.desires.loans.length]);
   };

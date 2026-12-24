@@ -20,19 +20,21 @@ import { SimulationHistoryRepository } from '../../src/repositories/SimulationHi
 import { SimulationEngine } from '../../src/engine/SimulationEngine';
 import { setMechanisms } from '../../src/engine/Mechanisms';
 import { applyAgentInteractionsAndMovement } from '../../src/models/AgentInteraction';
+import { moveAgent } from '../../src/models/AgentMotion';
 import { computeEnvClocks } from '../../src/models/WorldState';
 import { beginReactions } from '../../src/engine/ReactionMove';
 import { perceivesPerson } from '../../src/engine/InterpreterSense';
 import { bondBias } from '../../src/engine/MateBonds';
 import { SeededRandom } from '../../src/utils/prng';
 import type { WorldAgent } from '../../src/models/WorldAgent';
+import { runBeats, ticksPerBeat } from '../timescale/clock';
 
 declare const process: { exitCode?: number };
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const M = state.scale.sizeM;
 const out: string[] = [];
 let fails = 0;
@@ -89,10 +91,13 @@ function run(sa: Sp, sb: Sp, guess: W | null, bW: W, opts: { dist?: number; part
   beginReactions(state);
   const seen = perceivesPerson(state, A, B);
   applyAgentInteractionsAndMovement(A, { x: A.x, y: A.y }, env, state, new SeededRandom(7));
+  // 相互作用は歩みの決めごと（agent.motion）を置くだけ。速度は動作の 1 Tick 分の移動で見る（静止から1回押した分）
+  moveAgent(A, state, 1 / ticksPerBeat(state), false);
   const e = A.bondWith.find((x) => x.id === B.id);
   return { gain: e ? e.v - 1 : NaN, vx: A.vx, vy: A.vy, rebellion: A.rebellion ?? 0, strain: A.partnerStrain, seen };
 }
 const f = (x: number, n = 6): string => (Number.isFinite(x) ? x.toFixed(n) : String(x));
+const e = (x: number): string => x.toExponential(3);
 const same = (p: number, q: number): boolean => Math.abs(p - q) < 1e-12;
 
 // G0 配線
@@ -125,7 +130,9 @@ const g2: W = [-0.3, 0.7, 0.2, -0.5];
   const BW2: W = [-0.9, 0.9, 0.9, -0.9];
   const r1b = run('abyssal', 'highlander', g1, BW2);
   const r0b = run('abyssal', 'highlander', null, BW2);
-  out.push(`G3. 異種：B の本物の W だけを ${JSON.stringify(BW)}→${JSON.stringify(BW2)} に変える。推量 g1：gain ${f(r1.gain)}→${f(r1b.gain)}、速度 (${f(r1.vx, 8)},${f(r1.vy, 8)})→(${f(r1b.vx, 8)},${f(r1b.vy, 8)})、反逆思想 ${f(r1.rebellion)}→${f(r1b.rebellion)}。推量なし：gain ${f(r0.gain)}→${f(r0b.gain)}、速度 (${f(r0.vx, 8)},${f(r0.vy, 8)})→(${f(r0b.vx, 8)},${f(r0b.vy, 8)}) ${ok(same(r1.gain, r1b.gain) && same(r1.vx, r1b.vx) && same(r1.vy, r1b.vy) && same(r1.rebellion, r1b.rebellion) && same(r0.gain, r0b.gain) && same(r0.vx, r0b.vx) && same(r0.vy, r0b.vy))}`);
+  // g1 は斥力だけで接近しない（速度 0）ので、速度が本物の W に依らないことは接近が起きる推量 g2 でも確かめる
+  const r2b = run('abyssal', 'highlander', g2, BW2);
+  out.push(`G3. 異種：B の本物の W だけを ${JSON.stringify(BW)}→${JSON.stringify(BW2)} に変える。推量 g1：gain ${f(r1.gain)}→${f(r1b.gain)}、速度 (${e(r1.vx)},${e(r1.vy)})→(${e(r1b.vx)},${e(r1b.vy)})、反逆思想 ${f(r1.rebellion)}→${f(r1b.rebellion)}。接近が起きる推量 g2：速度 (${e(r2.vx)},${e(r2.vy)})→(${e(r2b.vx)},${e(r2b.vy)})。推量なし：gain ${f(r0.gain)}→${f(r0b.gain)}、速度 (${e(r0.vx)},${e(r0.vy)})→(${e(r0b.vx)},${e(r0b.vy)}) ${ok(Math.hypot(r2.vx, r2.vy) > 0 && same(r2.vx, r2b.vx) && same(r2.vy, r2b.vy) && same(r1.gain, r1b.gain) && same(r1.vx, r1b.vx) && same(r1.vy, r1b.vy) && same(r1.rebellion, r1b.rebellion) && same(r0.gain, r0b.gain) && same(r0.vx, r0b.vx) && same(r0.vy, r0b.vy))}`);
 }
 
 // G4 接近（同種の人間同士。伴侶形成の距離の外・影響圏の内で見える距離の内）：推量の引力で速度が変わる、推量なしでは接近しない
@@ -138,7 +145,7 @@ const g2: W = [-0.3, 0.7, 0.2, -0.5];
   const rn = run('human', 'human', gn, HW, { dist });
   const r0 = run('human', 'human', null, HW, { dist });
   const rpb = run('human', 'human', gp, [-0.9, -0.9, -0.9, 0], { dist });
-  out.push(`G4. 接近（${dist}m、A が B を知覚=${rp.seen}）：引力の推量 gp で速度 vy=${f(rp.vy, 8)}、斥力の推量 gn で vy=${f(rn.vy, 8)}、推量なしで vy=${f(r0.vy, 8)}。推量 gp のまま B の本物の W だけを反転して vy=${f(rpb.vy, 8)} ${ok(rp.seen && !same(rp.vy, rn.vy) && !same(rp.vy, r0.vy) && same(rp.vy, rpb.vy) && same(rp.vx, rpb.vx))}`);
+  out.push(`G4. 接近（${dist}m、A が B を知覚=${rp.seen}）：引力の推量 gp で速度 vy=${e(rp.vy)}、斥力の推量 gn で vy=${e(rn.vy)}、推量なしで vy=${e(r0.vy)}。推量 gp のまま B の本物の W だけを反転して vy=${e(rpb.vy)} ${ok(rp.seen && rp.vy > 0 && !same(rp.vy, rn.vy) && !same(rp.vy, r0.vy) && same(rp.vy, rpb.vy) && same(rp.vx, rpb.vx))}`);
 }
 
 // G5 人間同士の蓄積（M-19）

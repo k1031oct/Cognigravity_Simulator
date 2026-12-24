@@ -14,13 +14,15 @@ import { setMechanisms } from '../../src/engine/Mechanisms';
 import { noteActivity, processVenues } from '../../src/engine/Venues';
 import { FOOD_DAY_TICKS } from '../../src/data/ecologyAndIndustries';
 import type { Venue } from '../../src/models/VenueTypes';
+import { runBeats } from '../timescale/clock';
+import { lifeBeats } from '../../src/data/timeScale';
 
 declare const process: { exitCode?: number };
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const out: string[] = [];
 let bad = 0;
 const ok = (c: boolean): string => {
@@ -70,10 +72,10 @@ const SPOT = { x: 0.31, y: 0.42 };
   cell.sy = 4 * SPOT.y;
   state.tick = tickFrom(t0 + 1, true);
   processVenues(state);
-  out.push(`V2. 区画を tick ${t0} に作り、世界の tick%40==23（tick ${state.tick}、作られてから ${state.tick - t0} Tick）で processVenues：繰り返し 4.0000→${cell.n.toFixed(4)}（薄れない） ${ok(near(cell.n, 4))}`);
+  out.push(`V2. 区画を tick ${t0} に作り、世界の tick%${FOOD_DAY_TICKS}==23（tick ${state.tick}、作られてから ${state.tick - t0} Tick）で processVenues：繰り返し 4.0000→${cell.n.toFixed(4)}（薄れない） ${ok(near(cell.n, 4))}`);
   state.tick = t0 + FOOD_DAY_TICKS;
   processVenues(state);
-  out.push(`V3. 作られてから丸1生活日（tick ${state.tick}、%40=${state.tick % FOOD_DAY_TICKS}）：繰り返し ${cell.n.toFixed(4)}（×0.85 の ${(4 * 0.85).toFixed(4)}）、重心 x ${(cell.sx / cell.n).toFixed(4)}（変わらない） ${ok(near(cell.n, 3.4) && near(cell.sx / cell.n, SPOT.x))}`);
+  out.push(`V3. 作られてから丸1生活日（tick ${state.tick}、生活日の位相 ${state.tick % FOOD_DAY_TICKS}）：繰り返し ${cell.n.toFixed(4)}（×0.85 の ${(4 * 0.85).toFixed(4)}）、重心 x ${(cell.sx / cell.n).toFixed(4)}（変わらない） ${ok(near(cell.n, 3.4) && near(cell.sx / cell.n, SPOT.x))}`);
   state.tick = t0 + 3 * FOOD_DAY_TICKS + 7;
   processVenues(state);
   out.push(`V3b. 読まずに tick ${state.tick}（起点から3生活日と7Tick）：繰り返し ${cell.n.toFixed(4)}（4×0.85^3 の ${(4 * 0.85 ** 3).toFixed(4)}）、起点 ${cell.fadedTick}（端数は持ち越し） ${ok(near(cell.n, 4 * 0.85 ** 3) && cell.fadedTick === t0 + 3 * FOOD_DAY_TICKS)}`);
@@ -83,22 +85,24 @@ const SPOT = { x: 0.31, y: 0.42 };
 {
   reset();
   const MEM = FOOD_DAY_TICKS * 5;
-  state.tick = 2002; // %40=2
+  const tA = 9 * FOOD_DAY_TICKS + lifeBeats(2); // 生活日の始まりから少し後
+  const tB = tA + lifeBeats(30);
+  state.tick = tA;
   noteActivity(state, 'shrine', A, SPOT.x, SPOT.y);
-  state.tick = 2002 + 30;
+  state.tick = tB;
   noteActivity(state, 'shrine', B, SPOT.x, SPOT.y);
   const cell = state.venues.cells[0];
   cell.n = 50;
-  state.tick = 2002 + MEM - 1;
+  state.tick = tA + MEM - 1;
   processVenues(state);
   const keep = cell.users.map((u) => u.id).join(',');
-  state.tick = 2002 + MEM;
+  state.tick = tA + MEM;
   processVenues(state);
   const after1 = cell.users.map((u) => u.id).join(',');
-  out.push(`V4. 営んだ人 #${A.id}（tick 2002）・#${B.id}（tick 2032）。tick ${2002 + MEM - 1}：[${keep}]、tick ${2002 + MEM}（%40=${(2002 + MEM) % FOOD_DAY_TICKS}。#${A.id} の覚えから ${MEM} Tick）：[${after1}]（#${A.id} だけ外れる） ${ok(keep === `${A.id},${B.id}` && after1 === `${B.id}`)}`);
-  state.tick = tickFrom(2002 + MEM + 1, true);
+  out.push(`V4. 営んだ人 #${A.id}（tick ${tA}）・#${B.id}（tick ${tB}）。tick ${tA + MEM - 1}：[${keep}]、tick ${tA + MEM}（生活日の位相 ${(tA + MEM) % FOOD_DAY_TICKS}。#${A.id} の覚えから ${MEM} Tick）：[${after1}]（#${A.id} だけ外れる） ${ok(keep === `${A.id},${B.id}` && after1 === `${B.id}`)}`);
+  state.tick = tickFrom(tA + MEM + 1, true);
   processVenues(state);
-  out.push(`V4b. 世界の tick%40==23（tick ${state.tick}。#${B.id} の覚えから ${state.tick - 2032} Tick）：[${cell.users.map((u) => u.id).join(',')}]（まだ外れない） ${ok(state.tick - 2032 < MEM && cell.users.length === 1)}`);
+  out.push(`V4b. 世界の tick%${FOOD_DAY_TICKS}==23（tick ${state.tick}。#${B.id} の覚えから ${state.tick - tB} Tick）：[${cell.users.map((u) => u.id).join(',')}]（まだ外れない） ${ok(state.tick - tB < MEM && cell.users.length === 1)}`);
 }
 
 // V5：区画の消滅（区画の量が薄れて 0.5 未満になった時）
@@ -113,7 +117,7 @@ const SPOT = { x: 0.31, y: 0.42 };
   const stillAt23 = state.venues.cells.includes(cell);
   state.tick = 3001 + FOOD_DAY_TICKS;
   processVenues(state);
-  out.push(`V5. 量 0.55 の区画（tick 3001 に作った）：世界の tick%40==23 で残る ${stillAt23 ? 'はい' : 'いいえ'}、自身の1生活日（tick ${state.tick}、%40=${state.tick % FOOD_DAY_TICKS}）で ${cell.n.toFixed(4)} になり消えた ${!state.venues.cells.includes(cell) ? 'はい' : 'いいえ'} ${ok(stillAt23 && !state.venues.cells.includes(cell))}`);
+  out.push(`V5. 量 0.55 の区画（tick 3001 に作った）：世界の tick%${FOOD_DAY_TICKS}==23 で残る ${stillAt23 ? 'はい' : 'いいえ'}、自身の1生活日（tick ${state.tick}、生活日の位相 ${state.tick % FOOD_DAY_TICKS}）で ${cell.n.toFixed(4)} になり消えた ${!state.venues.cells.includes(cell) ? 'はい' : 'いいえ'} ${ok(stillAt23 && !state.venues.cells.includes(cell))}`);
 }
 
 // V6：施設の消滅（最後に使われてから FADE_TICKS）
@@ -125,7 +129,8 @@ const SPOT = { x: 0.31, y: 0.42 };
   state.venues.venues.push(v);
   state.facilityActive.clinic = true;
   const faded0 = state.venues.stats.faded.clinic;
-  state.tick = tickFrom(L + FADE - 39, true);
+  state.tick = tickFrom(L + FADE - (FOOD_DAY_TICKS - 1), true);
+  const idle23 = state.tick - L;
   processVenues(state);
   const at23 = state.venues.venues.includes(v);
   state.tick = L + FADE - 1;
@@ -134,7 +139,7 @@ const SPOT = { x: 0.31, y: 0.42 };
   state.tick = L + FADE;
   processVenues(state);
   const gone = !state.venues.venues.includes(v);
-  out.push(`V6. 最後に使われた tick ${L} の施設：世界の tick%40==23（使われずに ${FADE - 39 + ((23 - ((L + FADE - 39) % 40) + 40) % 40)} Tick）で残る ${at23 ? 'はい' : 'いいえ'}、${FADE - 1} Tick で残る ${before ? 'はい' : 'いいえ'}、${FADE} Tick（tick ${L + FADE}、%40=${(L + FADE) % FOOD_DAY_TICKS}）で消えた ${gone ? 'はい' : 'いいえ'}・消えた数 ${faded0}→${state.venues.stats.faded.clinic}・施設の印 ${state.facilityActive.clinic} ${ok(at23 && before && gone && state.venues.stats.faded.clinic === faded0 + 1 && !state.facilityActive.clinic)}`);
+  out.push(`V6. 最後に使われた tick ${L} の施設：世界の tick%${FOOD_DAY_TICKS}==23（使われずに ${idle23} Tick）で残る ${at23 ? 'はい' : 'いいえ'}、${FADE - 1} Tick で残る ${before ? 'はい' : 'いいえ'}、${FADE} Tick（tick ${L + FADE}、生活日の位相 ${(L + FADE) % FOOD_DAY_TICKS}）で消えた ${gone ? 'はい' : 'いいえ'}・消えた数 ${faded0}→${state.venues.stats.faded.clinic}・施設の印 ${state.facilityActive.clinic} ${ok(idle23 < FADE - 1 && at23 && before && gone && state.venues.stats.faded.clinic === faded0 + 1 && !state.facilityActive.clinic)}`);
 }
 
 // V7：（2026-12-20 その9 で置き換え）結晶化は世界の tick%40==23 の見直しでは起きず、区画で営んだ本人の営み（noteActivity）の時に起きる
@@ -152,7 +157,7 @@ const SPOT = { x: 0.31, y: 0.42 };
   const notByWorld = state.venues.venues.length === 0;
   state.tick++;
   noteActivity(state, 'shrine', A, SPOT.x, SPOT.y);
-  out.push(`V7. 結晶化の条件を満たす区画（量30・3人）：3人の営みの時点の施設 ${already}、世界の tick%40==23 の processVenues で結晶化しない ${notByWorld ? 'はい' : 'いいえ'}、次の本人の営み（tick ${state.tick}）で結晶化した ${state.venues.venues.length === 1 ? 'はい' : 'いいえ'} ${ok(already === 0 && notByWorld && state.venues.venues.length === 1)}`);
+  out.push(`V7. 結晶化の条件を満たす区画（量30・3人）：3人の営みの時点の施設 ${already}、世界の tick%${FOOD_DAY_TICKS}==23 の processVenues で結晶化しない ${notByWorld ? 'はい' : 'いいえ'}、次の本人の営み（tick ${state.tick}）で結晶化した ${state.venues.venues.length === 1 ? 'はい' : 'いいえ'} ${ok(already === 0 && notByWorld && state.venues.venues.length === 1)}`);
 }
 
 out.push(`不成立 ${bad}`);

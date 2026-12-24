@@ -14,11 +14,12 @@ import { feedFromSociety } from '../../src/engine/NativeMetabolism';
 import { isSocialBeing } from '../../src/models/SpeciesSociety';
 import { meterOf } from '../../src/engine/EmergenceMeter';
 import type { WorldAgent } from '../../src/models/WorldAgent';
+import { runBeats } from '../timescale/clock';
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const sizeM = state.scale.sizeM;
 const out: string[] = [];
 const causal = (k: string): number => Number((meterOf(state).causal as Record<string, number>)[k] ?? 0);

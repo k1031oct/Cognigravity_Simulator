@@ -21,13 +21,14 @@ import { metersToNorm } from '../../src/data/worldScale';
 import { FOOD_ITEMS } from '../../src/data/foodItems';
 import { preservedFoodTotal } from '../../src/models/EcosystemGrid';
 import type { WorldAgent } from '../../src/models/WorldAgent';
+import { runBeats } from '../timescale/clock';
 
 declare const process: { exitCode?: number };
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const out: string[] = [];
 let bad = 0;
 const ok = (c: boolean): string => {
@@ -58,7 +59,8 @@ state.agents = [P, SEE, FOG, CALM, FAR];
 state.space.running = false;
 const deed = infoDistance(state.scale, 'deedSee');
 const m = metersToNorm(state.scale, 1);
-const ORIGIN = { x: 0.5, y: 0.5 };
+// 東西に見通しのきく低地。(0.5,0.5) は今の地形では尾根の陰で、霧でなく地形で目が切れる
+const ORIGIN = { x: 2, y: 5 };
 const place = (a: WorldAgent, dxM: number): void => {
   a.x = ORIGIN.x + dxM * m;
   a.y = ORIGIN.y;
@@ -70,6 +72,7 @@ out.push(`（前提）受け手の役4人が働く者（isWorkingHuman）であ�
 // 霧で FOG が配り手を知覚しない距離を探す（deedSee の内）
 FOG.spatial.mist = 1;
 place(P, 0);
+place(FOG, -40); // 見晴らしは立っている所で決まるので、受け手の役の置き場の近くから測る
 const reachMist = sightReach(state, FOG, 'person', ORIGIN.x, ORIGIN.y);
 const dFog = Math.min(deed - 1 * m, reachMist + 5 * m) / m;
 FOG.spatial.mist = 0;
@@ -116,6 +119,16 @@ const reset = (job: 'innkeeper' | 'storyteller' | 'mercenary'): void => {
 const reachSee = deed / m;
 out.push(`（条件）deedSee ${reachSee.toFixed(0)}m。霧（受け手の mist=1）で知覚できる距離 ${(reachMist / m).toFixed(1)}m、霧の受け手は ${dFog.toFixed(1)}m に置く`);
 if (reachMist >= deed - 1e-9) out.push('（注）霧を強制しても deedSee の内で知覚しない状態を作れなかった。T2〜T4 の霧の受け手の行は未検証');
+
+// 対照：霧がなければ、霧の受け手の役はその距離から配り手を知覚する（知覚が切れるのは霧のせい）
+{
+  reset('innkeeper');
+  FOG.spatial.mist = 0;
+  const clear = perceivesPerson(state, FOG, P);
+  FOG.spatial.mist = 1;
+  const misted = perceivesPerson(state, FOG, P);
+  out.push(`（前提）霧の受け手は晴れていれば配り手を知覚する ${clear}、霧では知覚しない ${!misted} ${ok(clear && !misted)}`);
+}
 
 // T2：酒場
 {

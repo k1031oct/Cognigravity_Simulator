@@ -8,6 +8,7 @@ import { SimulationHistoryRepository } from '../../src/repositories/SimulationHi
 import { SimulationEngine } from '../../src/engine/SimulationEngine';
 import { setMechanisms } from '../../src/engine/Mechanisms';
 import { meterOf } from '../../src/engine/EmergenceMeter';
+import { runBeats } from '../timescale/clock';
 
 declare const process: { argv: string[] };
 const seed = Number(process.argv[2] ?? 1000);
@@ -15,7 +16,7 @@ const ticks = Number(process.argv[3] ?? 3000);
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), seed);
 const state = engine.getState();
-for (let i = 0; i < ticks; i++) engine.step();
+runBeats(engine, ticks);
 const causal = meterOf(state).causal as Record<string, number>;
 const barter = Object.fromEntries(Object.entries(causal).filter(([k]) => k.startsWith('barter:')));
 console.log(JSON.stringify({ seed, ticks, conflictCounts: state.conflictCounts, internalConflicts: state.internalConflictsCount, trades: state.commerce.trades, crossSpecies: state.commerce.crossSpecies, barter }));

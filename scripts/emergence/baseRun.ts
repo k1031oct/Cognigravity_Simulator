@@ -9,6 +9,7 @@
 import { WorldConfigRepository } from '../../src/repositories/WorldConfigRepository';
 import { SimulationHistoryRepository } from '../../src/repositories/SimulationHistoryRepository';
 import { SimulationEngine } from '../../src/engine/SimulationEngine';
+import { stepBeat } from '../timescale/clock';
 
 declare const process: { argv: string[]; stdout: { write(s: string): void }; resourceUsage(): { maxRSS: number } };
 
@@ -23,7 +24,7 @@ const pop = new Uint16Array(ticks);
 const t0 = performance.now();
 for (let i = 0; i < ticks; i++) {
   const s = performance.now();
-  engine.step();
+  stepBeat(engine);
   ms[i] = performance.now() - s;
   pop[i] = state.agents.length;
 }

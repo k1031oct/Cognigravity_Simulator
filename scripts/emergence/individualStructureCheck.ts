@@ -11,7 +11,9 @@ import { WorldConfigRepository } from '../../src/repositories/WorldConfigReposit
 import { SimulationHistoryRepository } from '../../src/repositories/SimulationHistoryRepository';
 import { SimulationEngine } from '../../src/engine/SimulationEngine';
 import { setMechanisms } from '../../src/engine/Mechanisms';
-import { WorldAgent } from '../../src/models/WorldAgent';
+import { NATIVE_HOME_LEVEL, WorldAgent } from '../../src/models/WorldAgent';
+import { bandAt, homelandAtLevel, homelandX, terrainLevelAt } from '../../src/models/Geography';
+import { RIDGE_BANDS } from '../../src/engine/NativeMetabolism';
 import { agentsChanged, computeEnvClocks } from '../../src/models/WorldState';
 import { decideAgentTarget } from '../../src/models/AgentBehavior';
 import { applyAgentInteractionsAndMovement } from '../../src/models/AgentInteraction';
@@ -21,13 +23,14 @@ import { perceivesPerson } from '../../src/engine/InterpreterSense';
 import { SeededRandom } from '../../src/utils/prng';
 import { metersToNorm } from '../../src/data/worldScale';
 import { FOOD_DAY_TICKS } from '../../src/data/ecologyAndIndustries';
+import { runBeats } from '../timescale/clock';
 
 declare const process: { exitCode?: number };
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const rng = new SeededRandom(7);
 const out: string[] = [];
 let bad = 0;
@@ -164,7 +167,9 @@ const envTide = (t: number) => ({ ...env, tideLevel: t, mistLevel: 0 });
   const t2 = decideAgentTarget(h2, envTide(0.2), state, rng);
   const t3 = decideAgentTarget(a1, envTide(0.9), state, rng);
   const t4 = decideAgentTarget(a2, envTide(0.9), state, rng);
-  out.push(`P5（5）：山の民 #${h1.id}・#${h2.id} の越境先 (${t1.x.toFixed(3)}, ${t1.y.toFixed(3)})・(${t2.x.toFixed(3)}, ${t2.y.toFixed(3)})、海の民 #${a1.id}・#${a2.id} (${t3.x.toFixed(3)}, ${t3.y.toFixed(3)})・(${t4.x.toFixed(3)}, ${t4.y.toFixed(3)})：id によらず同じで、x は本人の今いる x ${ok(t1.x === t2.x && t1.y === t2.y && t3.x === t4.x && t3.y === t4.y && Math.abs(t1.x - h1.x) < 1e-12 && Math.abs(t3.x - a1.x) < 1e-12)}`);
+  out.push(`P5（5）：山の民 #${h1.id}・#${h2.id} の越境先 (${t1.x.toFixed(3)}, ${t1.y.toFixed(3)})・(${t2.x.toFixed(3)}, ${t2.y.toFixed(3)})、海の民 #${a1.id}・#${a2.id} (${t3.x.toFixed(3)}, ${t3.y.toFixed(3)})・(${t4.x.toFixed(3)}, ${t4.y.toFixed(3)})：id によらず同じ ${ok(t1.x === t2.x && t1.y === t2.y && t3.x === t4.x && t3.y === t4.y)}`);
+  // 旧い規則（行き先の x は本人の今いる x のまま）。行き先が「四方で最も近い段の所」（nearestAtLevel）に変わったので、判断待ちで残す
+  out.push(`P5x（5）：越境先の x は本人の今いる x：山の民 ${t1.x.toFixed(3)}（本人 ${h1.x.toFixed(3)}）・海の民 ${t3.x.toFixed(3)}（本人 ${a1.x.toFixed(3)}） ${ok(Math.abs(t1.x - h1.x) < 1e-12 && Math.abs(t3.x - a1.x) < 1e-12)}`);
   // 伴侶のいる山の民：伴侶が見えていればそのそば（以前は 0.32 + (min(id)%5)×0.09, 0.48）
   h1.partnerId = a1.id;
   a1.partnerId = h1.id;
@@ -177,18 +182,21 @@ const envTide = (t: number) => ({ ...env, tideLevel: t, mistLevel: 0 });
 // P6（6）：山の民の帰還は実際に歩いて稜線の帯に入ったかで決まる
 {
   const h = native('highlander', 0, 0.46);
+  // 潮間帯の段 0.46 の地形へ置く（座標の y はもう段ではないので、始まりの土地の中でその段の所を引く。稜線の帯ではないこと）
+  Object.assign(h, homelandAtLevel(homelandX(0.5), 0.46));
+  const startBand = bandAt(h.x, h.y);
   h.cycleState = 'excursion';
   h.lastCyclePhase = 'low_tide';
   setWorld([h]);
   h.energy = 5; // 以前の旧判定なら体力で帰れないと残留になる値
   const t1 = decideAgentTarget(h, envTide(0.9), state, rng); // 満ちた
-  const s1 = { start: h.ridgeReturnStart >= 0, cs: h.cycleState, y: t1.y };
+  const s1 = { start: h.ridgeReturnStart >= 0, cs: h.cycleState, level: terrainLevelAt(t1.x, t1.y), band: bandAt(t1.x, t1.y) };
   decideAgentTarget(h, envTide(0.2), state, rng); // 引いた：まだ潮間帯にいる
   const s2 = h.cycleState as string;
-  h.y = 0.2; // 稜線の帯に歩いて入った（位置を強制）
+  h.x = t1.x; h.y = t1.y; // 行き先の稜線の帯に歩いて入った（位置を強制）
   decideAgentTarget(h, envTide(0.2), state, rng);
   const s3 = { cs: h.cycleState as string, start: h.ridgeReturnStart };
-  out.push(`P6（6）：体力5で潮が満ちた：帰り始めた=${s1.start}・状態=${s1.cs}（その場では残留にも帰り着いたにもしない）・行き先の高さ=${s1.y.toFixed(2)}（稜線）${ok(s1.start && s1.cs === 'excursion' && Math.abs(s1.y - 0.15) < 1e-12)}／潮が引いた時に潮間帯のまま：${s2} ${ok(s2 === 'stranded')}／稜線の帯に入った：${s3.cs}・帰りの記録=${s3.start} ${ok(s3.cs === 'home' && s3.start === -1)}`);
+  out.push(`P6（6）：体力5で潮が満ちた：帰り始めた=${s1.start}・状態=${s1.cs}（その場では残留にも帰り着いたにもしない）・出発の帯域=${startBand}・行き先の段=${s1.level.toFixed(3)}・帯域=${s1.band}（稜線）${ok(!RIDGE_BANDS.includes(startBand) && s1.start && s1.cs === 'excursion' && Math.abs(s1.level - NATIVE_HOME_LEVEL.highlander) < 1e-6 && RIDGE_BANDS.includes(s1.band))}／潮が引いた時に潮間帯のまま：${s2} ${ok(s2 === 'stranded')}／稜線の帯に入った：${s3.cs}・帰りの記録=${s3.start} ${ok(s3.cs === 'home' && s3.start === -1)}`);
 }
 
 // P8（8）：人型の山の民は、目に入らない結節（2km 先）へは向かわない。目に入る結節（50m）には向かう
@@ -236,7 +244,7 @@ const envTide = (t: number) => ({ ...env, tideLevel: t, mistLevel: 0 });
   decideAgentTarget(w, misty, state, rng);
   const after = { y: lost.y, mute: lost.isMute, w1: lost.w[1], g: lost.guidedTo };
   const t = after.g ? decideAgentTarget(lost, misty, state, rng) : null;
-  out.push(`P10（10）：鈴守りが20mの迷子（失語・w2=-0.85）のそばで：迷子の y ${y0.toFixed(3)}→${after.y.toFixed(3)}（動かさない）・失語=${after.mute}・w2=${after.w1}・導かれた先=${after.g ? `(${after.g.x.toFixed(3)}, ${after.g.y})` : 'なし'} ${ok(after.y === y0 && after.mute && after.w1 === -0.85 && !!after.g)}／迷子自身の行き先=${t ? `(${t.x.toFixed(3)}, ${t.y})` : 'なし'} ${ok(!!t && t.y === 0.36)}`);
+  out.push(`P10（10）：鈴守りが20mの迷子（失語・w2=-0.85）のそばで：迷子の y ${y0.toFixed(3)}→${after.y.toFixed(3)}（動かさない）・失語=${after.mute}・w2=${after.w1}・導かれた先=${after.g ? `(${after.g.x.toFixed(3)}, ${after.g.y.toFixed(3)})・段 ${terrainLevelAt(after.g.x, after.g.y).toFixed(3)}` : 'なし'} ${ok(after.y === y0 && after.mute && after.w1 === -0.85 && !!after.g)}／迷子自身の行き先=${t ? `(${t.x.toFixed(3)}, ${t.y.toFixed(3)})` : 'なし'} ${ok(!!t && !!after.g && t.x === after.g.x && t.y === after.g.y && Math.abs(terrainLevelAt(t.x, t.y) - 0.36) < 1e-6)}`);
 }
 
 // P12（12）：W の伝播は受け手が送り手を知覚している時だけ（人間どうし。受け手の霧で知覚が切れる距離を探して置く）
@@ -245,6 +253,8 @@ const envTide = (t: number) => ({ ...env, tideLevel: t, mistLevel: 0 });
   const r = mk(60, 0, 'human', { x: 0.5, y: 0.5 });
   s.w = [0, 0, 0, 0.9];
   r.w = [0.5, 0, 0, 0];
+  // 受け手が寄せる先は、受け手本人の接触の記憶にある推量（guessW）。推量が無ければ寄せないので、送り手の W と同じ推量を持たせる（attention 3 と同じ形）
+  r.contacts = [{ fromId: s.id, s: 0.5, pull: 0, push: 0, influence: 0, strength: 1, refreshed: state.tick, via: 'talk', guessW: [...s.w] }] as typeof r.contacts;
   setWorld([s, r]);
   const k = 1600 / state.scale.sizeM;
   const infl = 0.075 * Math.sqrt(Math.max(0.1, s.scaleFactor)) * k;

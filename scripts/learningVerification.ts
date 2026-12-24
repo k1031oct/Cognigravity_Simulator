@@ -24,6 +24,7 @@ import { WorldConfigRepository } from '../src/repositories/WorldConfigRepository
 import { SimulationHistoryRepository } from '../src/repositories/SimulationHistoryRepository';
 import { SimulationEngine } from '../src/engine/SimulationEngine';
 import { WORLD_SCALE } from '../src/data/worldScale';
+import { runBeats } from './timescale/clock';
 
 /** メートルを正規化座標に */
 const M = (meters: number): number => meters / WORLD_SCALE.sizeM;
@@ -206,7 +207,7 @@ function naturalComparison(): void {
   const run = (seed: number, enabled: boolean): { treated: number; cured: number; adopted: number } => {
     const e = new SimulationEngine(config, new SimulationHistoryRepository(), seed);
     e.getState().learning.enabled = enabled;
-    for (let t = 0; t < 5000; t++) e.step();
+    runBeats(e, 5000);
     const m = e.getState().medicalStats;
     return { treated: m.treated, cured: m.cured, adopted: e.getState().learning.stats.adopted };
   };

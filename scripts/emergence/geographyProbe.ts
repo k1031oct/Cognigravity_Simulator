@@ -28,6 +28,7 @@ import {
 } from '../../src/models/Geography';
 import { createInitialWorldState } from '../../src/models/WorldState';
 import { WORLD_SCALE } from '../../src/data/worldScale';
+import { stepBeat } from '../timescale/clock';
 
 declare const process: { argv: string[] };
 const seed = Number(process.argv[2] ?? 1000);
@@ -249,7 +250,7 @@ const t0 = Date.now();
 let error: string | null = null;
 try {
   for (let t = 1; t <= ticks; t++) {
-    engine.step();
+    stepBeat(engine);
     const st = engine.getState();
     if (t % 10 === 0) {
       for (const a of st.agents) {

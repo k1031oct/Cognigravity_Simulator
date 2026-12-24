@@ -12,11 +12,16 @@ import { setMechanisms } from '../../src/engine/Mechanisms';
 import { mendThing } from '../../src/engine/space/Fatigue';
 import { reachableBands } from '../../src/engine/Harvesting';
 import { getSpeciesDefinition } from '../../src/models/EcosystemGrid';
+import { homelandAtLevel, homelandX } from '../../src/models/Geography';
+import { runBeats } from '../timescale/clock';
+
+/** 地形の段 level の所へ置く（以前の世界の y は地形の段だった。始まりの土地の中で、横の位置は中ほど） */
+const atLevel = (a: { x: number; y: number }, level: number): void => { Object.assign(a, homelandAtLevel(homelandX(0.5), level)); };
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const st = state.space.fatigue;
 const sizeM = state.scale.sizeM;
 const defs = state.ecosystem.species.map((sp) => ({ sp, d: getSpeciesDefinition(sp.speciesId) }));
@@ -31,12 +36,12 @@ for (const species of ['highlander', 'abyssal'] as const) {
   const prod = species === 'abyssal' ? 'coral' : 'mistMoss';
   const need = [...bandsOf(prod), ...bandsOf('materials')];
   // 住まいの材（山の民 mistMoss＝帯1・2／海の民 coral＝帯5）と、道具・施設の材（materials＝帯4）の帯が手の届く y を別々に探す
-  const findY = (prod: string) => ys.find((y) => { a.y = y; const r = reachableBands(a); return bandsOf(prod).some((b) => r.includes(b)); });
+  const findY = (prod: string) => ys.find((y) => { atLevel(a, y); const r = reachableBands(a); return bandsOf(prod).some((b) => r.includes(b)); });
   const yDwell = findY(prod);
   const yMat = findY('materials');
   if (yDwell === undefined || yMat === undefined) { out.push(`${species}: 手の届くyが見つからない（住まい${yDwell} 材${yMat}。材の帯[${need}]）。未検証`); continue; }
   const run = (label: string, setup: () => { dwelling?: any; building?: any; tool?: boolean }, y: number) => {
-    a.y = y; a.energy = 100; a.dwelling = null; a.hasTool = false; a.toolFatigue = 0; a.toolSign = 0;
+    atLevel(a, y); a.energy = 100; a.dwelling = null; a.hasTool = false; a.toolFatigue = 0; a.toolSign = 0;
     state.buildings.length = 0;
     const s = setup();
     if (s.dwelling) a.dwelling = s.dwelling;

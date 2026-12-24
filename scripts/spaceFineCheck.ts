@@ -9,6 +9,7 @@ import { WorldConfigRepository } from '../src/repositories/WorldConfigRepository
 import { SimulationHistoryRepository } from '../src/repositories/SimulationHistoryRepository';
 import { SimulationEngine } from '../src/engine/SimulationEngine';
 import { runFineWindow, type FineEngine } from '../src/engine/space/FineWindow';
+import { stepBeat } from './timescale/clock';
 
 declare const process: { argv: string[]; cwd(): string };
 const given = (process.argv[2] ?? `${process.cwd()}/../SpaceEngine`).replace(/\\/g, '/');
@@ -34,7 +35,7 @@ if (mod) {
     const sim = new SimulationEngine(new WorldConfigRepository(), history, 1000);
     const lines: string[] = [];
     for (let t = 1; t <= 800; t++) {
-      sim.step();
+      stepBeat(sim);
       if (!look || t % 100 !== 0) continue;
       const t0 = performance.now();
       const w = runFineWindow(sim.getState(), engine, 0.5, 0.21, 10);

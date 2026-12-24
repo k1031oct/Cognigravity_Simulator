@@ -10,6 +10,7 @@
  */
 // @ts-ignore 型定義（@types/node）がない環境でも型検査を通す。実行は tsx
 import { readFileSync as readFileSyncRaw } from 'node:fs';
+import { CONTACT_STRENGTH_CAP } from '../../src/models/RelationTypes';
 const readFileSync = readFileSyncRaw as (f: string, enc: string) => string;
 import { WorldConfigRepository } from '../../src/repositories/WorldConfigRepository';
 import { SimulationHistoryRepository } from '../../src/repositories/SimulationHistoryRepository';
@@ -21,7 +22,7 @@ import { threatSense } from '../../src/engine/ThreatPerception';
 import { refreshBlockers } from '../../src/engine/space/Occlusion';
 import { perceivesPerson } from '../../src/engine/InterpreterSense';
 import { processCommunities, type Community } from '../../src/engine/CommunityPatterns';
-import { processClothingCare } from '../../src/engine/Exposure';
+import { CARE_INTERVAL, processClothingCare } from '../../src/engine/Exposure';
 import { processRecordedMedia, inscribe } from '../../src/engine/RecordedMedia';
 import { processSociety } from '../../src/engine/SocietySystem';
 import { calcAffinity } from '../../src/utils/math';
@@ -30,13 +31,17 @@ import { newPacket } from '../../src/engine/InformationPropagation';
 import type { WorldAgent } from '../../src/models/WorldAgent';
 import type { Threat } from '../../src/engine/ThreatSystem';
 import type { Caravan, Quest } from '../../src/models/SocietyTypes';
+import { homeland } from '../../src/models/Geography';
+import { reviewTerritories } from '../../src/engine/TerritorySystem';
+import { SETTLEMENT_FOUND_POP } from '../../src/data/territories';
+import { runBeats } from '../timescale/clock';
 
 declare const process: { exitCode?: number };
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const M = state.scale.sizeM;
 const out: string[] = [];
 let bad = 0;
@@ -80,12 +85,14 @@ function wallBetween(a: { x: number; y: number }, t: { x: number; y: number }): 
   refreshBlockers(state);
 }
 
+// 脅威の確認の置き場：始まりの土地の中ほど（座標の直書き (0.4, 0.5) は今の地理では標高約2300m の峰で、70m を目で見通せない）
+const O = { x: homeland().x + 0.5, y: homeland().y + 0.5 };
 // J. 脅威の高さ・音
 {
   // J1. 人間（耳 60m）。70m 先の霧狼（音の届き 60×0.74＝約44m）。晴れ・間に建物 → 目は遮られ、音も届かない
   prep(A, 'human');
-  place(0, [A, 0.4, 0.5]);
-  const t = threat('mist_wolf', 0.4, 0.5 + 70 / M);
+  place(0, [A, O.x, O.y]);
+  const t = threat('mist_wolf', O.x, O.y + 70 / M);
   wallBetween(A, t);
   const s1 = threatSense(state, A, t, Math.hypot(t.x - A.x, t.y - A.y));
   reactToThreats(state, [A], () => true);
@@ -100,8 +107,8 @@ function wallBetween(a: { x: number; y: number }, t: { x: number; y: number }): 
   out.push(`J2. 同じで建物なし：知覚=${s2.by}、反応の点=${g2.map((g) => `${g.action}@脅威の位置=${g.x === t.x && g.y === t.y}`).join('・') || 'なし'} ${ok(s2.by === 'eye' && g2.length === 1 && g2[0].x === t.x && g2[0].y === t.y)}`);
   // J3. 海の民（耳 500m）・同じ建物の向こう → 音・振動で知って反応できる（満腹なので狩らず、逃げる距離の内なので逃げる）
   prep(B, 'abyssal');
-  place(0, [B, 0.4, 0.5]);
-  const t3 = threat('mist_wolf', 0.4, 0.5 + 70 / M);
+  place(0, [B, O.x, O.y]);
+  const t3 = threat('mist_wolf', O.x, O.y + 70 / M);
   wallBetween(B, t3);
   const s3 = threatSense(state, B, t3, Math.hypot(t3.x - B.x, t3.y - B.y));
   reactToThreats(state, [B], () => true);
@@ -109,10 +116,10 @@ function wallBetween(a: { x: number; y: number }, t: { x: number; y: number }): 
   out.push(`J3. 海の民・同じ建物の向こうの霧狼：遮蔽=${s3.shade}、知覚=${s3.by}、反応の点=${g3.map((g) => `${g.action}@脅威の位置=${g.x === t3.x && g.y === t3.y}`).join('・') || 'なし'}（音・振動で知った脅威へは反応できる） ${ok(s3.shade === 'building' && s3.by === 'ear' && g3.length === 1)}`);
   // J4. 人間・遮蔽の内側の脅威＋本人の記憶に別の場所の脅威の記録 → 反応の点は記録の場所のまま（脅威の今の位置ではない）
   prep(A, 'human');
-  place(0, [A, 0.4, 0.5]);
-  const t4 = threat('mist_wolf', 0.4, 0.5 + 70 / M);
+  place(0, [A, O.x, O.y]);
+  const t4 = threat('mist_wolf', O.x, O.y + 70 / M);
   wallBetween(A, t4);
-  const pk = newPacket(state, 'threat', t4.id, 0.4 + 200 / M, 0.5, 'mist_wolf', A.id);
+  const pk = newPacket(state, 'threat', t4.id, O.x + 200 / M, O.y, 'mist_wolf', A.id);
   A.knownMemories.threat = { packet: pk, fidelity: 1, confidence: 1, via: 'witness', heardTick: state.tick } as unknown as NonNullable<WorldAgent['knownMemories']['threat']>;
   reactToThreats(state, [A], () => true);
   const g4 = goalsOf(A);
@@ -179,7 +186,7 @@ function wallBetween(a: { x: number; y: number }, t: { x: number; y: number }): 
   place(0, [A, 0.4, 0.5], [B, 0.4, 0.5 + 3000 / M]);
   A.motherId = B.id; A.exposureLevel = 0.5; A.energy = 90;
   B.dwelling = { x: B.x, y: B.y, species: 'human', integrity: 1, builtTick: 1 } as unknown as WorldAgent['dwelling'];
-  while (state.tick % 40 !== A.id % 40) state.tick++; // Exposure の CARE_INTERVAL
+  while (state.tick % CARE_INTERVAL !== A.id % CARE_INTERVAL) state.tick++;
   const k = '親族:Exposure:親の住まいがあるか（自分の住まいを建てる）:読まなかった';
   const b1 = cnt(k);
   const learned0 = state.necessities.dwellingsLearned;
@@ -192,7 +199,7 @@ function wallBetween(a: { x: number; y: number }, t: { x: number; y: number }): 
   const fam = readFileSync('src/engine/Family.ts', 'utf8');
   const c1 = !carry.includes('kin.includes(o.id) ||');
   const c2 = /const perceived = perceivesPerson\(state, a, kin\);[\s\S]{0,300}if \(!perceived\) continue;/.test(self);
-  const c3 = /const seesPartner = perceivesPerson\(state, a, partner\);[\s\S]{0,600}if \(!seesPartner\) \{[\s\S]{0,200}return true;\s*\}\s*const pp = partner\.basePlan;/.test(base);
+  const c3 = /const seesPartner = !!partner && perceivesPerson\(state, a, partner\);[\s\S]{0,600}if \(!seesPartner \|\| !partner\) \{[\s\S]{0,250}return true;\s*\}\s*const pp = partner\.basePlan;/.test(base);
   const c4 = /const seen = parents\.filter\(\(p\) => perceivesPerson\(state, c, p\)\);[\s\S]{0,300}seen\.reduce\(\(s, p\) => s \+ foodHeld\(p\), 0\)/.test(fam);
   out.push(`L2. ソース検査：Carrying.sourceFor の家族の距離免除なし=${c1}、SelfProvision の家族の採り場は知覚した家族だけ=${c2}、BaseBuilding の伴侶の計画・体力は知覚した時だけ=${c3}、Family.readyToLeave の親の蓄えは知覚した親だけ=${c4} ${ok(c1 && c2 && c3 && c4)}`);
 }
@@ -220,9 +227,11 @@ function wallBetween(a: { x: number; y: number }, t: { x: number; y: number }): 
     processRecordedMedia(state, env);
   }
   const c = B.contacts.find((x) => x.fromId === A.id);
-  const sWrote = calcAffinity(bw0, wrote);
-  const sNow = calcAffinity(bw0, A.w);
-  out.push(`M1. 書いた時点の W=${JSON.stringify(rec?.authorW)}、書き手の今の W=${JSON.stringify(A.w)}：読み手の接触の記憶 s=${c ? c.s.toFixed(4) : 'なし'}（書いた時点の W なら ${sWrote.toFixed(4)}、今の W なら ${sNow.toFixed(4)}）、「記録に残る書いた時点のW」+${cnt(kW) - b0} ${ok(!!c && Math.abs(c.s - sWrote) < 1e-9 && Math.abs(c.s - sNow) > 1e-3 && cnt(kW) - b0 >= 1)}`);
+  // 読み手は書き手の W を直接読まず、自分の W から始めた推量を、記録の W へ 1/CONTACT_STRENGTH_CAP だけ寄せて近似率を出す（WInference.moveGuess。同じ言葉なので明瞭さ1）
+  const guessToward = (w: readonly number[]): [number, number, number, number] => bw0.map((v, i) => v + (w[i] - v) / CONTACT_STRENGTH_CAP) as [number, number, number, number];
+  const sWrote = calcAffinity(bw0, guessToward(wrote));
+  const sNow = calcAffinity(bw0, guessToward(A.w));
+  out.push(`M1. 書いた時点の W=${JSON.stringify(rec?.authorW)}、書き手の今の W=${JSON.stringify(A.w)}：読み手の接触の記憶 s=${c ? c.s.toFixed(4) : 'なし'}（書いた時点の W へ寄せた推量なら ${sWrote.toFixed(4)}、今の W へなら ${sNow.toFixed(4)}）、「記録に残る書いた時点のW」+${cnt(kW) - b0} ${ok(!!c && Math.abs(c.s - sWrote) < 1e-9 && Math.abs(c.s - sNow) > 1e-3 && cnt(kW) - b0 >= 1)}`);
   const rm = readFileSync('src/engine/RecordedMedia.ts', 'utf8');
   const live = /author\?\.w|byId\.get\(r\.authorId\)\??\.w/.test(rm);
   out.push(`M2. ソース検査：RecordedMedia に書き手の今の W を id で引く式（author?.w・byId.get(r.authorId).w）=${live} ${ok(!live)}`);
@@ -232,9 +241,16 @@ function wallBetween(a: { x: number; y: number }, t: { x: number; y: number }): 
 // N. 護衛の報酬
 {
   let to = state.territories.find((t) => t.ruinTick === null);
-  for (let i = 0; i < 2000 && !to; i++) {
-    engine.step();
+  if (!to) {
+    // 領域が自然に現れるのを待たない（拍への変換で共同体の芽までの長さが変わった）。同じ目的の共同体と、住まいを寄せた人間を強制し、実際の見直し（reviewTerritories）で集落を作る
+    const folk = all.slice(0, SETTLEMENT_FOUND_POP);
+    for (const x of folk) prep(x, 'human');
+    place(0, ...folk.map((x, k): [WorldAgent, number, number] => [x, O.x + (k * 5) / M, O.y]));
+    state.communities = [{ id: 77003, purpose: 'relieve_hunger', type: 'slum_miners', memberIds: folk.map((x) => x.id), foundedTick: state.tick, invited: 0 }];
+    reviewTerritories(state);
     to = state.territories.find((t) => t.ruinTick === null);
+    state.communities = [];
+    state.agents = all as typeof state.agents;
   }
   if (!to) out.push('N1. 領域が現れず（未検証）');
   else {

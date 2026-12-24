@@ -12,6 +12,7 @@ import { setMechanisms } from '../../src/engine/Mechanisms';
 import { setMeterCompare } from '../../src/engine/MeterScope';
 import { langOf } from '../../src/models/WorldAgent';
 import { understanding } from '../../src/models/LanguageTypes';
+import { stepBeat } from '../timescale/clock';
 declare const process: { argv: string[] };
 setMeterCompare(true);
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
@@ -22,7 +23,7 @@ const c: Record<string, number> = {};
 const bump = (k: string, n = 1) => (c[k] = (c[k] ?? 0) + n);
 const uHist: Record<string, number> = {};
 for (let t = 0; t < ticks; t++) {
-  engine.step();
+  stepBeat(engine);
   const byId = new Map(state.agents.map((a) => [a.id, a]));
   for (const a of state.agents) {
     for (const e of a.bondWith) {

@@ -37,6 +37,7 @@ import { runSpaceVerification } from './spaceVerification';
 import { runTerrainVerification } from './terrainVerification';
 import { runCaveInVerification } from './caveInVerification';
 import { runSkillVerification } from './skillVerification';
+import { stepBeat } from './timescale/clock';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) {
@@ -55,8 +56,8 @@ function runDeterminismTest(): void {
   const engB = new SimulationEngine(configB, histB, seed);
 
   for (let t = 0; t < 3000; t++) {
-    engA.step();
-    engB.step();
+    stepBeat(engA);
+    stepBeat(engB);
   }
 
   const csvA = histA.exportToCsvString();
@@ -89,7 +90,7 @@ function runContinuousBiorhythmTest(): void {
   let peakHumans = 0;
 
   for (let t = 0; t < 6500; t++) {
-    const res = engine.step();
+    const res = stepBeat(engine);
     if (res.newCivilizationStarted) newCivTransitions++;
     const st = engine.getState();
     const curPop = st.agents.length;

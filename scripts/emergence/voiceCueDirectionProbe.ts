@@ -33,6 +33,7 @@ import { setMeterCompare } from '../../src/engine/MeterScope';
 import type { WorldAgent } from '../../src/models/WorldAgent';
 import type { ContactMemory } from '../../src/models/RelationTypes';
 import { mateConsentSummary } from '../../src/engine/MateConsentMeter';
+import { stepBeat } from '../timescale/clock';
 
 declare const process: { argv: string[] };
 setMeterCompare(true);
@@ -232,7 +233,7 @@ let recall = 0;
 const t0 = Date.now();
 for (let t = 0; t < ticks; t++) {
   byIdNow = new Map(state.agents.map((a) => [a.id, a]));
-  engine.step();
+  stepBeat(engine);
   const byId = new Map(state.agents.map((a) => [a.id, a]));
   byIdNow = byId;
   for (const a of state.agents) {

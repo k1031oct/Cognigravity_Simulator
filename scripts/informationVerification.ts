@@ -2,11 +2,12 @@
  * 情報の伝播・種族別翻訳・媒体ごとの物理消失の検証（統合プロンプト Step 3-2）
  *
  * 1. 会話：霧で音声・手話の届く距離が縮み、潮珀共鳴は水の中で遠くまで届く。異種族の様式は翻訳しきれない
- * 2. 媒体：砂絵は濃霧で数時間（3tick）で消え、アシ紙は満潮の水没で滲み、内陸の木札は残り、石碑は文明紀を越えて残る
+ * 2. 媒体：砂絵は濃霧で数時間（6時間）で消え、アシ紙は満潮の水没で滲み、内陸の木札は残り、石碑は文明紀を越えて残る
  * 3. 翻訳パイプライン：習熟度でアイコン → 断片 → 完全翻訳と変わる
  * 4. 通しの実行：会話で情報が広がり、記録が書かれ、読まれる
  */
 
+import { calendarBeats } from '../src/data/timeScale';
 import { WorldConfigRepository } from '../src/repositories/WorldConfigRepository';
 import { SimulationHistoryRepository } from '../src/repositories/SimulationHistoryRepository';
 import { SimulationEngine } from '../src/engine/SimulationEngine';
@@ -18,12 +19,13 @@ import { SeededRandom } from '../src/utils/prng';
 import { newPacket, remember, utter } from '../src/engine/InformationPropagation';
 import { considerWritingRecord, inscribeSandMandala, processRecordedMedia } from '../src/engine/RecordedMedia';
 import { createTranslationProfile, translateForObserver } from '../src/engine/InformationTranslation';
-import { DENSE_MIST, SAND_BASE_EROSION, SAND_DENSE_MIST_EROSION } from '../src/data/informationChannels';
+import { DENSE_MIST, SAND_BASE_EROSION, SAND_MIST_EROSION, SAND_DENSE_MIST_EROSION } from '../src/data/informationChannels';
 import { corruptOnReceipt } from '../src/engine/InformationPropagation';
 import { askForRecipe } from '../src/engine/InformationSituations';
 import { SpatialGrid } from '../src/utils/spatialGrid';
 import { WORLD_SCALE } from '../src/data/worldScale';
 import { channelBaseRange } from '../src/data/informationChannels';
+import { stepBeat } from './timescale/clock';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) throw new Error(`検証失敗: ${message}`);
@@ -104,16 +106,16 @@ function verifyMedia(): void {
   remember(state, yama, recipe, 1, 'witness');
   remember(state, scribe, recipe, 1, 'witness');
 
-  // 砂絵：濃霧で3tick以内に消える
+  // 砂絵：濃霧で6時間以内に消える
   const art = { x: yama.x, y: yama.y, life: 100 };
   state.sandArts.push(art);
   inscribeSandMandala(state, yama, art);
   assert(state.infoRecords.some((r) => r.kind === 'SAND_MANDALA'), '砂絵に情報が描き込まれていません');
-  for (let t = 0; t < 3; t++) {
-    art.life -= SAND_BASE_EROSION + 0.9 * 0.8 + (0.9 > DENSE_MIST ? SAND_DENSE_MIST_EROSION : 0);
+  for (let t = 0; t < calendarBeats(3); t++) {
+    art.life -= SAND_BASE_EROSION + 0.9 * SAND_MIST_EROSION + (0.9 > DENSE_MIST ? SAND_DENSE_MIST_EROSION : 0);
     processRecordedMedia(state, env(0.9, 0.2));
   }
-  assert(!state.infoRecords.some((r) => r.kind === 'SAND_MANDALA'), '濃霧の3tick（6時間）で砂絵が消えていません');
+  assert(!state.infoRecords.some((r) => r.kind === 'SAND_MANDALA'), `濃霧の${calendarBeats(3)}拍（6時間）で砂絵が消えていません`);
 
   // アシ紙・木札：浜は満潮で滲み、内陸は残る
   const write = (x: number, y: number): void => {
@@ -134,12 +136,12 @@ function verifyMedia(): void {
   const stele = state.infoRecords.find((r) => r.material === '石碑');
   assert(!!stele, '時間執着の強い者が石碑を刻んでいません');
 
-  for (let t = 0; t < 12; t++) processRecordedMedia(state, env(0.2, 0.9));
-  assert(!state.infoRecords.includes(shore!), '満潮に12tick浸かった塩華アシ紙が読めるままです');
+  for (let t = 0; t < calendarBeats(12); t++) processRecordedMedia(state, env(0.2, 0.9));
+  assert(!state.infoRecords.includes(shore!), `満潮に${calendarBeats(12)}拍浸かった塩華アシ紙が読めるままです`);
   assert(state.infoRecords.includes(inland!), '内陸の木札が満潮で失われています');
-  for (let t = 0; t < 3000; t++) processRecordedMedia(state, env(0.5, t % 2 ? 0.9 : 0.1));
-  assert(state.infoRecords.includes(stele!) && stele!.legibility === 1, '石碑が3000tickで劣化しています');
-  assert(!state.infoRecords.includes(inland!), '木札が3000tick経っても読めるままです');
+  for (let t = 0; t < calendarBeats(3000); t++) processRecordedMedia(state, env(0.5, t % 2 ? 0.9 : 0.1));
+  assert(state.infoRecords.includes(stele!) && stele!.legibility === 1, `石碑が${calendarBeats(3000)}拍で劣化しています`);
+  assert(!state.infoRecords.includes(inland!), `木札が${calendarBeats(3000)}拍経っても読めるままです`);
 
   // 次の文明紀に石碑に触れた者は、作り方を記憶残響として読み解く
   state.cycleCount++;
@@ -150,7 +152,7 @@ function verifyMedia(): void {
   }
   assert(heir.knownMemories.recipe?.packet === recipe, '前の文明紀の石碑から作り方を読み解けていません');
   assert(state.infoStats.ancientReads > 0, '記憶残響の読み取りが数えられていません');
-  console.log('[OK] 記録媒体：砂絵は濃霧3tickで消え、浜のアシ紙は満潮で滲み、内陸の木札は残り、石碑は文明紀を越えて読まれる');
+  console.log('[OK] 記録媒体：砂絵は濃霧の6時間で消え、浜のアシ紙は満潮で滲み、内陸の木札は残り、石碑は文明紀を越えて読まれる');
 }
 
 function verifyTranslation(): void {
@@ -184,7 +186,7 @@ function verifyHeadlessRun(): void {
     usedSeed = seed;
     maxKnowRecipe = 0;
     for (let t = 0; t < 6000; t++) {
-      engine.step();
+      stepBeat(engine);
       if (t % 250 === 0) {
         const humans = engine.getState().agents.filter((a) => a.species === 'human');
         if (humans.length > 10) {

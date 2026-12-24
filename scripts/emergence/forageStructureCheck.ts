@@ -13,11 +13,12 @@ import { forageForSelf } from '../../src/engine/Desires';
 import { reachableBands } from '../../src/engine/Harvesting';
 import { getSpeciesDefinition } from '../../src/models/EcosystemGrid';
 import { bandAt } from '../../src/models/Geography';
+import { runBeats } from '../timescale/clock';
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const defs = state.ecosystem.species.map((sp) => ({ sp, d: getSpeciesDefinition(sp.speciesId) }));
 const raw = defs.filter(({ d }) => d.product === 'rawFood');
 const bandsRaw = [...new Set(raw.map(({ d }) => d.band))].sort();

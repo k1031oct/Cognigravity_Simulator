@@ -1,7 +1,7 @@
 /**
  * B-08（異種の拠点づくりの往復に入る入口）と、伴侶のできた conscious の山の民の体力の測定。**測定のみ・判断へ戻さない**。
  * 使い方: npx tsx scripts/emergence/baseEntryTrack.ts <seed> <ticks>
- * runOne.ts と同じ条件（三機構すべて有効、METER_COMPARE は既定 on）で走らせ、各 Tick の engine.step() の後に外から数える。
+ * runOne.ts と同じ条件（三機構すべて有効、METER_COMPARE は既定 on）で走らせ、各拍（stepBeat）の後に外から数える。
  * 基準コードでも同じファイルを置いて走らせれば同じ欄が出る（src の新しい関数に依存しない。入口の測定キーは state.baseBuild.counts から拾う）。
  */
 import { WorldConfigRepository } from '../../src/repositories/WorldConfigRepository';
@@ -12,6 +12,7 @@ import { setMeterCompare } from '../../src/engine/MeterScope';
 import { headingToRest } from '../../src/models/AgeRest';
 import { AWAY_MIN_ENERGY, HUNGRY_NATIVE } from '../../src/models/NativeSocialLife';
 import type { WorldAgent } from '../../src/models/WorldAgent';
+import { stepBeat } from '../timescale/clock';
 
 declare const process: { argv: string[]; env: Record<string, string | undefined> };
 setMeterCompare(process.env.METER_COMPARE !== '0');
@@ -37,7 +38,7 @@ let withPlan = 0;
 let minE = Infinity;
 const lastE = new Map<number, number>();
 for (let i = 0; i < ticks; i++) {
-  engine.step();
+  stepBeat(engine);
   for (const a of state.agents) {
     if (!isPartneredConscious(a)) {
       prevE.delete(a.id);

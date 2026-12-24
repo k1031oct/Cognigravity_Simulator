@@ -30,13 +30,14 @@ import { understanding, spokenLang, speaksNoWords, type LangId } from '../../src
 import { FERTILE_START_RATIO } from '../../src/data/worldConstants';
 import { SeededRandom } from '../../src/utils/prng';
 import { metersToNorm } from '../../src/data/worldScale';
+import { runBeats } from '../timescale/clock';
 
 declare const process: { exitCode?: number };
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const rng = new SeededRandom(7);
 const out: string[] = [];
 let bad = 0;

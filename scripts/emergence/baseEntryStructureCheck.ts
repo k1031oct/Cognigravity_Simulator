@@ -19,11 +19,12 @@ import { advanceBasePlan, beginCrossBase } from '../../src/engine/BaseBuilding';
 import { perceivesPerson } from '../../src/engine/InterpreterSense';
 import { DWELLING_MIN } from '../../src/engine/Exposure';
 import type { WorldAgent } from '../../src/models/WorldAgent';
+import { runBeats } from '../timescale/clock';
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const out: string[] = [];
 const ok = (c: boolean): string => (c ? '成立' : '【不成立】');
 const A = state.agents.filter((x) => x.species === 'abyssal').sort((p, q) => p.id - q.id)[0];

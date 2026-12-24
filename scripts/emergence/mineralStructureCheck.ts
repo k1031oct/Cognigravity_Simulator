@@ -12,11 +12,13 @@ import { setMechanisms } from '../../src/engine/Mechanisms';
 import { suckMineral } from '../../src/engine/NativeMetabolism';
 import { patchAt } from '../../src/models/DecomposerLayer';
 import { meterOf } from '../../src/engine/EmergenceMeter';
+import { homelandAtLevel, homelandX } from '../../src/models/Geography';
+import { runBeats } from '../timescale/clock';
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const row = state.ecosystem.decomposer.cells[1];
 const out: string[] = [`帯1の行のパッチ数 ${row.length}（人口 山の民${state.agents.filter((x) => x.species === 'highlander').length}／海の民${state.agents.filter((x) => x.species === 'abyssal').length}）`];
 const hs = state.agents.filter((x) => x.species === 'highlander');
@@ -26,8 +28,9 @@ for (const x of two) x.species = 'highlander';
 const snap = (): string => row.map((c) => c.nutrients.toFixed(3)).join(',');
 const saved = row.map((c) => c.nutrients);
 const mark = (a: (typeof two)[number], x: number, zeroOwn: boolean, label: string): void => {
-  a.x = x; a.y = 0.05; a.satiety = 20;
-  const own = patchAt(x, row.length);
+  // x は始まりの土地の中での横の位置（分解者の升は始まりの土地の西の端から数える）。山の民の段（0.05）の所へ置き、横の位置は変えない
+  a.x = homelandX(x); a.y = homelandAtLevel(a.x, 0.05).y; a.satiety = 20;
+  const own = patchAt(a.x, row.length);
   row.forEach((c, i) => { c.nutrients = saved[i] > 0.5 ? saved[i] : 5; });
   if (zeroOwn) row[own].nutrients = 0;
   const n0 = row.map((c) => c.nutrients), s0 = a.satiety, m0 = state.speciesTraits.mineralsTaken;

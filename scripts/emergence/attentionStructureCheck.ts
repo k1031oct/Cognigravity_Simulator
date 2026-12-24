@@ -19,6 +19,10 @@ import { meterOf } from '../../src/engine/EmergenceMeter';
 import { computeEnvClocks } from '../../src/models/WorldState';
 import { decideAgentTarget } from '../../src/models/AgentBehavior';
 import { applyAgentInteractionsAndMovement } from '../../src/models/AgentInteraction';
+import { moveAgent } from '../../src/models/AgentMotion';
+import { beginReactions } from '../../src/engine/ReactionMove';
+import { levelOf, nearestAtLevel } from '../../src/models/Geography';
+import { bodyTermsOf } from '../../src/models/BodyTerms';
 import { feltClimate } from '../../src/engine/space/Perception';
 import { SeededRandom } from '../../src/utils/prng';
 import { attentionOf } from '../../src/engine/Attention';
@@ -26,11 +30,12 @@ import { addBondProgress } from '../../src/engine/MateBonds';
 import { wForce } from '../../src/engine/WForces';
 import { infoDistance } from '../../src/data/informationChannels';
 import type { WorldAgent } from '../../src/models/WorldAgent';
+import { runBeats, ticksPerBeat } from '../timescale/clock';
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const sizeM = state.scale.sizeM;
 const see = infoDistance(state.scale, 'deedSee');
 const causal = (k: string): number => Number((meterOf(state).causal as Record<string, number>)[k] ?? 0);
@@ -52,6 +57,13 @@ const reset = (x: WorldAgent): void => { x.bondWith = []; x.partnerId = null; x.
 const live = (xs: WorldAgent[]): void => { state.agents = xs as typeof state.agents; state.agentGrid = null; };
 const entry = (o: WorldAgent, v: number, seen: number, ox = o.x, oy = o.y) => ({ id: o.id, v, t: tick, x: ox, y: oy, seen });
 const tideNow = (x: WorldAgent): 'high_tide' | 'low_tide' => (feltClimate(x, env).tide > 0.52 ? 'high_tide' : 'low_tide');
+
+/** 拍の相互作用（歩みを置く）→ 動作の 1 Tick 分の移動（静止から1回押した速度を見る） */
+const interactAndPush = (a: WorldAgent): void => {
+  beginReactions(state);
+  applyAgentInteractionsAndMovement(a, { x: a.x, y: a.y }, env, state, rng);
+  moveAgent(a, state, 1 / ticksPerBeat(state), false);
+};
 
 // ── 1. 最後に見た場所の更新は、見える距離以内で実際に見えた時だけ ──
 {
@@ -135,17 +147,21 @@ const tideNow = (x: WorldAgent): 'high_tide' | 'low_tide' => (feltClimate(x, env
     A.cycleState = 'home'; A.lastCyclePhase = tideNow(A);
     live([A, N1, N2]);
     const before = causal('attn:接近の相手:海の民:蓄積中の注意対象');
-    applyAgentInteractionsAndMovement(A, { x: A.x, y: A.y }, env, state, rng);
+    interactAndPush(A);
     return { vx: A.vx, picked: causal('attn:接近の相手:海の民:蓄積中の注意対象') > before ? '注意対象' : '一般の最強引力' };
   };
   const withAtt = moveOnce(true);
   const without = moveOnce(false);
-  out.push(`3. W接近（A は #${N1.id}・#${N2.id} について各々の W と同じ推量を持つ）：推量での引力 #${N1.id}(左)=${pStrong.toFixed(3)} > #${N2.id}(右)=${pWeak.toFixed(3)}。注意対象＝#${N2.id}（蓄積6・90mで見えている）：注意あり vx=${withAtt.vx.toFixed(5)}（右へ＝注意対象へ。${ok(withAtt.vx > 0)}、分類=${withAtt.picked}）／注意なし vx=${without.vx.toFixed(5)}（左へ＝一般の最強引力。${ok(without.vx < 0)}）`);
+  out.push(`3. W接近（A は #${N1.id}・#${N2.id} について各々の W と同じ推量を持つ）：推量での引力 #${N1.id}(左)=${pStrong.toFixed(3)} > #${N2.id}(右)=${pWeak.toFixed(3)}。注意対象＝#${N2.id}（蓄積6・90mで見えている）：注意あり vx=${withAtt.vx.toExponential(3)}（右へ＝注意対象へ。${ok(withAtt.vx > 0)}、分類=${withAtt.picked}）／注意なし vx=${without.vx.toExponential(3)}（左へ＝一般の最強引力。${ok(without.vx < 0)}）`);
 }
 
 // ── 4. 見えていない時は最後に見た場所（海の民の越境先） ──
-// 関係記憶がない時の越境先（2026-12-20 その12 以降）：本人の今いる x のまま、潮間帯の高さ 0.50 へ（以前は id と tick の固定式）
-const fixedFormula = (x: WorldAgent): { x: number; y: number } => ({ x: x.x, y: 0.5 });
+// 関係記憶がない時の越境先（2026-12-20 その12 以降）：本人の今いる所から四方で最も近い、越境の帯の段（BodyTerms.awayBandLevel）の所へ
+// （2026-12-24 の地理の再構築で y は段ではなくなったので、段の探し方は src の nearestAtLevel を使う）
+const awayPoint = (x: WorldAgent): { x: number; y: number } => nearestAtLevel(x.x, x.y, bodyTermsOf(x).awayBandLevel!);
+/** 帰還の行き先：本人の今いる所から四方で最も近い、故郷の帯の段（BodyTerms.homeBandLevel）の所 */
+const homePoint = (x: WorldAgent): { x: number; y: number } => nearestAtLevel(x.x, x.y, bodyTermsOf(x).homeBandLevel!);
+const near2 = (p: { x: number; y: number }, q: { x: number; y: number }): boolean => Math.abs(p.x - q.x) < 1e-9 && Math.abs(p.y - q.y) < 1e-9;
 const excursion = (att: WorldAgent | null, e: ReturnType<typeof entry> | null, opt: { hw?: boolean; sat?: number } = {}): { x: number; y: number } => {
   [A, H].forEach(reset);
   state.tick++;
@@ -168,9 +184,9 @@ const excursion = (att: WorldAgent | null, e: ReturnType<typeof entry> | null, o
   const nearOk = Math.abs(near.x - H.x) < 1e-12 && Math.abs(near.y - H.y) < 1e-12;
   // 関係記憶がない：既存の固定式
   const none = excursion(null, null);
-  const fx = fixedFormula(A);
-  const noneOk = Math.abs(none.x - fx.x) < 1e-9 && Math.abs(none.y - fx.y) < 1e-9;
-  out.push(`4. 越境先：相手が1500m先で見えない→最後に見た場所 (0.30, 0.52) へ（得た目的地 (${far.x.toFixed(3)}, ${far.y.toFixed(3)})。相手の今の位置 (${(0.5 + 1500 / sizeM).toFixed(3)}, 0.5) は使わない）＝${ok(farOk)}／80mで見えている→相手の今の位置（得た (${near.x.toFixed(3)}, ${near.y.toFixed(3)})）＝${ok(nearOk)}／関係記憶なし→本人の今いる所から帯へ（2026-12-20 その12。以前は固定式）（得た (${none.x.toFixed(3)}, ${none.y.toFixed(3)})・式 (${fx.x.toFixed(3)}, ${fx.y.toFixed(3)})）＝${ok(noneOk)}`);
+  const fx = awayPoint(A);
+  const noneOk = near2(none, fx) && Math.abs(levelOf(none) - bodyTermsOf(A).awayBandLevel!) < 0.01;
+  out.push(`4. 越境先：相手が1500m先で見えない→最後に見た場所 (0.30, 0.52) へ（得た目的地 (${far.x.toFixed(3)}, ${far.y.toFixed(3)})。相手の今の位置 (${(0.5 + 1500 / sizeM).toFixed(3)}, 0.5) は使わない）＝${ok(farOk)}／80mで見えている→相手の今の位置（得た (${near.x.toFixed(3)}, ${near.y.toFixed(3)})）＝${ok(nearOk)}／関係記憶なし→本人の今いる所から帯へ（2026-12-20 その12。以前は固定式）（得た (${none.x.toFixed(3)}, ${none.y.toFixed(3)})・四方で最も近い段 ${bodyTermsOf(A).awayBandLevel} の所 (${fx.x.toFixed(3)}, ${fx.y.toFixed(3)})、得た所の段 ${levelOf(none).toFixed(3)}）＝${ok(noneOk)}`);
   out.push(`   見えていない相手の現在位置を使った件数（測定器）＝${causal('attn:見えていない相手の現在位置を行動に使った')}`);
 }
 
@@ -178,21 +194,28 @@ const excursion = (att: WorldAgent | null, e: ReturnType<typeof entry> | null, o
 {
   H.x = 0.5 + 80 / sizeM; H.y = 0.5;
   const hw = excursion(H, entry(H, 5, 1, 0.30, 0.52), { hw: true });
-  const hwOk = Math.abs(hw.y - 0.88) < 1e-9 && hw.x === A.x;
+  const hwAt = homePoint(A);
+  const hwOk = near2(hw, hwAt) && !near2(hw, H);
   const hunger = excursion(H, entry(H, 5, 1, 0.30, 0.52), { sat: 10 }); // HUNGRY_NATIVE（30）未満
-  const hungerOk = A.homeward !== null && Math.abs(hunger.y - 0.88) < 1e-9;
-  // W接近：帰還中は接近を抑える（注意対象が見えていても動かない）
-  [A, N1, N2].forEach(reset);
-  A.w = [0.5, 0.5, 0.5, 0]; N2.w = [0.9, 0.9, 0.9, 0]; N1.w = [0.2, 0.2, 0.2, 0];
-  state.tick++;
-  A.x = 0.5; A.y = 0.88; N2.x = A.x + 90 / sizeM; N2.y = A.y; N1.x = A.x - 90 / sizeM; N1.y = A.y;
-  A.bondWith = [entry(N2, 6, state.tick)]; A.cycleState = 'excursion'; A.lastCyclePhase = tideNow(A);
-  A.homeward = { start: state.tick - 1, reason: '潮が引いた', reached: -1, ate: 0, stranded: 0, gateOk: true, energyLine: false, startCls: '通常・伴侶なし' } as never;
-  live([A, N1, N2]);
-  const c0 = causal('wbias:接近を抑えた:帰還中');
-  const a0 = causal('attn:帰還・生理で注意を抑えた:接近:帰還中');
-  applyAgentInteractionsAndMovement(A, { x: A.x, y: A.y }, env, state, rng);
-  out.push(`5. 帰還・生理が先：帰還中の越境先＝故郷の海の深み（得た (${hw.x.toFixed(3)}, ${hw.y.toFixed(3)})）で、注意対象のいる所ではない＝${ok(hwOk)}／生理の線以下（食料値10）では帰還に入り、行き先は故郷の海の深み＝${ok(hungerOk)}／帰還中のW接近は抑えられ（接近を抑えた:帰還中 +${causal('wbias:接近を抑えた:帰還中') - c0}・注意を抑えた:接近 +${causal('attn:帰還・生理で注意を抑えた:接近:帰還中') - a0}）、速度は注意対象へ向かわない（vx=${A.vx.toFixed(5)}、右の注意対象 #${N2.id} へなら正）＝${ok(A.vx <= 1e-12)}`);
+  const hungerOk = A.homeward !== null && near2(hunger, homePoint(A)) && !near2(hunger, H);
+  // W接近：帰還中は接近を抑える（注意対象が見えていても動かない）。帰還中でない同じ配置では右へ動くこと（対照）も見る
+  const holdRun = (homing: boolean): { vx: number; held: number; heldAtt: number } => {
+    [A, N1, N2].forEach(reset);
+    A.w = [0.5, 0.5, 0.5, 0]; N2.w = [0.9, 0.9, 0.9, 0]; N1.w = [0.2, 0.2, 0.2, 0];
+    state.tick++;
+    A.x = 0.5; A.y = 0.88; N2.x = A.x + 90 / sizeM; N2.y = A.y; N1.x = A.x - 90 / sizeM; N1.y = A.y;
+    A.bondWith = [entry(N2, 6, state.tick)]; A.cycleState = 'excursion'; A.lastCyclePhase = tideNow(A);
+    A.contacts = [N1, N2].map((o) => ({ fromId: o.id, s: 0.5, pull: 0, push: 0, influence: 0, strength: 1, refreshed: state.tick, via: 'talk' as const, guessW: [...o.w] as [number, number, number, number] })) as typeof A.contacts;
+    A.homeward = homing ? ({ start: state.tick - 1, reason: '潮が引いた', reached: -1, ate: 0, stranded: 0, gateOk: true, energyLine: false, startCls: '通常・伴侶なし' } as never) : null;
+    live([A, N1, N2]);
+    const c0 = causal('wbias:接近を抑えた:帰還中');
+    const a0 = causal('attn:帰還・生理で注意を抑えた:接近:帰還中');
+    interactAndPush(A);
+    return { vx: A.vx, held: causal('wbias:接近を抑えた:帰還中') - c0, heldAtt: causal('attn:帰還・生理で注意を抑えた:接近:帰還中') - a0 };
+  };
+  const held = holdRun(true);
+  const free = holdRun(false);
+  out.push(`5. 帰還・生理が先：帰還中の越境先＝故郷の海の深み（得た (${hw.x.toFixed(3)}, ${hw.y.toFixed(3)})）で、注意対象のいる所ではない＝${ok(hwOk)}／生理の線以下（食料値10）では帰還に入り、行き先は故郷の海の深み＝${ok(hungerOk)}／帰還中のW接近は抑えられ（接近を抑えた:帰還中 +${held.held}・注意を抑えた:接近 +${held.heldAtt}）、速度は注意対象へ向かわない（vx=${held.vx.toExponential(3)}、右の注意対象 #${N2.id} へなら正。帰還中でなければ vx=${free.vx.toExponential(3)}）＝${ok(held.held > 0 && held.vx <= 1e-12 && free.vx > 0)}`);
 }
 
 // ── 6. 主を覚えた山の民は、蓄積の大きい別の相手が見えていても乗り換えない ──

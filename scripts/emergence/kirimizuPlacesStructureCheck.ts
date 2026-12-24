@@ -21,11 +21,12 @@ import { condenseAndEvaporateByPlace, kirimizuPlaceOf } from '../../src/engine/K
 import { SeededRandom } from '../../src/utils/prng';
 import type { WorldAgent } from '../../src/models/WorldAgent';
 import type { VenueKind } from '../../src/models/VenueTypes';
+import { runBeats } from '../timescale/clock';
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const out: string[] = [];
 const ok = (c: boolean): string => (c ? '成立' : '【不成立】');
 const baseEnv = computeEnvClocks(state);

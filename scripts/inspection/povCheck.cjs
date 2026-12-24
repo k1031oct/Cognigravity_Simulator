@@ -8,13 +8,13 @@
  * - 目視用のスクリーンショット（昼・屋外・正面と見回し・広い幅と狭い幅）と撮影条件、性能の数字
  * - 観察再生の組み直し（台帳の群れの使い回し）が全体を組んだ計画と同じか（planMergeCheck.ts）
  *
- * 使い方: pnpm run build && node scripts/inspection/povCheck.cjs [シード] [投入Tick] [比較Tick]（比較Tickは操作の間に進む分より先に）
+ * 使い方: pnpm run build && node scripts/inspection/povCheck.cjs [シード] [投入の拍] [比較の拍]（比較の拍は操作の間に進む分より先に）
  */
 const { spawn, spawnSync, execSync } = require('node:child_process');
 const { mkdirSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { chromium } = require('playwright');
-const { HASH_IN_PAGE } = require('./hashInPage.cjs');
+const { HASH_IN_PAGE, stepBeats } = require('./hashInPage.cjs');
 
 const SPEC = 'docs/player-viewpoint-inspection-spec-2026-12-13.md';
 const [seed = '1598', insertAt = '1500', compareAt = '1800'] = process.argv.slice(2);
@@ -47,7 +47,9 @@ async function openPage(browser, vp) {
   return { page, errors };
 }
 const tickOf = (p) => p.evaluate(() => window.__cgInspect.state().tick);
-const step = (p, n) => p.evaluate((k) => window.__cgInspect.step(k), n);
+const motionTickOf = (p) => p.evaluate(() => window.__cgInspect.state().motionTick);
+/** 拍を n 回進める */
+const step = stepBeats;
 /** 速度を観察 1/秒 にする（既定 ×1 から ×2 → ×4 → ×8 → 観察） */
 async function toObserve(p) {
   for (let i = 0; i < 5; i++) {
@@ -90,7 +92,7 @@ async function parity(browser) {
   const ops = [];
   const op = async (label, fn) => {
     await fn();
-    ops.push(`${label}（Tick ${await tickOf(p)}）`);
+    ops.push(`${label}（拍 ${await tickOf(p)}・Tick ${await motionTickOf(p)}）`);
   };
   await step(p, TI);
   let notInserted = null;
@@ -147,7 +149,8 @@ async function parity(browser) {
     await p.click('#btn-view-3d');
   });
   const before = await tickOf(p);
-  const ok = before <= TC;
+  // A と同じ Tick を越えていなければ、同じ拍 TC まで進められる
+  const ok = (await motionTickOf(p)) <= ha.motionTick;
   if (ok) await step(p, TC - before);
   const hb = await p.evaluate(HASH_IN_PAGE);
   await p.close();
@@ -197,7 +200,7 @@ async function viewpoint(browser) {
   await p.click('#btn-pc-insert');
   const ids = await p.evaluate(() => window.__cgInspect.state().players.list.map((x) => x.agentId));
   r.ids = ids;
-  // 昼・屋外になるまで 1 Tick ずつ（最大 24 Tick）
+  // 昼・屋外になるまで 2 時間（拍 20。旧い暦の 1 Tick）ずつ（最大 24 回 ＝ 2 日）
   let tries = 0;
   for (; tries < 24; tries++) {
     const h = await hourOf(p);
@@ -206,7 +209,7 @@ async function viewpoint(browser) {
       return a ? a.spatial.placeId === null : false;
     }, ids[0]);
     if (h.hour >= 9 && h.hour <= 15 && outdoor) break;
-    await step(p, 1);
+    await step(p, 20);
   }
   await p.click('#btn-view-3d');
   await wait(6000);
@@ -214,6 +217,7 @@ async function viewpoint(browser) {
   await wait(6000);
   const cond = async () => ({
     tick: await tickOf(p),
+    motionTick: await motionTickOf(p),
     time: (await hourOf(p)).text,
     pov: await p.evaluate(() => window.__cgView.pov()),
     cam: await p.evaluate(() => window.__cgView.camera()),
@@ -235,7 +239,7 @@ async function viewpoint(browser) {
   await dragLook(p, -200, 0);
   await wait(3000);
   const s1 = await p.evaluate(() => window.__cgView.pov());
-  r.stoppedLook = { running: s0.running, before: s0.pov.lookYaw, after: s1.lookYaw, tickBefore: r.look.tick, tickAfter: await tickOf(p) };
+  r.stoppedLook = { running: s0.running, before: s0.pov.lookYaw, after: s1.lookYaw, tickBefore: r.look.motionTick, tickAfter: await motionTickOf(p) };
   await p.click('#btn-pov-front');
   await wait(500);
   r.front2 = (await p.evaluate(() => window.__cgView.pov())).lookYaw;
@@ -247,7 +251,7 @@ async function viewpoint(browser) {
   await enterPov(p, 0);
   await wait(3000);
 
-  // 補間：観察再生で数 Tick 進め、前 Tick がある所で真ん中を確かめる（動いた対象を選ぶ）
+  // 補間：観察再生で数 Tick（動作の Tick）進め、前 Tick がある所で真ん中を確かめる（動いた対象を選ぶ）
   await toObserve(p);
   await p.click('#btn-toggle');
   await p.evaluate(() => window.__cgView.resetPerf());
@@ -268,7 +272,7 @@ async function viewpoint(browser) {
   r.tickGaps = gaps;
   await p.click('#btn-toggle');
 
-  // 対象喪失：検査のページだけで対象の人を世界から外し（このページの世界は比べない）、1 Tick 進めて全体へ戻るか
+  // 対象喪失：検査のページだけで対象の人を世界から外し（このページの世界は比べない）、1拍進めて全体へ戻るか
   const target = (await p.evaluate(() => window.__cgView.pov()))?.id;
   await p.evaluate((id) => {
     const st2 = window.__cgInspect.state();
@@ -361,11 +365,11 @@ async function narrow(browser) {
   const par = res.par;
   if (par.failed) L.push(`- 失敗: ${par.failed}`);
   else {
-    L.push(`- シード ${SEED}、投入 Tick ${TI}（方針は既定のままプレイヤーを2人）、比較 Tick ${TC}`);
-    L.push(`- 2D のまま進めた場合: Tick ${par.ha.tick} ${par.ha.hash}`);
-    L.push(`- 操作を挟んだ場合: Tick ${par.hb.tick} ${par.hb.hash}`);
-    L.push(`- 挟んだ操作: ${par.ops.join(' → ')} → 残り ${TC - par.before} Tick を同じ step で進めた`);
-    L.push(`- 一致: ${par.ha.hash === par.hb.hash && par.ha.tick === par.hb.tick && par.ok ? 'はい' : 'いいえ'}${par.ok ? '' : `（操作の間に Tick ${par.before} まで進み、${TC} を越えた）`}`);
+    L.push(`- シード ${SEED}、投入の拍 ${TI}（方針は既定のままプレイヤーを2人）、比較の拍 ${TC}`);
+    L.push(`- 2D のまま進めた場合: 拍 ${par.ha.tick} ${par.ha.hash}`);
+    L.push(`- 操作を挟んだ場合: 拍 ${par.hb.tick} ${par.hb.hash}`);
+    L.push(`- 挟んだ操作: ${par.ops.join(' → ')} → 残り ${TC - par.before} 拍を同じ step で進めた`);
+    L.push(`- 一致: ${par.ha.hash === par.hb.hash && par.ha.tick === par.hb.tick && par.ok ? 'はい' : 'いいえ'}${par.ok ? '' : `（操作の間に拍 ${par.before} まで進み、2D の場合の Tick を越えた）`}`);
     L.push(`- 未投入の時: ボタン「${par.notInserted.text}」・無効 ${par.notInserted.disabled ? 'はい' : 'いいえ'}・押してプレイヤー視点に入ったか ${par.notInserted.entered ? '入った' : '入らない'}`);
     if (par.errors.length) L.push(`- ページのエラー: ${par.errors.join(' / ')}`);
   }
@@ -373,7 +377,7 @@ async function narrow(browser) {
 
   L.push('## 観察再生の組み直し（台帳の群れの使い回し）');
   L.push('');
-  L.push(merge.error ? `- 失敗: ${merge.error}` : `- シード ${merge.seed}、Tick ${merge.tick}：全体を一度に組んだ計画の指紋 ${merge.whole}、台帳の群れ（${merge.ledgerGroups} 群）を使い回して残りと合わせた指紋 ${merge.merged}（${merge.whole === merge.merged ? '同じ' : '違う'}）。組み立て時間（Node）：全体 ${merge.wholeMs} ms、使い回しの時の残り ${merge.restMs} ms`);
+  L.push(merge.error ? `- 失敗: ${merge.error}` : `- シード ${merge.seed}、拍 ${merge.tick}：全体を一度に組んだ計画の指紋 ${merge.whole}、台帳の群れ（${merge.ledgerGroups} 群）を使い回して残りと合わせた指紋 ${merge.merged}（${merge.whole === merge.merged ? '同じ' : '違う'}）。組み立て時間（Node）：全体 ${merge.wholeMs} ms、使い回しの時の残り ${merge.restMs} ms`);
   L.push('');
 
   const vp = res.vp;
@@ -382,7 +386,7 @@ async function narrow(browser) {
   if (vp.failed) L.push(`- 失敗: ${vp.failed}`);
   else {
     const pv = vp.front.pov;
-    L.push(`- 対象: プレイヤー #${vp.ids.join('・#')}（投入 Tick ${TI}）。撮影は #${pv.id}`);
+    L.push(`- 対象: プレイヤー #${vp.ids.join('・#')}（投入の拍 ${TI}）。撮影は #${pv.id}`);
     L.push(`- 投入の場所（撮影用のページだけ）: ${vp.nearBuilt ? `施設が最も密集した所（周り 120m の施設・住まい ${vp.nearBuilt.built}）から ${vp.nearBuilt.distM} m の #${vp.nearBuilt.agent} を選んでそのそばへ` : '施設がないので既定（人の最も多い所）'}`);
     L.push(`- 目の高さ（カメラの高さ − 対象の足元）: ${f1(pv.eyeHeightM, 3)} m・画角 ${pv.fov} 度・遠景の拡大 ×${pv.boost}（実寸は ×1）`);
     L.push(`- 対象自身の身体: 形 ${pv.ownBodyPrims} 個のうち描いている ${pv.ownBodyDrawn} 個`);
@@ -395,9 +399,9 @@ async function narrow(browser) {
       const err = m.at ? Math.hypot(m.at.x - mx, m.at.z - mz, m.at.y - my) : NaN;
       L.push(`- 補間の真ん中（alpha 0.5）: #${m.id} Tick ${m.tick - 1}→${m.tick}、移動距離 ${f1(moved)} m${moved > 800 ? '（800m 超のため補間しない）' : ''}、前後の中点とカメラの足元の差 ${f1(err, 3)} m、カメラの高さ − 補間した足元 ${f1(m.eye.y - m.at.y, 2)} m`);
     }
-    L.push(`- 停止中の見回し: 再生ボタン「${vp.stoppedLook.running}」の状態で、見回しの角度 ${f1(vp.stoppedLook.before, 3)} → ${f1(vp.stoppedLook.after, 3)} rad（Tick ${vp.stoppedLook.tickBefore} → ${vp.stoppedLook.tickAfter}）。「正面」で ${f1(vp.front2, 3)} rad`);
+    L.push(`- 停止中の見回し: 再生ボタン「${vp.stoppedLook.running}」の状態で、見回しの角度 ${f1(vp.stoppedLook.before, 3)} → ${f1(vp.stoppedLook.after, 3)} rad（動作の Tick ${vp.stoppedLook.tickBefore} → ${vp.stoppedLook.tickAfter}）。「正面」で ${f1(vp.front2, 3)} rad`);
     L.push(`- 複数プレイヤーの切り替え: #${vp.switched.from} → #${vp.switched.to}（ボタン「${vp.switched.btn}」）`);
-    L.push(`- 対象喪失（検査のページだけで #${vp.lost.target} を世界から外して 1 Tick 進めた）: プレイヤー視点 ${vp.lost.pov === null ? '終了' : `続いている #${vp.lost.pov.id}`}、カメラ ${vp.lost.cam ? `距離 ${f1(vp.lost.cam.camera.distanceM, 0)} m・高さ ${f1(vp.lost.cam.camera.heightM, 0)} m（全体の視点）` : 'なし'}、ボタン「${vp.lost.btn}」`);
+    L.push(`- 対象喪失（検査のページだけで #${vp.lost.target} を世界から外して 1 拍進めた）: プレイヤー視点 ${vp.lost.pov === null ? '終了' : `続いている #${vp.lost.pov.id}`}、カメラ ${vp.lost.cam ? `距離 ${f1(vp.lost.cam.camera.distanceM, 0)} m・高さ ${f1(vp.lost.cam.camera.heightM, 0)} m（全体の視点）` : 'なし'}、ボタン「${vp.lost.btn}」`);
     L.push('');
     L.push('## 目視用のスクリーンショット');
     L.push('');
@@ -406,7 +410,7 @@ async function narrow(browser) {
       const lack = n ? ['facilities', 'homes', 'people'].filter((k) => n[k] === 0) : ['（数えられない）'];
       L.push(`### ${name}`);
       L.push('');
-      L.push(`- シード ${SEED}・Tick ${c.tick}・ゲーム内時刻 ${c.time}・対象 ${c.policy}${c.indoors ? '（屋内）' : '（屋外）'}`);
+      L.push(`- シード ${SEED}・拍 ${c.tick}・ゲーム内時刻 ${c.time}・対象 ${c.policy}${c.indoors ? '（屋内）' : '（屋外）'}`);
       L.push(`- カメラの高さ ${f1(c.pov.camera.y, 2)} m（足元から ${f1(c.pov.eyeHeightM, 2)} m）・画角 ${c.pov.fov} 度・霧の濃さ ${c.pov.fogDensity.toExponential(2)}（見通し約 ${Number.isFinite(c.pov.visibilityM) ? Math.round(c.pov.visibilityM) : '∞'} m）`);
       L.push(`- 三角形 ${c.cam.triangles.toLocaleString()}・描画呼び出し ${c.cam.calls}・GPU ${c.cam.gpu}`);
       L.push(`- 対象の範囲 120m 以内: 施設 ${n?.facilities ?? '-'}・住まい ${n?.homes ?? '-'}・人 ${n?.people ?? '-'}・生き物 ${n?.creatures ?? '-'}${lack.length ? `（${lack.join('・')} が 0：撮影条件を満たしていない）` : ''}`);
@@ -421,7 +425,7 @@ async function narrow(browser) {
     L.push(`- 観察再生の実際の Tick 間隔: ${g.length ? `中央値 ${Math.round(sorted[Math.floor(sorted.length / 2)])} ms・最小 ${Math.round(sorted[0])} ms・最大 ${Math.round(sorted[sorted.length - 1])} ms（${g.length} 回）` : '取れなかった'}`);
     if (pf) {
       L.push(`- 描画 FPS ${f1(pf.fps, 2)}（${pf.frames} フレーム）・フレームの間隔 中央値 ${f1(pf.frameIntervalMsMedian, 0)} ms／95% ${f1(pf.frameIntervalMsP95, 0)} ms・render 呼び出しの時間 中央値 ${f1(pf.renderMsMedian, 0)} ms`);
-      L.push(`- 組み直し: 通常 Tick 中央値 ${f1(pf.rebuildMsMedian, 0)} ms（${pf.rebuilds} 回）・12 Tick ごと（台帳の群れ込み）中央値 ${f1(pf.rebuildLedgerMsMedian, 0)} ms（${pf.ledgerRebuilds} 回）`);
+      L.push(`- 組み直し: 通常 Tick 中央値 ${f1(pf.rebuildMsMedian, 0)} ms（${pf.rebuilds} 回）・12拍ごと（台帳の群れ込み）中央値 ${f1(pf.rebuildLedgerMsMedian, 0)} ms（${pf.ledgerRebuilds} 回）`);
     }
     L.push('- swiftshader では 1 フレームの描画が重く、描画の輪と同じ requestAnimationFrame で Tick を進めるため、Tick 間隔も 1 秒より延びうる。実機の値として扱わない');
     if (vp.errors.length) L.push(`- ページのエラー: ${vp.errors.join(' / ')}`);

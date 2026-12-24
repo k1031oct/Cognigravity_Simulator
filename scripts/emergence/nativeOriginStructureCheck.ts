@@ -29,6 +29,8 @@ import { isAt } from '../../src/engine/Venues';
 import { SeededRandom } from '../../src/utils/prng';
 import { metersToNorm } from '../../src/data/worldScale';
 import { originPathOf } from '../../src/engine/NativeOrigin';
+import { runBeats } from '../timescale/clock';
+import { homelandAtLevel, homelandX, levelOf } from '../../src/models/Geography';
 
 declare const process: { exitCode?: number };
 
@@ -67,7 +69,7 @@ const oneSide = (a: WorldAgent, o: WorldAgent): boolean =>
   out.push(`N1. 創世の第一世代 ${first.length} 体：親の記録なし ${none}、「記録なし（件）:創世」の計 ${cnt('記録なし（件）:創世:highlander:創世の第一世代（元の個体が実在しない）') + cnt('記録なし（件）:創世:abyssal:創世の第一世代（元の個体が実在しない）')} ${ok(none && first.length > 0)}`);
 }
 
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const rng = new SeededRandom(7);
 const m = metersToNorm(state.scale, 1);
 state.agentGrid = null;
@@ -99,7 +101,8 @@ for (const sp of ['highlander', 'abyssal'] as const) {
   state.agents = state.agents.filter((a) => a.energy >= 0 || a.species !== 'highlander');
   agentsChanged(state);
   const ex = state.agents.find((a) => a.species === 'abyssal')!;
-  ex.y = 0.55;
+  // 潮間帯の段（世界の座標の y は段ではない）へ置き、潮珀を吐く海の民が少なくとも1人いる状態にする
+  Object.assign(ex, homelandAtLevel(homelandX(0.5), 0.55));
   let proto: WorldAgent | undefined;
   let spawned: WorldAgent | undefined;
   const ids = new Set(state.agents.map((a) => a.id));
@@ -114,7 +117,7 @@ for (const sp of ['highlander', 'abyssal'] as const) {
     }
   }
   const srcA = proto ? state.agents.find((a) => a.id === proto!.motherId || a.id === proto!.fatherId) : undefined;
-  out.push(`N3. 原型 #${proto?.id}：${proto ? sides(proto) : 'n/a'}、元は潮間帯（0.4<y<0.72）の海の民 #${srcA?.id}（y=${srcA?.y.toFixed(3)}）、片方だけ ${!!(proto && srcA && oneSide(proto, srcA))} ${ok(!!proto && !!srcA && srcA.species === 'abyssal' && srcA.y > 0.4 && srcA.y < 0.72 && oneSide(proto, srcA) && originPathOf(state, proto) === '原型')}`);
+  out.push(`N3. 原型 #${proto?.id}：${proto ? sides(proto) : 'n/a'}、元は潮間帯（地形の段 0.4〜0.72）の海の民 #${srcA?.id}（段=${srcA ? levelOf(srcA).toFixed(3) : 'n/a'}）、片方だけ ${!!(proto && srcA && oneSide(proto, srcA))} ${ok(!!proto && !!srcA && srcA.species === 'abyssal' && levelOf(srcA) > 0.4 && levelOf(srcA) < 0.72 && oneSide(proto, srcA) && originPathOf(state, proto) === '原型')}`);
   out.push(`N3. 湧きの海の民 #${spawned?.id ?? 'n/a'}：${spawned ? sides(spawned) : 'n/a（強制の 400 Tick で湧かなかった）'} ${spawned ? ok(spawned.motherId === -1 && spawned.fatherId === -1 && originPathOf(state, spawned) === undefined) : '未確認'}`);
 
   // N4・N5：原型の子と元の海の民

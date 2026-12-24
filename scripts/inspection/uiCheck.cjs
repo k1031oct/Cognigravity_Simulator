@@ -7,7 +7,7 @@
  * - 同一状態の 3D 描画の決定論（plan3dTwice.ts：同じ状態から描画計画を 2 度組んだ指紋）
  * - 狭い幅・広い幅で：1画面に収まり縦スクロールがないか、ボタンの高さ、オーバーレイの透過、スクリーンショット
  *
- * 使い方: pnpm run build && node scripts/inspection/uiCheck.cjs [シード] [Tick] [指示書]
+ * 使い方: pnpm run build && node scripts/inspection/uiCheck.cjs [シード] [拍] [指示書]
  */
 const { spawn, spawnSync, execSync } = require('node:child_process');
 const { mkdirSync, readFileSync, writeFileSync } = require('node:fs');
@@ -32,7 +32,7 @@ const prefix = `${date}-${short}-ui`;
 const shotDir = 'reports/screenshots';
 mkdirSync(shotDir, { recursive: true });
 
-const { HASH_IN_PAGE } = require('./hashInPage.cjs');
+const { HASH_IN_PAGE, stepToBeat } = require('./hashInPage.cjs');
 
 async function openPage(browser, vp) {
   const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height } });
@@ -51,9 +51,9 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function parity(browser) {
   const vp = VIEWPORTS[1];
-  // A：2D のまま、通常の進行と同じ step で T まで
+  // A：2D のまま、通常の進行と同じ step で拍 T まで
   const a = await openPage(browser, vp);
-  await a.page.evaluate((n) => window.__cgInspect.step(n), T);
+  await stepToBeat(a.page, T);
   const ha = await a.page.evaluate(HASH_IN_PAGE);
   await a.page.close();
 
@@ -63,8 +63,8 @@ async function parity(browser) {
   const ops = [];
   const op = async (label, fn) => {
     await fn();
-    const tick = await p.evaluate(() => window.__cgInspect.state().tick);
-    ops.push(`${label}（Tick ${tick}）`);
+    const at = await p.evaluate(() => ({ tick: window.__cgInspect.state().tick, motionTick: window.__cgInspect.state().motionTick }));
+    ops.push(`${label}（拍 ${at.tick}・Tick ${at.motionTick}）`);
   };
   await op('再生 ×8', async () => {
     await p.click('#btn-speed');
@@ -118,8 +118,9 @@ async function parity(browser) {
     await wait(100);
   });
   const before = await p.evaluate(() => window.__cgInspect.state().tick);
-  const ok = before <= T;
-  if (ok) await p.evaluate((n) => window.__cgInspect.step(n), T - before);
+  // A と同じ Tick を越えていなければ、同じ拍 T まで進められる
+  const ok = (await p.evaluate(() => window.__cgInspect.state().motionTick)) <= ha.motionTick;
+  if (ok) await stepToBeat(p, T);
   const hb = await p.evaluate(HASH_IN_PAGE);
   const errors = [...a.errors, ...b.errors];
   await p.close();
@@ -130,7 +131,7 @@ async function shots(browser) {
   const out = [];
   for (const vp of VIEWPORTS) {
     const { page, errors } = await openPage(browser, vp);
-    await page.evaluate((n) => window.__cgInspect.step(n), T);
+    await stepToBeat(page, T);
     await wait(300);
     const measure = () =>
       page.evaluate(() => {

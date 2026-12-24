@@ -28,13 +28,14 @@ import { isAt, AT_VENUE_M } from '../../src/engine/Venues';
 import { SeededRandom } from '../../src/utils/prng';
 import { metersToNorm } from '../../src/data/worldScale';
 import type { Mission } from '../../src/engine/MissionSystem';
+import { runBeats } from '../timescale/clock';
 
 declare const process: { exitCode?: number };
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const rng = new SeededRandom(7);
 const out: string[] = [];
 let bad = 0;
@@ -44,7 +45,8 @@ const ok = (c: boolean): string => {
 };
 const src = (f: string): string => readFileSync(f, 'utf8').replace(/\/\*\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
 const m = metersToNorm(state.scale, 1);
-const O = { x: 0.5, y: 0.45 };
+// 東へ 150m の見通しがきく低地。(0.5,0.45) は今の地形では尾根に遮られて 150m 先が目に入らない（H3 の前提で確かめる）
+const O = { x: 2, y: 5 };
 state.agentGrid = null;
 state.space.running = false;
 state.threats = [];

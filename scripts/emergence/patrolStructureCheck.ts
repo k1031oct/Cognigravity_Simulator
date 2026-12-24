@@ -19,13 +19,14 @@ import { metersToNorm } from '../../src/data/worldScale';
 import { FOOD_ITEMS } from '../../src/data/foodItems';
 import type { Venue } from '../../src/models/VenueTypes';
 import { SeededRandom } from '../../src/utils/prng';
+import { runBeats } from '../timescale/clock';
 
 declare const process: { exitCode?: number };
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const out: string[] = [];
 let bad = 0;
 const ok = (c: boolean): string => {

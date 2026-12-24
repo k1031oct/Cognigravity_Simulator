@@ -24,13 +24,14 @@ import { deedCue, digDeedCue, seeDeed, DIG_DEED_W3 } from '../../src/engine/WInf
 import { SeededRandom } from '../../src/utils/prng';
 import type { WorldAgent } from '../../src/models/WorldAgent';
 import type { ContactMemory } from '../../src/models/RelationTypes';
+import { runBeats } from '../timescale/clock';
 
 declare const process: { exitCode?: number };
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const rng = new SeededRandom(7);
 const M = state.scale.sizeM;
 const out: string[] = [];

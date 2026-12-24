@@ -6,11 +6,12 @@ import { WorldConfigRepository } from '../../src/repositories/WorldConfigReposit
 import { SimulationHistoryRepository } from '../../src/repositories/SimulationHistoryRepository';
 import { SimulationEngine } from '../../src/engine/SimulationEngine';
 import { setMechanisms } from '../../src/engine/Mechanisms';
+import { runBeats } from '../timescale/clock';
 declare const process: { argv: string[]; stdout: { write(s: string): void } };
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 3000; i++) engine.step();
+runBeats(engine, 3000);
 const c = state.familyMeter.counts;
 const out = { counts: Object.fromEntries(Object.entries(c).filter(([k]) => k.startsWith('脅威:'))), stats: state.threatStats, enc: state.threatEncounters, pop: { human: state.agents.filter((a) => a.species === 'human').length, maxHuman: state.maxHumanPop } };
 process.stdout.write(`@@RESULT@@${JSON.stringify(out)}\n`);

@@ -28,7 +28,9 @@ import { executeSpatialCountermeasure } from '../../src/engine/space/SpatialCoun
 import { heardDanger } from '../../src/engine/space/WayTelling';
 import { chooseEscape } from '../../src/engine/space/CaveIns';
 import { drawnBy } from '../../src/engine/WForces';
-import { processClothingCare } from '../../src/engine/Exposure';
+import { CARE_INTERVAL, processClothingCare } from '../../src/engine/Exposure';
+import { lifeBeats } from '../../src/data/timeScale';
+import { ECOLOGY_MACRO_TICK } from '../../src/data/ecologyAndIndustries';
 import { processLifeCycleAndFates } from '../../src/engine/FateAndMortalityProcessor';
 import { processRebellionAndAttacks } from '../../src/engine/WorldProcesses';
 import { resolveBirth } from '../../src/engine/Medicine';
@@ -37,13 +39,14 @@ import { learningOf } from '../../src/engine/LearningVectors';
 import { perceivesPerson } from '../../src/engine/InterpreterSense';
 import { coarseIndex, type PlacePacket } from '../../src/models/SpaceTypes';
 import type { Dwelling } from '../../src/models/NecessityTypes';
+import { runBeats } from '../timescale/clock';
 
 declare const process: { exitCode?: number };
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const rng = new SeededRandom(7);
 const out: string[] = [];
 let bad = 0;
@@ -188,11 +191,11 @@ const setWorld = (list: WorldAgent[]): void => {
 
 // T3：特異点獣への昇格（獣自身の体と経験だけ）
 {
-  const w: WildIndividual = { id: 88101, kind: 'mist_wolf', apex: null, bornTick: state.tick - 2500, hunger: 0.2, out: false, humanHarm: 100, humanKills: 0, denId: null, size: 1, parentId: -1 };
+  const w: WildIndividual = { id: 88101, kind: 'mist_wolf', apex: null, bornTick: state.tick - lifeBeats(2500), hunger: 0.2, out: false, humanHarm: 100, humanKills: 0, denId: null, size: 1, parentId: -1 };
   state.wild.roster = state.wild.roster.filter((x) => x.apex === null && x.id !== w.id).concat([w]);
   const told = state.agents.filter((a) => a.knownMemories.threat?.packet.subject === w.id).length;
   const t0 = state.tick;
-  state.tick = Math.ceil(state.tick / 10) * 10;
+  state.tick = Math.ceil(state.tick / ECOLOGY_MACRO_TICK) * ECOLOGY_MACRO_TICK;
   processWildPredators(state, rng);
   state.tick = t0;
   out.push(`T3. 長く生き人を襲った霧狼（語っている人 ${told} 人）：昇格 ${w.apex ?? 'なし'}（以前は語っている人が5人以上要った） ${ok(w.apex === 'rock_devourer' && told === 0)}`);
@@ -303,11 +306,11 @@ const setWorld = (list: WorldAgent[]): void => {
   A.spatial.seen.clear();
   setWorld([A, B]);
   const t0 = state.tick;
-  state.tick = Math.ceil(state.tick / 40) * 40 + (A.id % 40);
+  state.tick = Math.ceil(state.tick / CARE_INTERVAL) * CARE_INTERVAL + (A.id % CARE_INTERVAL);
   processClothingCare(state);
   const sharedFar = A.dwelling === d;
   put(B, 50);
-  state.tick += 40;
+  state.tick += CARE_INTERVAL;
   processClothingCare(state);
   const sharedNear = A.dwelling === d;
   state.tick = t0;

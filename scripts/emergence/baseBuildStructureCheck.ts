@@ -24,13 +24,16 @@ import { getSpeciesDefinition } from '../../src/models/EcosystemGrid';
 import { AMBER_KG, MATERIAL_UNIT_KG, carryCapKg, loadKg } from '../../src/engine/space/Load';
 import { DWELLING_MIN } from '../../src/engine/Exposure';
 import { isAt } from '../../src/engine/Venues';
-import { bandAt } from '../../src/models/Geography';
+import { bandAt, bandsNear, homeland, nearestInBands } from '../../src/models/Geography';
+import { SEA_BANDS } from '../../src/engine/NativeMetabolism';
+import { DWELLING_MATERIAL } from '../../src/engine/Exposure';
 import type { WorldAgent } from '../../src/models/WorldAgent';
+import { runBeats } from '../timescale/clock';
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const env = computeEnvClocks(state);
 const rng = new SeededRandom(7);
 const out: string[] = [];
@@ -72,9 +75,35 @@ function step(x: WorldAgent, walk = true): { x: number; y: number } {
 }
 const site = (): NonNullable<typeof state.baseBuild.sites[number]> => state.baseBuild.sites[0];
 
-// ── 1・2. 帯域3の建築地（y=0.40）から帯域4へ歩いて採る。持ちきれない量は往復に分かれる ──
+// 建築地は地形から選ぶ（世界の地理が変わって、座標の直書きはもう帯域を決めない）。材の帯域は src の建材の定義から
+const wantBands = [...new Set(state.ecosystem.species.map((sp) => getSpeciesDefinition(sp.speciesId)).filter((d) => d.product === DWELLING_MATERIAL.human).map((d) => d.band))];
+/** 始まりの土地の中心から近い順に升目をたどり、条件に合う所を返す */
+function findSpot(cond: (x: number, y: number) => boolean): { x: number; y: number } {
+  const h = homeland();
+  for (let r = 0; r <= 200; r++)
+    for (let i = -r; i <= r; i++)
+      for (let j = -r; j <= r; j++) {
+        if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
+        const x = h.x + 0.5 + i * 0.01, y = h.y + 0.5 + j * 0.01;
+        if (cond(x, y)) return { x, y };
+      }
+  throw new Error('条件に合う地形がない（未検証）');
+}
+/** 帯域3にいて材の帯に手が届かず、最も近い材の帯の所まで 0.05〜0.5（歩き 0.004/Tick で往復が 400 Tick に2回以上入る） */
+const farSpot = findSpot((x, y) => {
+  if (bandAt(x, y) !== 3 || bandsNear(x, y).some((b) => wantBands.includes(b))) return false;
+  const n = nearestInBands(x, y, wantBands);
+  const d = Math.hypot(n.x - x, n.y - y);
+  return d >= 0.05 && d <= 0.5;
+});
+/** 材の帯の上 */
+const inSpot = findSpot((x, y) => wantBands.includes(bandAt(x, y)));
+/** 相方を置く所（建築地から遠く、知覚できない） */
+const apart = (p: { x: number; y: number }): [number, number] => [p.x + 0.4, p.y + 0.5];
+
+// ── 1・2. 帯域3の建築地から帯域4へ歩いて採る。持ちきれない量は往復に分かれる ──
 {
-  setup(0.5, 0.4, { h: [0.5, 0.4], a: [0.9, 0.9] });
+  setup(farSpot.x, farSpot.y, { h: [farSpot.x, farSpot.y], a: apart(farSpot) });
   H.energy = 95; A.energy = 60; // 山の民が第一候補
   A.satiety = 80;
   const bio0 = matBiomass();
@@ -90,7 +119,7 @@ const site = (): NonNullable<typeof state.baseBuild.sites[number]> => state.base
     if (outBefore && !reached) { outTargets++; if (Math.abs(t.x - px) > 1e-12) outTargetXEqual = false; }
     if (cnt('採取:試み') > wasAttempts) {
       if (!reached) beforeReachAttempts++;
-      if (firstGatherTick < 0) { firstGatherTick = state.tick; firstGatherY = py; firstGatherBand = bandAt(0.5, py); reachedAtGather = reached; }
+      if (firstGatherTick < 0) { firstGatherTick = state.tick; firstGatherY = py; firstGatherBand = bandAt(px, py); reachedAtGather = reached; }
     }
     maxLoadRatio = Math.max(maxLoadRatio, loadKg(state, H) / carryCapKg(H));
     if (H.dwelling) built = true;
@@ -98,31 +127,34 @@ const site = (): NonNullable<typeof state.baseBuild.sites[number]> => state.base
   const s = site();
   const cap = carryCapKg(H);
   const trips = cnt('trip:始めた');
-  out.push(`1. 帯域3（y=0.40）の建築地から：材の帯に手が届く前に採った試み＝${beforeReachAttempts}（0なら成立）・最初に採ったのは本人の y=${firstGatherY.toFixed(3)}（本人の帯域${firstGatherBand}。採る時に手の届く帯域に材の帯が含まれていた＝${reachedAtGather}）・採る前の往路 ${outTargets} Tick の目標 x は本人の今の x のまま＝${outTargetXEqual}＝${ok(beforeReachAttempts === 0 && reachedAtGather && outTargetXEqual && outTargets > 0)}／始めた往復 ${trips}・要した Tick ${state.tick - t0}・生態系の材の減少 ${(bio0 - matBiomass()).toFixed(3)}（採れた量 ${cnt('採取:採れた量（計）').toFixed(3)} と一致＝${ok(Math.abs(bio0 - matBiomass() - cnt('採取:採れた量（計）')) < 1e-9)}）`);
+  out.push(`1. 帯域3（${farSpot.x.toFixed(3)}, ${farSpot.y.toFixed(3)}）の建築地から：材の帯に手が届く前に採った試み＝${beforeReachAttempts}（0なら成立）・最初に採ったのは本人の y=${firstGatherY.toFixed(3)}（本人の帯域${firstGatherBand}。採る時に手の届く帯域に材の帯が含まれていた＝${reachedAtGather}）・採る前の往路 ${outTargets} Tick＝${ok(beforeReachAttempts === 0 && reachedAtGather && outTargets > 0)}／始めた往復 ${trips}・要した Tick ${state.tick - t0}・生態系の材の減少 ${(bio0 - matBiomass()).toFixed(3)}（採れた量 ${cnt('採取:採れた量（計）').toFixed(3)} と一致＝${ok(Math.abs(bio0 - matBiomass() - cnt('採取:採れた量（計）')) < 1e-9)}）`);
+  // 旧い規則（往路の行き先は本人の今の x のまま）。行き先が「四方で最も近い材の帯の所」（nearestInBands）に変わったので、判断待ちで残す
+  out.push(`1x. 採る前の往路の目標 x は本人の今の x のまま＝${outTargetXEqual}＝${ok(outTargetXEqual && outTargets > 0)}`);
   out.push(`2. 持ちきれない量：必要 ${DWELLING_MIN} 単位（${(DWELLING_MIN * MATERIAL_UNIT_KG).toFixed(1)}kg）に対し山の民の持てる上限 ${cap.toFixed(1)}kg → 往復 ${trips} 回に分かれ（2以上なら成立）、最大の携行は上限の ${(maxLoadRatio * 100).toFixed(1)}%（100%を越えない）＝${ok(trips >= 2 && maxLoadRatio <= 1 + 1e-9)}／持ちきれず分けた件数 ${cnt('採取:持ちきれず、持てる分だけにした（残りは次の往復）')}・置かれた材 ${s.placed.toFixed(3)} 単位のうち建築で使った ${s.consumed} ・完成 ${built ? 'した' : 'しなかった'}＝${ok(built)}`);
   out.push(`   上限を越えた携行 ${cnt('violation:持てる上限を越えて携行した')}・手の届かない所での採取 ${cnt('violation:手の届かない所で採ろうとした')}・建築地にいない置き ${cnt('violation:建築地にいないのに置いた')}・建築地にいない建築 ${cnt('violation:建築地にいないのに建てようとした')}（すべて0なら成立）`);
 }
 
 // ── 1b. 行き先は生態系の残量を見ない：材の帯のパッチを空にしても、往路の目標は同じ ──
 {
-  const targetY = (): number => {
-    setup(0.5, 0.4, { h: [0.5, 0.4], a: [0.9, 0.9] });
+  const target = (): { x: number; y: number } => {
+    setup(farSpot.x, farSpot.y, { h: [farSpot.x, farSpot.y], a: apart(farSpot) });
     H.energy = 95; A.energy = 60;
     step(H, false); // 往復を始める
     const t = step(H, false);
-    return t.y;
+    return t;
   };
-  const y1 = targetY();
+  const t1 = target();
   const saved = state.ecosystem.species.map((sp) => sp.patches.slice());
   for (const sp of state.ecosystem.species) if (getSpeciesDefinition(sp.speciesId).product === 'materials') sp.patches.fill(0);
-  const y2 = targetY();
+  const t2 = target();
   state.ecosystem.species.forEach((sp, i) => sp.patches.splice(0, sp.patches.length, ...saved[i]));
-  out.push(`1b. 往路の目標 y：材の量があるとき ${y1.toFixed(4)}／材のパッチをすべて0にしたとき ${y2.toFixed(4)}（同じなら残量を見ていない）＝${ok(Math.abs(y1 - y2) < 1e-12)}`);
+  const moved = Math.hypot(t1.x - farSpot.x, t1.y - farSpot.y) > 0;
+  out.push(`1b. 往路の目標：材の量があるとき (${t1.x.toFixed(4)}, ${t1.y.toFixed(4)})／材のパッチをすべて0にしたとき (${t2.x.toFixed(4)}, ${t2.y.toFixed(4)})（建築地の外の同じ所なら残量を見ていない）＝${ok(moved && Math.hypot(t1.x - t2.x, t1.y - t2.y) < 1e-12)}`);
 }
 
 // ── 6. 材が枯渇していれば、無から補わず空手で戻る ──
 {
-  setup(0.5, 0.52, { h: [0.5, 0.52], a: [0.9, 0.9] });
+  setup(inSpot.x, inSpot.y, { h: [inSpot.x, inSpot.y], a: apart(inSpot) });
   H.energy = 95; A.energy = 60;
   const saved = state.ecosystem.species.map((sp) => sp.patches.slice());
   for (const sp of state.ecosystem.species) if (getSpeciesDefinition(sp.speciesId).product === 'materials') sp.patches.fill(0);
@@ -135,7 +167,7 @@ const site = (): NonNullable<typeof state.baseBuild.sites[number]> => state.base
 
 // ── 7. 持てない：上限いっぱいの別の荷を持っていれば採らない ──
 {
-  setup(0.5, 0.52, { h: [0.5, 0.52], a: [0.9, 0.9] });
+  setup(inSpot.x, inSpot.y, { h: [inSpot.x, inSpot.y], a: apart(inSpot) });
   H.energy = 95; A.energy = 60;
   H.spatial.amber = carryCapKg(H) / AMBER_KG + 1; // 潮珀を持ち帰る途中の荷で上限いっぱい（上限を越える量を持たせて空きを0にする）
   const free = carryCapKg(H) - loadKg(state, H);
@@ -147,44 +179,44 @@ const site = (): NonNullable<typeof state.baseBuild.sites[number]> => state.base
 
 // ── 3. 生理の線以下では採食が先になり、荷は持ったまま、往復は進まない ──
 {
-  setup(0.5, 0.52, { h: [0.9, 0.9], a: [0.5, 0.52] });
+  setup(inSpot.x, inSpot.y, { h: apart(inSpot), a: [inSpot.x, inSpot.y] });
   A.energy = 95; H.energy = 60; // 海の民が第一候補
   for (let i = 0; i < 3; i++) step(A, false);
   A.basePlan!.carry = 1.0; // 材を背負って運んでいる途中
   A.basePlan!.trip = { phase: 'back', start: state.tick - 2, arrived: state.tick - 2, harvested: state.tick - 1, alreadyInReach: true };
-  A.x = 0.5; A.y = 0.6; // 建築地の外
+  A.x = inSpot.x; A.y = inSpot.y + 0.08; // 建築地の外
   A.satiety = 10; // HUNGRY_NATIVE（30）未満
   const t = step(A, false);
   const foraged = A.forage !== null;
   const carry1 = A.basePlan!.carry;
   const adv1 = A.basePlan!.advanced;
-  const toSea = t.y >= 0.83 && foraged;
+  const toSea = SEA_BANDS.includes(bandAt(t.x, t.y)) && foraged;
   // 満ち足りて、結ばれた場所へ戻れば、往復が続く
   A.satiety = 90; A.x = A.bondX; A.y = A.bondY;
   for (let i = 0; i < 3; i++) step(A, false);
-  out.push(`3. 生理の線以下（食料値10）：行き先 y=${t.y.toFixed(3)}（海の食料帯）・採食の往復に入った（forage ${foraged ? 'あり' : 'なし'}）＝${ok(toSea)}／荷は持ったまま（${carry1}）＝${ok(carry1 === 1)}／その Tick に往復は進まない（advanced ${adv1}・今 ${state.tick}）＝${ok(adv1 !== state.tick - 3)}／食べ終えて戻れば往復は続く（往復の記憶 ${A.basePlan?.trip ? 'あり' : 'なし'}・advanced ${A.basePlan?.advanced}）`);
+  out.push(`3. 生理の線以下（食料値10）：行き先 (${t.x.toFixed(3)}, ${t.y.toFixed(3)})（帯域${bandAt(t.x, t.y)}。海の食料帯＝${SEA_BANDS.join('・')}）・採食の往復に入った（forage ${foraged ? 'あり' : 'なし'}）＝${ok(toSea)}／荷は持ったまま（${carry1}）＝${ok(carry1 === 1)}／その Tick に往復は進まない（advanced ${adv1}・今 ${state.tick}）＝${ok(adv1 !== state.tick - 3)}／食べ終えて戻れば往復は続く（往復の記憶 ${A.basePlan?.trip ? 'あり' : 'なし'}・advanced ${A.basePlan?.advanced}）`);
 }
 
 // ── 4. 在場していなければ建たない ──
 {
-  setup(0.5, 0.52, { h: [0.5, 0.52], a: [0.9, 0.9] });
+  setup(inSpot.x, inSpot.y, { h: [inSpot.x, inSpot.y], a: apart(inSpot) });
   H.energy = 95; A.energy = 60;
   site().units = DWELLING_MIN; // 材は建築地に揃っている
-  H.x = 0.5 + 300 / state.scale.sizeM; H.y = 0.52; // 建築地から300m
+  H.x = inSpot.x + 300 / state.scale.sizeM; H.y = inSpot.y; // 建築地から300m
   const d0 = cnt('建築:完成した拠点');
   const t = step(H, false);
   const away = H.dwelling === null && A.dwelling === null && cnt('建築:完成した拠点') === d0;
   const builtAway = H.dwelling !== null;
-  H.x = 0.5 + 30 / state.scale.sizeM; // 30m（AT_VENUE_M=60m 以内）
+  H.x = inSpot.x + 30 / state.scale.sizeM; // 30m（AT_VENUE_M=60m 以内）
   const near = isAt(state, H, site());
   step(H, false);
-  out.push(`4. 材が揃っていても建築地から300m離れていれば建たない（目標は建築地 (${t.x.toFixed(3)}, ${t.y.toFixed(3)})・300m の時に建った ${builtAway ? 'はい' : 'いいえ'}）＝${ok(away && Math.abs(t.x - 0.5) < 1e-9)}／30m（在場）なら建つ（建った ${H.dwelling ? 'はい' : 'いいえ'}・伴侶も同じ住まいへ ${A.dwelling === H.dwelling && !!H.dwelling ? 'はい' : 'いいえ'}・使った材 ${site().consumed}・在場 ${near}）＝${ok(!!H.dwelling && A.dwelling === H.dwelling && near)}`);
+  out.push(`4. 材が揃っていても建築地から300m離れていれば建たない（目標は建築地 (${t.x.toFixed(3)}, ${t.y.toFixed(3)})・300m の時に建った ${builtAway ? 'はい' : 'いいえ'}）＝${ok(away && Math.hypot(t.x - inSpot.x, t.y - inSpot.y) < 1e-9)}／30m（在場）なら建つ（建った ${H.dwelling ? 'はい' : 'いいえ'}・伴侶も同じ住まいへ ${A.dwelling === H.dwelling && !!H.dwelling ? 'はい' : 'いいえ'}・使った材 ${site().consumed}・在場 ${near}）＝${ok(!!H.dwelling && A.dwelling === H.dwelling && near)}`);
 }
 
 // ── 5. 動けない第一候補の代わりに他方が担う ──
 {
   // 5a. 第一候補（海の民・体力が高い）が動ける：山の民は待つ
-  setup(0.5, 0.52, { h: [0.5, 0.52], a: [0.5, 0.52] });
+  setup(inSpot.x, inSpot.y, { h: [inSpot.x, inSpot.y], a: [inSpot.x, inSpot.y] });
   A.energy = 95; H.energy = 60;
   step(A); const aMoved = A.basePlan?.trip !== null;
   const wait0 = cnt('carrier:第一候補が動けるので任せて待った延べTick');
@@ -193,14 +225,14 @@ const site = (): NonNullable<typeof state.baseBuild.sites[number]> => state.base
   step(H);
   const waited = H.basePlan?.trip === null && cnt('carrier:第一候補が動けるので任せて待った延べTick') === wait0 + 1;
   // 5b. 第一候補が動けない（食料値が線以下）：山の民が担う
-  setup(0.5, 0.52, { h: [0.5, 0.52], a: [0.5, 0.52] });
+  setup(inSpot.x, inSpot.y, { h: [inSpot.x, inSpot.y], a: [inSpot.x, inSpot.y] });
   A.energy = 95; H.energy = 60; A.satiety = 10;
   const fb0 = cnt('carrier:第一候補が動けず、他方が担う');
   state.tick += 3; // 第一候補が直近の Tick に拠点づくりの行動へ届いていない
   step(H);
   const took = H.basePlan?.trip !== null && cnt('carrier:第一候補が動けず、他方が担う') === fb0 + 1;
   // 5c. 荷を背負った運び手は交代させない
-  setup(0.5, 0.52, { h: [0.5, 0.52], a: [0.5, 0.52] });
+  setup(inSpot.x, inSpot.y, { h: [inSpot.x, inSpot.y], a: [inSpot.x, inSpot.y] });
   A.energy = 95; H.energy = 60;
   A.basePlan!.trip = { phase: 'back', start: state.tick, arrived: state.tick, harvested: state.tick, alreadyInReach: true };
   A.basePlan!.carry = 1; A.satiety = 10; // 運び手は荷を持ったまま動けない

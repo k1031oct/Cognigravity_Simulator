@@ -17,6 +17,7 @@ import { WorldConfigRepository } from '../src/repositories/WorldConfigRepository
 import { SimulationHistoryRepository } from '../src/repositories/SimulationHistoryRepository';
 import { SimulationEngine } from '../src/engine/SimulationEngine';
 import type { CognitionVector } from '../src/models/types';
+import { runBeats } from './timescale/clock';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) throw new Error(`検証失敗: ${message}`);
@@ -99,7 +100,7 @@ export function runRelationVerification(): void {
   assert(a.key === b.key, '同じ場面で関係値が食い違います（決定性）');
   // 自然の実行で、会話の受け手の記憶に話し手が残っている
   const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 4242);
-  for (let t = 0; t < 1200; t++) engine.step();
+  runBeats(engine, 1200);
   const st = engine.getState();
   const held = st.agents.reduce((s, x) => s + x.contacts.length, 0);
   assert(st.relationStats.talk > 0 && held > 0, '会話の受け手の記憶に話し手が残りません');

@@ -28,11 +28,15 @@ import { coarseIndex } from '../../src/models/SpaceTypes';
 import { infoDistance } from '../../src/data/informationChannels';
 import { SeededRandom } from '../../src/utils/prng';
 import type { WorldAgent } from '../../src/models/WorldAgent';
+import { homeland } from '../../src/models/Geography';
+import { clampWorld } from '../../src/data/worldScale';
+import { moveAgentFor } from '../../src/models/AgentMotion';
+import { runBeats } from '../timescale/clock';
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const rng = new SeededRandom(7);
 const M = state.scale.sizeM;
 const out: string[] = [];
@@ -42,6 +46,8 @@ const pool = state.agents.filter((x) => x.species === 'abyssal').sort((p, q) => 
 const [A, I, B] = pool;
 if (!A || !I || !B) throw new Error('個体が足りない（未検証）');
 const SEE = infoDistance(state.scale, 'threatSee') * M;
+// 置き場：始まりの土地の中ほど（座標の直書き (0.4, 0.5) は今の地理では標高約2300m の峰で、視界が想定より縮む）
+const O = { x: homeland().x + 0.5, y: homeland().y + 0.5 };
 
 function prep(x: WorldAgent): void {
   x.partnerId = null; x.energy = 80; x.satiety = 80; x.noise = 0; x.etherealness = 0; x.saltLevel = 0; x.wealth = 0;
@@ -53,7 +59,7 @@ function prep(x: WorldAgent): void {
 }
 function setup(ax: number, ay: number, ix: number, iy: number): void {
   for (const q of [A, I, B]) prep(q);
-  A.x = ax; A.y = ay; I.x = ix; I.y = iy; B.x = 0.95; B.y = 0.95;
+  A.x = ax; A.y = ay; I.x = ix; I.y = iy; B.x = O.x + 0.55; B.y = O.y + 0.55;
   I.species = 'highlander'; I.genesis = 'climbed'; I.spatial.beastTongue = 1;
   state.agents = [A, I, B] as typeof state.agents;
   state.agentGrid = null; state.threats = []; state.quests = [];
@@ -67,7 +73,7 @@ const goalOf = (x: WorldAgent) => state.reactionGoals.get(x.id)?.filter((g) => g
 
 // A. 通訳
 {
-  setup(0.4, 0.5, 0.4, 0.5);
+  setup(O.x, O.y, O.x, O.y);
   const reach = sightReach(state, A, 'person', I.x, I.y) * M;
   // 近く（reach の 1/3 と INTERPRETER_NEAR の外）で知覚している通訳
   const dNear = Math.min(reach / 2, 0.15 * M); // 止まる距離（INTERPRETER_NEAR の半分）の外
@@ -78,8 +84,8 @@ const goalOf = (x: WorldAgent) => state.reactionGoals.get(x.id)?.filter((g) => g
   out.push(`A1. 知覚している通訳（${dNear.toFixed(0)}m。人として見える距離 ${reach.toFixed(0)}m の内）：置かれた点 ${goalOf(A).length} 個、種類=${g?.kind}、点は通訳の位置=${g !== undefined && g.x === I.x && g.y === I.y}、向かう=${g?.mode === 'approach'} ${ok(g !== undefined && g.kind === '通訳（見えている）' && g.x === I.x && g.y === I.y && g.mode === 'approach')}`);
 
   // 知覚の外：通訳は 1.5×reach の先。本人は最後に見た場所を覚えている
-  setup(0.4, 0.5, 0.4, 0.5);
-  const reach2 = sightReach(state, A, 'person', 0.4, 0.5 + 0.1) * M;
+  setup(O.x, O.y, O.x, O.y);
+  const reach2 = sightReach(state, A, 'person', O.x, O.y + 0.1) * M;
   const far = Math.min(Math.max(reach2 * 1.5, reach2 + 20), 0.18 * M);
   I.y = A.y + far / M;
   A.spatial.interpreterId = I.id; A.spatial.interpreterUntil = state.tick + 100;
@@ -91,14 +97,14 @@ const goalOf = (x: WorldAgent) => state.reactionGoals.get(x.id)?.filter((g) => g
   out.push(`A2. 知覚の外の通訳（${far.toFixed(0)}m。見える距離 ${reach2.toFixed(0)}m の外、知覚している=${perceived}）・本人の覚えている最後に見た場所は ${(far * 0.6).toFixed(0)}m 先：置かれた点 ${goalOf(A).length} 個、種類=${g2?.kind}、点は覚えている場所=${g2 !== undefined && g2.y === heldY}、通訳の今の位置への点=${g2 !== undefined && g2.y === I.y} ${ok(!perceived && g2 !== undefined && g2.kind === '通訳（最後に見た場所）' && g2.y === heldY && g2.y !== I.y)}`);
 
   // 何も知らない（見えず、覚えてもいない）
-  setup(0.4, 0.5, 0.4, 0.5);
+  setup(O.x, O.y, O.x, O.y);
   I.y = A.y + far / M;
   A.spatial.interpreterId = I.id; A.spatial.interpreterUntil = state.tick + 100;
   followInterpreter(state, A, true);
   out.push(`A3. 知覚の外で最後に見た記録もない通訳：置かれた点 ${goalOf(A).length} 個（情報なし＝方向を作らない） ${ok(goalOf(A).length === 0)}`);
 
   // 覚えた場所に着いた（通訳は見えない）：追尾しない
-  setup(0.4, 0.5, 0.4, 0.5);
+  setup(O.x, O.y, O.x, O.y);
   I.y = A.y + far / M;
   A.spatial.interpreterId = I.id; A.spatial.interpreterUntil = state.tick + 100;
   seeing(A, I); A.spatial.seen.get(I.id)!.x = A.x; A.spatial.seen.get(I.id)!.y = A.y + (INTERPRETER_NEAR * 0.3);
@@ -106,27 +112,27 @@ const goalOf = (x: WorldAgent) => state.reactionGoals.get(x.id)?.filter((g) => g
   out.push(`A4. 覚えた場所に着いている（止まる距離の内）・通訳は知覚の外の ${far.toFixed(0)}m 先：置かれた点 ${goalOf(A).length} 個（着いたら追尾しない） ${ok(goalOf(A).length === 0)}`);
 
   // 本人の脅威の情報がない：全体の門（世界に脅威がいるか）を使わず、寄らない
-  setup(0.4, 0.5, 0.4, 0.5);
+  setup(O.x, O.y, O.x, O.y);
   I.y = A.y + dNear / M;
   A.spatial.interpreterId = I.id; A.spatial.interpreterUntil = state.tick + 100;
-  state.threats = [{ id: 1, kind: 'salt_eel', x: 0.4, y: 0.7, hp: 30, leaderId: null, fed: 0, retreating: false, bornTick: state.tick, homeY: 0.7 }];
+  state.threats = [{ id: 1, kind: 'salt_eel', x: O.x, y: O.y + 0.2, hp: 30, leaderId: null, fed: 0, retreating: false, bornTick: state.tick, homeY: O.y + 0.2 }];
   followInterpreter(state, A, false);
   out.push(`A5. 通訳は知覚しているが、本人に見えている脅威も記録の場所もない（世界のどこかに脅威はいる）：置かれた点 ${goalOf(A).length} 個 ${ok(goalOf(A).length === 0)}`);
 
   // 通訳を頼る・語りかける：知覚している者だけ
-  setup(0.4, 0.5, 0.4, 0.5);
+  setup(O.x, O.y, O.x, O.y);
   I.y = A.y + far / M;
   const asked = askInterpreter(state, A, state.tick + 100);
   out.push(`A6. 400m の内でも知覚の外（${far.toFixed(0)}m）にいる自分より通じる者へ通訳を頼む：頼めた=${asked} ${ok(!asked)}`);
-  setup(0.4, 0.5, 0.4, 0.5);
+  setup(O.x, O.y, O.x, O.y);
   I.y = A.y + 30 / M;
   const asked2 = askInterpreter(state, A, state.tick + 100);
   out.push(`A6. 知覚している（30m）自分より通じる者へ通訳を頼む：頼めた=${asked2}（通訳 id=${A.spatial.interpreterId === I.id}） ${ok(asked2 && A.spatial.interpreterId === I.id)}`);
   // tryGuide：知覚の外の通訳は、そばにいるとは数えない（本人の言葉は通じない）
-  setup(0.4, 0.5, 0.4, 0.5);
+  setup(O.x, O.y, O.x, O.y);
   A.spatial.interpreterId = I.id; A.spatial.interpreterUntil = state.tick + 100; A.spatial.talkTick = -1000;
   I.x = A.x; I.y = A.y + far / M;
-  const t = { id: 1, kind: 'salt_eel', x: A.x, y: A.y + 40 / M, hp: 30, leaderId: null, fed: 0, retreating: false, bornTick: state.tick, homeY: 0.7 } as (typeof state.threats)[number];
+  const t = { id: 1, kind: 'salt_eel', x: A.x, y: A.y + 40 / M, hp: 30, leaderId: null, fed: 0, retreating: false, bornTick: state.tick, homeY: O.y + 0.2 } as (typeof state.threats)[number];
   const viaBefore = state.threatEncounters.talkViaInterpreter;
   tryGuide(state, A, t);
   out.push(`A7. 通訳は近い位置（今の位置は ${INTERPRETER_NEAR * M > far ? 'INTERPRETER_NEAR の内' : 'INTERPRETER_NEAR の外'}）でも知覚の外：語りかけを通訳経由に数えない（通訳経由の語りかけ ${state.threatEncounters.talkViaInterpreter - viaBefore} 回） ${ok(state.threatEncounters.talkViaInterpreter === viaBefore)}`);
@@ -135,14 +141,14 @@ const goalOf = (x: WorldAgent) => state.reactionGoals.get(x.id)?.filter((g) => g
 
 // B. 視界（見晴らし・霧）
 {
-  setup(0.4, 0.7, 0.9, 0.9);
-  const tAt = (d: number): void => { state.threats = [{ id: 1, kind: 'salt_eel', x: 0.4, y: 0.7 + d / M, hp: 30, leaderId: null, fed: 0, retreating: false, bornTick: state.tick, homeY: 0.7 + d / M }]; };
+  setup(O.x, O.y, O.x + 0.5, O.y + 0.5);
+  const tAt = (d: number): void => { state.threats = [{ id: 1, kind: 'salt_eel', x: O.x, y: O.y + d / M, hp: 30, leaderId: null, fed: 0, retreating: false, bornTick: state.tick, homeY: O.y + d / M }]; };
   // 脅威は先に動く（獲物へ寄る）ので、反応の時点の距離と視界は processThreats の後の位置で測る
   const after = (a: WorldAgent): { d: number; reach: number } => ({ d: Math.hypot(state.threats[0].x - a.x, state.threats[0].y - a.y) * M, reach: threatSightReach(state, a, state.threats[0]) * M });
   const setMist = (a: WorldAgent, v: number): void => {
     a.spatial.mist = v;
     if (state.space.running) state.space.field.mist[coarseIndex(a.x, a.y)] = v;
-    if (state.space.running) state.space.field.mist[coarseIndex(0.4, 0.7 + 60 / M)] = v;
+    if (state.space.running) state.space.field.mist[coarseIndex(O.x, O.y + 60 / M)] = v;
   };
   // 霧が濃い：見える距離（80m）の内の 60m でも、既存の霧の定義で縮んだ視界の外
   setMist(A, 1);
@@ -156,7 +162,7 @@ const goalOf = (x: WorldAgent) => state.reactionGoals.get(x.id)?.filter((g) => g
   const memFog = A.knownMemories.threat !== undefined;
   out.push(`B1. 霧が濃い（mist=1。threatSee の土台 ${SEE.toFixed(0)}m・実際に見える距離 ${reachFog.toFixed(1)}m）の中の脅威（最初は 79m。反応の時点は ${fogNow.d.toFixed(1)}m）：反応の点 ${goalsFog} 個、目撃の記憶=${memFog}（見えていない脅威の今の位置へは反応しない） ${ok(reachFog < fogNow.d && goalsFog === 0 && !memFog)}`);
   // 霧がない：見える
-  setup(0.4, 0.7, 0.9, 0.9);
+  setup(O.x, O.y, O.x + 0.5, O.y + 0.5);
   setMist(A, 0);
   tAt(60);
   beginReactions(state);
@@ -168,26 +174,26 @@ const goalOf = (x: WorldAgent) => state.reactionGoals.get(x.id)?.filter((g) => g
   const memClear = A.knownMemories.threat !== undefined;
   out.push(`B2. 霧がない（見える距離 ${reachClear.toFixed(1)}m）の脅威（反応の時点 ${clearNow.d.toFixed(1)}m）：反応の点 ${goalsClear} 個、目撃の記憶=${memClear}（見える距離の内なら反応し記憶を作る。外なら作らない：どちらも視界の定義どおり） ${ok(clearNow.d <= reachClear ? goalsClear >= 1 && memClear : goalsClear === 0 && !memClear)}`);
   // 霧で見えなくても、本人の記録の場所への反応は別に残る
-  setup(0.4, 0.7, 0.9, 0.9);
+  setup(O.x, O.y, O.x + 0.5, O.y + 0.5);
   setMist(A, 1);
   tAt(79);
   A.knownMemories.threat = {
-    packet: { id: 777, topic: 'threat', subject: 99, x: 0.4, y: 0.7 + 200 / M, detail: 'salt_eel', originTick: state.tick, originId: 0, rootId: 777, corrupted: false },
+    packet: { id: 777, topic: 'threat', subject: 99, x: O.x, y: O.y + 200 / M, detail: 'salt_eel', originTick: state.tick, originId: 0, rootId: 777, corrupted: false },
     fidelity: 1, heardTick: state.tick, via: 'witness',
   } as never;
   beginReactions(state);
   processThreats(state, rng, 0.5, 0);
   const gs = state.reactionGoals.get(A.id) ?? [];
   const b3 = after(A);
-  out.push(`B3. 霧で見えない脅威（反応の時点 ${b3.d.toFixed(1)}m、見える距離 ${b3.reach.toFixed(1)}m）と、本人の記録の場所（200m 先）：置かれた点 ${gs.length} 個、種類=${gs[0]?.kind}、点は記録の場所=${gs[0] !== undefined && Math.abs(gs[0].y - (0.7 + 200 / M)) < 1e-12}（霧で見えない脅威の今の位置へは置かない） ${ok(gs.length === 1 && gs[0].kind === '記録の場所' && Math.abs(gs[0].y - (0.7 + 200 / M)) < 1e-12)}`);
+  out.push(`B3. 霧で見えない脅威（反応の時点 ${b3.d.toFixed(1)}m、見える距離 ${b3.reach.toFixed(1)}m）と、本人の記録の場所（200m 先）：置かれた点 ${gs.length} 個、種類=${gs[0]?.kind}、点は記録の場所=${gs[0] !== undefined && Math.abs(gs[0].y - (O.y + 200 / M)) < 1e-12}（霧で見えない脅威の今の位置へは置かない） ${ok(gs.length === 1 && gs[0].kind === '記録の場所' && Math.abs(gs[0].y - (O.y + 200 / M)) < 1e-12)}`);
 }
 
 // C. 通常移動
 {
-  setup(0.4, 0.5, 0.9, 0.9);
-  const target = { x: 0.4, y: 0.5 };
+  setup(O.x, O.y, O.x + 0.5, O.y + 0.5);
+  const target = { x: O.x, y: O.y };
   beginReactions(state);
-  setReaction(state, A, { x: 0.4, y: 0.5 + 60 / M, mode: 'flee', stop: 0, kind: '見えている脅威', action: '構造確認' });
+  setReaction(state, A, { x: O.x, y: O.y + 60 / M, mode: 'flee', stop: 0, kind: '見えている脅威', action: '構造確認' });
   state.tick++;
   const p = reactionPush(state, A);
   const mag = p ? Math.hypot(p.dx, p.dy) : 0;
@@ -201,23 +207,28 @@ const goalOf = (x: WorldAgent) => state.reactionGoals.get(x.id)?.filter((g) => g
   const p3 = reactionPush(state, A);
   (A.spatial as { trapped: unknown }).trapped = null;
   out.push(`C1. 反応の力：霧なし ${pace0.toFixed(5)}、濃い霧（mist=1） ${mag2.toFixed(5)}（既存の歩みの倍率で弱まる=${mag2 < pace0}）、閉じ込められていれば押さない=${p3 === null || (p3.dx === 0 && p3.dy === 0)}（点 ${p3?.trapped ?? 0} 個が押せなかった） ${ok(pace0 > 0 && mag2 < pace0 && (p3 === null || (p3.dx === 0 && p3.dy === 0)))}`);
-  // 世界の物理境界：通常移動の 0.96 で切れる
-  A.y = 0.955; A.vy = 0.05; A.vx = 0;
+  // 世界の物理境界：通常移動は世界の縁の内側 0.04 で切れる（clampWorld）。歩みを置いた後、動作の Tick を1つ進める
+  const edge = clampWorld(Infinity, 0.04);
+  A.y = edge - 0.005; A.vy = 0.05; A.vx = 0;
   beginReactions(state); state.tick--;
-  setReaction(state, A, { x: 0.4, y: 0.9, mode: 'approach', stop: 0, kind: '見えている脅威', action: '構造確認' });
+  setReaction(state, A, { x: A.x, y: edge - 0.06, mode: 'approach', stop: 0, kind: '見えている脅威', action: '構造確認' });
   state.tick++;
+  const startY = A.y;
   applyAgentInteractionsAndMovement(A, { x: A.x, y: A.y }, env, state, rng);
-  out.push(`C2. 世界の端（y=0.955・外向きの速度あり）：通常移動の後の y=${A.y.toFixed(4)}（0.96 を越えない） ${ok(A.y <= 0.96 + 1e-12)}`);
+  A.vy = 0.05; // 拍の判断が残す速度に依らず、外向きの速度で歩き始めさせる
+  moveAgentFor(A, state, 1, 1, false);
+  const reached = A.y;
+  out.push(`C2. 世界の端（y=${startY.toFixed(3)}・外向きの速度あり）：通常移動の後の y=${reached.toFixed(4)}（外へ ${edge.toFixed(2)} を越える速度でも縁で止まる） ${ok(Math.abs(reached - edge) < 1e-12)}`);
   state.tick--;
   // 目標を書き換えない
-  setup(0.4, 0.5, 0.9, 0.9);
-  const goal0 = { x: 0.45, y: 0.5 };
+  setup(O.x, O.y, O.x + 0.5, O.y + 0.5);
+  const goal0 = { x: O.x + 0.05, y: O.y };
   beginReactions(state);
-  setReaction(state, A, { x: 0.4, y: 0.5 + 60 / M, mode: 'flee', stop: 0, kind: '見えている脅威', action: '構造確認' });
+  setReaction(state, A, { x: O.x, y: O.y + 60 / M, mode: 'flee', stop: 0, kind: '見えている脅威', action: '構造確認' });
   state.tick++;
   applyAgentInteractionsAndMovement(A, goal0, env, state, rng);
   state.tick--;
-  out.push(`C3. 反応の点と本人の目標が同時にある：目標は呼び出し側の値のまま（goal0=${goal0.x},${goal0.y}。反応は力として足すだけ。目標への書き込みなし） ${ok(goal0.x === 0.45 && goal0.y === 0.5)}`);
+  out.push(`C3. 反応の点と本人の目標が同時にある：目標は呼び出し側の値のまま（goal0=${goal0.x},${goal0.y}。反応は力として足すだけ。目標への書き込みなし） ${ok(goal0.x === O.x + 0.05 && goal0.y === O.y)}`);
   void target;
 }
 

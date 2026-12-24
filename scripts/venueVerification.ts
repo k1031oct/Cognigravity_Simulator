@@ -20,6 +20,7 @@ import { WorldConfigRepository } from '../src/repositories/WorldConfigRepository
 import { SimulationHistoryRepository } from '../src/repositories/SimulationHistoryRepository';
 import { SimulationEngine } from '../src/engine/SimulationEngine';
 import { metersToNorm } from '../src/data/worldScale';
+import { stepBeat } from './timescale/clock';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) throw new Error(`検証失敗: ${message}`);
@@ -49,7 +50,7 @@ function auditRun(seed: number, ticks: number): { fixed: number; organic: number
   let fixed = 0;
   let checked = 0;
   for (let t = 0; t < ticks; t++) {
-    engine.step();
+    stepBeat(engine);
     const st = engine.getState();
     if (t % 10 !== 0) continue;
     for (const a of st.agents) {

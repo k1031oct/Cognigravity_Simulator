@@ -16,13 +16,15 @@ import { CULTIVATION_PER_WORKER, LAND_CAPACITY, devHere, plotKey, workPlot } fro
 import { ROUND_WORK_TICKS } from '../../src/engine/WorkSettlement';
 import { FOOD_DAY_TICKS } from '../../src/data/ecologyAndIndustries';
 import type { WorldAgent } from '../../src/models/WorldAgent';
+import { runBeats } from '../timescale/clock';
+import { geographyFor } from '../../src/models/Geography';
 
 declare const process: { exitCode?: number };
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const out: string[] = [];
 let bad = 0;
 const ok = (c: boolean): string => {
@@ -33,6 +35,9 @@ const all = [...state.agents].sort((p, q) => p.id - q.id);
 const [A, B, C] = all;
 if (!A || !B || !C) throw new Error('個体が足りない（未検証）');
 const src = (f: string): string => readFileSync(f, 'utf8');
+// 区画の横の切り分け（DecomposerLayer.patchAt）は始まりの土地の x が起点。西と東の別の区画を、そこからの位置で取る
+const WEST = geographyFor(1000).homeland.x + 0.1;
+const EAST = geographyFor(1000).homeland.x + 0.9;
 const near = (x: number, y: number): boolean => Math.abs(x - y) < 1e-9;
 
 function prep(x: WorldAgent, job: WorldAgent['job'], px: number, py: number): void {
@@ -61,9 +66,9 @@ const reset = (): void => {
 {
   reset();
   state.tick += 100;
-  prep(A, 'farmer', 0.1, 0.55);
+  prep(A, 'farmer', WEST, 0.55);
   const kA = plotKey(state, 'farm', A.x, A.y);
-  const kB = plotKey(state, 'farm', 0.9, 0.55);
+  const kB = plotKey(state, 'farm', EAST, 0.55);
   const cap = LAND_CAPACITY.farmer * 0.3;
   const days = 1;
   const take = workPlot(state, A, 'farmer', days);
@@ -76,7 +81,7 @@ const reset = (): void => {
 {
   reset();
   state.tick += 100;
-  prep(A, 'farmer', 0.1, 0.55); prep(B, 'farmer', 0.1, 0.55);
+  prep(A, 'farmer', WEST, 0.55); prep(B, 'farmer', WEST, 0.55);
   const t1 = workPlot(state, A, 'farmer', 1);
   // 2人目は1人目が積み上げた後の開発度で上限が決まるので、比べる式は開発度を0に固定した場合の合計と近い値になる
   const t2 = workPlot(state, B, 'farmer', 1);
@@ -86,20 +91,21 @@ const reset = (): void => {
   // L5. 別の区画に何人いても、本人の取り分は変わらない（世界の合算を読まない）
   reset();
   state.tick += 100;
-  prep(A, 'farmer', 0.1, 0.55); prep(B, 'farmer', 0.9, 0.55); prep(C, 'farmer', 0.9, 0.55);
+  prep(A, 'farmer', WEST, 0.55); prep(B, 'farmer', EAST, 0.55); prep(C, 'farmer', EAST, 0.55);
   workPlot(state, B, 'farmer', 5); workPlot(state, C, 'farmer', 5);
   const tA = workPlot(state, A, 'farmer', 1);
+  const apart = plotKey(state, 'farm', A.x, A.y) !== plotKey(state, 'farm', B.x, B.y);
   reset();
-  prep(A, 'farmer', 0.1, 0.55);
+  prep(A, 'farmer', WEST, 0.55);
   const tA0 = workPlot(state, A, 'farmer', 1);
-  out.push(`L5. 別の区画で他の二人が5人日ずつ働いた時の本人の取り分 ${tA.toFixed(4)}、他に誰も働かない時 ${tA0.toFixed(4)} ${ok(near(tA, tA0))}`);
+  out.push(`L5. 別の区画で他の二人が5人日ずつ働いた時の本人の取り分 ${tA.toFixed(4)}、他に誰も働かない時 ${tA0.toFixed(4)}（区画は別 ${apart}） ${ok(apart && near(tA, tA0))}`);
 }
 
 // L6. 放置：最後に働かれてから1生活日、誰も働かなければ区画の時計で 0.01 荒れる。働いた本人の区画だけ荒れない
 {
   reset();
   state.tick += 100;
-  prep(A, 'farmer', 0.1, 0.55);
+  prep(A, 'farmer', WEST, 0.55);
   const k = plotKey(state, 'farm', A.x, A.y);
   state.ecosystem.plots[k] = { dev: 0.5, tended: state.tick, at: state.tick, stand: {} };
   state.tick += FOOD_DAY_TICKS + 1;
@@ -112,7 +118,7 @@ const reset = (): void => {
 {
   reset();
   state.tick += 100;
-  prep(A, 'farmer', 0.1, 0.55); prep(B, 'farmer', 0.9, 0.55); prep(C, 'farmer', 0.9, 0.55);
+  prep(A, 'farmer', WEST, 0.55); prep(B, 'farmer', EAST, 0.55); prep(C, 'farmer', EAST, 0.55);
   state.agents = [A, B, C] as typeof state.agents;
   state.agentGrid = null; state.threats = [];
   for (const w of [A, B, C]) { w.atWorkTick = state.tick; w.supplyProgress = 0.9999; w.larder.food.greens = 0; }
@@ -121,7 +127,7 @@ const reset = (): void => {
   const keyA = plotKey(state, 'farm', A.x, A.y);
   const devA = state.ecosystem.plots[keyA]?.dev ?? 0;
   reset();
-  prep(A, 'farmer', 0.1, 0.55);
+  prep(A, 'farmer', WEST, 0.55);
   state.agents = [A] as typeof state.agents;
   state.agentGrid = null;
   A.atWorkTick = state.tick; A.supplyProgress = 0.9999; A.larder.food.greens = 0;
@@ -134,10 +140,10 @@ const reset = (): void => {
 {
   reset();
   state.tick += 100;
-  prep(A, 'aquaculturist', 0.1, 0.95);
+  prep(A, 'aquaculturist', WEST, 0.95);
   state.agents = [A] as typeof state.agents;
   state.agentGrid = null;
-  const kDev = plotKey(state, 'aqua', 0.9, 0.95);
+  const kDev = plotKey(state, 'aqua', EAST, 0.95);
   state.ecosystem.plots[kDev] = { dev: 1, tended: state.tick, at: state.tick, stand: {} };
   const settle = (): number => {
     A.workedTicks = ROUND_WORK_TICKS; A.atWorkTick = state.tick; A.supplyProgress = 0;
@@ -147,7 +153,7 @@ const reset = (): void => {
   };
   const s0 = settle();
   state.tick++;
-  A.x = 0.9;
+  A.x = EAST;
   const s1 = settle();
   out.push(`L8. 養殖の潮珀：開発度0の区画で仕上げ +${s0.toFixed(4)}、開発度1の区画で仕上げ +${s1.toFixed(4)} ${ok(s0 === 0 && s1 > 0)}`);
 }

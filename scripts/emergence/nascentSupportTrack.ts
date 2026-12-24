@@ -2,7 +2,7 @@
  * 既存の代謝の対象外の山の民（原型・人型・意識直後：genesis !== 'climbed'）の体力と、本人のいる場所の霧・潮珀の状態の測定。
  * **測定のみ・src を変えない・判断へ戻さない**。霧・潮珀の支えによる回復の値をユーザーが決めるための材料として、生の数字を出す。
  * 使い方: npx tsx scripts/emergence/nascentSupportTrack.ts <seed> <ticks>
- * runOne.ts と同じ条件（三機構すべて有効、METER_COMPARE は既定 on）で走らせ、各 Tick の engine.step() の後に外から数える。
+ * runOne.ts と同じ条件（三機構すべて有効、METER_COMPARE は既定 on）で走らせ、各拍（stepBeat）の後に外から数える。
  * 場所の霧：本人の足元の値 a.spatial.mist（SpaceSystem が毎 Tick 書く場所の値。sensed でなければ数えない）。
  * 場所の潮珀：本人の位置から既存の距離（AWARENESS_TOUCH 0.07・SHIOHAKU_REACH 0.1。値は NascentBody.ts・NativeMetabolism.ts の既存の定数を写した）以内の、
  *   value>0 の潮珀の結節の有無（測定の都合で世界の結節を外から走査する。判断には使わない）。
@@ -14,6 +14,7 @@ import { SimulationEngine } from '../../src/engine/SimulationEngine';
 import { setMechanisms } from '../../src/engine/Mechanisms';
 import { setMeterCompare } from '../../src/engine/MeterScope';
 import type { WorldAgent } from '../../src/models/WorldAgent';
+import { stepBeat } from '../timescale/clock';
 
 declare const process: { argv: string[]; env: Record<string, string | undefined> };
 setMeterCompare(process.env.METER_COMPARE !== '0');
@@ -51,7 +52,7 @@ const bump = (o: Record<string, number>, k: string, v = 1): void => {
 let pairsFormed = 0;
 const prevPartner = new Map<number, number | null>();
 for (let i = 0; i < ticks; i++) {
-  engine.step();
+  stepBeat(engine);
   const alive = new Set<number>();
   for (const a of state.agents) {
     alive.add(a.id);

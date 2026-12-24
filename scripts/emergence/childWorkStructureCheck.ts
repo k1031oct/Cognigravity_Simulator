@@ -10,6 +10,8 @@
  *  5. 働けない子が成長して働けるようになった後、外した職は戻らず、既存の見直しだけで職に就けること（誕生日で配られない）
  * シード1000の Tick5 の個体を借り、species を human に強制して使う。
  */
+import { FOOD_DAY_TICKS } from '../../src/data/ecologyAndIndustries';
+import { lifeBeats } from '../../src/data/timeScale';
 import { WorldConfigRepository } from '../../src/repositories/WorldConfigRepository';
 import { SimulationHistoryRepository } from '../../src/repositories/SimulationHistoryRepository';
 import { SimulationEngine } from '../../src/engine/SimulationEngine';
@@ -20,11 +22,12 @@ import { reviewJobs } from '../../src/engine/JobAssignment';
 import { newDwelling } from '../../src/engine/Exposure';
 import { moveIn } from '../../src/engine/Family';
 import { SeededRandom } from '../../src/utils/prng';
+import { runBeats } from '../timescale/clock';
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const rng = new SeededRandom(7);
 const out: string[] = [];
 const ok = (c: boolean): string => (c ? '成立' : '【不成立】');
@@ -64,14 +67,14 @@ out.push(`1b. 技能・持ち物・W・住まい・家族・財布は残った�
 child(0.04);
 const h0 = cnt(HELD);
 let took2 = 0;
-for (let i = 0; i < 40; i++) { state.tick++; reviewJobs(state); if (KID.job !== null) took2++; }
-out.push(`2. 働けない子で reviewJobs を 40 Tick：職に就いた回数 ${took2}、職選択の対象から外した件数 +${cnt(HELD) - h0} ${ok(took2 === 0 && cnt(HELD) - h0 === 40)}`);
+for (let i = 0; i < FOOD_DAY_TICKS; i++) { state.tick++; reviewJobs(state); if (KID.job !== null) took2++; }
+out.push(`2. 働けない子で reviewJobs を ${FOOD_DAY_TICKS} Tick（職の見直し2周）：職に就いた回数 ${took2}、職選択の対象から外した件数 +${cnt(HELD) - h0} ${ok(took2 === 0 && cnt(HELD) - h0 === FOOD_DAY_TICKS)}`);
 
 // 3：働ける力が出た子は塞がれない
 child(0.10);
 const h1 = cnt(HELD);
 let tookAt = -1;
-for (let i = 0; i < 200 && tookAt < 0; i++) { state.tick++; reviewJobs(state); if (KID.job !== null) tookAt = i; }
+for (let i = 0; i < lifeBeats(200) && tookAt < 0; i++) { state.tick++; reviewJobs(state); if (KID.job !== null) tookAt = i; }
 out.push(`3. 働ける力が出た子（寿命の10%・workCapacity ${KID.workCapacity.toFixed(2)}）：外した件数 +${cnt(HELD) - h1}（0であるべき）${ok(cnt(HELD) === h1)}、既存の見直しで職に就いたか ${tookAt >= 0 ? `就いた（${tookAt + 1} Tick目・${KID.job}）` : '就かなかった（既存の合図次第。この強制した状態では未検証）'}`);
 
 // 4：閉じ込め

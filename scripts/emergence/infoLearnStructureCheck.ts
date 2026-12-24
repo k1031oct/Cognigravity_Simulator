@@ -23,7 +23,7 @@ import { askForRecipe, processInformation } from '../../src/engine/InformationSi
 import { checkMisledByRumor, newPacket, recalledVeinTarget, remember, utter } from '../../src/engine/InformationPropagation';
 import { findMediator, processLanguages } from '../../src/engine/Languages';
 import { encounterProblem, processLearningCycle } from '../../src/engine/LearningCycle';
-import { processConcepts } from '../../src/engine/ConceptEmergence';
+import { processConcepts, seesInstance } from '../../src/engine/ConceptEmergence';
 import { hearConcept, viewToTell } from '../../src/engine/ConceptViews';
 import { executeCountermeasure } from '../../src/engine/LearningCountermeasures';
 import { learnTrade, skillOf } from '../../src/engine/Skills';
@@ -32,13 +32,14 @@ import { digAt } from '../../src/engine/space/PlacePackets';
 import { learningOf } from '../../src/engine/LearningVectors';
 import { perceivesPerson } from '../../src/engine/InterpreterSense';
 import { STRUCT_DEPLETION, type Concept, type ConceptInstance, type OpenEvaluation, type Hypothesis } from '../../src/models/LearningTypes';
+import { runBeats } from '../timescale/clock';
 
 declare const process: { exitCode?: number };
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const rng = new SeededRandom(7);
 const out: string[] = [];
 let bad = 0;
@@ -56,7 +57,8 @@ const fnBody = (s: string, name: string): string => {
   return s.slice(i, ends.length ? Math.min(...ends) : undefined);
 };
 const m = metersToNorm(state.scale, 1);
-const O = { x: 0.5, y: 0.45 };
+// 東へ数百 m の見通しがきく低地。(0.5,0.45) は今の地形では尾根に遮られて 50m ほどしか目に入らず、「霧で見えない」側の項目が地形のせいで空に成り立つ
+const O = { x: 2, y: 5 };
 
 // 強制した状態：空間の区切りを外し（nearbyAgents は state.agents を返す）、空間の場は止める（霧は本人の足元の値だけ）
 state.agentGrid = null;
@@ -253,6 +255,10 @@ void counts;
   onMemoryDisplaced(state, A, old);
   const first = state.infoRecords.length;
   put(A, 90);
+  A.spatial.mist = 0; // 対照：霧がなければ90m先の砂絵は見分けられ、重ねて書かない
+  A.energy = 90;
+  onMemoryDisplaced(state, A, old);
+  const clear90 = state.infoRecords.length;
   A.spatial.mist = 1;
   A.energy = 90;
   onMemoryDisplaced(state, A, old);
@@ -262,7 +268,7 @@ void counts;
   A.energy = 90;
   onMemoryDisplaced(state, A, old);
   const clear = state.infoRecords.length;
-  out.push(`I9. 山の民の砂絵：最初 ${first}件、霧で90m先の同じ砂絵が見えない時 ${foggy}件（以前なら書かなかった）、晴れて20m先に見える時 ${clear}件（重ねない） ${ok(first === 1 && foggy === 2 && clear === 2)}`);
+  out.push(`I9. 山の民の砂絵：最初 ${first}件、霧で90m先の同じ砂絵が見えない時 ${foggy}件（以前なら書かなかった）、晴れて20m先に見える時 ${clear}件（重ねない）、対照：晴れた90m先は ${clear90}件 ${ok(first === 1 && clear90 === 1 && foggy === 2 && clear === 2)}`);
 }
 
 // I10：評価の窓：治療者が患者を知覚していなければ見立てない（患者の今の体を遠くから読まない）
@@ -342,8 +348,11 @@ const mkConcept = (keeper: WorldAgent): { c: Concept; inst: ConceptInstance } =>
   inst.foundedTick = state.tick - 10;
   K.energy = 10;
   const s0 = blind.satiety;
+  blind.spatial.mist = 0;
+  const clearSees = seesInstance(state, blind, inst); // 対照：霧がなければ 230m 先の溜め場は目に入る
+  blind.spatial.mist = 1;
   processConcepts(state, byIdOf());
-  out.push(`I15. 溜め場（実体の見回りの番）：30m の飢えた人は食べた ${near.satiety > 5}、霧で230m 先の飢えた人（半径250mの内）は食べない ${blind.satiety === s0}（以前なら半径の内の全員） ${ok(near.satiety > 5 && blind.satiety === s0)}`);
+  out.push(`I15. 溜め場（実体の見回りの番）：30m の飢えた人は食べた ${near.satiety > 5}、霧で230m 先の飢えた人（半径250mの内）は食べない ${blind.satiety === s0}（以前なら半径の内の全員）、対照：晴れていれば目に入る ${clearSees} ${ok(clearSees && near.satiety > 5 && blind.satiety === s0)}`);
   state.learning.instances = [];
   state.learning.concepts = [];
 }
@@ -384,12 +393,13 @@ const mkConcept = (keeper: WorldAgent): { c: Concept; inst: ConceptInstance } =>
   const actor = mk(0);
   const seer = mk(20);
   const fog = mk(140);
-  fog.spatial.mist = 1;
   setWorld([actor, seer, fog]);
+  const clearSees = perceivesPerson(state, fog, actor); // 対照：霧がなければ 140m 先の行いは目に入る
+  fog.spatial.mist = 1;
   seer.eventMemories = [];
   fog.eventMemories = [];
   reportDeed(state, actor, 'quest', 1, 'テスト');
-  out.push(`I-deed. 行い：20m の人は覚えた ${seer.eventMemories.length > 0}、霧の140m の人（deedSee 150m の内）は覚えない ${fog.eventMemories.length === 0}（知覚 ${perceivesPerson(state, fog, actor)}） ${ok(seer.eventMemories.length > 0 && fog.eventMemories.length === 0)}`);
+  out.push(`I-deed. 行い：20m の人は覚えた ${seer.eventMemories.length > 0}、霧の140m の人（deedSee 150m の内）は覚えない ${fog.eventMemories.length === 0}（知覚 ${perceivesPerson(state, fog, actor)}）、対照：晴れていれば知覚する ${clearSees} ${ok(clearSees && seer.eventMemories.length > 0 && fog.eventMemories.length === 0)}`);
 }
 
 // 危ない升：ふだんの会話で、話し手の近ごろ迷った升が言葉の通じた聞き手に伝わる

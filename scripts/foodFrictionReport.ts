@@ -16,6 +16,8 @@ import { FOOD_DAY_TICKS } from '../src/data/ecologyAndIndustries';
 import { FOOD_JOBS } from '../src/engine/JobAssignment';
 import type { SimulationWorldState } from '../src/models/WorldState';
 import type { WorldAgent } from '../src/models/WorldAgent';
+import { lifeBeats } from '../src/data/timeScale';
+import { stepBeat } from './timescale/clock';
 
 declare const process: { argv: string[] };
 const ALL = [1000, 1148, 1296, 1333, 1703, 2026, 4242, 7, 4446];
@@ -126,7 +128,7 @@ for (const seed of ALL.slice(0, n)) {
   let first = -1;
   let min = Infinity;
   for (let t = 0; t < ticks; t++) {
-    engine.step();
+    stepBeat(engine);
     const st = engine.getState();
     const h = st.agents.reduce((x, a) => x + (a.species === 'human' ? 1 : 0), 0);
     peak = Math.max(peak, h);
@@ -136,7 +138,7 @@ for (const seed of ALL.slice(0, n)) {
     add('needUnits', needNow / FOOD_DAY_TICKS);
     add('inflowUnits', st.foodInflowDaily / FOOD_DAY_TICKS);
     if (h > 0 && first < 0) first = st.tick;
-    if (first >= 0 && st.tick >= first + 400) min = Math.min(min, h);
+    if (first >= 0 && st.tick >= first + lifeBeats(400)) min = Math.min(min, h);
     if (st.tick % FOOD_DAY_TICKS === 0) sample(st);
   }
   const st = engine.getState();

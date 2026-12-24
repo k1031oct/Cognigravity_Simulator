@@ -20,13 +20,14 @@ import { meterOf } from '../../src/engine/EmergenceMeter';
 import { FORCE_REFERENCE_SIDE_M } from '../../src/models/AgentInteraction';
 import { SeededRandom } from '../../src/utils/prng';
 import type { WorldAgent } from '../../src/models/WorldAgent';
+import { runBeats } from '../timescale/clock';
 
 declare const process: { exitCode?: number };
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const rng = new SeededRandom(7);
 const M = state.scale.sizeM;
 const k = FORCE_REFERENCE_SIDE_M / M;

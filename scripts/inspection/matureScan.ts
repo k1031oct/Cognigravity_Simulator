@@ -12,13 +12,14 @@ import { SimulationHistoryRepository } from '../../src/repositories/SimulationHi
 import { buildScene3D } from '../../src/engine/render3d/Scene3D';
 import { computeEnvClocks } from '../../src/models/WorldState';
 import { FACILITY_MODELS, isHomeModel } from '../../src/views/Viewpoints3D';
+import { stepBeat } from '../timescale/clock';
 
 declare const process: { argv: string[]; exit: (code: number) => never };
 const [seed = '1000', from = '7800', to = '8200', detailId] = process.argv.slice(2);
 const T0 = Number(from);
 const T1 = Number(to);
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), Number(seed));
-while (engine.getState().tick < T0) engine.step();
+while (engine.getState().tick < T0) stepBeat(engine);
 
 interface Cand {
   seed: number;
@@ -60,7 +61,7 @@ const better = (a: Cand, b: Cand): boolean => {
 };
 
 if (detailId !== undefined) {
-  while (engine.getState().tick < T1) engine.step();
+  while (engine.getState().tick < T1) stepBeat(engine);
   const st = engine.getState();
   const env = computeEnvClocks(st, false);
   const scene = buildScene3D(st, env);
@@ -159,7 +160,7 @@ for (;;) {
     }
   }
   if (st.tick >= T1) break;
-  engine.step();
+  stepBeat(engine);
 }
 let best: Cand | null = null;
 for (const c of okList) if (!best || better(c, best)) best = c;

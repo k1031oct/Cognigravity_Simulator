@@ -2,7 +2,7 @@
  * 母語定着の入力量の測定（2026-12-20。設計判断項目8の戻り・判断1「子の時期だけ別の線・速さ」の候補を出すための測定のみ）。
  * src の振る舞いは変えない。判断・行動へ戻す配線はない（読むのは既存の欄 state.familyMeter の「育ち:」と、個体の upbringing・langSkill だけ）。
  *
- * 使い方: npx tsx scripts/emergence/tongueInputProbe.ts [実走のTick=3000] [強制のTick=420]
+ * 使い方: npx tsx scripts/emergence/tongueInputProbe.ts [実走のTick=3000] [強制の拍=2520（10.5 生活日）]
  *
  * A. 実走：シード1000、三機構すべて有効（runOne の all と同じ）、指定 Tick。人間の数・出生・「育ち:」の欄を数える
  * B. 強制状態の構造測定：シード1000の世界（5 Tick 進めた所）に、人間の大人と、その子（WorldAgent の constructor に両親を渡した
@@ -21,16 +21,18 @@ import { agentsChanged, type SimulationWorldState } from '../../src/models/World
 import { LANG_SHORT, PRACTICAL_UNDERSTANDING, spokenLang } from '../../src/models/LanguageTypes';
 import { FOOD_DAY_TICKS } from '../../src/data/ecologyAndIndustries';
 import { FERTILE_START_RATIO } from '../../src/data/worldConstants';
+import { lifeBeats } from '../../src/data/timeScale';
 import { SeededRandom } from '../../src/utils/prng';
 import { metersToNorm } from '../../src/data/worldScale';
 import { addFood } from '../../src/models/EcosystemGrid';
 import { personalDailyFoodNeed } from '../../src/engine/PopulationCarryingCapacity';
 import { settleNewborn } from '../../src/engine/Family';
+import { runBeats, stepBeat } from '../timescale/clock';
 
 declare const process: { argv: string[]; stdout: { write(s: string): void } };
 
 const realTicks = Number(process.argv[2] ?? 3000);
-const forcedTicks = Number(process.argv[3] ?? 420);
+const forcedTicks = Number(process.argv[3] ?? lifeBeats(420)); // 10.5 生活日
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 setMeterCompare(true);
 
@@ -47,7 +49,7 @@ const real = (() => {
   let utter0 = s.infoStats.utterances;
   let humanTicks = 0;
   for (let i = 0; i < realTicks; i++) {
-    engine.step();
+    stepBeat(engine);
     const h = humans(s);
     if (h > maxHumans) maxHumans = h;
     humanTicks += h;
@@ -89,7 +91,7 @@ interface Snap { age: number; ratio: string; skills: string; inputsByLang: strin
 function forced(pairs: number, spreadM: number, label: string): { label: string; birthsDuring: number; kids: KidRow[]; meter: Record<string, number>; adultsAliveEnd: number; utterances: number; humanUtterHint: string } {
   const engine = newEngine();
   const s = engine.getState();
-  for (let i = 0; i < 5; i++) engine.step();
+  runBeats(engine, 5);
   const rng = new SeededRandom(4242 + pairs);
   const m = metersToNorm(s.scale, 1);
   const O = { x: 0.5, y: 0.47 };
@@ -149,7 +151,7 @@ function forced(pairs: number, spreadM: number, label: string): { label: string;
   const utter0 = s.infoStats.utterances;
   const inputsOf = (a: WorldAgent): number => (a.upbringing ? a.upbringing.langInputs.reduce((x, y) => x + y, 0) : 0);
   for (let t = 0; t < forcedTicks; t++) {
-    engine.step();
+    stepBeat(engine);
     const alive = new Set(s.agents.map((x) => x.id));
     for (const k of kids) {
       if (k.row.diedAtAge !== null) continue;

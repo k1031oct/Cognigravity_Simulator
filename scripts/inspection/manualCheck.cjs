@@ -11,7 +11,7 @@ const { spawn, spawnSync, execSync } = require('node:child_process');
 const { mkdirSync, writeFileSync, readFileSync, existsSync, statSync, readdirSync, rmSync } = require('node:fs');
 const { join, resolve } = require('node:path');
 const { chromium, _electron } = require('playwright');
-const { HASH_IN_PAGE } = require('./hashInPage.cjs');
+const { HASH_IN_PAGE, stepBeats } = require('./hashInPage.cjs');
 
 const SPEC = 'docs/player-manual-inspection-and-screenshot-spec-2026-12-13.md';
 const [beforeFile = '', afterFile = '', beforeCommit = ''] = process.argv.slice(2);
@@ -45,7 +45,11 @@ async function reset(p, seed) {
   if ((await p.textContent('#btn-reset')).includes('本当に')) await p.click('#btn-reset');
   await wait(300);
 }
-const step = (p, n) => p.evaluate((k) => window.__cgInspect.step(k), n);
+const motionTickOf = (p) => p.evaluate(() => window.__cgInspect.state().motionTick);
+/** 拍を n 回進める */
+const step = stepBeats;
+/** 1生活日の拍の数（src/data/ecologyAndIndustries.ts の FOOD_DAY_TICKS） */
+const LIFE_DAY_BEATS = 240;
 const tickOf = (p) => p.evaluate(() => window.__cgInspect.state().tick);
 const agentOf = (p, id) =>
   p.evaluate((i) => {
@@ -147,10 +151,10 @@ async function manualFlow(browser) {
   await wait(300);
   r.start = { manual: await manual(p), agent: await agentOf(p, id), btn: await p.evaluate(() => ({ text: document.getElementById('btn-manual').textContent, pressed: document.getElementById('btn-manual').getAttribute('aria-pressed') })) };
 
-  // 入力なしで Tick を進める（停止中に step で 30 Tick。方針の行いの時刻 DAY_PHASE を含む）
+  // 入力なしで拍を進める（停止中に step で1生活日。方針の行いの時刻 DAY_PHASE を必ず1回含む）
   const a0 = await agentOf(p, id);
   const t0 = await tickOf(p);
-  await step(p, 30);
+  await step(p, LIFE_DAY_BEATS);
   await wait(800);
   const a1 = await agentOf(p, id);
   r.idle = { ticks: `${t0}→${await tickOf(p)}`, dxM: (a1.x - a0.x) * (await sizeM(p)), dyM: (a1.y - a0.y) * (await sizeM(p)), task: a1.task, trip: a1.trip };
@@ -228,17 +232,17 @@ async function manualFlow(browser) {
 
   // 観察再生中：世界は進み、手動対象は入力なしで動かず、入力でカメラがすぐ動く
   await toObserve(p);
-  const o0 = { tick: await tickOf(p), a: await agentOf(p, id) };
+  const o0 = { tick: await motionTickOf(p), a: await agentOf(p, id) };
   await p.click('#btn-toggle');
   await wait(5000);
-  const o1 = { tick: await tickOf(p), a: await agentOf(p, id) };
+  const o1 = { tick: await motionTickOf(p), a: await agentOf(p, id) };
   const cam0 = (await pov(p)).camera;
   await p.keyboard.down('KeyW');
   await wait(120);
   const cam1 = (await pov(p)).camera;
   await wait(900);
   await p.keyboard.up('KeyW');
-  const o2 = { tick: await tickOf(p) };
+  const o2 = { tick: await motionTickOf(p) };
   await p.click('#btn-toggle');
   await toSpeed1(p);
   const S = await sizeM(p);
@@ -297,11 +301,11 @@ async function manualFlow(browser) {
   await wait(300);
   const rel0 = await agentOf(p, other);
   r.released = { manual: (await manual(p)).id };
-  await step(p, 24);
+  await step(p, LIFE_DAY_BEATS);
   const rel1 = await agentOf(p, other);
   r.released.after = { task: rel1.task, movedM: Math.hypot(rel1.x - rel0.x, rel1.y - rel0.y) * S };
 
-  // 対象喪失：手動にした対象を世界から外して 1 Tick（このページの世界は比べない）
+  // 対象喪失：手動にした対象を世界から外して 1拍（このページの世界は比べない）
   await enterPov(p, ids.indexOf(other));
   await p.click('#btn-manual');
   await wait(300);
@@ -417,7 +421,7 @@ async function electronShot() {
   try {
     const p = await app.firstWindow();
     await p.waitForFunction(() => !!window.__cgInspect, null, { timeout: 60000 });
-    await p.evaluate(() => window.__cgInspect.step(50));
+    await stepBeats(p, 50);
     await p.click('#btn-shot');
     await wait(2000);
     const shot = await p.evaluate(() => window.__cgView.shot());
@@ -515,19 +519,19 @@ async function electronShot() {
   }
   L.push('');
 
-  L.push('## 既存確認の状態ハッシュ（シード 1598・Tick 1500 に 2 人投入・Tick 1800、手動操作なし）');
+  L.push('## 既存確認の状態ハッシュ（シード 1598・拍 1500 に 2 人投入・拍 1800、手動操作なし）');
   L.push('');
   if (res.h.failed) L.push(`- 失敗: ${res.h.failed}`);
   else {
     L.push(`- 期待: ${EXPECT_1598}`);
-    L.push(`- 今回: Tick ${res.h.tick} ${res.h.hash}`);
+    L.push(`- 今回: 拍 ${res.h.tick} ${res.h.hash}`);
     L.push(`- 一致: ${res.h.hash === EXPECT_1598 ? 'はい' : 'いいえ'}`);
     if (res.h.hash !== EXPECT_1598) unmet.push('シード 1598 の既存確認の状態ハッシュが一致しない');
   }
   L.push('');
 
   const m = res.m;
-  L.push('## 手動操作（広い幅 1440×900、シード 1598・Tick 1500 に 2 人投入）');
+  L.push('## 手動操作（広い幅 1440×900、シード 1598・拍 1500 に 2 人投入）');
   L.push('');
   if (m.failed) {
     L.push(`- 失敗: ${m.failed}`);
@@ -535,7 +539,7 @@ async function electronShot() {
   } else {
     L.push(`- プレイヤー #${m.ids.join('・#')}、手動の対象 #${m.target}。投入前の左上の行: ${m.beforeManualBtn.barHidden ? '非表示' : '表示'}`);
     L.push(`- 開始: 手動の対象 #${m.start.manual.id}・ボタン「${m.start.btn.text}」aria-pressed=${m.start.btn.pressed}。開始前の務め ${m.before.task ?? 'なし'}・運び ${m.before.trip ? 'あり' : 'なし'} → 開始後の務め ${m.start.agent.task ?? 'なし'}・運び ${m.start.agent.trip ? 'あり' : 'なし'}・速度 (${m.start.agent.vx}, ${m.start.agent.vy})`);
-    L.push(`- 入力なしで Tick ${m.idle.ticks}（停止中に step）: 座標の差 x ${f1(m.idle.dxM, 4)} m・y ${f1(m.idle.dyM, 4)} m・務め ${m.idle.task ?? 'なし'}・運び ${m.idle.trip ? 'あり' : 'なし'}`);
+    L.push(`- 入力なしで拍 ${m.idle.ticks}（停止中に step）: 座標の差 x ${f1(m.idle.dxM, 4)} m・y ${f1(m.idle.dyM, 4)} m・務め ${m.idle.task ?? 'なし'}・運び ${m.idle.trip ? 'あり' : 'なし'}`);
     L.push('');
     L.push('| 入力 | 押した時間（実測） | 入力の時間（rAF の積算） | 実際の移動距離 | 入力の時間 × 速度 | 移動方向 − 基準の向き | カメラの移動 |');
     L.push('|---|---|---|---|---|---|---|');
@@ -560,16 +564,16 @@ async function electronShot() {
       L.push(`  - ${s.label}: 入力 前 ${f1(s.intent.f, 2)}・右 ${f1(s.intent.r, 2)}（強さ ${f1(s.strength, 2)}）・入力の時間 ${f1(s.inputS, 3)} s・移動 ${f1(s.distM, 2)} m（${f1(s.distM / Math.max(1e-6, s.inputS), 2)} m/秒）・方向 ${f1(angDiff(s.dirRad, m.yaw0), 1)} 度・離した後の入力 ${f1(Math.hypot(s.afterRelease.f, s.afterRelease.r), 2)}・見回しの角度 ${f1(s.lookYaw, 3)} rad（スティックでは見回さない）`);
     }
     L.push('');
-    L.push(`- 観察再生（1/秒）: 5 秒で Tick ${m.observe.ticks}、その間の手動対象の移動 ${f1(m.observe.idleDistM, 4)} m。W を押して 120 ms 後のカメラの移動 ${f1(m.observe.cam120ms, 3)} m。W を押している間の Tick ${m.observe.tickWhileKey}`);
+    L.push(`- 観察再生（1/秒）: 5 秒で動作の Tick ${m.observe.ticks}、その間の手動対象の移動 ${f1(m.observe.idleDistM, 4)} m。W を押して 120 ms 後のカメラの移動 ${f1(m.observe.cam120ms, 3)} m。W を押している間の動作の Tick ${m.observe.tickWhileKey}`);
     L.push(`- 2D へ切り替え: 手動の対象 #${m.in2d.manual.id}・左上の行 ${m.in2d.bar.hidden ? '非表示' : '表示'}「${m.in2d.bar.text}」・「地図で置く」${m.in2d.bar.place ? '表示' : '非表示'}`);
     L.push(`- 地図で置く: 押した後 aria-pressed=${m.placePressed} → 地図の指定 (${f1(m.place.want.x, 5)}, ${f1(m.place.want.y, 5)})・配置後 (${f1(m.place.got.x, 5)}, ${f1(m.place.got.y, 5)})・差 ${f1(m.place.diffM, 3)} m・配置後 aria-pressed=${m.place.pressedAfter}・選択 #${m.place.selBefore}→#${m.place.selAfter}（置く操作では選択を変えない）`);
     L.push(`- 配置待ちでない時の地図の選択: 選択 #${m.selectAfter}・ステータス（個体）${m.statusOnSelect ? 'が開いた' : 'は開かない'}`);
     L.push(`- 3D へ戻してプレイヤー視点: #${m.back3d.povId}・カメラと置いた位置の水平の差 ${f1(m.back3d.camVsPlacedM, 3)} m・目の高さ ${f1(m.back3d.eye, 2)} m`);
     L.push(`- 手動対象でない人（#${m.switch.to}）の視点で W を 600 ms: 手動対象 #${m.target} の移動 ${f1(m.notViewed.distM, 3)} m・ボタン「${m.notViewed.btn}」`);
     L.push(`- 複数プレイヤーの切り替え: ボタンを押して手動の対象 #${m.switch.from} → #${m.switch.manual}（ボタン「${m.switch.btn}」）`);
-    L.push(`- 解除: 手動の対象 ${m.released.manual === null ? 'なし' : `#${m.released.manual}`}。24 Tick 後の #${m.switch.to}: 務め ${m.released.after.task ?? 'なし'}・移動 ${f1(m.released.after.movedM, 1)} m`);
-    L.push(`- 対象喪失（検査のページだけで対象を世界から外して 1 Tick）: 手動の対象 #${m.lost.before} → ${m.lost.after === null ? 'なし' : `#${m.lost.after}`}・左上の行 ${m.lost.bar ? '非表示' : '表示'}`);
-    L.push(`- 新しい世界: 手動の対象 #${m.newWorld.before} → ${m.newWorld.after === null ? 'なし' : `#${m.newWorld.after}`}（Tick ${m.newWorld.tick}）`);
+    L.push(`- 解除: 手動の対象 ${m.released.manual === null ? 'なし' : `#${m.released.manual}`}。${LIFE_DAY_BEATS} 拍後の #${m.switch.to}: 務め ${m.released.after.task ?? 'なし'}・移動 ${f1(m.released.after.movedM, 1)} m`);
+    L.push(`- 対象喪失（検査のページだけで対象を世界から外して 1 拍）: 手動の対象 #${m.lost.before} → ${m.lost.after === null ? 'なし' : `#${m.lost.after}`}・左上の行 ${m.lost.bar ? '非表示' : '表示'}`);
+    L.push(`- 新しい世界: 手動の対象 #${m.newWorld.before} → ${m.newWorld.after === null ? 'なし' : `#${m.newWorld.after}`}（拍 ${m.newWorld.tick}）`);
     if (m.errors.length) L.push(`- ページのエラー: ${m.errors.join(' / ')}`);
   }
   L.push('');

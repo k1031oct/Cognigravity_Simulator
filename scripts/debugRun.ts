@@ -1,7 +1,7 @@
 /**
  * ヘッドレス高速デバッグ実行＆詳細推移レポート生成器（Node / DOM 非依存の純粋 TypeScript）
  *
- * SimulationEngine を指定 Tick 数（デフォルト 12,000 Tick ＝ 1,000 ゲーム日 ≒ 世界ループ3周）直接駆動し、
+ * SimulationEngine を指定の拍数（デフォルト 12,000 拍 ＝ 50 ゲーム日。表示の Tick は拍＝360暦秒）直接駆動し、
  *   1. 全 Tick の 35列時系列 CSV 文字列
  *   2. 時代別推移・食料4局面・4大抗争・10共同体・名もなき旅人・全偉人・全イベント時系列フルログ
  * を生成して返す。
@@ -15,6 +15,7 @@ import { beliefLines, beliefSummaryLines, chronicleLines, civilizationLines, dip
 import { countDepletedPatches, wildBiomassIndex } from '../src/models/EcosystemGrid';
 import type { FoodRegime } from '../src/engine/PopulationCarryingCapacity';
 import type { ChronicleEntry, HistoryRecord } from '../src/models/types';
+import { stepBeat } from './timescale/clock';
 
 export interface DebugSimulationResult {
   seed: number;
@@ -135,7 +136,7 @@ export function runDebugSimulation(
   let wasAwakened = false;
 
   for (let t = 1; t <= ticks; t++) {
-    engine.step();
+    stepBeat(engine);
     collectNewLogs();
 
     const st = engine.getState();
@@ -194,7 +195,7 @@ export function runDebugSimulation(
     `================================================================================`,
     `World Seed        : #${seed}`,
     `ワールドの規模    : 1辺 ${st.scale.sizeM}m・収容力 ×${st.scale.populationFactor}`,
-    `実行 Tick 数      : 0 〜 ${st.tick} (ゲーム内 ${records[records.length - 1]?.day ?? 1} 日目 / 1 tick = 2 時間)`,
+    `実行 Tick 数      : 0 〜 ${st.tick} (ゲーム内 ${records[records.length - 1]?.day ?? 1} 日目 / 表示の Tick は暦の拍：1拍 = 6 分)`,
     `演算所要時間      : ${elapsedMs} ms`,
     `到達文明紀        : 第${st.cycleCount}文明紀 (完了した世界ループ ${st.cycleCount - 1} 周 / 最終時代: ${st.eraName})`,
     `累計混血・人間誕生: ${st.totalHybridsBorn} 人 | 累計自然死: ${st.naturalDeaths} 体`,

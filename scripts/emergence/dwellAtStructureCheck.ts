@@ -14,11 +14,16 @@ import { buildDwellingAt } from '../../src/engine/Exposure';
 import { reachableBands } from '../../src/engine/Harvesting';
 import { getSpeciesDefinition } from '../../src/models/EcosystemGrid';
 import { DWELLING_MATERIAL } from '../../src/engine/Exposure';
+import { homelandAtLevel, homelandX } from '../../src/models/Geography';
+import { runBeats } from '../timescale/clock';
+
+/** 地形の段 level の所へ置く（以前の世界の y は地形の段だった。始まりの土地の中で、横の位置は中ほど） */
+const atLevel = (a: { x: number; y: number }, level: number): void => { Object.assign(a, homelandAtLevel(homelandX(0.5), level)); };
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const sizeM = state.scale.sizeM;
 const defs = state.ecosystem.species.map((s) => ({ s, d: getSpeciesDefinition(s.speciesId) }));
 const ys = Array.from({ length: 101 }, (_, i) => i / 100);
@@ -28,19 +33,19 @@ for (const species of ['highlander', 'abyssal'] as const) {
   if (!a) { out.push(`${species}: 該当者なし（未検証）`); continue; }
   const material = DWELLING_MATERIAL[species];
   const bio = () => defs.reduce((t, { s, d }) => (d.product === material ? t + s.patches.reduce((v, p) => v + p, 0) : t), 0);
-  const inReach = (y: number) => { a.y = y; const r = reachableBands(a); return defs.some(({ d }) => d.product === material && r.includes(d.band)); };
+  const inReach = (y: number) => { atLevel(a, y); const r = reachableBands(a); return defs.some(({ d }) => d.product === material && r.includes(d.band)); };
   const yIn = ys.find(inReach);
   const yOut = ys.find((y) => !inReach(y));
   out.push(`${species}: 材 ${material}`);
   if (yIn === undefined) { out.push(`${species}: 材の帯が手の届くyなし（未検証）`); continue; }
   const run = (label: string, route: 'normal' | 'family', offM: number, y: number, zero = false) => {
-    a.y = y; a.energy = 100; a.dwelling = undefined as any;
+    atLevel(a, y); a.energy = 100; a.dwelling = undefined as any;
     const saved = defs.map(({ s }) => s.patches.slice());
     if (zero) for (const { s, d } of defs) if (d.product === material) s.patches.fill(0);
     const tx = a.x + offM / sizeM, ty = a.y;
     const eco0 = bio(), e0 = a.energy, b0 = state.necessities.dwellingsBuilt[species], s0 = state.necessities.materialShort;
     const r = buildDwellingAt(state, a, tx, ty, route);
-    out.push(`${species}/${route}/${label}（建てる場所は本人から${offM}m。本人y=${y.toFixed(2)}）: 戻り値${r ? '住まい' : 'null'} 生態系変化${(bio() - eco0).toFixed(4)} 体力変化${a.energy - e0} dwellingsBuilt増${state.necessities.dwellingsBuilt[species] - b0} materialShort増${state.necessities.materialShort - s0} a.dwelling${a.dwelling ? 'あり' : 'なし'}`);
+    out.push(`${species}/${route}/${label}（建てる場所は本人から${offM}m。本人の段=${y.toFixed(2)}）: 戻り値${r ? '住まい' : 'null'} 生態系変化${(bio() - eco0).toFixed(4)} 体力変化${a.energy - e0} dwellingsBuilt増${state.necessities.dwellingsBuilt[species] - b0} materialShort増${state.necessities.materialShort - s0} a.dwelling${a.dwelling ? 'あり' : 'なし'}`);
     defs.forEach(({ s }, i) => s.patches.splice(0, s.patches.length, ...saved[i]));
     a.dwelling = undefined as any;
   };

@@ -1,5 +1,5 @@
 /**
- * 脅威の側の知覚の構造確認。**実走の事例ではない**（状態・位置・蓄えを強制する）。実際の processThreats を通す。
+ * 脅威の側の知覚の構造確認。**実走の事例ではない**（状態・位置・蓄えを強制する）。実際の processThreats（行き先）→ moveThreats（拍1つ分の移動と襲撃）を通す。
  * 使い方: npx tsx scripts/emergence/threatSideStructureCheck.ts
  *  1. 知覚の内（その種類の sense）の人へは向かう（歩幅の内）
  *  2. 知覚の外の人（いちばん近い人・集まり・蓄えのいちばん多い人・倉庫の位置）には、対象への反応が生じない：人がいない場合と動きが同じ
@@ -15,17 +15,21 @@ import { WorldConfigRepository } from '../../src/repositories/WorldConfigReposit
 import { SimulationHistoryRepository } from '../../src/repositories/SimulationHistoryRepository';
 import { SimulationEngine } from '../../src/engine/SimulationEngine';
 import { setMechanisms } from '../../src/engine/Mechanisms';
-import { processThreats, THREAT_DEFINITIONS } from '../../src/engine/ThreatSystem';
+import { moveThreats, processThreats, THREAT_DEFINITIONS } from '../../src/engine/ThreatSystem';
+import { MOTION_SCALE } from '../../src/data/timeScale';
+import { homeland, levelOf, nearestAtLevel, terrainLevelAt } from '../../src/models/Geography';
+import { WORLD_SPAN } from '../../src/data/worldScale';
 import { CONTACT } from '../../src/engine/ThreatReaction';
 import { addFood, rawFoodTotal, preservedFoodTotal, takeFood } from '../../src/models/EcosystemGrid';
 import { SeededRandom } from '../../src/utils/prng';
 import type { WorldAgent } from '../../src/models/WorldAgent';
 import type { ThreatKind } from '../../src/data/threats';
+import { moveThreatsOneBeat, runBeats, ticksPerBeat } from '../timescale/clock';
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const M = state.scale.sizeM;
 const out: string[] = [];
 const ok = (c: boolean): string => (c ? '成立' : '【不成立】');
@@ -66,10 +70,13 @@ function threat(kind: ThreatKind, x: number, y: number, o: Partial<{ leaderId: n
   state.threats.push(th);
   return th;
 }
-const step = (tide = 0.5): void => processThreats(state, new SeededRandom(7), tide, 0);
+const decide = (tide = 0.5): void => processThreats(state, new SeededRandom(7), tide, 0);
+/** 拍の判断（行き先を置く）→ 拍1つ分の移動 */
+const step = (tide = 0.5): void => { decide(tide); moveThreatsOneBeat(state); };
 const mOf = (a: { x: number; y: number }, x: number, y: number): number => Math.hypot(a.x - x, a.y - y) * M;
 const senseM = (k: ThreatKind): number => THREAT_DEFINITIONS[k].sense * M;
-const speedM = (k: ThreatKind): number => THREAT_DEFINITIONS[k].speed * M;
+/** 拍1つ分の歩幅（m）：moveThreats の 動作 Tick ごとの speed × MOTION_SCALE を、拍の動作 Tick の数だけ */
+const speedM = (k: ThreatKind): number => THREAT_DEFINITIONS[k].speed * MOTION_SCALE * ticksPerBeat(state) * M;
 /** 1回動かして脅威の位置を返す（tide 以外は同じ条件） */
 function once(kind: ThreatKind, x: number, y: number, people: Array<{ i: number; x: number; y: number; food?: number }>, tide = 0.5): { x: number; y: number } {
   world(people);
@@ -80,13 +87,44 @@ function once(kind: ThreatKind, x: number, y: number, people: Array<{ i: number;
 }
 const same = (p: { x: number; y: number }, q: { x: number; y: number }): boolean => Math.abs(p.x - q.x) < 1e-12 && Math.abs(p.y - q.y) < 1e-12;
 
-const ex = 0.4, ey = 0.7; // 塩食いウツボ（rangeY 0.58〜0.82）
+/**
+ * 2026-12-24 の地理の再構築で y は地形の段ではなくなった。脅威は入れる段（rangeLevel）の内でしか歩けないので、
+ * 半径 rM の内の段がすべて [lo, hi] の所を、始まりの土地に近い順に探して置く（決定的）
+ */
+function flatSpot(lo: number, hi: number, rM: number): { x: number; y: number } {
+  const h = homeland();
+  const r = rM / M, step0 = 0.05;
+  const inside = (x: number, y: number): boolean => {
+    for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) {
+      if (Math.hypot(i, j) > 4) continue;
+      const L = terrainLevelAt(x + (i * r) / 4, y + (j * r) / 4);
+      if (L < lo || L > hi) return false;
+    }
+    return true;
+  };
+  for (let n = 0; n * step0 < WORLD_SPAN; n++)
+    for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
+      if (Math.max(Math.abs(i), Math.abs(j)) !== n) continue;
+      const x = h.x + i * step0, y = h.y + j * step0;
+      if (x > 1.5 && x < WORLD_SPAN - 0.5 && y > 1.5 && y < WORLD_SPAN - 0.5 && inside(x, y)) return { x, y };
+    }
+  throw new Error(`段 ${lo}〜${hi} の平らな所がない（未検証）`);
+}
+// 塩食いウツボ（段 0.58〜0.82）の所。記憶クラゲ（6b は退くので段で切られない）もここ
+const { x: ex, y: ey } = flatSpot(0.64, 0.78, 200);
+// 二息ガニ（段 0.44〜0.7）の所
+const crabAt = flatSpot(0.5, 0.68, 150);
+// 霧狼（段 0.14〜0.5）の所
+const wolf = flatSpot(0.25, 0.4, 250);
+/** 人がいない場合の脅威が実際に動いたか（「同じ動き」の比べが、動かないもの同士の空の成立にならないための対照） */
+const moved2 = (p: { x: number; y: number }, x: number, y: number): boolean => mOf(p, x, y) > 1;
 // 1. 知覚の内の人へ向かう
 {
   const d = senseM('salt_eel') * 0.6;
   const r = once('salt_eel', ex, ey, [{ i: 0, x: ex + d / M, y: ey }]);
   const moved = mOf(r, ex, ey);
   const toward = r.x > ex && Math.abs(r.y - ey) < 1e-9;
+  out.push(`0. 前提：置いた所の段 ${terrainLevelAt(ex, ey).toFixed(3)}（塩食いウツボ）・${terrainLevelAt(wolf.x, wolf.y).toFixed(3)}（霧狼）、人を退避させる隅までの距離 ${Math.min(mOf({ x: FAR, y: FAR }, ex, ey), mOf({ x: FAR, y: FAR }, wolf.x, wolf.y)).toFixed(0)}m ${ok(Math.min(mOf({ x: FAR, y: FAR }, ex, ey), mOf({ x: FAR, y: FAR }, wolf.x, wolf.y)) > 3 * senseM('abyss_wyrm') / 2)}`);
   out.push(`1. 知覚（${senseM('salt_eel').toFixed(0)}m）の内 ${d.toFixed(0)}m の人へ：動いた距離 ${moved.toFixed(1)}m（歩幅 ${speedM('salt_eel').toFixed(1)}m）、人の方へ=${toward} ${ok(toward && moved <= speedM('salt_eel') * 1.0001 && moved > 0)}`);
 }
 // 2. 知覚の外の人（いちばん近い人・集まり・蓄えのいちばん多い人）には反応しない：人がいない場合と同じ動き
@@ -95,14 +133,14 @@ const ex = 0.4, ey = 0.7; // 塩食いウツボ（rangeY 0.58〜0.82）
   const ctl = once('salt_eel', ex, ey, []);
   const near = once('salt_eel', ex, ey, [{ i: 0, x: ex + (s * 1.1) / M, y: ey, food: 9 }]);
   const crowd = once('salt_eel', ex, ey, [0, 1, 2, 3].map((i) => ({ i, x: ex + (s * 1.5 + i * 20) / M, y: ey, food: 9 })));
-  out.push(`2a. 知覚の外（${(s * 1.1).toFixed(0)}m）の人（蓄え大）：人がいない場合と同じ動き=${same(near, ctl)} ${ok(same(near, ctl))}`);
-  out.push(`2b. 知覚の外（${(s * 1.5).toFixed(0)}m〜）に4人の集まり（蓄え大）：人がいない場合と同じ動き=${same(crowd, ctl)} ${ok(same(crowd, ctl))}`);
-  const crabCtl = once('twobreath_crab', 0.3, 0.6, []);
-  const crab = once('twobreath_crab', 0.3, 0.6, [{ i: 0, x: 0.3 + (senseM('twobreath_crab') * 1.2) / M, y: 0.6, food: 20 }, { i: 1, x: 0.5, y: 0.5, food: 50 }]);
-  out.push(`2c. 二息ガニ：知覚の外の蓄えの多い人と、倉庫の位置（0.5,0.5）の人：人がいない場合と同じ動き=${same(crab, crabCtl)} ${ok(same(crab, crabCtl))}`);
-  const wolfCtl = once('mist_wolf', 0.4, 0.2, []);
-  const wolf = once('mist_wolf', 0.4, 0.2, [0, 1, 2].map((i) => ({ i, x: 0.4 + (senseM('mist_wolf') * 1.3 + i * 10) / M, y: 0.2 + 0.0, food: 3 })));
-  out.push(`2d. 霧狼：知覚の外の集まり：人がいない場合と同じ動き=${same(wolf, wolfCtl)} ${ok(same(wolf, wolfCtl))}`);
+  out.push(`2a. 知覚の外（${(s * 1.1).toFixed(0)}m）の人（蓄え大）：人がいない場合と同じ動き=${same(near, ctl)} ${ok(same(near, ctl) && moved2(ctl, ex, ey))}`);
+  out.push(`2b. 知覚の外（${(s * 1.5).toFixed(0)}m〜）に4人の集まり（蓄え大）：人がいない場合と同じ動き=${same(crowd, ctl)} ${ok(same(crowd, ctl) && moved2(ctl, ex, ey))}`);
+  const crabCtl = once('twobreath_crab', crabAt.x, crabAt.y, []);
+  const crab = once('twobreath_crab', crabAt.x, crabAt.y, [{ i: 0, x: crabAt.x + (senseM('twobreath_crab') * 1.2) / M, y: crabAt.y, food: 20 }, { i: 1, x: 0.5, y: 0.5, food: 50 }]);
+  out.push(`2c. 二息ガニ：知覚の外の蓄えの多い人と、倉庫の位置（0.5,0.5）の人：人がいない場合と同じ動き=${same(crab, crabCtl)} ${ok(same(crab, crabCtl) && moved2(crabCtl, crabAt.x, crabAt.y))}`);
+  const wolfCtl = once('mist_wolf', wolf.x, wolf.y, []);
+  const wolfSeen = once('mist_wolf', wolf.x, wolf.y, [0, 1, 2].map((i) => ({ i, x: wolf.x + (senseM('mist_wolf') * 1.3 + i * 10) / M, y: wolf.y, food: 3 })));
+  out.push(`2d. 霧狼：知覚の外の集まり：人がいない場合と同じ動き=${same(wolfSeen, wolfCtl)} ${ok(same(wolfSeen, wolfCtl) && moved2(wolfCtl, wolf.x, wolf.y))}`);
 }
 // 3. 知覚の内から外へ人が出た次の1歩：今の位置を追わない
 {
@@ -110,7 +148,7 @@ const ex = 0.4, ey = 0.7; // 塩食いウツボ（rangeY 0.58〜0.82）
   const ctl = once('salt_eel', ex, ey, []);
   const a = once('salt_eel', ex, ey, [{ i: 0, x: ex + (s * 0.5) / M, y: ey }]);
   const b = once('salt_eel', ex, ey, [{ i: 0, x: ex + (s * 3) / M, y: ey }]);
-  out.push(`3. 人が知覚の内（${(s * 0.5).toFixed(0)}m）では向かい（${!same(a, ctl)}）、知覚の外（${(s * 3).toFixed(0)}m）へ出た後は人がいない場合と同じ動き=${same(b, ctl)} ${ok(!same(a, ctl) && same(b, ctl))}`);
+  out.push(`3. 人が知覚の内（${(s * 0.5).toFixed(0)}m）では向かい（${!same(a, ctl)}）、知覚の外（${(s * 3).toFixed(0)}m）へ出た後は人がいない場合と同じ動き=${same(b, ctl)} ${ok(!same(a, ctl) && same(b, ctl) && moved2(ctl, ex, ey))}`);
 }
 // 4. ガニは知覚している人のうち蓄えのいちばん多い人からだけ取る
 {
@@ -134,13 +172,17 @@ const ex = 0.4, ey = 0.7; // 塩食いウツボ（rangeY 0.58〜0.82）
 // 5. 帰る時：保持している巣へ（巣がなければ棲み家の側の縁へ）。そばの人へは向かわない
 {
   world([{ i: 0, x: ex + 60 / M, y: ey }]);
-  const edgeUp = THREAT_DEFINITIONS.salt_eel.spawnLevel[1] < 0.5;
+  // 棲み家の側の縁の段（ThreatSystem.homeEdge と同じ形）へ、四方で最も近い所を目指す
+  const def = THREAT_DEFINITIONS.salt_eel;
+  const edgeUp = def.spawnLevel[1] < 0.5;
+  const aimLevel = edgeUp ? def.spawnLevel[0] - 0.04 - 0.01 : def.spawnLevel[1] + 0.04 + 0.01;
+  const aim = nearestAtLevel(ex, ey, aimLevel);
   const t = threat('salt_eel', ex, ey, { retreating: true });
-  const y0 = t.y;
   step();
-  const moved = mOf(t, ex, y0);
-  const edgeOk = edgeUp ? t.y < y0 : t.y > y0;
-  out.push(`5a. 帰る（巣なし）：そば 60m の人がいても、動きは棲み家の側の縁の方向のみ（x 不変=${t.x === ex}、縁の向き=${edgeOk}）、歩幅 ${moved.toFixed(1)}m（既存の ×1.2 = ${(speedM('salt_eel') * 1.2).toFixed(1)}m） ${ok(t.x === ex && edgeOk && moved <= speedM('salt_eel') * 1.2 * 1.0001)}`);
+  const moved = mOf(t, ex, ey);
+  const cos = ((t.x - ex) * (aim.x - ex) + (t.y - ey) * (aim.y - ey)) / (Math.hypot(t.x - ex, t.y - ey) * Math.hypot(aim.x - ex, aim.y - ey));
+  const toEdge = edgeUp ? levelOf(t) < levelOf({ x: ex, y: ey }) : levelOf(t) > levelOf({ x: ex, y: ey });
+  out.push(`5a. 帰る（巣なし）：そば 60m の人がいても、動きは棲み家の側の縁（段 ${aimLevel.toFixed(2)} の所）の方向（内積 ${cos.toFixed(4)}、段が縁の側へ=${toEdge}）、歩幅 ${moved.toFixed(1)}m（拍1つの ×1.2 = ${(speedM('salt_eel') * 1.2).toFixed(1)}m） ${ok(cos > 0.9999 && toEdge && moved > 0 && moved <= speedM('salt_eel') * 1.2 * 1.0001)}`);
   // 保持している巣
   world([{ i: 0, x: ex, y: ey - 60 / M }]);
   const den = { id: 9001, x: ex - 400 / M, y: ey + 0.02, radius: 0.005, nest: {} } as unknown as (typeof state.space.places)[number];
@@ -156,14 +198,20 @@ const ex = 0.4, ey = 0.7; // 塩食いウツボ（rangeY 0.58〜0.82）
 // 6. 既存の生理・環境の優先は、近くの人がいても保たれる
 {
   const sat = THREAT_DEFINITIONS.salt_eel.satiety;
-  world([{ i: 0, x: ex + 50 / M, y: ey }]);
-  const t = threat('salt_eel', ex, ey, { fed: sat * 2 });
-  step();
-  out.push(`6a. 満ちた脅威（fed ≧ satiety）：近くの人（50m）がいても退く（retreating=${t.retreating}）、人へ向かわず x 不変=${t.x === ex} ${ok(t.retreating && t.x === ex)}`);
-  world([{ i: 0, x: ex + 50 / M, y: ey }]);
-  const j = threat('memory_jelly', ex, ey);
-  step(0.3);
-  out.push(`6b. 記憶クラゲ：潮が引くと（0.3）近くの人（50m）がいても退く（retreating=${j.retreating}）、人へ向かわず x 不変=${j.x === ex} ${ok(j.retreating && j.x === ex)}`);
+  // 退く先は段の縁（x は保たれない）。「人へ向かわない」は、人がいない場合と同じ動きで確かめる
+  const retreatRun = (kind: ThreatKind, near: boolean, tide: number, fed = 0): { x: number; y: number; retreating: boolean } => {
+    world(near ? [{ i: 0, x: ex + 50 / M, y: ey }] : []);
+    tid = 100;
+    const t = threat(kind, ex, ey, { fed });
+    step(tide);
+    return { x: t.x, y: t.y, retreating: t.retreating };
+  };
+  const full = retreatRun('salt_eel', true, 0.5, sat * 2);
+  const fullCtl = retreatRun('salt_eel', false, 0.5, sat * 2);
+  out.push(`6a. 満ちた脅威（fed ≧ satiety）：近くの人（50m）がいても退く（retreating=${full.retreating}）、人へ向かわず人がいない場合と同じ動き=${same(full, fullCtl)} ${ok(full.retreating && same(full, fullCtl) && moved2(full, ex, ey))}`);
+  const jelly = retreatRun('memory_jelly', true, 0.3);
+  const jellyCtl = retreatRun('memory_jelly', false, 0.3);
+  out.push(`6b. 記憶クラゲ：潮が引くと（0.3）近くの人（50m）がいても退く（retreating=${jelly.retreating}）、人へ向かわず人がいない場合と同じ動き=${same(jelly, jellyCtl)} ${ok(jelly.retreating && same(jelly, jellyCtl) && moved2(jelly, ex, ey))}`);
   world([{ i: 0, x: ex + 50 / M, y: ey }]);
   const e = threat('salt_eel', ex, ey);
   e.bornTick = state.tick - 241;
@@ -175,7 +223,7 @@ const ex = 0.4, ey = 0.7; // 塩食いウツボ（rangeY 0.58〜0.82）
   const s = senseM('salt_eel');
   const sp = THREAT_DEFINITIONS.salt_eel.speed;
   /** 追従する個体（先頭より先に処理される＝先頭がまだ動く前）の動いた後の位置。先頭の置き方・状態・人の有無だけを変える */
-  const follow = (leaderAt: { x: number; y: number } | null, o: { retreating?: boolean; people?: Array<{ i: number; x: number; y: number }> } = {}): { x: number; y: number; retreating: boolean } => {
+  const follow = (leaderAt: { x: number; y: number } | null, o: { retreating?: boolean; people?: Array<{ i: number; x: number; y: number }>; oneTick?: boolean } = {}): { x: number; y: number; retreating: boolean } => {
     world(o.people ?? []);
     tid = 100;
     const f = threat('salt_eel', ex, ey);
@@ -183,26 +231,32 @@ const ex = 0.4, ey = 0.7; // 塩食いウツボ（rangeY 0.58〜0.82）
       const l = threat('salt_eel', leaderAt.x, leaderAt.y, { retreating: o.retreating });
       f.leaderId = l.id;
     }
-    step();
+    if (o.oneTick) {
+      decide();
+      state.motionTick++;
+      moveThreats(state, 1, false);
+    } else step();
     return { x: f.x, y: f.y, retreating: f.retreating };
   };
   const ctl = follow(null);
   // 7a. 知覚の内（0.6×sense）の先頭：既存の寄り添い位置（id に依るずらし）へ向かう。歩幅の内
   const lx = ex + (s * 0.6) / M;
+  const a1 = follow({ x: lx, y: ey }, { oneTick: true });
   const a = follow({ x: lx, y: ey });
   const gx = lx + ((101 % 5) - 2) * 0.012, gy = ey;
   const d = Math.hypot(gx - ex, gy - ey);
-  const ex1 = ex + ((gx - ex) / d) * Math.min(sp, d), ey1 = ey + ((gy - ey) / d) * Math.min(sp, d);
-  out.push(`7a. 群れの先頭が知覚の内（${(s * 0.6).toFixed(0)}m）：既存の寄り添い位置（ずらし ${(((101 % 5) - 2) * 0.012 * M).toFixed(0)}m）の方へ動く（予想との差 ${(Math.hypot(a.x - ex1, a.y - ey1) * M).toExponential(1)}m、動き ${mOf(a, ex, ey).toFixed(1)}m、人がいない場合と違う=${!same(a, ctl)}） ${ok(Math.hypot(a.x - ex1, a.y - ey1) < 1e-12 && !same(a, ctl))}`);
+  const st1 = sp * MOTION_SCALE; // 動作 1 Tick の歩幅
+  const ex1 = ex + ((gx - ex) / d) * Math.min(st1, d), ey1 = ey + ((gy - ey) / d) * Math.min(st1, d);
+  out.push(`7a. 群れの先頭が知覚の内（${(s * 0.6).toFixed(0)}m）：既存の寄り添い位置（ずらし ${(((101 % 5) - 2) * 0.012 * M).toFixed(0)}m）の方へ動く（動作 1 Tick の予想との差 ${(Math.hypot(a1.x - ex1, a1.y - ey1) * M).toExponential(1)}m、拍1つの動き ${mOf(a, ex, ey).toFixed(1)}m、人がいない場合と違う=${!same(a, ctl)}） ${ok(Math.hypot(a1.x - ex1, a1.y - ey1) < 1e-12 && moved2(a, ex, ey) && !same(a, ctl))}`);
   // 7b. 知覚の外の先頭：先頭がいない場合と同じ動き（先頭の位置・向き・退却の状態を使わない）
   const farA = follow({ x: ex + (s * 1.05) / M, y: ey });
   const farB = follow({ x: ex - (s * 1.5) / M, y: ey - 0.05 });
   const farC = follow({ x: ex + (s * 1.05) / M, y: ey }, { retreating: true });
   const farD = follow({ x: ex + 0.3, y: ey }, { retreating: true });
-  out.push(`7b. 知覚の外の先頭（${(s * 1.05).toFixed(0)}m／反対側 ${(s * 1.5).toFixed(0)}m・別の高さ／退却中／遠方 ${(0.3 * M).toFixed(0)}m 退却中）：先頭がいない場合と同じ動き=${same(farA, ctl)}／${same(farB, ctl)}／${same(farC, ctl)}／${same(farD, ctl)} ${ok(same(farA, ctl) && same(farB, ctl) && same(farC, ctl) && same(farD, ctl))}`);
+  out.push(`7b. 知覚の外の先頭（${(s * 1.05).toFixed(0)}m／反対側 ${(s * 1.5).toFixed(0)}m・別の高さ／退却中／遠方 ${(0.3 * M).toFixed(0)}m 退却中）：先頭がいない場合と同じ動き=${same(farA, ctl)}／${same(farB, ctl)}／${same(farC, ctl)}／${same(farD, ctl)} ${ok(moved2(ctl, ex, ey) && same(farA, ctl) && same(farB, ctl) && same(farC, ctl) && same(farD, ctl))}`);
   // 7c. 知覚の内でも退いている先頭は追わない（既存の条件）
   const ret = follow({ x: lx, y: ey }, { retreating: true });
-  out.push(`7c. 知覚の内（${(s * 0.6).toFixed(0)}m）でも退いている先頭：追わない（先頭がいない場合と同じ動き=${same(ret, ctl)}） ${ok(same(ret, ctl))}`);
+  out.push(`7c. 知覚の内（${(s * 0.6).toFixed(0)}m）でも退いている先頭：追わない（先頭がいない場合と同じ動き=${same(ret, ctl)}） ${ok(moved2(ctl, ex, ey) && same(ret, ctl))}`);
   // 7d. 知覚している獲物は先頭より優先（先頭と人が同時に知覚の内）
   const px = ex - (s * 0.5) / M;
   const withPrey = follow(null, { people: [{ i: 0, x: px, y: ey }] });
@@ -235,7 +289,7 @@ const ex = 0.4, ey = 0.7; // 塩食いウツボ（rangeY 0.58〜0.82）
   step();
   const g = { x: t.x, y: t.y };
   state.agentGrid = null;
-  out.push(`9. 空間の区切り（agentGrid）あり／なし：脅威の動きが同じ=${same(g, noGrid)} ${ok(same(g, noGrid))}`);
+  out.push(`9. 空間の区切り（agentGrid）あり／なし：脅威の動きが同じ=${same(g, noGrid)}（動いた ${mOf(g, ex, ey).toFixed(1)}m） ${ok(same(g, noGrid) && moved2(g, ex, ey))}`);
 }
 
 console.log('# 脅威の側の知覚の構造確認（強制した状態。実走の事例ではない）');

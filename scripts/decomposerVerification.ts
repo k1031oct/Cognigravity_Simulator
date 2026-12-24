@@ -19,6 +19,7 @@ import { SeededRandom } from '../src/utils/prng';
 import { depositRemains } from '../src/engine/DecomposerEngine';
 import { processRenown, rememberEvent, RENOWN_REVIEW_TICKS } from '../src/engine/Renown';
 import { newPacket } from '../src/engine/InformationPropagation';
+import { stepBeat } from './timescale/clock';
 
 const SEEDS: readonly number[] = [1000, 1333, 2026, 7];
 const TICKS = 6000;
@@ -63,7 +64,7 @@ function runNaturalRuns(): void {
     let wn = 0;
     let wh = 0;
     for (let t = 0; t < TICKS; t++) {
-      engine.step();
+      stepBeat(engine);
       const st = engine.getState();
       const d = st.ecosystem.decomposer;
       if (t % 10 === 0) {

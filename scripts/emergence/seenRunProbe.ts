@@ -13,6 +13,7 @@ import { setMeterCompare } from '../../src/engine/MeterScope';
 import { perceivesPerson } from '../../src/engine/InterpreterSense';
 import { FORCE_REFERENCE_SIDE_M } from '../../src/models/AgentInteraction';
 import type { WorldAgent } from '../../src/models/WorldAgent';
+import { stepBeat } from '../timescale/clock';
 declare const process: { argv: string[] };
 setMeterCompare(true);
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
@@ -41,7 +42,7 @@ const close = (key: string) => {
 };
 const t0 = Date.now();
 for (let t = 0; t < ticks; t++) {
-  engine.step();
+  stepBeat(engine);
   const k = FORCE_REFERENCE_SIDE_M / state.scale.sizeM;
   const seen = new Set<string>();
   const hl: WorldAgent[] = [];

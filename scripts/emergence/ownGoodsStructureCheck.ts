@@ -28,13 +28,14 @@ import { ownPriceSignal, processUnsold } from '../../src/engine/Trade';
 import { noteSale } from '../../src/engine/Skills';
 import { FOOD_DAY_TICKS } from '../../src/data/ecologyAndIndustries';
 import type { WorldAgent } from '../../src/models/WorldAgent';
+import { runBeats } from '../timescale/clock';
 
 declare const process: { exitCode?: number };
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const out: string[] = [];
 let bad = 0;
 const ok = (c: boolean): string => {

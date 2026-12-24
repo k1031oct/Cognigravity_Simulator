@@ -11,6 +11,7 @@
  * - 細かい層：平均が粗い値と同じになり、世界の状態を変えない
  */
 
+import { BEAT_SECONDS } from '../src/data/timeScale';
 import { createInitialWorldState, computeEnvClocks, type SimulationWorldState } from '../src/models/WorldState';
 import { WorldAgent } from '../src/models/WorldAgent';
 import { SeededRandom } from '../src/utils/prng';
@@ -53,6 +54,7 @@ function fieldScenario(seed: number): string {
   let swing = { peak: [1, -1], sea: [1, -1] };
   for (let t = 0; t < 960; t++) {
     state.tick++;
+    state.calendarSec = state.tick * BEAT_SECONDS; // 環境は暦の時刻から決まる
     const env = computeEnvClocks(state);
     stepCoarseField(state.space, env, seed, state.tick);
     const f = state.space.field;

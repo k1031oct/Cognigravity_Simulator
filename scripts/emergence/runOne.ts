@@ -37,6 +37,7 @@ import { baseBuildSummary } from '../../src/engine/BaseBuildMeter';
 import { familyMeterSummary } from '../../src/engine/FamilyMeter';
 import { originSnapshot } from '../../src/engine/NativeOrigin';
 import { summarizePlots } from '../../src/engine/LandPlots';
+import { stepBeat } from '../timescale/clock';
 
 // 全知の判定との比較の測定（全脅威・全人口にまたがる走査）は、測定の実行でだけ on（METER_COMPARE=0 で off。off でも判断・移動・乱数は同じ）
 setMeterCompare(process.env.METER_COMPARE !== '0');
@@ -75,7 +76,7 @@ const placeTrack = newPlaceTrack();
 const t0 = performance.now();
 for (let i = 0; i < ticks; i++) {
   const s = performance.now();
-  engine.step();
+  stepBeat(engine);
   ms[i] = performance.now() - s;
   pop[i] = state.agents.length;
   const now = new Map(state.agents.map((a) => [a.id, a]));

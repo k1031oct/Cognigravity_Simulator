@@ -16,6 +16,7 @@ import { reviewTerritories } from '../src/engine/TerritorySystem';
 import { economyTerritoryOf } from '../src/engine/LocalEconomy';
 import { gatherPlace } from '../src/engine/Venues';
 import { territoryLabel } from '../src/models/TerritoryTypes';
+import { stepBeat } from './timescale/clock';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) throw new Error(`検証失敗: ${message}`);
@@ -123,7 +124,7 @@ function verifyDeterminismAndRun(): void {
     const engine = new SimulationEngine(new WorldConfigRepository(), history, 4242);
     let peak = 0;
     for (let t = 0; t < ticks; t++) {
-      engine.step();
+      stepBeat(engine);
       peak = Math.max(peak, engine.getState().agents.filter((a) => a.species === 'human').length);
     }
     return { csv: history.exportToCsvString(), st: engine.getState(), peak };

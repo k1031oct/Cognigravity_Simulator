@@ -21,11 +21,13 @@ import { applyAgentInteractionsAndMovement } from '../../src/models/AgentInterac
 import { newDwelling } from '../../src/engine/Exposure';
 import { moveIn, processFamilies } from '../../src/engine/Family';
 import { SeededRandom } from '../../src/utils/prng';
+import { beginReactions } from '../../src/engine/ReactionMove';
+import { moveOneBeat, runBeats } from '../timescale/clock';
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const rng = new SeededRandom(7);
 const out: string[] = [];
 const ok = (c: boolean): string => (c ? '成立' : '【不成立】');
@@ -77,14 +79,23 @@ setup(0.04, 0.2, 0.7);
 KID.energy = 20;
 const t4 = decideAgentTarget(KID, env(DAY), state, rng);
 out.push(`4. 働けない子の体力が 35 未満（身体・環境が先に決める経路）：目標 (${t4.x.toFixed(3)}, ${t4.y.toFixed(3)}) 意図「${KID.intent}」 は今いる場所（遠い行き先へ向かわない） ${ok(stays(t4))}`);
-// 5
-setup(0.04, 0.3, 0.5);
-NEIGH.x = 0.3 + 0.002; NEIGH.y = 0.5;
-const tt = decideAgentTarget(KID, env(DAY), state, rng);
-const p1 = { x: KID.x, y: KID.y };
-const stayed5 = stays(tt);
-for (let i = 0; i < 5; i++) applyAgentInteractionsAndMovement(KID, { x: KID.x, y: KID.y }, env(DAY), state, rng);
-out.push(`5. 留まる目標（目標＝本人の位置）で、約 12m（間合いの内）に人がいる：5 Tick 後の位置の変化 ${(dist(KID, p1) * state.scale.sizeM).toFixed(1)}m（既存の通常移動の間合い・W の接近が働く＝座標を固定していない）${ok(stayed5 && dist(KID, p1) > 0)}`);
+// 5（拍ごとの相互作用は歩みを置くだけ。座標は動作の移動が動かすので、拍1つ分ずつ歩かせる）
+const nudge = (neighM: number): { stayed: boolean; movedM: number } => {
+  setup(0.04, 0.3, 0.5);
+  NEIGH.x = 0.3 + neighM / state.scale.sizeM; NEIGH.y = 0.5;
+  const tt = decideAgentTarget(KID, env(DAY), state, rng);
+  const p1 = { x: KID.x, y: KID.y };
+  const stayed = stays(tt);
+  beginReactions(state);
+  for (let i = 0; i < 5; i++) {
+    applyAgentInteractionsAndMovement(KID, { x: KID.x, y: KID.y }, env(DAY), state, rng);
+    moveOneBeat(state, KID);
+  }
+  return { stayed, movedM: dist(KID, p1) * state.scale.sizeM };
+};
+const near5 = nudge(12);
+const alone5 = nudge(2000);
+out.push(`5. 留まる目標（目標＝本人の位置）で、約 12m（間合いの内）に人がいる：5 拍後の位置の変化 ${near5.movedM.toFixed(1)}m、約 2000m なら ${alone5.movedM.toFixed(1)}m（既存の通常移動の間合い・W の接近が働く＝座標を固定していない）${ok(near5.stayed && near5.movedM > 0 && alone5.movedM === 0)}`);
 // 6
 setup(0.04, 0.2, 0.7);
 const snap = state.agents.map((x) => [x.x, x.y] as const);

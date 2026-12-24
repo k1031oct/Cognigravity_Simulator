@@ -23,6 +23,7 @@ import { SimulationHistoryRepository } from '../src/repositories/SimulationHisto
 import { SimulationEngine } from '../src/engine/SimulationEngine';
 import { FOOD_DAY_TICKS } from '../src/data/ecologyAndIndustries';
 import { metersToNorm } from '../src/data/worldScale';
+import { runBeats } from './timescale/clock';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) throw new Error(`検証失敗: ${message}`);
@@ -109,10 +110,10 @@ function scenes(): string {
 
 function natural(seed: number): { text: string; key: string } {
   const e = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), seed);
-  for (let t = 0; t < 600; t++) e.step();
+  runBeats(e, 600);
   const st = e.getState();
   const ids = POLICY_ORDER.map((p, i) => insertPlayer(st, p, { x: 0.15 + i * 0.1, y: 0.45 }).id);
-  for (let t = 0; t < 800; t++) e.step();
+  runBeats(e, 800);
   const s = e.getState();
   const trust: string[] = [];
   for (const rec of s.players.list) {

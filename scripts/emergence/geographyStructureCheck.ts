@@ -6,7 +6,7 @@
  *       y だけを渡す帯域の関数、data/biomes からの bandAt の読み込み）
  *   G3. 帯域を引く関数は Geography の bandAt / classifyBiome だけ（他のファイルに帯域を決める関数の定義がない）
  *   G4. 同じシードで同じ地図（地理を二度作る・世界の状態を二度作る）。別のシードでは違う地図。ティックを進めても地図が動かない
- *   G5. 川は源から海（または別の川）へ、標高が必ず下って流れる。海に届く川がある
+ *   G5. 川は源から海（または別の川・湖）へ、標高が必ず下って流れる。海に届く川がある
  *   G6. classifyBiome の例（海の深さ・海岸の近さ・川べりで帯域が変わる）
  *
  * 使い方: npx tsx scripts/emergence/geographyStructureCheck.ts
@@ -22,6 +22,7 @@ import { createInitialWorldState } from '../../src/models/WorldState';
 import { WorldConfigRepository } from '../../src/repositories/WorldConfigRepository';
 import { SimulationHistoryRepository } from '../../src/repositories/SimulationHistoryRepository';
 import { SimulationEngine } from '../../src/engine/SimulationEngine';
+import { runBeats } from '../timescale/clock';
 
 const out: string[] = [];
 let ok = true;
@@ -99,23 +100,34 @@ const w2 = createInitialWorldState(1000);
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const before = hashGeo(geographyFor(1000));
 const h0 = hashNums(engine.getState().space.terrain.height);
-for (let t = 0; t < 200; t++) engine.step();
+runBeats(engine, 200);
 const after = hashGeo(geographyFor(1000));
 const h1 = hashNums(engine.getState().space.terrain.height);
 check('G4.', a1 === a2 && a1 !== b1 && hashNums(w1.space.terrain.height) === hashNums(w2.space.terrain.height) && before === after && h0 === h1,
-  `同じシード ${a1}=${a2}、別のシード ${b1}、世界の地面の高さ二度=${hashNums(w1.space.terrain.height) === hashNums(w2.space.terrain.height)}、200 Tick の前後で地図 ${before}→${after}・地面の高さ ${h0}→${h1}`);
+  `同じシード ${a1}=${a2}、別のシード ${b1}、世界の地面の高さ二度=${hashNums(w1.space.terrain.height) === hashNums(w2.space.terrain.height)}、200 拍の前後で地図 ${before}→${after}・地面の高さ ${h0}→${h1}`);
 
 // G5
 const g = generateGeography(1000);
 let downhill = true;
 let ends = true;
+let upSteps = 0;
+let flatSteps = 0;
+let maxUpM = 0;
 for (const r of g.rivers) {
   const land = r.cells.filter((i) => g.river[i] === 1);
-  for (let k = 1; k < land.length; k++) if (!(g.elevation[land[k]] < g.elevation[land[k - 1]])) downhill = false;
+  for (let k = 1; k < land.length; k++)
+    if (!(g.elevation[land[k]] < g.elevation[land[k - 1]])) {
+      downhill = false;
+      const d = g.elevation[land[k]] - g.elevation[land[k - 1]];
+      if (d > 0) upSteps++;
+      else flatSteps++;
+      maxUpM = Math.max(maxUpM, d);
+    }
   const last = r.cells[r.cells.length - 1];
-  if (!(g.sea[last] === 1 || g.river[last] === 1 || g.elevation[last] < 0)) ends = false;
+  // 湖は川の続き（Geography の川べりの距離と同じ扱い。湖の升は river が 0 になる）
+  if (!(g.sea[last] === 1 || g.river[last] === 1 || g.lakeDepth[last] > 0 || g.elevation[last] < 0)) ends = false;
 }
-check('G5.', downhill && ends && g.rivers.some((r) => r.toSea), `川 ${g.rivers.length} 本（海へ ${g.rivers.filter((r) => r.toSea).length}・合流 ${g.rivers.filter((r) => !r.toSea).length}）、陸の上で標高が必ず下る=${downhill}、終わりが海か川=${ends}、源の列 ${g.rivers.map((r) => r.cells[0] % GEO_COLS).join(',')}`);
+check('G5.', downhill && ends && g.rivers.some((r) => r.toSea), `川 ${g.rivers.length} 本（海へ ${g.rivers.filter((r) => r.toSea).length}・合流 ${g.rivers.filter((r) => !r.toSea).length}）、陸の上で標高が必ず下る=${downhill}（上りの段 ${upSteps}・最大 ${maxUpM.toFixed(2)}m、同じ高さの段 ${flatSteps}）、終わりが海か川か湖=${ends}、源の列 ${g.rivers.map((r) => r.cells[0] % GEO_COLS).join(',')}`);
 
 // G6
 const ex: [string, number, boolean, number, number, number][] = [

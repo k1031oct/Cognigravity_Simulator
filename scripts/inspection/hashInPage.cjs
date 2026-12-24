@@ -1,6 +1,23 @@
 /**
- * 検査で共有：ページの中で世界の状態の SHA-256 を求める関数（uiCheck.cjs・povCheck.cjs）
+ * 検査で共有：ページの中で世界を拍で進める関数と、世界の状態の SHA-256 を求める関数
  */
+/** 暦の拍の長さ（暦秒。src/data/timeScale.ts の BEAT_SECONDS） */
+const BEAT_SECONDS = 360;
+
+/**
+ * 世界を拍 beat まで進める（scripts/timescale/clock.ts の stepBeat を繰り返すのと同じ Tick で終わる）。
+ * window.__cgInspect.step(k) は動作の k Tick（1 Tick ＝ 1秒）。拍 n の処理をするのは、暦秒が (n-1)×BEAT_SECONDS を超える最初の Tick
+ */
+const stepToBeat = (page, beat) =>
+  page.evaluate(
+    ([n, len]) => {
+      const insp = window.__cgInspect;
+      for (let st = insp.state(); st.tick < n; st = insp.state()) insp.step(Math.max(1, Math.floor(((n - 1) * len - st.calendarSec) / st.dayPace) + 1));
+    },
+    [beat, BEAT_SECONDS]
+  );
+/** 今から拍を n 回進める */
+const stepBeats = async (page, n) => stepToBeat(page, (await page.evaluate(() => window.__cgInspect.state().tick)) + n);
 /** ページの中で世界の状態を丸ごとたどって SHA-256 にする（scripts/parallel/stateHash.mjs と同じたどり方。UI だけの selectedId は除く） */
 const HASH_IN_PAGE = async () => {
   const st = window.__cgInspect.state();
@@ -62,7 +79,7 @@ const HASH_IN_PAGE = async () => {
     o += p.length;
   }
   const d = new Uint8Array(await crypto.subtle.digest('SHA-256', all));
-  return { tick: st.tick, hash: [...d].map((b) => b.toString(16).padStart(2, '0')).join('') };
+  return { tick: st.tick, motionTick: st.motionTick, hash: [...d].map((b) => b.toString(16).padStart(2, '0')).join('') };
 };
 
-module.exports = { HASH_IN_PAGE };
+module.exports = { HASH_IN_PAGE, stepToBeat, stepBeats };

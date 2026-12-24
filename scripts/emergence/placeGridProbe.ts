@@ -15,6 +15,7 @@ import { SimulationEngine } from '../../src/engine/SimulationEngine';
 import { setMechanisms } from '../../src/engine/Mechanisms';
 import { setMeterCompare } from '../../src/engine/MeterScope';
 import { geoIndex } from '../../src/models/Geography';
+import { stepBeat } from '../timescale/clock';
 
 declare const process: { argv: string[] };
 const seed = Number(process.argv[2] ?? 1000);
@@ -32,7 +33,7 @@ let last = 0;
 const t0 = Date.now();
 try {
   for (let t = 1; t <= ticks; t++) {
-    engine.step();
+    stepBeat(engine);
     last = t;
     const st = engine.getState();
     if (t % 10 === 0)

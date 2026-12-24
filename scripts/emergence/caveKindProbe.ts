@@ -11,6 +11,7 @@ import { setMechanisms } from '../../src/engine/Mechanisms';
 import { setMeterCompare } from '../../src/engine/MeterScope';
 import { elevationAt, geographyFor } from '../../src/models/Geography';
 import { heightAt } from '../../src/engine/space/Terrain';
+import { runBeats } from '../timescale/clock';
 
 declare const process: { argv: string[] };
 const seed = Number(process.argv[2] ?? 1000);
@@ -20,7 +21,7 @@ setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: nu
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), seed);
 const kinds = geographyFor(seed).caves.map((c) => c.kind);
 const ids = engine.getState().space.places.filter((p) => p.origin === 'natural').map((p) => p.id);
-for (let t = 0; t < ticks; t++) engine.step();
+runBeats(engine, ticks);
 const st = engine.getState();
 const rows = ids.map((id, n) => {
   const p = st.space.places.find((q) => q.id === id);

@@ -10,6 +10,7 @@
  * - 同じ場面は同じ結果になる（決定性）
  */
 
+import { FOOD_DAY_TICKS } from '../src/data/ecologyAndIndustries';
 import { createInitialWorldState, type SimulationWorldState } from '../src/models/WorldState';
 import { WorldAgent } from '../src/models/WorldAgent';
 import { SeededRandom } from '../src/utils/prng';
@@ -21,6 +22,7 @@ import { WorldConfigRepository } from '../src/repositories/WorldConfigRepository
 import { SimulationHistoryRepository } from '../src/repositories/SimulationHistoryRepository';
 import { SimulationEngine } from '../src/engine/SimulationEngine';
 import type { EnvClocks, Species } from '../src/models/types';
+import { runBeats } from './timescale/clock';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) throw new Error(`検証失敗: ${message}`);
@@ -81,9 +83,12 @@ function scenario(seed: number): { text: string; key: string } {
   assert(learnedLanguages(quick) === 1 && understanding(quick, 1) >= 0.8, '聞き続けても学習で実用水準に達しません');
   assert(understanding(slow, 1) < understanding(quick, 1), '知性と w2 が学びの速さに効いていません');
   const learned = understanding(quick, 1);
+  // 30生活日使わない（衰えは本人の生活日の境目＝年齢で区切る）
+  quick.age = Math.floor(quick.age / FOOD_DAY_TICKS) * FOOD_DAY_TICKS;
   for (let d = 0; d < 30; d++) {
-    state.tick += 40;
-    state.tick -= state.tick % 40;
+    quick.age += FOOD_DAY_TICKS;
+    state.tick += FOOD_DAY_TICKS;
+    state.tick -= state.tick % FOOD_DAY_TICKS;
     state.tick += 11;
     processLanguages(state);
   }
@@ -168,7 +173,7 @@ export function runLanguageVerification(): void {
   const b = scenario(6);
   assert(a.key === b.key, '同じ場面で言葉の結果が食い違います（決定性）');
   const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 4242);
-  for (let t = 0; t < 2400; t++) engine.step();
+  runBeats(engine, 2400);
   const st = engine.getState();
   const tongues = new Set(st.agents.filter((x) => x.species === 'human').map((x) => x.tongue));
   const births = st.languages.births;

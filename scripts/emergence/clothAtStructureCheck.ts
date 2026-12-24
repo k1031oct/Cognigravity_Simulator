@@ -13,11 +13,16 @@ import { setMechanisms } from '../../src/engine/Mechanisms';
 import { makeClothing } from '../../src/engine/Exposure';
 import { reachableBands } from '../../src/engine/Harvesting';
 import { getSpeciesDefinition } from '../../src/models/EcosystemGrid';
+import { homelandAtLevel, homelandX } from '../../src/models/Geography';
+import { runBeats } from '../timescale/clock';
+
+/** 地形の段 level の所へ置く（以前の世界の y は地形の段だった。始まりの土地の中で、横の位置は中ほど） */
+const atLevel = (a: { x: number; y: number }, level: number): void => { Object.assign(a, homelandAtLevel(homelandX(0.5), level)); };
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const sizeM = state.scale.sizeM;
 const cs = state.necessities.cloth;
 const defs = state.ecosystem.species.map((s) => ({ s, d: getSpeciesDefinition(s.speciesId) }));
@@ -30,12 +35,12 @@ for (const species of ['highlander', 'abyssal'] as const) {
   const sk = (a.skills as any).sew;
   const matSp = defs.filter(({ d }) => (d.product as string) === (species === 'highlander' ? 'mistMoss' : 'coral'));
   const bio = () => matSp.reduce((t, { s }) => t + s.patches.reduce((v, p) => v + p, 0), 0);
-  const inReach = (y: number) => { a.y = y; const r = reachableBands(a); return matSp.some(({ d }) => r.includes(d.band)); };
+  const inReach = (y: number) => { atLevel(a, y); const r = reachableBands(a); return matSp.some(({ d }) => r.includes(d.band)); };
   const yIn = ys.find(inReach), yOut = ys.find((y) => !inReach(y));
   out.push(`${species}: 材の帯 [${[...new Set(matSp.map(({ d }) => d.band))]}]`);
   if (yIn === undefined) { out.push(`${species}: 材の帯が手の届くyなし（未検証）`); continue; }
   const run = (label: string, self: boolean, offM: number, y: number, o: { zero?: boolean; energy?: number } = {}) => {
-    a.y = y; a.energy = o.energy ?? 100;
+    atLevel(a, y); a.energy = o.energy ?? 100;
     child.x = a.x + offM / sizeM; child.y = a.y; child.clothing = 0; child.clothingSpecies = undefined as any;
     a.clothing = 0; a.clothingSpecies = undefined as any;
     const w = self ? a : child;
@@ -44,7 +49,7 @@ for (const species of ['highlander', 'abyssal'] as const) {
     const eco0 = bio(), e0 = a.energy, sew0 = a.skills.sew?.uses ?? 0, key = self ? 'self' : 'child';
     const tries0 = cs.tries[key], made0 = cs.made[key], no0 = cs.noMaterial[key], tired0 = cs.tired[key], cm0 = state.necessities.clothingMade[species], ms0 = state.necessities.materialShort;
     const r = makeClothing(state, a, w);
-    out.push(`${species}/${self ? '自分の衣' : '子の衣'}/${label}（${self ? '本人' : `子は親から${offM}m`}。親y=${y.toFixed(2)}）: 戻り値${r} 生態系変化${(bio() - eco0).toFixed(4)} 親体力変化${a.energy - e0} sew+${(a.skills.sew?.uses ?? 0) - sew0} 衣=${w.clothing.toFixed(3)} 衣の種族${w.clothingSpecies ?? 'なし'} tries+${cs.tries[key] - tries0} tired+${cs.tired[key] - tired0} made+${cs.made[key] - made0} noMaterial+${cs.noMaterial[key] - no0} clothingMade+${state.necessities.clothingMade[species] - cm0} materialShort+${state.necessities.materialShort - ms0}`);
+    out.push(`${species}/${self ? '自分の衣' : '子の衣'}/${label}（${self ? '本人' : `子は親から${offM}m`}。親の段=${y.toFixed(2)}）: 戻り値${r} 生態系変化${(bio() - eco0).toFixed(4)} 親体力変化${a.energy - e0} sew+${(a.skills.sew?.uses ?? 0) - sew0} 衣=${w.clothing.toFixed(3)} 衣の種族${w.clothingSpecies ?? 'なし'} tries+${cs.tries[key] - tries0} tired+${cs.tired[key] - tired0} made+${cs.made[key] - made0} noMaterial+${cs.noMaterial[key] - no0} clothingMade+${state.necessities.clothingMade[species] - cm0} materialShort+${state.necessities.materialShort - ms0}`);
     defs.forEach(({ s }, i) => s.patches.splice(0, s.patches.length, ...saved[i]));
     a.clothing = 0; child.clothing = 0;
   };

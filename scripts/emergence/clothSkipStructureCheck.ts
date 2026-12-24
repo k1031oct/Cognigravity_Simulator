@@ -10,16 +10,21 @@ import { WorldConfigRepository } from '../../src/repositories/WorldConfigReposit
 import { SimulationHistoryRepository } from '../../src/repositories/SimulationHistoryRepository';
 import { SimulationEngine } from '../../src/engine/SimulationEngine';
 import { setMechanisms } from '../../src/engine/Mechanisms';
-import { makeClothing, processClothingCare } from '../../src/engine/Exposure';
+import { CARE_INTERVAL, makeClothing, processClothingCare } from '../../src/engine/Exposure';
 import { reachableBands } from '../../src/engine/Harvesting';
 import { getSpeciesDefinition } from '../../src/models/EcosystemGrid';
 import { isSocialBeing } from '../../src/models/SpeciesSociety';
 import { meterOf } from '../../src/engine/EmergenceMeter';
+import { homelandAtLevel, homelandX } from '../../src/models/Geography';
+import { runBeats } from '../timescale/clock';
+
+/** 地形の段 level の所へ置く（以前の世界の y は地形の段だった。始まりの土地の中で、横の位置は中ほど） */
+const atLevel = (a: { x: number; y: number }, level: number): void => { Object.assign(a, homelandAtLevel(homelandX(0.5), level)); };
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const sizeM = state.scale.sizeM;
 const ns = state.necessities;
 const defs = state.ecosystem.species.map((s) => ({ s, d: getSpeciesDefinition(s.speciesId) }));
@@ -33,15 +38,15 @@ for (const species of ['highlander', 'abyssal'] as const) {
   const [a, c1, c2, c3] = pool;
   const matSp = defs.filter(({ d }) => (d.product as string) === (species === 'highlander' ? 'mistMoss' : 'coral'));
   const bio = () => matSp.reduce((t, { s }) => t + s.patches.reduce((v, p) => v + p, 0), 0);
-  const inReach = (y: number) => { a.y = y; const r = reachableBands(a); return matSp.some(({ d }) => r.includes(d.band)); };
+  const inReach = (y: number) => { atLevel(a, y); const r = reachableBands(a); return matSp.some(({ d }) => r.includes(d.band)); };
   const yIn = ys.find(inReach), yOut = ys.find((y) => !inReach(y));
   if (yIn === undefined) { out.push(`${species}: 材の帯が手の届くyなし（未検証）`); continue; }
   const kids = [c1, c2, c3];
   const save = [a, ...kids].map((x) => ({ x, mo: x.motherId, fa: x.fatherId, age: x.age, ex: x.exposureLevel, cl: x.clothing, cs: x.clothingSpecies, px: x.x, py: x.y, en: x.energy, id: x.id }));
   const scenario = (label: string, offs: Array<number | 'zero'>, o: { y?: number } = {}) => {
-    // 親：id%40 が tick%40 になるよう tick を合わせる。子の位置に 'zero' を含むシナリオは、材（親の種族の衣の材）を全て0にする（在場していても最低量に足りない）
+    // 親：id%CARE_INTERVAL が tick%CARE_INTERVAL になるよう tick を合わせる。子の位置に 'zero' を含むシナリオは、材（親の種族の衣の材）を全て0にする（在場していても最低量に足りない）
     const y = o.y ?? yIn;
-    a.y = y; a.energy = 100; a.clothing = 0.8; a.clothingSpecies = a.species; a.motherId = -1; a.fatherId = -1;
+    atLevel(a, y); a.energy = 100; a.clothing = 0.8; a.clothingSpecies = a.species; a.motherId = -1; a.fatherId = -1;
     kids.forEach((c, i) => {
       c.motherId = a.id; c.fatherId = -1; c.age = 1; c.exposureLevel = 0.5; c.clothing = 0; c.clothingSpecies = undefined as any;
       const off = offs[i];
@@ -49,7 +54,7 @@ for (const species of ['highlander', 'abyssal'] as const) {
     });
     const saved = defs.map(({ s }) => s.patches.slice());
     const tick0 = state.tick;
-    const phaseTick = state.tick - (state.tick % 40) + (a.id % 40);
+    const phaseTick = state.tick - (state.tick % CARE_INTERVAL) + (a.id % CARE_INTERVAL);
     state.tick = phaseTick;
     state.agents = [a, ...kids] as any;
     if (offs.includes('zero')) for (const { s } of matSp) s.patches.fill(0);
@@ -60,7 +65,7 @@ for (const species of ['highlander', 'abyssal'] as const) {
     const m0 = [k('不在の子を見送って残りの子へ進んだ延べ'), k('不在の子の見送りの後、在場する子へ作れた延べ'), k('不在の子の見送りの後、在場する子が不在でない失敗で従来どおり止まった延べ'), k('不在の子の見送りなしに、不在でない失敗で従来どおり止まった延べ')].map(causal);
     processClothingCare(state);
     const m1 = [k('不在の子を見送って残りの子へ進んだ延べ'), k('不在の子の見送りの後、在場する子へ作れた延べ'), k('不在の子の見送りの後、在場する子が不在でない失敗で従来どおり止まった延べ'), k('不在の子の見送りなしに、不在でない失敗で従来どおり止まった延べ')].map(causal);
-    out.push(`${species}/${label}（子の位置[m]=${offs.map((v) => (v === 'zero' ? '0(材0)' : v)).join(',')}。親y=${y.toFixed(2)}）: 子の衣=${kids.map((c, i) => `${c.clothing.toFixed(2)}${c.clothing !== first0[i] ? '*' : ''}`).join('/')} 生態系変化${(bio() - eco0).toFixed(3)} 親体力変化${a.energy - e0} child made+${ns.cloth.made.child - made0} clothingForChild+${ns.clothingForChild - forChild0} noMaterial+${ns.cloth.noMaterial.child - no0} materialShort+${ns.materialShort - ms0} clothingMade+${ns.clothingMade[species] - cm0} ／ 見送り+${m1[0] - m0[0]} 見送り後に作れた+${m1[1] - m0[1]} 見送り後の不在でない失敗で止まった+${m1[2] - m0[2]} 見送りなしの不在でない失敗で止まった+${m1[3] - m0[3]}`);
+    out.push(`${species}/${label}（子の位置[m]=${offs.map((v) => (v === 'zero' ? '0(材0)' : v)).join(',')}。親の段=${y.toFixed(2)}）: 子の衣=${kids.map((c, i) => `${c.clothing.toFixed(2)}${c.clothing !== first0[i] ? '*' : ''}`).join('/')} 生態系変化${(bio() - eco0).toFixed(3)} 親体力変化${a.energy - e0} child made+${ns.cloth.made.child - made0} clothingForChild+${ns.clothingForChild - forChild0} noMaterial+${ns.cloth.noMaterial.child - no0} materialShort+${ns.materialShort - ms0} clothingMade+${ns.clothingMade[species] - cm0} ／ 見送り+${m1[0] - m0[0]} 見送り後に作れた+${m1[1] - m0[1]} 見送り後の不在でない失敗で止まった+${m1[2] - m0[2]} 見送りなしの不在でない失敗で止まった+${m1[3] - m0[3]}`);
     state.agents = allAgents; state.tick = tick0;
     defs.forEach(({ s }, i) => s.patches.splice(0, s.patches.length, ...saved[i]));
   };
@@ -75,7 +80,7 @@ for (const species of ['highlander', 'abyssal'] as const) {
     scenario('不在→在場・材の帯が手の届く帯域外→在場', [61, 0, 0], { y: yOut });
   }
   // 自分の衣は従来どおり
-  a.y = yIn; a.energy = 100; a.clothing = 0; a.clothingSpecies = undefined as any;
+  atLevel(a, yIn); a.energy = 100; a.clothing = 0; a.clothingSpecies = undefined as any;
   const eco0 = bio(), e0 = a.energy; const r = makeClothing(state, a);
   out.push(`${species}/自分の衣（従来どおり）: 戻り値${r} 生態系変化${(bio() - eco0).toFixed(3)} 親体力変化${a.energy - e0} 衣=${a.clothing.toFixed(2)}`);
   save.forEach((v) => { v.x.motherId = v.mo; v.x.fatherId = v.fa; v.x.age = v.age; v.x.exposureLevel = v.ex; v.x.clothing = v.cl; v.x.clothingSpecies = v.cs; v.x.x = v.px; v.x.y = v.py; v.x.energy = v.en; });

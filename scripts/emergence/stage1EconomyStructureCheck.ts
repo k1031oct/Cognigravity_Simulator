@@ -19,19 +19,20 @@ import { perceivesPerson } from '../../src/engine/InterpreterSense';
 import { clearReach } from '../../src/engine/space/Sight';
 import { refreshBlockers } from '../../src/engine/space/Occlusion';
 import { feedSelf } from '../../src/engine/NativeMetabolism';
-import { homelandAtLevel } from '../../src/models/Geography';
+import { homelandAtLevel, homelandX, nearestAtLevel } from '../../src/models/Geography';
 import { processWorldObjects, type WorldObject } from '../../src/engine/WorldObjects';
 import { processEcologyAndSupply } from '../../src/engine/IndustrySupplyChainEngine';
 import { fieldSpot, ROUND_WORK_TICKS } from '../../src/engine/WorkSettlement';
 import { ECOLOGY_MACRO_TICK } from '../../src/data/ecologyAndIndustries';
 import type { WorldAgent } from '../../src/models/WorldAgent';
+import { runBeats } from '../timescale/clock';
 
 declare const process: { exitCode?: number };
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const M = state.scale.sizeM;
 const out: string[] = [];
 let bad = 0;
@@ -71,34 +72,39 @@ function humanoid(h: WorldAgent): void {
 {
   state.shiohakuNodes = [];
   humanoid(H); prep(X, 'abyssal');
-  const hy = 0.55;
-  place(0, [H, 0.5, hy]);
+  // 東へ 0.07（触れる距離）より先まで見通しのきく低地。(0.5,0.55) は今の地形では尾根の陰で、P4 が霧でなく地形で成り立つ
+  const hx = 2;
+  const hy = 5;
+  place(0, [H, hx, hy]);
   const reach = clearReach(state, H, 'person');
   // P1. 知覚の外（晴れていても届かない距離）の海の民、最後に見た場所なし、結節なし → 徘徊（既存の行き先）
-  place(0, [H, 0.5, hy], [X, 0.5 + reach * 1.5, hy]);
+  place(0, [H, hx, hy], [X, hx + reach * 1.5, hy]);
   const pX = perceivesPerson(state, H, X);
+  const wander = nearestAtLevel(H.x, H.y, 0.5); // 徘徊：本人の今いる所から四方で最も近い段0.5
   const t1 = behaveNascentHighlander(H, state);
-  out.push(`P1. 知覚外の海の民（${(reach * 1.5 * M).toFixed(0)}m、知覚=${pX}）・記憶なし・結節なし：行き先 (${t1.x.toFixed(3)},${t1.y.toFixed(3)})、海の民の位置 (${X.x.toFixed(3)},${X.y.toFixed(3)}) ${ok(!pX && t1.x === H.x && t1.y === 0.5 && !(t1.x === X.x && t1.y === X.y))}`);
+  out.push(`P1. 知覚外の海の民（${(reach * 1.5 * M).toFixed(0)}m、知覚=${pX}）・記憶なし・結節なし：行き先 (${t1.x.toFixed(3)},${t1.y.toFixed(3)})、海の民の位置 (${X.x.toFixed(3)},${X.y.toFixed(3)}) ${ok(!pX && t1.x === wander.x && t1.y === wander.y && !(t1.x === X.x && t1.y === X.y))}`);
   // P2. 知覚外の海の民・最後に見た場所あり → 最後に見た場所へ（海の民の今の位置ではない）
-  H.seekX = 0.45; H.seekY = 0.6; H.seekSeen = state.tick - 3;
+  H.seekX = hx - 0.05; H.seekY = hy + 0.05; H.seekSeen = state.tick - 3;
   const t2 = behaveNascentHighlander(H, state);
-  out.push(`P2. 知覚外の海の民・最後に見た場所 (0.450,0.600)：行き先 (${t2.x.toFixed(3)},${t2.y.toFixed(3)}) ${ok(t2.x === 0.45 && t2.y === 0.6)}`);
+  out.push(`P2. 知覚外の海の民・最後に見た場所 (${H.seekX.toFixed(3)},${H.seekY.toFixed(3)})：行き先 (${t2.x.toFixed(3)},${t2.y.toFixed(3)}) ${ok(t2.x === hx - 0.05 && t2.y === hy + 0.05)}`);
   // P3. 知覚できる距離の海の民 → その海の民の今の位置、最後に見た場所を覚え直す
-  place(0, [H, 0.5, hy], [X, 0.5 + reach * 0.3, hy]);
+  place(0, [H, hx, hy], [X, hx + reach * 0.3, hy]);
   const pX3 = perceivesPerson(state, H, X);
   const t3 = behaveNascentHighlander(H, state);
   out.push(`P3. 知覚できる海の民（${(reach * 0.3 * M).toFixed(0)}m、知覚=${pX3}）：行き先＝海の民の位置 ${t3.x === X.x && t3.y === X.y}、最後に見た場所の更新 ${H.seekSeen === state.tick} ${ok(pX3 && t3.x === X.x && t3.y === X.y && H.seekSeen === state.tick)}`);
   // P4. 意識が満ちる直前、触れる距離の内の海の民でも知覚できなければ（霧と見えない距離を強制）意識は満ちず、主にもしない
   humanoid(H); H.awareness = 0.99;
   const touchM = 0.07 * M;
-  place(1, [H, 0.5, hy], [X, 0.5 + 0.069, hy]);
+  place(0, [H, hx, hy], [X, hx + 0.069, hy]);
+  const clear4 = perceivesPerson(state, H, X); // 対照：霧がなければ同じ距離で知覚できる
+  place(1, [H, hx, hy], [X, hx + 0.069, hy]);
   const pX4 = perceivesPerson(state, H, X);
   behaveNascentHighlander(H, state);
   if (pX4) out.push(`P4. 触れる距離（${touchM.toFixed(0)}m）の内で知覚できない状態を霧で強制できなかった（知覚=${pX4}）：未検証`);
-  else out.push(`P4. 触れる距離の内（${(0.069 * M).toFixed(0)}m）だが知覚できない海の民（霧1）：意識 ${H.awareness.toFixed(2)}・主 ${JSON.stringify(H.awareOf)} ${ok(H.awareness < 1 && H.awareOf === null && H.genesis === 'humanoid')}`);
+  else out.push(`P4. 触れる距離の内（${(0.069 * M).toFixed(0)}m）だが知覚できない海の民（霧1。霧なしでは知覚 ${clear4}）：意識 ${H.awareness.toFixed(2)}・主 ${JSON.stringify(H.awareOf)} ${ok(clear4 && H.awareness < 1 && H.awareOf === null && H.genesis === 'humanoid')}`);
   // P5. 触れる距離の内で知覚できる海の民 → 主として覚える
   humanoid(H); H.awareness = 0.99;
-  place(0, [H, 0.5, hy], [X, 0.5 + Math.min(0.069, reach * 0.3), hy]);
+  place(0, [H, hx, hy], [X, hx + Math.min(0.069, reach * 0.3), hy]);
   const pX5 = perceivesPerson(state, H, X);
   const k5 = cnt('人型:主:海の民:知覚した相手');
   behaveNascentHighlander(H, state);
@@ -139,7 +145,7 @@ function humanoid(h: WorldAgent): void {
   const Hh = W2;
   prep(Hh, 'highlander');
   Hh.satiety = 20;
-  const ridge = homelandAtLevel(0.5, 0.14);
+  const ridge = homelandAtLevel(homelandX(0.5), 0.14);
   place(0, [Hh, ridge.x, ridge.y]);
   state.speciesTraits.eaten.highlander = 1e300;
   const sat0 = Hh.satiety;

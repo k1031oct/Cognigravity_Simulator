@@ -18,11 +18,12 @@ import { setMechanisms } from '../../src/engine/Mechanisms';
 import { supportByMistAndAmber, HOME_REST_ENERGY } from '../../src/models/AgentBehavior';
 import { SHIOHAKU_NODE_VALUE_MAX } from '../../src/data/worldConstants';
 import type { WorldAgent } from '../../src/models/WorldAgent';
+import { runBeats } from '../timescale/clock';
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const out: string[] = [];
 const ok = (c: boolean): string => (c ? '成立' : '【不成立】');
 const near = (p: number, q: number): boolean => Math.abs(p - q) < 1e-9;

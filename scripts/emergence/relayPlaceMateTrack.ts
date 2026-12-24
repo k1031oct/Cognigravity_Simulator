@@ -1,7 +1,7 @@
 /**
  * 判断26 の配線後の測定（測定のみ・判断へ戻さない。src は変えない）。
  * 霧と潮珀の両方が濃い場所が中継地点として働くか（原型・人型・意識直後の山の民がどこで過ごしたか）と、
- * 伴侶成立の連鎖（居合わせ→推量→申し出→成立→拠点→懐胎）がどこまで進むかを、各 Tick の engine.step() の後に外から数える。
+ * 伴侶成立の連鎖（居合わせ→推量→申し出→成立→拠点→懐胎）がどこまで進むかを、各拍（stepBeat）の後に外から数える。
  * 使い方: npx tsx scripts/emergence/relayPlaceMateTrack.ts <seed> <ticks> [snapTick=3000]
  * 条件は runOne.ts・nascentSupportWireTrack.ts と同じ（三機構すべて有効、METER_COMPARE は既定 on）。
  *
@@ -21,6 +21,7 @@ import type { WorldAgent } from '../../src/models/WorldAgent';
 import { meterOf } from '../../src/engine/EmergenceMeter';
 import { COARSE_COLS, COARSE_ROWS } from '../../src/models/SpaceTypes';
 import { mateConsentSummary } from '../../src/engine/MateConsentMeter';
+import { stepBeat } from '../timescale/clock';
 
 declare const process: { argv: string[]; env: Record<string, string | undefined> };
 setMeterCompare(process.env.METER_COMPARE !== '0');
@@ -157,7 +158,7 @@ function snapshot(): unknown {
 
 const t0 = Date.now();
 for (let i = 0; i < ticks; i++) {
-  engine.step();
+  stepBeat(engine);
   const tick = state.tick;
   const byId = new Map<number, WorldAgent>();
   for (const a of state.agents) byId.set(a.id, a);

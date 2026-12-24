@@ -16,11 +16,12 @@ import { getSpeciesDefinition, harvestWildFood, rawFoodTotal } from '../../src/m
 import { bandAt } from '../../src/models/Geography';
 import { meterOf } from '../../src/engine/EmergenceMeter';
 import type { BandId } from '../../src/data/biomes';
+import { runBeats } from '../timescale/clock';
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const out: string[] = [`人口 人間${state.agents.filter((x) => x.species === 'human').length}／山の民${state.agents.filter((x) => x.species === 'highlander').length}／海の民${state.agents.filter((x) => x.species === 'abyssal').length}（Tick5）`];
 const defs = state.ecosystem.species.map((sp) => ({ sp, d: getSpeciesDefinition(sp.speciesId) })).filter(({ d }) => d.product === 'rawFood');
 const rawBands = [...new Set(defs.map(({ d }) => d.band))].sort();

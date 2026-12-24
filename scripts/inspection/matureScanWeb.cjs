@@ -10,6 +10,7 @@
  */
 const { spawn } = require('node:child_process');
 const { chromium } = require('playwright');
+const { stepToBeat, stepBeats } = require('./hashInPage.cjs');
 
 const [seed = '1000', from = '7800', to = '8200'] = process.argv.slice(2);
 const PORT = 4187;
@@ -95,7 +96,7 @@ const SCAN_TICK = async () => {
     await page.click('#btn-reset');
     const T0 = Number(from);
     const T1 = Number(to);
-    for (let t = 0; t < T0; t += 200) await page.evaluate((k) => window.__cgInspect.step(k), Math.min(200, T0 - t));
+    for (let t = 0; t < T0; t += 200) await stepToBeat(page, Math.min(t + 200, T0));
     let ticksInWindow = 0;
     let examined = 0;
     const okList = [];
@@ -125,7 +126,7 @@ const SCAN_TICK = async () => {
         }
       }
       if (tick >= T1) break;
-      await page.evaluate(() => window.__cgInspect.step(1));
+      await stepBeats(page, 1);
     }
     let best = null;
     for (const c of okList) if (!best || better(c, best)) best = c;

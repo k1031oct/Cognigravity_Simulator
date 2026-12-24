@@ -27,6 +27,7 @@ import { GEO_COLS, GEO_ROWS, bandAt, generateGeography } from '../../src/models/
 import { COARSE_CELLS, COARSE_COLS, COARSE_ROWS, coarseIndex } from '../../src/models/SpaceTypes';
 import { WORLD_SCALE } from '../../src/data/worldScale';
 import * as CoarseFieldModule from '../../src/engine/space/CoarseField';
+import { stepBeat } from '../timescale/clock';
 
 declare const process: { argv: string[] };
 const seed = Number(process.argv[2] ?? 1000);
@@ -175,7 +176,7 @@ try {
   const st = engine.getState();
   for (const n of st.shiohakuNodes) seenNodes.add(n);
   for (let t = 1; t <= ticks; t++) {
-    engine.step();
+    stepBeat(engine);
     const s = engine.getState();
     const f = s.space.field;
     for (let i = 0; i < COARSE_CELLS; i++) {

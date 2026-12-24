@@ -6,7 +6,7 @@
  *  2. care が成立した夜は、親の目標座標が家族の拠点そのもの（子の現在位置ではない）になる。判断の時点で親の座標は動かない
  *  3. 生理・採食・潮・拠点づくりの往復・閉じ込め・老いが先なら、目標は拠点にならない
  *  4. 子が複数でも目標は1つで、care が成立した子のうち id の最小の子の拠点。state.agents の並びを入れ替えても同じ
- *  5. 通常移動の1 Tickは、目標が同じなら通常移動の呼び出しだけで進む（家族処理が直接ステップを足さない）。進んだ距離を直接ステップの 0.004／0.008 と並べる
+ *  5. 拍1つの通常移動は通常移動の呼び出しだけで進む（家族処理が直接ステップを足さない）。進んだ距離を出す
  *  6. 夜でない・care 不成立・既に拠点（AT_BASE 以内）なら、目標は拠点にならない
  * シード1000の Tick5 の山の民・海の民・その他の個体を借り、state.agents を一時的にその個体だけにして呼ぶ。測定のための全体状態は判断へ戻さない。
  */
@@ -21,11 +21,12 @@ import { processFamilies, AT_BASE, parentReturnsForChild, moveIn } from '../../s
 import { newDwelling } from '../../src/engine/Exposure';
 import { SeededRandom } from '../../src/utils/prng';
 import type { WorldAgent } from '../../src/models/WorldAgent';
+import { runBeats, moveOneBeat } from '../timescale/clock';
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const rng = new SeededRandom(7);
 const out: string[] = [];
 const ok = (c: boolean): string => (c ? '成立' : '【不成立】');
@@ -156,11 +157,12 @@ state.tick = tYes;
 A.x = 0.5; A.y = 0.9;
 const tgt = target(NIGHT);
 const before = { x: A.x, y: A.y };
-applyAgentInteractionsAndMovement(A, tgt, env(NIGHT), state, rng);
+applyAgentInteractionsAndMovement(A, tgt, env(NIGHT), state, rng); // 歩みの決めごとを置くだけ（座標は動かさない）
+moveOneBeat(state, A);
 const stepViaMove = dist(A, before);
 processFamilies(state, env(NIGHT) as never);
 const afterFam = dist(A, before);
-out.push(`5. 通常移動の1 Tick：進んだ ${(stepViaMove * state.scale.sizeM).toFixed(1)}m（直接ステップの 0.008＝${(0.008 * state.scale.sizeM).toFixed(1)}m とは別の既存の移動。速度・地形・荷・身体を通る）、その後に processFamilies を呼んでも位置は変わらない（${(afterFam * state.scale.sizeM).toFixed(1)}m のまま）${ok(afterFam === stepViaMove)}`);
+out.push(`5. 通常移動の拍1つ：進んだ ${(stepViaMove * state.scale.sizeM).toFixed(1)}m（既存の移動。速度・地形・荷・身体を通る）、その後に processFamilies を呼んでも位置は変わらない（${(afterFam * state.scale.sizeM).toFixed(1)}m のまま）${ok(stepViaMove > 0 && afterFam === stepViaMove)}`);
 
 // 6：夜でない・不成立・既に拠点
 setup();

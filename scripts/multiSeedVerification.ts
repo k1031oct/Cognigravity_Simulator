@@ -10,6 +10,7 @@
  * - 年代記に語られ続ける項目が一度は記される
  */
 
+import { lifeBeats } from '../src/data/timeScale';
 import { WorldConfigRepository } from '../src/repositories/WorldConfigRepository';
 import { SimulationHistoryRepository } from '../src/repositories/SimulationHistoryRepository';
 import { SimulationEngine } from '../src/engine/SimulationEngine';
@@ -43,6 +44,7 @@ import { collectRelations, createRelationAgg, printRelations } from './relationR
 import { collectLanguages, createLanguageAgg, printLanguages, sampleLanguages } from './languageReport';
 import { collectLedger, createLedgerAgg, printLedger, sampleLedger } from './ledgerReport';
 import { collectDesireIntellect, createDesireIntellectAgg, printDesireIntellect, sampleDesireIntellect } from './desireIntellectReport';
+import { stepBeat } from './timescale/clock';
 
 /** 4446 は介入検証で第2文明紀の点火を見るシード（バイオーム仕様 9節） */
 const SEEDS: readonly number[] = [1000, 1148, 1296, 1333, 1703, 2026, 4242, 7, 4446];
@@ -141,7 +143,7 @@ export function runMultiSeedVerification(
     let endings = 0;
     let minHumansAfter = Infinity;
     for (let t = 0; t < ticks; t++) {
-      engine.step();
+      stepBeat(engine);
       const st = engine.getState();
       onStep?.(seed, st);
       sampleFatigue(fa, st, t);
@@ -171,7 +173,7 @@ export function runMultiSeedVerification(
       if (humans > 0 && firstHumanTick < 0) firstHumanTick = st.tick;
       cyclePeak = Math.max(cyclePeak, humans);
       maxHumans = Math.max(maxHumans, humans);
-      if (firstHumanTick >= 0 && st.tick >= firstHumanTick + 400) minHumansAfter = Math.min(minHumansAfter, humans);
+      if (firstHumanTick >= 0 && st.tick >= firstHumanTick + lifeBeats(400)) minHumansAfter = Math.min(minHumansAfter, humans);
       minNatives = Math.min(minNatives, natives.highlander, natives.abyssal);
       if (t % 500 === 0) {
         sampleDesireIntellect(di, st);
@@ -340,7 +342,7 @@ export function runMultiSeedVerification(
     `[OK] 複数シード長時間実測 (${seeds.length}シード×${ticks}Tick) 到達文明紀 ${results.map((r) => `${r.seed}:${r.cycles}`).join(', ')}`
   );
   console.log(
-    `     人間の数（立ち上がり400Tick後の最小/最大/終了時）: ${results.map((r) => `${r.seed}: ${r.minHumans}/${r.maxHumans}/${r.endHumans}`).join('、')}`
+    `     人間の数（立ち上がり10生活日後の最小/最大/終了時）: ${results.map((r) => `${r.seed}: ${r.minHumans}/${r.maxHumans}/${r.endHumans}`).join('、')}`
   );
   const spread = (label: string, xs: number[]): string =>
     `${label} 平均 ${avg(xs)}・最小 ${Math.min(...xs)}・最大 ${Math.max(...xs)}（シード差 ${Math.max(...xs) - Math.min(...xs)}）`;

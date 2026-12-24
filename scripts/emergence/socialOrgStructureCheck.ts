@@ -24,13 +24,15 @@ import type { Threat } from '../../src/engine/ThreatSystem';
 import type { Quest, Caravan } from '../../src/models/SocietyTypes';
 import type { Territory } from '../../src/models/TerritoryTypes';
 import type { WorldAgent } from '../../src/models/WorldAgent';
+import { homeland } from '../../src/models/Geography';
+import { runBeats } from '../timescale/clock';
 
 declare const process: { exitCode?: number };
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const out: string[] = [];
 let bad = 0;
 const ok = (c: boolean): string => {
@@ -72,7 +74,8 @@ state.caravans = [];
 state.noticeBoards = [];
 state.organizations = [];
 const m = metersToNorm(state.scale, 1);
-const O = { x: 0.5, y: 0.5 };
+// 置き場：始まりの土地の中ほど（座標の直書き (0.5, 0.5) は今の地理では峰で、60m 先の獣が目で見えない）
+const O = { x: homeland().x + 0.5, y: homeland().y + 0.5 };
 const put = (a: WorldAgent, dxM: number, dyM = 0): void => {
   a.x = O.x + dxM * m;
   a.y = O.y + dyM * m;

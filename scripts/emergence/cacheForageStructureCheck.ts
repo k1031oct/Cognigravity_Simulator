@@ -14,13 +14,17 @@ import { processConcepts } from '../../src/engine/ConceptEmergence';
 import { aliveById } from '../../src/engine/InstitutionExpectation';
 import { reachableBands } from '../../src/engine/Harvesting';
 import { getSpeciesDefinition } from '../../src/models/EcosystemGrid';
-import { bandAt } from '../../src/models/Geography';
+import { bandAt, homelandAtLevel, homelandX } from '../../src/models/Geography';
 import type { Concept, ConceptInstance } from '../../src/models/LearningTypes';
+import { runBeats } from '../timescale/clock';
+
+/** 地形の段 level の所へ置く（以前の世界の y は地形の段だった。始まりの土地の中で、横の位置は中ほど） */
+const atLevel = (a: { x: number; y: number }, level: number): void => { Object.assign(a, homelandAtLevel(homelandX(0.5), level)); };
 
 setMechanisms({ trust: true, returns: true, expectation: true, gridMinAgents: null });
 const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 1000);
 const state = engine.getState();
-for (let i = 0; i < 5; i++) engine.step();
+runBeats(engine, 5);
 const defs = state.ecosystem.species.map((sp) => ({ sp, d: getSpeciesDefinition(sp.speciesId) }));
 const out: string[] = [`人口 人間${state.agents.filter((x) => x.species === 'human').length}／山の民${state.agents.filter((x) => x.species === 'highlander').length}／海の民${state.agents.filter((x) => x.species === 'abyssal').length}（Tick5）`];
 const ys = Array.from({ length: 101 }, (_, i) => i / 100);
@@ -44,10 +48,10 @@ for (const [product, motive] of [['rawFood', 'hunger'], ['herbs', 'wound']] as c
     }
     if (!a) { out.push(`${species}: 該当者なし（未検証）`); continue; }
     const keeper = a;
-    const has = (y: number): boolean => { keeper.y = y; return reachableBands(keeper).some((b) => pBands.includes(b)); };
+    const has = (y: number): boolean => { atLevel(keeper, y); return reachableBands(keeper).some((b) => pBands.includes(b)); };
     const inY = ys.find(has);
     const outY = ys.find((y) => !has(y));
-    const partY = ys.find((y) => { keeper.y = y; const r = reachableBands(keeper); return r.some((b) => pBands.includes(b)) && pBands.some((b) => !r.includes(b)); });
+    const partY = ys.find((y) => { atLevel(keeper, y); const r = reachableBands(keeper); return r.some((b) => pBands.includes(b)) && pBands.some((b) => !r.includes(b)); });
     for (const [label, y, zero, stock0] of [
       ['産出物の帯が手の届く帯域に含まれる（届かない帯にも種あり）', partY ?? inY, false, 0],
       ['産出物の帯が手の届く帯域に含まれない', outY, false, 0],
@@ -55,9 +59,10 @@ for (const [product, motive] of [['rawFood', 'hunger'], ['herbs', 'wound']] as c
       ['含まれる・蓄えが上限の手前（4.9。CACHE_CAP=5 で切れる）', partY ?? inY, false, 4.9],
     ] as const) {
       if (y === undefined) { out.push(`${product}/${species}/${label}: そのyが見つからない（この産出物の帯が全位置で手の届く帯域に含まれる、または含まれない）`); continue; }
-      keeper.y = y; keeper.energy = 100;
+      atLevel(keeper, y); keeper.energy = 100;
       const c = { id: 99001, primitives: ['store_at_place', 'carry_object'], motiveUnit: motive, motiveStruct: 0, named: false, instances: 1, abandoned: 0 } as unknown as Concept;
-      const inst = { id: 99002, conceptId: 99001, keeperId: keeper.id, x: keeper.x, y: keeper.y, status: 'established', stock: stock0, box: [], uses: 0, lastUseTick: state.tick, trialUntil: 1e9 } as unknown as ConceptInstance;
+      // 実体の見回りの番は立てた時（foundedTick）から10 Tickごと。0 にして、下で tick を10の倍数にすると番が来る
+      const inst = { id: 99002, conceptId: 99001, keeperId: keeper.id, x: keeper.x, y: keeper.y, status: 'established', stock: stock0, box: [], uses: 0, foundedTick: 0, lastUseTick: state.tick, trialUntil: 1e9 } as unknown as ConceptInstance;
       state.learning.concepts = [c];
       state.learning.instances = [inst];
       for (const x of state.agents) x.satiety = 100;
@@ -71,7 +76,7 @@ for (const [product, motive] of [['rawFood', 'hunger'], ['herbs', 'wound']] as c
       state.tick = t0;
       const b1 = bandBiomass();
       const d = Object.keys(b1).map((k) => `帯${k}:${(b1[+k] - b0[+k]).toFixed(4)}`).join(' ');
-      out.push(`${product}/${species}/${label}（担い手y=${y.toFixed(2)} 帯${bandAt(0.5, y)} 届く帯域[${r}]）: 帯域別の生態系変化 ${d} 蓄え変化${(inst.stock - stock0).toFixed(4)}（上限5） 体力変化${keeper.energy - e0}`);
+      out.push(`${product}/${species}/${label}（担い手の段=${y.toFixed(2)} 帯${bandAt(keeper.x, keeper.y)} 届く帯域[${r}]）: 帯域別の生態系変化 ${d} 蓄え変化${(inst.stock - stock0).toFixed(4)}（上限5） 体力変化${keeper.energy - e0}`);
       defs.forEach(({ sp }, i) => sp.patches.splice(0, sp.patches.length, ...saved[i]));
     }
     if (forcedFrom) keeper.species = forcedFrom;

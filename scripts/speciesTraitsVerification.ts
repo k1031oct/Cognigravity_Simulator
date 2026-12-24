@@ -10,6 +10,7 @@
  * - 同じ場面は同じ結果になる（決定性）
  */
 
+import { lifeBeats } from '../src/data/timeScale';
 import { createInitialWorldState, type SimulationWorldState } from '../src/models/WorldState';
 import { WorldAgent } from '../src/models/WorldAgent';
 import { SeededRandom } from '../src/utils/prng';
@@ -28,6 +29,7 @@ import { seaFoodRatio } from '../src/engine/WorldLifecycleProcesses';
 import { SimulationEngine } from '../src/engine/SimulationEngine';
 import { WorldConfigRepository } from '../src/repositories/WorldConfigRepository';
 import { SimulationHistoryRepository } from '../src/repositories/SimulationHistoryRepository';
+import { runBeats } from './timescale/clock';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) throw new Error(`検証失敗: ${message}`);
@@ -138,7 +140,7 @@ function weatherScenario(seed: number): string {
   const urge = hl.weatherUrge;
   const eth = hl.etherealness;
   hl.satiety = 20;
-  for (let t = 0; t < 40; t++) {
+  for (let t = 0; t < lifeBeats(40); t++) {
     processNativeMetabolism(state, 0.8);
     state.tick++;
   }
@@ -169,7 +171,7 @@ function foodScenario(seed: number): string {
   state.warehouse.food.fish = 50;
   const whBefore = rawFoodTotal(state.warehouse);
   const seaBefore = seaFoodRatio(state);
-  for (let t = 0; t < 40; t++) {
+  for (let t = 0; t < lifeBeats(40); t++) {
     processNativeMetabolism(state, 0.7);
     state.tick++;
   }
@@ -189,7 +191,7 @@ function foodScenario(seed: number): string {
 function determinism(): void {
   const run = (): string => {
     const e = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 3131);
-    for (let t = 0; t < 1200; t++) e.step();
+    runBeats(e, 1200);
     const st = e.getState();
     return JSON.stringify([st.speciesTraits, st.greatCrystal.records.map((r) => [r.hypothesis.lineage, r.deposits])]);
   };

@@ -2,7 +2,7 @@
  * 既存の代謝の対象外の山の民（原型・人型・意識直後：genesis !== 'climbed'）の、本人のいる場所の霧の濃さと、届く範囲の潮珀の結節の量の測定。
  * **測定のみ・src を変えない・判断へ戻さない**。判断26の「割合」の取り方（結節の量の尺度）をユーザーが決めるための生の数字。
  * 使い方: npx tsx scripts/emergence/nascentNodeAmountTrack.ts <seed> <ticks>
- * runOne.ts と同じ条件（三機構すべて有効）。各 Tick の engine.step() の後に外から数える。
+ * runOne.ts と同じ条件（三機構すべて有効）。各拍（stepBeat）の後に外から数える。
  * 霧：本人の足元 a.spatial.mist（sensed のときだけ。場は 0〜1 に切られている CoarseField.ts:66）。
  * 結節：既存の2つの距離の定義を写して数える（値は既存の定数を写しただけ）
  *   - 0.07：NascentBody の AWARENESS_TOUCH（本人から結節までの直線距離 Math.hypot ≦ 0.07）
@@ -15,6 +15,7 @@ import { SimulationEngine } from '../../src/engine/SimulationEngine';
 import { setMechanisms } from '../../src/engine/Mechanisms';
 import { setMeterCompare } from '../../src/engine/MeterScope';
 import type { WorldAgent } from '../../src/models/WorldAgent';
+import { stepBeat } from '../timescale/clock';
 
 declare const process: { argv: string[]; env: Record<string, string | undefined> };
 setMeterCompare(process.env.METER_COMPARE !== '0');
@@ -39,7 +40,7 @@ const cntBucket = (n: number): string => (n <= 4 ? String(n) : n <= 9 ? '5-9' : 
 let worldMin = Infinity;
 let worldMax = 0;
 for (let i = 0; i < ticks; i++) {
-  engine.step();
+  stepBeat(engine);
   for (const n of state.shiohakuNodes) {
     if (n.value > 0) worldMin = Math.min(worldMin, n.value);
     worldMax = Math.max(worldMax, n.value);

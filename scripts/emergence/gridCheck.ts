@@ -21,6 +21,7 @@ import type { WorldAgent } from '../../src/models/WorldAgent';
 import type { SimulationWorldState } from '../../src/models/WorldState';
 // @ts-expect-error 型定義のない .mjs
 import { stateHash } from '../parallel/stateHash.mjs';
+import { stepBeat } from '../timescale/clock';
 
 declare const process: { argv: string[]; stdout: { write(s: string): void } };
 
@@ -76,12 +77,12 @@ resetGridAudit();
 for (let i = 0; i < ticks; i++) {
   setMechanisms({});
   let t = performance.now();
-  A.step();
+  stepBeat(A);
   msA[i] = performance.now() - t;
   if (gridOnFromA < 0 && A.getState().agentGrid) gridOnFromA = A.getState().tick;
   setMechanisms({ gridMinAgents: 0, gridAudit: true });
   t = performance.now();
-  B.step();
+  stepBeat(B);
   msB[i] = performance.now() - t;
   const tick = A.getState().tick;
   popAt.push(A.getState().agents.length);
