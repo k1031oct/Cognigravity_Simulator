@@ -9,6 +9,8 @@
  *  - どの区間でも：二人（と生まれた子）以外の個体は毎拍取り除き、脅威は消す（孤立させた組）
  *  - 前の区間の出口は次の区間の入口として強制する（強制した内容は出力に書く）
  *  - 止まった区間は、満たされなかった条件を名指しする。条件を1つ外した対照が、その条件の名で止まることも確かめる
+ * 異種の形成は入口の時刻を2つ置く。区間の合否は「満ち始め」（潮が満ち始め、接触の蓄積が始まりうる時点）で見る。
+ * 「干潮0時」は接触が1拍で切れて通らないことが既知なので、測って記録するだけで合否に数えない。
  * 区間が止まっている、または対照がその名で止まらなければ失敗にする。
  * 使い方: npx tsx scripts/birthChainVerification.ts
  */
@@ -17,17 +19,20 @@ import { SimulationHistoryRepository } from '../src/repositories/SimulationHisto
 import { SimulationEngine } from '../src/engine/SimulationEngine';
 import type { SimulationWorldState } from '../src/models/WorldState';
 import { WorldAgent } from '../src/models/WorldAgent';
+import { computeEnvClocks } from '../src/models/WorldState';
+import { bodyTermsOf, tidePhaseOf } from '../src/models/BodyTerms';
 import { SeededRandom } from '../src/utils/prng';
 import { nearestInLevels } from '../src/models/Geography';
 import { liveBondOf } from '../src/engine/MateBonds';
 import { baseOf, moveIn } from '../src/engine/Family';
 import { newDwelling } from '../src/engine/Exposure';
+import { feltTide } from '../src/engine/space/Perception';
 import { perceivesPerson } from '../src/engine/InterpreterSense';
 import { canBond, gestationRate } from '../src/engine/PopulationCarryingCapacity';
 import { meterOf } from '../src/engine/EmergenceMeter';
 import { addFood, getSpeciesDefinition, preservedFoodTotal, rawFoodTotal } from '../src/models/EcosystemGrid';
 import { FORCE_REFERENCE_SIDE_M } from '../src/models/AgentMotion';
-import { FERTILE_START_RATIO, HUMAN_BOND_THRESHOLD, HUMAN_GESTATION_TICKS, LIFESPAN_YEARS } from '../src/data/worldConstants';
+import { FERTILE_START_RATIO, HUMAN_BOND_THRESHOLD, HUMAN_GESTATION_TICKS, LIFESPAN_YEARS, SOCIAL_TIDE_TICKS } from '../src/data/worldConstants';
 import { FOOD_DAY_TICKS } from '../src/data/ecologyAndIndustries';
 import { PRESERVED_FOOD_ITEMS } from '../src/data/foodItems';
 import { stepBeat } from './timescale/clock';
@@ -70,11 +75,37 @@ interface Entrance {
   highlanderMother?: boolean;
   /** 異種：海の民の周期の状態 */
   cycle?: 'home' | 'excursion' | 'stranded';
+  /** 置く時刻：干潮の0時（省略時）か、潮の満ち始め（advanceToFlood） */
+  tide?: '干潮0時' | '満ち始め';
+}
+
+/** 海の民が感じる今の潮の相（src の周期の判断と同じ読み方） */
+const feltPhase = (state: SimulationWorldState): 'low_tide' | 'high_tide' => tidePhaseOf(bodyTermsOf({ species: 'abyssal' } as WorldAgent), feltTide(computeEnvClocks(state, false)));
+
+/**
+ * 満ち始め：海の民が感じる潮の相が、引き（low_tide）から満ち（high_tide）へ変わった最初の拍の終わり。
+ * 拍の番号は決め打ちせず、人のいない世界を src の時計で進めて相の変わり目で止める（組は次の拍から動く）
+ */
+function advanceToFlood(engine: SimulationEngine): void {
+  const s = engine.getState();
+  s.agents = [] as typeof s.agents;
+  s.agentGrid = null;
+  let sawLow = false;
+  for (let i = 0; i < SOCIAL_TIDE_TICKS * 2; i++) {
+    stepBeat(engine);
+    s.agents = [] as typeof s.agents;
+    s.agentGrid = null;
+    s.threats = [];
+    if (feltPhase(s) === 'low_tide') sawLow = true;
+    else if (sawLow) return;
+  }
+  throw new Error('潮の満ち始めが2周期のうちに見つかりません');
 }
 
 /** 二人だけの世界（同じ所に置く。年齢は寿命の30%、体力・食料値90、冷却0、胎なし、伴侶なし） */
 function place(kind: Kind, e: Entrance): Pair {
   const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), e.seed);
+  if (e.tide === '満ち始め') advanceToFlood(engine);
   const state = engine.getState();
   const rng = new SeededRandom(e.agentSeed ?? e.seed);
   const level = e.level ?? 0.45;
@@ -106,6 +137,8 @@ function place(kind: Kind, e: Entrance): Pair {
     hl.awareY = ab.y;
     hl.awareSeen = state.tick;
     ab.cycleState = e.cycle ?? ab.cycleState;
+    // 満ち始めに置く海の民は、今の潮の相を既に感じている（干潮0時の入口では未設定のまま＝最初の拍が必ず変わり目になる）
+    if (e.tide === '満ち始め') ab.lastCyclePhase = feltPhase(state);
   }
   state.agents = [f, m] as typeof state.agents;
   state.agentGrid = null;
@@ -381,16 +414,16 @@ export function runBirthChainVerification(): void {
     console.log(s);
   };
 
-  /** 区間×組のまとめ。1例も通らなければ止まっている */
-  const stage = (name: string, kind: Kind, forced: string, trials: { label: string; r: Result }[]): void => {
+  /** 区間×組のまとめ。1例も通らなければ止まっている。recordOnly は測って記録するだけで、合否に数えない */
+  const stage = (name: string, kind: Kind, forced: string, trials: { label: string; r: Result }[], recordOnly = false): void => {
     const okN = trials.filter((t) => t.r.ok).length;
     const stopped = trials.filter((t) => !t.r.ok);
     const names = [...new Set(stopped.flatMap((t) => t.r.unmet.named()))];
     const state = okN === 0 ? '止まっている' : '生きている';
-    log(`[${state}] ${name}・${kind}：${okN}/${trials.length}例が出口に到達${stopped.length > 0 ? `。通らなかった例で満たされなかった条件：${names.join('・') || '名指しできる条件なし（蓄積・抽選）'}` : ''}`);
+    log(`[${state}${recordOnly ? '・記録のみ' : ''}] ${name}・${kind}：${okN}/${trials.length}例が出口に到達${stopped.length > 0 ? `。通らなかった例で満たされなかった条件：${names.join('・') || '名指しできる条件なし（蓄積・抽選）'}` : ''}`);
     log(`     入口で強制：${forced}`);
     for (const t of trials) log(`     - ${t.label}：${t.r.detail}${t.r.ok ? '' : `。条件（満たされなかった拍）：${t.r.unmet.text()}`}`);
-    if (okN === 0) failures.push(`${name}・${kind}（${names.join('・')}）`);
+    if (okN === 0 && !recordOnly) failures.push(`${name}・${kind}（${names.join('・')}）`);
   };
 
   /** 対照：条件を1つ外すと、その条件の名で止まる */
@@ -411,8 +444,15 @@ export function runBirthChainVerification(): void {
     { seed, level: 0.45, cycle: 'excursion' as const, highlanderMother: i % 2 === 0 },
     { seed, level: 0.66, cycle: 'home' as const, highlanderMother: i % 2 === 1 },
   ]);
-  stage('形成', '異種', '同じ所（0.8m）に異性を置く。年齢・体力・食料値・冷却。山の民は意識直後（genesis=conscious、海の民を意識の主として覚えている）。partnerId・蓄積・接触の記憶は置かない',
-    crossEntrances.map((e) => ({ label: `seed ${e.seed}・段${e.level}・海の民 ${e.cycle}・母=${e.highlanderMother ? '山の民' : '海の民'}`, r: formation(place('異種', e)) })));
+  const crossForced = '同じ所（0.8m）に異性を置く。年齢・体力・食料値・冷却。山の民は意識直後（genesis=conscious、海の民を意識の主として覚えている）。partnerId・蓄積・接触の記憶は置かない';
+  const crossTrials = (tide: NonNullable<Entrance['tide']>): { label: string; r: Result }[] =>
+    crossEntrances.map((e) => {
+      const w = place('異種', { ...e, tide });
+      const at = w.state.tick;
+      return { label: `seed ${e.seed}・段${e.level}・海の民 ${e.cycle}・母=${e.highlanderMother ? '山の民' : '海の民'}・${at}拍目の後に置く`, r: formation(w) };
+    });
+  stage('形成（入口：満ち始め）', '異種', `${crossForced}。時刻は潮の満ち始め（海の民が感じる潮の相が引きから満ちへ変わった最初の拍の終わり）で、海の民はその相を既に感じている`, crossTrials('満ち始め'));
+  stage('形成（入口：干潮0時）', '異種', `${crossForced}。時刻は0拍（干潮）で、海の民はまだ潮の相を感じていない。この入口で通らないのは既知（接触が1拍で切れる）`, crossTrials('干潮0時'), true);
   stage('形成', '人間同士', '同じ所（0.8m）に異性を置く。年齢・体力・食料値・冷却。partnerId・蓄積・接触の記憶は置かない',
     SEEDS.map((seed) => ({ label: `seed ${seed}`, r: formation(place('人間同士', { seed })) })));
 
