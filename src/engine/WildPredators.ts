@@ -156,7 +156,7 @@ function grow(state: SimulationWorldState, w: WildIndividual, fedShare: number):
   if (w.size >= 1) state.wild.matured++;
 }
 
-/** 棲み家の帯域の、横の位置 x に対応する所（地形から引いた帯域の升の中ほど。bandMidPoint） */
+/** 棲み家の帯域の、横の位置 x に対応する所（始まりの土地の中の帯域の升の中ほど。x の列に帯域がなければ最も近い列。bandMidPoint） */
 function lairPoint(w: WildIndividual, x: number): { x: number; y: number } {
   return bandMidPoint(x, LAIR_BAND[w.apex ?? w.kind]);
 }

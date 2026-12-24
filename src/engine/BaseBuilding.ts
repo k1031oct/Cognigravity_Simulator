@@ -4,7 +4,7 @@
  * 決める（Family.ensureBase の既存の drive と建築地の式）→ 歩く → 採る → 運ぶ → 置く → 建てる。
  *  - 一度建てると決めたら、建築地と「その組の拠点づくり」を本人の記憶（WorldAgent.basePlan）として持つ。ensureBase の drive は引き直さない
  *  - 材は、既存の住まいの建材 materials（Exposure.DWELLING_MATERIAL.human＝黒木材）。故郷の材（霧吸い苔・塩晶珊瑚）は使わない
- *  - 材の場所への行き方は、本人の今いる y と data/biomes の帯域だけ（今の x のまま、Harvesting.reachableBands に材の帯域が含まれる最も近い y へ）。
+ *  - 材の場所への行き方は、本人の今いる所と data/biomes の帯域だけ（Harvesting.reachableBands に材の帯域が含まれるまで、四方で最も近い材の帯域の所へ。Geography.nearestInBands）。
  *    生態系のパッチや残量は見ない。既に手の届く帯域に材の帯が含まれていれば、余分な旅はしない
  *  - 採るのは本人が材の帯に着いた（reachableBands に含まれる）Tickだけ、harvestProduct で生態系の台帳から実際に減らす。生態系のパッチの帯域内のx位置は未接続（従来どおり）
  *  - 運ぶのは space/Load の既存の持てる重さ（carryCapKg・fitLoad・MATERIAL_UNIT_KG）の中。持ちきれなければ持てる分だけ持って往復を重ねる。荷は loadKg・歩みの重さに入る
@@ -19,7 +19,7 @@ import type { Point2D } from '../models/types';
 import type { BasePlan, BaseSite } from '../models/BaseBuildTypes';
 import type { EcoProduct } from '../data/ecologyAndIndustries';
 import { type BandId } from '../data/biomes';
-import { bandAt, nearestYInBands } from '../models/Geography';
+import { bandAt, nearestInBands } from '../models/Geography';
 import { getSpeciesDefinition, harvestProduct, isPatchDepleted } from '../models/EcosystemGrid';
 import { TARGET_PUSH_STOP } from '../models/AgentInteraction';
 import { AWAY_MIN_ENERGY, HUNGRY_NATIVE } from '../models/NativeSocialLife';
@@ -53,9 +53,9 @@ function materialBands(state: SimulationWorldState): BandId[] {
 
 const inReach = (a: WorldAgent, bands: readonly BandId[]): boolean => reachableBands(a).some((b) => bands.includes(b));
 
-/** 今の x のまま、材の帯域に手が届く最も近い y（地形から引いた帯域の升のうち最も近い所。reachableBands の判定が先に満たされる） */
-function nearestBandY(a: WorldAgent, bands: readonly BandId[]): number {
-  return nearestYInBands(a.x, a.y, bands);
+/** 材の帯域の、四方で最も近い所（地形から引いた帯域の升。Geography.nearestInBands。歩く途中で reachableBands の判定が先に満たされる） */
+function nearestBandPoint(a: WorldAgent, bands: readonly BandId[]): { x: number; y: number } {
+  return nearestInBands(a.x, a.y, bands);
 }
 
 const siteOf = (state: SimulationWorldState, id: number): BaseSite | undefined => state.baseBuild.sites.find((s) => s.id === id);
@@ -214,7 +214,7 @@ export function advanceBasePlan(state: SimulationWorldState, a: WorldAgent): Poi
   if (trip?.phase === 'out') {
     if (!inReach(a, bands)) {
       a.intent = '拠点の材（黒木材）を採りに、材の帯域へ歩く';
-      return { x: a.x, y: nearestBandY(a, bands) };
+      return nearestBandPoint(a, bands);
     }
     if (trip.arrived < 0) {
       trip.arrived = state.tick;
@@ -252,7 +252,7 @@ export function advanceBasePlan(state: SimulationWorldState, a: WorldAgent): Poi
     site.lastCarrier = a.id;
   }
   a.intent = '拠点の材（黒木材）を採りに出る';
-  return alreadyInReach ? { x: a.x, y: a.y } : { x: a.x, y: nearestBandY(a, bands) };
+  return alreadyInReach ? { x: a.x, y: a.y } : nearestBandPoint(a, bands);
 }
 
 /**

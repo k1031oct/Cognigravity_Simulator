@@ -10,7 +10,7 @@ import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import { noteCausal } from './EmergenceMeter';
 import { RIDGE_BANDS, SEA_BANDS } from './NativeMetabolism';
-import { nearestYInBands } from '../models/Geography';
+import { nearestInBands } from '../models/Geography';
 
 /** 組ごとの記録：最初に段へ入ったティック・延べティック・最も深く進んだ段・伴侶形成の蓄積の最大 */
 export interface PairFunnel {
@@ -164,10 +164,12 @@ export function deathInfoOf(state: SimulationWorldState, a: WorldAgent): DeathIn
   return { species: a.species, cause, cycleState: a.cycleState, satiety: a.satiety, energy: a.energy, ageRatio: a.age / Math.max(1, a.maxAge), noise: a.noise, foraging: a.forage !== null, tick: state.tick };
 }
 
-/** 自分の食料帯（海の民は SEA_BANDS、山の民は稜線 RIDGE_BANDS。地形から引く帯域）までの、本人の x の列での縦の距離（m） */
+/** 自分の食料帯（海の民は SEA_BANDS、山の民は稜線 RIDGE_BANDS。地形から引く帯域）の最も近い所までの直線の距離（m） */
 export function bandDistanceM(state: SimulationWorldState, a: WorldAgent): number {
   const bands = a.species === 'abyssal' ? SEA_BANDS : a.species === 'highlander' ? RIDGE_BANDS : null;
-  return bands ? Math.abs(nearestYInBands(a.x, a.y, bands) - a.y) * state.scale.sizeM : 0;
+  if (!bands) return 0;
+  const p = nearestInBands(a.x, a.y, bands);
+  return Math.hypot(p.x - a.x, p.y - a.y) * state.scale.sizeM;
 }
 
 /** 帰還・採食の区分（反抗者／通常・伴侶あり／なし。測定のみ） */
