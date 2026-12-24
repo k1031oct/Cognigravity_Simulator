@@ -5,7 +5,7 @@
  *  1. 身体・環境経路（体力35未満の食事・自宅休息／塩化の診療所・塩剥ぎ師・自宅／神殿／山寄り・海寄りの混血周期）：働けない子の目標は今いる場所。同じ状態の独り立ち済みの大人と、働ける力が出た子は既存の遠い行き先のまま
  *  2. 場所に結びつく処理は残る：体力35未満で自宅の近くなら休息で体力が戻る（遠ければ戻らない）／自宅の近くで神殿・診療所に着いていれば既存の処理が起きる
  *  3. 夕べ・夜の効果：大人も働けない子も、実際にその場所（夜は自宅の近く、夕べは席の近く）にいる時だけ受け、遠ければ受けない（目標へ向かっているだけでは受けない）
- *  4. 実際の危険への反応は残る（座標を直接動かさず、反応の点を置いて次の拍の通常移動が押す）：脅威が近ければ子も大人も（山の民も）離れる向きへ動き（身体の速さの内）、帯（y 0.3〜0.7）の外にいても座標が帯の中へ飛ばない。帯の端の人は帯の端を越えて逃げられる。傭兵が脅威へ向かう反応も同じ
+ *  4. 実際の危険への反応は残る（座標を直接動かさず、反応の点を置いて次の拍の通常移動が押す）：脅威が近ければ子も大人も（山の民も）離れる向きへ動き（身体の速さの内）、y が 0.3〜0.7 の外の人の座標もその範囲へ飛ばない。y 0.7 の前後で座標が切られたり飛んだりせず、通常移動の歩幅の内で逃げる（y は地形の段ではない）。傭兵が脅威へ向かう反応も同じ
  *  5. 見えない人（見える範囲の外）は、留まる子を動かさない
  */
 import { WorldConfigRepository } from '../../src/repositories/WorldConfigRepository';
@@ -152,7 +152,7 @@ for (const [label, her, mist, tide] of [['山寄り混血周期（heritage<-0.25
   out.push(`3. 夜、遠くの大人の目標は自宅（今いる場所ではない＝向かっている）：目標 (${t.x.toFixed(2)}, ${t.y.toFixed(2)}) で、受けるのは着いてから（上の「遠く 受けなかった」） ${ok(!same(far, t))}`);
 }
 
-// 4. 実際の危険への即時反応は残る（見えている脅威。帯の外の座標が帯の中へ飛ばない。逃げる一歩は既存の歩幅の内）
+// 4. 実際の危険への即時反応は残る（見えている脅威。y が 0.3〜0.7 の外の座標もその範囲へ飛ばない。逃げる一歩は既存の歩幅の内）
 // 脅威は見える距離（threatSee 80m）の内にいる時だけ見える。知覚の全体は threatPerceptionStructureCheck.ts
 // 歩幅の上限（src の定数から）：身体の速さ × 歩みの倍率の上限（流体の抵抗の最小と下りの軽さの最大）を押しとして、
 // 静止からの最初の動作 Tick は 押し×減衰、拍1つ分は 終端の速さ（押し×減衰÷(1−減衰)）×拍の動作 Tick
@@ -184,13 +184,13 @@ for (const [who, label, sp, y0, ty] of [['kid', '働けない子（帯の外 y=0
   out.push(`4. ${label}の近く（約 ${(Math.abs(ty - y0) * M).toFixed(0)}m。見える距離の内）に脅威：置かれた反応の点 ${r.goals} 個、processThreats が直接動かした距離 ${r.direct.toFixed(3)}m、次の拍の通常移動で離れる向きへ動いた=${fled}、最初の動作 Tick ${r.first.toFixed(2)}m（上限 ${firstMax(a).toFixed(2)}m）・拍1つで ${r.moved.toFixed(1)}m（上限 ${beatMax(a).toFixed(0)}m） ${ok(fled && r.direct === 0 && r.goals >= 1 && r.first > 0 && r.first <= firstMax(a) && r.moved <= beatMax(a))}`);
 }
 {
-  // 帯の端の大人は、帯の端を越えて逃げられる（以前は帯の中で切っていた）。通常移動のまま
+  // y 0.7 の前後で座標が切られたり飛んだりせず、通常移動の歩幅の内で逃げる（以前は y 0.7 で切っていた）
   const a = place('adult', 0.4, 0.699);
   state.threats = [{ id: 1, kind: 'salt_eel', x: 0.4, y: 0.699 - 60 / M, hp: 30, leaderId: null, fed: 0, retreating: false, bornTick: state.tick, homeY: 0.66 }];
   a.energy = 80;
   const y1 = a.y;
   const r = react(a);
-  out.push(`4. 帯の端（y=0.699）の大人が帯の外へ向かって逃げる：y ${y1.toFixed(4)}→${a.y.toFixed(4)}（0.7 を越えられる。拍1つの移動 ${r.moved.toFixed(1)}m は上限 ${beatMax(a).toFixed(0)}m の内、直接動かした距離 ${r.direct.toFixed(3)}m） ${ok(a.y > 0.7 && r.first <= firstMax(a) && r.moved <= beatMax(a) && r.direct === 0)}`);
+  out.push(`4. y=0.699 の大人が y の大きい側へ逃げる時、y 0.7 の前後で座標が切れず飛ばず、通常移動の歩幅の内：y ${y1.toFixed(4)}→${a.y.toFixed(4)}（0.7 を越えられる。拍1つの移動 ${r.moved.toFixed(1)}m は上限 ${beatMax(a).toFixed(0)}m の内、直接動かした距離 ${r.direct.toFixed(3)}m） ${ok(a.y > 0.7 && r.first <= firstMax(a) && r.moved <= beatMax(a) && r.direct === 0)}`);
 }
 {
   // 傭兵が見えている脅威と打ち合う（脅威が 152m（CONTACT）の内なら、その場で向かい合って戦う）

@@ -28,7 +28,7 @@ const csLines = [
   '    }',
   '    static int Main(string[] args) {',
   '        Console.OutputEncoding = Encoding.UTF8;',
-  '        Console.Title = "CogniGravity Simulator v3.6 — 12,000 Tick (3 World Loops) Debug Runner";',
+  '        Console.Title = "CogniGravity Simulator v3.6 — Debug Runner (default: until the 3rd civilization ends)";',
   '',
   '        string exeDir = AppDomain.CurrentDomain.BaseDirectory;',
   '        string scriptPath = Path.Combine(exeDir, "debug-runner.cjs");',

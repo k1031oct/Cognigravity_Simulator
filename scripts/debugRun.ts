@@ -1,8 +1,8 @@
 /**
  * ヘッドレス高速デバッグ実行＆詳細推移レポート生成器（Node / DOM 非依存の純粋 TypeScript）
  *
- * SimulationEngine を指定の拍数（デフォルト 12,000 拍 ＝ 50 ゲーム日。表示の Tick は拍＝360暦秒）直接駆動し、
- *   1. 全 Tick の 35列時系列 CSV 文字列
+ * SimulationEngine を直接駆動し（拍数の指定があればその拍数、なければ第3文明紀が終わるまで。表示の Tick は拍＝360暦秒）、
+ *   1. 35列時系列 CSV 文字列（履歴の保持上限があり、長い実行では直近の拍だけになる）
  *   2. 時代別推移・食料4局面・4大抗争・10共同体・名もなき旅人・全偉人・全イベント時系列フルログ
  * を生成して返す。
  */
@@ -16,6 +16,14 @@ import { countDepletedPatches, wildBiomassIndex } from '../src/models/EcosystemG
 import type { FoodRegime } from '../src/engine/PopulationCarryingCapacity';
 import type { ChronicleEntry, HistoryRecord } from '../src/models/types';
 import { stepBeat } from './timescale/clock';
+import type { SimulationWorldState } from '../src/models/WorldState';
+
+/** 拍数を指定しない実行は、この番号の文明紀が終わる（最後の人間が世を去る）まで進める */
+export const END_AFTER_CIVILIZATION = 3;
+
+/** 文明紀の終わりは checkCivilizationEnd（src/engine/FateAndMortalityProcessor.ts）が state.cycleEndings に1件ずつ残す */
+export const hasReachedDefaultEnd = (state: SimulationWorldState): boolean =>
+  state.cycleEndings.some((e) => e.cycle >= END_AFTER_CIVILIZATION);
 
 export interface DebugSimulationResult {
   seed: number;
@@ -93,12 +101,13 @@ function summarizeEras(records: readonly HistoryRecord[]): EraSegmentSummary[] {
 }
 
 /**
- * 指定 Seed・Tick 数でヘッドレスシミュレーションを完走し、CSVおよび詳細デバッグログを生成する
+ * 指定 Seed でヘッドレスシミュレーションを完走し、CSVおよび詳細デバッグログを生成する。
+ * ticks を渡せばその拍数で止まる。渡さなければ第3文明紀が終わるまで進める（拍数の上限はない）
  */
 export function runDebugSimulation(
   seed: number,
-  ticks: number,
-  onProgress?: (tick: number, totalTicks: number, cycleCount: number, eraName: string) => void
+  ticks?: number,
+  onProgress?: (tick: number, totalTicks: number | undefined, cycleCount: number, eraName: string) => void
 ): DebugSimulationResult {
   const t0 = Date.now();
   const configRepo = new WorldConfigRepository();
@@ -135,7 +144,7 @@ export function runDebugSimulation(
   let wasDormant = false;
   let wasAwakened = false;
 
-  for (let t = 1; t <= ticks; t++) {
+  for (let t = 1; ticks === undefined ? !hasReachedDefaultEnd(engine.getState()) : t <= ticks; t++) {
     stepBeat(engine);
     collectNewLogs();
 
@@ -197,7 +206,10 @@ export function runDebugSimulation(
     `ワールドの規模    : 1辺 ${st.scale.sizeM}m・収容力 ×${st.scale.populationFactor}`,
     `実行 Tick 数      : 0 〜 ${st.tick} (ゲーム内 ${records[records.length - 1]?.day ?? 1} 日目 / 表示の Tick は暦の拍：1拍 = 6 分)`,
     `演算所要時間      : ${elapsedMs} ms`,
-    `到達文明紀        : 第${st.cycleCount}文明紀 (完了した世界ループ ${st.cycleCount - 1} 周 / 最終時代: ${st.eraName})`,
+    `到達文明紀        : 第${st.cycleCount}文明紀 (終わった文明紀 ${st.cycleEndings.length} / 最終時代: ${st.eraName})`,
+    ...(records[0] && records[0].tick > 1
+      ? [`時系列の範囲      : 履歴の保持上限のため、CSV・2章の推移・深海記憶の最小/最大は Tick ${records[0].tick} 以降だけ`]
+      : []),
     `累計混血・人間誕生: ${st.totalHybridsBorn} 人 | 累計自然死: ${st.naturalDeaths} 体`,
     `鋳造された偉人総数: ${allLegends.length} 人`,
     `深海大結晶記憶    : 初期 400 → 最終 ${Math.round(st.coreMemory)} (最小 ${Math.min(...records.map((r) => r.coreMemory))} / 最大 ${Math.max(...records.map((r) => r.coreMemory))})`,

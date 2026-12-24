@@ -6,7 +6,7 @@
  * - 隊商は積荷を道中に持ち、着くと買い手の倉庫に入れて代金を受け取る。同じ道を2回通ると街道になる
  * - 買い物の課題を抱えた住人が揃うと商人が市を開き、買い手が集まって値切る
  * - 裁きは恨みを晴らして科料を取る
- * - 塩貨と食料（道中の積荷を含む）は増えも減りもしない
+ * - 塩貨は、市を開く費え（受け手のない支払い）で開いた市の数だけ減るほかは増減せず、食料（道中の積荷を含む）は増えも減りもしない
  */
 
 import { createInitialWorldState, type SimulationWorldState } from '../src/models/WorldState';
@@ -18,6 +18,10 @@ import { reviewOrganizations } from '../src/engine/OrganizationSystem';
 import { dispatchCaravan, foodInTransit, holdTrials, processSociety } from '../src/engine/SocietySystem';
 import { rawFoodTotal, preservedFoodTotal } from '../src/models/EcosystemGrid';
 import type { Threat } from '../src/engine/ThreatSystem';
+
+// 市を開く費え。src/engine/Gatherings.ts の BAZAAR_OPEN_COST（export されていないので写す）。
+// 同ファイル tryBazaar が開き手の懐から引き、受け手はいない。開いた回数は state.commerce.carry.bazaarOpened
+const BAZAAR_OPEN_COST = 1;
 
 function assert(condition: boolean, message: string): void {
   if (!condition) throw new Error(`検証失敗: ${message}`);
@@ -97,6 +101,7 @@ export function runSocietyVerification(): void {
   // 市と祭りが始まらない時刻から始める
   state.tick = 1000 * 160 + 1;
   const coin0 = totalCoin(state);
+  const bazaarsOpened0 = state.commerce.carry.bazaarOpened;
   const food0 = totalFood(state);
 
   // 1. 討伐の依頼：街の近くに脅威が出ると掲示され、引き受け手が向かい、脅威が去れば報酬を分け合う
@@ -160,10 +165,16 @@ export function runSocietyVerification(): void {
   plaintiff.holdGrudge(state.tick);
   holdTrials(state, cityT, city);
   assert(plaintiff.grudgeUntil <= state.tick && state.societyStats.trials >= 1, '裁きで恨みが晴れていません');
-  assert(Math.abs(totalCoin(state) - coin0) < 1e-6, '依頼・隊商・市・裁きで塩貨が増減しています');
+  // 減った額は、この実行で開かれた市の数×費えにちょうど等しい（ほかの理由の増減は許さない）
+  const bazaarsOpened = state.commerce.carry.bazaarOpened - bazaarsOpened0;
+  const coinLost = coin0 - totalCoin(state);
+  assert(
+    Math.abs(coinLost - bazaarsOpened * BAZAAR_OPEN_COST) < 1e-6,
+    `依頼・隊商・市・裁きで塩貨が増減しています（減った額 ${coinLost}、開かれた市 ${bazaarsOpened}×費え ${BAZAAR_OPEN_COST}）`
+  );
 
   console.log(
     `[OK] 社会の仕組み：討伐の依頼を${hunters.length}人が果たして報酬${hunt!.reward}を分け、隊商が2往復して街道ができ、` +
-      `商人の開いた市に${bazaar!.attendeeIds.length}人が集まって値切り、裁きで恨みが晴れた。塩貨と食料（道中の積荷を含む）は保存`
+      `商人の開いた市に${bazaar!.attendeeIds.length}人が集まって値切り、裁きで恨みが晴れた。塩貨の減りは市を開く費え（${bazaarsOpened}回×${BAZAAR_OPEN_COST}）だけ、食料（道中の積荷を含む）は保存`
   );
 }

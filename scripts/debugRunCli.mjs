@@ -8,12 +8,6 @@ import readline from 'node:readline';
 import { runDebugSimulation } from './debugRun.ts';
 
 const WORKSPACE_ROOT = 'C:\\Engineering\\Cognigravity_Simulator';
-/**
- * 既定の実行の拍数（1拍 = 360暦秒。12,000 拍 = 50 ゲーム日）。
- * 時間の尺度の変換より前は、40シード実測で世界ループ（文明紀）3周の完了が 7,055〜10,220 Tick（中央 7,925）だった。変換後は測り直していない。
- */
-const DEFAULT_TICKS = 12000;
-
 function resolveCsvDir() {
   if (fs.existsSync(WORKSPACE_ROOT)) {
     return path.join(WORKSPACE_ROOT, 'CSV');
@@ -23,7 +17,8 @@ function resolveCsvDir() {
 
 function parseArgs(argv) {
   let seed = Math.floor(1000 + Math.random() * 9000);
-  let ticks = DEFAULT_TICKS;
+  /** 指定がなければ undefined（第3文明紀が終わるまで。debugRun の END_AFTER_CIVILIZATION） */
+  let ticks;
   let interactive = false;
 
   for (const arg of argv) {
@@ -34,16 +29,26 @@ function parseArgs(argv) {
     } else if (arg.startsWith('--ticks=')) {
       const n = Number.parseInt(arg.slice('--ticks='.length), 10);
       if (Number.isFinite(n) && n > 0) ticks = n;
+      else {
+        // 読めない指定を、上限のない実行にしない
+        console.error(`--ticks には正の整数を指定してください: ${arg}`);
+        process.exit(1);
+      }
     }
   }
   return { seed, ticks, interactive };
 }
 
 function runAndWrite(seed, ticks) {
-  console.log(`\n▶ World #${seed} のヘッドレスデバッグ実行を開始します (${ticks.toLocaleString()} Tick)...`);
+  const span = ticks === undefined ? '第3文明紀が終わるまで' : `${ticks.toLocaleString()} Tick`;
+  console.log(`\n▶ World #${seed} のヘッドレスデバッグ実行を開始します (${span})...`);
+  if (ticks === undefined) {
+    console.log('   既定の実行は非常に長くかかることがあります（途中で止めるとファイルは残りません）。');
+    console.log('   短く見たい場合は --ticks=拍数 を指定してください（1拍 = 6 分、240 拍 = 1 日）。');
+  }
   const res = runDebugSimulation(seed, ticks, (t, total, cycle, era) => {
     console.log(
-      `  ... ${t.toLocaleString()} / ${total.toLocaleString()} Tick 通過 (現在: 第${cycle}文明紀 / ${era})`
+      `  ... ${t.toLocaleString()}${total === undefined ? '' : ` / ${total.toLocaleString()}`} Tick 通過 (現在: 第${cycle}文明紀 / ${era})`
     );
   });
 
