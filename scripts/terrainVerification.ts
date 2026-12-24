@@ -93,7 +93,9 @@ function tideScenario(): void {
   const state = createInitialWorldState(7);
   // 場所は始まりの土地の、以前 y で書いていた地形の段の所
   const at = (level: number): { x: number; y: number } => homelandAtLevel(homelandX(0.5), level);
-  const p = at(0.69);
+  // 潮間帯の高さは地形ごとに違うので、段0.69（以前の置き場）から外へ順に、満潮で浸かり干潮で出る所を探す。なければ下で失敗する
+  const near = Array.from({ length: 41 }, (_, i) => at(0.69 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.005));
+  const p = near.find((q) => isInWater(state, q, 1) && !isInWater(state, q, 0)) ?? near[0];
   const drag = (species: Species, tide: number): number => {
     state.space.terrain.seaLevel = seaLevelOf(tide);
     return dragOf(state, put(state, species, p.x, p.y));
