@@ -1,0 +1,1 @@
+{"mode":"walk","seed":1000,"sizeM":6100,"n":2000,"fellBack":0,"tripTicksLimit":120,"flatMetersPerBeat":378,"distanceM_med_p90_max":[16,152,291],"within60pct":70.3,"walkBeats_med_p90_max_all":[0,0.24,0.58],"farCases":595,"farDistanceM":[125,202,291],"farWalkBeats":[0.17,0.38,0.58],"overTripTicksPct":0}

@@ -1,0 +1,4 @@
+before wall_sec 97.262954046
+after wall_sec 101.105237903
+before wall_sec 102.686903731
+after wall_sec 97.087402737

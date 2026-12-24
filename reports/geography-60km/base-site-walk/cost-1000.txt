@@ -1,0 +1,6 @@
+before {"seed":1000,"ticks":10800,"sec":7.9,"ticksPerSec":1366,"count":{"highlander":110,"abyssal":113,"human":0},"fingerprint":"f4bfffa035f5267c"}
+after {"seed":1000,"ticks":10800,"sec":8.3,"ticksPerSec":1294,"count":{"highlander":110,"abyssal":113,"human":0},"fingerprint":"f4bfffa035f5267c"}
+before {"seed":1000,"ticks":10800,"sec":9.2,"ticksPerSec":1173,"count":{"highlander":110,"abyssal":113,"human":0},"fingerprint":"f4bfffa035f5267c"}
+after {"seed":1000,"ticks":10800,"sec":8.3,"ticksPerSec":1294,"count":{"highlander":110,"abyssal":113,"human":0},"fingerprint":"f4bfffa035f5267c"}
+before {"seed":1000,"ticks":10800,"sec":8.1,"ticksPerSec":1333,"count":{"highlander":110,"abyssal":113,"human":0},"fingerprint":"f4bfffa035f5267c"}
+after {"seed":1000,"ticks":10800,"sec":8,"ticksPerSec":1351,"count":{"highlander":110,"abyssal":113,"human":0},"fingerprint":"f4bfffa035f5267c"}
