@@ -29,7 +29,7 @@ import { noteKinRead } from './KinReadMeter';
 import { bumpFamily, trackFamilyTick } from './FamilyMeter';
 import { noteOriginKin } from './NativeOrigin';
 import { clampWorld } from '../data/worldScale';
-import { clampToLevels, levelOf } from '../models/Geography';
+import { nearestInLevels, levelOf } from '../models/Geography';
 
 /** 子の領域（人間・混血の子は潮間帯で育つ）。始まりの土地の中の縦の位置 */
 const CHILD_DOMAIN: [number, number] = [0.34, 0.6];
@@ -117,7 +117,7 @@ export function ensureBase(state: SimulationWorldState, mother: WorldAgent, fath
     y = (y + old.y) / 2;
   }
   x = clampWorld(x, 0.05);
-  y = clampToLevels(x, y, CHILD_DOMAIN[0] + 0.01, CHILD_DOMAIN[1] - 0.01);
+  ({ x, y } = nearestInLevels(x, y, CHILD_DOMAIN[0] + 0.01, CHILD_DOMAIN[1] - 0.01));
   if (cross) {
     // 異種の組：現地の既存建材を歩いて採り、運び、置き、建てる往復へ（BaseBuilding）。建築地は上の式のまま。この場では建てない
     beginCrossBase(state, mother, father, x, y, !!old);

@@ -20,7 +20,7 @@ import { naturalFoodAtHand } from '../engine/NativeMetabolism';
 import { FERTILE_START_RATIO } from '../data/worldConstants';
 import { advanceBasePlan } from '../engine/BaseBuilding';
 import { groundFrom } from '../engine/JudgmentMeter';
-import { inMountainBands, yAtLevel } from './Geography';
+import { inMountainBands, nearestAtLevel } from './Geography';
 
 /** 原型が人型を成すまで（ティック） */
 const PROTOTYPE_TICKS = 30;
@@ -112,7 +112,7 @@ export function behaveNascentHighlander(agent: WorldAgent, state: SimulationWorl
       } else noteIgnition(state, '意識を得た時:主も場所もない');
     }
     groundFrom(goal === 'held' ? '最後に見た場所' : target ? '知覚した対象' : '本人の今いる位置＋帯');
-    return target ? { x: target.x, y: target.y } : { x: agent.x, y: yAtLevel(agent.x, 0.5, agent.y) };
+    return target ? { x: target.x, y: target.y } : nearestAtLevel(agent.x, agent.y, 0.5);
   }
   // conscious：伴侶がいれば潮間帯に留まり、いなければ山を登る。伴侶の居場所は見える範囲で見えた時だけ覚え直す（全知で追わない）
   const see = infoDistance(state.scale, 'deedSee');
@@ -195,7 +195,7 @@ export function behaveNascentHighlander(agent: WorldAgent, state: SimulationWorl
   }
   agent.intent = '意識を得て、風化を望み山を登る';
   groundFrom('本人の今いる位置＋帯');
-  return { x: agent.x, y: yAtLevel(agent.x, 0.15, agent.y) };
+  return nearestAtLevel(agent.x, agent.y, 0.15);
 }
 
 /** 測定のみ：意識の主を覚えた時の内訳（判断には戻さない） */

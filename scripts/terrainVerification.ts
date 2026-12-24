@@ -13,7 +13,7 @@ import type { Species } from '../src/models/types';
 import { SeededRandom } from '../src/utils/prng';
 import { GROUND_COLS, GROUND_ROWS, coarseIndex, groundIndex } from '../src/models/SpaceTypes';
 import { BANDS } from '../src/data/biomes';
-import { bandMidY } from '../src/models/Geography';
+import { bandMidPoint } from '../src/models/Geography';
 import { seaLevelOf } from '../src/data/terrain';
 import { metersToNorm } from '../src/data/worldScale';
 import { sightReach } from '../src/engine/space/Sight';
@@ -38,7 +38,10 @@ function shapeScenario(): void {
   assert(JSON.stringify(s.space.terrain.height) !== JSON.stringify(createInitialWorldState(1148).space.terrain.height), '違うシードの地形が同じです');
   const means = BANDS.map((b) => {
     let sum = 0;
-    for (let c = 0; c < GROUND_COLS; c++) sum += heightAt(s, (c + 0.5) / GROUND_COLS, bandMidY((c + 0.5) / GROUND_COLS, b));
+    for (let c = 0; c < GROUND_COLS; c++) {
+      const p = bandMidPoint((c + 0.5) / GROUND_COLS, b);
+      sum += heightAt(s, p.x, p.y);
+    }
     return sum / GROUND_COLS;
   });
   assert(means.every((h, i) => Number.isFinite(h) && (i === 0 || h < means[i - 1])), `帯域の並びどおりに低くなっていません（${means.map((h) => h.toFixed(1)).join('・')}）`);

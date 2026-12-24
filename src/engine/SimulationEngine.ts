@@ -73,7 +73,7 @@ import { processLearningExchange } from './LearningExchange';
 import { processConcepts } from './ConceptEmergence';
 import { processDesires } from './Desires';
 import { SHIOHAKU_NODE_VALUE_MAX } from '../data/worldConstants';
-import { useGeography, homelandX, homelandYAtLevel } from '../models/Geography';
+import { useGeography, homelandX, homelandAtLevel } from '../models/Geography';
 
 export interface StepResult {
   /** このティックに年代記へ記された人・物（語りが結晶した事後の記録） */
@@ -121,14 +121,15 @@ export class SimulationEngine {
     this.historyRepo.clear();
     const natives = scaleCount(this.scale, 20);
 
-    // 生まれる場所は地形から：x を引き、その列で以前の y の範囲と同じ地形の段の所（山の民は結晶峰〜霧樹林、海の民は珊瑚棚〜深淵）
+    // 生まれる場所は地形から：x を引き、始まりの土地の中でその x の線に最も近い、以前の y の範囲と同じ地形の段の所（山の民は結晶峰〜霧樹林、海の民は珊瑚棚〜深淵）
     for (let i = 0; i < natives; i++) {
       const x = homelandX(this.rng.range(0.10, 0.90));
+      const p = homelandAtLevel(x, this.rng.range(0.08, 0.28));
       const first = new WorldAgent(
         this.state.nextId++,
         'highlander',
-        x,
-        homelandYAtLevel(x, this.rng.range(0.08, 0.28)),
+        p.x,
+        p.y,
         this.state,
         this.rng
       );
@@ -138,11 +139,12 @@ export class SimulationEngine {
     }
     for (let i = 0; i < natives; i++) {
       const x = homelandX(this.rng.range(0.10, 0.90));
+      const p = homelandAtLevel(x, this.rng.range(0.68, 0.94));
       const first = new WorldAgent(
         this.state.nextId++,
         'abyssal',
-        x,
-        homelandYAtLevel(x, this.rng.range(0.68, 0.94)),
+        p.x,
+        p.y,
         this.state,
         this.rng
       );
@@ -151,25 +153,23 @@ export class SimulationEngine {
     }
 
     for (let i = 0; i < scaleCount(this.scale, 14); i++) {
-      // 珊瑚の結節は深淵の段、潮珀の結節は浅瀬の段（以前の y の範囲と同じ段。x の列で段から y を引く）
+      // 珊瑚の結節は深淵の段、潮珀の結節は浅瀬の段（以前の y の範囲と同じ段。引いた x の線に最も近い所）
       const rx = homelandX(this.rng.range(0.15, 0.85));
       this.state.reefNodes.push({
-        x: rx,
-        y: homelandYAtLevel(rx, this.rng.range(0.84, 0.96)),
+        ...homelandAtLevel(rx, this.rng.range(0.84, 0.96)),
         size: this.rng.range(6, 12),
       });
       const sx = homelandX(this.rng.range(0.15, 0.85));
       this.state.shiohakuNodes.push({
-        x: sx,
-        y: homelandYAtLevel(sx, this.rng.range(0.69, 0.78)),
+        ...homelandAtLevel(sx, this.rng.range(0.69, 0.78)),
         value: this.rng.range(16, SHIOHAKU_NODE_VALUE_MAX),
         origin: 'initial',
         born: 0,
       });
     }
     this.state.sandArts.push(
-      { x: homelandX(0.35), y: homelandYAtLevel(homelandX(0.35), 0.16), life: 90 },
-      { x: homelandX(0.68), y: homelandYAtLevel(homelandX(0.68), 0.14), life: 75 }
+      { ...homelandAtLevel(homelandX(0.35), 0.16), life: 90 },
+      { ...homelandAtLevel(homelandX(0.68), 0.14), life: 75 }
     );
 
     appendWorldLog(

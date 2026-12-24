@@ -31,7 +31,7 @@ import { gatherPlace } from './Venues';
 import { buyToLarder } from './Trade';
 import { writeWhatIKnow } from './RecordedMedia';
 import { personalDailyFoodNeed } from './PopulationCarryingCapacity';
-import { clampToLevels, homelandX, homelandYAtLevel } from '../models/Geography';
+import { nearestInLevels, homelandX, homelandAtLevel } from '../models/Geography';
 
 const DAY_PHASE = 23;
 const m = (state: SimulationWorldState, meters: number): number => metersToNorm(state.scale, meters);
@@ -46,7 +46,7 @@ function busiestPlace(state: SimulationWorldState): { x: number; y: number } {
   for (const t of liveTerritories(state)) if (!best || t.memberIds.length > best.memberIds.length) best = t;
   if (best) return { x: best.x, y: best.y };
   const hs = state.agents.filter((a) => a.species === 'human' && !a.player);
-  if (hs.length === 0) return { x: homelandX(0.5), y: homelandYAtLevel(homelandX(0.5), 0.47) };
+  if (hs.length === 0) return homelandAtLevel(homelandX(0.5), 0.47);
   return { x: hs.reduce((s, a) => s + a.x, 0) / hs.length, y: hs.reduce((s, a) => s + a.y, 0) / hs.length };
 }
 
@@ -56,7 +56,8 @@ export function insertPlayer(state: SimulationWorldState, policy: PlayerPolicy, 
   const place = at ?? busiestPlace(state);
   // 世界の乱数の流れを消費しない別の乱数列（投入しなかった世界とのずれを、投入した人の行いだけにする）
   const rng = new SeededRandom((state.worldSeed * 7919 + state.tick * 31 + policy.length * 101) >>> 0);
-  const a = new WorldAgent(state.nextId++, 'human', place.x, clampToLevels(place.x, place.y, 0.34, 0.6), state, rng);
+  const p = nearestInLevels(place.x, place.y, 0.34, 0.6);
+  const a = new WorldAgent(state.nextId++, 'human', p.x, p.y, state, rng);
   a.player = policy;
   a.w = [...def.w];
   a.age = Math.round(a.maxAge * 0.3);
@@ -225,8 +226,7 @@ function act(state: SimulationWorldState, a: WorldAgent, rec: PlayerRecord): voi
         let spot = { x: a.x, y: a.y };
         let bestD = -1;
         for (let i = 0; i < 24; i++) {
-          const x = homelandX(0.1 + ((i * 0.37) % 0.8));
-          const y = homelandYAtLevel(x, 0.36 + ((i * 0.23) % 0.22));
+          const { x, y } = homelandAtLevel(homelandX(0.1 + ((i * 0.37) % 0.8)), 0.36 + ((i * 0.23) % 0.22));
           const d = ts.reduce((mn, t) => Math.min(mn, Math.hypot(t.x - x, t.y - y)), 9);
           if (d >= far && d > bestD) {
             bestD = d;
@@ -241,8 +241,9 @@ function act(state: SimulationWorldState, a: WorldAgent, rec: PlayerRecord): voi
       const cand = near(state, a, 2000).filter((o) => o.territoryId === null && o.homeX !== a.homeX && drawnBy(o.w, a.w));
       if (cand.length > 0) {
         const o = cand.reduce((x, y) => (x.id < y.id ? x : y));
-        o.homeX = clampWorld(a.homeX + 0.01 * Math.cos(o.id), 0.05);
-        o.homeY = clampToLevels(o.homeX, a.homeY + 0.01 * Math.sin(o.id), 0.34, 0.6);
+        const home = nearestInLevels(clampWorld(a.homeX + 0.01 * Math.cos(o.id), 0.05), a.homeY + 0.01 * Math.sin(o.id), 0.34, 0.6);
+        o.homeX = home.x;
+        o.homeY = home.y;
         rec.acts++;
       }
       break;

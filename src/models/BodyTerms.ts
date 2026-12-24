@@ -4,7 +4,7 @@
  * 行き先の判断（OneJudgment.decideOne）は種族を読まない。種族の違いは、ここで本人の身体の条件として一度だけ読み、
  * 判断の流れの各段はこの条件だけを見る。値はすべて既存の値（故郷の帯の段 NATIVE_HOME_LEVEL、食料帯 SEA_BANDS・RIDGE_BANDS、
  * 葬送の線、潮の段の線、反抗・越境・霧の帯の段）をそのまま写したもので、新しい値は置いていない。
- * 帯の「高さ」は 2026-12-22 から y ではなく地形の段（models/Geography。以前の y と同じ値）で、行き先の y は本人の今いる x の列で段から引く。
+ * 帯の「高さ」は 2026-12-22 から y ではなく地形の段（models/Geography。以前の y と同じ値）で、行き先は本人の今いる所から四方で最も近い、その段の所。
  */
 import type { WorldAgent } from './WorldAgent';
 import { NATIVE_HOME_LEVEL } from './WorldAgent';

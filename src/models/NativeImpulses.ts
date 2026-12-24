@@ -8,7 +8,7 @@
 import type { SimulationWorldState } from './WorldState';
 import type { WorldAgent } from './WorldAgent';
 import { EXCURSION_URGE_BASE, EXCURSION_URGE_CURIOSITY, RETURN_REACH } from '../data/worldConstants';
-import { yAtLevel } from './Geography';
+import { nearestAtLevel } from './Geography';
 
 /** 空腹が越境の衝動を強める倍率（食料値0で 1+これ） */
 const HUNGER_EXCURSION = 2;
@@ -31,8 +31,8 @@ export function feelsExcursionUrge(agent: WorldAgent, ready = true): boolean {
 
 /** 潮が変わった時、故郷までの距離を残りの体力で帰りきれるか */
 export function canReturnHome(agent: WorldAgent, state: SimulationWorldState): boolean {
-  // 故郷の帯の高さは本人の x の列で、故郷の段の所
-  const homeY = yAtLevel(agent.x, agent.species === 'highlander' ? 0.15 : 0.88, agent.y);
-  const strain = Math.abs(agent.y - homeY) / Math.max(0.05, agent.energy / 100);
+  // 故郷は本人の今いる所から四方で最も近い、故郷の段の所
+  const home = nearestAtLevel(agent.x, agent.y, agent.species === 'highlander' ? 0.15 : 0.88);
+  const strain = Math.hypot(agent.x - home.x, agent.y - home.y) / Math.max(0.05, agent.energy / 100);
   return strain <= RETURN_REACH * (1 - state.returnFailBoost);
 }

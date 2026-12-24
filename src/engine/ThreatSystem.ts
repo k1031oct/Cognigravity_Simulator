@@ -43,7 +43,7 @@ import {
   type ThreatDefinition,
   type ThreatKind,
 } from '../data/threats';
-import { bandAt, clampToLevels, levelOf, yAtLevel } from '../models/Geography';
+import { bandAt, nearestInLevels, levelOf, nearestAtLevel } from '../models/Geography';
 import {
   availableIndividuals,
   meanHunger,
@@ -264,13 +264,13 @@ function spawnPack(state: SimulationWorldState, plan: SpawnPlan, rng: SeededRand
     const id = w ? w.id : state.nextThreatId++;
     const size = w ? (w.apex ? 1 : w.size) : 1;
     const x = clampWorld(cx + rng.range(-0.03, 0.03), 0.05);
-    // 入ってこられる地形の段の内へ（本人の x の列で）
-    const y = clampToLevels(x, cy + rng.range(-0.015, 0.015), def.rangeLevel[0], def.rangeLevel[1]);
+    // 入ってこられる地形の段の内へ（四方で最も近い所）
+    const p = nearestInLevels(x, cy + rng.range(-0.015, 0.015), def.rangeLevel[0], def.rangeLevel[1]);
     state.threats.push({
       id,
       kind,
-      x,
-      y,
+      x: p.x,
+      y: p.y,
       hp: def.hp * sizeFactor(size),
       maxHp: def.hp * sizeFactor(size),
       size,
@@ -325,7 +325,7 @@ function moveToward(t: Threat, x: number, y: number, speed: number): void {
   t.y += (dy / d) * step;
 }
 
-/** 段の範囲の縁に沿って1歩で上下にずれてよい長さ（m。地理の升3つほど） */
+/** 段の範囲の縁に沿って1歩でずれてよい長さ（m。地理の升3つほど） */
 const RANGE_SLIP_M = 64;
 /** 帰る時の歩幅の倍率 */
 const HOMEWARD_SPEED = 1.2;
@@ -342,10 +342,12 @@ export function moveThreats(state: SimulationWorldState, ticks: number, meter: b
     else if (g.ref) moveToward(t, g.ref.x, g.ref.y, stride);
     else moveToward(t, g.x, g.y, stride);
     if (!t.retreating) {
-      // 入ってこられる地形の段の内へ。その列の段の範囲が離れている（岬・谷の先）なら、手前で止まる（離れた所へ飛び移らない）
-      const y = clampToLevels(t.x, t.y, def.rangeLevel[0], def.rangeLevel[1]);
-      if (Math.abs(y - t.y) <= RANGE_SLIP_M / state.scale.sizeM + stride) t.y = y;
-      else {
+      // 入ってこられる地形の段の内へ（四方で最も近い所）。そこが離れている（岬・谷の先）なら、手前で止まる（離れた所へ飛び移らない）
+      const p = nearestInLevels(t.x, t.y, def.rangeLevel[0], def.rangeLevel[1]);
+      if (Math.hypot(p.x - t.x, p.y - t.y) <= RANGE_SLIP_M / state.scale.sizeM + stride) {
+        t.x = p.x;
+        t.y = p.y;
+      } else {
         t.x = from.x;
         t.y = from.y;
       }
@@ -411,7 +413,7 @@ export function processThreats(state: SimulationWorldState, rng: SeededRandom, t
       const edge = homeEdge(def);
       t.goal = den
         ? { ref: null, x: den.x, y: den.y, mult: HOMEWARD_SPEED, source: 'home-den' }
-        : { ref: null, x: t.x, y: yAtLevel(t.x, edge.up ? edge.level - 0.01 : edge.level + 0.01, t.y), mult: HOMEWARD_SPEED, source: 'home-edge' };
+        : { ref: null, ...nearestAtLevel(t.x, t.y, edge.up ? edge.level - 0.01 : edge.level + 0.01), mult: HOMEWARD_SPEED, source: 'home-edge' };
       continue;
     }
 
@@ -432,7 +434,7 @@ export function processThreats(state: SimulationWorldState, rng: SeededRandom, t
       // 知覚している獲物がなければ、人里の方へうろつく（山の生き物は下へ、海の生き物は上へ）
       const villageLevel = homeEdge(def).up ? def.rangeLevel[1] - 0.05 : def.rangeLevel[0] + 0.05;
       const gx = t.x + Math.sin(state.tick * 0.05 + t.id) * 0.05;
-      goal = { x: gx, y: yAtLevel(gx, villageLevel, t.y) };
+      goal = nearestAtLevel(gx, t.y, villageLevel);
     }
     const from = { x: t.x, y: t.y };
     if (state.threats.length > 0) noteThreatGoal(state, t, def, source, goal, from, sensed.length, anchor, leader);
@@ -504,8 +506,7 @@ export function launchFromDen(state: SimulationWorldState, w: WildIndividual, de
   state.threats.push({
     id: w.id,
     kind,
-    x: den.x,
-    y: clampToLevels(den.x, den.y, def.rangeLevel[0], def.rangeLevel[1]),
+    ...nearestInLevels(den.x, den.y, def.rangeLevel[0], def.rangeLevel[1]),
     hp: def.hp * sizeFactor(size),
     maxHp: def.hp * sizeFactor(size),
     size,

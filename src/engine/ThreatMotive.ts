@@ -13,7 +13,7 @@ import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { SeededRandom } from '../utils/prng';
 import { DENSITY_BRAKE, DENSITY_BRAKE_HUMANS, THREAT_DEFINITIONS, isApexKind, isPredatorKind, type ThreatKind } from '../data/threats';
-import { bandAt, clampToLevels, levelOf, homelandX, homelandYAtLevel } from '../models/Geography';
+import { bandAt, nearestInLevels, levelOf, homelandX, homelandAtLevel } from '../models/Geography';
 import { getSpeciesDefinition, preservedFoodTotal, rawFoodTotal } from '../models/EcosystemGrid';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import { clamp } from '../utils/math';
@@ -45,12 +45,12 @@ export function planSpawn(state: SimulationWorldState, kind: ThreatKind, rng: Se
   const individuals = isPredatorKind(kind) || isApexKind(kind) ? availableIndividuals(state, kind) : null;
   const leader = individuals && individuals.length > 0 ? individuals[0] : null;
   let x = homelandX(rng.range(0.15, 0.85));
-  // 出現の帯の段の場所（地形から。本人の x の列で段が届く所）
-  let y = homelandYAtLevel(x, rng.range(def.spawnLevel[0], def.spawnLevel[1]));
+  // 出現の帯の段の場所（地形から。始まりの土地の中で、引いた x の線に最も近い所。homelandAtLevel）
+  let y: number;
+  ({ x, y } = homelandAtLevel(x, rng.range(def.spawnLevel[0], def.spawnLevel[1])));
   const den = leader ? denPlace(state, leader.denId) : null;
   if (den) {
-    x = den.x;
-    y = clampToLevels(den.x, den.y, def.rangeLevel[0], def.rangeLevel[1]);
+    ({ x, y } = nearestInLevels(den.x, den.y, def.rangeLevel[0], def.rangeLevel[1]));
   }
   return { kind, individuals, leader, x, y, fromDen: den !== null };
 }

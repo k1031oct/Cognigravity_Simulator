@@ -1,6 +1,7 @@
 /**
  * 拡散テスト（第2段）。使い方：tsx scripts/geography/diffusion.ts <シード> <日数> <刻み：1 か fast> <書き出し先> [打ち切りの分=110]
  * 1日ごとに、種ごとの占有面積・始まりの土地の中心からの距離・土地の外にいる数を CSV へ書き、途中で止まっても残る。
+ * 新しく占めた升は、日ごと・種ごとに .jsonl の fresh へ残す（前線の広がりと内側の埋まりを frontSplit.ts で分ける材料）
  * 刻み fast は正本の早送り（stepAdaptive）。30日ごとに節目として指紋・人口も書く（刻みの違う走りと並べて、離れ方を途中で見る）
  */
 // @ts-expect-error node の型は入れていない
@@ -34,6 +35,7 @@ const ever: Record<S, Set<number>> = { highlander: new Set(), abyssal: new Set()
 const farEver: Record<S, number> = { highlander: 0, abyssal: 0, human: 0 };
 const today: Record<S, Set<number>> = { highlander: new Set(), abyssal: new Set(), human: new Set() };
 const farToday: Record<S, number> = { highlander: 0, abyssal: 0, human: 0 };
+const fresh: Record<S, number[]> = { highlander: [], abyssal: [], human: [] };
 let errors = 0;
 const firstErrors: string[] = [];
 const head = ['day', 'sec', 'steps', 'errors', 'threats', 'places'];
@@ -50,7 +52,10 @@ const observe = (): void => {
     const s = a.species as S;
     const c = coarseIndex(a.x, a.y);
     today[s].add(c);
-    ever[s].add(c);
+    if (!ever[s].has(c)) {
+      ever[s].add(c);
+      fresh[s].push(c);
+    }
     const d = Math.hypot(a.x - center.x, a.y - center.y) * M;
     if (d > farToday[s]) farToday[s] = d;
     if (d > farEver[s]) farEver[s] = d;
@@ -69,6 +74,8 @@ const row = (day: number): void => {
     farToday[s] = 0;
   }
   fs.appendFileSync(`${base}.csv`, `${v.join(',')}\n`);
+  note({ kind: 'fresh', day, cells: { ...fresh } });
+  for (const s of SPECIES) fresh[s] = [];
 };
 observe();
 row(0);

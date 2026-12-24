@@ -34,7 +34,7 @@ import { giveKirimizuAt, kirimizuPlaceOf } from '../engine/KirimizuPlaces';
 import { noteGift, noteOthersMoved, snapshotPlaces } from '../engine/KirimizuMeter';
 import { atFeedBand, tidePhaseOf, type BodyTerms } from './BodyTerms';
 import { arriveHomeward, belowNativeLines, departOnExcursion, endHomeward, excursionHeldBack, homewardRecovered, lineReason, startHomeward } from './SeaHomeward';
-import { homelandX, homelandYAtLevel, yAtLevel } from './Geography';
+import { homelandX, homelandAtLevel, nearestAtLevel } from './Geography';
 import { clampWorld } from '../data/worldScale';
 
 /** 判断の段が読むもの（本人・本人が感じた潮と霧・本人の身体の条件） */
@@ -69,10 +69,10 @@ export function funeralStage(c: JudgeCtx): Point2D | null {
   if (f.to === 'mistPeak') {
     agent.etherealness += 0.45;
     agent.intent = '霧散葬（山頂の白霧へ還る）';
-    return { x: agent.x, y: yAtLevel(agent.x, 0.04, agent.y) };
+    return nearestAtLevel(agent.x, agent.y, 0.04);
   }
   agent.intent = '沈殿葬（深海大結晶の土台へ同化）';
-  return { x: homelandX(0.5), y: homelandYAtLevel(homelandX(0.5), 0.94) };
+  return homelandAtLevel(homelandX(0.5), 0.94);
 }
 
 /** 反抗が伴侶との暮らしより先の身体：反抗すれば反抗の帯へ（注意対象／本人の今いる所から帯へ） */
@@ -211,7 +211,7 @@ export function seaTideStage(c: JudgeCtx): Point2D | null {
   return null;
 }
 
-/** 稜線へ歩いて帰る途中：本人の今いる x のまま故郷の帯へ */
+/** 稜線へ歩いて帰る途中：本人の今いる所から四方で最も近い故郷の帯の所へ */
 export function ridgeReturnStage(c: JudgeCtx): Point2D | null {
   const { agent } = c;
   if (c.body.homing !== 'ridgeWalk' || agent.ridgeReturnStart < 0) return null;
@@ -222,7 +222,7 @@ export function ridgeReturnStage(c: JudgeCtx): Point2D | null {
 /**
  * 伴侶と暮らしながら食べに下りる身体（伴侶のいる海の民。これまでの partneredAbyssal）：結ばれた場所・拠点に戻る。伴侶は見える範囲で見えた時だけ居場所を覚え直す。
  * 腹が空けば（NativeSocialLife.HUNGRY_NATIVE を下回る）、故郷の海の食べられる深さ（NativeMetabolism.SEA_FEED_Y より深い、
- * 故郷の台本と同じ深さ）へ真下に下りて、既存の食事（NativeMetabolism）で食べる。食欲の線（APPETITE_SATIETY）まで戻れば、
+ * 故郷の台本と同じ深さ）の、四方で最も近い所へ下りて、既存の食事（NativeMetabolism）で食べる。食欲の線（APPETITE_SATIETY）まで戻れば、
  * 結ばれた場所・拠点へ戻る。食料は保証しない（食べられなければ海に留まったまま）。懐胎中も同じ
  */
 function bondForageAim(c: JudgeCtx): Point2D {
@@ -303,14 +303,14 @@ export function awayStage(c: JudgeCtx): Point2D | null {
   }
   if (body.shedsAmber) shedAmber(c);
   if (agent.homeward) {
-    // 帰ろうとしている：真下の故郷の海の深みへ（伴侶のいる海の民の採食と同じ行き先）。覚えた相手への注意より、潮・生理の帰還が先
+    // 帰ろうとしている：四方で最も近い故郷の海の深みへ（伴侶のいる海の民の採食と同じ行き先）。覚えた相手への注意より、潮・生理の帰還が先
     noteExcursionHeld(state, agent, agent.homeward.reason === '潮が引いた' ? '潮' : `生理の線（${agent.homeward.reason}）`);
     noteCausal(state, `home:帰る途中Tick${agent.cycleState === 'stranded' ? ':残留と記録された後' : ''}`);
     agent.intent = agent.cycleState === 'stranded' ? `帰り着けず残留中(${agent.strandedCycles}周期目)・海の深みへ帰ろうとしている` : '故郷の海の深みへ帰ろうとしている';
     return homeAim(c, '帰ろうとしている海の民');
   }
   // 帰還中でない越境中の行き先：実際に接触して蓄積した相手（注意対象）がいれば、見えていればその相手の今の位置、
-  // 見えていなければその相手を最後に見た場所（全知で追わない）。関係記憶がなければ、本人の今いる x のまま越境の帯へ
+  // 見えていなければその相手を最後に見た場所（全知で追わない）。関係記憶がなければ、本人の今いる所から四方で最も近い越境の帯の所へ
   const dest = excursionDestination(state, agent);
   if (dest) {
     noteExcursionDestination(state, agent, dest.visible ? '見えている注意対象' : '最後に見た場所', dest.att);
@@ -322,7 +322,7 @@ export function awayStage(c: JudgeCtx): Point2D | null {
   agent.intent = agent.cycleState === 'stranded' ? `帰還失敗・残留中(${agent.strandedCycles}周期目)` : '満潮のタイダルゾーンへ越境';
   bumpIndividual(state, '5 行き先:越境した海の民:本人の今いる所から帯へ');
   groundFrom('本人の今いる位置＋帯');
-  return { x: agent.x, y: yAtLevel(agent.x, body.awayBandLevel, agent.y) };
+  return nearestAtLevel(agent.x, agent.y, body.awayBandLevel);
 }
 
 /**
@@ -382,7 +382,7 @@ export function mistStage(c: JudgeCtx): Point2D | null {
     if (agent.etherealness > 0) agent.etherealness = Math.max(0, agent.etherealness - HIGHLANDER_MIST_RECOVERY);
     bumpIndividual(state, '5 行き先:霧を避ける山の民:本人の今いる所から避け場の高さへ');
     groundFrom('本人の今いる位置＋帯');
-    return { x: agent.x, y: yAtLevel(agent.x, MIST_SHELTER_LEVEL, agent.y) };
+    return nearestAtLevel(agent.x, agent.y, MIST_SHELTER_LEVEL);
   }
   // 霧の濃い稜線に居続けると、老いる前でも体が霧へ寄っていく（霧化の進み過ぎ。毒場の印を知っていれば和らぐ）
   agent.etherealness = Math.min(100, agent.etherealness + HIGHLANDER_MIST_DRIFT * rawMist * markGuard(agent, state.tick));
@@ -393,10 +393,10 @@ export function mistStage(c: JudgeCtx): Point2D | null {
   agent.intent = '白霧と共に境界へ霧水を恵む';
   bumpIndividual(state, '5 行き先:霧水を恵む山の民:本人の今いる所から境界の高さへ');
   groundFrom('本人の今いる位置＋帯');
-  return { x: agent.x, y: yAtLevel(agent.x, 0.24, agent.y) };
+  return nearestAtLevel(agent.x, agent.y, 0.24);
 }
 
-/** 故郷の帯：本人の今いる x のまま故郷の帯の高さへ（稜線の砂絵・深海大結晶との同期は身体の共鳴） */
+/** 故郷の帯：本人の今いる所から四方で最も近い、故郷の帯の高さの所へ（稜線の砂絵・深海大結晶との同期は身体の共鳴） */
 export function homeStage(c: JudgeCtx): Point2D | null {
   const { agent, state, body } = c;
   if (body.homeBandLevel === null) return null;

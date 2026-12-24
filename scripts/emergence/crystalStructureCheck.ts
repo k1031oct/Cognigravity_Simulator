@@ -19,7 +19,7 @@ import { readFileSync as readFileSyncRaw, readdirSync as readdirSyncRaw, statSyn
 const readFileSync = readFileSyncRaw as (f: string, enc: string) => string;
 const readdirSync = readdirSyncRaw as (d: string) => string[];
 const statSync = statSyncRaw as (p: string) => { isDirectory(): boolean };
-import { GEO_COLS, GEO_ROWS, generateGeography, useGeography, homelandYAtLevel } from '../../src/models/Geography';
+import { GEO_COLS, GEO_ROWS, generateGeography, useGeography, homelandAtLevel } from '../../src/models/Geography';
 import { createInitialWorldState } from '../../src/models/WorldState';
 import { WorldConfigRepository } from '../../src/repositories/WorldConfigRepository';
 import { SimulationHistoryRepository } from '../../src/repositories/SimulationHistoryRepository';
@@ -146,7 +146,7 @@ check('C3. state.greatCrystal の x・y を許した外で読む所', posReads.l
   let maxDev = 0;
   for (let k = 0; k <= 1000; k++) {
     const u = k / 1000;
-    maxDev = Math.max(maxDev, Math.abs(amberRiseX(1000, u, homelandYAtLevel) - (0.15 + 0.7 * u)));
+    maxDev = Math.max(maxDev, Math.abs(amberRiseX(1000, u, homelandAtLevel) - (0.15 + 0.7 * u)));
   }
   out.push(`C6. シード1000 の潮珀の浮かぶ x の以前からのずれ（u を 0.001 刻み）最大 ${maxDev.toFixed(5)}（x の単位。世界の幅 6,100 m で ${(maxDev * 6100).toFixed(1)} m）`);
 }
@@ -173,7 +173,7 @@ check('C3. state.greatCrystal の x・y を許した外で読む所', posReads.l
   const us = Array.from({ length: 101 }, (_, k) => k / 100);
   const snap = (seed: number): { fluid: string; amber: string } => {
     useGeography(seed);
-    return { fluid: hashArr(crystalFieldFor(seed).pull), amber: hashArr([...us.map((u) => amberRiseX(seed, u, homelandYAtLevel)), ...us.map((u) => amberCrystalPullAt(seed, u, 0.75))]) };
+    return { fluid: hashArr(crystalFieldFor(seed).pull), amber: hashArr([...us.map((u) => amberRiseX(seed, u, homelandAtLevel)), ...us.map((u) => amberCrystalPullAt(seed, u, 0.75))]) };
   };
   const before = snap(1000);
   const keep = [1, 2, 3, 4, 5, 6].map((k) => ({ ...SPACE_MEDIA[k as 1] }));
@@ -188,7 +188,8 @@ check('C3. state.greatCrystal の x・y を許した外で読む所', posReads.l
   const pulls: number[] = [];
   for (let j = 0; j < 192; j++) {
     const x = AMBER_RISE_X[0] + ((AMBER_RISE_X[1] - AMBER_RISE_X[0]) * (j + 0.5)) / 192;
-    pulls.push(amberCrystalPullAt(1000, x, homelandYAtLevel(x, AMBER_RISE_MID_LEVEL)));
+    const p = homelandAtLevel(x, AMBER_RISE_MID_LEVEL);
+    pulls.push(amberCrystalPullAt(1000, p.x, p.y));
   }
   check('C7. 潮珀の効き', amberCrystalPullAt(1000, g.x, g.y) === 1 && Math.abs(amberCrystalPullAt(1000, g.x, g.y - AMBER_CRYSTAL_REACH) - Math.exp(-1)) < 1e-9, `届く範囲 ${AMBER_CRYSTAL_REACH}（${(AMBER_CRYSTAL_REACH * 6100).toFixed(0)} m）、大結晶の所で 1、浮かぶ段の中ほどで ${Math.min(...pulls).toFixed(4)}〜${Math.max(...pulls).toFixed(4)}`);
 }

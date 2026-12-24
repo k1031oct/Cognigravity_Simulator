@@ -16,7 +16,7 @@ import { perceivesPerson } from './InterpreterSense';
 import { bumpInfoLearn } from './InfoLearnMeter';
 import { partsTaker, reachableBands } from './Harvesting';
 import { noteCausal } from './EmergenceMeter';
-import { bandAt, terrainLevelAt, yAtLevel } from '../models/Geography';
+import { bandAt, terrainLevelAt, nearestAtLevel } from '../models/Geography';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
@@ -231,15 +231,14 @@ function journey(state: SimulationWorldState, a: WorldAgent): void {
   }
   if (a.task !== null) return;
   const h = hash01(a.id, state.tick);
-  // 遠くの土地：住まいの地形の段から、海側か山側へ段をずらした所（本人の行き先の x の列で段から y を引く）
+  // 遠くの土地：住まいの地形の段から、海側か山側へ段をずらした所（ずらした x と本人の今いる y の点から、四方で最も近い所）
   const homeLevel = terrainLevelAt(a.homeX, a.homeY);
   const towardSea = homeLevel < 0.5;
   const tx = clampWorld(a.homeX + (h - 0.5) * 0.3, 0.08);
   a.task = {
     kind: 'desire',
     refId: -1,
-    x: tx,
-    y: yAtLevel(tx, clamp(towardSea ? homeLevel + 0.12 + 0.1 * h : homeLevel - 0.12 - 0.1 * h, 0.12, 0.88), a.y),
+    ...nearestAtLevel(tx, a.y, clamp(towardSea ? homeLevel + 0.12 + 0.1 * h : homeLevel - 0.12 - 0.1 * h, 0.12, 0.88)),
     until: state.tick + JOURNEY_TICKS,
     intent: '言葉より直に触れたくて、遠くの土地を歩く',
   };

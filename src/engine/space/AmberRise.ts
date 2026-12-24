@@ -30,10 +30,10 @@ let AMBER_CDF: { xs: number[]; cdf: number[] } | null = null;
 
 /**
  * 深海結晶から浮かぶ潮珀の x を、0〜1 の乱数 u から決める。
- * 浮かぶ所の重みは「1（以前の一様）＋ その所（x の列の浮かぶ段の中ほど）の大結晶の効き（amberCrystalPullAt）」。
+ * 浮かぶ所の重みは「1（以前の一様）＋ その所（x の線に最も近い、浮かぶ段の中ほどの所。levelPoint）の大結晶の効き（amberCrystalPullAt）」。
  * 効きがどこも 0 なら以前と同じ x（始まりの土地の 0.15 + 0.7·u）になる。乱数の引く数は以前と同じ1つ
  */
-export function amberRiseX(seed: number, u: number, levelY: (x: number, level: number) => number): number {
+export function amberRiseX(seed: number, u: number, levelPoint: (x: number, level: number) => { x: number; y: number }): number {
   if (amberSeed !== seed || !AMBER_CDF) {
     const [x0, x1] = AMBER_RISE_X.map(homelandX);
     // 浮かぶのは始まりの土地だけ
@@ -43,7 +43,8 @@ export function amberRiseX(seed: number, u: number, levelY: (x: number, level: n
     for (let j = 0; j <= n; j++) xs.push(x0 + ((x1 - x0) * j) / n);
     for (let j = 0; j < n; j++) {
       const xm = (xs[j] + xs[j + 1]) / 2;
-      const w = 1 + amberCrystalPullAt(seed, xm, levelY(xm, AMBER_RISE_MID_LEVEL));
+      const p = levelPoint(xm, AMBER_RISE_MID_LEVEL);
+      const w = 1 + amberCrystalPullAt(seed, p.x, p.y);
       cdf.push(cdf[j] + w);
     }
     const total = cdf[n];

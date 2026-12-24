@@ -38,14 +38,14 @@ export function closeRound(state: SimulationWorldState, a: WorldAgent): void {
   bumpFamily(state, `産業:一巡りを仕上げた（本人の働いたティックから）:${a.job ?? 'なし'}`);
 }
 
-/** 野の仕事の行き先：本人が獲れた場所の覚えがあればそこ、なければ住まいのx・職の帯域 */
-export function fieldSpot(state: SimulationWorldState, a: WorldAgent, job: JobId, homeX: number, workY: number): { x: number; y: number } {
+/** 野の仕事の行き先：本人が獲れた場所の覚えがあればそこ、なければ基点（住まいから四方で最も近い職の段の所） */
+export function fieldSpot(state: SimulationWorldState, a: WorldAgent, job: JobId, baseX: number, baseY: number): { x: number; y: number } {
   if (a.workSpot && a.workSpot.job === job) {
     bumpFamily(state, '職場:野の仕事:本人が獲れた場所の覚え');
     return { x: a.workSpot.x, y: a.workSpot.y };
   }
   bumpFamily(state, '職場:野の仕事:基点（住まいのx・職の帯域）');
-  return { x: homeX, y: workY };
+  return { x: baseX, y: baseY };
 }
 
 /** 野の仕事の巡りの結果を覚える：獲れたら今いる場所を覚え、獲れなければ忘れる */

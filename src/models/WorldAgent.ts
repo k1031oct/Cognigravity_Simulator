@@ -57,7 +57,7 @@ import type { CraftKind } from '../data/harvestDefinitions';
 import { clamp } from '../utils/math';
 import { decideAgentTarget } from './AgentBehavior';
 import { applyAgentInteractionsAndMovement } from './AgentInteraction';
-import { bandAt, clampToLevels, yAtLevel } from './Geography';
+import { bandAt, nearestInLevels, nearestAtLevel } from './Geography';
 import { bandZone } from '../data/biomes';
 
 /** 海・山の民の生理の故郷の帯の高さ（帰還の旧判定 NativeImpulses.canReturnHome と同じ値。種族の生理と地形） */
@@ -438,12 +438,13 @@ export class WorldAgent {
     this.supplyProgress = (id * 0.6180339887) % 1;
     this.x = clampWorld(x, 0.05);
     this.y = clampWorld(y, 0.05);
-    this.homeX = this.x;
-    // 人の住まいは平野〜坩堝の地形の段（0.34〜0.6）の内（本人の x の列で寄せる）
-    this.homeY = clampToLevels(this.x, this.y, 0.34, 0.6);
+    // 人の住まいは平野〜坩堝の地形の段（0.34〜0.6）の内（四方で最も近い所へ寄せる）
+    let home = nearestInLevels(this.x, this.y, 0.34, 0.6);
     // 海・山の民の住まいは、生理の故郷の帯（山の民は稜線、海の民は深み）。帯の高さは種族の生理と地形（NATIVE_HOME_Y。
     // 帰還の旧判定 canReturnHome の故郷の高さと同じ値）。id で個体ごとにずらす式は使わない（2026-12-20 その12 A-個体 2）
-    if (species !== 'human') this.homeY = yAtLevel(this.x, NATIVE_HOME_LEVEL[species], this.y);
+    if (species !== 'human') home = nearestAtLevel(this.x, this.y, NATIVE_HOME_LEVEL[species]);
+    this.homeX = home.x;
+    this.homeY = home.y;
 
     this.scaleCharge = rng.range(0, 14);
     this.speedFactor = rng.range(0.8, 1.25);

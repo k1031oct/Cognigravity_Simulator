@@ -378,80 +378,202 @@ export const inHomeland = (p: { x: number; y: number }): boolean => {
   return p.x >= h.x && p.x < h.x + 1 && p.y >= h.y && p.y < h.y + 1;
 };
 
-/** 列 c の行 [r0, r1) を北から見て、段が初めて level に届く所の行（小数）。届かなければ −1 */
+/** 列 c の行 [r0, r1) を北から見て、段が初めて level をまたぐ（または等しい）所の行（小数）。なければ −1 */
 function firstRowAtLevel(c: number, level: number, r0: number, r1: number): number {
-  const g = activeGeography();
-  let prev = g.level[r0 * GEO_COLS + c];
-  if (level <= prev) return r0;
+  const v = activeGeography().level;
+  let prev = v[r0 * GEO_COLS + c];
+  if (prev === level) return r0 + 0.5;
   for (let r = r0 + 1; r < r1; r++) {
-    const v = g.level[r * GEO_COLS + c];
-    if (v >= level) return r - 0.5 + (v > prev ? (level - prev) / (v - prev) : 0);
-    prev = v;
+    const next = v[r * GEO_COLS + c];
+    if (prev !== next && (prev - level) * (next - level) <= 0) return r - 0.5 + (level - prev) / (next - prev);
+    prev = next;
   }
   return -1;
-}
-
-/** 始まりの土地の中で、x の列を北から見て地形の段 level に届く所の y（創世・湧きの場所。届かなければ始まりの土地の南の縁） */
-export function homelandYAtLevel(x: number, level: number): number {
-  const c = colAt(x);
-  const r0 = Math.round(homeland().y * GEO_PER_Y);
-  const r1 = r0 + GEO_PER_Y;
-  const r = firstRowAtLevel(c, level, r0, r1);
-  if (r === r0) return (r0 + 0.5) / GEO_PER_Y;
-  return r < 0 ? (r1 - 0.5) / GEO_PER_Y : r / GEO_PER_Y;
 }
 
 const colAt = (x: number): number => Math.max(0, Math.min(GEO_COLS - 1, Math.floor(x * GEO_PER_X)));
 
 /**
- * 地形の段 level の場所の y：x の列で、nearY に最も近い、段が level をまたぐ所。
- * 以前 y の値で書かれていた行き先・生まれる高さを、同じ段の地形へ移すのに使う
+ * 始まりの土地の中で、地形の段 level の場所（創世・湧きの場所）。引かれているのは横の位置 x だけなので、x の線からの距離が最も近い所を選ぶ：
+ * x の列に段があればその列、なければ段のある最も近い列（同じ距離なら西）。列の中に段が何度も現れるなら北の方。
+ * 始まりの土地のどこにも段がなければ、段の値がいちばん近い升（同じ値なら x の線に近い方、次に升の番号の小さい方）
  */
-export function yAtLevel(x: number, level: number, nearY: number): number {
-  const v = activeGeography().level;
-  const c = colAt(x);
-  const at = (r: number): number => v[r * GEO_COLS + c];
-  const from = Math.max(0, Math.min(GEO_ROWS - 1, Math.floor(nearY * GEO_PER_Y)));
-  if (at(from) === level) return nearY;
-  // r−1 と r の間でまたぐ所（どちら向きでも）
-  const cross = (r: number): number | null => {
-    const a = at(r - 1);
-    const b = at(r);
-    return a !== b && (a - level) * (b - level) <= 0 ? (r - 0.5 + (level - a) / (b - a)) / GEO_PER_Y : null;
-  };
-  let near = from;
-  for (let d = 0; d < GEO_ROWS; d++) {
-    const north = from - d;
-    const south = from + 1 + d;
-    let best: number | null = null;
-    for (const r of [north, south]) {
-      if (r < 1 || r >= GEO_ROWS) continue;
-      const y = cross(r);
-      if (y !== null && (best === null || Math.abs(y - nearY) < Math.abs(best - nearY))) best = y;
-      if (Math.abs(at(r) - level) < Math.abs(at(near) - level)) near = r;
-    }
-    if (best !== null) return best;
-    if (north < 1 && south >= GEO_ROWS) break;
+export function homelandAtLevel(x: number, level: number): { x: number; y: number } {
+  const h = homeland();
+  const c0 = Math.round(h.x * GEO_PER_X);
+  const c1 = c0 + GEO_PER_X;
+  const r0 = Math.round(h.y * GEO_PER_Y);
+  const r1 = r0 + GEO_PER_Y;
+  const own = Math.max(c0, Math.min(c1 - 1, colAt(x)));
+  const offOf = (c: number): number => (c === own ? 0 : Math.abs((c + 0.5) / GEO_PER_X - x));
+  // 近い列から順に
+  let west = own;
+  let east = own + 1;
+  while (west >= c0 || east < c1) {
+    const c = east >= c1 || (west >= c0 && offOf(west) <= offOf(east)) ? west-- : east++;
+    const r = firstRowAtLevel(c, level, r0, r1);
+    if (r >= 0) return { x: c === own ? x : (c + 0.5) / GEO_PER_X, y: r / GEO_PER_Y };
   }
-  // この列に段がなければ、いちばん近い段の所
-  return (near + 0.5) / GEO_PER_Y;
+  const v = activeGeography().level;
+  let best = r0 * GEO_COLS + own;
+  for (let r = r0; r < r1; r++)
+    for (let c = c0; c < c1; c++) {
+      const i = r * GEO_COLS + c;
+      const gap = Math.abs(v[i] - level) - Math.abs(v[best] - level);
+      if (gap < 0 || (gap === 0 && offOf(c) < offOf(best % GEO_COLS))) best = i;
+    }
+  return { x: cellX(best), y: cellY(best) };
 }
 
-/** 段の範囲 [lo, hi] の内へ、本人の今いる x の列で y を寄せる（以前の clamp(y, lo, hi) を地形の段で） */
-export function clampToLevels(x: number, y: number, lo: number, hi: number): number {
-  const L = terrainLevelAt(x, y);
-  if (L >= lo && L <= hi) return y;
-  // 同じ列で、ならした段が範囲に入るいちばん近い行（範囲の内に必ず入る所を返す）
-  const r0 = Math.max(0, Math.min(GEO_ROWS - 1, Math.floor(y * GEO_PER_Y)));
-  for (let d = 0; d < GEO_ROWS; d++) {
-    for (const r of [r0 - d, r0 + d]) {
-      if (r < 0 || r >= GEO_ROWS) continue;
-      const yy = (r + 0.5) / GEO_PER_Y;
-      const v = terrainLevelAt(x, yy);
-      if (v >= lo && v <= hi) return yy;
+/* ─────────────── 地形の段の探し方（四方で最も近い所。2026-12-24 ユーザー判断） ─────────────── */
+
+/** 探す時に升をまとめて飛ばす区画の大きさ（升の数。約508 m 四方）。区画の中の段の最小・最大で、段のない区画を飛ばす（結果は変わらない） */
+const BLOCK_C = 16;
+const BLOCK_R = 24;
+const BLOCKS_X = Math.ceil(GEO_COLS / BLOCK_C);
+const BLOCKS_Y = Math.ceil(GEO_ROWS / BLOCK_R);
+
+interface LevelBlocks {
+  /** 区画の升と、その東・南の隣の升までの段の最小・最大 */
+  min: Float32Array;
+  max: Float32Array;
+  /** 世界全体の段の最小・最大 */
+  low: number;
+  high: number;
+}
+
+const blocksOf = new WeakMap<Float32Array, LevelBlocks>();
+
+function levelBlocks(v: Float32Array): LevelBlocks {
+  const made = blocksOf.get(v);
+  if (made) return made;
+  const min = new Float32Array(BLOCKS_X * BLOCKS_Y).fill(Infinity);
+  const max = new Float32Array(BLOCKS_X * BLOCKS_Y).fill(-Infinity);
+  let low = Infinity;
+  let high = -Infinity;
+  for (let br = 0; br < BLOCKS_Y; br++)
+    for (let bc = 0; bc < BLOCKS_X; bc++) {
+      const b = br * BLOCKS_X + bc;
+      for (let r = br * BLOCK_R; r <= Math.min(GEO_ROWS - 1, (br + 1) * BLOCK_R); r++)
+        for (let c = bc * BLOCK_C; c <= Math.min(GEO_COLS - 1, (bc + 1) * BLOCK_C); c++) {
+          const q = v[r * GEO_COLS + c];
+          if (q < min[b]) min[b] = q;
+          if (q > max[b]) max[b] = q;
+        }
+      if (min[b] < low) low = min[b];
+      if (max[b] > high) high = max[b];
+    }
+  const out = { min, max, low, high };
+  blocksOf.set(v, out);
+  return out;
+}
+
+/** 見つかった所（距離は座標の単位の2乗。key は同じ距離の時の順：小さい方を選ぶ） */
+interface Nearest {
+  d2: number;
+  key: number;
+  x: number;
+  y: number;
+}
+
+/**
+ * (x, y) の近くの区画から外へ広げながら、段が [lo, hi] に重なる区画だけを visit に渡す。
+ * まだ見ていない区画までの距離が、見つかった所より遠くなったら止める（最も近い所を見落とさない）
+ */
+function spreadBlocks(x: number, y: number, lo: number, hi: number, best: Nearest, visit: (bc: number, br: number) => void): void {
+  const { min, max } = levelBlocks(activeGeography().level);
+  const fc = x * GEO_PER_X;
+  const fr = y * GEO_PER_Y;
+  const bc0 = Math.floor(colAt(x) / BLOCK_C);
+  const br0 = Math.floor(Math.max(0, Math.min(GEO_ROWS - 1, Math.floor(fr))) / BLOCK_R);
+  const look = (bc: number, br: number): void => {
+    if (bc < 0 || br < 0 || bc >= BLOCKS_X || br >= BLOCKS_Y) return;
+    const b = br * BLOCKS_X + bc;
+    if (min[b] > hi || max[b] < lo) return;
+    // 区画の升の中心（東・南の隣の升まで）の四角への距離
+    const dc = Math.max(0, bc * BLOCK_C + 0.5 - fc, fc - ((bc + 1) * BLOCK_C + 0.5)) / GEO_PER_X;
+    const dr = Math.max(0, br * BLOCK_R + 0.5 - fr, fr - ((br + 1) * BLOCK_R + 0.5)) / GEO_PER_Y;
+    if (dc * dc + dr * dr <= best.d2) visit(bc, br);
+  };
+  const last = Math.max(bc0, BLOCKS_X - 1 - bc0, br0, BLOCKS_Y - 1 - br0);
+  for (let k = 0; k <= last; k++) {
+    // k 番目の輪の区画は、少なくともこの距離だけ離れている（升1つ分の余りを引く）
+    const reach = Math.max(0, Math.min(((k - 1) * BLOCK_C - 1) / GEO_PER_X, ((k - 1) * BLOCK_R - 1) / GEO_PER_Y));
+    if (reach * reach > best.d2) return;
+    for (let bc = bc0 - k; bc <= bc0 + k; bc++) {
+      look(bc, br0 - k);
+      if (k > 0) look(bc, br0 + k);
+    }
+    for (let br = br0 - k + 1; br < br0 + k; br++) {
+      look(bc0 - k, br);
+      look(bc0 + k, br);
     }
   }
-  return yAtLevel(x, L < lo ? lo : hi, y);
+}
+
+const offer = (best: Nearest, x: number, y: number, px: number, py: number, key: number): void => {
+  const d2 = (px - x) * (px - x) + (py - y) * (py - y);
+  if (d2 < best.d2 || (d2 === best.d2 && key < best.key)) {
+    best.d2 = d2;
+    best.key = key;
+    best.x = px;
+    best.y = py;
+  }
+};
+
+/** 段が [lo, hi] に入る升の中心のうち、(x, y) に最も近い所（同じ距離なら升の番号の小さい方＝北、次に西）。世界になければ null */
+function nearestCellWithin(x: number, y: number, lo: number, hi: number): { x: number; y: number } | null {
+  const v = activeGeography().level;
+  const best: Nearest = { d2: Infinity, key: Infinity, x, y };
+  spreadBlocks(x, y, lo, hi, best, (bc, br) => {
+    for (let r = br * BLOCK_R; r < Math.min(GEO_ROWS, (br + 1) * BLOCK_R); r++)
+      for (let c = bc * BLOCK_C; c < Math.min(GEO_COLS, (bc + 1) * BLOCK_C); c++) {
+        const i = r * GEO_COLS + c;
+        if (v[i] >= lo && v[i] <= hi) offer(best, x, y, (c + 0.5) / GEO_PER_X, (r + 0.5) / GEO_PER_Y, i);
+      }
+  });
+  return best.d2 < Infinity ? { x: best.x, y: best.y } : null;
+}
+
+/**
+ * 地形の段 level の場所：(x, y) から四方で最も近い、段が level をまたぐ所（隣り合う升の中心の間を、段の値で按分した点）。
+ * 距離は升目の上の実際の距離。同じ距離なら升の番号の小さい方（北、次に西）、同じ升なら東の隣との間が先。
+ * 以前 y の値で書かれていた行き先・生まれる高さを、同じ段の地形へ移すのに使う。
+ * 世界のどこにもその段がなければ、段の値がいちばん近い升（同じ値の中で最も近い所）
+ */
+export function nearestAtLevel(x: number, y: number, level: number): { x: number; y: number } {
+  const v = activeGeography().level;
+  if (v[geoIndex(x, y)] === level) return { x, y };
+  const { low, high } = levelBlocks(v);
+  if (level < low) return nearestCellWithin(x, y, low, low) ?? { x, y };
+  if (level > high) return nearestCellWithin(x, y, high, high) ?? { x, y };
+  const best: Nearest = { d2: Infinity, key: Infinity, x, y };
+  spreadBlocks(x, y, level, level, best, (bc, br) => {
+    for (let r = br * BLOCK_R; r < Math.min(GEO_ROWS, (br + 1) * BLOCK_R); r++)
+      for (let c = bc * BLOCK_C; c < Math.min(GEO_COLS, (bc + 1) * BLOCK_C); c++) {
+        const i = r * GEO_COLS + c;
+        const a = v[i];
+        if (c + 1 < GEO_COLS) {
+          const e = v[i + 1];
+          if (a !== e && (a - level) * (e - level) <= 0) offer(best, x, y, (c + 0.5 + (level - a) / (e - a)) / GEO_PER_X, (r + 0.5) / GEO_PER_Y, i * 2);
+        }
+        if (r + 1 < GEO_ROWS) {
+          const s = v[i + GEO_COLS];
+          if (a !== s && (a - level) * (s - level) <= 0) offer(best, x, y, (c + 0.5) / GEO_PER_X, (r + 0.5 + (level - a) / (s - a)) / GEO_PER_Y, i * 2 + 1);
+        }
+      }
+  });
+  return { x: best.x, y: best.y };
+}
+
+/**
+ * 段の範囲 [lo, hi] の内へ寄せる（以前の clamp(y, lo, hi) を地形の段で）：すでに内にいればその場所、
+ * いなければ四方で最も近い、段が範囲に入る升の中心。世界のどこにもなければ、近い方の端の段の所
+ */
+export function nearestInLevels(x: number, y: number, lo: number, hi: number): { x: number; y: number } {
+  const L = terrainLevelAt(x, y);
+  if (L >= lo && L <= hi) return { x, y };
+  return nearestCellWithin(x, y, lo, hi) ?? nearestAtLevel(x, y, L < lo ? lo : hi);
 }
 
 /** 帯域の升の数（面積の比を外から読む） */
@@ -461,10 +583,10 @@ export function bandAreas(g: Geography): Record<BandId, number> {
   return out;
 }
 
-/** 始まりの土地の中で、x の列の帯域 band の升の y の中ほど（飛び地があって中ほどが別の帯域なら、最も近い band の升。なければ段の範囲の中ほどの y） */
-export function bandMidY(x: number, band: BandId): number {
+/** 始まりの土地の中で、x の列の帯域 band の升の中ほど（飛び地があって中ほどが別の帯域なら、最も近い band の升。この列になければ段の範囲の中ほどの所。homelandAtLevel） */
+export function bandMidPoint(x: number, band: BandId): { x: number; y: number } {
   const g = activeGeography();
-  const c = Math.max(0, Math.min(GEO_COLS - 1, Math.floor(x * GEO_PER_X)));
+  const c = colAt(x);
   let sum = 0;
   let n = 0;
   const r0 = Math.round(homeland().y * GEO_PER_Y);
@@ -473,9 +595,8 @@ export function bandMidY(x: number, band: BandId): number {
       sum += r + 0.5;
       n++;
     }
-  if (n > 0) return nearestYInBands(x, sum / n / GEO_PER_Y, [band]);
-  const [lo, hi] = BAND_DEFINITIONS[band].level;
-  return homelandYAtLevel(x, (lo + Math.min(1, hi)) / 2);
+  if (n > 0) return { x, y: nearestYInBands(x, sum / n / GEO_PER_Y, [band]) };
+  return homelandAtLevel(x, bandMidLevel(band));
 }
 
 /** 始まりの土地の中の横の位置 [x0, x1]（0〜1）で、帯域 bands のどれかの場所を、乱数 u・v（0〜1）から決める（決まらなければ段の範囲の中ほど） */
@@ -486,7 +607,7 @@ export function pointInBands(bands: readonly BandId[], u: number, v: number, x0 
   const rows: number[] = [];
   const r0 = Math.round(homeland().y * GEO_PER_Y);
   for (let r = r0; r < r0 + GEO_PER_Y; r++) if (bands.includes(g.band[r * GEO_COLS + c] as BandId)) rows.push(r);
-  if (rows.length === 0) return { x, y: bandMidY(x, bands[0]) };
+  if (rows.length === 0) return bandMidPoint(x, bands[0]);
   const r = rows[Math.min(rows.length - 1, Math.floor(v * rows.length))];
   return { x, y: (r + 0.5) / GEO_PER_Y };
 }

@@ -19,7 +19,7 @@ import type { WorldAgent } from '../models/WorldAgent';
 import { harvestProduct } from '../models/EcosystemGrid';
 import { SPECIES_FOOD_ITEM } from '../data/foodItems';
 import { FOOD_UNIT_KG } from '../data/materials';
-import { bandAt, clampToLevels } from '../models/Geography';
+import { bandAt, nearestInLevels } from '../models/Geography';
 import type { BandId } from '../data/biomes';
 import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import { infoDistance } from '../data/informationChannels';
@@ -133,7 +133,7 @@ function pickSpot(state: SimulationWorldState, a: WorldAgent): { x: number; y: n
   const day = Math.floor(state.tick / FOOD_DAY_TICKS);
   const step = ((day + a.id) % 5) - 2;
   const sx = clampWorld(a.homeX + step * r * 1.2, 0.04);
-  return { x: sx, y: clampToLevels(sx, a.homeY + 0.06, 0.3, 0.8), src: 'search' };
+  return { ...nearestInLevels(sx, a.homeY + 0.06, 0.3, 0.8), src: 'search' };
 }
 
 function rememberSpot(state: SimulationWorldState, a: WorldAgent, t: ProvisionTrip, ok: boolean): void {

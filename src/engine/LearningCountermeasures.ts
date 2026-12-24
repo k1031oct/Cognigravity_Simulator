@@ -25,7 +25,7 @@ import { noteConsumed, noteEmptyAt, noteOthersMoved, placesDropped, snapshotPlac
 import { departOnExcursion, excursionHeldBack } from '../models/AgentBehavior';
 import { noteSnapshot } from './IgnitionFunnel';
 import { getSpeciesDefinition, harvestProduct, takeFood } from '../models/EcosystemGrid';
-import { bandAt, clampToLevels, terrainLevelAt } from '../models/Geography';
+import { bandAt, nearestInLevels, terrainLevelAt } from '../models/Geography';
 import { MEDICAL_JOBS, careSkillOf, careJobsFor } from './Medicine';
 import { learnFrom, learnTrade, skillLevel } from './Skills';
 import type { JobId } from '../data/ecologyAndIndustries';
@@ -518,7 +518,9 @@ export function executeCountermeasure(
       // 毒の場所から離れる：塩化なら海から、霧の毒なら山から、潮間帯の真ん中のほうへ住まいを移す
       const toward = unit === 'mist' ? 0.05 : unit === 'salt' ? -0.05 : 0;
       if (toward === 0) return false;
-      owner.homeY = clampToLevels(owner.homeX, owner.homeY + toward, 0.34, 0.6);
+      const home = nearestInLevels(owner.homeX, owner.homeY + toward, 0.34, 0.6);
+      owner.homeX = home.x;
+      owner.homeY = home.y;
       return true;
     }
     case 'learn_trade':

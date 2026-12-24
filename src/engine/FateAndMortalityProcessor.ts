@@ -37,7 +37,7 @@ import { noteFunnelDeath } from './IgnitionFunnel';
 import { noteCausal } from './EmergenceMeter';
 import { bumpThreatSpace } from './ThreatSpaceMeter';
 import { recordOrigin } from './NativeOrigin';
-import { homelandX, homelandYAtLevel, yAtLevel } from '../models/Geography';
+import { homelandX, homelandAtLevel, nearestAtLevel } from '../models/Geography';
 import { amberRiseX } from './space/AmberRise';
 import { clampWorld } from '../data/worldScale';
 
@@ -85,12 +85,16 @@ function redifferentiate(state: SimulationWorldState, a: WorldAgent, to: 'abyssa
   a.gestationTimer = 0;
   if (to === 'abyssal') {
     a.role = '殻の民(深海同化)';
-    a.y = yAtLevel(a.x, 0.86, a.y);
+    const p = nearestAtLevel(a.x, a.y, 0.86);
+    a.x = p.x;
+    a.y = p.y;
     a.saltLevel = 0;
     a.noise = Math.max(a.noise, 40);
   } else {
     a.role = '風の民(山頂昇華)';
-    a.y = yAtLevel(a.x, 0.14, a.y);
+    const p = nearestAtLevel(a.x, a.y, 0.14);
+    a.x = p.x;
+    a.y = p.y;
     a.etherealness = 30;
   }
   state.rediffCount++;
@@ -137,7 +141,8 @@ export function processLifeCycleAndFates(state: SimulationWorldState, rng: Seede
       if (accumulateRebirth(state, 'highlander')) {
         state.reemergedCount++;
         const bx = homelandX(rng.range(0.12, 0.88));
-        const reborn = new WorldAgent(state.nextId++, 'highlander', bx, homelandYAtLevel(bx, 0.24), state, rng);
+        const p = homelandAtLevel(bx, 0.24);
+        const reborn = new WorldAgent(state.nextId++, 'highlander', p.x, p.y, state, rng);
         // 元＝この枠の死んだ個体 a（親の記録の片方だけ。NativeOrigin）
         recordOrigin(state, reborn, '再出現', a);
         state.agents.splice(i, 1, reborn);
@@ -161,15 +166,15 @@ export function processLifeCycleAndFates(state: SimulationWorldState, rng: Seede
       releasePartner(state, a);
       const rx = clampWorld(a.x + rng.range(-0.08, 0.08), 0.1);
       state.reefNodes.push({
-        x: rx,
-        y: yAtLevel(rx, rng.range(0.84, 0.96), a.y),
+        ...nearestAtLevel(rx, a.y, rng.range(0.84, 0.96)),
         size: rng.range(7, 13),
       });
       if (state.reefNodes.length > 40) state.reefNodes.shift();
       if (accumulateRebirth(state, 'abyssal')) {
         state.reemergedCount++;
         const bx = homelandX(0.5 + rng.range(-0.2, 0.2));
-        const reborn = new WorldAgent(state.nextId++, 'abyssal', bx, homelandYAtLevel(bx, 0.9), state, rng);
+        const p = homelandAtLevel(bx, 0.9);
+        const reborn = new WorldAgent(state.nextId++, 'abyssal', p.x, p.y, state, rng);
         recordOrigin(state, reborn, '再出現', a);
         state.agents.splice(i, 1, reborn);
         agentsChanged(state);
@@ -313,8 +318,8 @@ export function processEnvironmentMaintenance(
     state.veinCredit -= 1;
     const nodeValue = rng.range(16, SHIOHAKU_NODE_VALUE_MAX);
     // 浮かぶ x は大結晶の場の偏りで寄る（重みは 1＋効き。届く範囲は潮珀専用の値。engine/space/AmberRise）
-    const x = amberRiseX(state.worldSeed, rng.range(0, 1), homelandYAtLevel);
-    const y = homelandYAtLevel(x, rng.range(0.69, 0.78));
+    const riseX = amberRiseX(state.worldSeed, rng.range(0, 1), homelandAtLevel);
+    const { x, y } = homelandAtLevel(riseX, rng.range(0.69, 0.78));
     const place = capacityPlaceOf(x, y);
     const rose = nodeRoomAt(state, place);
     noteRise(state, place, rose);
