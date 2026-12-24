@@ -5,8 +5,11 @@
  *  - 襲撃：反逆者の襲撃（WorldProcesses。12 減る）。傷の時刻がこの拍で、傷の共通の入り口（sufferCombatAttrition）を通っていないもの
  *  - 砂絵（押し出された記憶）：RecordedMedia.onMemoryDisplaced。1枚 25。この拍に本人が刻んだ砂絵の記録の数で数える（1拍に何枚も描く）
  *  - 砂絵（稜線の共鳴）：BandStages.homeStage。体力 100 の時に1枚 25
+ *  - 崩落：穴が崩れて埋まった（PlacePackets.wearPits。12 減る）。この拍に閉じ込められたもの
+ *  - 救助：閉じ込められた人を外から掘った（CaveIns.rescueStep。1拍 0.8）。閉じ込め：中から掘った（CaveIns.escapeStep）
  *  - 脅威など：sufferCombatAttrition を通った傷
  *  - 飢え：sufferAttrition を通った消耗
+ *  - 身体の上限への切り下げ：body.energyCap（NativeMetabolism）
  *  - ほか：上のどれでもない差（故郷での回復 0.18 を足し戻した残り）
  *
  * <名前>.jsonl の行：
@@ -28,7 +31,7 @@ const DAY_BEATS = 240;
 const ATTACK_REACH = 0.06; // 反逆者の襲撃の届く距離（WorldProcesses.rebelTarget の既存の値）
 
 interface Hit { beat: number; from: string; d: number }
-interface Rec { a: WorldAgent; born: number; hits: Hit[]; rebelBeats: number; beats: number; pre: number }
+interface Rec { a: WorldAgent; born: number; hits: Hit[]; rebelBeats: number; beats: number; pre: number; x: number; y: number; trapped: boolean; rescue: boolean }
 const recs = new Map<number, Rec>();
 const engine = newEngine(Number(seedArg));
 const state = engine.getState();
@@ -50,7 +53,7 @@ for (const [name, k] of [['sufferCombatAttrition', 'combat'], ['sufferAttrition'
   };
 }
 function watch(a: WorldAgent): void {
-  if (!recs.has(a.id) && a.species !== 'human') recs.set(a.id, { a, born: state.tick, hits: [], rebelBeats: 0, beats: 0, pre: a.energy });
+  if (!recs.has(a.id) && a.species !== 'human') recs.set(a.id, { a, born: state.tick, hits: [], rebelBeats: 0, beats: 0, pre: a.energy, x: a.x, y: a.y, trapped: false, rescue: false });
 }
 const hit = (r: Rec, from: string, d: number): void => {
   r.hits.push({ beat: state.tick, from, d });
@@ -58,6 +61,13 @@ const hit = (r: Rec, from: string, d: number): void => {
   t[0]++;
   t[1] += d;
 };
+/** 助ける穴のそばに着いているか（CaveIns.rescueStep が掘る条件と同じ） */
+function atRescue(a: WorldAgent): boolean {
+  const to = a.spatial.rescue;
+  if (!to || a.spatial.trapped || to.until <= state.tick + 1 || a.energy < 17.5) return false;
+  const p = state.space.places.find((q) => q.id === to.placeId);
+  return !!p && Math.hypot(a.x - p.x, a.y - p.y) <= p.radius + 20 / state.scale.sizeM;
+}
 /** 拍の前（r.pre）からの差を処理に分ける */
 function split(r: Rec): void {
   const { a } = r;
@@ -67,6 +77,20 @@ function split(r: Rec): void {
   if (t.famine < 0) hit(r, '飢え', t.famine);
   const rest = naturalFoodAtHand(a) && inNativeMetabolism(a) ? Math.min(HOME_REST_ENERGY, Math.max(0, 100 - r.pre)) : 0;
   let left = a.energy - r.pre - t.combat - t.famine - rest;
+  // 閉じ込められた人がまだいる時だけ掘る。掘ったかは量でも確かめる（0.8 に届かなければ掘っていない）
+  if (r.rescue && left <= -0.75) {
+    hit(r, '救助', -0.8);
+    left += 0.8;
+  }
+  if (r.trapped) {
+    // 掘り方で 0.1・0.6・1.6
+    const d = [-1.6, -0.6, -0.1].find((v) => left <= v + 0.02) ?? 0;
+    if (d < 0) hit(r, '閉じ込め', d);
+    left -= d;
+  } else if (a.spatial.trapped && a.lastWoundTick === state.tick && left <= -11.9) {
+    hit(r, '崩落', -12);
+    left += 12;
+  }
   let drawn = 0;
   for (let i = state.infoRecords.length - 1; i >= 0 && state.infoRecords[i].createdTick === state.tick; i--)
     if (state.infoRecords[i].authorId === a.id && state.infoRecords[i].kind === 'SAND_MANDALA') drawn++;
@@ -81,12 +105,12 @@ function split(r: Rec): void {
     hit(r, '砂絵（押し出された記憶）', -25);
     left += 25;
   }
-  if (a.lastWoundTick === state.tick && t.combat === 0 && left < -0.5) {
+  if (a.lastWoundTick === state.tick && t.combat === 0 && left < -0.5 && (r.trapped || !a.spatial.trapped || left <= -11)) {
     const d = Math.max(-12, left);
     hit(r, '襲撃', d);
     left -= d;
   }
-  if (Math.abs(left) >= 0.5) hit(r, `ほか（${Math.round(left)}）`, left);
+  if (Math.abs(left) >= 0.5) hit(r, left < 0 && Math.abs(a.energy - a.body.energyCap) < 1e-6 ? '身体の上限への切り下げ' : `ほか（${Math.round(left)}）`, left);
 }
 const bySource = (hits: Hit[]): Record<string, [number, number]> => {
   const o: Record<string, [number, number]> = {};
@@ -109,6 +133,10 @@ for (let day = 1; day <= Number(daysArg); day++) {
       if (t && t.combat < 0) hit(r, '脅威など', t.combat);
       through.delete(r.a.id);
       r.pre = r.a.energy;
+      r.x = r.a.x;
+      r.y = r.a.y;
+      r.trapped = r.a.spatial.trapped !== null;
+      r.rescue = atRescue(r.a);
     }
     engine.step(1);
     const here = new Set<number>();
@@ -141,7 +169,7 @@ for (let day = 1; day <= Number(daysArg); day++) {
   const rebels = { highlander: 0, abyssal: 0 };
   for (const a of state.agents) if (a.isRebel && a.species !== 'human') rebels[a.species]++;
   const near = Object.fromEntries(Object.entries(reach).map(([s, v]) => [s, r2(v.reduce((p, q) => p + q, 0) / v.length)]));
-  write({ k: 'day', day, sec: Math.round((performance.now() - t0) / 1000), count: countOf(state), rebels, kinNearRebel: near, by: Object.fromEntries(Object.entries(today).map(([k, [n, d]]) => [k, [n, r2(d)]])), counters: counters(), info: Object.fromEntries(Object.entries(state.infoStats).filter(([, v]) => typeof v === 'number')), fingerprint: fingerprint(state) });
+  write({ k: 'day', day, sec: Math.round((performance.now() - t0) / 1000), count: countOf(state), rebels, kinNearRebel: near, by: Object.fromEntries(Object.entries(today).map(([k, [n, d]]) => [k, [n, r2(d)]])), counters: counters(), info: Object.fromEntries(Object.entries(state.infoStats).filter(([, v]) => typeof v === 'number')), caves: { ...state.space.stats.caveIns, buried: state.space.stats.buried, collapses: state.space.stats.collapses }, fingerprint: fingerprint(state) });
   today = {};
   for (const s of Object.keys(reach)) delete reach[s];
 }
