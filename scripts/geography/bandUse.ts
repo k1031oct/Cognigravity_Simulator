@@ -11,7 +11,8 @@ import * as Geo from '../../src/models/Geography';
 import { distanceFrom, markWhere } from '../../src/models/geo/GeoGrid';
 import { bandDistanceM } from '../../src/engine/IgnitionFunnel';
 import { SEA_BANDS, RIDGE_BANDS } from '../../src/engine/NativeMetabolism';
-import { beginCrossBase, crossBaseMaterial } from '../../src/engine/BaseBuilding';
+import * as Base from '../../src/engine/BaseBuilding';
+import { MC } from '../../src/engine/MateConsentMeter';
 import { getSpeciesDefinition } from '../../src/models/EcosystemGrid';
 import { TARGET_PUSH_STOP } from '../../src/models/AgentMotion';
 import { coarseIndex, COARSE_CELLS } from '../../src/models/SpaceTypes';
@@ -24,6 +25,9 @@ declare const process: { argv: string[] };
 const [mode, seedArg, lenArg, pairArg, siteArg] = process.argv.slice(2);
 const seed = Number(seedArg);
 type P = { x: number; y: number };
+const { beginCrossBase, crossBaseMaterial } = Base;
+/** 変更前の版の src には aimAt がない（export されていない） */
+const aimAt = (Base as unknown as { aimAt?: (a: WorldAgent, to: P, arrived: boolean) => P }).aimAt;
 const api = Geo as unknown as { nearestInBands?: (x: number, y: number, b: readonly BandId[]) => P; nearestYInBands?: (x: number, y: number, b: readonly BandId[]) => number };
 const find = (x: number, y: number, b: readonly BandId[]): P => (api.nearestInBands ? api.nearestInBands(x, y, b) : { x, y: api.nearestYInBands!(x, y, b) });
 const engine = newEngine(seed);
@@ -35,7 +39,7 @@ const material = [...new Set(state.ecosystem.species.map((s) => getSpeciesDefini
 const say = (o: unknown): void => console.log(JSON.stringify(o));
 const pct = (v: number[], q: number): number => (v.length ? Math.round([...v].sort((a, b) => a - b)[Math.min(v.length - 1, Math.floor(q * v.length))]) : NaN);
 const reached = (p: P): boolean => Geo.bandsNear(p.x, p.y).some((b) => material.includes(b));
-say({ version: api.nearestInBands ? '四方で最も近い' : '列の中だけ', mode, seed, material });
+say({ version: api.nearestInBands ? '四方で最も近い' : '列の中だけ', aim: aimAt ? '少し先を目指す' : '手前で止まる', mode, seed, material });
 
 /** 行き先の分布：距離、方角、異なる行き先の数、土地の外、本当の最短との差 */
 function spread(what: string, from: P[], bands: readonly BandId[]): void {
@@ -75,23 +79,42 @@ function walkTo(p: P, beyond: boolean): { ok: boolean; goneM: number; leftM: num
   return { ok: reached({ x, y }), goneM: gone, leftM: left };
 }
 
+/** この版の src の行き先のとおりに歩く直線の試算：src の aimAt があればその目標へ、なければ行き先の点へ。目標まで TARGET_PUSH_STOP 以下なら押す力が止まる（AgentMotion.moveAgent） */
+function walkAsSrc(p: P): { ok: boolean; goneM: number; leftM: number } {
+  const a = { x: p.x, y: p.y } as WorldAgent;
+  let gone = 0;
+  let left = 0;
+  for (let k = 0; k < 20000 && !reached(a); k++) {
+    const to = find(a.x, a.y, material);
+    const t = aimAt ? aimAt(a, to, false) : to;
+    const d = Math.hypot(t.x - a.x, t.y - a.y);
+    left = Math.hypot(to.x - a.x, to.y - a.y) * M;
+    if (d <= TARGET_PUSH_STOP) break;
+    const s = Math.min(0.002, d);
+    a.x += ((t.x - a.x) / d) * s;
+    a.y += ((t.y - a.y) / d) * s;
+    gone += s * M;
+  }
+  return { ok: reached(a), goneM: gone, leftM: left };
+}
+
 function still(): void {
   const rng = new SeededRandom(seed);
   const land = Array.from({ length: 2000 }, () => ({ x: h.x + rng.next(), y: h.y + rng.next() }));
   const of = (s: string): P[] => state.agents.filter((a) => a.species === s).map((a) => ({ x: a.x, y: a.y }));
   for (const [who, pts] of [['始まりの土地の一様な2000点', land], ['創世の山の民', of('highlander')], ['創世の海の民', of('abyssal')]] as const) {
     spread(`材の採取先／${who}`, pts, material);
-    for (const beyond of [false, true]) {
+    for (const beyond of [false, true, 'src'] as const) {
       const len: number[] = [];
       const stuckM: number[] = [];
       for (const p of pts) {
         if (reached(p)) continue;
-        const w = walkTo(p, beyond);
+        const w = beyond === 'src' ? walkAsSrc(p) : walkTo(p, beyond);
         if (w.ok) len.push(w.goneM);
         else stuckM.push(w.leftM);
       }
       say({
-        what: `手の届く所まで歩けるか（直線の試算${beyond ? '。手前で止まる時は行き先の少し先を目指すと仮定。src にはない' : ''}）／${who}`, walk: len.length + stuckM.length, reached: len.length, stuck: stuckM.length,
+        what: `手の届く所まで歩けるか（直線の試算${beyond === 'src' ? '。この版の src の行き先のとおり' : beyond ? '。手前で止まる時は行き先の少し先を目指すと仮定' : ''}）／${who}`, walk: len.length + stuckM.length, reached: len.length, stuck: stuckM.length,
         walkedM: { median: pct(len, 0.5), p90: pct(len, 0.9), max: pct(len, 1) }, stuckLeftM: { median: pct(stuckM, 0.5), max: pct(stuckM, 1) },
       });
     }
@@ -207,7 +230,8 @@ else {
         const d = state.agents.filter((a) => a.species === s).map((a) => bandDistanceM(state, a));
         return [s, { inFoodPct: +((100 * acc[s][1]) / acc[s][0]).toFixed(1), areaEverKm2: +(ever[s].size * cellKm2).toFixed(1), foodDistMedianM: pct(d.filter((v) => v > 0), 0.5) }];
       }));
-      say({ beat: b, sec: Math.round((performance.now() - t0) / 1000), count: countOf(state), fingerprint: fingerprint(state), errors, wildDeaths: state.wild.deaths, ...per, trips: trips() });
+      const offers = Object.fromEntries(Object.entries(state.familyMeter.counts).filter(([k]) => k.startsWith(`${MC}申し出:`)).map(([k, v]) => [k.slice(MC.length), v]));
+      say({ beat: b, sec: Math.round((performance.now() - t0) / 1000), count: countOf(state), fingerprint: fingerprint(state), errors, wildDeaths: state.wild.deaths, ...per, offers, trips: trips() });
       for (const s of SPECIES) acc[s] = [0, 0];
     }
   }

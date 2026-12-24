@@ -4,7 +4,8 @@
  * 決める（Family.ensureBase の既存の drive と建築地の式）→ 歩く → 採る → 運ぶ → 置く → 建てる。
  *  - 一度建てると決めたら、建築地と「その組の拠点づくり」を本人の記憶（WorldAgent.basePlan）として持つ。ensureBase の drive は引き直さない
  *  - 材は、既存の住まいの建材 materials（Exposure.DWELLING_MATERIAL.human＝黒木材）。故郷の材（霧吸い苔・塩晶珊瑚）は使わない
- *  - 材の場所への行き方は、本人の今いる所と data/biomes の帯域だけ（Harvesting.reachableBands に材の帯域が含まれるまで、四方で最も近い材の帯域の所へ。Geography.nearestInBands）。
+ *  - 材の場所への行き方は、本人の今いる所と data/biomes の帯域だけ（Harvesting.reachableBands に材の帯域が含まれるまで、四方で最も近い材の帯域の所へ。Geography.nearestInBands。
+ *    押す力が止まる距離の内でまだ手が届かない時は、その所の少し先を目指す。aimAt）。
  *    生態系のパッチや残量は見ない。既に手の届く帯域に材の帯が含まれていれば、余分な旅はしない
  *  - 採るのは本人が材の帯に着いた（reachableBands に含まれる）Tickだけ、harvestProduct で生態系の台帳から実際に減らす。生態系のパッチの帯域内のx位置は未接続（従来どおり）
  *  - 運ぶのは space/Load の既存の持てる重さ（carryCapKg・fitLoad・MATERIAL_UNIT_KG）の中。持ちきれなければ持てる分だけ持って往復を重ねる。荷は loadKg・歩みの重さに入る
@@ -53,9 +54,12 @@ function materialBands(state: SimulationWorldState): BandId[] {
 
 const inReach = (a: WorldAgent, bands: readonly BandId[]): boolean => reachableBands(a).some((b) => bands.includes(b));
 
-/** 材の帯域の、四方で最も近い所（地形から引いた帯域の升。Geography.nearestInBands。歩く途中で reachableBands の判定が先に満たされる） */
-function nearestBandPoint(a: WorldAgent, bands: readonly BandId[]): { x: number; y: number } {
-  return nearestInBands(a.x, a.y, bands);
+/**
+ * 材の帯域の、四方で最も近い所へ歩く目標（地形から引いた帯域の升。Geography.nearestInBands。歩く途中で reachableBands の判定が先に満たされる）。
+ * 手の届かないまま押す力が止まらないよう、その所の近くでは少し先を目指す（aimAt）。呼ぶのは手が届いていない時だけ
+ */
+function nearestBandPoint(a: WorldAgent, bands: readonly BandId[]): Point2D {
+  return aimAt(a, nearestInBands(a.x, a.y, bands), false);
 }
 
 const siteOf = (state: SimulationWorldState, id: number): BaseSite | undefined => state.baseBuild.sites.find((s) => s.id === id);
@@ -158,15 +162,18 @@ export function maintainBasePlans(state: SimulationWorldState): void {
   }
 }
 
-/** 建築地へ着いたとみなすまで歩く目標：押す力が止まる距離（TARGET_PUSH_STOP）の内でも着いたとみなす距離（AT_VENUE_M）の外なら、建築地の少し先を目指す */
-function aimAt(state: SimulationWorldState, a: WorldAgent, site: BaseSite): Point2D {
-  const dx = site.x - a.x;
-  const dy = site.y - a.y;
+/**
+ * 行き先 to へ着いたとみなすまで歩く目標：押す力が止まる距離（TARGET_PUSH_STOP）の内でもまだ着いていなければ（arrived が偽）、行き先の少し先を目指す。
+ * arrived は行き先ごとの判定（建築地は AT_VENUE_M 以内の isAt、材の帯域は手の届く inReach）
+ */
+export function aimAt(a: WorldAgent, to: Point2D, arrived: boolean): Point2D {
+  const dx = to.x - a.x;
+  const dy = to.y - a.y;
   const d = Math.hypot(dx, dy);
-  if (d > 0 && d <= TARGET_PUSH_STOP && !isAt(state, a, site)) {
-    return { x: site.x + (dx / d) * TARGET_PUSH_STOP, y: site.y + (dy / d) * TARGET_PUSH_STOP };
+  if (d > 0 && d <= TARGET_PUSH_STOP && !arrived) {
+    return { x: to.x + (dx / d) * TARGET_PUSH_STOP, y: to.y + (dy / d) * TARGET_PUSH_STOP };
   }
-  return { x: site.x, y: site.y };
+  return { x: to.x, y: to.y };
 }
 
 /**
@@ -208,7 +215,7 @@ export function advanceBasePlan(state: SimulationWorldState, a: WorldAgent): Poi
       return null;
     }
     a.intent = plan.carry > 0 ? '黒木材を拠点の建築地へ運ぶ' : '材を採れず、拠点の建築地へ戻る';
-    return aimAt(state, a, site);
+    return aimAt(a, site, isAt(state, a, site));
   }
   const bands = materialBands(state);
   if (trip?.phase === 'out') {
@@ -224,7 +231,7 @@ export function advanceBasePlan(state: SimulationWorldState, a: WorldAgent): Poi
     }
     gather(state, a, plan, site, trip, bands);
     a.intent = '黒木材を採り、拠点の建築地へ戻る';
-    return aimAt(state, a, site);
+    return aimAt(a, site, isAt(state, a, site));
   }
   // 往復していない：材が揃っていれば建てる（建築地に着いている時だけ）。揃っていなければ、担い手なら往復を始める
   const need = DWELLING_MIN - site.units;
@@ -234,7 +241,7 @@ export function advanceBasePlan(state: SimulationWorldState, a: WorldAgent): Poi
       return null;
     }
     a.intent = '材の揃った拠点の建築地へ、建てに向かう';
-    return aimAt(state, a, site);
+    return aimAt(a, site, isAt(state, a, site));
   }
   if (!isCarrierNow(state, a, partner)) return null;
   const alreadyInReach = inReach(a, bands);
