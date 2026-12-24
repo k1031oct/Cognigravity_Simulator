@@ -37,6 +37,7 @@ import { runSpaceVerification } from './spaceVerification';
 import { runTerrainVerification } from './terrainVerification';
 import { runCaveInVerification } from './caveInVerification';
 import { runSkillVerification } from './skillVerification';
+import { runBirthChainVerification } from './birthChainVerification';
 import { stepBeat } from './timescale/clock';
 
 function assert(condition: boolean, message: string): void {
@@ -105,7 +106,7 @@ function runContinuousBiorhythmTest(): void {
   }
 
   const finalSt = engine.getState();
-  assert(peakHumans > 0, '6500Tick内で人間が一度も生まれませんでした');
+  // 人間の出生はここでは要件にしない（懐胎0.75年＝65,700拍はこの実行に入らない）。出生は区間ごとの birthChainVerification で確かめる
   assert(minYamaPop >= 5, `山の民がワイプまたは枯渇しています: minYamaPop=${minYamaPop}`);
   assert(minUmiPop >= 5, `海の民がワイプまたは枯渇しています: minUmiPop=${minUmiPop}`);
   assert(
@@ -185,4 +186,6 @@ runOcclusionVerification();
 runCaveInVerification();
 runSkillVerification();
 runSightVerification();
+// 出生の鎖（形成→拠点→懐胎→出生）。止まっている区間があれば失敗にする
+runBirthChainVerification();
 runLoreIntegrityTest();

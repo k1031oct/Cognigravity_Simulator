@@ -4,7 +4,7 @@
  * 1. 会話：霧で音声・手話の届く距離が縮み、潮珀共鳴は水の中で遠くまで届く。異種族の様式は翻訳しきれない
  * 2. 媒体：砂絵は濃霧で数時間（6時間）で消え、アシ紙は満潮の水没で滲み、内陸の木札は残り、石碑は文明紀を越えて残る
  * 3. 翻訳パイプライン：習熟度でアイコン → 断片 → 完全翻訳と変わる
- * 4. 通しの実行：会話で情報が広がり、記録が書かれ、読まれる
+ * 4. 通しの実行：会話で情報が広がり、記録が書かれ、読まれる（作り方が人間に広がるのは、置いた人々の場面で確かめる）
  */
 
 import { calendarBeats } from '../src/data/timeScale';
@@ -21,7 +21,8 @@ import { considerWritingRecord, inscribeSandMandala, processRecordedMedia } from
 import { createTranslationProfile, translateForObserver } from '../src/engine/InformationTranslation';
 import { DENSE_MIST, SAND_BASE_EROSION, SAND_MIST_EROSION, SAND_DENSE_MIST_EROSION } from '../src/data/informationChannels';
 import { corruptOnReceipt } from '../src/engine/InformationPropagation';
-import { askForRecipe } from '../src/engine/InformationSituations';
+import { askForRecipe, learnRecipeByPractice } from '../src/engine/InformationSituations';
+import { nearestInLevels } from '../src/models/Geography';
 import { SpatialGrid } from '../src/utils/spatialGrid';
 import { WORLD_SCALE } from '../src/data/worldScale';
 import { channelBaseRange } from '../src/data/informationChannels';
@@ -170,31 +171,74 @@ function verifyTranslation(): void {
   console.log(`[OK] 翻訳パイプライン：アイコン「${translateForObserver(p, 'voice', 1, createTranslationProfile()).text}」→ 断片「${frag.text}」→ 完全「${full.text}」`);
 }
 
-/**
- * 通しの実行。作り方の広がりは、人が一時に10人を超えて暮らす歴史でしか測れない。生態系や脅威の変更で
- * シード1001の歴史が変わり作り方が広がる前に人が減るときは、次のシードの歴史でも確かめる（どれか1つで広がればよい）
- */
-const HEADLESS_SEEDS = [1001, 1002, 1005];
 /** 作り方が広がったとみなす、知っている人間の割合（規模の統一 2026-12-10 後の実測で 0.49 前後のため 0.3） */
 const RECIPE_SPREAD = 0.3;
+
+/**
+ * 作り方が職人から人々へ広がる場面（強制した状態。実走の事例ではない）。人間は懐胎0.75年を経て生まれるので短い実行にはいない。
+ * 強制：人間12人を置き（拍の前に位置を戻す。母語は同じ）、1人が実際に作って覚える（learnRecipeByPractice）。ほかの個体は取り除く。
+ * 会話・尋ねる・記録は本物の拍の処理を通す
+ */
+function verifyRecipeSpread(): void {
+  const together = recipeSpread(2);
+  assert(together.share >= RECIPE_SPREAD, `作り方が職人から人々へ広がっていません: ${together.share}（${together.beats}拍）`);
+  // 対照：互いに声の届かない 1km 間隔に置けば、同じ拍数では広がらない
+  const apart = recipeSpread(1000, together.beats);
+  assert(apart.share < RECIPE_SPREAD, `離して置いても作り方が広がりました（場面が会話を確かめていない）: ${apart.share}`);
+  console.log(`[OK] 作り方の広がり（置いた12人の場面）：1人から${together.beats}拍で知る人の割合 ${Math.round(together.share * 100)}%（1km 間隔の対照は ${Math.round(apart.share * 100)}%）`);
+}
+
+/** 12人を gapM 間隔の格子に固定し、知る人の割合が RECIPE_SPREAD に達するか limit 拍まで進める */
+function recipeSpread(gapM: number, limit = 600): { share: number; beats: number } {
+  const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), HEADLESS_SEED);
+  const state = engine.getState();
+  const rng = new SeededRandom(HEADLESS_SEED);
+  const p = nearestInLevels(0.5, 0.45, 0.44, 0.46);
+  const people = Array.from({ length: 12 }, (_, i) => {
+    const a = makeAgent(state, rng, 'human', p.x + (i % 4) * M(gapM), p.y + Math.floor(i / 4) * M(gapM));
+    a.age = a.maxAge * 0.4;
+    a.tongue = 2;
+    a.satiety = 90;
+    a.energy = 90;
+    return a;
+  });
+  state.agents = [...people];
+  learnRecipeByPractice(state, people[0]);
+  const spots = people.map((a) => [a.x, a.y] as const);
+  const known = (): number => people.filter((a) => (a.knownMemories.recipe?.fidelity ?? 0) >= 0.5).length / people.length;
+  let best = known();
+  assert(best < RECIPE_SPREAD, `場面の最初から作り方を知る人が多すぎます: ${best}`);
+  let beats = 0;
+  for (; beats < limit && best < RECIPE_SPREAD; beats++) {
+    people.forEach((a, i) => {
+      a.x = spots[i][0];
+      a.y = spots[i][1];
+      a.satiety = 90;
+    });
+    stepBeat(engine);
+    const st = engine.getState();
+    st.agents = st.agents.filter((a) => people.includes(a)) as typeof st.agents;
+    st.agentGrid = null;
+    st.threats = [];
+    best = Math.max(best, known());
+  }
+  return { share: best, beats };
+}
+
+/** 通しの実行（会話で情報が広がり、記録が書かれ、読まれる）。人間の出生と、人間の間の作り方の広がりは要件にしない */
+const HEADLESS_SEED = 1001;
 function verifyHeadlessRun(): void {
-  let engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), HEADLESS_SEEDS[0]);
+  const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), HEADLESS_SEED);
+  const usedSeed = HEADLESS_SEED;
   let maxKnowRecipe = 0;
-  let usedSeed = HEADLESS_SEEDS[0];
-  for (const seed of HEADLESS_SEEDS) {
-    engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), seed);
-    usedSeed = seed;
-    maxKnowRecipe = 0;
-    for (let t = 0; t < 6000; t++) {
-      stepBeat(engine);
-      if (t % 250 === 0) {
-        const humans = engine.getState().agents.filter((a) => a.species === 'human');
-        if (humans.length > 10) {
-          maxKnowRecipe = Math.max(maxKnowRecipe, humans.filter((a) => (a.knownMemories.recipe?.fidelity ?? 0) >= 0.5).length / humans.length);
-        }
+  for (let t = 0; t < 6000; t++) {
+    stepBeat(engine);
+    if (t % 250 === 0) {
+      const humans = engine.getState().agents.filter((a) => a.species === 'human');
+      if (humans.length > 10) {
+        maxKnowRecipe = Math.max(maxKnowRecipe, humans.filter((a) => (a.knownMemories.recipe?.fidelity ?? 0) >= 0.5).length / humans.length);
       }
     }
-    if (maxKnowRecipe >= RECIPE_SPREAD) break;
   }
   const st = engine.getState().infoStats;
   const written = Object.values(st.recordsWritten).reduce((x, y) => x + y, 0);
@@ -205,7 +249,6 @@ function verifyHeadlessRun(): void {
   }
   assert(st.deliveries > 1000, `会話で情報がほとんど広がっていません: ${st.deliveries}`);
   assert(st.garbled > 0, '異種族の様式が翻訳しきれない場面がありません');
-  assert(maxKnowRecipe >= RECIPE_SPREAD, `作り方が職人から人々へ広がっていません: ${maxKnowRecipe}`);
   assert(st.recordsWritten.REED_PAPER_OR_WOOD > 0 && st.recordsWritten.SHIOHAKU_CRYSTAL_OR_SALT_STATUE > 0, '記録が書かれていません');
   assert(st.recordsRead > 0, '記録が読まれていません');
   assert(st.warnings > 0, '脅威を見たその場の警告が起きていません');
@@ -247,5 +290,6 @@ export function runInformationVerification(): void {
   verifyConversation();
   verifyMedia();
   verifyTranslation();
+  verifyRecipeSpread();
   verifyHeadlessRun();
 }

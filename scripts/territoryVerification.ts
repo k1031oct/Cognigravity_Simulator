@@ -134,11 +134,12 @@ function verifyDeterminismAndRun(): void {
   console.log('[OK] 再現性 (Seed=4242, 2400Tick)：個人の蓄えと売り買いを含めて完全一致');
 
   // 通しの実行（実測の報告）：時代の門を撤去したので、人の数・街・国・特異点・周回は要件にしない（ユーザー決定 2026-12-09）。
-  // 壊れていないこと（人が生まれて集落ができ、組織と統治が立つ）だけを確かめる
+  // 壊れていないこと（集落ができ、組織と統治が立つ。海・山の民も社会を作る）だけを確かめる。
+  // 人間の出生は要件にしない（懐胎0.75年はこの実行に入らない。出生は birthChainVerification）
   const long = run(5000);
   const st = long.st;
   const c = st.conflictCounts;
-  assert(long.peak > 0 && st.territoryStats.founded >= 1, '人間の集落が一つも生まれません');
+  assert(st.territoryStats.founded >= 1, '集落が一つも生まれません');
   assert(st.orgStats.founded >= 1 && st.orgStats.governments >= 1, `組織か統治が一つも立ちません（結成${st.orgStats.founded}・統治${st.orgStats.governments}）`);
   console.log(
     `[OK] 通しの実行・実測 (Seed=4242, 5000Tick)：人間は最大${long.peak}人、集落の創発${st.territoryStats.founded}・街${st.territoryStats.promotedToTown}・国${st.territoryStats.nationsFounded}・廃墟${st.territoryStats.ruined}、抗争 内紛${c.faction_strife}・決闘${c.tidepool_duel}・塩一揆${c.salt_riot}・採掘${c.mining_skirmish}、第${st.cycleCount}文明紀へ。組織 結成${st.orgStats.founded}・代替わり${st.orgStats.successions}・分派${st.orgStats.schisms}、統治${st.orgStats.governments}（領主制${st.orgStats.lordships}）、協定${st.orgStats.treaties}・開戦${st.orgStats.wars}。依頼${st.societyStats.questsDone}・隊商${st.societyStats.caravansArrived}・市${st.societyStats.bazaars}・祭り${st.societyStats.festivals}。信念の特異点${st.beliefStats.risen}（継承${st.beliefStats.inherited}・崩壊${st.beliefStats.collapsed}・改宗${st.beliefStats.converts}）`

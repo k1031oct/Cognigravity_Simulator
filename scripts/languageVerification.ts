@@ -22,7 +22,13 @@ import { WorldConfigRepository } from '../src/repositories/WorldConfigRepository
 import { SimulationHistoryRepository } from '../src/repositories/SimulationHistoryRepository';
 import { SimulationEngine } from '../src/engine/SimulationEngine';
 import type { EnvClocks, Species } from '../src/models/types';
-import { runBeats } from './timescale/clock';
+import { runBeats, stepBeat } from './timescale/clock';
+import { newDwelling } from '../src/engine/Exposure';
+import { moveIn } from '../src/engine/Family';
+import { addFood } from '../src/models/EcosystemGrid';
+import { PRESERVED_FOOD_ITEMS } from '../src/data/foodItems';
+import { nearestInLevels } from '../src/models/Geography';
+import { FERTILE_START_RATIO, HUMAN_GESTATION_TICKS } from '../src/data/worldConstants';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) throw new Error(`検証失敗: ${message}`);
@@ -167,7 +173,59 @@ function scenario(seed: number): { text: string; key: string } {
   };
 }
 
+/**
+ * 出生した子が親の言葉を母語に受け継ぐ場面（強制した状態。実走の事例ではない）。
+ * 強制：人間の両親（同じ母語）・伴侶・二人の拠点・蓄えと塩貨・満期の5拍手前の胎、育った後に子の年齢を大人の線へ。
+ * 出産（processReproduction）・言葉の学び（processLanguages）・母語の定着（processUpbringing）は本物の処理を通す。両親と子以外は取り除く
+ */
+function inheritScene(tongue: LangId): string {
+  const engine = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), 4242);
+  const state = engine.getState();
+  const rng = new SeededRandom(17);
+  const p = nearestInLevels(0.5, 0.45, 0.44, 0.46);
+  state.agents = [];
+  const mother = person(state, rng, tongue, p.x, p.y);
+  const father = person(state, rng, tongue, p.x, p.y);
+  mother.sex = 'female';
+  father.sex = 'male';
+  mother.partnerId = father.id;
+  father.partnerId = mother.id;
+  const home = newDwelling(state, mother, p.x, p.y);
+  for (const a of [mother, father]) {
+    moveIn(a, home);
+    a.age = a.maxAge * 0.3;
+    a.energy = 90;
+    a.satiety = 90;
+    a.wealth = 50;
+    addFood(a.larder, PRESERVED_FOOD_ITEMS[0].id, 20);
+  }
+  mother.gestationTimer = HUMAN_GESTATION_TICKS - 5;
+  let child: WorldAgent | undefined;
+  const beat = (): void => {
+    stepBeat(engine);
+    const st = engine.getState();
+    child ??= st.agents.find((a) => a.motherId === mother.id);
+    st.agents = st.agents.filter((a) => a === mother || a === father || a === child) as typeof st.agents;
+    st.agentGrid = null;
+    st.threats = [];
+  };
+  for (let i = 0; i < 30 && !child; i++) beat();
+  assert(!!child, `母語${tongue}の両親の子が生まれません（出産の処理が通らない）`);
+  const c = child!;
+  assert(c.tongueSettled === false, '生まれた直後の子の母語がもう定着しています');
+  for (let i = 0; i < 2 * FOOD_DAY_TICKS && c.tongueSettled === false; i++) beat();
+  const before = state.languages.births[tongue];
+  if (c.tongueSettled === false) c.age = Math.ceil(c.maxAge * FERTILE_START_RATIO);
+  beat();
+  assert(state.agents.includes(c), `母語${tongue}の子が大人の線の前にいなくなりました`);
+  assert(c.tongueSettled === true && c.tongue === tongue, `親の母語${tongue}が子の母語になりません（定着=${c.tongueSettled}・母語=${c.tongue}・習熟=${c.langSkill.map((v) => v.toFixed(2)).join(',')}）`);
+  const counted = state.languages.births[tongue];
+  assert(counted >= 1 && counted >= before, `母語別の出生に数えられません（${tongue}: ${counted}）`);
+  return `母語${tongue}の両親の子→母語${c.tongue}`;
+}
+
 export function runLanguageVerification(): void {
+  const inherited = [inheritScene(1), inheritScene(3)].join('・');
   const rules = birthRules();
   const a = scenario(6);
   const b = scenario(6);
@@ -177,8 +235,8 @@ export function runLanguageVerification(): void {
   const st = engine.getState();
   const tongues = new Set(st.agents.filter((x) => x.species === 'human').map((x) => x.tongue));
   const births = st.languages.births;
-  assert(births[1] + births[3] > 0 && births[2] + births[1] + births[3] > 0, '自然の実行で寄り言語を母語にする人が生まれません');
+  // 寄り言語を母語にする人は、上の場面（inheritScene）で確かめる。この実行（出生は起きない長さ）は壊れないことと実測の表示
   console.log(
-    `[OK] 三言語：${rules}。${a.text}。自然の実行 2400tick で母語別の出生 山寄り${births[1]}・独自${births[2]}・海寄り${births[3]}（今いる母語 ${tongues.size}種）。決定性 OK`
+    `[OK] 三言語：${rules}。${a.text}。出生を置いた場面：${inherited}。自然の実行 2400tick で母語別の出生 山寄り${births[1]}・独自${births[2]}・海寄り${births[3]}（今いる母語 ${tongues.size}種）。決定性 OK`
   );
 }

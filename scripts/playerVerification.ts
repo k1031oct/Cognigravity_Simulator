@@ -108,6 +108,32 @@ function scenes(): string {
   return `伝道者が寄せた人 S ${b0.toFixed(3)}→${calcAffinity(ev.w, believer.w).toFixed(3)}（S の低い人は動かず）、守護者のそばの締め出し ${blockedAlone}/40→${blockedGuarded}/40、調停者は三言語、開拓者は領域から ${((dMin / far) * 1500).toFixed(0)}m に住まい`;
 }
 
+/**
+ * 方針ごとの NPC との S（信頼の様子）の場面（強制した状態）：8方針を 3km ずつ離して置き、それぞれの 100m に同じ顔ぶれの W の NPC 3人を置いて、
+ * 本物の processPlayers を10日分通す
+ */
+function trustScene(): string {
+  const state = createInitialWorldState(12);
+  state.agents = [];
+  const rng = new SeededRandom(12);
+  const ws: CognitionVector[] = [[0.2, 0.6, 0.1, 0.4], [0.6, -0.2, 0.3, 0.1], [-0.3, 0.2, 0.6, -0.2]];
+  POLICY_ORDER.forEach((policy, i) => {
+    const x = 0.5 + i * metersToNorm(state.scale, 3000);
+    const a = insertPlayer(state, policy, { x, y: 0.45 });
+    a.x = x;
+    a.y = 0.45;
+    ws.forEach((w, k) => npc(state, rng, x + metersToNorm(state.scale, 50 + 20 * k), 0.45, w));
+  });
+  for (let d = 0; d < 10; d++) toDay(state);
+  const means = state.players.list.map((rec) => {
+    assert(rec.trustDays > 0, `${POLICIES[rec.policy].label}の信頼の標本がありません`);
+    return rec.trustSum / rec.trustDays;
+  });
+  const spread = Math.max(...means) - Math.min(...means);
+  assert(spread > 0.05, `方針ごとの NPC との S の平均に差がありません（${spread.toFixed(3)}）`);
+  return `置いた NPC との S の平均の幅 ${spread.toFixed(2)}`;
+}
+
 function natural(seed: number): { text: string; key: string } {
   const e = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), seed);
   runBeats(e, 600);
@@ -120,26 +146,21 @@ function natural(seed: number): { text: string; key: string } {
     const a = s.agents.find((x) => x.id === rec.agentId);
     assert(!!a && rec.endedTick === null, `${POLICIES[rec.policy].label}が去ってしまいました（倒れず方針に沿って行動し続けるはず）`);
     assert(a!.job === POLICIES[rec.policy].job && a!.w.every((v, i) => Math.abs(v - POLICIES[rec.policy].w[i]) < 0.2), `${POLICIES[rec.policy].label}が方針の職や W を保ちません`);
-    assert(rec.trustDays > 0, `${POLICIES[rec.policy].label}の信頼の標本がありません`);
-    trust.push(`${POLICIES[rec.policy].label} ${(rec.trustSum / rec.trustDays).toFixed(2)}`);
+    // 信頼の標本は 1km 以内の人間（プレイヤー以外）が要る。この実行の長さでは人間が生まれないので、要件は trustScene で確かめる
+    if (rec.trustDays > 0) trust.push(`${POLICIES[rec.policy].label} ${(rec.trustSum / rec.trustDays).toFixed(2)}`);
   }
-  const sOf = (p: string): number => {
-    const r = s.players.list.find((x) => x.policy === p)!;
-    return r.trustSum / r.trustDays;
-  };
-  const spread = Math.max(...POLICY_ORDER.map(sOf)) - Math.min(...POLICY_ORDER.map(sOf));
-  assert(spread > 0.05, `方針ごとの NPC との S の平均に差がありません（${spread.toFixed(3)}）`);
   const m = interventionMetrics(s);
   return {
-    text: `自然の実行（seed ${seed}、Tick 600 に8方針を投入し800tick）：全員が方針の職と W のまま行動し続け、NPC との S の平均 ${trust.join('・')}、人間 ${m.humans}`,
+    text: `自然の実行（seed ${seed}、Tick 600 に8方針を投入し800tick）：全員が方針の職と W のまま行動し続け、NPC との S の平均 ${trust.join('・') || '標本なし（NPC の人間がいない）'}、人間 ${m.humans}`,
     key: `${ids.join(',')}|${s.players.list.map((r) => `${r.acts.toFixed(4)}:${r.trustSum.toFixed(6)}`).join('|')}|${m.humans}|${m.trades}`,
   };
 }
 
 export function runPlayerVerification(): void {
   const scene = scenes();
+  const trustText = trustScene();
   const a = natural(4242);
   const b = natural(4242);
   assert(a.key === b.key, '同じ投入で結果が食い違います（決定性）');
-  console.log(`[OK] プレイヤーキャラクターの投入：${scene}。${a.text}。決定性 OK`);
+  console.log(`[OK] プレイヤーキャラクターの投入：${scene}。${trustText}。${a.text}。決定性 OK`);
 }

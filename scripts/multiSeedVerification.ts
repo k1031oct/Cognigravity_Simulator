@@ -5,7 +5,7 @@
  * 人間が自然に絶えない文明紀＝世界が一周しないことも許す。検証は周回数を必須にせず実測を報告する）。
  * ここで確かめるのは壊れていないことだけで、ほかは実測として表示する：
  * - 各シードで数値が壊れない（NaN・無限大がない）、人間が際限なく膨張しない
- * - 海・山の民が絶えない、各シードで山の民の誕生と混血から人間が生まれる
+ * - 海・山の民が絶えない（人間の出生は要件にしない：懐胎は0.75年でこの実行に入らない。出生は birthChainVerification が区間ごとに確かめる）
  * - 世界の終わり（人間が絶えたとき）があれば、そのたびに1人以上の名もなき旅人がいる
  * - 年代記に語られ続ける項目が一度は記される
  */
@@ -324,7 +324,6 @@ export function runMultiSeedVerification(
 
   if (strict) {
     for (const r of results) {
-      assert(r.firstHumanTick >= 0, `Seed=${r.seed} で人間が一度も生まれませんでした（山の民の誕生と混血が働いていません）`);
       assert(r.maxHumans <= MAX_HUMANS, `Seed=${r.seed} で人間が際限なく膨張しました: ${r.maxHumans}`);
     }
     assert(minNatives >= MIN_NATIVES, `海・山の民が枯渇しました: 最小 ${minNatives}`);
