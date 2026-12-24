@@ -1,0 +1,16 @@
+{"day": 1, "count": {"highlander": 116, "abyssal": 136, "human": 0}, "deaths": {"human": 0, "abyssal": 0, "highlander": 1}}
+{"day": 2, "count": {"highlander": 115, "abyssal": 151, "human": 0}, "deaths": {"human": 0, "abyssal": 0, "highlander": 12}}
+{"day": 3, "count": {"highlander": 89, "abyssal": 163, "human": 0}, "deaths": {"human": 0, "abyssal": 0, "highlander": 48}}
+{"day": 4, "count": {"highlander": 78, "abyssal": 175, "human": 0}, "deaths": {"human": 0, "abyssal": 0, "highlander": 78}}
+{"day": 5, "count": {"highlander": 74, "abyssal": 184, "human": 0}, "deaths": {"human": 0, "abyssal": 3, "highlander": 101}}
+{"day": 6, "count": {"highlander": 80, "abyssal": 188, "human": 0}, "deaths": {"human": 0, "abyssal": 3, "highlander": 114}}
+{"day": 7, "count": {"highlander": 88, "abyssal": 191, "human": 0}, "deaths": {"human": 0, "abyssal": 4, "highlander": 125}}
+appear abyssal 創世 110
+appear abyssal 湧き 85
+appear highlander 創世 110
+appear highlander 原型 103
+death abyssal 傷 3
+death abyssal 濁り（沈殿） 1
+death highlander 体力が尽きた（食料値15以上） 116
+death highlander 傷 5
+death highlander 飢え（食料値15未満で体力が尽きた） 4

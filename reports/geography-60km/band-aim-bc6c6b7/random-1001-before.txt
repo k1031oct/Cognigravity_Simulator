@@ -1,0 +1,3 @@
+{"version":"四方で最も近い","aim":"手前で止まる","mode":"forced","seed":1001,"material":[4]}
+{"made":20,"sites":"random"}
+{"beat":60,"sec":24,"count":{"highlander":110,"abyssal":116,"human":0},"fingerprint":"49a5961b79580ae2","errors":0,"wildDeaths":0,"highlander":{"inFoodPct":94.1,"areaEverKm2":11.5,"foodDistMedianM":107},"abyssal":{"inFoodPct":82.2,"areaEverKm2":14.6,"foodDistMedianM":1055},"offers":{},"trips":{"sites":20,"started":61,"alreadyInReach":0,"arrived":47,"harvested":47,"harvestCoarse":8,"haltedTrips":14,"haltedBeatsMax":60,"outNow":14,"delivered":45,"built":10,"outTicksMedian":3,"sideways":60,"seenOut":61,"violations":[]}}

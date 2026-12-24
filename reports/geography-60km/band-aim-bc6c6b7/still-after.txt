@@ -1,0 +1,23 @@
+{"version":"四方で最も近い","aim":"少し先を目指す","mode":"still","seed":1000,"material":[4]}
+{"what":"材の採取先／始まりの土地の一様な2000点","bands":"4","points":2000,"away":1792,"sameColumn":0,"dir":{"北":486,"東":532,"南":292,"西":482},"targets":340,"coarse":89,"outside":62,"distM":{"median":672,"p90":2007,"max":3490},"trueNearestM":{"median":721,"max":3610}}
+{"what":"手の届く所まで歩けるか（直線の試算）／始まりの土地の一様な2000点","walk":1531,"reached":1397,"stuck":134,"walkedM":{"median":732,"p90":1976,"max":3379},"stuckLeftM":{"median":85,"max":91}}
+{"what":"手の届く所まで歩けるか（直線の試算。手前で止まる時は行き先の少し先を目指すと仮定）／始まりの土地の一様な2000点","walk":1531,"reached":1531,"stuck":0,"walkedM":{"median":732,"p90":1952,"max":3379},"stuckLeftM":{"median":null,"max":null}}
+{"what":"手の届く所まで歩けるか（直線の試算。この版の src の行き先のとおり）／始まりの土地の一様な2000点","walk":1531,"reached":1531,"stuck":0,"walkedM":{"median":732,"p90":1952,"max":3379},"stuckLeftM":{"median":null,"max":null}}
+{"what":"材の採取先／創世の山の民","bands":"4","points":110,"away":110,"sameColumn":0,"dir":{"北":2,"東":88,"南":20,"西":0},"targets":8,"coarse":4,"outside":0,"distM":{"median":990,"p90":1984,"max":2083},"trueNearestM":{"median":1030,"max":2175}}
+{"what":"手の届く所まで歩けるか（直線の試算）／創世の山の民","walk":110,"reached":56,"stuck":54,"walkedM":{"median":1183,"p90":1940,"max":1976},"stuckLeftM":{"median":87,"max":91}}
+{"what":"手の届く所まで歩けるか（直線の試算。手前で止まる時は行き先の少し先を目指すと仮定）／創世の山の民","walk":110,"reached":110,"stuck":0,"walkedM":{"median":952,"p90":1879,"max":1976},"stuckLeftM":{"median":null,"max":null}}
+{"what":"手の届く所まで歩けるか（直線の試算。この版の src の行き先のとおり）／創世の山の民","walk":110,"reached":110,"stuck":0,"walkedM":{"median":952,"p90":1879,"max":1976},"stuckLeftM":{"median":null,"max":null}}
+{"what":"材の採取先／創世の海の民","bands":"4","points":110,"away":110,"sameColumn":1,"dir":{"北":56,"東":3,"南":0,"西":51},"targets":57,"coarse":25,"outside":0,"distM":{"median":627,"p90":1169,"max":1933},"trueNearestM":{"median":674,"max":2022}}
+{"what":"手の届く所まで歩けるか（直線の試算）／創世の海の民","walk":77,"reached":76,"stuck":1,"walkedM":{"median":842,"p90":1049,"max":1769},"stuckLeftM":{"median":84,"max":84}}
+{"what":"手の届く所まで歩けるか（直線の試算。手前で止まる時は行き先の少し先を目指すと仮定）／創世の海の民","walk":77,"reached":77,"stuck":0,"walkedM":{"median":842,"p90":1049,"max":1769},"stuckLeftM":{"median":null,"max":null}}
+{"what":"手の届く所まで歩けるか（直線の試算。この版の src の行き先のとおり）／創世の海の民","walk":77,"reached":77,"stuck":0,"walkedM":{"median":842,"p90":1049,"max":1769},"stuckLeftM":{"median":null,"max":null}}
+{"what":"食料帯／創世の山の民","bands":"1・2","points":110,"away":0,"sameColumn":0,"dir":{"北":0,"東":0,"南":0,"西":0},"targets":0,"coarse":0,"outside":0,"distM":{"median":null,"p90":null,"max":null},"trueNearestM":{"median":null,"max":null}}
+{"what":"食料帯／創世の海の民","bands":"5・6","points":110,"away":0,"sameColumn":0,"dir":{"北":0,"東":0,"南":0,"西":0},"targets":0,"coarse":0,"outside":0,"distM":{"median":null,"p90":null,"max":null},"trueNearestM":{"median":null,"max":null}}
+{"what":"測定器の「食料帯までの距離」 highlander","zero":110,"n":110,"median":0,"max":0}
+{"what":"測定器の「食料帯までの距離」 abyssal","zero":110,"n":110,"median":0,"max":0}
+{"what":"巣で死んだ獣の体の置き場 帯1","n":400,"inBand":400,"moved":385,"outside":0,"coarse":2}
+{"what":"巣で死んだ獣の体の置き場 帯2","n":400,"inBand":400,"moved":278,"outside":0,"coarse":14}
+{"what":"巣で死んだ獣の体の置き場 帯3","n":400,"inBand":400,"moved":105,"outside":0,"coarse":40}
+{"what":"巣で死んだ獣の体の置き場 帯4","n":400,"inBand":400,"moved":201,"outside":0,"coarse":30}
+{"what":"巣で死んだ獣の体の置き場 帯5","n":400,"inBand":400,"moved":44,"outside":0,"coarse":34}
+{"what":"巣で死んだ獣の体の置き場 帯6","n":400,"inBand":400,"moved":182,"outside":0,"coarse":20}
