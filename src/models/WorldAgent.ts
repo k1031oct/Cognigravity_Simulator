@@ -155,6 +155,8 @@ export class WorldAgent {
   public spatial: AgentSpatial = createAgentSpatial();
   public x: number;
   public y: number;
+  /** 通れない地形を伝って歩いている間の覚え（space/Barriers。伝っていなければ null） */
+  public detour: import('../engine/space/Barriers').Detour | null = null;
   public vx = 0;
   public vy = 0;
   public homeX: number;

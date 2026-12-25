@@ -59,6 +59,7 @@ import { depositThreatRemains } from './DecomposerEngine';
 import type { WildIndividual } from './WildPredators';
 import type { PlacePacket } from '../models/SpaceTypes';
 import { denPlace, noteDenAttack } from './space/ThreatDens';
+import { walkTo } from './space/Barriers';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import { leaveCarcass } from './space/SpatialEvents';
 import { localBrake, localMotive, noteMotive, planSpawn, sensedFrom, type SpawnPlan } from './ThreatMotive';
@@ -321,8 +322,10 @@ function moveToward(t: Threat, x: number, y: number, speed: number): void {
   const d = Math.hypot(dx, dy);
   if (d < 1e-6) return;
   const step = Math.min(speed, d);
-  t.x += (dx / d) * step;
-  t.y += (dy / d) * step;
+  // 獣も、段差と岩壁は通れない（滑って進める分だけ進む。space/Barriers）
+  const to = walkTo(t.x, t.y, clampWorld(t.x + (dx / d) * step, 0), clampWorld(t.y + (dy / d) * step, 0));
+  t.x = to.x;
+  t.y = to.y;
 }
 
 /** 段の範囲の縁に沿って1歩でずれてよい長さ（m。地理の升3つほど） */

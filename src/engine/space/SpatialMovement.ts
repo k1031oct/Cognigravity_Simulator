@@ -23,6 +23,8 @@ import { gradeAlong, gradeDrag, mediumDrag, noteStep } from './Terrain';
 import { loadDrag, noteLoadedStep } from './Load';
 import { bumpThreatSpace } from '../ThreatSpaceMeter';
 import { inSeaBands } from '../../models/Geography';
+import { BARRIER } from '../../data/fieldRules';
+import { CLIMB_WEIGHT } from '../../data/terrain';
 
 const noteHeardDanger = (state: SimulationWorldState): void => bumpThreatSpace(state, '危ない升:人から聞いた升を危ないと見た（延べ）');
 
@@ -92,7 +94,9 @@ export function bodyPace(state: SimulationWorldState, a: WorldAgent, ux: number,
   const head = Math.max(0, -(ux * s.windX + uy * s.windY));
   const mul = (1 / drag) * (1 - 0.2 * Math.max(0, s.mist - THICK_MIST)) * (1 - 0.15 * Math.min(1, head));
   if (dist > 0.015) {
-    const fatigue = FATIGUE * Math.max(0, 1 / mul - 1);
+    // 急な下りは、踏みこたえる分だけ余計に疲れる（登りの重さと同じ種族ごとの値を、急な線を超えた勾配に掛ける）
+    const brace = CLIMB_WEIGHT[a.species] * Math.max(0, -grade - BARRIER.steepDown);
+    const fatigue = FATIGUE * (Math.max(0, 1 / mul - 1) + brace);
     a.energy -= fatigue * dtBeats;
     // 測定は拍ごとの標本（その場の歩みが1拍続いた時の疲れ）
     if (meter) noteStep(state, a, grade, mul, fatigue);
