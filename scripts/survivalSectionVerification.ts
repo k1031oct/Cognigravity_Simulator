@@ -33,8 +33,11 @@ export const SURVIVAL_STOP_NAMES = {
   population: '人数',
 } as const;
 
-/** 計算の予算（日）。通過の基準ではない。尽きたら未判定 */
-const DEFAULT_MAX_DAYS = 60;
+/**
+ * 計算の予算（日）。通過の基準ではない。尽きたら未判定。
+ * 60日まで走らせた実測（reports/2026-12-26-survival-section.md）では、3シードの判定が20日の時点と変わらなかったので短くしてある
+ */
+const DEFAULT_MAX_DAYS = 20;
 
 const SPECIES = ['highlander', 'abyssal', 'human'] as const;
 
@@ -189,7 +192,7 @@ function runSurvival(e: Entrance, deadline: number, maxBeats: number, log: (s: s
     const pb = personBeats.get(sp)!;
     if (pb === 0) continue;
     const rate = deaths.get(sp)! / pb;
-    log(`     仮想計算（死亡率を一定とみなした外挿。判定には使わない）${sp}の創世の民：死亡${deaths.get(sp)}／延べ${pb}人・拍 → 1人が ${e.N}拍を生きる見込み ${Math.exp(-rate * e.N).toExponential(3)}`);
+    log(`     仮想計算（死亡率を一定とみなした外挿。長く残る人ほど死ににくいので低く出すぎうる。判定には使わない）${sp}の創世の民：死亡${deaths.get(sp)}／延べ${pb}人・拍 → 1人が ${e.N}拍を生きる見込み ${Math.exp(-rate * e.N).toExponential(3)}`);
   }
   if (outcome.named === SURVIVAL_STOP_NAMES.age) log(`     期限の時点の領域は測っていない。打ち切りの時点の領域の住人（記録のみ）：${popsText(territoryPops(s))}`);
   return outcome;
