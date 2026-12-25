@@ -16,7 +16,9 @@ import { reviewTerritories } from '../src/engine/TerritorySystem';
 import { economyTerritoryOf } from '../src/engine/LocalEconomy';
 import { gatherPlace } from '../src/engine/Venues';
 import { territoryLabel } from '../src/models/TerritoryTypes';
+import { GOVERNMENT_MIN_POP } from '../src/data/organizations';
 import { stepBeat } from './timescale/clock';
+import { runGovernmentChainVerification } from './governmentChainVerification';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) throw new Error(`検証失敗: ${message}`);
@@ -117,7 +119,7 @@ function verifyEmergence(): void {
   );
 }
 
-/** 個人の蓄えと売り買いを含めて同じシードなら同じ結果になり、社会が育つこと */
+/** 個人の蓄えと売り買いを含めて同じシードなら同じ結果になること。通しの実行は実測の記録 */
 function verifyDeterminismAndRun(): void {
   const run = (ticks: number): { csv: string; st: SimulationWorldState; peak: number } => {
     const history = new SimulationHistoryRepository();
@@ -133,20 +135,30 @@ function verifyDeterminismAndRun(): void {
   assert(a.csv === run(2400).csv, '同じシードの結果が一致しません');
   console.log('[OK] 再現性 (Seed=4242, 2400Tick)：個人の蓄えと売り買いを含めて完全一致');
 
-  // 通しの実行（実測の報告）：時代の門を撤去したので、人の数・街・国・特異点・周回は要件にしない（ユーザー決定 2026-12-09）。
-  // 壊れていないこと（集落ができ、組織と統治が立つ。海・山の民も社会を作る）だけを確かめる。
-  // 人間の出生は要件にしない（懐胎0.75年はこの実行に入らない。出生は birthChainVerification）
+  // 通しの実行（実測の記録のみ。合否に数えない）：時代の門を撤去したので、人の数・街・国・特異点・周回は要件にしない（ユーザー決定 2026-12-09）。
+  // 集落・組織・統治も要件にしない：長老になれる年齢に最も早い種族でも約30万拍かかり、この長さでは立ちようがない。
+  // 統治が立つことは、年齢を満たした世界を入口に置く区間（governmentChainVerification）で確かめる。
+  // 人間の出生も要件にしない（懐胎0.75年はこの実行に入らない。出生は birthChainVerification）
   const long = run(5000);
   const st = long.st;
   const c = st.conflictCounts;
-  assert(st.territoryStats.founded >= 1, '集落が一つも生まれません');
-  assert(st.orgStats.founded >= 1 && st.orgStats.governments >= 1, `組織か統治が一つも立ちません（結成${st.orgStats.founded}・統治${st.orgStats.governments}）`);
+  const unreached: string[] = [];
+  if (st.territoryStats.founded < 1) unreached.push('集落の創発');
+  if (st.orgStats.founded < 1) unreached.push('組織の結成');
+  if (st.orgStats.governments < 1) {
+    const pop = Math.max(0, ...st.territories.filter((t) => t.ruinTick === null).map((t) => t.memberIds.length));
+    const age = Math.max(0, ...st.agents.map((x) => x.age / Math.max(1, x.maxAge)));
+    unreached.push(`統治（最大の領域の住人${pop}／${GOVERNMENT_MIN_POP}人、最年長の年齢/寿命 ${age.toFixed(4)}）`);
+  }
   console.log(
-    `[OK] 通しの実行・実測 (Seed=4242, 5000Tick)：人間は最大${long.peak}人、集落の創発${st.territoryStats.founded}・街${st.territoryStats.promotedToTown}・国${st.territoryStats.nationsFounded}・廃墟${st.territoryStats.ruined}、抗争 内紛${c.faction_strife}・決闘${c.tidepool_duel}・塩一揆${c.salt_riot}・採掘${c.mining_skirmish}、第${st.cycleCount}文明紀へ。組織 結成${st.orgStats.founded}・代替わり${st.orgStats.successions}・分派${st.orgStats.schisms}、統治${st.orgStats.governments}（領主制${st.orgStats.lordships}）、協定${st.orgStats.treaties}・開戦${st.orgStats.wars}。依頼${st.societyStats.questsDone}・隊商${st.societyStats.caravansArrived}・市${st.societyStats.bazaars}・祭り${st.societyStats.festivals}。信念の特異点${st.beliefStats.risen}（継承${st.beliefStats.inherited}・崩壊${st.beliefStats.collapsed}・改宗${st.beliefStats.converts}）`
+    `[記録のみ] 通しの実行・実測 (Seed=4242, 5000Tick)：${unreached.length > 0 ? `届かなかった条件：${unreached.join('・')}。` : ''}人間は最大${long.peak}人、集落の創発${st.territoryStats.founded}・街${st.territoryStats.promotedToTown}・国${st.territoryStats.nationsFounded}・廃墟${st.territoryStats.ruined}、抗争 内紛${c.faction_strife}・決闘${c.tidepool_duel}・塩一揆${c.salt_riot}・採掘${c.mining_skirmish}、第${st.cycleCount}文明紀へ。組織 結成${st.orgStats.founded}・代替わり${st.orgStats.successions}・分派${st.orgStats.schisms}、統治${st.orgStats.governments}（領主制${st.orgStats.lordships}）、協定${st.orgStats.treaties}・開戦${st.orgStats.wars}。依頼${st.societyStats.questsDone}・隊商${st.societyStats.caravansArrived}・市${st.societyStats.bazaars}・祭り${st.societyStats.festivals}。信念の特異点${st.beliefStats.risen}（継承${st.beliefStats.inherited}・崩壊${st.beliefStats.collapsed}・改宗${st.beliefStats.converts}）`
   );
 }
 
 export function runTerritoryVerification(): void {
   verifyEmergence();
+  // 統治の区間の失敗は、残りの検証を流してからまとめて失敗にする
+  const failures = runGovernmentChainVerification();
   verifyDeterminismAndRun();
+  assert(failures.length === 0, `統治の区間が止まっているか、不成立の対照があります：${failures.join(' ／ ')}`);
 }
