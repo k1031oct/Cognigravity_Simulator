@@ -1,0 +1,21 @@
+{"mode":"nowall","rank":0,"changedCells":227282,"reached":0,"haul":146,"put":151,"gone":-1,"cause":"","holdLost":-1,"maxD":437,"detours":2}
+{"mode":"nowall","rank":1,"changedCells":0,"reached":0,"haul":146,"put":152,"gone":-1,"cause":"","holdLost":-1,"maxD":458,"detours":3}
+{"mode":"nowall","rank":2,"changedCells":0,"reached":0,"haul":146,"put":-1,"gone":569,"cause":"体力が尽きた","holdLost":493,"maxD":482,"detours":3}
+{"mode":"nowall","rank":3,"changedCells":0,"reached":0,"haul":146,"put":150,"gone":-1,"cause":"","holdLost":-1,"maxD":501,"detours":2}
+{"mode":"nowall","rank":4,"changedCells":0,"reached":-1,"haul":-1,"put":-1,"gone":379,"cause":"体力が尽きた","holdLost":-1,"maxD":245,"detours":2}
+{"mode":"nowall","rank":5,"changedCells":0,"reached":-1,"haul":-1,"put":-1,"gone":395,"cause":"体力が尽きた","holdLost":-1,"maxD":200,"detours":1}
+{"mode":"nowall","rank":6,"changedCells":0,"reached":0,"haul":146,"put":149,"gone":-1,"cause":"","holdLost":-1,"maxD":635,"detours":2}
+{"mode":"nowall","rank":7,"changedCells":0,"reached":5,"haul":146,"put":151,"gone":-1,"cause":"","holdLost":-1,"maxD":749,"detours":4}
+{"mode":"nowall","rank":8,"changedCells":0,"reached":3,"haul":146,"put":-1,"gone":-1,"cause":"","holdLost":373,"maxD":734,"detours":4}
+{"mode":"nowall","rank":9,"changedCells":0,"reached":3,"haul":146,"put":-1,"gone":568,"cause":"体力が尽きた","holdLost":373,"maxD":735,"detours":4}
+{"mode":"nowall","rank":10,"changedCells":0,"reached":1,"haul":146,"put":-1,"gone":-1,"cause":"","holdLost":373,"maxD":692,"detours":248}
+{"mode":"nowall","rank":11,"changedCells":0,"reached":1,"haul":146,"put":162,"gone":-1,"cause":"","holdLost":-1,"maxD":707,"detours":3}
+{"mode":"nowall","rank":12,"changedCells":0,"reached":0,"haul":146,"put":149,"gone":-1,"cause":"","holdLost":-1,"maxD":716,"detours":0}
+{"mode":"nowall","rank":13,"changedCells":0,"reached":0,"haul":146,"put":149,"gone":-1,"cause":"","holdLost":-1,"maxD":722,"detours":0}
+{"mode":"nowall","rank":14,"changedCells":0,"reached":1,"haul":146,"put":150,"gone":-1,"cause":"","holdLost":-1,"maxD":712,"detours":2}
+{"mode":"nowall","rank":15,"changedCells":0,"reached":0,"haul":146,"put":150,"gone":-1,"cause":"","holdLost":-1,"maxD":708,"detours":2}
+{"mode":"nowall","rank":16,"changedCells":0,"reached":0,"haul":146,"put":158,"gone":-1,"cause":"","holdLost":-1,"maxD":710,"detours":2}
+{"mode":"nowall","rank":17,"changedCells":0,"reached":1,"haul":146,"put":149,"gone":-1,"cause":"","holdLost":-1,"maxD":763,"detours":2}
+{"mode":"nowall","rank":18,"changedCells":0,"reached":1,"haul":146,"put":149,"gone":-1,"cause":"","holdLost":-1,"maxD":777,"detours":2}
+{"mode":"nowall","rank":19,"changedCells":0,"reached":1,"haul":146,"put":151,"gone":-1,"cause":"","holdLost":-1,"maxD":822,"detours":3}
+elapsed 183s

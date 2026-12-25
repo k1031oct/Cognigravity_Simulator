@@ -1,0 +1,6 @@
+cnt-new_1001_k11.txt {'n:sandTry': 1440, 'n:sandNoRoom': 1010, 'n:sandNearby': 141} 描いた 289.0 人×拍 129548 1人日あたり 試み 2.668 描いた 0.535 死亡 113
+cnt-new_1001_k12.txt {'n:sandTry': 1160, 'n:sandNoRoom': 802, 'n:sandNearby': 109} 描いた 249.0 人×拍 132751 1人日あたり 試み 2.097 描いた 0.450 死亡 106
+cnt-old_1001_k11.txt {'n:sandTry': 784, 'n:sandNoRoom': 522, 'n:sandNearby': 53} 描いた 209.0 人×拍 148103 1人日あたり 試み 1.270 描いた 0.339 死亡 86
+cnt-old_1001_k12.txt {'n:sandTry': 1003, 'n:sandNoRoom': 722, 'n:sandNearby': 75} 描いた 206.0 人×拍 146496 1人日あたり 試み 1.643 描いた 0.337 死亡 78
+cnt-walk_1001_k11.txt {'n:sandTry': 526, 'n:sandNoRoom': 304, 'n:sandNearby': 42} 描いた 180.0 人×拍 146235 1人日あたり 試み 0.863 描いた 0.295 死亡 88
+cnt-walk_1001_k12.txt {'n:sandTry': 485, 'n:sandNoRoom': 250, 'n:sandNearby': 50} 描いた 185.0 人×拍 147217 1人日あたり 試み 0.791 描いた 0.302 死亡 86

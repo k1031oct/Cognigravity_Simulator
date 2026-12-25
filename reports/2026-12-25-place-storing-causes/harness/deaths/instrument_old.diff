@@ -1,0 +1,803 @@
+diff -ru src/engine/BaseBuilding.ts ../p2_old/src/engine/BaseBuilding.ts
+--- src/engine/BaseBuilding.ts	2026-12-25 02:31:19.000000000 +0000
++++ ../p2_old/src/engine/BaseBuilding.ts	2026-12-25 10:02:07.927042919 +0000
+@@ -398,7 +398,7 @@
+   const eco0 = materialBiomass(state);
+   const got = harvestProduct(state.ecosystem, material, effort, undefined, reach);
+   const eco1 = materialBiomass(state);
+-  a.energy -= (DWELLING_ENERGY * effort) / DWELLING_EFFORT;
++  { const __b = a.energy; a.energy -= (DWELLING_ENERGY * effort) / DWELLING_EFFORT; (globalThis as any).__E(a, 'BaseBuilding:401', a.energy - __b); }
+   bump(state, '採取:手間の延べ', effort);
+   bump(state, '採取:生態系の減った量', eco0 - eco1);
+   bump(state, '採取:採れた量（計）', got);
+diff -ru src/engine/BeastTalk.ts ../p2_old/src/engine/BeastTalk.ts
+--- src/engine/BeastTalk.ts	2026-12-25 02:31:19.000000000 +0000
++++ ../p2_old/src/engine/BeastTalk.ts	2026-12-25 10:02:07.929149678 +0000
+@@ -120,7 +120,7 @@
+   if (a.energy < 10) return false;
+   const teacher = betterSpeakerNear(state, a);
+   a.spatial.beastTongue = Math.min(1, a.spatial.beastTongue + (teacher ? LEARN_TAUGHT : LEARN_ALONE));
+-  a.energy -= 2;
++  { const __b = a.energy; a.energy -= 2; (globalThis as any).__E(a, 'BeastTalk:123', a.energy - __b); }
+   return true;
+ }
+ 
+diff -ru src/engine/Carrying.ts ../p2_old/src/engine/Carrying.ts
+--- src/engine/Carrying.ts	2026-12-25 02:31:19.000000000 +0000
++++ ../p2_old/src/engine/Carrying.ts	2026-12-25 10:02:07.979771535 +0000
+@@ -418,7 +418,7 @@
+ 
+ function start(state: SimulationWorldState, a: WorldAgent, kind: CarryTrip['kind'], x: number, y: number, cost: number, carried: number, intent: string, unitKg?: number): void {
+   const cs = state.commerce.carry;
+-  a.energy -= cost;
++  { const __b = a.energy; a.energy -= cost; (globalThis as any).__E(a, 'Carrying:421', a.energy - __b); }
+   cs.tripEnergy += cost;
+   const hills = state.space.terrain.stats;
+   hills.trips++;
+diff -ru src/engine/ConceptEmergence.ts ../p2_old/src/engine/ConceptEmergence.ts
+--- src/engine/ConceptEmergence.ts	2026-12-25 02:31:19.000000000 +0000
++++ ../p2_old/src/engine/ConceptEmergence.ts	2026-12-25 10:02:07.921762197 +0000
+@@ -247,7 +247,7 @@
+     reach
+   );
+   inst.stock = Math.min(CACHE_CAP, inst.stock + got);
+-  keeper.energy -= 1;
++  { const __b = keeper.energy; keeper.energy -= 1; (globalThis as any).__E(keeper, 'ConceptEmergence:250', keeper.energy - __b); }
+   if (biomass(false) < out0 - 1e-9) noteCausal(state, `${mk}範囲外で起きた:生態系減少・蓄え・体力`);
+   if (got <= 0) {
+     noteCausal(state, `${mk}手の届く範囲だったが量0だった`);
+diff -ru src/engine/ConflictAndCommunityEngine.ts ../p2_old/src/engine/ConflictAndCommunityEngine.ts
+--- src/engine/ConflictAndCommunityEngine.ts	2026-12-25 02:31:19.000000000 +0000
++++ ../p2_old/src/engine/ConflictAndCommunityEngine.ts	2026-12-25 10:02:07.951744142 +0000
+@@ -301,7 +301,7 @@
+   );
+   // 強制塩化刑：首謀者は防波堤の礎石になる
+   leader.saltLevel = 100;
+-  leader.energy = 0;
++  { const __b = leader.energy; leader.energy = 0; (globalThis as any).__E(leader, 'ConflictAndCommunityEngine:304', leader.energy - __b); }
+   if (state.statues.length < 70) state.statues.push(nearestAtLevel(leader.x, leader.y, 0.68));
+   for (const p of poor) p.rebellion = Math.max(0, p.rebellion - 10);
+   recordConflict(
+diff -ru src/engine/Desires.ts ../p2_old/src/engine/Desires.ts
+--- src/engine/Desires.ts	2026-12-25 02:31:19.000000000 +0000
++++ ../p2_old/src/engine/Desires.ts	2026-12-25 10:02:07.929902793 +0000
+@@ -252,7 +252,7 @@
+     const ate = feedSelf(state, a, FORAGE_EFFORT);
+     noteLeak(state, '自立欲の食事', ate > 0 ? '本人が食べた量で分岐:食べた' : '本人が食べた量で分岐:食べなかった');
+     if (ate <= 0) return;
+-    a.energy -= 4;
++    { const __b = a.energy; a.energy -= 4; (globalThis as any).__E(a, 'Desires:255', a.energy - __b); }
+     state.desires.stats.forages++;
+     satisfyDesire(state, a, 'autonomy');
+     return;
+@@ -295,7 +295,7 @@
+   noteCausal(state, `${mk}採れた件数（本人の帯域）:${bandAt(a.x, a.y)}`);
+   noteCausal(state, `${mk}採れた量（計）`, got);
+   a.satiety = Math.min(100, a.satiety + FORAGE_SATIETY * got);
+-  a.energy -= 4;
++  { const __b = a.energy; a.energy -= 4; (globalThis as any).__E(a, 'Desires:298', a.energy - __b); }
+   state.desires.stats.forages++;
+   satisfyDesire(state, a, 'autonomy');
+ }
+diff -ru src/engine/Exposure.ts ../p2_old/src/engine/Exposure.ts
+--- src/engine/Exposure.ts	2026-12-25 02:31:19.000000000 +0000
++++ ../p2_old/src/engine/Exposure.ts	2026-12-25 10:15:41.865913391 +0000
+@@ -132,6 +132,7 @@
+     if (over <= 0) continue;
+     const damage = EXPOSURE_DAMAGE * over * EXPOSURE_INTERVAL;
+     a.energy -= damage;
++    (globalThis as any).__E(a, 'expo:cold', -damage);
+     ns.exposureDamage[a.species] += damage;
+     a.exposureStrain += damage;
+     if (a.exposureStrain >= STRAIN_FAILURE) {
+@@ -255,7 +256,7 @@
+       const gathered = gatherClothingMaterial(state, a, a, MEND_EFFORT, MEND_MIN, 'mend');
+       ns.cloth.tries.mend++;
+       if (gathered.reached) {
+-        a.energy -= 2;
++        { const __b = a.energy; a.energy -= 2; (globalThis as any).__E(a, 'Exposure:258', a.energy - __b); }
+         if (gathered.got >= MEND_MIN) {
+           a.clothing = Math.min(1, a.clothing + 0.5);
+           ns.clothingRepaired++;
+@@ -419,7 +420,7 @@
+   const gathered = gatherClothingMaterial(state, a, wearer, CLOTHING_EFFORT, CLOTHING_MIN, work);
+   if (!gathered.reached) return false;
+   const got = gathered.got;
+-  a.energy -= 4;
++  { const __b = a.energy; a.energy -= 4; (globalThis as any).__E(a, 'Exposure:422', a.energy - __b); }
+   if (got < CLOTHING_MIN) {
+     cs.noMaterial[work]++;
+     state.necessities.materialShort++;
+@@ -519,7 +520,7 @@
+     }
+     return null;
+   }
+-  a.energy -= DWELLING_ENERGY;
++  { const __b = a.energy; a.energy -= DWELLING_ENERGY; (globalThis as any).__E(a, 'Exposure:522', a.energy - __b); }
+   if (gathered.got < DWELLING_MIN) {
+     state.necessities.materialShort++;
+     return null;
+diff -ru src/engine/FateAndMortalityProcessor.ts ../p2_old/src/engine/FateAndMortalityProcessor.ts
+--- src/engine/FateAndMortalityProcessor.ts	2026-12-25 02:31:19.000000000 +0000
++++ ../p2_old/src/engine/FateAndMortalityProcessor.ts	2026-12-25 10:02:07.969685998 +0000
+@@ -189,7 +189,7 @@
+ 
+     // 投入されたプレイヤーキャラクターは倒れても立ち上がり、毒と富の極みにも留まる（方針に沿って行動し続ける。PlayerCharacters）
+     if (a.player) {
+-      a.energy = Math.max(a.energy, 5);
++      { const __b = a.energy; a.energy = Math.max(a.energy, 5); (globalThis as any).__E(a, 'FateAndMortalityProcessor:192', a.energy - __b); }
+       a.saltLevel = Math.min(a.saltLevel, 90);
+       a.etherealness = Math.min(a.etherealness, 90);
+       a.wealth = Math.min(a.wealth, 130);
+diff -ru src/engine/Harvesting.ts ../p2_old/src/engine/Harvesting.ts
+--- src/engine/Harvesting.ts	2026-12-25 02:31:19.000000000 +0000
++++ ../p2_old/src/engine/Harvesting.ts	2026-12-25 10:02:07.937983276 +0000
+@@ -216,7 +216,7 @@
+   const st = state.harvest.stats;
+   st.trips++;
+   const hunt = isHuntMethod(best.def.method);
+-  a.energy -= hunt ? HUNT_ENERGY : HAND_ENERGY;
++  { const __b = a.energy; a.energy -= hunt ? HUNT_ENERGY : HAND_ENERGY; (globalThis as any).__E(a, 'Harvesting:219', a.energy - __b); }
+   if (hunt) {
+     const chance = 0.35 + (a.hasWeapon ? 0.3 : 0) + (a.job === 'fisher_hunter' ? 0.15 : 0) + (a.species === 'highlander' ? 0.1 : 0);
+     if (hash01(a.id, state.tick, 31) >= chance) {
+@@ -246,7 +246,7 @@
+   // 無影シダ：怪我の治療薬
+   if (pouchOf(a, 'fern') >= FERN_DOSE && severityOf(state, a, 'wound') > 0) {
+     addPouch(a, 'fern', -FERN_DOSE);
+-    a.energy = Math.min(100, a.energy + FERN_ENERGY);
++    { const __b = a.energy; a.energy = Math.min(100, a.energy + FERN_ENERGY); (globalThis as any).__E(a, 'Harvesting:249', a.energy - __b); }
+     a.lastWoundTick = -9999;
+     a.lastThreatHitTick = Math.min(a.lastThreatHitTick, -9999);
+     st.remedies.wound++;
+diff -ru src/engine/InformationPropagation.ts ../p2_old/src/engine/InformationPropagation.ts
+--- src/engine/InformationPropagation.ts	2026-12-25 02:31:19.000000000 +0000
++++ ../p2_old/src/engine/InformationPropagation.ts	2026-12-25 10:02:07.953129662 +0000
+@@ -270,7 +270,7 @@
+   if (!urgent && weakened && holdsTongue(state, speaker)) return [];
+   if (close && someoneBeyond(state, speaker, range, range / air)) {
+     range /= air;
+-    speaker.energy -= APPROACH_ENERGY;
++    { const __b = speaker.energy; speaker.energy -= APPROACH_ENERGY; (globalThis as any).__E(speaker, 'InformationPropagation:273', speaker.energy - __b); }
+   }
+   stats.utterances++;
+   if (speaker.species === 'human' && speaker.tongueSettled === false && isLanguageChannel(channel)) {
+diff -ru src/engine/LearningCountermeasures.ts ../p2_old/src/engine/LearningCountermeasures.ts
+--- src/engine/LearningCountermeasures.ts	2026-12-25 02:31:19.000000000 +0000
++++ ../p2_old/src/engine/LearningCountermeasures.ts	2026-12-25 10:02:07.940055268 +0000
+@@ -324,7 +324,7 @@
+       if (owner.partnerId !== null) return false;
+       owner.cycleState = 'home';
+       owner.strandedCycles = 0;
+-      owner.energy -= 4;
++      { const __b = owner.energy; owner.energy -= 4; (globalThis as any).__E(owner, 'LearningCountermeasures:327', owner.energy - __b); }
+       return true;
+     case 'leave_the_mist':
+       if (owner.species !== 'highlander') return false;
+@@ -426,7 +426,7 @@
+       bumpInfoLearn(state, '師に学ぶ:知覚している、行いを覚えている人に会って学んだ');
+       const m = found.m;
+       learnFrom(state, owner, m, found.skill, mine);
+-      m.energy -= 2;
++      { const __b = m.energy; m.energy -= 2; (globalThis as any).__E(m, 'LearningCountermeasures:429', m.energy - __b); }
+       ls.apprenticeships++;
+       return true;
+     }
+@@ -469,7 +469,7 @@
+         return false;
+       }
+       learningOf(owner).herbReserve += got;
+-      owner.energy -= FORAGE_ENERGY;
++      { const __b = owner.energy; owner.energy -= FORAGE_ENERGY; (globalThis as any).__E(owner, 'LearningCountermeasures:472', owner.energy - __b); }
+       noteCausal(state, `${mk}集められた件数（種族）:${owner.species}`);
+       noteCausal(state, `${mk}集められた量（計）`, got);
+       noteCausal(state, `${mk}集められた件数（本人の帯域）:${bandAt(owner.x, owner.y)}`);
+diff -ru src/engine/Medicine.ts ../p2_old/src/engine/Medicine.ts
+--- src/engine/Medicine.ts	2026-12-25 02:31:19.000000000 +0000
++++ ../p2_old/src/engine/Medicine.ts	2026-12-25 10:02:07.962334458 +0000
+@@ -239,7 +239,7 @@
+ 
+ function cure(a: WorldAgent, unit: CareUnit): void {
+   if (unit === 'wound') {
+-    a.energy = Math.min(100, a.energy + 35);
++    { const __b = a.energy; a.energy = Math.min(100, a.energy + 35); (globalThis as any).__E(a, 'Medicine:242', a.energy - __b); }
+     a.lastWoundTick = -9999;
+     a.lastThreatHitTick = Math.min(a.lastThreatHitTick, -9999);
+   } else if (unit === 'salt') {
+@@ -324,7 +324,7 @@
+     // 治す営みは、治療者のいる場所で起きる（繰り返されれば、その場所が診療所になる。Venues）
+     noteActivity(state, 'clinic', h, h.x, h.y);
+     // 治療は時間と物資を使う（届かなくても使う）。薬草があれば薬草を、なければ食料を使い、どちらもなければ手当てにならない
+-    h.energy -= 2;
++    { const __b = h.energy; h.energy -= 2; (globalThis as any).__E(h, 'Medicine:327', h.energy - __b); }
+     let source: SupplySource = 'none';
+     const reserve = h.learning;
+     // 薬草は治療者の手元のもの。なければ他の手当てで代え、薬草の買い付けを望む（Carrying の supply。倉庫はない。OwnedStock）
+@@ -447,7 +447,7 @@
+     if (!isAt(state, carer, mother)) noteCausal(state, 'med:出産:60mの外で介助（帯域・手間賃・技能）');
+     if (effectiveBand(health, carer, 'childbirth') > effectiveBand(health, null, 'childbirth')) noteCausal(state, 'med:出産:帯域を引き上げた');
+     noteCausal(state, Math.hypot(carer.x - mother.x, carer.y - mother.y) > infoDistance(state.scale, 'deedSee') ? 'nocontact:出産介助（母から離れたまま）' : 'nocontact:出産介助（そばで）');
+-    carer.energy -= 2;
++    { const __b = carer.energy; carer.energy -= 2; (globalThis as any).__E(carer, 'Medicine:450', carer.energy - __b); }
+     const { skill } = careSkillOf(carer, 'childbirth')!;
+     earnFrom(state, carer, mother, skill, BIRTH_FEE);
+     practise(state, carer, skill);
+@@ -478,7 +478,7 @@
+     group.checked++;
+     if (effectiveBand(healthOf(a), carer, 'newborn') === 0) {
+       group.deaths++;
+-      a.energy = 0;
++      { const __b = a.energy; a.energy = 0; (globalThis as any).__E(a, 'Medicine:481', a.energy - __b); }
+       a.deathCause = 'newborn';
+     }
+   }
+diff -ru src/engine/NativeConcepts.ts ../p2_old/src/engine/NativeConcepts.ts
+--- src/engine/NativeConcepts.ts	2026-12-25 02:31:19.000000000 +0000
++++ ../p2_old/src/engine/NativeConcepts.ts	2026-12-25 10:02:07.991302521 +0000
+@@ -63,7 +63,7 @@
+     // 溜まった潮珀を運ぶ人の手元へ：人間の鋳造師が買えば塩貨の素材になる（種族を越えた物の流れ。倉庫はない）
+     inst.stock -= CARRY_PER_TRIP;
+     keeper.larder.rawShiohaku += CARRY_PER_TRIP;
+-    keeper.energy -= 1;
++    { const __b = keeper.energy; keeper.energy -= 1; (globalThis as any).__E(keeper, 'NativeConcepts:66', keeper.energy - __b); }
+     return;
+   }
+   // 置き場の塩貨を、近くのいちばん貧しい者へ（種族を問わない）。2026-12-20 その11 から、配る相手は担い手がいま知覚している者だけ。
+@@ -79,7 +79,7 @@
+   const gift = Math.min(inst.stock, 5);
+   inst.stock -= gift;
+   poorest.wealth += gift;
+-  keeper.energy -= 1;
++  { const __b = keeper.energy; keeper.energy -= 1; (globalThis as any).__E(keeper, 'NativeConcepts:82', keeper.energy - __b); }
+ }
+ 
+ export function runStrandedGathering(state: SimulationWorldState, inst: ConceptInstance, c: Concept): void {
+@@ -92,7 +92,7 @@
+       continue;
+     }
+     bumpInfoLearn(state, '概念の効き目:集いの場を目にした取り残された者が休んだ');
+-    a.energy = Math.min(100, a.energy + GATHER_REST);
++    { const __b = a.energy; a.energy = Math.min(100, a.energy + GATHER_REST); (globalThis as any).__E(a, 'NativeConcepts:95', a.energy - __b); }
+     useInstance(state, inst, 'stranded_gathering', [a]);
+     experienceConcept(state, a, c.id, 1);
+   }
+diff -ru src/engine/NativeMetabolism.ts ../p2_old/src/engine/NativeMetabolism.ts
+--- src/engine/NativeMetabolism.ts	2026-12-25 02:31:19.000000000 +0000
++++ ../p2_old/src/engine/NativeMetabolism.ts	2026-12-25 10:02:07.927933672 +0000
+@@ -332,7 +332,7 @@
+       const frailty = 0.6 + 0.8 * Math.min(1, a.age / Math.max(1, a.maxAge));
+       a.sufferAttrition(FAMINE_ENERGY_DAMAGE * frailty * (1 - a.satiety / STARVING_SATIETY));
+     }
+-    if (a.energy > a.body.energyCap) a.energy = a.body.energyCap;
++    if (a.energy > a.body.energyCap) { const __b = a.energy; a.energy = a.body.energyCap; (globalThis as any).__E(a, 'NativeMetabolism:335', a.energy - __b); }
+     if (sample) {
+       addMoment(st.satiety[a.species], a.satiety);
+       if (a.satiety < STARVING_SATIETY) st.starving[a.species]++;
+diff -ru src/engine/NecessityConcepts.ts ../p2_old/src/engine/NecessityConcepts.ts
+--- src/engine/NecessityConcepts.ts	2026-12-25 02:31:19.000000000 +0000
++++ ../p2_old/src/engine/NecessityConcepts.ts	2026-12-25 10:02:07.945000027 +0000
+@@ -62,7 +62,7 @@
+     reach
+   );
+   inst.stock = Math.min(STORE_CAP, inst.stock + got);
+-  keeper.energy -= 1;
++  { const __b = keeper.energy; keeper.energy -= 1; (globalThis as any).__E(keeper, 'NecessityConcepts:65', keeper.energy - __b); }
+   if (outBiomass() < out0 - 1e-9) noteCausal(state, oops);
+   if (got <= 0) {
+     noteCausal(state, `${mk}手の届く範囲だったが量0だった`);
+diff -ru src/engine/PlayerCharacters.ts ../p2_old/src/engine/PlayerCharacters.ts
+--- src/engine/PlayerCharacters.ts	2026-12-25 02:31:19.000000000 +0000
++++ ../p2_old/src/engine/PlayerCharacters.ts	2026-12-25 10:02:07.996953627 +0000
+@@ -62,7 +62,7 @@
+   a.w = [...def.w];
+   a.age = Math.round(a.maxAge * 0.3);
+   a.newbornChecked = true;
+-  a.energy = 95;
++  { const __b = a.energy; a.energy = 95; (globalThis as any).__E(a, 'PlayerCharacters:65', a.energy - __b); }
+   a.satiety = 90;
+   a.wealth = 20;
+   a.job = def.job;
+@@ -143,7 +143,7 @@
+       continue;
+     }
+     // 倒れても立ち上がる（FateAndMortalityProcessor でも同じく留める）
+-    a.energy = Math.max(a.energy, 5);
++    { const __b = a.energy; a.energy = Math.max(a.energy, 5); (globalThis as any).__E(a, 'PlayerCharacters:146', a.energy - __b); }
+     // 盛りの年に留まり、方針の W に立ち返る
+     if (a.age > a.maxAge * 0.5) a.age = Math.round(a.maxAge * 0.3);
+     // 方針の W を保ち続ける（周りに染まらない。染めるかどうかは相手の S しだい）
+diff -ru src/engine/PopulationCarryingCapacity.ts ../p2_old/src/engine/PopulationCarryingCapacity.ts
+--- src/engine/PopulationCarryingCapacity.ts	2026-12-25 02:31:19.000000000 +0000
++++ ../p2_old/src/engine/PopulationCarryingCapacity.ts	2026-12-25 10:02:07.994964519 +0000
+@@ -374,7 +374,7 @@
+     if (a.satiety >= VIGOR_SATIETY) a.vigor = Math.min(1, a.vigor + 1 / VIGOR_GAIN_TICKS);
+     else if (a.vigor > 0) a.vigor = Math.max(0, a.vigor - a.body.vigorDecay / VIGOR_DECAY_TICKS);
+     // 体力の上限（性差）
+-    if (a.energy > a.body.energyCap) a.energy = a.body.energyCap;
++    if (a.energy > a.body.energyCap) { const __b = a.energy; a.energy = a.body.energyCap; (globalThis as any).__E(a, 'PopulationCarryingCapacity:377', a.energy - __b); }
+     // 本人の1生活日の締め：稼ぎと支出の釣り合い（貯蓄）が時間執着 w4 を動かす。区切りは本人が生きてきたティック（OwnDay）で、世界の tick%40 ではない
+     if (isOwnDayBoundary(a)) {
+       settleSavingsDay(a);
+diff -ru src/engine/RecordedMedia.ts ../p2_old/src/engine/RecordedMedia.ts
+--- src/engine/RecordedMedia.ts	2026-12-25 02:31:19.000000000 +0000
++++ ../p2_old/src/engine/RecordedMedia.ts	2026-12-25 17:34:30.293767601 +0000
+@@ -228,16 +228,17 @@
+     if (writeRecord(state, a, old)) state.infoStats.displacedRecords++;
+     return;
+   }
+-  if (a.species === 'highlander' && a.energy >= SAND_DRAW_ENERGY) {
++  if (a.species === 'highlander' && a.energy >= SAND_DRAW_ENERGY && !(globalThis as any).__OFF?.has('sand')) {
+     // 砂絵は本人のいる場所の砂に描く。描けるかはその場所（粗い場の区画）にいまある砂絵の数だけで決まり、世界の総数は見ない
+     const place = capacityPlaceOf(a.x, a.y);
+     const room = sandRoomAt(state, place);
+     noteSand(state, '押し出された記憶', place, room);
+-    if (!room) return;
+-    if (hasNearbyRecord(state, a, old.packet.rootId, '山の民の砂絵')) return;
++    (globalThis as any).__E(a, 'n:sandTry', 1);
++    if (!room) { (globalThis as any).__E(a, 'n:sandNoRoom', 1); return; }
++    if (hasNearbyRecord(state, a, old.packet.rootId, '山の民の砂絵')) { (globalThis as any).__E(a, 'n:sandNearby', 1); return; }
+     const art = { x: a.x, y: a.y, life: 100 };
+     state.sandArts.push(art);
+-    a.energy -= SAND_DRAW_ENERGY;
++    { const __b = a.energy; a.energy -= SAND_DRAW_ENERGY; (globalThis as any).__E(a, 'RecordedMedia:240', a.energy - __b); }
+     inscribe(state, a, 'SAND_MANDALA', '砂絵', art.x, art.y, old.packet, old.fidelity, art);
+     state.infoStats.displacedRecords++;
+   }
+diff -ru src/engine/SelfProvision.ts ../p2_old/src/engine/SelfProvision.ts
+--- src/engine/SelfProvision.ts	2026-12-25 02:31:19.000000000 +0000
++++ ../p2_old/src/engine/SelfProvision.ts	2026-12-25 10:02:07.936615463 +0000
+@@ -251,7 +251,7 @@
+   if (mist < 1) c(state, '採集Tick:霧で減った');
+   if (want < Math.min(effort, t.target - t.got + got) - 1e-9) c(state, '採集Tick:運べる重さで減った');
+   if (want > 1e-6 && got < want * 0.5) c(state, '採集Tick:枯渇（求めた量の半分未満）');
+-  a.energy = Math.max(0, a.energy - GATHER_ENERGY);
++  { const __b = a.energy; a.energy = Math.max(0, a.energy - GATHER_ENERGY); (globalThis as any).__E(a, 'SelfProvision:254', a.energy - __b); }
+   if (t.got >= t.target - 1e-6) {
+     endTrip(state, a, '持ち帰れる分を採った');
+     return null;
+diff -ru src/engine/TertiaryService.ts ../p2_old/src/engine/TertiaryService.ts
+--- src/engine/TertiaryService.ts	2026-12-25 02:31:19.000000000 +0000
++++ ../p2_old/src/engine/TertiaryService.ts	2026-12-25 10:02:07.958375651 +0000
+@@ -119,7 +119,7 @@
+             note(state, '受けなかった:亭主の振る舞える保存食が尽きた:innkeeper');
+             continue;
+           }
+-          o.energy = Math.min(100, o.energy + 12);
++          { const __b = o.energy; o.energy = Math.min(100, o.energy + 12); (globalThis as any).__E(o, 'TertiaryService:122', o.energy - __b); }
+           o.noise = Math.max(0, o.noise - 6);
+           meals -= 0.25;
+           takeFood(a.larder, 0.25, 'preserved');
+diff -ru src/engine/WorldProcesses.ts ../p2_old/src/engine/WorldProcesses.ts
+--- src/engine/WorldProcesses.ts	2026-12-25 02:31:19.000000000 +0000
++++ ../p2_old/src/engine/WorldProcesses.ts	2026-12-25 10:02:07.975969779 +0000
+@@ -198,10 +198,10 @@
+             const outcome = resolveBirth(state, mother, NEWBORN_SATIETY);
+             noteCausal(state, `hum:お産:${outcome}`);
+             if (outcome === 'mother_dies' || outcome === 'both_die') {
+-              mother.energy = 0;
++              { const __b = mother.energy; mother.energy = 0; (globalThis as any).__E(mother, 'WorldProcesses:201', mother.energy - __b); }
+               mother.deathCause = 'childbirth';
+             }
+-            if (outcome === 'hard') mother.energy -= HARD_BIRTH_ENERGY;
++            if (outcome === 'hard') { const __b = mother.energy; mother.energy -= HARD_BIRTH_ENERGY; (globalThis as any).__E(mother, 'WorldProcesses:204', mother.energy - __b); }
+             if (outcome !== 'child_dies' && outcome !== 'both_die') {
+               const child = new WorldAgent(state.nextId++, 'human', mother.x, mother.y, state, rng, a, p);
+               placeAtMother(child, mother);
+@@ -288,7 +288,7 @@
+     const victim = rebelTarget(state, a);
+     if (!victim) continue;
+ 
+-    victim.energy = Math.max(1, victim.energy - 12);
++    { const __b = victim.energy; victim.energy = Math.max(1, victim.energy - 12); (globalThis as any).__E(victim, 'WorldProcesses:291', victim.energy - __b); }
+     // 海・山の民の傷は、治療を受けうる傷として残る（3種族の社会形成：患者の側も開く）
+     if (victim.species !== 'human') victim.lastWoundTick = state.tick;
+     if (victim.species === 'abyssal') victim.noise = clamp(victim.noise + 6, 0, 100);
+diff -ru src/engine/space/CaveIns.ts ../p2_old/src/engine/space/CaveIns.ts
+--- src/engine/space/CaveIns.ts	2026-12-25 02:31:19.000000000 +0000
++++ ../p2_old/src/engine/space/CaveIns.ts	2026-12-25 10:02:08.002873042 +0000
+@@ -202,7 +202,7 @@
+   a.vy = 0;
+   const mode = t.mode !== null && t.modeUntil > state.tick ? t.mode : null;
+   const way = mode === 'dig' ? DIG : mode === 'rest' ? REST : STRUGGLE;
+-  a.energy -= way.energy;
++  { const __b = a.energy; a.energy -= way.energy; (globalThis as any).__E(a, 'CaveIns:205', a.energy - __b); }
+   let work = digPower(a, way.power);
+   practise(state, a, 'miner', CRAWL_USE);
+   // 体にかぶさった土砂を先に除ける
+@@ -269,7 +269,7 @@
+     return;
+   }
+   if (Math.hypot(a.x - p.x, a.y - p.y) > p.radius + metersToNorm(state.scale, 20)) return;
+-  a.energy -= FROM_OUTSIDE.energy;
++  { const __b = a.energy; a.energy -= FROM_OUTSIDE.energy; (globalThis as any).__E(a, 'CaveIns:272', a.energy - __b); }
+   clearRubble(state, p, digPower(a, FROM_OUTSIDE.power));
+   practise(state, a, 'miner', CRAWL_USE);
+ }
+diff -ru src/engine/space/CaveOmens.ts ../p2_old/src/engine/space/CaveOmens.ts
+--- src/engine/space/CaveOmens.ts	2026-12-25 02:31:19.000000000 +0000
++++ ../p2_old/src/engine/space/CaveOmens.ts	2026-12-25 10:02:08.010310446 +0000
+@@ -217,7 +217,7 @@
+   noteCausal(state, `${mk}採れた件数（種族）:${a.species}`);
+   noteCausal(state, `${mk}採れた件数（本人の帯域）:${bandAt(a.x, a.y)}`);
+   noteCausal(state, `${mk}採れた量（計）`, got);
+-  a.energy -= SHORE_ENERGY;
++  { const __b = a.energy; a.energy -= SHORE_ENERGY; (globalThis as any).__E(a, 'CaveOmens:220', a.energy - __b); }
+   p.integrity = Math.min(1, p.integrity + SHORE_GAIN);
+   p.shoredUntil = until;
+   notePlace(p, state.tick, 'shored', a.id, '支えを入れて補強した');
+diff -ru src/engine/space/Fatigue.ts ../p2_old/src/engine/space/Fatigue.ts
+--- src/engine/space/Fatigue.ts	2026-12-25 02:31:19.000000000 +0000
++++ ../p2_old/src/engine/space/Fatigue.ts	2026-12-25 10:02:08.004282518 +0000
+@@ -395,7 +395,7 @@
+   noteCausal(state, `${mk}採れた件数（本人の帯域）:${bandAt(a.x, a.y)}`);
+   noteCausal(state, `${mk}採れた件数（材別）:${product}`);
+   noteCausal(state, `${mk}採れた量（計）`, got);
+-  a.energy -= MEND_ENERGY;
++  { const __b = a.energy; a.energy -= MEND_ENERGY; (globalThis as any).__E(a, 'Fatigue:398', a.energy - __b); }
+   const share = MEND_SHARE + MEND_SKILL * skillLevel(a, 'builder');
+   if (t.thing === 'tool') {
+     a.toolFatigue = Math.max(0, a.toolFatigue - share * TOOL.limit);
+diff -ru src/engine/space/FineWindow.ts ../p2_old/src/engine/space/FineWindow.ts
+--- src/engine/space/FineWindow.ts	2026-12-25 02:31:19.000000000 +0000
++++ ../p2_old/src/engine/space/FineWindow.ts	2026-12-25 10:02:08.000657873 +0000
+@@ -1,101 +1,101 @@
+-/**
+- * 細かい層：注目する場所の周り（DATA_FLOW.md 7章）
+- *
+- * 4D Space Engine（別リポジトリ）を外から差し込み、粗い層・中区画の値を境界条件にして短い時間だけ動かす。
+- * 平均は必ず粗い値へ合わせ直すので、見ている間に霧が増えたり減ったりしない。世界の状態は読むだけで、書き戻さない
+- * （プレイヤーがそこにいるかどうかで社会の歴史は変わらない）。エンジンを差し込まなければ、この層は動かない。
+- */
+-
+-import type { SimulationWorldState } from '../../models/WorldState';
+-import { coarseIndex, spaceHash } from '../../models/SpaceTypes';
+-import { windSpeedAt } from './CoarseField';
+-
+-/** 4D Space Engine の SpaceEngineCore のうち、ここで使う形（構造だけで合わせ、依存は持たない） */
+-export interface FineEngine {
+-  grid: {
+-    count: number;
+-    isBoundary: ArrayLike<number>;
+-    px: Float32Array;
+-    py: Float32Array;
+-    pz: Float32Array;
+-    vibrationEnergy: Float32Array;
+-    mediumConcentration: Float32Array;
+-    mediumDensity: Float32Array;
+-    isSleeping: Uint8Array;
+-  };
+-  resetField(): void;
+-  step(entities: never[], materials: ReadonlyMap<string, never>, externalSources: readonly never[], rawDt: number): unknown;
+-}
+-
+-export interface FineBoundary {
+-  mist: number;
+-  wind: number;
+-  windX: number;
+-  windY: number;
+-  heat: number;
+-}
+-
+-export interface FineWindow {
+-  x: number;
+-  y: number;
+-  boundary: FineBoundary;
+-  /** 細かい升ごとの霧・熱（平均は boundary と同じ） */
+-  mist: Float32Array;
+-  heat: Float32Array;
+-  steps: number;
+-}
+-
+-/** エンジンは 0.05 秒より長い刻みを受け付けない（長い時間を進めるのには使えない） */
+-const FINE_DT = 0.05;
+-
+-/** 場所の境界条件（場所の中ならその気候、外なら粗い層） */
+-export function boundaryAt(state: SimulationWorldState, x: number, y: number): FineBoundary {
+-  const f = state.space.field;
+-  const i = coarseIndex(x, y);
+-  let best = null as (typeof state.space.places)[number] | null;
+-  for (const p of state.space.places) if (Math.hypot(p.x - x, p.y - y) <= p.radius && (!best || p.radius < best.radius)) best = p;
+-  const wind = best ? best.wind : windSpeedAt(f, i);
+-  return { mist: best ? best.mist : f.mist[i], wind, windX: f.windX[i], windY: f.windY[i], heat: best ? best.heat : f.heat[i] };
+-}
+-
+-/** 内側の升の平均を mean に合わせる（形は保つ） */
+-export function conformMean(values: Float32Array, isBoundary: ArrayLike<number>, mean: number): void {
+-  let sum = 0;
+-  let n = 0;
+-  for (let i = 0; i < values.length; i++)
+-    if (!isBoundary[i]) {
+-      sum += values[i];
+-      n++;
+-    }
+-  if (n === 0) return;
+-  const now = sum / n;
+-  for (let i = 0; i < values.length; i++) values[i] = now > 1e-6 ? values[i] * (mean / now) : mean;
+-}
+-
+-/** (x, y) の周りを steps 回だけ細かく計算する */
+-export function runFineWindow(state: SimulationWorldState, engine: FineEngine, x: number, y: number, steps: number): FineWindow {
+-  const b = boundaryAt(state, x, y);
+-  const g = engine.grid;
+-  engine.resetField();
+-  // 境界の値を入れる。霧は媒質の濃さ、風は運動量、熱は振動エネルギー（0〜1）
+-  const heat01 = (b.heat + 1) / 2;
+-  // 霧の濃淡の初めの形は、場所で決まる揺らぎ（最大±20%）。エンジンがそこから流れと混ざりを作る
+-  const key = coarseIndex(x, y) * 4099 + Math.round(x * 6100) * 31 + Math.round(y * 6100);
+-  // いちばん濃い所でも 1 を越えないよう、濃い霧ほど揺らぎを小さくする
+-  const spread = Math.min(0.2, 1 - b.mist);
+-  for (let i = 0; i < g.count; i++) {
+-    const v = b.mist * (1 - spread + 2 * spread * spaceHash(key, i));
+-    g.mediumConcentration[i] = v;
+-    g.mediumDensity[i] = v;
+-  }
+-  g.vibrationEnergy.fill(heat01);
+-  g.px.fill(b.windX);
+-  g.pz.fill(b.windY);
+-  g.isSleeping.fill(0);
+-  for (let i = 0; i < steps; i++) {
+-    engine.step([], new Map<string, never>(), [], FINE_DT);
+-    conformMean(g.mediumConcentration, g.isBoundary, b.mist);
+-    conformMean(g.vibrationEnergy, g.isBoundary, heat01);
+-  }
+-  return { x, y, boundary: b, mist: g.mediumConcentration.slice(), heat: g.vibrationEnergy.slice(), steps };
+-}
++/**
++ * 細かい層：注目する場所の周り（DATA_FLOW.md 7章）
++ *
++ * 4D Space Engine（別リポジトリ）を外から差し込み、粗い層・中区画の値を境界条件にして短い時間だけ動かす。
++ * 平均は必ず粗い値へ合わせ直すので、見ている間に霧が増えたり減ったりしない。世界の状態は読むだけで、書き戻さない
++ * （プレイヤーがそこにいるかどうかで社会の歴史は変わらない）。エンジンを差し込まなければ、この層は動かない。
++ */
++
++import type { SimulationWorldState } from '../../models/WorldState';
++import { coarseIndex, spaceHash } from '../../models/SpaceTypes';
++import { windSpeedAt } from './CoarseField';
++
++/** 4D Space Engine の SpaceEngineCore のうち、ここで使う形（構造だけで合わせ、依存は持たない） */
++export interface FineEngine {
++  grid: {
++    count: number;
++    isBoundary: ArrayLike<number>;
++    px: Float32Array;
++    py: Float32Array;
++    pz: Float32Array;
++    vibrationEnergy: Float32Array;
++    mediumConcentration: Float32Array;
++    mediumDensity: Float32Array;
++    isSleeping: Uint8Array;
++  };
++  resetField(): void;
++  step(entities: never[], materials: ReadonlyMap<string, never>, externalSources: readonly never[], rawDt: number): unknown;
++}
++
++export interface FineBoundary {
++  mist: number;
++  wind: number;
++  windX: number;
++  windY: number;
++  heat: number;
++}
++
++export interface FineWindow {
++  x: number;
++  y: number;
++  boundary: FineBoundary;
++  /** 細かい升ごとの霧・熱（平均は boundary と同じ） */
++  mist: Float32Array;
++  heat: Float32Array;
++  steps: number;
++}
++
++/** エンジンは 0.05 秒より長い刻みを受け付けない（長い時間を進めるのには使えない） */
++const FINE_DT = 0.05;
++
++/** 場所の境界条件（場所の中ならその気候、外なら粗い層） */
++export function boundaryAt(state: SimulationWorldState, x: number, y: number): FineBoundary {
++  const f = state.space.field;
++  const i = coarseIndex(x, y);
++  let best = null as (typeof state.space.places)[number] | null;
++  for (const p of state.space.places) if (Math.hypot(p.x - x, p.y - y) <= p.radius && (!best || p.radius < best.radius)) best = p;
++  const wind = best ? best.wind : windSpeedAt(f, i);
++  return { mist: best ? best.mist : f.mist[i], wind, windX: f.windX[i], windY: f.windY[i], heat: best ? best.heat : f.heat[i] };
++}
++
++/** 内側の升の平均を mean に合わせる（形は保つ） */
++export function conformMean(values: Float32Array, isBoundary: ArrayLike<number>, mean: number): void {
++  let sum = 0;
++  let n = 0;
++  for (let i = 0; i < values.length; i++)
++    if (!isBoundary[i]) {
++      sum += values[i];
++      n++;
++    }
++  if (n === 0) return;
++  const now = sum / n;
++  for (let i = 0; i < values.length; i++) values[i] = now > 1e-6 ? values[i] * (mean / now) : mean;
++}
++
++/** (x, y) の周りを steps 回だけ細かく計算する */
++export function runFineWindow(state: SimulationWorldState, engine: FineEngine, x: number, y: number, steps: number): FineWindow {
++  const b = boundaryAt(state, x, y);
++  const g = engine.grid;
++  engine.resetField();
++  // 境界の値を入れる。霧は媒質の濃さ、風は運動量、熱は振動エネルギー（0〜1）
++  const heat01 = (b.heat + 1) / 2;
++  // 霧の濃淡の初めの形は、場所で決まる揺らぎ（最大±20%）。エンジンがそこから流れと混ざりを作る
++  const key = coarseIndex(x, y) * 4099 + Math.round(x * 6100) * 31 + Math.round(y * 6100);
++  // いちばん濃い所でも 1 を越えないよう、濃い霧ほど揺らぎを小さくする
++  const spread = Math.min(0.2, 1 - b.mist);
++  for (let i = 0; i < g.count; i++) {
++    const v = b.mist * (1 - spread + 2 * spread * spaceHash(key, i));
++    g.mediumConcentration[i] = v;
++    g.mediumDensity[i] = v;
++  }
++  g.vibrationEnergy.fill(heat01);
++  g.px.fill(b.windX);
++  g.pz.fill(b.windY);
++  g.isSleeping.fill(0);
++  for (let i = 0; i < steps; i++) {
++    engine.step([], new Map<string, never>(), [], FINE_DT);
++    conformMean(g.mediumConcentration, g.isBoundary, b.mist);
++    conformMean(g.vibrationEnergy, g.isBoundary, heat01);
++  }
++  return { x, y, boundary: b, mist: g.mediumConcentration.slice(), heat: g.vibrationEnergy.slice(), steps };
++}
+diff -ru src/engine/space/PlacePackets.ts ../p2_old/src/engine/space/PlacePackets.ts
+--- src/engine/space/PlacePackets.ts	2026-12-25 02:31:19.000000000 +0000
++++ ../p2_old/src/engine/space/PlacePackets.ts	2026-12-25 10:02:08.007487844 +0000
+@@ -261,7 +261,7 @@
+       const why = waterDepth(state, p.x, p.y, tide) > 0 ? '潮に洗われて' : '岩が疲れて';
+       notePlace(p, state.tick, 'collapsed', null, p.blocked < 0.9 ? `${why}、一部が崩れた` : `${why}崩れた`);
+       for (const a of caught) {
+-        a.energy -= BURIED_ENERGY;
++        { const __b = a.energy; a.energy -= BURIED_ENERGY; (globalThis as any).__E(a, 'PlacePackets:264', a.energy - __b); }
+         a.lastWoundTick = state.tick;
+         sp.stats.buried++;
+         if (knowsOmen(a, p)) sp.stats.buriedNoticed++;
+diff -ru src/engine/space/Sight.ts ../p2_old/src/engine/space/Sight.ts
+--- src/engine/space/Sight.ts	2026-12-25 02:31:19.000000000 +0000
++++ ../p2_old/src/engine/space/Sight.ts	2026-12-25 10:02:08.009404961 +0000
+@@ -180,7 +180,7 @@
+   // もう知っているものは、知っているとおりに見える
+   if (old) return { ...old, x: g.x, y: g.y, tick: state.tick };
+   if (a.spatial.lookTwiceUntil > state.tick) {
+-    a.energy -= CONFIRM_ENERGY;
++    { const __b = a.energy; a.energy -= CONFIRM_ENERGY; (globalThis as any).__E(a, 'Sight:183', a.energy - __b); }
+     st.confirmed++;
+     passed(state, a, 'misseen');
+     return thing;
+diff -ru src/engine/space/SpatialCountermeasures.ts ../p2_old/src/engine/space/SpatialCountermeasures.ts
+--- src/engine/space/SpatialCountermeasures.ts	2026-12-25 02:31:19.000000000 +0000
++++ ../p2_old/src/engine/space/SpatialCountermeasures.ts	2026-12-25 10:02:08.000375621 +0000
+@@ -196,7 +196,7 @@
+     return false;
+   }
+   if (gathered.got <= 0) return false;
+-  a.energy -= MARK_ENERGY;
++  { const __b = a.energy; a.energy -= MARK_ENERGY; (globalThis as any).__E(a, 'SpatialCountermeasures:199', a.energy - __b); }
+   if (old) old.wear = 0;
+   else {
+     sp.waymarks.push({ x: at.x, y: at.y, authorId: a.id, tick: state.tick, wear: 0 });
+@@ -223,7 +223,7 @@
+     return false;
+   }
+   if (gathered.got <= 0) return false;
+-  a.energy -= 1;
++  { const __b = a.energy; a.energy -= 1; (globalThis as any).__E(a, 'SpatialCountermeasures:226', a.energy - __b); }
+   s.bindUntil = until;
+   state.space.stats.loadsBound++;
+   noteCausal(state, `spatialMat:bind_load:成立した件数（種族）:${a.species}`);
+diff -ru src/engine/space/SpatialMovement.ts ../p2_old/src/engine/space/SpatialMovement.ts
+--- src/engine/space/SpatialMovement.ts	2026-12-25 02:31:19.000000000 +0000
++++ ../p2_old/src/engine/space/SpatialMovement.ts	2026-12-25 10:02:08.005514804 +0000
+@@ -94,6 +94,13 @@
+   if (dist > 0.015) {
+     const fatigue = FATIGUE * Math.max(0, 1 / mul - 1);
+     a.energy -= fatigue * dtBeats;
++    if (dtBeats > 0) {
++      const m = fatigue * dtBeats;
++      (globalThis as any).__E(a, 'walk:mul', -m);
++      const mistF = 1 - 0.2 * Math.max(0, s.mist - THICK_MIST), headF = 1 - 0.15 * Math.min(1, head), g = gradeDrag(a, grade);
++      const part = (f: number) => m - FATIGUE * Math.max(0, f / mul - 1) * dtBeats;
++      (globalThis as any).__E(a, 'info:mist', -part(mistF)); (globalThis as any).__E(a, 'info:wind', -part(headF)); (globalThis as any).__E(a, 'info:grade', -part(1 / g)); (globalThis as any).__E(a, 'info:load', -part(1 / load)); (globalThis as any).__E(a, 'info:medium', -part(1 / dragOf(state, a)));
++    }
+     // 測定は拍ごとの標本（その場の歩みが1拍続いた時の疲れ）
+     if (meter) noteStep(state, a, grade, mul, fatigue);
+     if (meter && load > 1) noteLoadedStep(state, load, fatigue, FATIGUE * Math.max(0, 1 / (mul * load) - 1));
+diff -ru src/models/AgentBehavior.ts ../p2_old/src/models/AgentBehavior.ts
+--- src/models/AgentBehavior.ts	2026-12-25 02:31:19.000000000 +0000
++++ ../p2_old/src/models/AgentBehavior.ts	2026-12-25 10:02:08.017065269 +0000
+@@ -54,7 +54,7 @@
+   if (!inNativeMetabolism(agent) || !naturalFoodAtHand(agent)) return;
+   const who = `${agent.species}:${agent.partnerId !== null ? '伴侶あり' : '伴侶なし'}`;
+   const e0 = agent.energy;
+-  agent.energy = Math.min(100, agent.energy + HOME_REST_ENERGY);
++  { const __b = agent.energy; agent.energy = Math.min(100, agent.energy + HOME_REST_ENERGY); (globalThis as any).__E(agent, 'AgentBehavior:57', agent.energy - __b); }
+   const gain = Math.max(0, agent.energy - e0);
+   // 測定のみ（判断には戻さない）
+   noteCausal(state, `homeRest:回復を受けたTick:${who}`);
+@@ -99,7 +99,7 @@
+     return;
+   }
+   const e0 = agent.energy;
+-  agent.energy = Math.min(100, agent.energy + want);
++  { const __b = agent.energy; agent.energy = Math.min(100, agent.energy + want); (globalThis as any).__E(agent, 'AgentBehavior:102', agent.energy - __b); }
+   const gain = Math.max(0, agent.energy - e0);
+   // 測定のみ（判断には戻さない）
+   const kind = mistPart > 0 && amberPart > 0 ? '両方' : mistPart > 0 ? '霧のみ' : '潮珀のみ';
+diff -ru src/models/AgentMotion.ts ../p2_old/src/models/AgentMotion.ts
+--- src/models/AgentMotion.ts	2026-12-25 02:31:19.000000000 +0000
++++ ../p2_old/src/models/AgentMotion.ts	2026-12-25 10:02:08.020048265 +0000
+@@ -211,7 +211,7 @@
+ 
+ /** 身体の連続の率を、進んだ暦の長さ（拍）だけ進める */
+ export function advanceBody(agent: WorldAgent, state: SimulationWorldState, env: EnvClocks, dtBeats: number): void {
+-  agent.energy -= BASE_ENERGY_USE * dtBeats;
++  { const __b = agent.energy; agent.energy -= BASE_ENERGY_USE * dtBeats; (globalThis as any).__E(agent, 'AgentMotion:214', agent.energy - __b); }
+   agent.rebellion = Math.max(0, (agent.rebellion || 0) - REBELLION_FADE * dtBeats);
+   if (agent.wealth > 0) {
+     // 指数過程：1拍で (1 − rate) 倍になる率を、1 − exp(−dt/τ) の形で進める
+diff -ru src/models/BandStages.ts ../p2_old/src/models/BandStages.ts
+--- src/models/BandStages.ts	2026-12-25 02:31:19.000000000 +0000
++++ ../p2_old/src/models/BandStages.ts	2026-12-25 10:02:08.019487315 +0000
+@@ -411,7 +411,7 @@
+       const art = { x: agent.x, y: agent.y, life: 100 };
+       state.sandArts.push(art);
+       inscribeSandMandala(state, agent, art);
+-      agent.energy -= 25;
++      { const __b = agent.energy; agent.energy -= 25; (globalThis as any).__E(agent, 'BandStages:414', agent.energy - __b); }
+     }
+   }
+   // 体力の回復は台本の分岐ではなく、本人がいた場所（故郷の帯）で受ける（restOnHomeGround）。測定のみ：この分岐に入った時の場所
+diff -ru src/models/HumanBehavior.ts ../p2_old/src/models/HumanBehavior.ts
+--- src/models/HumanBehavior.ts	2026-12-25 02:31:19.000000000 +0000
++++ ../p2_old/src/models/HumanBehavior.ts	2026-12-25 10:02:08.027052783 +0000
+@@ -115,7 +115,7 @@
+         let got = takeFood(agent.larder, 0.25);
+         if (got < 0.25) got += buyFood(state, agent, 0.25 - got, 0.5);
+         if (got > 0) {
+-          agent.energy = Math.min(100, agent.energy + 38 * agent.body.energyRecovery * (got / 0.25));
++          { const __b = agent.energy; agent.energy = Math.min(100, agent.energy + 38 * agent.body.energyRecovery * (got / 0.25)); (globalThis as any).__E(agent, 'HumanBehavior:118', agent.energy - __b); }
+           if (tavern) lifestyleShared(state, agent, 'tavern', place);
+           noteActivity(state, 'tavern', agent, agent.x, agent.y);
+         }
+@@ -124,7 +124,7 @@
+     }
+     agent.intent = '高床の自宅で睡眠回復';
+     if (Math.hypot(agent.x - agent.homeX, agent.y - agent.homeY) < HOME_REST_NEAR) {
+-      agent.energy = Math.min(100, agent.energy + 0.55 * agent.body.energyRecovery);
++      { const __b = agent.energy; agent.energy = Math.min(100, agent.energy + 0.55 * agent.body.energyRecovery); (globalThis as any).__E(agent, 'HumanBehavior:127', agent.energy - __b); }
+     }
+     return stayIfTooYoung(state, agent, { x: agent.homeX, y: agent.homeY }, '体力35未満:自宅へ休息に');
+   }
+@@ -211,7 +211,7 @@
+     if (rhythmProgress < 0.22 || rhythmProgress > 0.82) {
+       agent.intent = '独自人間周期[夜]：高床の自宅で休息';
+       // 体力の回復は、本人が実際に自宅の近くにいる時だけ（目標が自宅でも、着くまでは受けない）
+-      if (effectHere(state, agent, { x: agent.homeX, y: agent.homeY }, HOME_REST_NEAR, '夜の体力回復')) agent.energy = Math.min(100, agent.energy + 0.35 * agent.body.energyRecovery);
++      if (effectHere(state, agent, { x: agent.homeX, y: agent.homeY }, HOME_REST_NEAR, '夜の体力回復')) { const __b = agent.energy; agent.energy = Math.min(100, agent.energy + 0.35 * agent.body.energyRecovery); (globalThis as any).__E(agent, 'HumanBehavior:214', agent.energy - __b); }
+       return stayIfTooYoung(state, agent, { x: agent.homeX, y: agent.homeY }, '夜の自宅');
+     }
+     if (rhythmProgress >= 0.62 && rhythmProgress <= 0.82) {
+diff -ru src/models/WorldAgent.ts ../p2_old/src/models/WorldAgent.ts
+--- src/models/WorldAgent.ts	2026-12-25 02:31:19.000000000 +0000
++++ ../p2_old/src/models/WorldAgent.ts	2026-12-25 10:02:08.035701627 +0000
+@@ -676,7 +676,7 @@
+ 
+   /** 生存力で割り引いた消耗を体力から差し引く */
+   public sufferAttrition(amount: number): void {
+-    this.energy -= amount / this.survivalPower;
++    { const __b = this.energy; this.energy -= amount / this.survivalPower; (globalThis as any).__E(this, 'WorldAgent:679', this.energy - __b); }
+   }
+ 
+   /**
+@@ -689,7 +689,7 @@
+ 
+   /** 闘う力で割り引いた紛争の消耗を体力から差し引く */
+   public sufferCombatAttrition(amount: number): void {
+-    this.energy -= amount / this.combatPower;
++    { const __b = this.energy; this.energy -= amount / this.combatPower; (globalThis as any).__E(this, 'WorldAgent:692', this.energy - __b); }
+     this.lastWoundTick = WorldAgent.currentTick;
+   }
+ 

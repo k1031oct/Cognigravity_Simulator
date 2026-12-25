@@ -1,0 +1,13 @@
+{"mode":"nopull","rank":0,"changedCells":0,"reached":0,"haul":146,"put":165,"gone":-1,"cause":"","holdLost":-1,"maxD":606,"detours":4}
+{"mode":"nopull","rank":1,"changedCells":0,"reached":0,"haul":146,"put":206,"gone":-1,"cause":"","holdLost":-1,"maxD":2325,"detours":5}
+{"mode":"nopull","rank":2,"changedCells":0,"reached":5,"haul":146,"put":-1,"gone":-1,"cause":"","holdLost":-1,"maxD":2895,"detours":4}
+{"mode":"nopull","rank":4,"changedCells":0,"reached":-1,"haul":-1,"put":-1,"gone":194,"cause":"体力が尽きた","holdLost":-1,"maxD":2980,"detours":4}
+{"mode":"nopull","rank":5,"changedCells":0,"reached":-1,"haul":-1,"put":-1,"gone":201,"cause":"体力が尽きた","holdLost":-1,"maxD":2910,"detours":5}
+{"mode":"nopull","rank":7,"changedCells":0,"reached":-1,"haul":-1,"put":-1,"gone":194,"cause":"体力が尽きた","holdLost":-1,"maxD":3049,"detours":4}
+{"mode":"nopull","rank":8,"changedCells":0,"reached":-1,"haul":-1,"put":-1,"gone":195,"cause":"体力が尽きた","holdLost":-1,"maxD":2994,"detours":4}
+{"mode":"nopull","rank":9,"changedCells":0,"reached":-1,"haul":-1,"put":-1,"gone":194,"cause":"体力が尽きた","holdLost":-1,"maxD":2978,"detours":4}
+{"mode":"nopull","rank":10,"changedCells":0,"reached":-1,"haul":-1,"put":-1,"gone":195,"cause":"体力が尽きた","holdLost":-1,"maxD":2820,"detours":3}
+{"mode":"nopull","rank":12,"changedCells":0,"reached":1,"haul":146,"put":152,"gone":-1,"cause":"","holdLost":-1,"maxD":739,"detours":2}
+{"mode":"nopull","rank":13,"changedCells":0,"reached":1,"haul":146,"put":152,"gone":-1,"cause":"","holdLost":-1,"maxD":742,"detours":2}
+{"mode":"nopull","rank":16,"changedCells":0,"reached":1,"haul":146,"put":153,"gone":-1,"cause":"","holdLost":-1,"maxD":789,"detours":2}
+{"mode":"nopull","rank":17,"changedCells":0,"reached":3,"haul":146,"put":150,"gone":-1,"cause":"","holdLost":-1,"maxD":1003,"detours":2}

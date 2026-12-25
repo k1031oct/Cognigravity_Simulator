@@ -1,0 +1,18 @@
+import { writeFileSync } from 'node:fs';
+import { candidates, runScene } from './scene';
+declare const process: { argv: string[] };
+const seed = Number(process.argv[2]);
+const rank = Number(process.argv[3] ?? 0);
+const out = process.argv[4];
+const c = candidates(seed)[rank];
+const t = Date.now();
+const res = runScene(seed, c, { trace: true });
+console.log('base', c.x, c.y, 'q', c.q.x, c.q.y, '直線', (c.d * res.M).toFixed(0), 'm');
+console.log(JSON.stringify(res.r));
+console.log('--- 体力・手元の増減（段|量|向き|書いた所）');
+for (const [k, v] of Object.entries(res.acc).sort()) console.log(k, v.toFixed(3));
+console.log('--- 拍');
+for (const b of res.beats) console.log(JSON.stringify(b));
+console.log('--- 伝い');
+for (const e of res.events) console.log(JSON.stringify(e));
+console.log('秒', (Date.now() - t) / 1000);
