@@ -1,0 +1,24 @@
+birthChainVerification exit=0 291s
+informationVerification exit=1 14s
+relationVerification exit=1 14s
+spaceVerification exit=1 20s
+caveInVerification exit=1 13s
+learningVerification exit=1 12s
+skillVerification exit=1 13s
+conceptVerification exit=1 13s
+speciesSocietyVerification exit=1 13s
+necessitiesVerification exit=1 14s
+carryingVerification exit=1 14s
+governmentChainVerification exit=0 1659s
+venueVerification exit=1 1764s
+carryingVerification.txt:Error: 検証失敗: 運び売り 2 回目が成功しません
+caveInVerification.txt:Error: 検証失敗: 見た人の学習の問題になっていない、または見えない人が見たことになっています
+conceptVerification.txt:Error: 検証失敗: 飢えを減らした概念が定着せず、名前が付きません（使われた undefined・前 undefined・後 undefined）
+informationVerification.txt:Error: 検証失敗: 潮珀共鳴が水の中で遠くへ届きません
+ 0.977
+necessitiesVerification.txt:Error: 検証失敗: 曝露の失敗のあと、衣も住まいも作られていません
+relationVerification.txt:Error: 検証失敗: 関係値の正負が非対称の重みに合いません（継承 0.170・財力 0.088）
+skillVerification.txt:Error: 検証失敗: 稼いでいる人から技を教われません
+spaceVerification.txt:Error: 検証失敗: 谷に霧が残っていません（谷 0.08・平野 0.11）
+speciesSocietyVerification.txt:Error: 検証失敗: 海の民の学習が種族別に数えられません: {"human":0,"abyssal":1,"highlander":0}
+venueVerification.txt:Error: 検証失敗: 結晶化した工房へ職人が通いません
