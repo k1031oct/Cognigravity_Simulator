@@ -286,7 +286,8 @@ export function processRebellionAndAttacks(state: SimulationWorldState): void {
     if (!a.isRebel || a.rebellion < 40 || a.attackCooldown > 0) continue;
     // 襲う相手は、反逆者本人がいま知覚している（既存の人の視界）同族のうち、0.06 の内でいちばん近い人。世界の一覧の先頭の人は選ばない（2026-12-20 脅威・空間の塊）
     const victim = rebelTarget(state, a);
-    if (!victim) continue;
+    // 既に命の尽きた人（致命打）は、襲撃の下限 1 で息を吹き返さない
+    if (!victim || victim.energy <= 0) continue;
 
     victim.energy = Math.max(1, victim.energy - 12);
     // 海・山の民の傷は、治療を受けうる傷として残る（3種族の社会形成：患者の側も開く）
