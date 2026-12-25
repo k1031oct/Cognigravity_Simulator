@@ -373,11 +373,13 @@ for (const seed of seeds) {
   check('L4. 分類の升に書く行', writes.length === 3 && writes.every((l) => l.startsWith('src/models/Geography.ts') && /\bk\.(band|element|landform)\b/.test(l)), `${writes.length}（${writes.join(' | ')}）`);
   const calls = find(/\bclassifyBiome\(/);
   check('L4. classifyBiome', calls.length === 2 && calls.every((l) => l.startsWith('src/models/Geography.ts')), `定義と呼び出し ${calls.length}（${calls.join(' | ')}）`);
+  // 場の計算の下地（土壌の上限・通れない地形・霧の源・潮。2026-12-25 正本指示 第1部）。地形の側で、民の判断からは読まない
+  const FIELD = ['src/data/fieldRules.ts', 'src/models/geo/PlaceMaps.ts'];
   const rules = find(/LANDFORM_RULES\.|= LANDFORM_RULES/).map((l) => l.split(':')[0]);
-  check('L4. 判定の値を読むファイル', [...new Set(rules)].every((f) => ['src/models/Geography.ts', 'src/models/geo/PlaceTraits.ts', 'src/data/landforms.ts'].includes(f)), [...new Set(rules)].join('・'));
+  check('L4. 判定の値を読むファイル', [...new Set(rules)].every((f) => ['src/models/Geography.ts', 'src/models/geo/PlaceTraits.ts', 'src/data/landforms.ts', ...FIELD].includes(f)), [...new Set(rules)].join('・'));
   const readers = [...new Set(find(/\b(elementAt|landformAt|limestone|coralRock|deepWall|seaAround|calmAreaKm2|LandformId|ElementId|ELEMENTS|LANDFORMS)\b|geographyFor\(\w+\)\.caves/).map((l) => l.split(':')[0]))];
-  const allowed = ['src/data/landforms.ts', 'src/models/Geography.ts', 'src/models/geo/PlaceTraits.ts', 'src/engine/space/NaturalCaves.ts'];
-  check('L4. 要素・石灰岩体・珊瑚の岩体・深海の岩壁・洞窟の位置を読むファイル', readers.every((f) => allowed.includes(f)), `${readers.join('・')}（地形の側の4ファイルの外 ${readers.filter((f) => !allowed.includes(f)).length}）`);
+  const allowed = ['src/data/landforms.ts', 'src/models/Geography.ts', 'src/models/geo/PlaceTraits.ts', 'src/engine/space/NaturalCaves.ts', ...FIELD, 'src/engine/render3d/Scene3D.ts'];
+  check('L4. 要素・石灰岩体・珊瑚の岩体・深海の岩壁・洞窟の位置を読むファイル', readers.every((f) => allowed.includes(f)), `${readers.join('・')}（地形の側と表現層の外 ${readers.filter((f) => !allowed.includes(f)).length}）`);
 }
 
 console.log(out.join('\n'));

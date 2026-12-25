@@ -26,6 +26,7 @@ import { fitLoad, noteHaul } from './space/Load';
 import { takeFood } from '../models/EcosystemGrid';
 import { SEA_BANDS } from './NativeMetabolism';
 import { foodHeld } from './Trade';
+import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 
 /** 食料を運ぶ荷の上限（kg。2026-12-25 正本指示の運搬の上限） */
 const HAUL_MAX_KG = 7;
@@ -38,6 +39,8 @@ const GATHER_BEATS = lifeBeats(10);
 const GATHER_ENERGY = 0.25 / lifeBeats(1);
 /** 覚えている蓄えを、なくなったとみなす量 */
 const EMPTY = 0.05;
+/** 生の食料の1日の残り方の見込み */
+const RAW_KEEP_PER_DAY = 0.65;
 
 /** 運んでいる荷：量（単位）・持ち始めた拍・採った拍の数 */
 export interface StoreHaul {
@@ -162,6 +165,11 @@ export function storeStep(state: SimulationWorldState, a: WorldAgent, short: () 
   }
   const n = a.storeNote;
   if (!n) return null;
+  // 日がたてば傷んでなくなっていると見込む（生の食料は1日に約35%傷む。models/EcosystemGrid）。見込みが残らない古い覚えは捨てる
+  if (n.left * Math.pow(RAW_KEEP_PER_DAY, (state.tick - n.tick) / FOOD_DAY_TICKS) <= EMPTY) {
+    a.storeNote = null;
+    return null;
+  }
   const need = short();
   if (need <= 0) return null;
   if (!isAt(state, a, n)) {

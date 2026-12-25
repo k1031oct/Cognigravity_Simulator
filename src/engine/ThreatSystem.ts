@@ -351,7 +351,8 @@ export function moveThreats(state: SimulationWorldState, ticks: number, meter: b
     if (!t.retreating) {
       // 入ってこられる地形の段の内へ（四方で最も近い所）。そこが離れている（岬・谷の先）なら、手前で止まる（離れた所へ飛び移らない）
       const p = nearestInLevels(t.x, t.y, def.rangeLevel[0], def.rangeLevel[1]);
-      if (Math.hypot(p.x - t.x, p.y - t.y) <= RANGE_SLIP_M / state.scale.sizeM + stride) {
+      // 縁に沿ってずれる分も、段差と岩壁は越えない
+      if (Math.hypot(p.x - t.x, p.y - t.y) <= RANGE_SLIP_M / state.scale.sizeM + stride && !walkTo(t.x, t.y, p.x, p.y).hit) {
         t.x = p.x;
         t.y = p.y;
       } else {

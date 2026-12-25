@@ -69,7 +69,7 @@ export function loadKg(state: SimulationWorldState, a: WorldAgent): number {
   if (t && t.phase !== 'stay' && t.carried > 0) kg += t.carried * (t.unitKg ?? foodUnitKg(a));
   // 異種の組の拠点の材（BaseBuilding）：建築地へ運んでいる間の背負い荷
   // 拠点へ運ぶ余りの食料（PlaceStoring）。手元の蓄えの内の、運ぶ分だけ
-  if (a.storeHaul) kg += a.storeHaul.units * FOOD_UNIT_KG.fish;
+  if (a.storeHaul) kg += Math.min(a.storeHaul.units, FOOD_ITEMS.reduce((t, f) => t + a.larder.food[f.id], 0)) * FOOD_UNIT_KG.fish;
   if (a.basePlan && a.basePlan.carry > 0) kg += a.basePlan.carry * MATERIAL_UNIT_KG;
   if (a.task?.kind === 'caravan') {
     const c = state.caravans.find((x) => x.id === a.task!.refId && x.leaderId === a.id);
