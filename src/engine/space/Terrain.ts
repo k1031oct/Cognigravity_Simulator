@@ -10,7 +10,11 @@ import type { WorldAgent } from '../../models/WorldAgent';
 import { GROUND_COLS, GROUND_ROWS, groundIndex } from '../../models/SpaceTypes';
 import { bilinear, tally } from '../../models/TerrainTypes';
 import { type BandId } from '../../data/biomes';
-import { bandAt } from '../../models/Geography';
+import { activeGeography, bandAt } from '../../models/Geography';
+import { placeMapsOf } from '../../models/geo/PlaceMaps';
+import { moonPhaseAt, tideAmplitudeOf } from '../../models/SkyClock';
+import { NEAP_TIDE_AMPLITUDE, SOCIAL_TIDE_TICKS } from '../../data/worldConstants';
+import { BEAT_SECONDS } from '../../data/timeScale';
 import { SPACE_MEDIA } from '../../data/spaceMedia';
 import {
   CLIMB_AS_M, CLIMB_WEIGHT, DEEP_WATER_M, DESCENT_AS_M, DESCENT_MAX, DESCENT_RELIEF, GRADE_MARK, GRADE_MAX, IMMERSED_M, SWIM_M, seaLevelOf,
@@ -27,15 +31,48 @@ export const EYE_M = 2;
 /** 地面（海の底）の高さ（m） */
 export const heightAt = (state: SimulationWorldState, x: number, y: number): number => bilinear(state.space.terrain.height, GROUND_COLS, GROUND_ROWS, x, y);
 
-/** 歩く・見る時の面の高さ：地面か海面の高いほう */
-export const surfaceAt = (state: SimulationWorldState, x: number, y: number): number => Math.max(state.space.terrain.seaLevel, heightAt(state, x, y));
+/** 歩く・見る時の面の高さ：地面か、その場所の海面の高いほう */
+export const surfaceAt = (state: SimulationWorldState, x: number, y: number): number => Math.max(seaAt(state, x, y), heightAt(state, x, y));
 
 /* ─────────────── 海の深さと潮 ─────────────── */
 
+/**
+ * その場所の海面の高さ（m）。外洋は月の潮（潮律）そのまま、内海と湾は盆地の形から決まる振幅比と遅れ（models/geo/PlaceMaps の潮）で動く：
+ * 外洋の潮を余弦の成分 I（いまの潮律）と正弦の成分 Q（四分の一周期ずれた分）に分け、比·(I·cosφ ＋ Q·sinφ) とする（φ は遅れの位相）。
+ * 比 1・遅れ 0 の所では外洋の海面と同じ値。tideLevel を渡さなければ、いまの潮律
+ */
+export function seaAt(state: SimulationWorldState, x: number, y: number, tideLevel?: number): number {
+  const t = state.space.terrain;
+  const outer = tideLevel === undefined ? t.seaLevel : seaLevelOf(tideLevel);
+  return seaFrom(x, y, outer, t.seaQuad);
+}
+
+function seaFrom(x: number, y: number, outer: number, quad: number): number {
+  const { ratio, lag } = placeMapsOf(activeGeography()).tide;
+  const i = groundIndex(x, y);
+  if (lag[i] === 0 && ratio[i] === 1) return outer;
+  const phi = (lag[i] / SOCIAL_TIDE_TICKS) * Math.PI * 2;
+  return ratio[i] * (outer * Math.cos(phi) + quad * Math.sin(phi));
+}
+
+/** その場所の海面が、前の拍より上がっているか（同じ場所の前の海面と比べる。本人が動いた分は入らない） */
+export function seaRises(state: SimulationWorldState, x: number, y: number): boolean {
+  const t = state.space.terrain;
+  return seaFrom(x, y, t.seaLevel, t.seaQuad) >= seaFrom(x, y, t.seaLevelWas, t.seaQuadWas);
+}
+
+/** 外洋の潮の正弦の成分（m）。渡された潮律がいまの暦の潮律でない（場面だけを作った検証・刺激）時は 0 */
+function quadratureOf(state: SimulationWorldState, tideLevel: number): number {
+  const sec = state.calendarSec;
+  const theta = (sec / (SOCIAL_TIDE_TICKS * BEAT_SECONDS)) * Math.PI * 2;
+  const amp = tideAmplitudeOf(moonPhaseAt(sec), NEAP_TIDE_AMPLITUDE);
+  if (Math.abs(0.5 - 0.5 * amp * Math.cos(theta) - tideLevel) > 1e-6) return 0;
+  return seaLevelOf(0.5 - 0.5 * amp * Math.sin(theta));
+}
+
 /** 水の深さ（m。0 なら水の外）。tideLevel を渡さなければ、いまの海面 */
 export function waterDepth(state: SimulationWorldState, x: number, y: number, tideLevel?: number): number {
-  const sea = tideLevel === undefined ? state.space.terrain.seaLevel : seaLevelOf(tideLevel);
-  return Math.max(0, sea - heightAt(state, x, y));
+  return Math.max(0, seaAt(state, x, y, tideLevel) - heightAt(state, x, y));
 }
 
 /** 体が水に浸かっているか */
@@ -113,7 +150,10 @@ export function noteStep(state: SimulationWorldState, a: WorldAgent, grade: numb
 /** 毎ティック（個体の行動の前）：海面を潮に合わせ、前のティックからの登り下りと、いまの水の深さを数える */
 export function stepTerrain(state: SimulationWorldState, tideLevel: number): void {
   const t = state.space.terrain;
+  t.seaLevelWas = t.seaLevel;
+  t.seaQuadWas = t.seaQuad;
   t.seaLevel = seaLevelOf(tideLevel);
+  t.seaQuad = quadratureOf(state, tideLevel);
   const st = t.stats;
   const tide = tideLevel < 0.5 ? 'low' : 'high';
   for (const a of state.agents) {

@@ -46,8 +46,12 @@ export interface TerrainState {
   height: number[];
   /** 地面の升ごとの見晴らし（目の届く距離の倍率。1 がふつう、尾根で大きく窪地で小さい） */
   vantage: number[];
-  /** いまの海面の高さ（m） */
+  /** いまの外洋の海面の高さ（m）と、四分の一周期ずれた成分（m。場所の潮の遅れを作る。space/Terrain.seaAt） */
   seaLevel: number;
+  seaQuad: number;
+  /** 前の拍の値（潮が満ちているか引いているかを場所ごとに見る） */
+  seaLevelWas: number;
+  seaQuadWas: number;
   stats: TerrainStats;
 }
 
@@ -95,7 +99,7 @@ export function createTerrain(regional: readonly number[], regionalCols: number,
     for (const [dx, dy] of dirs) around += bilinear(bump, cols, rows, x + dx, y + dy);
     return clamp(1 + (VANTAGE_GAIN * (b - around / 8)) / VANTAGE_FULL_M, VANTAGE_MIN, 1 + VANTAGE_GAIN);
   });
-  return { height, vantage, seaLevel: 0, stats: createTerrainStats() };
+  return { height, vantage, seaLevel: 0, seaQuad: 0, seaLevelWas: 0, seaQuadWas: 0, stats: createTerrainStats() };
 }
 
 /** 世界を cols × rows に区切った升ごとの、標高の平均（m） */
