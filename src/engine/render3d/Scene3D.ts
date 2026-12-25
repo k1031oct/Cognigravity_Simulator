@@ -584,11 +584,11 @@ function placesOf(state: SimulationWorldState): PlaceInstance[] {
 
 /* ─────────────────────── 人 ─────────────────────── */
 
-/** 人の足元の高さ（m）：陸と浅瀬は地面、浸かる深さの水の中は海面の少し下（海の民はもっと深く）。手動確認モードの即時のカメラ位置でも使う */
-export function personZAt(state: SimulationWorldState, x: number, y: number, species: Species): number {
+/** 人の足元の高さ（m）：陸と浅瀬は地面、浸かる深さの水の中は海面の少し下（海の民はもっと深く）。背丈の低い子ほど浅く浮く。手動確認モードの即時のカメラ位置でも使う */
+export function personZAt(state: SimulationWorldState, x: number, y: number, species: Species, size = 1): number {
   const ground = heightAt(state, x, y);
   const sea = seaAt(state, x, y);
-  return swimsAt(ground, sea) ? (species === 'abyssal' ? Math.max(ground, sea - 1.2) : sea - 0.6) : ground;
+  return swimsAt(ground, sea) ? (species === 'abyssal' ? Math.max(ground, sea - 1.2 * size) : sea - 0.6 * size) : ground;
 }
 
 /** これより遅ければ立ち止まっている（1動作あたりの m。描画の値：止まった後の速度の残りで歩き続けて見えないように） */
@@ -597,7 +597,8 @@ const WALKING_M = 0.2;
 function peopleOf(state: SimulationWorldState): PersonInstance[] {
   const v = homeView();
   return state.agents.filter((a) => inView(v, a)).map((a) => {
-    const z = personZAt(state, a.x, a.y, a.species);
+    const look = ageLookOf(a);
+    const z = personZAt(state, a.x, a.y, a.species, look.size);
     const goal = a.trip ? (a.trip.phase === 'back' ? { x: a.trip.fromX, y: a.trip.fromY } : { x: a.trip.toX, y: a.trip.toY }) : a.foodSource ?? a.demandAt;
     const moving = Math.hypot(a.vx, a.vy) * state.scale.sizeM > WALKING_M;
     const threat = threatFacing(state, a);
@@ -610,7 +611,7 @@ function peopleOf(state: SimulationWorldState): PersonInstance[] {
     const swimming = swimsAt(heightAt(state, a.x, a.y), sea);
     return {
       species: a.species, x: a.x - v.x, y: a.y - v.y, z, indoors: a.spatial.placeId !== null, id: a.id, heading, moving,
-      activity: activityOf(state, a), swimming, seaM: sea, ...ageLookOf(a),
+      activity: activityOf(state, a), swimming, seaM: sea, ...look,
       trapped: t ? { pinned: t.pinned, mode: t.mode } : null,
       body: bodyOf(state, a), carry: carryOf(state, a), gear: gearOf(a), pregnant: a.gestationTimer > 0, genesis: a.genesis,
     };

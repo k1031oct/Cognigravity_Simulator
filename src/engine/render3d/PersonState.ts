@@ -123,10 +123,13 @@ export const bodyOf = (state: SimulationWorldState, a: WorldAgent): PersonBody =
   wound: state.tick - Math.max(a.lastWoundTick, a.lastThreatHitTick) <= WOUND_RECENT_TICKS ? 1 : 0,
 });
 
-/** 年頃の背丈の倍率と老い（0〜1）。線は WorldAgent.ageWorkCapacity と同じ寿命の 8・20・70% */
+/**
+ * 年頃の背丈の倍率と老い（0〜1）。線は WorldAgent.ageWorkCapacity と同じ寿命の 8・20・70%。
+ * 小さいのは、生まれて独り立ちする前の子だけ（tooYoungToWork と同じ区別。創世の民や霧・結晶から現れた民は、年齢 0 でも初めから大人の姿）
+ */
 export function ageLookOf(a: WorldAgent): { size: number; elder: number } {
   const r = a.age / Math.max(1, a.maxAge);
-  const size = r < 0.08 ? 0.45 + 0.17 * (r / 0.08) : r < 0.2 ? 0.66 + 0.34 * ((r - 0.08) / 0.12) : 1;
+  const size = a.independent ? 1 : r < 0.08 ? 0.45 + 0.17 * (r / 0.08) : r < 0.2 ? 0.66 + 0.34 * ((r - 0.08) / 0.12) : 1;
   return { size, elder: r < 0.7 ? 0 : clamp(0.5 + (r - 0.7) / 0.6, 0, 1) };
 }
 

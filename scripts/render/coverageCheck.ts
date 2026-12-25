@@ -11,6 +11,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildScene3D, type Scene3D } from '../../src/engine/render3d/Scene3D';
 import { buildRenderPlan, type Prim } from '../../src/engine/render3d/RenderPlan';
+import { PERSON_HEIGHT_M } from '../../src/engine/render3d/PlanTypes';
 import { classifyIntent } from '../../src/engine/render3d/PersonState';
 import { geometryFor } from '../../src/views/render3d/Geometries';
 import { makeShowcase } from './showcase';
@@ -58,6 +59,12 @@ const look = (): Parts => {
   return out;
 };
 let prev = look();
+// 並べる前の自然な世界の民が水に隠れていないか（足元＋背丈が海面より上に出るか）
+{
+  const inSea = last!.people.filter((p) => p.swimming);
+  const hidden = inSea.filter((p) => p.z + PERSON_HEIGHT_M[p.species] * p.size * 0.94 <= p.seaM);
+  console.log(`自然な世界の民 ${last!.people.length}・水の中 ${inSea.length}・頭まで水に隠れる ${hidden.length}`);
+}
 let shown = 0;
 const none: string[] = [];
 for (const c of cases) {

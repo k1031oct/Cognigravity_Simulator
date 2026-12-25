@@ -129,7 +129,7 @@ export function makeShowcase(seed: number, beats = 3): Showcase {
     const a = person('highlander');
     a.basePlan = { siteId: 1, partnerId: 2, x: a.x, y: a.y, decidedTick: s.tick, trip: null, carry: 1, advanced: s.tick, kin: false };
   });
-  for (const [n, r] of [['幼子', 0.03], ['見習い', 0.14], ['老い', 0.9]] as const) add('A7', n, () => { const a = person(); a.age = a.maxAge * r; });
+  for (const [n, r] of [['幼子', 0.03], ['見習い', 0.14], ['老い', 0.9]] as const) add('A7', n, () => { const a = person(); a.age = a.maxAge * r; a.independent = r > 0.2; });
   add('A8', '塩化 30', () => void Object.assign(person(), { saltLevel: 30 }));
   add('A8', '塩化 90', () => void Object.assign(person(), { saltLevel: 90 }));
   add('A9', '霧化 40', () => void Object.assign(person('highlander'), { etherealness: 40 }));
