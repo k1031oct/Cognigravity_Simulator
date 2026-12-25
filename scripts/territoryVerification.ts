@@ -19,6 +19,7 @@ import { territoryLabel } from '../src/models/TerritoryTypes';
 import { GOVERNMENT_MIN_POP } from '../src/data/organizations';
 import { stepBeat } from './timescale/clock';
 import { runGovernmentChainVerification } from './governmentChainVerification';
+import { runSurvivalSectionVerification } from './survivalSectionVerification';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) throw new Error(`検証失敗: ${message}`);
@@ -138,6 +139,7 @@ function verifyDeterminismAndRun(): void {
   // 通しの実行（実測の記録のみ。合否に数えない）：時代の門を撤去したので、人の数・街・国・特異点・周回は要件にしない（ユーザー決定 2026-12-09）。
   // 集落・組織・統治も要件にしない：長老になれる年齢に最も早い種族でも約30万拍かかり、この長さでは立ちようがない。
   // 統治が立つことは、年齢を満たした世界を入口に置く区間（governmentChainVerification）で確かめる。
+  // その年齢まで生き延びることは、生き残りの区間（survivalSectionVerification）で別に測る。
   // 人間の出生も要件にしない（懐胎0.75年はこの実行に入らない。出生は birthChainVerification）
   const long = run(5000);
   const st = long.st;
@@ -159,6 +161,12 @@ export function runTerritoryVerification(): void {
   verifyEmergence();
   // 統治の区間の失敗は、残りの検証を流してからまとめて失敗にする
   const failures = runGovernmentChainVerification();
+  // 生き残りの区間は統治の区間とは別に数える。止まっている・未判定は実測の結果として表示するだけで、失敗にするのは不成立の対照だけ
+  const survival = runSurvivalSectionVerification();
   verifyDeterminismAndRun();
-  assert(failures.length === 0, `統治の区間が止まっているか、不成立の対照があります：${failures.join(' ／ ')}`);
+  console.log(`[${survival.verdict}] 生き残りの区間（統治の区間とは別に数える。上の記録を参照）：統治の区間の入口が肩代わりしている「創世の民が N 拍を生き延びる」ことの実測`);
+  const problems: string[] = [];
+  if (failures.length > 0) problems.push(`統治の区間が止まっているか、不成立の対照があります：${failures.join(' ／ ')}`);
+  if (survival.failures.length > 0) problems.push(`生き残りの区間に不成立の対照があります：${survival.failures.join(' ／ ')}`);
+  assert(problems.length === 0, problems.join('。'));
 }

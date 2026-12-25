@@ -360,6 +360,9 @@ export interface SpaceStats {
   /** 通れない地形に当たった移動（延べ Tick）・障害物を伝い始めた回数 */
   blockedMoves: number;
   detoursBegun: number;
+  /** 伝い歩きで同じ輪を回っていると気づいて抜けた回数・歩いている間に着いて荷を置いた回数（測定のみ） */
+  loopsLeft: number;
+  putsOnWay: number;
   placesBuilt: number;
   inscriptions: number;
   amberMined: number;
@@ -475,7 +478,7 @@ export function createSpaceState(seed: number): SpaceState {
       astrayTicks: 0, detours: 0, waits: 0, heldTongue: 0, waymarksSet: 0, waymarksLost: 0, waysTaught: 0, loadsBound: 0, notesLeft: 0,
       foodSpilled: 0, foodFound: 0, foodRotted: 0, dugWork: 0, cavesFormed: 0, collapses: 0, buried: 0,
       omens: byOmen(), omensNoticed: byOmen(), collapsesNoticed: 0, buriedNoticed: 0, omensAvoided: 0, shored: 0, digsStopped: 0,
-      treads: 0, groundHardened: 0, groundSoftened: 0, blockedMoves: 0, detoursBegun: 0, placesBuilt: 0, inscriptions: 0,
+      treads: 0, groundHardened: 0, groundSoftened: 0, blockedMoves: 0, detoursBegun: 0, loopsLeft: 0, putsOnWay: 0, placesBuilt: 0, inscriptions: 0,
       amberMined: 0, amberCarried: 0, samples: 0, mistSum: 0, windSum: 0, indoorSamples: 0,
     },
     load: createLoadStats(),

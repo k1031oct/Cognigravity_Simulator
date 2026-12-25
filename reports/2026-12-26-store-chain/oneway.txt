@@ -1,0 +1,3 @@
+seed 1000: outward cell changes 69 (non-adjacent samples 0), one-way steps 0 
+seed 1001: outward cell changes 43 (non-adjacent samples 0), one-way steps 1 beat 0: from base E-32 S-169 -> E-32 S-191
+seed 1296: outward cell changes 221 (non-adjacent samples 1), one-way steps 1 beat 0: from base E0 S0 -> E32 S0

@@ -21,7 +21,6 @@ import { isSocialBeing } from '../models/SpeciesSociety';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import { DESIRE_AXIS, DESIRE_IDS, createAgentDesire, type AgentDesire, type DesireId } from '../models/DesireTypes';
-import { FERTILE_START_RATIO } from '../data/worldConstants';
 import { infoDistance } from '../data/informationChannels';
 import { metersToNorm, clampWorld } from '../data/worldScale';
 import { getSpeciesDefinition, harvestProduct } from '../models/EcosystemGrid';
@@ -73,7 +72,7 @@ const PAIR_COUPLING = 0.5;
 /** 渇き（充足の負の分）1あたりの、満たされていない分 */
 const PAIR_THIRST = 0.5;
 
-const isAdult = (a: WorldAgent): boolean => isSocialBeing(a) && a.age / Math.max(1, a.maxAge) >= FERTILE_START_RATIO;
+const isAdult = (a: WorldAgent): boolean => isSocialBeing(a) && a.isAdultAge;
 
 function hash01(a: number, b: number): number {
   let h = Math.imul(a ^ 0x27d4eb2d, 0x9e3779b1) ^ Math.imul(b + 0x165667b1, 0x85ebca6b);

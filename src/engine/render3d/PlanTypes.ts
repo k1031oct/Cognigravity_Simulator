@@ -40,8 +40,46 @@ export interface PrimInstance {
   ref?: string;
   /** 個体ごとの色のばらつき（材質の色に掛ける 0xrrggbb。なければそのまま） */
   tint?: number;
-  /** 歩いている（泳いでいる）か：手足を振る */
-  moving?: boolean;
+  /** 体の種類（動く個体だけ） */
+  body?: BodyKind;
+  /** 人の行い（世界の状態から分かるものだけ） */
+  act?: PersonAct;
+  /** 台帳の動物が置き場所のまわりで動く時の決めごと */
+  wander?: Wander;
+}
+
+/** 体の動かし方と、脚の長さ（形の m。歩幅のもと）・形に対する大きさの倍率 */
+export interface BodyKind {
+  kind: 'person' | 'quad' | 'crab' | 'swim' | 'turtle';
+  leg: number;
+  scale: number;
+}
+
+/** 人の行い：掘る・摘む（採る）・手仕事・話す・泳ぐ、背の荷と疲れ（0〜1）、顔を向ける向き */
+export interface PersonAct {
+  dig?: boolean;
+  gather?: boolean;
+  craft?: boolean;
+  talk?: boolean;
+  swim: boolean;
+  burden: number;
+  lookAt?: number;
+}
+
+/** 台帳の動物の動き方（表現の値。個体の位置は世界の状態に無い） */
+export interface Wander {
+  kind: BodyKind['kind'];
+  /** 個体と群れのハッシュの種 */
+  seed: number;
+  group: number;
+  /** 動き回る広さ（m）・速さ（m/秒）・一周の歩幅（m） */
+  range: number;
+  speed: number;
+  stride: number;
+  /** 駆ける割合・草を食む割合・成体の高さ（m） */
+  run: number;
+  graze: number;
+  height: number;
 }
 
 /** 遠くから見る時の拡大の扱い：person 人と人里の脅威・animal 台帳の動物・tree 森の木（森と分かる程度に少しだけ）・none 拡大しない（草・場所） */

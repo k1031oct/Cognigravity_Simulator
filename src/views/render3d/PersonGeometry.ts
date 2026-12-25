@@ -38,6 +38,12 @@ const BUILDS: Record<Species, Build> = {
 };
 
 
+/** 関節の位置（Motion の uRig）：股・膝・足首の高さ・脚の開き／肩・肘・首の高さ・肩幅／海の民か・胸の高さ・背の高さ・膝の前後 */
+export function personRig(sp: Species): number[] {
+  const m = BUILDS[sp];
+  return [m.hip, m.hip * 0.54, 0.1, m.hipW * 0.6, m.shoulder - 0.045, m.waist + 0.06, m.neck, m.wide * 0.96, sp === 'abyssal' ? 1 : 0, m.chest, m.top, 0.016];
+}
+
 /** 腕の道すじ：肩・肘・手首 */
 const armOf = (m: Build, z: 1 | -1): { sh: V3; el: V3; wr: V3 } => ({
   sh: [0, m.shoulder - 0.045, z * m.wide * 0.96],

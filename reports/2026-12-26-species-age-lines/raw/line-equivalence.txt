@@ -1,0 +1,3 @@
+旧い式との比較 90000件・食い違い 0件
+寿命の10%で子を持てるか：そのまま highlander false・human false・abyssal false
+　　　　　　　　　　　　：海の始まりだけ8%（強制） highlander false・human false・abyssal true

@@ -32,13 +32,11 @@ import type { SexTraits } from '../data/sexTraits';
 import type { Dwelling } from './NecessityTypes';
 import { GRUDGE_BASE_TICKS } from '../data/conflictsAndCommunities';
 import {
+  AGE_LINES,
   FEMALE_BIRTH_RATIO,
-  FEMALE_FERTILE_END_RATIO,
-  FERTILE_START_RATIO,
   LIFESPAN_YEARS,
   VIGOR_COMBAT_BONUS,
   WEAPON_COMBAT_BONUS,
-  MALE_FERTILE_END_RATIO,
 } from '../data/worldConstants';
 import type {
   AgentCycleState,
@@ -120,7 +118,7 @@ export class WorldAgent {
   /** 母語（人間は山寄り1・独自2・海寄り3。海・山の民は種族の言語で、langOf が種族から読む。LanguageTypes） */
   public tongue: LangId = 2;
   /**
-   * 母語が定着したか。出生した人間の子は false で生まれ、大人の線（FERTILE_START_RATIO）に達した時に、出生後に本人が聞いて覚えた
+   * 母語が定着したか。出生した人間の子は false で生まれ、大人の線（AGE_LINES の adult）に達した時に、出生後に本人が聞いて覚えた
    * 習熟のいちばん高い言葉が母語になる（engine/Upbringing。2026-12-20 判断1・案1。大人の線の前に実用水準に達した言葉はその時に）。
    * 生まれずに現れた人（第一世代・海・山の民）は true
    */
@@ -157,6 +155,8 @@ export class WorldAgent {
   public y: number;
   /** 通れない地形を伝って歩いている間の覚え（space/Barriers。伝っていなければ null） */
   public detour: import('../engine/space/Barriers').Detour | null = null;
+  /** 直前の伝い歩きが輪になった手（1 右手・−1 左手・0 覚えなし）。輪にならずに伝い終えるか、行き先に着けば忘れる（space/Barriers） */
+  public loopHand: 1 | 0 | -1 = 0;
   public vx = 0;
   public vy = 0;
   public homeX: number;
@@ -649,13 +649,19 @@ export class WorldAgent {
     return !this.independent && this.ageWorkCapacity <= 0;
   }
 
+  /** 成人の線（本人の種族の AGE_LINES.adult。寿命に対する割合）に達しているか */
+  public get isAdultAge(): boolean {
+    return this.age / Math.max(1, this.maxAge) >= AGE_LINES[this.species].adult;
+  }
+
   /**
-   * 子を持てる年齢か。寿命に対する年齢の割合で、一人前になる 20% から、
-   * 女性は 60%、男性は 80% まで（種族を問わない）。
+   * 子を持てる年齢か。寿命に対する年齢の割合で、本人の種族の成人の線から、性別ごとの終わりの線の手前まで
+   * （AGE_LINES。今は3種族とも 20% から、女性は 60%、男性は 80% まで）。
    */
   public get isFertile(): boolean {
     const r = this.age / Math.max(1, this.maxAge);
-    return r >= FERTILE_START_RATIO && r < (this.sex === 'female' ? FEMALE_FERTILE_END_RATIO : MALE_FERTILE_END_RATIO);
+    const lines = AGE_LINES[this.species];
+    return r >= lines.adult && r < (this.sex === 'female' ? lines.femaleFertileEnd : lines.maleFertileEnd);
   }
 
   /** 相手と子を持てる組み合わせか（異性で、互いに子を持てる年齢） */
@@ -701,7 +707,7 @@ export class WorldAgent {
 
   /** 食料難のときに優先して配給を受ける側か（女性と、一人前になる前の子ども） */
   public get isRationPriority(): boolean {
-    return this.sex === 'female' || this.age / Math.max(1, this.maxAge) < FERTILE_START_RATIO;
+    return this.sex === 'female' || !this.isAdultAge;
   }
 
   /**

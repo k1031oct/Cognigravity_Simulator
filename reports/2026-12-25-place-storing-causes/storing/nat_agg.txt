@@ -1,0 +1,16 @@
+1001 6日まで 組 8 拠点が海の食べる段 5 陸 3 | 線を割った組 2 (陸 2 ) | 往復 2 reached 0 fed 0 gather 0 full 0 put 0 holdLost 0
+1001 10日まで 組 19 拠点が海の食べる段 14 陸 5 | 線を割った組 5 (陸 4 ) | 往復 5 reached 1 fed 1 gather 1 full 1 put 1 holdLost 0
+ 往復開始→置く 拍 min/中央/max 147 147 147 運び始め→置く 6 6 6
+  海 14 組 lineOut塞がれ 3 cliff 0 elev [-87.1, -83.1, -19.7, -12.4, -12.1, -11.8, -9.3, -2.2, -1.7, -1.3, -1.3, -1.2, -0.2, -0.2] 相手との距離 [39, 43, 47, 50, 59, 67, 68, 73, 86, 91, 91, 93, 94, 117]
+   cycle {'stranded': 8, 'excursion': 4, 'home': 2} 相手のgenesis {'conscious': 14}
+  陸 5 組 lineOut塞がれ 5 cliff 0 elev [7, 64.6, 71.8, 72.6, 97.9] 相手との距離 [40, 48, 56, 58, 76]
+   cycle {'stranded': 5} 相手のgenesis {'conscious': 5}
+ 終わり方 {'本人の死（体力が尽きた）': 4, '継続': 12, '伴侶を失った（相手が消えた）': 3}
+1000 6日まで 組 3 拠点が海の食べる段 0 陸 3 | 線を割った組 2 (陸 2 ) | 往復 3 reached 3 fed 2 gather 2 full 1 put 1 holdLost 0
+1000 10日まで 組 12 拠点が海の食べる段 2 陸 10 | 線を割った組 9 (陸 8 ) | 往復 37 reached 37 fed 35 gather 35 full 29 put 29 holdLost 0
+ 往復開始→置く 拍 min/中央/max 70 84 215 運び始め→置く 4 5 5
+  海 2 組 lineOut塞がれ 0 cliff 0 elev [-20, -1.7] 相手との距離 [40, 90]
+   cycle {'stranded': 1, 'home': 1} 相手のgenesis {'conscious': 2}
+  陸 10 組 lineOut塞がれ 0 cliff 0 elev [1, 3.4, 4.2, 5.1, 5.5, 5.6, 5.9, 10, 17.5, 20.6] 相手との距離 [39, 42, 44, 45, 48, 54, 59, 73, 84, 91]
+   cycle {'stranded': 3, 'excursion': 7} 相手のgenesis {'conscious': 10}
+ 終わり方 {'継続': 11, '伴侶を失った（相手が消えた）': 1}

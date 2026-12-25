@@ -1,0 +1,4 @@
+scripts/emergence/socialRemainderStructureCheck.ts(12,30): error TS2307: Cannot find module 'node:fs' or its corresponding type declarations.
+scripts/emergence/socialRemainderStructureCheck.ts(242,18): error TS7006: Parameter 'line' implicitly has an 'any' type.
+scripts/emergence/socialRemainderStructureCheck.ts(242,24): error TS7006: Parameter 'i' implicitly has an 'any' type.
+exit 2

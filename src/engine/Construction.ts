@@ -41,7 +41,7 @@ const BUILD_FEE = 6;
 const MATERIALS_NEEDED = 6;
 const LABOR_NEEDED = 60;
 
-const isAdult = (a: WorldAgent): boolean => a.age / Math.max(1, a.maxAge) >= 0.2 && a.workCapacity > 0;
+const isAdult = (a: WorldAgent): boolean => a.isAdultAge && a.workCapacity > 0;
 
 const PURPOSE_TEXT: Record<BuildingKind, string> = {
   tavern: '時を共にする場がほしい',

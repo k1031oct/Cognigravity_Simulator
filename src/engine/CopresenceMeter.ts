@@ -54,9 +54,10 @@ export function noteApproachPerception(state: SimulationWorldState, a: WorldAgen
   bumpFamily(state, `居合わせ:接近:${spOf(a)}:${attention ? '注意対象' : '一般の引力'}:${perceived ? '知覚できた候補' : '見える距離の内だが知覚できず候補にしなかった'}`);
 }
 
-export function notePartnerHold(state: SimulationWorldState, a: WorldAgent, perceived: boolean, pulled: boolean): void {
+export function notePartnerHold(state: SimulationWorldState, a: WorldAgent, perceived: boolean, pulled: boolean, errand = false): void {
   const P = `同行:伴侶の接近維持:${spOf(a)}:`;
   if (!perceived) return void bumpFamily(state, `${P}箱の内だが知覚できず引かなかった（旧なら現在位置へ引いていた）`);
+  if (errand) return void bumpFamily(state, `${P}知覚中・採食の往復か伝い歩きが先で引かなかった`);
   bumpFamily(state, pulled ? `${P}知覚中で引いた` : `${P}知覚中・止まる距離の内（引かない）`);
 }
 

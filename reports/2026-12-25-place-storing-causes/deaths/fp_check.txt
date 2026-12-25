@@ -1,0 +1,6 @@
+old_1001_k0 nat_base_1001.txt True ['6ff1ad1b9a2365fc', 'e46dd94ccb2817b9', '5c9fe35d3cc3504c', '58cbb98b8885e001', 'c7abd261e33cfd33', 'cefdc55e899948ca']
+new_1001_k0 nat_new_1001.txt True ['9010c5dc0d99723d', 'e278e900b670a0fb', '0f74773fa995764d', 'f00ff52c8e639bca', '85bdb792a7111b12', '02ed7b2c6e21d8de']
+k 0 new==nostore 全6日 True
+k 1 new==nostore 全6日 True
+k 2 new==nostore 全6日 True
+k 3 new==nostore 全6日 True

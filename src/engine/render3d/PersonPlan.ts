@@ -49,13 +49,19 @@ const PIECES: Record<Species, readonly Piece[]> = {
   ],
 };
 
+/** 向きが決まらない人の向き（id で決まる） */
+export const restYaw = (id: number): number => hash01(0x7a02, id) * Math.PI * 2;
+
+/** 股の高さ（m。形は PersonGeometry の BUILDS） */
+const LEG_M: Record<Species, number> = { highlander: 0.98, human: 0.86, abyssal: 0.72 };
+
 export function placePerson(b: Batcher, p: PersonInstance, sizeM: number): void {
   const x = p.x * sizeM;
   const z = p.y * sizeM;
   const k = 0.94 + 0.12 * hash01(0x7a01, p.id);
   // 向きが決まらない人は id で決まった向き
-  const yaw = p.heading ?? hash01(0x7a02, p.id) * Math.PI * 2;
-  const base: PrimInstance = { x, y: p.z, z, yaw, pitch: 0, sx: k, sy: k, sz: k, ax: x, ay: p.z, az: z, ref: `p:${p.id}`, moving: p.moving };
+  const yaw = p.heading ?? restYaw(p.id);
+  const base: PrimInstance = { x, y: p.z, z, yaw, pitch: 0, sx: k, sy: k, sz: k, ax: x, ay: p.z, az: z, ref: `p:${p.id}`, body: { kind: 'person', leg: LEG_M[p.species], scale: k }, act: p.act };
   PIECES[p.species].forEach((piece, i) => {
     // 肌と上体は同じ色にする
     const slot = piece.part === 'torso' ? 0 : i;

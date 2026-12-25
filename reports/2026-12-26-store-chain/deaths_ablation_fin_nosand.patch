@@ -1,0 +1,685 @@
+diff --git a/src/engine/BaseBuilding.ts b/src/engine/BaseBuilding.ts
+index ba891b4..562317b 100644
+--- a/src/engine/BaseBuilding.ts
++++ b/src/engine/BaseBuilding.ts
+@@ -398,7 +398,7 @@ function gather(state: SimulationWorldState, a: WorldAgent, plan: BasePlan, site
+   const eco0 = materialBiomass(state);
+   const got = harvestProduct(state.ecosystem, material, effort, undefined, reach);
+   const eco1 = materialBiomass(state);
+-  a.energy -= (DWELLING_ENERGY * effort) / DWELLING_EFFORT;
++  (globalThis as any).__W(a, 'gather@BaseBuilding.ts', () => { a.energy -= (DWELLING_ENERGY * effort) / DWELLING_EFFORT; });
+   bump(state, '採取:手間の延べ', effort);
+   bump(state, '採取:生態系の減った量', eco0 - eco1);
+   bump(state, '採取:採れた量（計）', got);
+diff --git a/src/engine/BeastTalk.ts b/src/engine/BeastTalk.ts
+index a7ff241..057a37b 100644
+--- a/src/engine/BeastTalk.ts
++++ b/src/engine/BeastTalk.ts
+@@ -120,7 +120,7 @@ export function learnBeastTongue(state: SimulationWorldState, a: WorldAgent): bo
+   if (a.energy < 10) return false;
+   const teacher = betterSpeakerNear(state, a);
+   a.spatial.beastTongue = Math.min(1, a.spatial.beastTongue + (teacher ? LEARN_TAUGHT : LEARN_ALONE));
+-  a.energy -= 2;
++  (globalThis as any).__W(a, 'learnBeastTongue@BeastTalk.ts', () => { a.energy -= 2; });
+   return true;
+ }
+ 
+diff --git a/src/engine/Carrying.ts b/src/engine/Carrying.ts
+index 36aa630..70be9da 100644
+--- a/src/engine/Carrying.ts
++++ b/src/engine/Carrying.ts
+@@ -418,7 +418,7 @@ function loadedCost(state: SimulationWorldState, a: WorldAgent, x: number, y: nu
+ 
+ function start(state: SimulationWorldState, a: WorldAgent, kind: CarryTrip['kind'], x: number, y: number, cost: number, carried: number, intent: string, unitKg?: number): void {
+   const cs = state.commerce.carry;
+-  a.energy -= cost;
++  (globalThis as any).__W(a, 'start@Carrying.ts', () => { a.energy -= cost; });
+   cs.tripEnergy += cost;
+   const hills = state.space.terrain.stats;
+   hills.trips++;
+diff --git a/src/engine/ConceptEmergence.ts b/src/engine/ConceptEmergence.ts
+index 78b8c59..bb09440 100644
+--- a/src/engine/ConceptEmergence.ts
++++ b/src/engine/ConceptEmergence.ts
+@@ -247,7 +247,7 @@ function forageForCache(state: SimulationWorldState, inst: ConceptInstance, keep
+     reach
+   );
+   inst.stock = Math.min(CACHE_CAP, inst.stock + got);
+-  keeper.energy -= 1;
++  (globalThis as any).__W(keeper, 'forageForCache@ConceptEmergence.ts', () => { keeper.energy -= 1; });
+   if (biomass(false) < out0 - 1e-9) noteCausal(state, `${mk}範囲外で起きた:生態系減少・蓄え・体力`);
+   if (got <= 0) {
+     noteCausal(state, `${mk}手の届く範囲だったが量0だった`);
+diff --git a/src/engine/ConflictAndCommunityEngine.ts b/src/engine/ConflictAndCommunityEngine.ts
+index 24b7e07..eed0a2b 100644
+--- a/src/engine/ConflictAndCommunityEngine.ts
++++ b/src/engine/ConflictAndCommunityEngine.ts
+@@ -301,7 +301,7 @@ function trySaltRiot(state: SimulationWorldState, humans: WorldAgent[]): void {
+   );
+   // 強制塩化刑：首謀者は防波堤の礎石になる
+   leader.saltLevel = 100;
+-  leader.energy = 0;
++  (globalThis as any).__W(leader, 'trySaltRiot@ConflictAndCommunityEngine.ts', () => { leader.energy = 0; });
+   if (state.statues.length < 70) state.statues.push(nearestAtLevel(leader.x, leader.y, 0.68));
+   for (const p of poor) p.rebellion = Math.max(0, p.rebellion - 10);
+   recordConflict(
+diff --git a/src/engine/Desires.ts b/src/engine/Desires.ts
+index 00f3ffb..1228def 100644
+--- a/src/engine/Desires.ts
++++ b/src/engine/Desires.ts
+@@ -252,7 +252,7 @@ export function forageForSelf(state: SimulationWorldState, a: WorldAgent): void
+     const ate = feedSelf(state, a, FORAGE_EFFORT);
+     noteLeak(state, '自立欲の食事', ate > 0 ? '本人が食べた量で分岐:食べた' : '本人が食べた量で分岐:食べなかった');
+     if (ate <= 0) return;
+-    a.energy -= 4;
++    (globalThis as any).__W(a, 'forageForSelf@Desires.ts', () => { a.energy -= 4; });
+     state.desires.stats.forages++;
+     satisfyDesire(state, a, 'autonomy');
+     return;
+@@ -295,7 +295,7 @@ export function forageForSelf(state: SimulationWorldState, a: WorldAgent): void
+   noteCausal(state, `${mk}採れた件数（本人の帯域）:${bandAt(a.x, a.y)}`);
+   noteCausal(state, `${mk}採れた量（計）`, got);
+   a.satiety = Math.min(100, a.satiety + FORAGE_SATIETY * got);
+-  a.energy -= 4;
++  (globalThis as any).__W(a, 'forageForSelf@Desires.ts', () => { a.energy -= 4; });
+   state.desires.stats.forages++;
+   satisfyDesire(state, a, 'autonomy');
+ }
+diff --git a/src/engine/Exposure.ts b/src/engine/Exposure.ts
+index ed24594..ee7e675 100644
+--- a/src/engine/Exposure.ts
++++ b/src/engine/Exposure.ts
+@@ -154,7 +154,7 @@ export function processExposure(state: SimulationWorldState, env: EnvClocks): vo
+     const over = Math.max(0, felt - EXPOSURE_TOLERANCE) + storm;
+     if (over <= 0) continue;
+     const damage = EXPOSURE_DAMAGE * over * EXPOSURE_INTERVAL;
+-    a.energy -= damage;
++    (globalThis as any).__W(a, 'processExposure@Exposure.ts', () => { a.energy -= damage; });
+     ns.exposureDamage[a.species] += damage;
+     a.exposureStrain += damage;
+     if (a.exposureStrain >= STRAIN_FAILURE) {
+@@ -278,7 +278,7 @@ export function processClothingCare(state: SimulationWorldState): void {
+       const gathered = gatherClothingMaterial(state, a, a, MEND_EFFORT, MEND_MIN, 'mend');
+       ns.cloth.tries.mend++;
+       if (gathered.reached) {
+-        a.energy -= 2;
++        (globalThis as any).__W(a, 'processClothingCare@Exposure.ts', () => { a.energy -= 2; });
+         if (gathered.got >= MEND_MIN) {
+           a.clothing = Math.min(1, a.clothing + 0.5);
+           ns.clothingRepaired++;
+@@ -442,7 +442,7 @@ export function makeClothing(state: SimulationWorldState, a: WorldAgent, wearer:
+   const gathered = gatherClothingMaterial(state, a, wearer, CLOTHING_EFFORT, CLOTHING_MIN, work);
+   if (!gathered.reached) return false;
+   const got = gathered.got;
+-  a.energy -= 4;
++  (globalThis as any).__W(a, 'makeClothing@Exposure.ts', () => { a.energy -= 4; });
+   if (got < CLOTHING_MIN) {
+     cs.noMaterial[work]++;
+     state.necessities.materialShort++;
+@@ -542,7 +542,7 @@ export function buildDwellingAt(state: SimulationWorldState, a: WorldAgent, x: n
+     }
+     return null;
+   }
+-  a.energy -= DWELLING_ENERGY;
++  (globalThis as any).__W(a, 'buildDwellingAt@Exposure.ts', () => { a.energy -= DWELLING_ENERGY; });
+   if (gathered.got < DWELLING_MIN) {
+     state.necessities.materialShort++;
+     return null;
+diff --git a/src/engine/FateAndMortalityProcessor.ts b/src/engine/FateAndMortalityProcessor.ts
+index 6e28994..7674f19 100644
+--- a/src/engine/FateAndMortalityProcessor.ts
++++ b/src/engine/FateAndMortalityProcessor.ts
+@@ -189,7 +189,7 @@ export function processLifeCycleAndFates(state: SimulationWorldState, rng: Seede
+ 
+     // 投入されたプレイヤーキャラクターは倒れても立ち上がり、毒と富の極みにも留まる（方針に沿って行動し続ける。PlayerCharacters）
+     if (a.player) {
+-      a.energy = Math.max(a.energy, 5);
++      (globalThis as any).__W(a, 'processLifeCycleAndFates@FateAndMortalityProcessor.ts', () => { a.energy = Math.max(a.energy, 5); });
+       a.saltLevel = Math.min(a.saltLevel, 90);
+       a.etherealness = Math.min(a.etherealness, 90);
+       a.wealth = Math.min(a.wealth, 130);
+diff --git a/src/engine/Harvesting.ts b/src/engine/Harvesting.ts
+index 5645c7b..a0f3a83 100644
+--- a/src/engine/Harvesting.ts
++++ b/src/engine/Harvesting.ts
+@@ -216,7 +216,7 @@ function goHarvest(state: SimulationWorldState, a: WorldAgent): void {
+   const st = state.harvest.stats;
+   st.trips++;
+   const hunt = isHuntMethod(best.def.method);
+-  a.energy -= hunt ? HUNT_ENERGY : HAND_ENERGY;
++  (globalThis as any).__W(a, 'goHarvest@Harvesting.ts', () => { a.energy -= hunt ? HUNT_ENERGY : HAND_ENERGY; });
+   if (hunt) {
+     const chance = 0.35 + (a.hasWeapon ? 0.3 : 0) + (a.job === 'fisher_hunter' ? 0.15 : 0) + (a.species === 'highlander' ? 0.1 : 0);
+     if (hash01(a.id, state.tick, 31) >= chance) {
+@@ -246,7 +246,7 @@ function useRemedies(state: SimulationWorldState, a: WorldAgent): void {
+   // 無影シダ：怪我の治療薬
+   if (pouchOf(a, 'fern') >= FERN_DOSE && severityOf(state, a, 'wound') > 0) {
+     addPouch(a, 'fern', -FERN_DOSE);
+-    a.energy = Math.min(100, a.energy + FERN_ENERGY);
++    (globalThis as any).__W(a, 'useRemedies@Harvesting.ts', () => { a.energy = Math.min(100, a.energy + FERN_ENERGY); });
+     a.lastWoundTick = -9999;
+     a.lastThreatHitTick = Math.min(a.lastThreatHitTick, -9999);
+     st.remedies.wound++;
+diff --git a/src/engine/InformationPropagation.ts b/src/engine/InformationPropagation.ts
+index fff38a5..767f774 100644
+--- a/src/engine/InformationPropagation.ts
++++ b/src/engine/InformationPropagation.ts
+@@ -270,7 +270,7 @@ export function utter(
+   if (!urgent && weakened && holdsTongue(state, speaker)) return [];
+   if (close && someoneBeyond(state, speaker, range, range / air)) {
+     range /= air;
+-    speaker.energy -= APPROACH_ENERGY;
++    (globalThis as any).__W(speaker, 'utter@InformationPropagation.ts', () => { speaker.energy -= APPROACH_ENERGY; });
+   }
+   stats.utterances++;
+   if (speaker.species === 'human' && speaker.tongueSettled === false && isLanguageChannel(channel)) {
+diff --git a/src/engine/LearningCountermeasures.ts b/src/engine/LearningCountermeasures.ts
+index f518348..e98c388 100644
+--- a/src/engine/LearningCountermeasures.ts
++++ b/src/engine/LearningCountermeasures.ts
+@@ -324,7 +324,7 @@ function executeNativeCountermeasure(state: SimulationWorldState, counter: Count
+       if (owner.partnerId !== null) return false;
+       owner.cycleState = 'home';
+       owner.strandedCycles = 0;
+-      owner.energy -= 4;
++      (globalThis as any).__W(owner, 'executeNativeCountermeasure@LearningCountermeasures.ts', () => { owner.energy -= 4; });
+       return true;
+     case 'leave_the_mist':
+       if (owner.species !== 'highlander') return false;
+@@ -426,7 +426,7 @@ export function executeCountermeasure(
+       bumpInfoLearn(state, '師に学ぶ:知覚している、行いを覚えている人に会って学んだ');
+       const m = found.m;
+       learnFrom(state, owner, m, found.skill, mine);
+-      m.energy -= 2;
++      (globalThis as any).__W(m, 'executeCountermeasure@LearningCountermeasures.ts', () => { m.energy -= 2; });
+       ls.apprenticeships++;
+       return true;
+     }
+@@ -469,7 +469,7 @@ export function executeCountermeasure(
+         return false;
+       }
+       learningOf(owner).herbReserve += got;
+-      owner.energy -= FORAGE_ENERGY;
++      (globalThis as any).__W(owner, 'executeCountermeasure@LearningCountermeasures.ts', () => { owner.energy -= FORAGE_ENERGY; });
+       noteCausal(state, `${mk}集められた件数（種族）:${owner.species}`);
+       noteCausal(state, `${mk}集められた量（計）`, got);
+       noteCausal(state, `${mk}集められた件数（本人の帯域）:${bandAt(owner.x, owner.y)}`);
+diff --git a/src/engine/Medicine.ts b/src/engine/Medicine.ts
+index 70fe6d4..3d77e8b 100644
+--- a/src/engine/Medicine.ts
++++ b/src/engine/Medicine.ts
+@@ -239,7 +239,7 @@ function distBand(state: SimulationWorldState, a: WorldAgent, b: WorldAgent): st
+ 
+ function cure(a: WorldAgent, unit: CareUnit): void {
+   if (unit === 'wound') {
+-    a.energy = Math.min(100, a.energy + 35);
++    (globalThis as any).__W(a, 'cure@Medicine.ts', () => { a.energy = Math.min(100, a.energy + 35); });
+     a.lastWoundTick = -9999;
+     a.lastThreatHitTick = Math.min(a.lastThreatHitTick, -9999);
+   } else if (unit === 'salt') {
+@@ -324,7 +324,7 @@ export function processMedicine(state: SimulationWorldState): void {
+     // 治す営みは、治療者のいる場所で起きる（繰り返されれば、その場所が診療所になる。Venues）
+     noteActivity(state, 'clinic', h, h.x, h.y);
+     // 治療は時間と物資を使う（届かなくても使う）。薬草があれば薬草を、なければ食料を使い、どちらもなければ手当てにならない
+-    h.energy -= 2;
++    (globalThis as any).__W(h, 'processMedicine@Medicine.ts', () => { h.energy -= 2; });
+     let source: SupplySource = 'none';
+     const reserve = h.learning;
+     // 薬草は治療者の手元のもの。なければ他の手当てで代え、薬草の買い付けを望む（Carrying の supply。倉庫はない。OwnedStock）
+@@ -447,7 +447,7 @@ export function resolveBirth(state: SimulationWorldState, mother: WorldAgent, ne
+     if (!isAt(state, carer, mother)) noteCausal(state, 'med:出産:60mの外で介助（帯域・手間賃・技能）');
+     if (effectiveBand(health, carer, 'childbirth') > effectiveBand(health, null, 'childbirth')) noteCausal(state, 'med:出産:帯域を引き上げた');
+     noteCausal(state, Math.hypot(carer.x - mother.x, carer.y - mother.y) > infoDistance(state.scale, 'deedSee') ? 'nocontact:出産介助（母から離れたまま）' : 'nocontact:出産介助（そばで）');
+-    carer.energy -= 2;
++    (globalThis as any).__W(carer, 'resolveBirth@Medicine.ts', () => { carer.energy -= 2; });
+     const { skill } = careSkillOf(carer, 'childbirth')!;
+     earnFrom(state, carer, mother, skill, BIRTH_FEE);
+     practise(state, carer, skill);
+@@ -478,7 +478,7 @@ function checkNewborns(state: SimulationWorldState): void {
+     group.checked++;
+     if (effectiveBand(healthOf(a), carer, 'newborn') === 0) {
+       group.deaths++;
+-      a.energy = 0;
++      (globalThis as any).__W(a, 'checkNewborns@Medicine.ts', () => { a.energy = 0; });
+       a.deathCause = 'newborn';
+     }
+   }
+diff --git a/src/engine/NativeConcepts.ts b/src/engine/NativeConcepts.ts
+index 3cf2111..f8547ff 100644
+--- a/src/engine/NativeConcepts.ts
++++ b/src/engine/NativeConcepts.ts
+@@ -63,7 +63,7 @@ export function runNativeStore(state: SimulationWorldState, inst: ConceptInstanc
+     // 溜まった潮珀を運ぶ人の手元へ：人間の鋳造師が買えば塩貨の素材になる（種族を越えた物の流れ。倉庫はない）
+     inst.stock -= CARRY_PER_TRIP;
+     keeper.larder.rawShiohaku += CARRY_PER_TRIP;
+-    keeper.energy -= 1;
++    (globalThis as any).__W(keeper, 'runNativeStore@NativeConcepts.ts', () => { keeper.energy -= 1; });
+     return;
+   }
+   // 置き場の塩貨を、近くのいちばん貧しい者へ（種族を問わない）。2026-12-20 その11 から、配る相手は担い手がいま知覚している者だけ。
+@@ -79,7 +79,7 @@ export function runNativeStore(state: SimulationWorldState, inst: ConceptInstanc
+   const gift = Math.min(inst.stock, 5);
+   inst.stock -= gift;
+   poorest.wealth += gift;
+-  keeper.energy -= 1;
++  (globalThis as any).__W(keeper, 'runNativeStore@NativeConcepts.ts', () => { keeper.energy -= 1; });
+ }
+ 
+ export function runStrandedGathering(state: SimulationWorldState, inst: ConceptInstance, c: Concept): void {
+@@ -92,7 +92,7 @@ export function runStrandedGathering(state: SimulationWorldState, inst: ConceptI
+       continue;
+     }
+     bumpInfoLearn(state, '概念の効き目:集いの場を目にした取り残された者が休んだ');
+-    a.energy = Math.min(100, a.energy + GATHER_REST);
++    (globalThis as any).__W(a, 'runStrandedGathering@NativeConcepts.ts', () => { a.energy = Math.min(100, a.energy + GATHER_REST); });
+     useInstance(state, inst, 'stranded_gathering', [a]);
+     experienceConcept(state, a, c.id, 1);
+   }
+diff --git a/src/engine/NativeMetabolism.ts b/src/engine/NativeMetabolism.ts
+index 18a500c..9eac4cf 100644
+--- a/src/engine/NativeMetabolism.ts
++++ b/src/engine/NativeMetabolism.ts
+@@ -340,7 +340,7 @@ export function processNativeMetabolism(state: SimulationWorldState, mistLevel:
+       const frailty = 0.6 + 0.8 * Math.min(1, a.age / Math.max(1, a.maxAge));
+       a.sufferAttrition(FAMINE_ENERGY_DAMAGE * frailty * (1 - a.satiety / STARVING_SATIETY));
+     }
+-    if (a.energy > a.body.energyCap) a.energy = a.body.energyCap;
++    if (a.energy > a.body.energyCap) (globalThis as any).__W(a, 'processNativeMetabolism@NativeMetabolism.ts', () => { a.energy = a.body.energyCap; });
+     if (sample) {
+       addMoment(st.satiety[a.species], a.satiety);
+       if (a.satiety < STARVING_SATIETY) st.starving[a.species]++;
+diff --git a/src/engine/NecessityConcepts.ts b/src/engine/NecessityConcepts.ts
+index cfe4821..89db601 100644
+--- a/src/engine/NecessityConcepts.ts
++++ b/src/engine/NecessityConcepts.ts
+@@ -62,7 +62,7 @@ function forageForStore(state: SimulationWorldState, inst: ConceptInstance, keep
+     reach
+   );
+   inst.stock = Math.min(STORE_CAP, inst.stock + got);
+-  keeper.energy -= 1;
++  (globalThis as any).__W(keeper, 'forageForStore@NecessityConcepts.ts', () => { keeper.energy -= 1; });
+   if (outBiomass() < out0 - 1e-9) noteCausal(state, oops);
+   if (got <= 0) {
+     noteCausal(state, `${mk}手の届く範囲だったが量0だった`);
+diff --git a/src/engine/ParkedMotion.ts b/src/engine/ParkedMotion.ts
+index 422bf79..3eb0c58 100644
+--- a/src/engine/ParkedMotion.ts
++++ b/src/engine/ParkedMotion.ts
+@@ -111,8 +111,8 @@ function paced(memo: PaceMemo, state: SimulationWorldState, a: WorldAgent, ux: n
+     memo.ux = ux;
+     memo.uy = uy;
+     memo.read = true;
+-    a.energy -= memo.tire * (ticks - 1);
+-  } else a.energy -= memo.tire * ticks;
++    (globalThis as any).__W(a, 'paced@ParkedMotion.ts', () => { a.energy -= memo.tire * (ticks - 1); });
++  } else (globalThis as any).__W(a, 'paced@ParkedMotion.ts', () => { a.energy -= memo.tire * ticks; });
+   return memo.mul;
+ }
+ 
+diff --git a/src/engine/PlaceStoring.ts b/src/engine/PlaceStoring.ts
+index 3facf0a..db38ba7 100644
+--- a/src/engine/PlaceStoring.ts
++++ b/src/engine/PlaceStoring.ts
+@@ -91,7 +91,7 @@ export function gatherSurplus(state: SimulationWorldState, a: WorldAgent, dailyN
+   }, bands);
+   h.worked++;
+   h.units += got;
+-  a.energy = Math.max(0, a.energy - GATHER_ENERGY);
++  (globalThis as any).__W(a, 'gatherSurplus@PlaceStoring.ts', () => { a.energy = Math.max(0, a.energy - GATHER_ENERGY); });
+   // 採れなくなったら（台帳の枯渇）、次の拍に締めて運び始める
+   if (got <= 1e-6) h.worked = GATHER_BEATS;
+   return true;
+diff --git a/src/engine/PlayerCharacters.ts b/src/engine/PlayerCharacters.ts
+index ce87406..0cc53f8 100644
+--- a/src/engine/PlayerCharacters.ts
++++ b/src/engine/PlayerCharacters.ts
+@@ -62,7 +62,7 @@ export function insertPlayer(state: SimulationWorldState, policy: PlayerPolicy,
+   a.w = [...def.w];
+   a.age = Math.round(a.maxAge * 0.3);
+   a.newbornChecked = true;
+-  a.energy = 95;
++  (globalThis as any).__W(a, 'insertPlayer@PlayerCharacters.ts', () => { a.energy = 95; });
+   a.satiety = 90;
+   a.wealth = 20;
+   a.job = def.job;
+@@ -143,7 +143,7 @@ export function processPlayers(state: SimulationWorldState): void {
+       continue;
+     }
+     // 倒れても立ち上がる（FateAndMortalityProcessor でも同じく留める）
+-    a.energy = Math.max(a.energy, 5);
++    (globalThis as any).__W(a, 'processPlayers@PlayerCharacters.ts', () => { a.energy = Math.max(a.energy, 5); });
+     // 盛りの年に留まり、方針の W に立ち返る
+     if (a.age > a.maxAge * 0.5) a.age = Math.round(a.maxAge * 0.3);
+     // 方針の W を保ち続ける（周りに染まらない。染めるかどうかは相手の S しだい）
+diff --git a/src/engine/PopulationCarryingCapacity.ts b/src/engine/PopulationCarryingCapacity.ts
+index 3d06e58..52c65a1 100644
+--- a/src/engine/PopulationCarryingCapacity.ts
++++ b/src/engine/PopulationCarryingCapacity.ts
+@@ -380,7 +380,7 @@ export function processFoodConsumptionAndRegime(state: SimulationWorldState): vo
+     if (a.satiety >= VIGOR_SATIETY) a.vigor = Math.min(1, a.vigor + 1 / VIGOR_GAIN_TICKS);
+     else if (a.vigor > 0) a.vigor = Math.max(0, a.vigor - a.body.vigorDecay / VIGOR_DECAY_TICKS);
+     // 体力の上限（性差）
+-    if (a.energy > a.body.energyCap) a.energy = a.body.energyCap;
++    if (a.energy > a.body.energyCap) (globalThis as any).__W(a, 'processFoodConsumptionAndRegime@PopulationCarryingCapacity.ts', () => { a.energy = a.body.energyCap; });
+     // 本人の1生活日の締め：稼ぎと支出の釣り合い（貯蓄）が時間執着 w4 を動かす。区切りは本人が生きてきたティック（OwnDay）で、世界の tick%40 ではない
+     if (isOwnDayBoundary(a)) {
+       settleSavingsDay(a);
+diff --git a/src/engine/RecordedMedia.ts b/src/engine/RecordedMedia.ts
+index 242ed0a..9a983fb 100644
+--- a/src/engine/RecordedMedia.ts
++++ b/src/engine/RecordedMedia.ts
+@@ -228,7 +228,7 @@ export function onMemoryDisplaced(state: SimulationWorldState, a: WorldAgent, ol
+     if (writeRecord(state, a, old)) state.infoStats.displacedRecords++;
+     return;
+   }
+-  if (a.species === 'highlander' && a.energy >= SAND_DRAW_ENERGY) {
++  if (a.species === 'highlander' && a.energy >= SAND_DRAW_ENERGY && (globalThis as object) === null) { // ablation: no sand drawing of displaced memory
+     // 砂絵は本人のいる場所の砂に描く。描けるかはその場所（粗い場の区画）にいまある砂絵の数だけで決まり、世界の総数は見ない
+     const place = capacityPlaceOf(a.x, a.y);
+     const room = sandRoomAt(state, place);
+@@ -237,7 +237,7 @@ export function onMemoryDisplaced(state: SimulationWorldState, a: WorldAgent, ol
+     if (hasNearbyRecord(state, a, old.packet.rootId, '山の民の砂絵')) return;
+     const art = { x: a.x, y: a.y, life: 100 };
+     state.sandArts.push(art);
+-    a.energy -= SAND_DRAW_ENERGY;
++    (globalThis as any).__W(a, 'onMemoryDisplaced@RecordedMedia.ts', () => { a.energy -= SAND_DRAW_ENERGY; });
+     inscribe(state, a, 'SAND_MANDALA', '砂絵', art.x, art.y, old.packet, old.fidelity, art);
+     state.infoStats.displacedRecords++;
+   }
+diff --git a/src/engine/SelfProvision.ts b/src/engine/SelfProvision.ts
+index ab2f9b5..34cc6aa 100644
+--- a/src/engine/SelfProvision.ts
++++ b/src/engine/SelfProvision.ts
+@@ -257,7 +257,7 @@ export function provisionStep(state: SimulationWorldState, a: WorldAgent, tideLe
+   if (mist < 1) c(state, '採集Tick:霧で減った');
+   if (want < Math.min(effort, t.target - t.got + got) - 1e-9) c(state, '採集Tick:運べる重さで減った');
+   if (want > 1e-6 && got < want * 0.5) c(state, '採集Tick:枯渇（求めた量の半分未満）');
+-  a.energy = Math.max(0, a.energy - GATHER_ENERGY);
++  (globalThis as any).__W(a, 'provisionStep@SelfProvision.ts', () => { a.energy = Math.max(0, a.energy - GATHER_ENERGY); });
+   if (t.got >= t.target - 1e-6) {
+     endTrip(state, a, '持ち帰れる分を採った');
+     return null;
+diff --git a/src/engine/TertiaryService.ts b/src/engine/TertiaryService.ts
+index be4e2d9..852a850 100644
+--- a/src/engine/TertiaryService.ts
++++ b/src/engine/TertiaryService.ts
+@@ -119,7 +119,7 @@ export function runTertiaryIndustry(state: SimulationWorldState, workers: WorldA
+             note(state, '受けなかった:亭主の振る舞える保存食が尽きた:innkeeper');
+             continue;
+           }
+-          o.energy = Math.min(100, o.energy + 12);
++          (globalThis as any).__W(o, 'runTertiaryIndustry@TertiaryService.ts', () => { o.energy = Math.min(100, o.energy + 12); });
+           o.noise = Math.max(0, o.noise - 6);
+           meals -= 0.25;
+           takeFood(a.larder, 0.25, 'preserved');
+diff --git a/src/engine/ThreatSystem.ts b/src/engine/ThreatSystem.ts
+index 5e0e2d3..6e2da2e 100644
+--- a/src/engine/ThreatSystem.ts
++++ b/src/engine/ThreatSystem.ts
+@@ -387,7 +387,7 @@ function hitPrey(state: SimulationWorldState, t: Threat): void {
+     a.sufferCombatAttrition(hurt);
+     if (surprised(state, a, cover) && spaceHash(t.id * 7919 + a.id, state.motionTick) < PLACE_PHYSICS.fatalShare) {
+       // 致命打：この後の休みや食事では戻らない深さまで削れ、次の拍の生死の処理で亡くなる
+-      a.energy = Math.min(a.energy, FATAL_ENERGY);
++      (globalThis as any).__W(a, 'hitPrey@ThreatSystem.ts', () => { a.energy = Math.min(a.energy, FATAL_ENERGY); });
+       state.threatEncounters.fatal[a.species]++;
+     }
+     state.threatEncounters.hitsOn[a.species]++;
+diff --git a/src/engine/WorldProcesses.ts b/src/engine/WorldProcesses.ts
+index f2d457b..fb3ff4b 100644
+--- a/src/engine/WorldProcesses.ts
++++ b/src/engine/WorldProcesses.ts
+@@ -198,10 +198,10 @@ export function processReproduction(state: SimulationWorldState, rng: SeededRand
+             const outcome = resolveBirth(state, mother, NEWBORN_SATIETY);
+             noteCausal(state, `hum:お産:${outcome}`);
+             if (outcome === 'mother_dies' || outcome === 'both_die') {
+-              mother.energy = 0;
++              (globalThis as any).__W(mother, 'processReproduction@WorldProcesses.ts', () => { mother.energy = 0; });
+               mother.deathCause = 'childbirth';
+             }
+-            if (outcome === 'hard') mother.energy -= HARD_BIRTH_ENERGY;
++            if (outcome === 'hard') (globalThis as any).__W(mother, 'processReproduction@WorldProcesses.ts', () => { mother.energy -= HARD_BIRTH_ENERGY; });
+             if (outcome !== 'child_dies' && outcome !== 'both_die') {
+               const child = new WorldAgent(state.nextId++, 'human', mother.x, mother.y, state, rng, a, p);
+               placeAtMother(child, mother);
+@@ -289,7 +289,7 @@ export function processRebellionAndAttacks(state: SimulationWorldState): void {
+     // 既に命の尽きた人（致命打）は、襲撃の下限 1 で息を吹き返さない
+     if (!victim || victim.energy <= 0) continue;
+ 
+-    victim.energy = Math.max(1, victim.energy - 12);
++    (globalThis as any).__W(victim, 'processRebellionAndAttacks@WorldProcesses.ts', () => { victim.energy = Math.max(1, victim.energy - 12); });
+     // 海・山の民の傷は、治療を受けうる傷として残る（3種族の社会形成：患者の側も開く）
+     if (victim.species !== 'human') victim.lastWoundTick = state.tick;
+     if (victim.species === 'abyssal') victim.noise = clamp(victim.noise + 6, 0, 100);
+diff --git a/src/engine/space/CaveIns.ts b/src/engine/space/CaveIns.ts
+index 7b7400a..50e1242 100644
+--- a/src/engine/space/CaveIns.ts
++++ b/src/engine/space/CaveIns.ts
+@@ -202,7 +202,7 @@ function escapeStep(state: SimulationWorldState, a: WorldAgent, t: Trapped): voi
+   a.vy = 0;
+   const mode = t.mode !== null && t.modeUntil > state.tick ? t.mode : null;
+   const way = mode === 'dig' ? DIG : mode === 'rest' ? REST : STRUGGLE;
+-  a.energy -= way.energy;
++  (globalThis as any).__W(a, 'escapeStep@CaveIns.ts', () => { a.energy -= way.energy; });
+   let work = digPower(a, way.power);
+   practise(state, a, 'miner', CRAWL_USE);
+   // 体にかぶさった土砂を先に除ける
+@@ -269,7 +269,7 @@ function rescueStep(state: SimulationWorldState, a: WorldAgent, r: { placeId: nu
+     return;
+   }
+   if (Math.hypot(a.x - p.x, a.y - p.y) > p.radius + metersToNorm(state.scale, 20)) return;
+-  a.energy -= FROM_OUTSIDE.energy;
++  (globalThis as any).__W(a, 'rescueStep@CaveIns.ts', () => { a.energy -= FROM_OUTSIDE.energy; });
+   clearRubble(state, p, digPower(a, FROM_OUTSIDE.power));
+   practise(state, a, 'miner', CRAWL_USE);
+ }
+diff --git a/src/engine/space/CaveOmens.ts b/src/engine/space/CaveOmens.ts
+index 919a557..0f58e21 100644
+--- a/src/engine/space/CaveOmens.ts
++++ b/src/engine/space/CaveOmens.ts
+@@ -217,7 +217,7 @@ export function shoreUp(state: SimulationWorldState, a: WorldAgent, until: numbe
+   noteCausal(state, `${mk}採れた件数（種族）:${a.species}`);
+   noteCausal(state, `${mk}採れた件数（本人の帯域）:${bandAt(a.x, a.y)}`);
+   noteCausal(state, `${mk}採れた量（計）`, got);
+-  a.energy -= SHORE_ENERGY;
++  (globalThis as any).__W(a, 'shoreUp@CaveOmens.ts', () => { a.energy -= SHORE_ENERGY; });
+   p.integrity = Math.min(1, p.integrity + SHORE_GAIN);
+   p.shoredUntil = until;
+   notePlace(p, state.tick, 'shored', a.id, '支えを入れて補強した');
+diff --git a/src/engine/space/Fatigue.ts b/src/engine/space/Fatigue.ts
+index 30e93ba..998ddb9 100644
+--- a/src/engine/space/Fatigue.ts
++++ b/src/engine/space/Fatigue.ts
+@@ -395,7 +395,7 @@ function mendPresent(state: SimulationWorldState, a: WorldAgent, t: MendTarget |
+   noteCausal(state, `${mk}採れた件数（本人の帯域）:${bandAt(a.x, a.y)}`);
+   noteCausal(state, `${mk}採れた件数（材別）:${product}`);
+   noteCausal(state, `${mk}採れた量（計）`, got);
+-  a.energy -= MEND_ENERGY;
++  (globalThis as any).__W(a, 'mendPresent@Fatigue.ts', () => { a.energy -= MEND_ENERGY; });
+   const share = MEND_SHARE + MEND_SKILL * skillLevel(a, 'builder');
+   if (t.thing === 'tool') {
+     a.toolFatigue = Math.max(0, a.toolFatigue - share * TOOL.limit);
+diff --git a/src/engine/space/PlacePackets.ts b/src/engine/space/PlacePackets.ts
+index 54189f8..c74b624 100644
+--- a/src/engine/space/PlacePackets.ts
++++ b/src/engine/space/PlacePackets.ts
+@@ -261,7 +261,7 @@ function wearPits(state: SimulationWorldState, tide: number, inside: Map<number,
+       const why = waterDepth(state, p.x, p.y, tide) > 0 ? '潮に洗われて' : '岩が疲れて';
+       notePlace(p, state.tick, 'collapsed', null, p.blocked < 0.9 ? `${why}、一部が崩れた` : `${why}崩れた`);
+       for (const a of caught) {
+-        a.energy -= BURIED_ENERGY;
++        (globalThis as any).__W(a, 'wearPits@PlacePackets.ts', () => { a.energy -= BURIED_ENERGY; });
+         a.lastWoundTick = state.tick;
+         sp.stats.buried++;
+         if (knowsOmen(a, p)) sp.stats.buriedNoticed++;
+diff --git a/src/engine/space/Sight.ts b/src/engine/space/Sight.ts
+index 996659e..840e88c 100644
+--- a/src/engine/space/Sight.ts
++++ b/src/engine/space/Sight.ts
+@@ -180,7 +180,7 @@ function readBlurred(state: SimulationWorldState, a: WorldAgent, g: Glimpse, thi
+   // もう知っているものは、知っているとおりに見える
+   if (old) return { ...old, x: g.x, y: g.y, tick: state.tick };
+   if (a.spatial.lookTwiceUntil > state.tick) {
+-    a.energy -= CONFIRM_ENERGY;
++    (globalThis as any).__W(a, 'readBlurred@Sight.ts', () => { a.energy -= CONFIRM_ENERGY; });
+     st.confirmed++;
+     passed(state, a, 'misseen');
+     return thing;
+diff --git a/src/engine/space/SpatialCountermeasures.ts b/src/engine/space/SpatialCountermeasures.ts
+index 2d8de08..2344381 100644
+--- a/src/engine/space/SpatialCountermeasures.ts
++++ b/src/engine/space/SpatialCountermeasures.ts
+@@ -196,7 +196,7 @@ function setWaymark(state: SimulationWorldState, a: WorldAgent): boolean {
+     return false;
+   }
+   if (gathered.got <= 0) return false;
+-  a.energy -= MARK_ENERGY;
++  (globalThis as any).__W(a, 'setWaymark@SpatialCountermeasures.ts', () => { a.energy -= MARK_ENERGY; });
+   if (old) old.wear = 0;
+   else {
+     sp.waymarks.push({ x: at.x, y: at.y, authorId: a.id, tick: state.tick, wear: 0 });
+@@ -223,7 +223,7 @@ function bindLoad(state: SimulationWorldState, a: WorldAgent, until: number): bo
+     return false;
+   }
+   if (gathered.got <= 0) return false;
+-  a.energy -= 1;
++  (globalThis as any).__W(a, 'bindLoad@SpatialCountermeasures.ts', () => { a.energy -= 1; });
+   s.bindUntil = until;
+   state.space.stats.loadsBound++;
+   noteCausal(state, `spatialMat:bind_load:成立した件数（種族）:${a.species}`);
+diff --git a/src/engine/space/SpatialMovement.ts b/src/engine/space/SpatialMovement.ts
+index dd4b14c..f900e54 100644
+--- a/src/engine/space/SpatialMovement.ts
++++ b/src/engine/space/SpatialMovement.ts
+@@ -97,7 +97,7 @@ export function bodyPace(state: SimulationWorldState, a: WorldAgent, ux: number,
+     // 急な下りは、踏みこたえる分だけ余計に疲れる（登りの重さと同じ種族ごとの値を、急な線を超えた勾配に掛ける）
+     const brace = CLIMB_WEIGHT[a.species] * Math.max(0, -grade - BARRIER.steepDown);
+     const fatigue = FATIGUE * (Math.max(0, 1 / mul - 1) + brace);
+-    a.energy -= fatigue * dtBeats;
++    (globalThis as any).__W(a, 'bodyPace@SpatialMovement.ts', () => { a.energy -= fatigue * dtBeats; });
+     // 測定は拍ごとの標本（その場の歩みが1拍続いた時の疲れ）
+     if (meter) noteStep(state, a, grade, mul, fatigue);
+     if (meter && load > 1) noteLoadedStep(state, load, fatigue, FATIGUE * Math.max(0, 1 / (mul * load) - 1));
+diff --git a/src/engine/space/Vegetation.ts b/src/engine/space/Vegetation.ts
+index 5e4821e..3e2f7ae 100644
+--- a/src/engine/space/Vegetation.ts
++++ b/src/engine/space/Vegetation.ts
+@@ -69,7 +69,7 @@ export function restoreByGreen(state: SimulationWorldState, a: WorldAgent, beats
+   if (c <= GREEN.restFrom || share <= 0 || beats <= 0) return;
+   const top = Math.min(100, a.body.energyCap);
+   const gain = Math.min(Math.max(0, top - a.energy), GREEN.restEnergy * beats * Math.min(1, share) * ((c - GREEN.restFrom) / (1 - GREEN.restFrom)));
+-  a.energy += gain;
++  (globalThis as any).__W(a, 'restoreByGreen@Vegetation.ts', () => { a.energy += gain; });
+   const v = state.space.vegetation;
+   v.meals[a.species]++;
+   v.restored[a.species] += gain;
+diff --git a/src/models/AgentBehavior.ts b/src/models/AgentBehavior.ts
+index bb9d584..dff364e 100644
+--- a/src/models/AgentBehavior.ts
++++ b/src/models/AgentBehavior.ts
+@@ -54,7 +54,7 @@ function restOnHomeGround(agent: WorldAgent, state: SimulationWorldState): void
+   if (!inNativeMetabolism(agent) || !naturalFoodAtHand(agent)) return;
+   const who = `${agent.species}:${agent.partnerId !== null ? '伴侶あり' : '伴侶なし'}`;
+   const e0 = agent.energy;
+-  agent.energy = Math.min(100, agent.energy + HOME_REST_ENERGY);
++  (globalThis as any).__W(agent, 'restOnHomeGround@AgentBehavior.ts', () => { agent.energy = Math.min(100, agent.energy + HOME_REST_ENERGY); });
+   const gain = Math.max(0, agent.energy - e0);
+   // 測定のみ（判断には戻さない）
+   noteCausal(state, `homeRest:回復を受けたTick:${who}`);
+@@ -99,7 +99,7 @@ export function supportByMistAndAmber(agent: WorldAgent, state: SimulationWorldS
+     return;
+   }
+   const e0 = agent.energy;
+-  agent.energy = Math.min(100, agent.energy + want);
++  (globalThis as any).__W(agent, 'supportByMistAndAmber@AgentBehavior.ts', () => { agent.energy = Math.min(100, agent.energy + want); });
+   const gain = Math.max(0, agent.energy - e0);
+   // 測定のみ（判断には戻さない）
+   const kind = mistPart > 0 && amberPart > 0 ? '両方' : mistPart > 0 ? '霧のみ' : '潮珀のみ';
+diff --git a/src/models/AgentMotion.ts b/src/models/AgentMotion.ts
+index 0596479..f9e90ea 100644
+--- a/src/models/AgentMotion.ts
++++ b/src/models/AgentMotion.ts
+@@ -232,7 +232,7 @@ const TURBID_POISON_RATE = 0.05;
+ 
+ /** 身体の連続の率を、進んだ暦の長さ（拍）だけ進める */
+ export function advanceBody(agent: WorldAgent, state: SimulationWorldState, env: EnvClocks, dtBeats: number): void {
+-  agent.energy -= BASE_ENERGY_USE * dtBeats;
++  (globalThis as any).__W(agent, 'advanceBody@AgentMotion.ts', () => { agent.energy -= BASE_ENERGY_USE * dtBeats; });
+   agent.rebellion = Math.max(0, (agent.rebellion || 0) - REBELLION_FADE * dtBeats);
+   if (agent.wealth > 0) {
+     // 指数過程：1拍で (1 − rate) 倍になる率を、1 − exp(−dt/τ) の形で進める
+diff --git a/src/models/BandStages.ts b/src/models/BandStages.ts
+index e9ec39c..f0fece5 100644
+--- a/src/models/BandStages.ts
++++ b/src/models/BandStages.ts
+@@ -429,7 +429,7 @@ export function homeStage(c: JudgeCtx): Point2D | null {
+       const art = { x: agent.x, y: agent.y, life: 100 };
+       state.sandArts.push(art);
+       inscribeSandMandala(state, agent, art);
+-      agent.energy -= 25;
++      (globalThis as any).__W(agent, 'homeStage@BandStages.ts', () => { agent.energy -= 25; });
+     }
+   }
+   // 体力の回復は台本の分岐ではなく、本人がいた場所（故郷の帯）で受ける（restOnHomeGround）。測定のみ：この分岐に入った時の場所
+diff --git a/src/models/HumanBehavior.ts b/src/models/HumanBehavior.ts
+index f587edf..2279afd 100644
+--- a/src/models/HumanBehavior.ts
++++ b/src/models/HumanBehavior.ts
+@@ -115,7 +115,7 @@ export function behaveHuman(
+         let got = takeFood(agent.larder, 0.25);
+         if (got < 0.25) got += buyFood(state, agent, 0.25 - got, 0.5);
+         if (got > 0) {
+-          agent.energy = Math.min(100, agent.energy + 38 * agent.body.energyRecovery * (got / 0.25));
++          (globalThis as any).__W(agent, 'behaveHuman@HumanBehavior.ts', () => { agent.energy = Math.min(100, agent.energy + 38 * agent.body.energyRecovery * (got / 0.25)); });
+           if (tavern) lifestyleShared(state, agent, 'tavern', place);
+           noteActivity(state, 'tavern', agent, agent.x, agent.y);
+         }
+@@ -124,7 +124,7 @@ export function behaveHuman(
+     }
+     agent.intent = '高床の自宅で睡眠回復';
+     if (Math.hypot(agent.x - agent.homeX, agent.y - agent.homeY) < HOME_REST_NEAR) {
+-      agent.energy = Math.min(100, agent.energy + 0.55 * agent.body.energyRecovery);
++      (globalThis as any).__W(agent, 'behaveHuman@HumanBehavior.ts', () => { agent.energy = Math.min(100, agent.energy + 0.55 * agent.body.energyRecovery); });
+     }
+     return stayIfTooYoung(state, agent, { x: agent.homeX, y: agent.homeY }, '体力35未満:自宅へ休息に');
+   }
+@@ -211,7 +211,7 @@ export function behaveHuman(
+     if (rhythmProgress < 0.22 || rhythmProgress > 0.82) {
+       agent.intent = '独自人間周期[夜]：高床の自宅で休息';
+       // 体力の回復は、本人が実際に自宅の近くにいる時だけ（目標が自宅でも、着くまでは受けない）
+-      if (effectHere(state, agent, { x: agent.homeX, y: agent.homeY }, HOME_REST_NEAR, '夜の体力回復')) agent.energy = Math.min(100, agent.energy + 0.35 * agent.body.energyRecovery);
++      if (effectHere(state, agent, { x: agent.homeX, y: agent.homeY }, HOME_REST_NEAR, '夜の体力回復')) (globalThis as any).__W(agent, 'behaveHuman@HumanBehavior.ts', () => { agent.energy = Math.min(100, agent.energy + 0.35 * agent.body.energyRecovery); });
+       return stayIfTooYoung(state, agent, { x: agent.homeX, y: agent.homeY }, '夜の自宅');
+     }
+     if (rhythmProgress >= 0.62 && rhythmProgress <= 0.82) {
+diff --git a/src/models/WorldAgent.ts b/src/models/WorldAgent.ts
+index 1a86eb0..08ab594 100644
+--- a/src/models/WorldAgent.ts
++++ b/src/models/WorldAgent.ts
+@@ -576,7 +576,7 @@ export class WorldAgent {
+       this.tongue = nativeLangOf(species);
+     }
+ 
+-    this.energy = rng.range(75, 98);
++    (globalThis as any).__W(this, 'constructor@WorldAgent.ts', () => { this.energy = rng.range(75, 98); });
+     this.noise = rng.range(5, 22);
+     // 無からの塩貨発行は行わない。生まれた時に親の塩貨・手袋が自動で子へ移る経路は置かない（2026-12-20 その12 A-個体 3）。
+     // 子は塩貨0・素手で生まれ、食べ物は親が既存の行為（家族の食事の手渡し）で与え、手袋は自分で手に入れる（MissionSystem）
+@@ -681,7 +681,7 @@ export class WorldAgent {
+ 
+   /** 生存力で割り引いた消耗を体力から差し引く */
+   public sufferAttrition(amount: number): void {
+-    this.energy -= amount / this.survivalPower;
++    (globalThis as any).__W(this, 'sufferAttrition@WorldAgent.ts', () => { this.energy -= amount / this.survivalPower; });
+   }
+ 
+   /**
+@@ -694,7 +694,7 @@ export class WorldAgent {
+ 
+   /** 闘う力で割り引いた紛争の消耗を体力から差し引く */
+   public sufferCombatAttrition(amount: number): void {
+-    this.energy -= amount / this.combatPower;
++    (globalThis as any).__W(this, 'sufferCombatAttrition@WorldAgent.ts', () => { this.energy -= amount / this.combatPower; });
+     this.lastWoundTick = WorldAgent.currentTick;
+   }
+ 

@@ -1,0 +1,6 @@
+cnt-old_1001_k11 p2_old 1001 11 -
+cnt-new_1001_k11 p2_new 1001 11 -
+cnt-walk_1001_k11 p2_new 1001 11 walk
+cnt-old_1001_k12 p2_old 1001 12 -
+cnt-new_1001_k12 p2_new 1001 12 -
+cnt-walk_1001_k12 p2_new 1001 12 walk

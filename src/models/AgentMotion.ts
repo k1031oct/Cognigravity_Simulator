@@ -25,6 +25,7 @@ import { noteCausal } from '../engine/EmergenceMeter';
 import { levelOf } from './Geography';
 import { clampWorld } from '../data/worldScale';
 import { beginDetour, followStep, walkTo } from '../engine/space/Barriers';
+import { storeOnArrival } from '../engine/PlaceStoring';
 
 /** 個体どうしの力の場の半径を決めた基準の広さ（m）。ワールドの広さとの比で縮める（懐胎・拠点の入口の「そば」も同じ k で縮める。WorldProcesses） */
 export const FORCE_REFERENCE_SIDE_M = 1600;
@@ -74,6 +75,13 @@ export function planMotion(agent: WorldAgent, target: Point2D, step: SpatialStep
 export const forceScale = (state: SimulationWorldState): number => FORCE_REFERENCE_SIDE_M / state.scale.sizeM;
 export const minSpaceOf = (pull: number, push: number, repel: number, k: number): number => (0.020 + (1 - pull) * 0.016 + push * 0.032) * repel * k;
 
+/**
+ * 用事の移動が伴侶への接近維持より先か（2026-12-26 正本指示）：採食の往復の間は、伴侶へ引く力を働かせない。
+ * W の引力による接近が既に従っている順（AgentInteraction.wApproachHeldBy：生理と既に始まっている身体の往復が先）と同じ。
+ * 伝い歩きの間も同じ（moveAgent）。往復・伝い歩きが終われば、いつもの接近維持に戻る
+ */
+export const errandFirst = (a: WorldAgent): boolean => a.forage !== null;
+
 const alive = (state: SimulationWorldState, o: WorldAgent): boolean => o.energy > 0 && state.agents.includes(o);
 
 /**
@@ -117,7 +125,14 @@ export function moveAgent(
   const pushing = plan.rel > 0 && !agent.spatial.trapped && (dist > TARGET_PUSH_STOP || !!plan.leave);
   // 通れない地形に塞がれている間は、障害物を伝って歩く（行き先は変えない。space/Barriers）
   const along = agent.detour && pushing && !plan.leave ? followStep(agent.detour, agent.x, agent.y, plan.target.x, plan.target.y) : null;
-  if (!along) agent.detour = null;
+  if (!along && agent.detour) {
+    // 輪に気づいて抜けた時だけ、その手を覚えておく（次に塞がれたら逆の手で伝う）
+    const looped = agent.detour.looped;
+    agent.loopHand = looped ? agent.detour.hand : 0;
+    if (looped) state.space.stats.loopsLeft++;
+    agent.detour = null;
+  }
+  if (dist <= TARGET_PUSH_STOP) agent.loopHand = 0;
   if (pushing) {
     let ux = plan.leave ? plan.leave.x : (dx * plan.cos - dy * plan.sin) / dist;
     let uy = plan.leave ? plan.leave.y : (dy * plan.cos + dx * plan.sin) / dist;
@@ -167,12 +182,13 @@ export function moveAgent(
     const ox = partner.x - agent.x;
     const oy = partner.y - agent.y;
     const od = Math.hypot(ox, oy) || 0.001;
-    const pulls = od > PARTNER_HOLD_STOP * k;
+    const held = errandFirst(agent) || along !== null;
+    const pulls = !held && od > PARTNER_HOLD_STOP * k;
     if (pulls) {
       agent.vx += (ox / od) * PARTNER_HOLD_PULL;
       agent.vy += (oy / od) * PARTNER_HOLD_PULL;
     }
-    if (meter) notePartnerHold(state, agent, true, pulls);
+    if (meter) notePartnerHold(state, agent, true, pulls, held);
   }
   kt?.mark('間合いの押し返し');
   // W の引力による局所的な接近
@@ -203,10 +219,12 @@ export function moveAgent(
     agent.vy = to.y - from.y;
     state.space.stats.blockedMoves++;
     if (pushing && !plan.leave && !agent.detour) {
-      agent.detour = beginDetour(to.x, to.y, plan.target.x, plan.target.y);
+      agent.detour = beginDetour(to.x, to.y, plan.target.x, plan.target.y, agent.loopHand);
       state.space.stats.detoursBegun++;
     }
   }
+  // 拠点へ荷を運んでいる人は、拍の判断を待たず、歩いている間に着いたかを見る（PlaceStoring）
+  if (agent.storeHaul) storeOnArrival(state, agent);
   if (meter && react) noteReactionMove(state, agent, from, raw, react);
   kt?.finish(state, agent.intent.startsWith('年齢でまだ働けない'), !!plan.leave);
 }

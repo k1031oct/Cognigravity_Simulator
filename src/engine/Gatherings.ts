@@ -42,7 +42,7 @@ const FESTIVAL_SPEND = 0.3;
 /** 一度開いた場所で次を開くまでの間（同じ人が続けて開かない） */
 const REST_TICKS = 120;
 
-const isAdult = (a: WorldAgent): boolean => a.age / Math.max(1, a.maxAge) >= 0.2 && a.workCapacity > 0;
+const isAdult = (a: WorldAgent): boolean => a.isAdultAge && a.workCapacity > 0;
 
 export function runGatherings(state: SimulationWorldState, byId: Map<number, WorldAgent>): void {
   for (const g of [...state.gatherings]) {

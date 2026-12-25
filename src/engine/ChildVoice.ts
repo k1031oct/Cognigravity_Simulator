@@ -2,7 +2,7 @@
  * 未成年の子が、自分の状態から助けを求める声を上げる（2026-12-21 判断15）。
  *
  * 既存の助けを求める声（MissionSystem.callForHelp）は、行き詰まった課題（Mission）を持つ大人だけが上げる。課題は
- * isAdultCitizen（age/maxAge ≥ FERTILE_START_RATIO）でない者には立たないので、未成年の子には声の起点がなかった。
+ * isAdultCitizen（WorldAgent.isAdultAge＝age/maxAge ≥ 種族の成人の線）でない者には立たないので、未成年の子には声の起点がなかった。
  * ここでは子自身の側の量だけで声が起こる：
  *  - 誰が：自分で食料を買わない社会の担い手（FoodMarket.purchasedFoodShare が 0。親の蓄えと施しで食べる、という子の置かれた状況）
  *  - いつ：本人の食料値が既存の飢えの線（PopulationCarryingCapacity.STARVING_SATIETY＝体が削れ始める線。人間・海山の民とも同じ線）を

@@ -7,7 +7,12 @@
  *
  * まっすぐ押し続けるだけの滑りは、崖のくぼみに入ると止まる（scripts/fields/walkProbe の測定）。塞がれた人は、障害物を片手で伝って歩く（follow）：
  * 伝う間に使うのは、いま立つ升から四方の隣へ出られるか（触れて分かること）と、本人の行き先までの隔たりだけ。行き先そのものは変えない。
- * 塞がれた所より行き先に近づき、行き先の向きが開いていれば、伝うのをやめてまっすぐ歩く
+ * 塞がれた所より行き先に近づき、行き先の向きが開いていれば、伝うのをやめてまっすぐ歩く。
+ *
+ * 輪に気づく（2026-12-26 正本指示）：伝って歩いた升と向きを本人が覚えていて、同じ升を同じ向きに再び歩き出せば、同じ輪を回っていると気づく
+ * （片手で伝う歩みは升と向きだけで次が決まるので、同じ升・同じ向きは同じ輪の繰り返し）。気づいたら、回った輪の中で行き先にいちばん近かった升まで伝い、
+ * そこで伝うのをやめてまっすぐ歩く。その先でまた塞がれたら、輪になった手とは逆の手で伝う。手を替えて同じ道を戻る間は、新しく歩いた升が増えないので、
+ * まだ歩いていない側へ出てから升の数の上限（FOLLOW_MAX）を数える。使うのは本人の歩いた跡と行き先までの隔たりだけ
  */
 
 import { activeGeography, geoIndex } from '../../models/Geography';
@@ -89,11 +94,18 @@ export interface Detour {
   next: number;
   /** 塞がれた時の、行き先までの隔たり（座標の単位の升の数） */
   hitD: number;
-  /** 伝った升の数 */
+  /** 伝った升の数（この伝い歩きで初めて歩く升だけを数える） */
   steps: number;
   /** 行き先 */
   tx: number;
   ty: number;
+  /** いまの手で伝って歩いた跡（升×4＋向き。歩いた順。FOLLOW_MAX で手を替えると新しくなる） */
+  trail: number[];
+  /** この伝い歩きで歩いた升 */
+  known: number[];
+  /** 輪に気づいた後、伝うのをやめる升（気づいていなければ −1）と、そこでやめたか */
+  exit: number;
+  looped: boolean;
 }
 
 const BITS = [SHUT_E, SHUT_S, SHUT_W, SHUT_N];
@@ -110,6 +122,8 @@ const openFrom = (shut: Uint8Array, cell: number, dir: number): boolean => {
   return c >= 0 && r >= 0 && c < GEO_COLS && r < GEO_ROWS && (shut[cell] & BITS[dir]) === 0;
 };
 
+const centreOf = (cell: number): Point2D => ({ x: ((cell % GEO_COLS) + 0.5) / GEO_PER_X, y: (Math.floor(cell / GEO_COLS) + 0.5) / GEO_PER_Y });
+
 /** 伝う手の側から順に見て、出られる隣へ向きを決める */
 function turn(shut: Uint8Array, d: Detour): void {
   for (const k of [d.hand, 0, -d.hand, 2]) {
@@ -122,8 +136,8 @@ function turn(shut: Uint8Array, d: Detour): void {
   d.next = d.cell;
 }
 
-/** 塞がれた：行き先 (tx, ty) へ向かう途中の (x, y) で、障害物を伝い始める */
-export function beginDetour(x: number, y: number, tx: number, ty: number): Detour {
+/** 塞がれた：行き先 (tx, ty) へ向かう途中の (x, y) で、障害物を伝い始める。loopHand は直前に輪になった手（なければ 0）で、その逆の手で伝う */
+export function beginDetour(x: number, y: number, tx: number, ty: number, loopHand: 1 | 0 | -1 = 0): Detour {
   const shut = placeMapsOf(activeGeography()).shut;
   const cell = geoIndex(x, y);
   const dx = tx - x;
@@ -135,11 +149,34 @@ export function beginDetour(x: number, y: number, tx: number, ty: number): Detou
   const wall = !openFrom(shut, cell, first) ? first : second;
   // もう一方の成分の向きへ曲がる手を選ぶ（右手で伝うなら、壁を右に見て左へ曲がる）
   const other = wall === first ? second : first;
-  const hand: 1 | -1 = (wall + 3) % 4 === other ? 1 : -1;
-  const d: Detour = { hand, dir: (wall - hand + 4) % 4, cell, next: cell, hitD: Math.hypot(dx, dy), steps: 0, tx, ty };
+  const hand: 1 | -1 = loopHand !== 0 ? (loopHand === 1 ? -1 : 1) : (wall + 3) % 4 === other ? 1 : -1;
+  const d: Detour = { hand, dir: (wall - hand + 4) % 4, cell, next: cell, hitD: Math.hypot(dx, dy), steps: 0, tx, ty, trail: [], known: [cell], exit: -1, looped: false };
   // 曲がった先から見て、壁の側（伝う手の側）は塞がっている
   turn(shut, d);
+  d.trail.push(d.cell * 4 + d.dir);
   return d;
+}
+
+/** 歩いた跡に、いまの升と向きを足す。同じ升を同じ向きに歩いた覚えがあれば輪で、輪の中で行き先にいちばん近い升を、伝うのをやめる所に決める */
+function noticeLoop(d: Detour): void {
+  const step = d.cell * 4 + d.dir;
+  const from = d.trail.indexOf(step);
+  if (from < 0) {
+    d.trail.push(step);
+    return;
+  }
+  let best = Infinity;
+  for (let i = from; i < d.trail.length; i++) {
+    const cell = Math.floor(d.trail[i] / 4);
+    const c = centreOf(cell);
+    const dist = Math.hypot(d.tx - c.x, d.ty - c.y);
+    if (dist < best) {
+      best = dist;
+      d.exit = cell;
+    }
+  }
+  // やめる升へ着く前にまた輪になったら（ほかの力でそれた時）、新しい跡で決め直す
+  d.trail = [step];
 }
 
 /** 伝っている人の、次に押す向き先。伝い終えたら null（まっすぐ歩く） */
@@ -154,7 +191,11 @@ export function followStep(d: Detour, x: number, y: number, tx: number, ty: numb
   if (cell !== d.cell) {
     const shut = placeMapsOf(activeGeography()).shut;
     d.cell = cell;
-    d.steps++;
+    // 手を替えて戻る道は、もう歩いた升なので数えない。数えると、塞がれた所へ戻った時にまた手を替え、同じ道を行き来し続ける
+    if (!d.known.includes(cell)) {
+      d.known.push(cell);
+      d.steps++;
+    }
     // 塞がれた所より升1つ分近づき、行き先の向きが升2つ分開いていれば、まっすぐ歩く
     if (dist < d.hitD - 1 / GEO_PER_X) {
       const k = 2 / GEO_PER_X / Math.max(dist, 1e-9);
@@ -164,8 +205,15 @@ export function followStep(d: Detour, x: number, y: number, tx: number, ty: numb
       d.steps = 0;
       d.hand = d.hand === 1 ? -1 : 1;
       d.dir = (d.dir + 2) % 4;
+      d.trail = [];
+      d.exit = -1;
     }
     turn(shut, d);
+    noticeLoop(d);
+    if (cell === d.exit) {
+      d.looped = true;
+      return null;
+    }
   }
-  return { x: ((d.next % GEO_COLS) + 0.5) / GEO_PER_X, y: (Math.floor(d.next / GEO_COLS) + 0.5) / GEO_PER_Y };
+  return centreOf(d.next);
 }

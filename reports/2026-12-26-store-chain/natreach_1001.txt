@@ -1,0 +1,21 @@
+ab126 bond band=5: walkable path to feed band=0m; straight to level0.88=1043m; replay from bond: arrived=true beats=0 walked=0m firstTouchBeat=-1
+ab199 bond band=5: walkable path to feed band=0m; straight to level0.88=992m; replay from bond: arrived=true beats=0 walked=0m firstTouchBeat=-1
+ab217 bond band=4: walkable path to feed band=593m; straight to level0.88=1105m; replay from bond: arrived=true beats=4 walked=1209m firstTouchBeat=3
+ab119 bond band=4: walkable path to feed band=593m; straight to level0.88=1199m; replay from bond: arrived=true beats=4 walked=1195m firstTouchBeat=3
+ab158 bond band=5: walkable path to feed band=0m; straight to level0.88=543m; replay from bond: arrived=true beats=0 walked=0m firstTouchBeat=-1
+ab116 bond band=4: walkable path to feed band=275m; straight to level0.88=1316m; replay from bond: arrived=true beats=1 walked=310m firstTouchBeat=0
+ab230 bond band=6: walkable path to feed band=0m; straight to level0.88=74m; replay from bond: arrived=true beats=0 walked=0m firstTouchBeat=-1
+ab271 bond band=6: walkable path to feed band=0m; straight to level0.88=89m; replay from bond: arrived=true beats=0 walked=0m firstTouchBeat=-1
+ab171 bond band=5: walkable path to feed band=0m; straight to level0.88=1091m; replay from bond: arrived=true beats=0 walked=0m firstTouchBeat=-1
+ab284 bond band=5: walkable path to feed band=0m; straight to level0.88=1089m; replay from bond: arrived=true beats=0 walked=0m firstTouchBeat=-1
+ab268 bond band=5: walkable path to feed band=1260m; straight to level0.88=1141m; replay from bond: arrived=true beats=5 walked=1539m firstTouchBeat=4
+ab274 bond band=4: walkable path to feed band=540m; straight to level0.88=1099m; replay from bond: arrived=true beats=4 walked=1165m firstTouchBeat=3
+ab191 bond band=5: walkable path to feed band=0m; straight to level0.88=785m; replay from bond: arrived=true beats=0 walked=0m firstTouchBeat=-1
+ab281 bond band=5: walkable path to feed band=0m; straight to level0.88=829m; replay from bond: arrived=true beats=0 walked=0m firstTouchBeat=-1
+ab114 bond band=5: walkable path to feed band=Infinitym; straight to level0.88=605m; replay from bond: arrived=false beats=200 walked=56669m firstTouchBeat=-1 cellsInLast20Beats=3
+ab261 bond band=5: walkable path to feed band=0m; straight to level0.88=803m; replay from bond: arrived=true beats=0 walked=0m firstTouchBeat=-1
+ab214 bond band=5: walkable path to feed band=53m; straight to level0.88=701m; replay from bond: arrived=true beats=2 walked=597m firstTouchBeat=1
+TRIP ab217 beat 1038: path to feed=678m; real outward beats=142 (never reached) distinctCellsAtBeatEnds=23 distFromBond min/max=23/250m; replay arrived=true beats=4 walked=1199m
+TRIP ab119 beat 1148: path to feed=699m; real outward beats=187 (never reached) distinctCellsAtBeatEnds=10 distFromBond min/max=67/160m; replay arrived=true beats=5 walked=1515m
+TRIP ab116 beat 1641: path to feed=360m; real outward beats=164 (never reached) distinctCellsAtBeatEnds=1 distFromBond min/max=66/87m; replay arrived=true beats=2 walked=660m
+TRIP ab274 beat 1841: path to feed=561m; real outward beats=80 (never reached) distinctCellsAtBeatEnds=16 distFromBond min/max=30/191m; replay arrived=true beats=4 walked=1174m
