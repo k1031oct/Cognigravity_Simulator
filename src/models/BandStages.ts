@@ -29,7 +29,9 @@ import { nativeDailyNeed, naturalFoodAtHand } from '../engine/NativeMetabolism';
 import { carryToStore, gatherSurplus } from '../engine/PlaceStoring';
 import { APPETITE_SATIETY } from '../engine/PopulationCarryingCapacity';
 import { AWAY_MIN_ENERGY } from './NativeSocialLife';
-import { advanceBasePlan } from '../engine/BaseBuilding';
+import { advanceBasePlan, aimAt } from '../engine/BaseBuilding';
+import { atGreatCrystal } from '../engine/GreatCrystal';
+import { crystalPlace } from './GreatCrystalTypes';
 import { groundFrom } from '../engine/JudgmentMeter';
 import { giveKirimizuAt, kirimizuPlaceOf } from '../engine/KirimizuPlaces';
 import { noteGift, noteOthersMoved, snapshotPlaces } from '../engine/KirimizuMeter';
@@ -424,7 +426,7 @@ export function mistStage(c: JudgeCtx): Point2D | null {
  * 故郷の周期の海の身体の、接触した相手への注意（2026-12-25 ユーザー判断：海の民も故郷の周期で、実際に接触した相手に注意を向ける）。
  * 順：帰還・生理の線 → 注意対象（見えていれば今の位置、見えていなければ最後に見た場所）→ 次の段（故郷の帯）。
  * 生理の線をここで見るのは、故郷の周期の海の身体には帰還が始まらず（線の判定は越境中だけ）、homeStage で故郷の帯へ歩くことが
- * そのまま食べに戻ることになるため。この段で行き先が決まった拍は homeStage を通らないので、大結晶との記憶振動の同期（濁り +0.14）も起きない
+ * そのまま食べに戻ることになるため。大結晶との同期は段によらず、そばにいるかだけで決まる（engine/GreatCrystal。この段で行き先が決まった拍も同じ）
  */
 export function homeAttentionStage(c: JudgeCtx): Point2D | null {
   const { agent, state, body } = c;
@@ -437,7 +439,12 @@ export function homeAttentionStage(c: JudgeCtx): Point2D | null {
   return attentionAim(c, '故郷の行き先', '故郷の周期で、接触した相手（注意対象）のもとへ', '故郷の周期で、接触した相手を最後に見た場所へ');
 }
 
-/** 故郷の帯：本人の今いる所から四方で最も近い、故郷の帯の高さの所へ（稜線の砂絵・深海大結晶との同期は身体の共鳴） */
+/**
+ * 故郷の帯：本人の今いる所から四方で最も近い、故郷の帯の高さの所へ（稜線の砂絵は身体の共鳴）。
+ * 大結晶と共鳴する身体（海の身体）は、生まれつき知っている大結晶のそばへ向かう（本能。2026-12-26 判断）。
+ * ただし帰還中・生理の線以下は故郷の帯へ食べに戻るのが先（homeAttentionStage と同じ順。この段が食べに戻る役も兼ねるため）。
+ * 同期そのもの（濁り・知識）はこの段では起こさず、そばにいるかだけで決まる（engine/GreatCrystal）
+ */
 export function homeStage(c: JudgeCtx): Point2D | null {
   const { agent, state, body } = c;
   if (body.homeBandLevel === null) return null;
@@ -458,9 +465,16 @@ export function homeStage(c: JudgeCtx): Point2D | null {
   // 体力の回復は台本の分岐ではなく、本人がいた場所（故郷の帯）で受ける（restOnHomeGround）。測定のみ：この分岐に入った時の場所
   noteCausal(state, `homeRest:旧台本の分岐に入ったTick:${body.homeResonance === 'sand' ? 'highlander' : 'abyssal'}:${naturalFoodAtHand(agent) ? '帯の内' : '帯の外'}`);
   if (body.homeResonance === 'crystal') {
-    agent.noise += 0.14;
-    agent.intent = '深海大結晶と記憶振動を同期';
-    return homeAim(c, '故郷の海の民');
+    if (agent.homeward || belowNativeLines(agent)) {
+      agent.intent = '故郷の海の深みへ食べに戻る';
+      return homeAim(c, '故郷の海の民');
+    }
+    const here = atGreatCrystal(state, agent);
+    agent.intent = here ? '深海大結晶と記憶振動を同期' : '深海大結晶のそばへ向かう';
+    bumpIndividual(state, '5 行き先:故郷の海の民:生まれつき知る大結晶のそばへ');
+    groundFrom('本能');
+    // 押す力が止まる距離は、着いたとみなす距離より広い。建築地へ向かう時と同じく、届くまで少し先を目指す
+    return aimAt(agent, crystalPlace(state.greatCrystal), here);
   }
   agent.intent = '無言の稜線で言語外共鳴';
   return homeAim(c, '稜線の山の民');

@@ -14,6 +14,7 @@ import { primClass, type Prim } from '../../engine/render3d/PlanTypes';
 import { detailTextures, layerIndex, type Layer } from './DetailTextures';
 import { foliageTexture } from './FoliageTexture';
 import { CARD_UV } from './MeshBuilder';
+import { MOTION_HEAD, motionCode, motionFunctions, motionKind, rigOf } from './Motion';
 
 /** 描画器ごとに1組：すべての質感で共有する値（毎フレーム書き換える） */
 export interface SharedUniforms {
@@ -132,10 +133,6 @@ CgDetail cgTri(vec3 p, vec3 n, float layer, float tile) {
 }
 `;
 
-const BIT = { person: 1, creature: 2 } as const;
-/** 泳ぐ生き物（体をくねらせる。葉や髪は風で揺れる） */
-const SWIMMERS = new Set(['mirror_sardine', 'glow_minnow', 'migratory_shoal', 'scissor_shark', 'salt_eel', 'abyss_wyrm', 'shellback_turtle']);
-
 /**
  * 柄ごとの質感：貼る絵・1枚の大きさ（m）・凹凸の強さ・高さによる濃淡・広い色むら・輪郭の光・透け。
  * along は、絵を部材の向きに沿わせる（木目・茅・樹皮。頂点の uv が m で入っている）
@@ -167,38 +164,15 @@ const GRAIN: Record<SurfaceKind, Grain> = {
 
 const fv = (v: number): string => v.toFixed(4);
 
-/** 歩みの振りと揺れ（影の形にも同じものを使う） */
-function motion(cls: string, swims: boolean): string {
-  // 歩み：振り幅・脚の付け根の高さ・速さ（人は m、生き物は体の高さを 1 とする）
-  const gait = cls === 'person' ? [0.3, 0.95, 7] : [0.13, 0.6, 6];
-  // 揺れ：草木は体の大きさに対する割合、人の髪と裾は m
-  const sway = cls === 'person' ? 0.35 : cls === 'tree' ? 0.05 : 0.14;
-  return `
-vec3 cgScale = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
-float cgPh = fract(dot(instanceMatrix[3].xz, vec2(.137, .271))) * 6.2832;
-float cgStep = sin(uTime * ${fv(gait[2])} + cgPh) * clamp(aRig.x, -1., 1.) * iLook.a;
-/* 腕（位相の印が ±2）は肩から、脚は腰から振る */
-float cgArm = step(1.2, abs(aRig.x));
-float cgLeg = mix(clamp(1. - position.y / ${fv(gait[1])}, 0., 1.), clamp((1.34 - position.y) / .62, 0., 1.) * .8, cgArm);
-transformed.x += cgStep * cgLeg * ${fv(gait[0])};
-transformed.y += max(0., cos(uTime * ${fv(gait[2])} + cgPh) * clamp(aRig.x, -1., 1.)) * (1. - cgArm) * iLook.a * cgLeg * ${fv(gait[0] * 0.3)};
-${swims
-    ? 'transformed.z += sin(uTime * 4. + cgPh - position.x * 7.) * aRig.y * .9 * iLook.a;'
-    : `vec2 cgGust = vec2(sin(uTime * 1.3 + cgPh + instanceMatrix[3].x * .02 + position.y * 3.), cos(uTime * 1.1 + cgPh * 1.7 + position.x * 4.)) * .5 + vec2(sin(uTime * .37 + instanceMatrix[3].z * .01) * .8 + .5, .2);
-transformed.xz += cgGust * aRig.y * ${fv(sway)} * (.35 + 1.4 * uWind);`}`;
-}
-const VERT_HEAD = `attribute vec2 aRig; attribute vec4 iLook; uniform float uTime, uWind;`;
 /** 札の抜き。縮んだ絵でも縁がきれいに出るよう、1画素の幅で切る */
 const CARD_ALPHA = `float cgCut = texture2D(uLeaf, vCard - vec2(${fv(CARD_UV)}, 0.)).a; cgCut = (cgCut - .5) / max(fwidth(cgCut), .02) + .5;`;
-
-const swimsOf = (prim: Prim): boolean => primClass(prim) === 'creature' && SWIMMERS.has(prim.slice(2).split('.')[0]);
 
 /** 形と質感の束の材質。形の頂点の aRig（歩みの位相・揺れやすさ）と、個体ごとの iLook（色・動いているか）を使う */
 export function surfaceMaterial(prim: Prim, r: RenderMaterial, shared: SharedUniforms): THREE.MeshStandardMaterial {
   const g = GRAIN[r.surface];
   const cls = primClass(prim);
   const id = prim.slice(2).split('.')[0];
-  const swims = swimsOf(prim);
+  const kind = motionKind(prim);
   const m = new THREE.MeshStandardMaterial({
     color: new THREE.Color(r.color),
     roughness: Math.max(0.22, r.roughness),
@@ -218,18 +192,24 @@ export function surfaceMaterial(prim: Prim, r: RenderMaterial, shared: SharedUni
   const uTile = { value: (bark ? 1.5 : g.tile) * fit };
   const uLayer = { value: layerIndex(layer) };
   const glow = r.nightOnly ? 'uNight' : '(.35 + .65 * uNight)';
-  const kind = cls === 'person' ? BIT.person : swims ? BIT.creature : 0;
+  const uRig = { value: rigOf(prim) };
   m.customProgramCacheKey = () => `cg|${r.surface}|${cls}|${kind}|${r.nightOnly ? 1 : 0}`;
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, shared, { uTile, uLayer });
+    Object.assign(s.uniforms, shared, { uTile, uLayer, uRig });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
-${VERT_HEAD}
+${MOTION_HEAD}
+${motionFunctions(kind)}
 varying vec3 vWPos; varying vec3 vObj; varying vec3 vNObj; varying vec3 vAxX; varying vec3 vAxY; varying vec2 vCard;`)
       .replace('#include <color_vertex>', `#include <color_vertex>
 vColor.rgb = vColor.rgb * pow(iLook.rgb, vec3(2.2));`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-${motion(cls, swims)}
+      // 向きも一緒に曲げるので、法線を決める前に形を動かしておく
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+vec3 cgScale = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+vec3 transformed = position; vec3 cgN = objectNormal;
+${motionCode(prim)}
+objectNormal = cgN;`)
+      .replace('#include <begin_vertex>', `
 vObj = position * ${cls === 'person' ? 'vec3(1.)' : 'cgScale'};
 vNObj = normalize(normal / cgScale);
 vAxX = normalize(mat3(viewMatrix) * instanceMatrix[0].xyz); vAxY = normalize(mat3(viewMatrix) * instanceMatrix[1].xyz);
@@ -299,14 +279,15 @@ outgoingLight = cgFog(cameraPosition, vWPos, outgoingLight);
 /** 影の形：歩みと揺れ、札の抜きを影にも通す */
 export function shadowMaterial(prim: Prim, card: boolean, shared: SharedUniforms): THREE.MeshDepthMaterial {
   const cls = primClass(prim);
-  const swims = swimsOf(prim);
+  const kind = motionKind(prim);
+  const uRig = { value: rigOf(prim) };
   const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
-  m.customProgramCacheKey = () => `cgs|${cls}|${swims ? 1 : 0}|${card ? 1 : 0}`;
+  m.customProgramCacheKey = () => `cgs|${cls}|${kind}|${card ? 1 : 0}`;
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, shared);
+    Object.assign(s.uniforms, shared, { uRig });
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', `#include <common>\n${VERT_HEAD} varying vec2 vCard;`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${motion(cls, swims)}\nvCard = uv;`);
+      .replace('#include <common>', `#include <common>\n${MOTION_HEAD}\n${motionFunctions(kind)}\nvarying vec2 vCard;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvec3 cgN = vec3(0., 1., 0.);\n${motionCode(prim)}\nvCard = uv;`);
     if (card)
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform sampler2D uLeaf; varying vec2 vCard;')

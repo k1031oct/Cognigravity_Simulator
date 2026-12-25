@@ -1,0 +1,5 @@
+{"mode":"none","id":217,"elev":72.6,"reached":0,"haul":146,"put":150,"gone":-1,"cause":"","maxD":1029,"detours":0}
+{"mode":"none","id":119,"elev":97.9,"reached":1,"haul":146,"put":151,"gone":-1,"cause":"","maxD":1122,"detours":0}
+{"mode":"none","id":116,"elev":7,"reached":1,"haul":146,"put":151,"gone":-1,"cause":"","maxD":1232,"detours":0}
+{"mode":"none","id":274,"elev":71.8,"reached":0,"haul":146,"put":150,"gone":-1,"cause":"","maxD":1022,"detours":0}
+{"mode":"none","id":367,"elev":64.6,"reached":0,"haul":146,"put":150,"gone":-1,"cause":"","maxD":897,"detours":0}

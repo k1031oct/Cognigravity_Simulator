@@ -124,7 +124,7 @@ const fmt = (v: readonly number[]): string => `[${v.map((x) => x.toFixed(3)).joi
   const up = src('src/engine/Upbringing.ts');
   const body = up.slice(up.indexOf('function settleTongueAtAdultLine'), up.indexOf('export function processUpbringing'));
   const reads = ['state.agents', 'motherId', 'fatherId', 'partnerId', 'langOf(', 'spatial', 'langInputs', 'Math.random'].filter((w) => body.includes(w));
-  out.push(`T0a. 大人の線の定着（Upbringing.settleTongueAtAdultLine）が読む他人・世界の欄：${JSON.stringify(reads)}（空＝本人の年齢・寿命・育ちの記録・highestSkillLang だけ） ${ok(reads.length === 0 && body.includes('highestSkillLang(a)') && body.includes('FERTILE_START_RATIO'))}`);
+  out.push(`T0a. 大人の線の定着（Upbringing.settleTongueAtAdultLine）が読む他人・世界の欄：${JSON.stringify(reads)}（空＝本人の年齢・寿命・育ちの記録・highestSkillLang だけ） ${ok(reads.length === 0 && body.includes('highestSkillLang(a)') && body.includes('a.isAdultAge'))}`);
   const guards: [string, string][] = [
     ['src/engine/InformationPropagation.ts', 'utter'],
     ['src/engine/JobDemand.ts', 'tellWantAround'],

@@ -52,7 +52,7 @@ const CARAVAN_LOSS_PER_TICK = 0.05;
 
 const m = (state: SimulationWorldState, meters: number): number => metersToNorm(state.scale, meters);
 
-const isAdult = (a: WorldAgent): boolean => a.age / Math.max(1, a.maxAge) >= 0.2 && a.workCapacity > 0;
+const isAdult = (a: WorldAgent): boolean => a.isAdultAge && a.workCapacity > 0;
 
 function liveTerritory(state: SimulationWorldState, id: number): Territory | undefined {
   const t = state.territories.find((x) => x.id === id);

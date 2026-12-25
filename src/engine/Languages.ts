@@ -33,7 +33,6 @@ import { isOwnDayBoundary } from './OwnDay';
 import { bumpInfoLearn } from './InfoLearnMeter';
 import { bumpUpbringing, noteLangInput, settleTongue } from './Upbringing';
 import { noteOriginKin } from './NativeOrigin';
-import { FERTILE_START_RATIO } from '../data/worldConstants';
 
 /** 1回聞くごとの習熟の伸び（残りの伸びしろ × 知性と w2 の係数に掛かる） */
 const LEARN_PER_HEAR = 0.01;
@@ -87,7 +86,7 @@ function gain(state: SimulationWorldState, a: WorldAgent, lang: LangId, amount: 
     // 大人の線の前に実用水準に達した言葉は、案1のとおり現行の形でその時に母語になる
     a.langSkill[lang] = Math.min(1, a.langSkill[lang] + amount * (1 - a.langSkill[lang]));
     noteLangInput(state, a, lang, via);
-    if (a.langSkill[lang] >= PRACTICAL_UNDERSTANDING && a.age / Math.max(1, a.maxAge) < FERTILE_START_RATIO) settleTongue(state, a, lang, '実用水準（大人の線の前）');
+    if (a.langSkill[lang] >= PRACTICAL_UNDERSTANDING && !a.isAdultAge) settleTongue(state, a, lang, '実用水準（大人の線の前）');
     return;
   }
   const before = isPractical(a, lang);

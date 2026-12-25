@@ -1,0 +1,28 @@
+lorePart exit=0 sec=1 :: 
+biomeVerification exit=0 sec=13 :: 
+terrainVerification exit=0 sec=38 :: 
+occlusionVerification exit=0 sec=21 :: 
+sightVerification exit=0 sec=26 :: 
+organizationVerification exit=0 sec=20 :: 
+medicineVerification exit=0 sec=99 :: 
+societyVerification exit=0 sec=20 :: 
+historyVerification exit=0 sec=20 :: 
+ledgerVerification exit=0 sec=20 :: 
+birthChainVerification exit=0 sec=390 :: 
+speciesTraitsVerification exit=0 sec=2043 :: 
+desireVerification exit=0 sec=2062 :: 
+informationVerification exit=1 sec=23 ::   if (!condition) throw new Error(`検証失敗: ${message}`);
+relationVerification exit=1 sec=20 ::   if (!condition) throw new Error(`検証失敗: ${message}`);
+spaceVerification exit=1 sec=34 ::   if (!condition) throw new Error(`検証失敗: ${message}`);
+caveInVerification exit=1 sec=21 ::   if (!condition) throw new Error(`検証失敗: ${message}`);
+languageVerification exit=0 sec=1978 :: 
+learningVerification exit=1 sec=18 ::   if (!condition) throw new Error(`検証失敗: ${message}`);
+skillVerification exit=1 sec=22 ::   if (!condition) throw new Error(`検証失敗: ${message}`);
+conceptVerification exit=1 sec=22 ::   if (!condition) throw new Error(`検証失敗: ${message}`);
+necessitiesVerification exit=1 sec=20 ::   if (!condition) throw new Error(`検証失敗: ${message}`);
+speciesSocietyVerification exit=1 sec=22 ::   if (!condition) throw new Error(`検証失敗: ${message}`);
+carryingVerification exit=1 sec=22 ::   if (!condition) throw new Error(`検証失敗: ${message}`);
+venueVerification exit=1 sec=1958 ::   if (!condition) throw new Error(`検証失敗: ${message}`);
+playerVerification exit=0 sec=2144 :: 
+biorhythmPart exit=0 sec=3704 :: 
+determinismPart exit=0 sec=3283 :: 

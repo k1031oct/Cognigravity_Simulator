@@ -1,0 +1,1 @@
+{"mode":"same","rank":0,"changedCells":0,"reached":0,"haul":146,"put":-1,"gone":508,"cause":"体力が尽きた","holdLost":373,"maxD":1255,"detours":3}
