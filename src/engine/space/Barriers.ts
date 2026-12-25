@@ -11,7 +11,8 @@
  *
  * 輪に気づく（2026-12-26 正本指示）：伝って歩いた升と向きを本人が覚えていて、同じ升を同じ向きに再び歩き出せば、同じ輪を回っていると気づく
  * （片手で伝う歩みは升と向きだけで次が決まるので、同じ升・同じ向きは同じ輪の繰り返し）。気づいたら、回った輪の中で行き先にいちばん近かった升まで伝い、
- * そこで伝うのをやめてまっすぐ歩く。その先でまた塞がれたら、輪になった手とは逆の手で伝う。使うのは本人の歩いた跡と行き先までの隔たりだけ
+ * そこで伝うのをやめてまっすぐ歩く。その先でまた塞がれたら、輪になった手とは逆の手で伝う。手を替えて同じ道を戻る間は、新しく歩いた升が増えないので、
+ * まだ歩いていない側へ出てから升の数の上限（FOLLOW_MAX）を数える。使うのは本人の歩いた跡と行き先までの隔たりだけ
  */
 
 import { activeGeography, geoIndex } from '../../models/Geography';
@@ -93,13 +94,15 @@ export interface Detour {
   next: number;
   /** 塞がれた時の、行き先までの隔たり（座標の単位の升の数） */
   hitD: number;
-  /** 伝った升の数 */
+  /** 伝った升の数（この伝い歩きで初めて歩く升だけを数える） */
   steps: number;
   /** 行き先 */
   tx: number;
   ty: number;
   /** いまの手で伝って歩いた跡（升×4＋向き。歩いた順。FOLLOW_MAX で手を替えると新しくなる） */
   trail: number[];
+  /** この伝い歩きで歩いた升 */
+  known: number[];
   /** 輪に気づいた後、伝うのをやめる升（気づいていなければ −1）と、そこでやめたか */
   exit: number;
   looped: boolean;
@@ -147,7 +150,7 @@ export function beginDetour(x: number, y: number, tx: number, ty: number, loopHa
   // もう一方の成分の向きへ曲がる手を選ぶ（右手で伝うなら、壁を右に見て左へ曲がる）
   const other = wall === first ? second : first;
   const hand: 1 | -1 = loopHand !== 0 ? (loopHand === 1 ? -1 : 1) : (wall + 3) % 4 === other ? 1 : -1;
-  const d: Detour = { hand, dir: (wall - hand + 4) % 4, cell, next: cell, hitD: Math.hypot(dx, dy), steps: 0, tx, ty, trail: [], exit: -1, looped: false };
+  const d: Detour = { hand, dir: (wall - hand + 4) % 4, cell, next: cell, hitD: Math.hypot(dx, dy), steps: 0, tx, ty, trail: [], known: [cell], exit: -1, looped: false };
   // 曲がった先から見て、壁の側（伝う手の側）は塞がっている
   turn(shut, d);
   d.trail.push(d.cell * 4 + d.dir);
@@ -188,7 +191,11 @@ export function followStep(d: Detour, x: number, y: number, tx: number, ty: numb
   if (cell !== d.cell) {
     const shut = placeMapsOf(activeGeography()).shut;
     d.cell = cell;
-    d.steps++;
+    // 手を替えて戻る道は、もう歩いた升なので数えない。数えると、塞がれた所へ戻った時にまた手を替え、同じ道を行き来し続ける
+    if (!d.known.includes(cell)) {
+      d.known.push(cell);
+      d.steps++;
+    }
     // 塞がれた所より升1つ分近づき、行き先の向きが升2つ分開いていれば、まっすぐ歩く
     if (dist < d.hitD - 1 / GEO_PER_X) {
       const k = 2 / GEO_PER_X / Math.max(dist, 1e-9);

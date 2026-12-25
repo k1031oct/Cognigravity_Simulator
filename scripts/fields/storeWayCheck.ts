@@ -75,7 +75,7 @@ say('P4 伝い歩きの間は引かない', Math.hypot(ab.vx / speed - (heading.
 
 /* L：開けた所で伝い始めると、壁がないので4升の輪になる（塞がれた時の隔たりを小さく置き、近づいて抜ける条件は満たさせない） */
 const goal = { x: at.x + 0.2, y: at.y + 0.03 };
-const circle = (loopHand: 1 | 0 | -1): { cells: number[]; hand: number; looped: boolean; steps: number } => {
+const circle = (loopHand: 1 | 0 | -1): { cells: number[]; hand: number; looped: boolean; steps: number; counted: number } => {
   const d = beginDetour(at.x, at.y, goal.x, goal.y, loopHand);
   d.hitD = 0;
   let p = { x: at.x, y: at.y };
@@ -87,7 +87,7 @@ const circle = (loopHand: 1 | 0 | -1): { cells: number[]; hand: number; looped: 
     p = n;
     cells.push(Math.floor(p.y * GEO_PER_Y) * GEO_COLS + Math.floor(p.x * GEO_PER_X));
   }
-  return { cells, hand: d.hand, looped: d.looped, steps };
+  return { cells, hand: d.hand, looped: d.looped, steps, counted: d.steps };
 };
 const one = circle(0);
 const far = (cell: number): number => Math.hypot(goal.x - ((cell % GEO_COLS) + 0.5) / GEO_PER_X, goal.y - (Math.floor(cell / GEO_COLS) + 0.5) / GEO_PER_Y);
@@ -99,6 +99,8 @@ say('L3 次は逆の手で伝う', two.hand === -one.hand, `${one.hand} → ${tw
 // 行き先へ近づける伝い歩きでは、輪とみなさない（同じ升・向きが出ない）
 const d3 = beginDetour(at.x, at.y, goal.x, goal.y);
 say('L4 伝い始めは輪とみなさない', d3.exit === -1 && !d3.looped && d3.trail.length === 1, `跡 ${d3.trail.length}升`);
+
+say('L5 もう歩いた升は、手を替えるまでの数に入れない', one.counted === new Set(one.cells).size - 1, `${one.steps}升歩き、数えたのは ${one.counted}升`);
 
 /* A：拠点の手前 90 m から、拍をまたがずに歩かせる */
 const base = { x: at.x, y: at.y };
