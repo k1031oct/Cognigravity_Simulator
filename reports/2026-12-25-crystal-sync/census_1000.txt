@@ -1,0 +1,18 @@
+seed 1000 crystal L=0.962 band=6 nearest0.88=478m
+forced 大結晶の所: L=0.962 dCrystal=0m stage=「故郷の帯」 noise+=0.14 intent=「深海大結晶と記憶振動を同期」 aimDCrystal=478m knowledgeSyncCondition=1
+forced 大結晶に最も近い段0.88: L=0.880 dCrystal=478m stage=「故郷の帯」 noise+=0.14 intent=「深海大結晶と記憶振動を同期」 aimDCrystal=478m knowledgeSyncCondition=1
+forced 離れた段0.88: L=0.880 dCrystal=15112m stage=「故郷の帯」 noise+=0.14 intent=「深海大結晶と記憶振動を同期」 aimDCrystal=15112m knowledgeSyncCondition=1
+forced 浅い所（段0.66）: L=0.660 dCrystal=2740m stage=「故郷の帯」 noise+=0.14 intent=「深海大結晶と記憶振動を同期」 aimDCrystal=1976m knowledgeSyncCondition=0
+forced 大結晶の所・接触の記憶あり: L=0.962 dCrystal=0m stage=「接触した相手への注意（故郷の周期の海の身体）」 noise+=0.00 intent=「故郷の周期で、接触した相手を最後に見た場所へ」 aimDCrystal=0m knowledgeSyncCondition=1
+forced 離れた段0.88・接触の記憶あり: L=0.880 dCrystal=15112m stage=「接触した相手への注意（故郷の周期の海の身体）」 noise+=0.00 intent=「故郷の周期で、接触した相手を最後に見た場所へ」 aimDCrystal=15112m knowledgeSyncCondition=1
+natural beats=240 abyssals now=136 murk(+0.14) agent-beats=22203 by 136 individuals; of them L<0.82: 251, outside feed band: 0; knowledge-sync-condition agent-beats=21971
+distance to crystal while murk rises (m): min=933 p10=1305 median=2472 p90=6417 max=7452
+candidate 「地形の同じ升」: murk 0/22203 knowledge 0/21971 individuals 0/136
+candidate 「場所に着いた距離 60m」: murk 0/22203 knowledge 0/21971 individuals 0/136
+candidate 「共鳴が水中で届く距離 75m」: murk 0/22203 knowledge 0/21971 individuals 0/136
+candidate 「押す力が止まる距離 91.5m」: murk 0/22203 knowledge 0/21971 individuals 0/136
+candidate 「見える距離（deedSee） 150m」: murk 0/22203 knowledge 0/21971 individuals 0/136
+candidate 「大結晶の粗い升（霧・流れの効き=1）」: murk 0/22203 knowledge 0/21971 individuals 0/136
+candidate 「霧・流れの効き>0」: murk 22203/22203 knowledge 21971/21971 individuals 136/136
+candidate 「潮珀の届く範囲（効き1/e） 2135m」: murk 6973/22203 knowledge 6972/21971 individuals 63/136
+crystal deposits=0 receipts=0
