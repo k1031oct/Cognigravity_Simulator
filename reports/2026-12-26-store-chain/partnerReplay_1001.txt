@@ -1,0 +1,6 @@
+ab217 partner hold ON (recorded partner positions): real trip beats=142; replay reached feed band at beat-start #-1 (-1=never within real trip length); distFromBond at beat starts 26-152m
+ab217 partner hold OFF: real trip beats=142; replay reached feed band at beat-start #4 (-1=never within real trip length); distFromBond at beat starts 41-360m
+ab119 partner hold ON (recorded partner positions): real trip beats=187; replay reached feed band at beat-start #-1 (-1=never within real trip length); distFromBond at beat starts 35-147m
+ab119 partner hold OFF: real trip beats=187; replay reached feed band at beat-start #5 (-1=never within real trip length); distFromBond at beat starts 121-450m
+ab116 partner hold ON (recorded partner positions): real trip beats=90; replay reached feed band at beat-start #-1 (-1=never within real trip length); distFromBond at beat starts 66-89m
+ab116 partner hold OFF: real trip beats=90; replay reached feed band at beat-start #2 (-1=never within real trip length); distFromBond at beat starts 66-274m

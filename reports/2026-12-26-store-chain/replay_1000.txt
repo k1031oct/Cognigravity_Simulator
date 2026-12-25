@@ -1,0 +1,5 @@
+seed 1000: carry starts beat 146, motion rel=1 cos=1.000 v=(2.72e-5,-1.63e-5) detour=no amber=0 load=1.549
+from carry start, beat-judged arrival (as carryToStore): arrived=true beats=4 walked=1336m minDist=0m ticksWithin60=330; distance at beat ends 901,465,85,6
+from carry start, arrival judged every tick (counterfactual): arrived=true beats=3 walked=1271m
+SAMPLE (real moveAgent, <=200 beats): arrived 200/200; walked m p50=960 p90=1000 max=1005; beats p50=4 p90=4; arrived within 10 beats=200
+SAMPLE failures 0: passed within 60 m mid-beat=0; would arrive with per-tick arrival judgement=0; minDist p50=NaNm

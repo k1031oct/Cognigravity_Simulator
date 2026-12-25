@@ -1,0 +1,12 @@
+seed 1296 M=6100 cell=31.8x21.2m one-way directed edges in whole map=298864; sample: 0 points (band4 land level<=0.62 in homeland, sea dist<=1000m; 0 candidates tried)
+SCENE actual carry start: straight=1094m  directed start->base reach=true len8=1285m len4=1684m ratio8=1.18 (cells visited 5706); base->start reach=true len8=1306m; virtual walk arrived=false beats=2000 walked=650279m minDist=11m firstWithin60Beat=4 detoursBegun=309 handSwitches=0
+SCENE nearestAtLevel(base,0.88): straight=468m  directed start->base reach=true len8=1963m len4=2510m ratio8=4.19 (cells visited 12716); base->start reach=true len8=1963m; virtual walk arrived=true beats=9 walked=2401m minDist=12m firstWithin60Beat=8 detoursBegun=2 handSwitches=0
+SCENE base cell 3359204 shut=2 level=0.301 band=4
+pace 1: beat-judged arrived=false beats=2000 walked=650279m minD=11 sw=0 | tick-judged arrived=true walked=1281m
+pace 0.95: beat-judged arrived=false beats=2000 walked=650865m minD=11 sw=0 | tick-judged arrived=true walked=1281m
+pace 0.9: beat-judged arrived=false beats=2000 walked=603255m minD=11 sw=0 | tick-judged arrived=true walked=1281m
+pace 0.85: beat-judged arrived=false beats=2000 walked=562353m minD=11 sw=0 | tick-judged arrived=true walked=1281m
+pace 0.8: beat-judged arrived=false beats=2000 walked=561181m minD=11 sw=0 | tick-judged arrived=true walked=1280m
+pace 0.7: beat-judged arrived=false beats=2000 walked=494546m minD=11 sw=0 | tick-judged arrived=true walked=1279m
+pace 0.6: beat-judged arrived=false beats=2000 walked=441424m minD=11 sw=0 | tick-judged arrived=true walked=1279m
+pace 0.5: beat-judged arrived=false beats=2000 walked=364062m minD=11 sw=0 | tick-judged arrived=true walked=1278m
