@@ -1,0 +1,24 @@
+diff --git a/src/models/BandStages.ts b/src/models/BandStages.ts
+index bde79dc..bb0c4a2 100644
+--- a/src/models/BandStages.ts
++++ b/src/models/BandStages.ts
+@@ -29,7 +29,7 @@ import { nativeDailyNeed, naturalFoodAtHand } from '../engine/NativeMetabolism';
+ import { carryToStore, gatherSurplus } from '../engine/PlaceStoring';
+ import { APPETITE_SATIETY } from '../engine/PopulationCarryingCapacity';
+ import { AWAY_MIN_ENERGY } from './NativeSocialLife';
+-import { advanceBasePlan, aimAt } from '../engine/BaseBuilding';
++import { advanceBasePlan } from '../engine/BaseBuilding';
+ import { atGreatCrystal } from '../engine/GreatCrystal';
+ import { crystalPlace } from './GreatCrystalTypes';
+ import { groundFrom } from '../engine/JudgmentMeter';
+@@ -474,7 +474,9 @@ export function homeStage(c: JudgeCtx): Point2D | null {
+     bumpIndividual(state, '5 行き先:故郷の海の民:生まれつき知る大結晶のそばへ');
+     groundFrom('本能');
+     // 押す力が止まる距離は、着いたとみなす距離より広い。建築地へ向かう時と同じく、届くまで少し先を目指す
+-    return aimAt(agent, crystalPlace(state.greatCrystal), here);
++    const to = crystalPlace(state.greatCrystal);
++    const dd = Math.hypot(to.x - agent.x, to.y - agent.y);
++    return here || dd === 0 ? to : { x: to.x + ((to.x - agent.x) / dd) * TARGET_PUSH_STOP, y: to.y + ((to.y - agent.y) / dd) * TARGET_PUSH_STOP };
+   }
+   agent.intent = '無言の稜線で言語外共鳴';
+   return homeAim(c, '稜線の山の民');
