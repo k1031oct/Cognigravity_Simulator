@@ -96,6 +96,21 @@ export const FERTILE_START_RATIO = 0.2;
 export const FEMALE_FERTILE_END_RATIO = 0.6;
 export const MALE_FERTILE_END_RATIO = 0.8;
 /**
+ * 種族ごとの成人の線と、子を持てる窓の終わりの線。どれも本人の寿命（maxAge）に掛ける割合。
+ * 寿命が平均なら 山の民 4年・女12年／男16年、人間 12年・36年／48年、海の民 20年・60年／80年。
+ * 3種族とも同じ割合なのは、上の共通の割合を使い、寿命だけから導いているため
+ */
+export interface AgeLines {
+  adult: number;
+  femaleFertileEnd: number;
+  maleFertileEnd: number;
+}
+export const AGE_LINES: Record<Species, AgeLines> = {
+  highlander: { adult: FERTILE_START_RATIO, femaleFertileEnd: FEMALE_FERTILE_END_RATIO, maleFertileEnd: MALE_FERTILE_END_RATIO },
+  human: { adult: FERTILE_START_RATIO, femaleFertileEnd: FEMALE_FERTILE_END_RATIO, maleFertileEnd: MALE_FERTILE_END_RATIO },
+  abyssal: { adult: FERTILE_START_RATIO, femaleFertileEnd: FEMALE_FERTILE_END_RATIO, maleFertileEnd: MALE_FERTILE_END_RATIO },
+};
+/**
  * 寿命の平均（年）。個体の幅は変換前の相対半幅のまま（WorldAgent）：
  * 山の民 17.14〜22.86年、人間 49.41〜70.59年、海の民 85.71〜114.29年
  */

@@ -11,7 +11,7 @@
  *  - 材料：会話を聞いた（InformationPropagation.utter：声の届く範囲で本人の耳に届いた言葉。LEARN_PER_HEAR）・記録を読んだ（RecordedMedia）・
  *    その日に一緒にいた身内の言葉（Languages.processLanguages：その日に本人が見た母・父・伴侶。LEARN_COHABIT）。
  *    知覚していない人・世界の言葉の集計・種族の一覧表は読まない
- *  - 定着（2026-12-20 判断1・案1）：子が大人の線（FERTILE_START_RATIO。w4 の形成を記録する線と同じ既存の線）に達した時、
+ *  - 定着（2026-12-20 判断1・案1）：子が大人の線（AGE_LINES の adult。w4 の形成を記録する線と同じ既存の線）に達した時、
  *    その時点で本人の習熟がいちばん高い言葉（LanguageTypes.highestSkillLang。並べば最後に聞いた方＝話す言葉と同じ選び方）が
  *    母語になる（settleTongue）。量ではなく順位で決める。新しい線・速さ・倍率は置かない。
  *    大人の線の前は、案1のとおり現行の実用水準（PRACTICAL_UNDERSTANDING 0.8）に達した言葉が母語になる道も残る（Languages.gain）。
@@ -26,7 +26,7 @@
  *    （活動の日・貯蓄・物の物語など。経路ごとには数えず、1生活日の区切りの残りとして「未分離」で数える）
  *  - 推量（WInference.guessW）は「他人の W を推し量る」もので、本人の w4 そのものではない。ここでは既存の伝播・接触の経路が
  *    「本人の W を寄せる先」として本人の推量を使う部品をそのまま流用している（推量は本人が知覚した言動からしか作られない）
- *  - 決まる時：大人の線（FERTILE_START_RATIO。子を持てる年齢の始まり＝既存の大人の線）に達した時、それまでに蓄積が1件以上あれば
+ *  - 決まる時：大人の線（AGE_LINES の adult。子を持てる年齢の始まり＝既存の大人の線）に達した時、それまでに蓄積が1件以上あれば
  *    「形成が決まった」と記録する。蓄積0なら w4 は中立 0 のまま「未形成」と記録する。決まった後も w4 は大人と同じ既存の経路で動く
  *
  * 判断・行動はこの記録を読まない（記録は測定のため）。測定は FamilyMeter.bumpFamily の接頭辞「育ち:」。
@@ -35,7 +35,6 @@ import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import { langOf } from '../models/WorldAgent';
 import { LANG_SHORT, highestSkillLang, understanding, type LangId } from '../models/LanguageTypes';
-import { FERTILE_START_RATIO } from '../data/worldConstants';
 import { bumpFamily } from './FamilyMeter';
 import { isOwnDayBoundary } from './OwnDay';
 
@@ -117,12 +116,12 @@ export function settleTongue(state: SimulationWorldState, a: WorldAgent, lang: L
 }
 
 /**
- * 母語の定着を大人の線で見る（毎ティック。2026-12-20 判断1・案1）。未定着の子が大人の線（FERTILE_START_RATIO）を過ぎていて、
+ * 母語の定着を大人の線で見る（毎ティック。2026-12-20 判断1・案1）。未定着の子が大人の線（AGE_LINES の adult）を過ぎていて、
  * 習熟のある言葉があれば、いちばん高い言葉で定着する。読むのは本人の年齢・寿命と本人の習熟（langSkill・langHeard）だけ
  */
 function settleTongueAtAdultLine(state: SimulationWorldState, a: WorldAgent): void {
   if (a.species !== 'human' || a.tongueSettled !== false) return;
-  if (a.age / Math.max(1, a.maxAge) < FERTILE_START_RATIO) return;
+  if (!a.isAdultAge) return;
   const u = a.upbringing;
   const first = !!u && !u.tongueLineReached;
   if (u) u.tongueLineReached = true;
@@ -143,7 +142,7 @@ export function processUpbringing(state: SimulationWorldState): void {
     settleTongueAtAdultLine(state, a);
     if (!w4Open(a)) continue;
     const u = a.upbringing!;
-    const adult = a.age / Math.max(1, a.maxAge) >= FERTILE_START_RATIO;
+    const adult = a.isAdultAge;
     if (isOwnDayBoundary(a) || adult) {
       const rest = a.w[3] - u.w4DayStart - u.w4Attributed;
       if (Math.abs(rest) > 1e-12) {

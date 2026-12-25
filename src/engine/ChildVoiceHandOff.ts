@@ -16,7 +16,6 @@
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import { isSocialBeing } from '../models/SpeciesSociety';
-import { FERTILE_START_RATIO } from '../data/worldConstants';
 import { perceivesPerson } from './InterpreterSense';
 import { isAt } from './Venues';
 import { bumpFamily } from './FamilyMeter';
@@ -27,7 +26,7 @@ const P = '手渡し:声:';
 const bump = (state: SimulationWorldState, k: string, n = 1): void => bumpFamily(state, P + k, n);
 
 /** 測定の区分だけに使う（判断には使わない）：成人した子／未成年の子 */
-const ageLabel = (c: WorldAgent): string => (c.age / Math.max(1, c.maxAge) >= FERTILE_START_RATIO ? '成人した子' : '未成年の子');
+const ageLabel = (c: WorldAgent): string => (c.isAdultAge ? '成人した子' : '未成年の子');
 
 const isParentOf = (p: WorldAgent, c: WorldAgent): boolean => p !== c && (c.motherId === p.id || c.fatherId === p.id);
 

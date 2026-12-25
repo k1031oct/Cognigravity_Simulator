@@ -104,7 +104,7 @@ const R = '応え手:';
   const se = src('src/engine/SimulationEngine.ts');
   out.push(`C0. SimulationEngine の配線：processChildVoices(state) ${/processChildVoices\(state\)/.test(se)} ${ok(/processChildVoices\(state\)/.test(se))}`);
   const cvh = src('src/engine/ChildVoiceHandOff.ts');
-  const ageInDecision = /if\s*\([^)]*(age|FERTILE|mission|purchasedFoodShare)/.test(cvh);
+  const ageInDecision = /if\s*\([^)]*(age|FERTILE|isAdultAge|AGE_LINES|mission|purchasedFoodShare)/.test(cvh);
   out.push(`C0. 受け渡し側（ChildVoiceHandOff）の判断に年齢の線・買い課題・食料を買うかの条件：${ageInDecision ? 'あり' : 'なし'} ${ok(!ageInDecision)}`);
 }
 

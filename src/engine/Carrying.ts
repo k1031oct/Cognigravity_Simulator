@@ -93,7 +93,7 @@ const MARKET_MIN_DAYS = 0.75;
 
 const m = (state: SimulationWorldState, meters: number): number => metersToNorm(state.scale, meters);
 const toMeters = (state: SimulationWorldState, d: number): number => d / metersToNorm(state.scale, 1);
-const isAdult = (a: WorldAgent): boolean => a.age / Math.max(1, a.maxAge) >= 0.2 && a.workCapacity > 0;
+const isAdult = (a: WorldAgent): boolean => a.isAdultAge && a.workCapacity > 0;
 const fresh = (state: SimulationWorldState, p: { tick: number } | null): boolean => p !== null && state.tick - p.tick < MEMORY_TICKS;
 
 export function processCarrying(state: SimulationWorldState): void {
