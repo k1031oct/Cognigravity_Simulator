@@ -12,8 +12,8 @@ import { bumpFamily } from './FamilyMeter';
 export const JQ = '判断:';
 export const bumpJudgment = (state: SimulationWorldState, k: string, n = 1): void => bumpFamily(state, JQ + k, n);
 
-/** 判断材料の五つの分け方（指示の欄の名前そのまま） */
-export type Ground = '知覚した対象' | '最後に見た場所' | '本人の今いる位置＋帯' | '記憶' | '身体の状態';
+/** 判断材料の分け方（指示の欄の名前そのまま。「本能」は海の民が生まれつき知る大結晶の場所。2026-12-26） */
+export type Ground = '知覚した対象' | '最後に見た場所' | '本人の今いる位置＋帯' | '記憶' | '身体の状態' | '本能';
 
 let mark: Ground | null = null;
 

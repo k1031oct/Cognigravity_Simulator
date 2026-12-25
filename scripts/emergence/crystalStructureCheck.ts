@@ -6,12 +6,16 @@
  *   C2. 世界の状態の大結晶（state.greatCrystal）の位置が、地形の最も深い点と一致する
  *   C3. 大結晶の場・置き場を読む所は、地形（Geography）・大結晶の型・粗い層の場（CoarseField）・潮珀の偏り（AmberRise）・潮珀の浮かぶ所（FateAndMortalityProcessor）だけ。
  *       人物の判断の側のファイルは大結晶の場・置き場を読まない（場経由だけ）。state.greatCrystal の x・y を読む所がない
+ *       （2026-12-26 判断で、海の民の大結晶との同期に限り「人物の判断の側は読まない」を改めた。海の民は場所を生まれつき知り（本能）、
+ *        大結晶の型の crystalPlace を通して場所を使う。x・y を直接読む所は今もない。例外の広がりは C9 で見る）
  *   C4. 同じシードで同じ置き場・同じ大結晶の効き・同じ場（2つのエンジンを同じシードで 100 ティック進めて霧・流れが一致）。別のシードでは違う
  *   C5. 大結晶の効きは大結晶の升で 1、他の升はそれより小さい（届く範囲は流体の値から決まる）
  *   C6. 潮珀の浮かぶ x の、以前（0.15 + 0.7·u）からのずれ
  *   C7. 潮珀の届く範囲が専用の値から引かれ、流体の定数を参照していない：AmberRise.ts の import は地形だけ。
  *       流体の値（SPACE_MEDIA）を書き換えて場を作り直すと、霧・流れの効きは変わり、潮珀の効き・浮かぶ x は変わらない
  *   C8. 同じシードで同じ潮珀の浮かび方（2つのエンジンを同じシードで 300 ティック進めて結節が一致）
+ *   C9. 海の民の同期の例外が外へ広がっていない：大結晶の場所 crystalPlace を使う src のファイルは GreatCrystalTypes・GreatCrystal・BandStages だけ、
+ *       そばにいるかの atGreatCrystal は GreatCrystal・BandStages だけ
  *
  * 使い方: npx tsx scripts/emergence/crystalStructureCheck.ts
  */
@@ -113,6 +117,18 @@ const outside = hits.filter((h) => !ALLOWED.has(h.split(':')[0]));
 const filesHit = [...new Set(hits.map((h) => h.split(':')[0]))];
 check('C3. 大結晶の場・置き場を読む所', outside.length === 0, `${hits.length} 行・ファイル ${filesHit.join('・')}（許した5ファイルの外 ${outside.length}${outside.length ? '：' + outside.join(', ') : ''}）`);
 check('C3. state.greatCrystal の x・y を許した外で読む所', posReads.length === 0, `${posReads.length} 件${posReads.length ? '：' + posReads.join(', ') : ''}`);
+
+// C9
+for (const [name, users] of [
+  ['crystalPlace', ['src/engine/GreatCrystal.ts', 'src/models/BandStages.ts', 'src/models/GreatCrystalTypes.ts']],
+  ['atGreatCrystal', ['src/engine/GreatCrystal.ts', 'src/models/BandStages.ts']],
+] as [string, string[]][]) {
+  const re = new RegExp(`\\b${name}\\b`);
+  const found = files('src')
+    .filter((f) => re.test(readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')))
+    .sort();
+  check(`C9. ${name} を使う src のファイル`, found.join() === [...users].sort().join(), found.join('・'));
+}
 
 // C4
 {

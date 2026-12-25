@@ -285,7 +285,9 @@ const excursion = (att: WorldAgent | null, e: ReturnType<typeof entry> | null, o
   const near = atHome(H, entry(H, 5, 1, 0.30, 0.52));
   out.push(`   80mで見えている→相手の今の位置（${got(near)}）＝${ok(near.stage === NEW && Math.abs(near.x - H.x) < 1e-12 && Math.abs(near.y - H.y) < 1e-12)}`);
   const none = atHome(null, null);
-  out.push(`   関係記憶なし→故郷の帯へ（${got(none)}）＝${ok(toHome(none))}`);
+  // 2026-12-26 判断：故郷の段の海の身体は、帰還中・生理の線以下でなければ、故郷の帯ではなく生まれつき知る大結晶のそばへ向かう
+  const toCrystal = none.stage === '故郷の帯' && near2(none, state.greatCrystal) && !near2(none, H);
+  out.push(`   関係記憶なし→故郷の段で大結晶のそばへ（${got(none)}）＝${ok(toCrystal)}`);
   const heldKey = (why: string): string => `attn:帰還・生理で注意を抑えた:故郷の行き先:${why}`;
   for (const [label, opt, why] of [
     ['帰ろうとしている（homeward）', { hw: true }, '潮'],

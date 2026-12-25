@@ -1,28 +1,30 @@
 /**
  * 海の民の集合知：深海の大結晶（docs/species-deviation-spec-2026-12-10.md 3章）
  *
- * 海の民は深みへ戻り、大結晶と記憶振動を同期する。その時に、
+ * 「大結晶と同期する」とは、海の民が大結晶のそば（着いたとみなす距離 Venues.AT_VENUE_M）にいること（2026-12-26 判断）。
+ * そばにいる拍は、どの段で動いていても（注意・伴侶・反抗・越境・葬送を含む）同期が立ち、記憶振動で濁りが増える。
+ * その同期の上で、自分の番に
  *  - 預ける：自分の身で確かめた成功（裏付けのある成功1回以上・信頼度0.5以上）のいちばん確かな仮説を結晶に刻む
  *  - 受け取る：自分の覚えている問題と同じ単位の、結晶に刻まれた知識を1つ受け取る（照合は結晶の共鳴が行うので、
  *    知性の低い個体でも受け取れる。個体の知性は低いまま、記録で補う）
- * 伝わるのは深海への往復（生理）の中だけで、無条件の全体共有にはしない。知識は結晶という物と個体の記録に宿り、
+ * 伝わるのは大結晶のそばにいる者の間だけで、無条件の全体共有にはしない。知識は結晶という物と個体の記録に宿り、
  * 「海の民の知識レベル」のような集計値は世界の内側に持たない。乱数は使わない。
  */
 
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { Hypothesis } from '../models/LearningTypes';
-import type { CrystalRecord } from '../models/GreatCrystalTypes';
+import { crystalPlace, type CrystalRecord } from '../models/GreatCrystalTypes';
 import { addMoment } from '../models/SpeciesEndowment';
 import { addHypothesis, confidenceOf } from './LearningCycle';
 import { learningOf } from './LearningVectors';
-import { levelOf } from '../models/Geography';
+import { isAt } from './Venues';
+import { noteCausal } from './EmergenceMeter';
 
 /** 同期の番（id でずらす） */
 const SYNC_INTERVAL = 20;
-/** 大結晶と同期できる深さ（深淵海溝・外洋の帯） */
-/** 同期できる深さの地形の段（以前の y と同じ値） */
-const SYNC_LEVEL = 0.82;
+/** 同期の記憶振動で、そばにいる拍ごとに増える濁り（以前は BandStages の故郷の段で加えていた値） */
+const SYNC_NOISE = 0.14;
 /** 結晶に刻む条件 */
 const DEPOSIT_MIN_CONFIRMED = 1;
 const DEPOSIT_MIN_CONFIDENCE = 0.5;
@@ -102,13 +104,23 @@ function receive(state: SimulationWorldState, a: WorldAgent): void {
   addMoment(state.speciesTraits.crystalReceiverIntellect, a.effectiveIntellect);
 }
 
-/** 毎ティック：深みで大結晶と同期している海の民が、自分の番に知識を預け、受け取る */
+/** 大結晶のそばにいる（着いたとみなす距離の内）。呼ぶのは海の民の同期だけ */
+export function atGreatCrystal(state: SimulationWorldState, a: WorldAgent): boolean {
+  return isAt(state, a, crystalPlace(state.greatCrystal));
+}
+
+/**
+ * 毎ティック：大結晶のそばにいる海の民は全員、同期して濁りが増える（学習の有無・自分の番によらない）。
+ * 知識の預け・受け取りは、学習が働く世界で、本人の番（id でずらす）にだけ行う
+ */
 export function processGreatCrystal(state: SimulationWorldState): void {
-  if (!state.learning.enabled) return;
   const phase = state.tick % SYNC_INTERVAL;
   for (const a of state.agents) {
-    if (a.species !== 'abyssal' || a.id % SYNC_INTERVAL !== phase) continue;
-    if (a.cycleState !== 'home' || levelOf(a) < SYNC_LEVEL || a.isRebel) continue;
+    if (a.species !== 'abyssal' || !atGreatCrystal(state, a)) continue;
+    a.noise += SYNC_NOISE;
+    noteCausal(state, 'crystal:同期した拍');
+    noteCausal(state, `crystal:同期した拍:${a.cycleState}${a.isRebel ? ':反抗' : ''}${a.partnerId !== null ? ':伴侶あり' : ''}`);
+    if (!state.learning.enabled || a.id % SYNC_INTERVAL !== phase) continue;
     deposit(state, a);
     receive(state, a);
   }
