@@ -1,0 +1,9 @@
+exact シード 1000 日 1 人口 252 {"highlander":116,"abyssal":136,"human":0} 現れた 33 死亡 {"highlander":1,"abyssal":0,"human":0} 脅威の出現 2 傷 {"human":0,"abyssal":0,"highlander":6} d0c19c60786c3069 累計 37.5秒（拍の Tick 12.6秒）
+exact シード 1000 日 2 人口 274 {"highlander":123,"abyssal":151,"human":0} 現れた 58 死亡 {"highlander":4,"abyssal":0,"human":0} 脅威の出現 2 傷 {"human":0,"abyssal":0,"highlander":6} d79df8f58c9db95a 累計 78.5秒（拍の Tick 25.5秒）
+exact シード 1000 日 3 人口 283 {"highlander":120,"abyssal":163,"human":0} 現れた 80 死亡 {"highlander":17,"abyssal":0,"human":0} 脅威の出現 2 傷 {"human":0,"abyssal":0,"highlander":6} e3527951bfda7c71 累計 121.1秒（拍の Tick 39.8秒）
+exact シード 1000 日 4 人口 282 {"highlander":107,"abyssal":175,"human":0} 現れた 101 死亡 {"highlander":39,"abyssal":0,"human":0} 脅威の出現 2 傷 {"human":0,"abyssal":0,"highlander":6} d7319def718422d0 累計 164.4秒（拍の Tick 54.4秒）
+exact シード 1000 日 5 人口 275 {"highlander":90,"abyssal":185,"human":0} 現れた 122 死亡 {"highlander":66,"abyssal":1,"human":0} 脅威の出現 2 傷 {"human":0,"abyssal":0,"highlander":6} e2bccf9d88898e14 累計 207.4秒（拍の Tick 70.1秒）
+exact シード 1000 日 6 人口 263 {"highlander":76,"abyssal":187,"human":0} 現れた 145 死亡 {"highlander":99,"abyssal":3,"human":0} 脅威の出現 2 傷 {"human":0,"abyssal":0,"highlander":6} 1c61865e251b1057 累計 246.1秒（拍の Tick 83.5秒）
+exact シード 1000 日 7 人口 263 {"highlander":72,"abyssal":191,"human":0} 現れた 168 死亡 {"highlander":122,"abyssal":3,"human":0} 脅威の出現 3 傷 {"human":0,"abyssal":1,"highlander":6} 0382c9a8c8e69a70 累計 283.6秒（拍の Tick 96.4秒）
+exact シード 1000 日 8 人口 268 {"highlander":72,"abyssal":196,"human":0} 現れた 193 死亡 {"highlander":142,"abyssal":3,"human":0} 脅威の出現 3 傷 {"human":0,"abyssal":1,"highlander":6} 613706049d09f4fd 累計 320.3秒（拍の Tick 108.6秒）
+個体×Tick：毎 Tick で進めた 181434292、眠り 0、一歩 0

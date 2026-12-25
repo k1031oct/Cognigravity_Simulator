@@ -1,0 +1,11 @@
+exact シード 1000 日 1 人口 252 {"highlander":116,"abyssal":136,"human":0} 現れた 33 死亡 {"highlander":1,"abyssal":0,"human":0} 脅威の出現 2 傷 {"human":0,"abyssal":0,"highlander":6} d0c19c60786c3069 累計 59.9秒（拍の Tick 20.7秒）
+exact シード 1000 日 2 人口 274 {"highlander":123,"abyssal":151,"human":0} 現れた 58 死亡 {"highlander":4,"abyssal":0,"human":0} 脅威の出現 2 傷 {"human":0,"abyssal":0,"highlander":6} d79df8f58c9db95a 累計 116.4秒（拍の Tick 38.3秒）
+exact シード 1000 日 3 人口 283 {"highlander":120,"abyssal":163,"human":0} 現れた 80 死亡 {"highlander":17,"abyssal":0,"human":0} 脅威の出現 2 傷 {"human":0,"abyssal":0,"highlander":6} e3527951bfda7c71 累計 160.1秒（拍の Tick 53.0秒）
+exact シード 1000 日 4 人口 282 {"highlander":107,"abyssal":175,"human":0} 現れた 101 死亡 {"highlander":39,"abyssal":0,"human":0} 脅威の出現 2 傷 {"human":0,"abyssal":0,"highlander":6} d7319def718422d0 累計 202.5秒（拍の Tick 67.9秒）
+exact シード 1000 日 5 人口 275 {"highlander":90,"abyssal":185,"human":0} 現れた 122 死亡 {"highlander":66,"abyssal":1,"human":0} 脅威の出現 2 傷 {"human":0,"abyssal":0,"highlander":6} e2bccf9d88898e14 累計 243.7秒（拍の Tick 83.6秒）
+exact シード 1000 日 6 人口 263 {"highlander":76,"abyssal":187,"human":0} 現れた 145 死亡 {"highlander":99,"abyssal":3,"human":0} 脅威の出現 2 傷 {"human":0,"abyssal":0,"highlander":6} b2c0b9c43ff1a993 累計 279.4秒（拍の Tick 96.2秒）
+exact シード 1000 日 7 人口 264 {"highlander":73,"abyssal":191,"human":0} 現れた 168 死亡 {"highlander":121,"abyssal":3,"human":0} 脅威の出現 2 傷 {"human":0,"abyssal":0,"highlander":6} cf51ccd7ac1304bd 累計 315.1秒（拍の Tick 109.3秒）
+exact シード 1000 日 8 人口 275 {"highlander":79,"abyssal":196,"human":0} 現れた 193 死亡 {"highlander":135,"abyssal":3,"human":0} 脅威の出現 2 傷 {"human":0,"abyssal":0,"highlander":6} da36a52bcb85c4e6 累計 352.3秒（拍の Tick 122.2秒）
+exact シード 1000 日 9 人口 281 {"highlander":83,"abyssal":198,"human":0} 現れた 216 死亡 {"highlander":150,"abyssal":5,"human":0} 脅威の出現 2 傷 {"human":0,"abyssal":0,"highlander":6} 605428d5d4c4e5c8 累計 391.4秒（拍の Tick 135.8秒）
+exact シード 1000 日 10 人口 289 {"highlander":87,"abyssal":202,"human":0} 現れた 239 死亡 {"highlander":165,"abyssal":5,"human":0} 脅威の出現 2 傷 {"human":0,"abyssal":0,"highlander":6} 9793bb5e4ea9e5aa 累計 427.6秒（拍の Tick 148.2秒）
+個体×Tick：毎 Tick で進めた 229424335、眠り 0、一歩 0
