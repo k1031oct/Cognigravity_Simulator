@@ -1,0 +1,12 @@
+684c684
+< beat 76 tick 197 feltPhase high_tide | pair 2065.5m perceive hl>ab=0 ab>hl=0 contact=0 accrued=0 bond hl=15.10 ab=27.85
+---
+> beat 76 tick 197 feltPhase high_tide | pair 3021.0m perceive hl>ab=0 ab>hl=0 contact=0 accrued=0 bond hl=15.10 ab=27.85
+686c686
+<   ab pos(1.842,5.412) L=0.658 band=4:潮汐の坩堝 zone=tidal cycle=home homeward=none stage=接触した相手への注意（故郷の周期の海の身体） intent=「故郷の周期で、接触した相手を最後に見た場所へ」 target L=0.620 91m rel=1 moved=0.0m moveCosToPrevTarget=- detour=0 leave=0 energy=78.4 mist=1.000 wind=0.343 | dCrystal=4961m targetToCrystal=5047m cos=-0.945 pull=3.06e-20 amberPull=0.098
+---
+>   ab pos(1.863,5.711) L=0.843 band=6:深淵海溝・外洋 zone=umi cycle=home homeward=none stage=故郷の帯 intent=「深海大結晶と記憶振動を同期」 target L=0.880 402m rel=1 moved=415.3m moveCosToPrevTarget=1.000 detour=0 leave=0 energy=78.6 mist=0.999 wind=0.075 | dCrystal=3212m targetToCrystal=2843m cos=0.928 pull=1.31e-12 amberPull=0.222
+689c689
+< SUMMARY {"case":"E+90","seed":1000,"beats":76,"bonded":false,"contactBeats":38,"accruedBeats":38,"firstLost":2,"unmetDist":7,"unmetPerc":37,"maxBond":15.67,"endPairM":2065,"hlGenesis":"climbed","abClosestCrystalM":4681,"abEndCrystalM":4961,"hlClosestCrystalM":5043,"hlEndCrystalM":6136,"nearest088M":2320,"abEndL":0.658,"hlEndL":0.27,"events":0}
+---
+> SUMMARY {"case":"E+90","seed":1000,"beats":76,"bonded":false,"contactBeats":38,"accruedBeats":38,"firstLost":2,"unmetDist":7,"unmetPerc":37,"maxBond":15.67,"endPairM":3021,"hlGenesis":"climbed","abClosestCrystalM":3212,"abEndCrystalM":3212,"hlClosestCrystalM":5043,"hlEndCrystalM":6136,"nearest088M":2320,"abEndL":0.843,"hlEndL":0.27,"events":0}

@@ -1,0 +1,21 @@
+seed=1000 start=(1.841,5.398) stale=(1.935,5.627) dist=1510m staleL=0.652 startTick=0
+beat 1 cycle=home homeward=none L=0.652 fromStale=1510m satiety=89.9 energy=90.0 stage=接触した相手への注意（故郷の周期の海の身体）
+missed set: beat=5 tick=5 missed=5 fromStale=85m stage=故郷の帯
+beat 100 cycle=home homeward=none L=0.870 fromStale=914m satiety=77.5 energy=95.1 stage=故郷の帯
+beat 200 cycle=excursion homeward=none L=0.595 fromStale=196m satiety=80.0 energy=92.7 stage=越境中
+beat 300 cycle=excursion homeward=none L=0.593 fromStale=197m satiety=82.5 energy=93.8 stage=越境中
+beat 400 cycle=excursion homeward=none L=0.593 fromStale=197m satiety=70.0 energy=85.7 stage=越境中
+beat 500 cycle=home homeward=none L=0.870 fromStale=915m satiety=68.9 energy=86.1 stage=故郷の帯
+beat 600 cycle=home homeward=none L=0.870 fromStale=915m satiety=81.0 energy=81.1 stage=故郷の帯
+beat 700 cycle=home homeward=潮が引いた L=0.870 fromStale=914m satiety=68.5 energy=78.5 stage=故郷の帯
+beat 800 cycle=excursion homeward=none L=0.593 fromStale=197m satiety=71.0 energy=76.0 stage=越境中
+beat 900 cycle=excursion homeward=none L=0.594 fromStale=198m satiety=73.5 energy=77.0 stage=越境中
+beat 1000 cycle=excursion homeward=none L=0.593 fromStale=197m satiety=76.0 energy=73.9 stage=越境中
+beat 1100 cycle=home homeward=none L=0.870 fromStale=916m satiety=78.5 energy=70.8 stage=故郷の帯
+beat 1200 cycle=home homeward=none L=0.870 fromStale=914m satiety=81.0 energy=66.5 stage=故郷の帯
+beat 1300 cycle=home homeward=潮が引いた L=0.870 fromStale=915m satiety=68.5 energy=61.9 stage=故郷の帯
+beat 1400 cycle=excursion homeward=none L=0.595 fromStale=198m satiety=71.0 energy=59.4 stage=越境中
+beat 1500 cycle=excursion homeward=none L=0.593 fromStale=197m satiety=73.5 energy=60.4 stage=越境中
+ran=1500 alive=true minSatiety=61.9 minEnergy=58.3 beatsBelowLine=0 timesWentBelow=0 beatsOutsideFeedBand=737
+minDistToStale=85m firstBeatWithin100m=5 roundTrips=1 beatsWithin100mOfStaleSpot=1 missed=5 missedBeat=5 entries=1
+stages: 接触した相手への注意（故郷の周期の海の身体）=4 故郷の帯=740 越境中=756

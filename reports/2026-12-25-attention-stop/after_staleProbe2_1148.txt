@@ -1,0 +1,9 @@
+seed=1148 start=(1.966,5.783) stale=(2.179,5.906) dist=1500m staleL=0.668 startTick=0
+beat 1 cycle=home homeward=none L=0.653 fromStale=1500m satiety=89.9 energy=90.0 stage=接触した相手への注意（故郷の周期の海の身体）
+beat 100 cycle=home homeward=none L=0.696 fromStale=1219m satiety=77.5 energy=78.9 stage=接触した相手への注意（故郷の周期の海の身体）
+beat 200 cycle=excursion homeward=none L=0.648 fromStale=1381m satiety=71.6 energy=56.5 stage=越境中
+beat 300 cycle=home homeward=潮が引いた L=0.346 fromStale=3494m satiety=59.1 energy=25.9 stage=故郷の帯
+beat 400 cycle=home homeward=潮が引いた L=0.350 fromStale=3486m satiety=46.6 energy=2.4 stage=故郷の帯
+ran=405 alive=false minSatiety=46.1 minEnergy=0.9 beatsBelowLine=139 timesWentBelow=1 beatsOutsideFeedBand=314
+minDistToStale=816m firstBeatWithin100m=never roundTrips=0 beatsWithin100mOfStaleSpot=0 missed=none missedBeat=none entries=1
+stages: 接触した相手への注意（故郷の周期の海の身体）=150 越境中=121 故郷の帯=133

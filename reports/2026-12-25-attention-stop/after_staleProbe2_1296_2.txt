@@ -1,0 +1,21 @@
+seed=1296 start=(0.982,5.325) stale=(1.020,5.568) dist=1500m staleL=0.658 startTick=0
+beat 1 cycle=home homeward=none L=0.650 fromStale=1500m satiety=89.9 energy=90.0 stage=接触した相手への注意（故郷の周期の海の身体）
+missed set: beat=5 tick=5 missed=5 fromStale=85m stage=故郷の帯
+beat 100 cycle=home homeward=none L=0.871 fromStale=3072m satiety=77.5 energy=95.3 stage=故郷の帯
+beat 200 cycle=excursion homeward=none L=0.747 fromStale=3238m satiety=80.0 energy=99.2 stage=越境中
+beat 300 cycle=excursion homeward=none L=0.780 fromStale=3590m satiety=82.5 energy=100.0 stage=越境中
+beat 400 cycle=excursion homeward=none L=0.782 fromStale=3613m satiety=70.0 energy=100.0 stage=越境中
+beat 500 cycle=home homeward=none L=0.872 fromStale=3369m satiety=72.5 energy=100.0 stage=故郷の帯
+beat 600 cycle=home homeward=none L=0.872 fromStale=3369m satiety=75.0 energy=100.0 stage=故郷の帯
+beat 700 cycle=stranded homeward=none L=0.735 fromStale=3642m satiety=77.5 energy=100.0 stage=反抗（伴侶のない時）
+beat 800 cycle=stranded homeward=none L=0.735 fromStale=3642m satiety=80.0 energy=100.0 stage=反抗（伴侶のない時）
+beat 900 cycle=stranded homeward=none L=0.735 fromStale=3642m satiety=82.5 energy=100.0 stage=反抗（伴侶のない時）
+beat 1000 cycle=stranded homeward=none L=0.735 fromStale=3642m satiety=70.0 energy=100.0 stage=反抗（伴侶のない時）
+beat 1100 cycle=stranded homeward=none L=0.735 fromStale=3642m satiety=72.5 energy=99.2 stage=反抗（伴侶のない時）
+beat 1200 cycle=stranded homeward=none L=0.735 fromStale=3642m satiety=75.0 energy=100.0 stage=反抗（伴侶のない時）
+beat 1300 cycle=stranded homeward=none L=0.735 fromStale=3642m satiety=77.5 energy=100.0 stage=反抗（伴侶のない時）
+beat 1400 cycle=stranded homeward=none L=0.735 fromStale=3642m satiety=80.0 energy=100.0 stage=反抗（伴侶のない時）
+beat 1500 cycle=stranded homeward=none L=0.735 fromStale=3642m satiety=82.5 energy=100.0 stage=反抗（伴侶のない時）
+ran=1500 alive=true minSatiety=68.5 minEnergy=89.7 beatsBelowLine=0 timesWentBelow=0 beatsOutsideFeedBand=4
+minDistToStale=85m firstBeatWithin100m=5 roundTrips=1 beatsWithin100mOfStaleSpot=1 missed=5 missedBeat=5 entries=1
+stages: 接触した相手への注意（故郷の周期の海の身体）=4 故郷の帯=358 越境中=297 反抗（伴侶のない時）=841

@@ -1,0 +1,18 @@
+beat 1 cycle=home homeward=none L=0.652 fromSpot=0m satiety=89.9 energy=90.0 stage=故郷の帯
+beat 100 cycle=home homeward=none L=0.871 fromSpot=2236m satiety=77.5 energy=95.3 stage=故郷の帯
+beat 200 cycle=excursion homeward=none L=0.632 fromSpot=1666m satiety=80.0 energy=92.4 stage=越境中
+beat 300 cycle=excursion homeward=none L=0.594 fromSpot=1703m satiety=82.5 energy=93.4 stage=越境中
+beat 400 cycle=excursion homeward=none L=0.593 fromSpot=1704m satiety=70.0 energy=83.5 stage=越境中
+beat 500 cycle=home homeward=none L=0.870 fromSpot=2261m satiety=68.9 energy=83.8 stage=故郷の帯
+beat 600 cycle=home homeward=none L=0.870 fromSpot=2262m satiety=71.4 energy=79.2 stage=故郷の帯
+beat 700 cycle=home homeward=none L=0.870 fromSpot=2261m satiety=73.9 energy=76.7 stage=故郷の帯
+beat 800 cycle=excursion homeward=none L=0.593 fromSpot=1704m satiety=76.4 energy=74.1 stage=越境中
+beat 900 cycle=excursion homeward=none L=0.593 fromSpot=1703m satiety=63.9 energy=73.5 stage=越境中
+beat 1000 cycle=excursion homeward=none L=0.593 fromSpot=1704m satiety=76.0 energy=71.5 stage=越境中
+beat 1100 cycle=home homeward=none L=0.870 fromSpot=2262m satiety=78.5 energy=68.3 stage=故郷の帯
+beat 1200 cycle=home homeward=none L=0.870 fromSpot=2261m satiety=81.0 energy=65.7 stage=故郷の帯
+beat 1300 cycle=home homeward=潮が引いた L=0.870 fromSpot=2262m satiety=68.5 energy=61.2 stage=故郷の帯
+beat 1400 cycle=excursion homeward=none L=0.592 fromSpot=1703m satiety=71.0 energy=56.9 stage=越境中
+beat 1500 cycle=excursion homeward=none L=0.593 fromSpot=1704m satiety=73.5 energy=57.9 stage=越境中
+ran=1500 alive=true minSatiety=61.9 minEnergy=55.8 beatsBelowLine=0 timesWentBelow=0 beatsOutsideFeedBand=745 beatsWithin100mOfStaleSpot=1
+stages: 故郷の帯=734 越境中=766

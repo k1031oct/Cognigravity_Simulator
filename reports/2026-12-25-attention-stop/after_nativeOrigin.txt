@@ -1,0 +1,17 @@
+N0. 海・山の民を作る new WorldAgent 6 か所、どれも親を constructor に渡さない（state, rng で閉じる）：成立
+N0. NativeOrigin は乱数（rng・Math.random）を使わない：成立
+N0. recordOrigin の呼び出し（SimulationEngine／Fate／WorldLifecycle）：2／2／2 成立
+N1. 創世の第一世代 220 体：親の記録なし true、「記録なし（件）:創世」の計 220 成立
+N2. 再出現（highlander）：死んだ #1（female）の枠を #221 が置き換え true、記録 母 1／父 -1、片方だけ true、経路 再出現 成立
+N6. 再出現（highlander）の子の元 #1 は生きていない：成立
+N2. 再出現（abyssal）：死んだ #111（female）の枠を #222 が置き換え true、記録 母 111／父 -1、片方だけ true、経路 再出現 成立
+N6. 再出現（abyssal）の子の元 #111 は生きていない：成立
+N3. 原型 #223：母 222／父 -1、元は潮間帯（地形の段 0.4〜0.72）の海の民 #222（段=0.559）、片方だけ true 成立
+N3. 湧きの海の民 #224：母 -1／父 -1 成立
+N4. 原型（genesis=prototype、社会の担い手でない）は見直しに入らない：渡った 0 件 成立
+N4. 20m（知覚 true・在場 true）：手袋が渡った 1 件、子の手袋 true、計「親子経路:手渡し（見直し）:手袋が渡った:原型:highlander」1 成立
+N4. 6km（知覚 false）：渡った 0 件、子の手袋 false 成立
+N5. 声を聞き取った元の海の民（20m・知覚・在場）：塩貨を渡した親 1、子の塩貨 500.000 成立
+N5. 声を聞き取ったとして渡しても（6km・知覚 false）：渡した親 0、子の塩貨 0 成立
+
+不成立 0 件
