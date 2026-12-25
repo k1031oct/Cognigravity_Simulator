@@ -1,0 +1,21 @@
+birthChain exit=0 sec=338 :: 
+biome exit=0 sec=15 :: 
+terrain exit=0 sec=43 :: 
+occlusion exit=0 sec=25 :: 
+sight exit=0 sec=18 :: 
+organization exit=0 sec=15 :: 
+medicine exit=0 sec=90 :: 
+society exit=0 sec=14 :: 
+history exit=0 sec=14 :: 
+ledger exit=0 sec=15 :: 
+information exit=1 sec=16 :: Error: 検証失敗: 潮珀共鳴が水の中で遠くへ届きません
+relation exit=1 sec=14 :: Error: 検証失敗: 関係値の正負が非対称の重みに合いません（継承 0.170・財力 0.088）
+space exit=1 sec=27 :: Error: 検証失敗: 谷に霧が残っていません（谷 0.08・平野 0.11）
+caveIn exit=1 sec=16 :: Error: 検証失敗: 見た人の学習の問題になっていない、または見えない人が見たことになっています
+learning exit=1 sec=14 :: Error: 検証失敗: 塩化と霧の毒（同じ閾値超過型）の類似が知性で分かれません: 0.838 / 0.977
+skill exit=1 sec=16 :: Error: 検証失敗: 稼いでいる人から技を教われません
+concept exit=1 sec=15 :: Error: 検証失敗: 飢えを減らした概念が定着せず、名前が付きません（使われた undefined・前 undefined・後 undefined）
+necessities exit=1 sec=17 :: Error: 検証失敗: 曝露の失敗のあと、衣も住まいも作られていません
+speciesSociety exit=1 sec=15 :: Error: 検証失敗: 海の民の学習が種族別に数えられません: {"human":0,"abyssal":1,"highlander":0}
+carrying exit=1 sec=16 :: Error: 検証失敗: 運び売り 2 回目が成功しません
+done

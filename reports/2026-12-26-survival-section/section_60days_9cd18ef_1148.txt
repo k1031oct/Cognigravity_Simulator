@@ -1,0 +1,75 @@
+# 生き残りの区間（創世の世界を何も強制せず進める。脅威も人も取り除かない）
+  seed 1148：創世の民220人（highlander 110・abyssal 110・human 0。住人 220人）。長老の年齢/寿命 0.200000・N0=301258拍・N=301440拍（3.44年）
+     最も早い種族：highlander（創世の民110人、うち開始の時点にいる110人）。いちばん早く届く人は id 1・寿命 1506287拍。期限 301440拍・予算 14400拍
+     240拍（1日）：人口 highlander 119・abyssal 135・human 0 ｜ 生きている創世の民 highlander 110・abyssal 109・human 0 ｜ 領域の住人 32・31・23・22・19・18・14・11・10・7・7 ｜ 72f41b5141734d05
+     480拍（2日）：人口 highlander 123・abyssal 148・human 0 ｜ 生きている創世の民 highlander 104・abyssal 107・human 0 ｜ 領域の住人 36・33・25・24・23・20・13・11・9・6・5 ｜ e0488f3d053763c5
+     720拍（3日）：人口 highlander 125・abyssal 154・human 0 ｜ 生きている創世の民 highlander 96・abyssal 101・human 0 ｜ 領域の住人 39・35・27・25・21・18・11・11・8・6・4 ｜ 484f258087d5a8e4
+     960拍（4日）：人口 highlander 112・abyssal 155・human 0 ｜ 生きている創世の民 highlander 74・abyssal 91・human 0 ｜ 領域の住人 41・35・29・28・24・10・10・7・6・6・5・4・4 ｜ 5c131cac2521e914
+     1200拍（5日）：人口 highlander 110・abyssal 163・human 0 ｜ 生きている創世の民 highlander 68・abyssal 87・human 0 ｜ 領域の住人 42・36・32・30・21・10・9・7・6・5・4・4・2 ｜ 350f52bdd0a0d840
+     1440拍（6日）：人口 highlander 108・abyssal 169・human 0 ｜ 生きている創世の民 highlander 59・abyssal 82・human 0 ｜ 領域の住人 43・38・33・31・27・11・7・5・5・5・4・3・2 ｜ 44e482d568d9b81f
+     1680拍（7日）：人口 highlander 108・abyssal 175・human 0 ｜ 生きている創世の民 highlander 53・abyssal 80・human 0 ｜ 領域の住人 45・38・33・33・32・13・6・6・5・4・4・2・2 ｜ 85f8ba1f1a74fb81
+     1920拍（8日）：人口 highlander 108・abyssal 184・human 0 ｜ 生きている創世の民 highlander 47・abyssal 78・human 0 ｜ 領域の住人 49・40・34・34・32・15・6・6・4・4・3・2・2 ｜ 24c9bc4b25fb90ce
+     2160拍（9日）：人口 highlander 106・abyssal 187・human 0 ｜ 生きている創世の民 highlander 42・abyssal 77・human 0 ｜ 領域の住人 49・42・34・32・32・15・8・6・4・3・2・2 ｜ 1dcb7c5916efd905
+     2400拍（10日）：人口 highlander 109・abyssal 189・human 0 ｜ 生きている創世の民 highlander 37・abyssal 75・human 0 ｜ 領域の住人 50・44・35・33・33・15・8・7・5・3・3・3・1 ｜ 36f7ac06197fd0c0
+     2640拍（11日）：人口 highlander 109・abyssal 191・human 0 ｜ 生きている創世の民 highlander 35・abyssal 75・human 0 ｜ 領域の住人 50・44・36・33・33・15・8・8・4・3・2・2 ｜ 984835ca48b4e2b2
+     2880拍（12日）：人口 highlander 108・abyssal 191・human 0 ｜ 生きている創世の民 highlander 31・abyssal 74・human 0 ｜ 領域の住人 49・45・37・33・30・15・8・7・3・3・3 ｜ 2cc6956a2fc0e37c
+     3120拍（13日）：人口 highlander 115・abyssal 193・human 0 ｜ 生きている創世の民 highlander 29・abyssal 73・human 0 ｜ 領域の住人 49・45・38・36・33・15・9・7・3・3・3 ｜ 12cb8cc445f4216a
+     3360拍（14日）：人口 highlander 111・abyssal 194・human 0 ｜ 生きている創世の民 highlander 26・abyssal 72・human 0 ｜ 領域の住人 48・46・38・35・35・15・7・6・3・2・2 ｜ 98a1cbd9752a559c
+     3600拍（15日）：人口 highlander 114・abyssal 198・human 0 ｜ 生きている創世の民 highlander 23・abyssal 72・human 0 ｜ 領域の住人 49・46・40・39・36・16・7・6・3・2・1 ｜ b9da0079239ec056
+     3840拍（16日）：人口 highlander 109・abyssal 199・human 0 ｜ 生きている創世の民 highlander 19・abyssal 71・human 0 ｜ 領域の住人 50・47・41・39・36・16・7・6・3・2 ｜ d414480efeaab4a4
+     4080拍（17日）：人口 highlander 106・abyssal 201・human 0 ｜ 生きている創世の民 highlander 17・abyssal 69・human 0 ｜ 領域の住人 50・47・40・37・35・17・7・6・3・1 ｜ d4eb276aab2df808
+     4320拍（18日）：人口 highlander 105・abyssal 202・human 0 ｜ 生きている創世の民 highlander 15・abyssal 69・human 0 ｜ 領域の住人 48・48・41・37・31・17・8・7・3 ｜ 2296be59826fc018
+     4560拍（19日）：人口 highlander 108・abyssal 200・human 0 ｜ 生きている創世の民 highlander 13・abyssal 67・human 0 ｜ 領域の住人 50・45・40・36・33・17・8・7・3 ｜ 108b6cf6fd5c3dcf
+     4800拍（20日）：人口 highlander 108・abyssal 190・human 0 ｜ 生きている創世の民 highlander 12・abyssal 63・human 0 ｜ 領域の住人 49・43・35・35・32・17・9・6・3 ｜ ef3db25b98fa547b
+     5040拍（21日）：人口 highlander 104・abyssal 190・human 0 ｜ 生きている創世の民 highlander 9・abyssal 61・human 0 ｜ 領域の住人 49・43・35・34・32・19・9・6・3 ｜ 9ab4210292054216
+     5280拍（22日）：人口 highlander 109・abyssal 191・human 0 ｜ 生きている創世の民 highlander 9・abyssal 59・human 0 ｜ 領域の住人 50・40・35・34・33・20・9・8・3 ｜ d2c1fbb7b2b6bc06
+     5520拍（23日）：人口 highlander 114・abyssal 191・human 0 ｜ 生きている創世の民 highlander 8・abyssal 59・human 0 ｜ 領域の住人 50・39・38・35・34・22・9・8・3 ｜ d83b07c87a72b9e5
+     5760拍（24日）：人口 highlander 113・abyssal 192・human 0 ｜ 生きている創世の民 highlander 8・abyssal 59・human 0 ｜ 領域の住人 49・40・35・35・32・22・12・9・3 ｜ f40df5e55343ce93
+     6000拍（25日）：人口 highlander 117・abyssal 195・human 0 ｜ 生きている創世の民 highlander 8・abyssal 59・human 0 ｜ 領域の住人 51・41・35・35・32・22・12・10・6・3 ｜ 94f3c3741dc4cac3
+     6240拍（26日）：人口 highlander 120・abyssal 199・human 0 ｜ 生きている創世の民 highlander 8・abyssal 59・human 0 ｜ 領域の住人 52・41・40・36・32・22・14・9・6・3 ｜ f13aa5a6973a4594
+     6480拍（27日）：人口 highlander 120・abyssal 202・human 0 ｜ 生きている創世の民 highlander 8・abyssal 59・human 0 ｜ 領域の住人 52・41・40・39・33・22・14・8・6・3 ｜ b92e39e64613ba68
+     6720拍（28日）：人口 highlander 121・abyssal 206・human 0 ｜ 生きている創世の民 highlander 7・abyssal 59・human 0 ｜ 領域の住人 52・42・42・39・33・22・15・7・6・3 ｜ 50903a2717d6def5
+     6960拍（29日）：人口 highlander 114・abyssal 209・human 0 ｜ 生きている創世の民 highlander 7・abyssal 59・human 0 ｜ 領域の住人 53・42・40・40・35・21・16・8・6・3 ｜ e343259ccfab306b
+     7200拍（30日）：人口 highlander 113・abyssal 210・human 0 ｜ 生きている創世の民 highlander 7・abyssal 59・human 0 ｜ 領域の住人 53・43・42・40・35・21・17・7・4・3 ｜ ccdb1960ffb9e826
+     7440拍（31日）：人口 highlander 119・abyssal 211・human 0 ｜ 生きている創世の民 highlander 6・abyssal 59・human 0 ｜ 領域の住人 52・47・43・40・36・21・17・7・6・3 ｜ dde1793436b2354e
+     7680拍（32日）：人口 highlander 112・abyssal 214・human 0 ｜ 生きている創世の民 highlander 6・abyssal 59・human 0 ｜ 領域の住人 52・43・43・38・37・24・17・6・4・3 ｜ aed4d157e53d6162
+     7920拍（33日）：人口 highlander 116・abyssal 215・human 0 ｜ 生きている創世の民 highlander 6・abyssal 58・human 0 ｜ 領域の住人 53・43・41・37・36・26・17・5・4・3 ｜ 1e91d2957086dff0
+     8160拍（34日）：人口 highlander 116・abyssal 214・human 0 ｜ 生きている創世の民 highlander 5・abyssal 56・human 0 ｜ 領域の住人 54・45・42・37・36・26・16・5・3・2 ｜ 87201a3b8bbf5d47
+     8400拍（35日）：人口 highlander 111・abyssal 215・human 0 ｜ 生きている創世の民 highlander 5・abyssal 55・human 0 ｜ 領域の住人 54・42・40・38・37・27・16・7・4・3・1 ｜ 250dcd7afc4bf73e
+     8640拍（36日）：人口 highlander 103・abyssal 218・human 0 ｜ 生きている創世の民 highlander 5・abyssal 55・human 0 ｜ 領域の住人 56・40・39・39・38・28・15・5・4・3 ｜ 502b5440b194eac5
+     8880拍（37日）：人口 highlander 102・abyssal 221・human 0 ｜ 生きている創世の民 highlander 5・abyssal 55・human 0 ｜ 領域の住人 56・41・40・39・38・29・15・4・4・3 ｜ 6d51ed70a6e84eca
+     9120拍（38日）：人口 highlander 101・abyssal 225・human 0 ｜ 生きている創世の民 highlander 5・abyssal 55・human 0 ｜ 領域の住人 57・42・40・39・35・29・15・3・3・2 ｜ a76e3e84822f895f
+     9360拍（39日）：人口 highlander 99・abyssal 229・human 0 ｜ 生きている創世の民 highlander 5・abyssal 55・human 0 ｜ 領域の住人 60・43・41・39・31・29・15・3・3・3 ｜ 7993b9f4bc1bff75
+     9600拍（40日）：人口 highlander 99・abyssal 234・human 0 ｜ 生きている創世の民 highlander 5・abyssal 55・human 0 ｜ 領域の住人 60・45・41・40・30・30・15・3・3・2 ｜ 6e9f39ca6107bf93
+     9840拍（41日）：人口 highlander 99・abyssal 231・human 0 ｜ 生きている創世の民 highlander 5・abyssal 52・human 0 ｜ 領域の住人 62・45・39・38・31・29・15・3・3・2 ｜ d4589cb1bcff0836
+     10080拍（42日）：人口 highlander 91・abyssal 233・human 0 ｜ 生きている創世の民 highlander 5・abyssal 52・human 0 ｜ 領域の住人 62・46・40・39・29・29・15・3・2・1 ｜ 92694dbb7d0d4cda
+     10320拍（43日）：人口 highlander 98・abyssal 235・human 0 ｜ 生きている創世の民 highlander 5・abyssal 50・human 0 ｜ 領域の住人 63・46・41・39・34・28・15・3・3 ｜ a434b5fd0d99b683
+     10560拍（44日）：人口 highlander 99・abyssal 237・human 0 ｜ 生きている創世の民 highlander 5・abyssal 48・human 0 ｜ 領域の住人 63・48・42・39・32・27・15・3・2 ｜ 9013fbe65850148e
+     10800拍（45日）：人口 highlander 100・abyssal 231・human 0 ｜ 生きている創世の民 highlander 5・abyssal 46・human 0 ｜ 領域の住人 61・48・42・36・31・27・15・3・2 ｜ 0e55e68e91a8ae87
+     11040拍（46日）：人口 highlander 101・abyssal 229・human 0 ｜ 生きている創世の民 highlander 5・abyssal 46・human 0 ｜ 領域の住人 61・47・42・36・28・26・15・3・2 ｜ c00b02c6526907ee
+     11280拍（47日）：人口 highlander 104・abyssal 226・human 0 ｜ 生きている創世の民 highlander 5・abyssal 45・human 0 ｜ 領域の住人 61・45・42・36・28・25・15・6・5・3 ｜ 446e9c14df0cdaf5
+     11520拍（48日）：人口 highlander 106・abyssal 223・human 0 ｜ 生きている創世の民 highlander 5・abyssal 44・human 0 ｜ 領域の住人 60・45・42・35・27・24・15・5・5・3 ｜ 739f5edac35852bd
+     11760拍（49日）：人口 highlander 109・abyssal 223・human 0 ｜ 生きている創世の民 highlander 5・abyssal 44・human 0 ｜ 領域の住人 60・45・42・35・29・24・15・5・4・3 ｜ 62466f6d22d07b90
+     12000拍（50日）：人口 highlander 115・abyssal 223・human 0 ｜ 生きている創世の民 highlander 5・abyssal 44・human 0 ｜ 領域の住人 60・45・42・35・35・24・15・6・3・3 ｜ 3ebf3c4b4ecf2625
+     12240拍（51日）：人口 highlander 117・abyssal 221・human 0 ｜ 生きている創世の民 highlander 5・abyssal 44・human 0 ｜ 領域の住人 60・44・42・35・35・23・15・5・3・3 ｜ 3e71e624e19222e9
+     12480拍（52日）：人口 highlander 119・abyssal 221・human 0 ｜ 生きている創世の民 highlander 5・abyssal 44・human 0 ｜ 領域の住人 60・44・42・35・35・23・15・6・3・3 ｜ da487fed43725850
+     12720拍（53日）：人口 highlander 113・abyssal 218・human 0 ｜ 生きている創世の民 highlander 5・abyssal 44・human 0 ｜ 領域の住人 59・43・42・36・35・22・15・6・3・3 ｜ 66ffe6e60ed15c4a
+     12960拍（54日）：人口 highlander 113・abyssal 217・human 0 ｜ 生きている創世の民 highlander 5・abyssal 44・human 0 ｜ 領域の住人 59・43・42・34・34・22・15・5・3・3 ｜ e01d1c17d4c18ebd
+     13200拍（55日）：人口 highlander 112・abyssal 217・human 0 ｜ 生きている創世の民 highlander 5・abyssal 44・human 0 ｜ 領域の住人 59・43・42・34・31・22・15・5・4・3 ｜ 144e4ff6c71e9345
+     13440拍（56日）：人口 highlander 115・abyssal 216・human 0 ｜ 生きている創世の民 highlander 5・abyssal 44・human 0 ｜ 領域の住人 59・43・41・34・34・22・15・6・5・4・3 ｜ 0104d6965ad871a2
+     13680拍（57日）：人口 highlander 115・abyssal 216・human 0 ｜ 生きている創世の民 highlander 5・abyssal 44・human 0 ｜ 領域の住人 59・43・41・36・34・22・15・5・5・5・3 ｜ f7a5485b423db54e
+     13920拍（58日）：人口 highlander 116・abyssal 216・human 0 ｜ 生きている創世の民 highlander 5・abyssal 44・human 0 ｜ 領域の住人 59・43・41・36・34・22・15・6・5・4・3 ｜ 23c6bebded173988
+     14160拍（59日）：人口 highlander 113・abyssal 216・human 0 ｜ 生きている創世の民 highlander 5・abyssal 44・human 0 ｜ 領域の住人 59・43・41・35・34・22・15・6・5・3・3 ｜ aa94e63c2ac31e34
+     14400拍（60日）：人口 highlander 113・abyssal 216・human 0 ｜ 生きている創世の民 highlander 5・abyssal 44・human 0 ｜ 領域の住人 59・43・41・36・34・22・15・6・6・3・3 ｜ 02aeb88fa7219459
+     打ち切り 14400拍（60.00日）：未判定（年齢（最も早い種族の創世の民5人が生きていて、住人の年齢/寿命は最大 0.008830／必要 0.200000）。領域・人数は判定の時点まで見ない）
+     いちばん早く届くはずの創世の民 id 1：1399拍に亡くなった（体力が尽きた（食料値15以上））
+     最も早い種族の創世の民が半分以下になった拍：1597拍（6.65日）。残り 5/110人
+     最も早い種族の創世の民の死因：体力が尽きた（食料値15以上） 90・傷 7・飢え（食料値15未満で体力が尽きた） 5・霧化 3
+     仮想計算（死亡率を一定とみなした外挿。判定には使わない）highlanderの創世の民：死亡105／延べ288043人・拍 → 1人が 301440拍を生きる見込み 1.897e-48
+     仮想計算（死亡率を一定とみなした外挿。判定には使わない）abyssalの創世の民：死亡66／延べ886144人・拍 → 1人が 301440拍を生きる見込み 1.776e-10
+     - seed 1148：14400拍で未判定（まだ決まっていない：年齢（最も早い種族の創世の民5人が生きていて、住人の年齢/寿命は最大 0.008830／必要 0.200000）。領域・人数は判定の時点まで見ない）
+[未判定] 生き残りの区間：0/1例が通過（最も早い種族の創世の民が長老の年齢に届いた時点で、住人20人以上の領域がある）。未判定 1例（通過にも不通過にも数えない）
+
+real	75m17.758s
+user	76m47.675s
+sys	0m38.558s
