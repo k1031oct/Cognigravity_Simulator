@@ -61,7 +61,15 @@
 
 ### 部品別
 
-（集計中：language と venue の2部品が測定中。ほかは終わっている）
+変更後で28部品を走らせ、**通過17、失敗11。** 失敗の11本は以前の報告にある既知の部品と同じ顔ぶれ。
+
+| 結果 | 部品 |
+| --- | --- |
+| 通過（17） | 出生の鎖、連続バイオリズム（6,500拍、最小人口は山31・海110）、シード再現性、society、organization、history、ledger、biome、terrain、occlusion、medicine、sight、desire、speciesTraits、language、player、ロアWiki |
+| 失敗・既知（11） | information、relation、space、caveIn、learning、skill、concept、speciesSociety、necessities、carrying、venue |
+
+- 23部品は基準の `f8ea834` でも走らせ、失敗の内容を含めて出力が一致した。
+- 残りの5部品（連続バイオリズム・シード再現性・desire・speciesTraits・player）は変更後だけで走らせた。
 
 ### その他
 
@@ -71,7 +79,7 @@
 - 決定性：自然走行・出生の鎖が2回一致。シード再現性（3,000拍×2）も通過
 - 型チェック：失敗は既存の3件だけ（`scripts/emergence/socialRemainderStructureCheck.ts`）。新規0
 - `vite build`：成功
-- 合流後の main での出生の鎖：測定中
+- 報告の push の前に、並行した main の変更を合流した（`2a93cae`、競合なし）。合流後は型チェック（既存の3件だけ）・`vite build`・出生の鎖（全区間通過）を確かめた。**ほかの測定は合流前の版の値**
 
 ## 4. 検証していない項目
 
