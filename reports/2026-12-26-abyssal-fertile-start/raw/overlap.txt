@@ -1,0 +1,40 @@
+# 今の線（AGE_LINES の fertileStart）
+A-23d2799:318-153	abyssal(female)×highlander(male)	始まり 7.144年	終わり 15.889年	幅 8.745
+A-23d2799:324-232	highlander(female)×abyssal(male)	始まり 7.927年	終わり 10.303年	幅 2.376
+A-23d2799:334-242	abyssal(female)×highlander(male)	始まり 6.968年	終わり 17.890年	幅 10.922
+A-23d2799:336-219	abyssal(female)×highlander(male)	始まり 9.065年	終わり 17.764年	幅 8.700
+A-23d2799:320-220	abyssal(female)×highlander(male)	始まり 7.808年	終わり 17.875年	幅 10.067
+A-23d2799:354-189	highlander(female)×abyssal(male)	始まり 7.285年	終わり 11.041年	幅 3.756
+A-23d2799:359-255	abyssal(female)×highlander(male)	始まり 7.398年	終わり 13.973年	幅 6.575
+A-23d2799:366-180	abyssal(female)×highlander(male)	始まり 7.190年	終わり 17.353年	幅 10.164
+A-23d2799:368-187	abyssal(female)×highlander(male)	始まり 7.070年	終わり 14.657年	幅 7.587
+A-ff01476:291-122	abyssal(female)×highlander(male)	始まり 7.208年	終わり 15.852年	幅 8.644
+A-ff01476:320-222	abyssal(female)×highlander(male)	始まり 8.409年	終わり 15.826年	幅 7.417
+A-ff01476:319-159	highlander(female)×abyssal(male)	始まり 7.099年	終わり 13.243年	幅 6.144
+A-ff01476:345-246	abyssal(female)×highlander(male)	始まり 8.875年	終わり 14.464年	幅 5.590
+A-ff01476:348-124	highlander(female)×abyssal(male)	始まり 7.564年	終わり 11.450年	幅 3.886
+A-ff01476:368-220	abyssal(female)×highlander(male)	始まり 7.804年	終わり 16.190年	幅 8.386
+A-ff01476:372-255	highlander(female)×abyssal(male)	始まり 6.851年	終わり 12.655年	幅 5.804
+重なる組 16/16・幅0.75年以上 16/16
+重なる組の幅：上側の中央値 7.587年・中央2値の平均 7.502年（n=16）
+重なる組の始まり：上側の中央値 7.398年・中央2値の平均 7.342年（n=16）・最も早い始まり 6.851年
+# 以前の始まり（3種族とも成人の線 0.2）
+A-23d2799:318-153	abyssal(female)×highlander(male)	始まり 17.876年	終わり 15.889年	幅 なし（-1.988）
+A-23d2799:324-232	highlander(female)×abyssal(male)	始まり 19.834年	終わり 10.303年	幅 なし（-9.531）
+A-23d2799:334-242	abyssal(female)×highlander(male)	始まり 17.435年	終わり 17.890年	幅 0.455
+A-23d2799:336-219	abyssal(female)×highlander(male)	始まり 22.679年	終わり 17.764年	幅 なし（-4.915）
+A-23d2799:320-220	abyssal(female)×highlander(male)	始まり 19.539年	終わり 17.875年	幅 なし（-1.664）
+A-23d2799:354-189	highlander(female)×abyssal(male)	始まり 18.235年	終わり 11.041年	幅 なし（-7.193）
+A-23d2799:359-255	abyssal(female)×highlander(male)	始まり 18.511年	終わり 13.973年	幅 なし（-4.538）
+A-23d2799:366-180	abyssal(female)×highlander(male)	始まり 17.996年	終わり 17.353年	幅 なし（-0.643）
+A-23d2799:368-187	abyssal(female)×highlander(male)	始まり 17.697年	終わり 14.657年	幅 なし（-3.040）
+A-ff01476:291-122	abyssal(female)×highlander(male)	始まり 18.034年	終わり 15.852年	幅 なし（-2.182）
+A-ff01476:320-222	abyssal(female)×highlander(male)	始まり 21.040年	終わり 15.826年	幅 なし（-5.214）
+A-ff01476:319-159	highlander(female)×abyssal(male)	始まり 17.767年	終わり 13.243年	幅 なし（-4.524）
+A-ff01476:345-246	abyssal(female)×highlander(male)	始まり 22.204年	終わり 14.464年	幅 なし（-7.740）
+A-ff01476:348-124	highlander(female)×abyssal(male)	始まり 18.931年	終わり 11.450年	幅 なし（-7.481）
+A-ff01476:368-220	abyssal(female)×highlander(male)	始まり 19.534年	終わり 16.190年	幅 なし（-3.344）
+A-ff01476:372-255	highlander(female)×abyssal(male)	始まり 17.149年	終わり 12.655年	幅 なし（-4.494）
+重なる組 1/16・幅0.75年以上 0/16
+重なる組の幅：上側の中央値 0.455年・中央2値の平均 0.455年（n=1）
+重なる組の始まり：上側の中央値 17.435年・中央2値の平均 17.435年（n=1）・最も早い始まり 17.435年

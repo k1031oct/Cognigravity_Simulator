@@ -33,6 +33,7 @@ import type { Dwelling } from './NecessityTypes';
 import { GRUDGE_BASE_TICKS } from '../data/conflictsAndCommunities';
 import {
   AGE_LINES,
+  WORK_CAPACITY_START_RATIO,
   FEMALE_BIRTH_RATIO,
   LIFESPAN_YEARS,
   VIGOR_COMBAT_BONUS,
@@ -638,8 +639,8 @@ export class WorldAgent {
   /** 年齢だけで決まる働ける力（閉じ込めを見ない。workCapacity の年齢の線そのもの） */
   public get ageWorkCapacity(): number {
     const r = this.age / Math.max(1, this.maxAge);
-    if (r < 0.08) return 0;
-    if (r < 0.2) return 0.3 + 0.7 * ((r - 0.08) / 0.12);
+    if (r < WORK_CAPACITY_START_RATIO) return 0;
+    if (r < 0.2) return 0.3 + 0.7 * ((r - WORK_CAPACITY_START_RATIO) / 0.12);
     if (r < 0.7) return 1;
     return Math.max(0.4, 1 - 0.6 * ((r - 0.7) / 0.3));
   }
@@ -655,13 +656,13 @@ export class WorldAgent {
   }
 
   /**
-   * 子を持てる年齢か。寿命に対する年齢の割合で、本人の種族の成人の線から、性別ごとの終わりの線の手前まで
-   * （AGE_LINES。今は3種族とも 20% から、女性は 60%、男性は 80% まで）。
+   * 子を持てる年齢か。寿命に対する年齢の割合で、本人の種族の窓の始まり（fertileStart）から、性別ごとの終わりの線の手前まで
+   * （AGE_LINES。始まりは山の民・人間が成人の線と同じ 20%、海の民は 8%。終わりは女性は 60%、男性は 80%）。
    */
   public get isFertile(): boolean {
     const r = this.age / Math.max(1, this.maxAge);
     const lines = AGE_LINES[this.species];
-    return r >= lines.adult && r < (this.sex === 'female' ? lines.femaleFertileEnd : lines.maleFertileEnd);
+    return r >= lines.fertileStart && r < (this.sex === 'female' ? lines.femaleFertileEnd : lines.maleFertileEnd);
   }
 
   /** 相手と子を持てる組み合わせか（異性で、互いに子を持てる年齢） */

@@ -1,11 +1,14 @@
 /**
  * 人間が生まれるまでの鎖を区間に分けて確かめる（**実走の事例ではない**。組を各区間の入口の状態に置く）
  *
- *  形成（二人が伴侶になる）→ 拠点（子の領域に住処が整う）→ 懐胎（胎が始まり育つ）→ 出生
+ *  年齢（窓の重なり。異種）→ 形成（二人が伴侶になる）→ 拠点（子の領域に住処が整う）→ 懐胎（胎が始まり育つ）→ 出生
  *
  * 懐胎は 0.75 年（HUMAN_GESTATION_TICKS 拍）で、短い実行では人間は生まれない。年単位の実行はせず、区間ごとに入口を置いて
  * src の実際の処理を stepBeat で通し、出口の条件が満たされるかを見る。
  *  - 組は異種（山の民×海の民）と人間同士の2種類
+ *  - 年齢の区間だけは、0歳どうしの二人に同じ拍数 N（両方が子を持てる年齢になる最小の生活日の倍数）を足した強制の入口を置く。
+ *    変えるのは age だけ（機械的に確かめる）。二人が N 拍を生き延び、伴侶のまま拠点を持ってそばにいることは、ここでは確かめない。
+ *    他の区間は年齢を寿命の30%に置く
  *  - どの区間でも：二人（と生まれた子）以外の個体は毎拍取り除き、脅威は消す（孤立させた組）
  *  - 前の区間の出口は次の区間の入口として強制する（強制した内容は出力に書く）
  *  - 止まった区間は、満たされなかった条件を名指しする。条件を1つ外した対照が、その条件の名で止まることも確かめる
@@ -32,9 +35,10 @@ import { canBond, gestationRate } from '../src/engine/PopulationCarryingCapacity
 import { meterOf } from '../src/engine/EmergenceMeter';
 import { addFood, getSpeciesDefinition, preservedFoodTotal, rawFoodTotal } from '../src/models/EcosystemGrid';
 import { FORCE_REFERENCE_SIDE_M } from '../src/models/AgentMotion';
-import { FERTILE_START_RATIO, HUMAN_BOND_THRESHOLD, HUMAN_GESTATION_TICKS, LIFESPAN_YEARS, SOCIAL_TIDE_TICKS } from '../src/data/worldConstants';
+import { AGE_LINES, HUMAN_BOND_THRESHOLD, HUMAN_GESTATION_TICKS, LIFESPAN_YEARS, SOCIAL_TIDE_TICKS } from '../src/data/worldConstants';
 import { FOOD_DAY_TICKS } from '../src/data/ecologyAndIndustries';
 import { PRESERVED_FOOD_ITEMS } from '../src/data/foodItems';
+import { BEATS_PER_YEAR } from '../src/data/timeScale';
 import { stepBeat } from './timescale/clock';
 
 declare const process: { argv: string[]; exitCode?: number };
@@ -268,6 +272,40 @@ const holdApart = (w: Pair): Force => {
   return { hold: holdAt(w) };
 };
 
+// ── 年齢（窓の重なり） ──
+/** 0歳どうしの二人の窓の重なり（拍）。from は遅いほうの始まり、to は早いほうの終わり。N は両方が子を持てる年齢になる最小の生活日の倍数 */
+function ageWindow(w: Pair): { from: number; to: number; N: number } {
+  const both = [w.f, w.m];
+  const from = Math.max(...both.map((a) => a.maxAge * AGE_LINES[a.species].fertileStart));
+  const to = Math.min(...both.map((a) => a.maxAge * (a.sex === 'female' ? AGE_LINES[a.species].femaleFertileEnd : AGE_LINES[a.species].maleFertileEnd)));
+  return { from, to, N: Math.ceil(from / FOOD_DAY_TICKS) * FOOD_DAY_TICKS };
+}
+
+/** 世界と乱数の中身（個体の age を除く） */
+function withoutAge(w: Pair): string {
+  return JSON.stringify([w.state, (w.engine as unknown as { rng: unknown }).rng], function (this: unknown, key: string, v: unknown) {
+    if (key === 'age' && this instanceof WorldAgent) return undefined;
+    return v instanceof Map || v instanceof Set ? [...v] : v;
+  });
+}
+
+/** 二人の age を同じ値にし、変わったのが age だけであることを確かめる */
+function setAges(w: Pair, age: number): void {
+  const before = withoutAge(w);
+  w.f.age = age;
+  w.m.age = age;
+  if (withoutAge(w) !== before) throw new Error('検証失敗: 年齢の入口で age 以外が変わっています');
+}
+
+/** 二人の isFertile が、age を替えたときにどうなるか（置いた age は元に戻す） */
+function bothFertileAt(w: Pair, age: number): boolean {
+  const saved = [w.f.age, w.m.age];
+  w.f.age = w.m.age = age;
+  const ok = w.f.isFertile && w.m.isFertile;
+  [w.f.age, w.m.age] = saved;
+  return ok;
+}
+
 // ── 形成 ──
 function formation(w: Pair, force: Force = {}, beats = FORM_BEATS): Result {
   const unmet = new Unmet();
@@ -437,7 +475,52 @@ export function runBirthChainVerification(): void {
   log('# 出生の鎖の区間ごとの確認（強制した状態。実走の事例ではない。二人と生まれた子以外は毎拍取り除き、脅威は消す）');
 
   // 年齢はどの区間でも置いている（寿命の30%）。実走では年齢は拍ごとに1増え、創世の海・山の民は0から始まる
-  log(`年齢の前提：組は寿命の30%に置く。子を持てる年齢（寿命の${FERTILE_START_RATIO * 100}%）まで、0歳からは 山の民 約${LIFESPAN_YEARS.highlander * FERTILE_START_RATIO}年・海の民 約${LIFESPAN_YEARS.abyssal * FERTILE_START_RATIO}年・人間 約${LIFESPAN_YEARS.human * FERTILE_START_RATIO}年かかり、この待ちは区間に含めていない`);
+  const startText = (label: string, s: 'highlander' | 'abyssal' | 'human'): string => `${label} 寿命の${Math.round(AGE_LINES[s].fertileStart * 100)}%（約${+(LIFESPAN_YEARS[s] * AGE_LINES[s].fertileStart).toFixed(1)}年）`;
+  log(`年齢の前提：形成から出生までの区間は組を寿命の30%に置く。子を持てる年齢の始まりは ${startText('山の民', 'highlander')}・${startText('海の民', 'abyssal')}・${startText('人間', 'human')}で、0歳からのこの待ちはそれらの区間に含めていない。異種の年齢は「年齢（窓の重なり）」の区間で、強制した入口として扱う`);
+
+  // ── 年齢（窓の重なり） ──
+  {
+    const agePair = (seed: number, highlanderMother: boolean): Pair => {
+      const w = place('異種', { seed, highlanderMother });
+      forceBase(w);
+      return w;
+    };
+    let notAdult = 0;
+    let trialN = 0;
+    const trials = SEEDS.flatMap((seed) => [true, false].map((highlanderMother) => {
+      const w = agePair(seed, highlanderMother);
+      const { from, to, N } = ageWindow(w);
+      const ab = w.f.species === 'abyssal' ? w.f : w.m;
+      const label = `seed ${seed}・母=${highlanderMother ? '山の民' : '海の民'}・N=${N}拍（${(N / BEATS_PER_YEAR).toFixed(2)}年）・窓の重なり ${((to - from) / BEATS_PER_YEAR).toFixed(2)}年`;
+      if (from >= to) {
+        const unmet = new Unmet();
+        unmet.add(['年齢']);
+        return { label, r: { ok: false, beats: 0, unmet, detail: '窓が重ならない' } };
+      }
+      if (!bothFertileAt(w, N) || bothFertileAt(w, N - FOOD_DAY_TICKS)) throw new Error(`検証失敗: N=${N} が両方が子を持てる年齢になる最小の生活日の倍数ではありません`);
+      setAges(w, N);
+      trialN++;
+      if (!ab.isAdultAge) notAdult++;
+      return { label: `${label}・海の民の成人の線の${ab.isAdultAge ? '後' : '前'}`, r: gestation(w, 0) };
+    }));
+    stage('年齢（窓の重なり）', '異種', `拠点の出口（partnerId と二人の拠点を直接置く）に、0歳どうし（創世0歳どうし）の二人の age へ同じ N を足した値を置く（age 以外の世界と乱数は置く前と一致）。この入口は「二人が0歳から N 拍（X年。N と年数は例ごと）を生き延びて、伴侶のままで、拠点を持ち、そばにいること」の代わり。それはここでは確かめていない`, trials);
+    log(`     N の時点で海の民は成人の線の前（isAdultAge が偽）：${notAdult}/${trialN}例（成人の線は子を持てる年齢の始まりとは別）`);
+
+    const early = agePair(SEEDS[0], true);
+    const w0 = ageWindow(early);
+    setAges(early, w0.N - FOOD_DAY_TICKS);
+    log(`     対照の入口（seed ${SEEDS[0]}・母=山の民）：age=${w0.N - FOOD_DAY_TICKS}。窓の重なりの始まり ${w0.from.toFixed(1)}拍まで ${(w0.from - (w0.N - FOOD_DAY_TICKS)).toFixed(1)}拍`);
+    control('異種・年齢・N より1生活日早い', gestation(early, 0), '年齢');
+    const line = AGE_LINES.abyssal.fertileStart;
+    try {
+      const old = agePair(SEEDS[0], true);
+      setAges(old, ageWindow(old).N);
+      AGE_LINES.abyssal.fertileStart = AGE_LINES.abyssal.adult;
+      control('異種・年齢・海の民の窓の始まりを成人の線にする', gestation(old, 0), '年齢');
+    } finally {
+      AGE_LINES.abyssal.fertileStart = line;
+    }
+  }
 
   // ── 形成 ──
   const crossEntrances: Entrance[] = SEEDS.flatMap((seed, i) => [

@@ -94,7 +94,7 @@ export function behaveNascentHighlander(agent: WorldAgent, state: SimulationWorl
       agent.genesisTimer = 0;
       agent.role = '山の民（意識を得たばかり・登る前）';
       noteIgnition(state, '意識を得た');
-      noteIgnition(state, agent.isFertile ? '意識を得た時:子を持てる年齢' : agent.age < agent.maxAge * AGE_LINES[agent.species].adult ? '意識を得た時:子を持てる年齢の前' : '意識を得た時:子を持てる年齢の後');
+      noteIgnition(state, agent.isFertile ? '意識を得た時:子を持てる年齢' : agent.age < agent.maxAge * AGE_LINES[agent.species].fertileStart ? '意識を得た時:子を持てる年齢の前' : '意識を得た時:子を持てる年齢の後');
       noteIgnition(state, '意識を得た時の年齢比の和', agent.age / Math.max(1, agent.maxAge));
       // 意識の主は、意識が満ちたティックに触れていた、いま知覚している海の民か潮珀の結節（近いほう）
       const masterAb = seen.o && seen.d <= dNode ? seen.o : null;
@@ -209,7 +209,7 @@ function noteAwareOf(state: SimulationWorldState, h: WorldAgent, o: WorldAgent |
   noteIgnition(state, '意識を得た時:主の濁りの和', o.noise);
   noteIgnition(state, `意識を得た時:主が${o.sex !== h.sex ? '異性' : '同性'}`);
   if (o.partnerId !== null) noteIgnition(state, '意識を得た時:主に既に伴侶あり');
-  noteIgnition(state, `意識を得た時:主が${o.isFertile ? '子を持てる年齢' : o.age < o.maxAge * AGE_LINES[o.species].adult ? '子を持てる年齢の前' : '子を持てる年齢の後'}`);
+  noteIgnition(state, `意識を得た時:主が${o.isFertile ? '子を持てる年齢' : o.age < o.maxAge * AGE_LINES[o.species].fertileStart ? '子を持てる年齢の前' : '子を持てる年齢の後'}`);
   if (o.cooldown > 0) noteIgnition(state, '意識を得た時:主が出産後の冷却中');
   if (o.formerHuman) noteIgnition(state, '意識を得た時:主が元人間');
   if (o.sex !== h.sex && o.partnerId === null && o.cooldown === 0 && !o.formerHuman) noteIgnition(state, '意識を得た時:主と結ばれうる（異性・無伴侶・冷却なし・元人間でない）');

@@ -91,24 +91,28 @@ export const FRONT_ENERGY_LOSS = 0.21;
 export const FRONT_NOISE_GAIN = 0.08;
 /** 生まれる子が女性である割合（女性を男性より5ポイント多くする：女性52.5%・男性47.5%） */
 export const FEMALE_BIRTH_RATIO = 0.525;
-/** 子を持てる年齢（寿命に対する割合）。一人前になってから、女性は60%・男性は80%まで */
+/** 成人の線と、山の民・人間の子を持てる年齢の始まり（寿命に対する割合）。終わりは女性は60%・男性は80%まで */
 export const FERTILE_START_RATIO = 0.2;
 export const FEMALE_FERTILE_END_RATIO = 0.6;
 export const MALE_FERTILE_END_RATIO = 0.8;
+/** 寿命に対する、働ける力が出る線。WorldAgent.ageWorkCapacity が使う既存の割合で、海の民の子を持てる年齢の始まりにも使う */
+export const WORK_CAPACITY_START_RATIO = 0.08;
 /**
- * 種族ごとの成人の線と、子を持てる窓の終わりの線。どれも本人の寿命（maxAge）に掛ける割合。
- * 寿命が平均なら 山の民 4年・女12年／男16年、人間 12年・36年／48年、海の民 20年・60年／80年。
- * 3種族とも同じ割合なのは、上の共通の割合を使い、寿命だけから導いているため
+ * 種族ごとの成人の線（adult）と、子を持てる窓の始まり（fertileStart）・終わりの線。どれも本人の寿命（maxAge）に掛ける割合。
+ * 寿命が平均なら、山の民 4年・人間 12年で成人し、同時に子を持てる窓が始まる（終わりは 女12年／男16年、36年／48年）。
+ * 海の民は成人が 20年、窓の始まりは働ける力が出る線の 8年（終わりは 女60年／男80年のまま。2026-12-26 利用者の判断）。
+ * 成人の線は3種族とも同じ割合
  */
 export interface AgeLines {
   adult: number;
+  fertileStart: number;
   femaleFertileEnd: number;
   maleFertileEnd: number;
 }
 export const AGE_LINES: Record<Species, AgeLines> = {
-  highlander: { adult: FERTILE_START_RATIO, femaleFertileEnd: FEMALE_FERTILE_END_RATIO, maleFertileEnd: MALE_FERTILE_END_RATIO },
-  human: { adult: FERTILE_START_RATIO, femaleFertileEnd: FEMALE_FERTILE_END_RATIO, maleFertileEnd: MALE_FERTILE_END_RATIO },
-  abyssal: { adult: FERTILE_START_RATIO, femaleFertileEnd: FEMALE_FERTILE_END_RATIO, maleFertileEnd: MALE_FERTILE_END_RATIO },
+  highlander: { adult: FERTILE_START_RATIO, fertileStart: FERTILE_START_RATIO, femaleFertileEnd: FEMALE_FERTILE_END_RATIO, maleFertileEnd: MALE_FERTILE_END_RATIO },
+  human: { adult: FERTILE_START_RATIO, fertileStart: FERTILE_START_RATIO, femaleFertileEnd: FEMALE_FERTILE_END_RATIO, maleFertileEnd: MALE_FERTILE_END_RATIO },
+  abyssal: { adult: FERTILE_START_RATIO, fertileStart: WORK_CAPACITY_START_RATIO, femaleFertileEnd: FEMALE_FERTILE_END_RATIO, maleFertileEnd: MALE_FERTILE_END_RATIO },
 };
 /**
  * 寿命の平均（年）。個体の幅は変換前の相対半幅のまま（WorldAgent）：

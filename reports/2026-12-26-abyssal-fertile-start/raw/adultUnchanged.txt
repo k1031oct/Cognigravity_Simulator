@@ -1,0 +1,53 @@
+highlander：確認した年齢の点 30000。isFertile の不一致 0（偽→真 0・真→偽 0・海の民の[8%,20%)の偽→真でないもの 0）
+human：確認した年齢の点 30000。isFertile の不一致 0（偽→真 0・真→偽 0・海の民の[8%,20%)の偽→真でないもの 0）
+abyssal：確認した年齢の点 30000。isFertile の不一致 4920（偽→真 4920・真→偽 0・海の民の[8%,20%)の偽→真でないもの 0）
+変更前の式との不一致（全種族の合計）：isAdultAge 0・isRationPriority 0・ageWorkCapacity 0・tooYoungToWork 0
+[OK] 成人の線に依る式は不変。isFertile の違いは海の民の[8%,20%)の偽→真だけ
+## isAdultAge
+src/engine/Carrying.ts:96  const isAdult = (a: WorldAgent): boolean => a.isAdultAge && a.workCapacity > 0;
+src/engine/ChildVoice.ts:5［コメント］  * isAdultCitizen（WorldAgent.isAdultAge＝age/maxAge ≥ 種族の成人の線）でない者には立たないので、未成年の子には声の起点がなかった。
+src/engine/ChildVoiceHandOff.ts:29  const ageLabel = (c: WorldAgent): string => (c.isAdultAge ? '成人した子' : '未成年の子');
+src/engine/Construction.ts:44  const isAdult = (a: WorldAgent): boolean => a.isAdultAge && a.workCapacity > 0;
+src/engine/Desires.ts:75  const isAdult = (a: WorldAgent): boolean => isSocialBeing(a) && a.isAdultAge;
+src/engine/FoodMarket.ts:24  if (!a.isAdultAge) return 0;
+src/engine/Gatherings.ts:45  const isAdult = (a: WorldAgent): boolean => a.isAdultAge && a.workCapacity > 0;
+src/engine/Languages.ts:89  if (a.langSkill[lang] >= PRACTICAL_UNDERSTANDING && !a.isAdultAge) settleTongue(state, a, lang, '実用水準（大人の線の前）');
+src/engine/MissionSystem.ts:121  a.isAdultAge
+src/engine/NativeOrigin.ts:34  const minor = (c: WorldAgent): boolean => !c.isAdultAge;
+src/engine/QuestBoard.ts:51  const isAdult = (a: WorldAgent): boolean => a.isAdultAge && a.workCapacity > 0;
+src/engine/RecordedMedia.ts:217  return isSocialBeing(a) && !a.isMute && a.w[1] > WRITER_MIN_W2 && a.isAdultAge && !speaksNoWords(a);
+src/engine/SocialInstitutions.ts:52  const isAdult = (a: WorldAgent): boolean => a.isAdultAge && a.workCapacity > 0;
+src/engine/SocietySystem.ts:55  const isAdult = (a: WorldAgent): boolean => a.isAdultAge && a.workCapacity > 0;
+src/engine/Upbringing.ts:124  if (!a.isAdultAge) return;
+src/engine/Upbringing.ts:145  const adult = a.isAdultAge;
+src/models/WorldAgent.ts:654  public get isAdultAge(): boolean {
+src/models/WorldAgent.ts:711  return this.sex === 'female' || !this.isAdultAge;
+## isFertile
+src/engine/WorldProcesses.ts:113  if (near && mother.isFertile) notePairStage(state, pre, '伴侶:母が子を持てる年齢', 12, a, p);
+src/engine/WorldProcesses.ts:116  const ageOk = mother.isFertile && (!isCross || father.isFertile);
+src/models/AgentInteraction.ts:435  if (a.isFertile && b.isFertile) notePairStage(state, pre, '双方子を持てる年齢', 3, a, b);
+src/models/AgentInteraction.ts:438  noteIgnition(state, `意識直後:蓄積中に年齢前:${!a.isFertile && !b.isFertile ? '双方' : !a.isFertile ? '山の民' : '海の民'}`);
+src/models/AgentInteraction.ts:446  if (!a.isFertile || !b.isFertile) {
+src/models/AgentInteraction.ts:447  noteIgnition(state, `${pre.slice(4)}:年齢で落ちた:${!a.isFertile && !b.isFertile ? '双方' : !a.isFertile ? '山の民' : '海の民'}`);
+src/models/AgentInteraction.ts:493  if (!a.isFertile || !b.isFertile) return;
+src/models/NascentBody.ts:97  noteIgnition(state, agent.isFertile ? '意識を得た時:子を持てる年齢' : agent.age < agent.maxAge * AGE_LINES[agent.species].fertileStart ? '意識を得た時:子を持てる年齢の前' : '意識を得た時:子を持てる年齢
+src/models/NascentBody.ts:152  if (agent.isFertile) noteIgnition(state, '意識:佇むTick:本人が子を持てる年齢');
+src/models/NascentBody.ts:212  noteIgnition(state, `意識を得た時:主が${o.isFertile ? '子を持てる年齢' : o.age < o.maxAge * AGE_LINES[o.species].fertileStart ? '子を持てる年齢の前' : '子を持てる年齢の後'}`);
+src/models/WorldAgent.ts:662  public get isFertile(): boolean {
+src/models/WorldAgent.ts:670  return this.sex !== other.sex && this.isFertile && other.isFertile;
+## AGE_LINES
+src/data/worldConstants.ts:112  export const AGE_LINES: Record<Species, AgeLines> = {
+src/engine/Upbringing.ts:14［コメント］  *  - 定着（2026-12-20 判断1・案1）：子が大人の線（AGE_LINES の adult。w4 の形成を記録する線と同じ既存の線）に達した時、
+src/engine/Upbringing.ts:29［コメント］  *  - 決まる時：大人の線（AGE_LINES の adult＝既存の大人の線。子を持てる年齢の始まり fertileStart とは別で、海の民では子を持てる年齢が先に始まる）に達した時、それまでに蓄積が1件以上あれば
+src/engine/Upbringing.ts:119［コメント］  * 母語の定着を大人の線で見る（毎ティック。2026-12-20 判断1・案1）。未定着の子が大人の線（AGE_LINES の adult）を過ぎていて、
+src/models/NascentBody.ts:20  import { AGE_LINES } from '../data/worldConstants';
+src/models/NascentBody.ts:97  noteIgnition(state, agent.isFertile ? '意識を得た時:子を持てる年齢' : agent.age < agent.maxAge * AGE_LINES[agent.species].fertileStart ? '意識を得た時:子を持てる年齢の前' : '意識を得た時:子を持てる年齢
+src/models/NascentBody.ts:212  noteIgnition(state, `意識を得た時:主が${o.isFertile ? '子を持てる年齢' : o.age < o.maxAge * AGE_LINES[o.species].fertileStart ? '子を持てる年齢の前' : '子を持てる年齢の後'}`);
+src/models/UpbringingTypes.ts:15［コメント］  /** w4 の形成が決まったティック（-1＝まだ）と、その時の値。大人の線（AGE_LINES の adult）で、蓄積が1件以上あれば決まる */
+src/models/UpbringingTypes.ts:24［コメント］  /** 大人の線（AGE_LINES の adult）に達したか（母語の定着を見る線。2026-12-20 判断1 案1） */
+src/models/WorldAgent.ts:35  AGE_LINES,
+src/models/WorldAgent.ts:122［コメント］  * 母語が定着したか。出生した人間の子は false で生まれ、大人の線（AGE_LINES の adult）に達した時に、出生後に本人が聞いて覚えた
+src/models/WorldAgent.ts:653［コメント］  /** 成人の線（本人の種族の AGE_LINES.adult。寿命に対する割合）に達しているか */
+src/models/WorldAgent.ts:655  return this.age / Math.max(1, this.maxAge) >= AGE_LINES[this.species].adult;
+src/models/WorldAgent.ts:660［コメント］  * （AGE_LINES。始まりは山の民・人間が成人の線と同じ 20%、海の民は 8%。終わりは女性は 60%、男性は 80%）。
+src/models/WorldAgent.ts:664  const lines = AGE_LINES[this.species];
