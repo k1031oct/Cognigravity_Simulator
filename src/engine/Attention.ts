@@ -129,8 +129,8 @@ function pullTo(state: SimulationWorldState, a: WorldAgent, id: number): number 
 }
 
 /**
- * 海の民の越境中の行き先の基準：注意対象がいて、見えていればその相手の今の位置、見えていなければ最後に見た場所。
- * 関係記憶がない時（または最後に見た場所の記録がない時）は null＝既存の越境の形のまま
+ * 海の民の行き先の基準（越境中と、帰還・生理の線に当たらない故郷の周期）：注意対象がいて、見えていればその相手の今の位置、見えていなければ最後に見た場所。
+ * 関係記憶がない時（または最後に見た場所の記録がない時）は null＝呼ぶ側の段の既存の形のまま（越境の帯・故郷の帯）
  */
 export function excursionDestination(state: SimulationWorldState, a: WorldAgent): { x: number; y: number; visible: boolean; att: Attention } | null {
   const att = attentionOf(state, a);

@@ -175,14 +175,14 @@ export function noteLingerAttention(state: SimulationWorldState, kind: string): 
   noteCausal(state, `attn:滞留:${kind}`);
 }
 
-/** 海の民の越境中の行き先（本人の今いる所から帯へ＝関係記憶なし（2026-12-20 その12 までは id と tick の固定式）／見えている注意対象／最後に見た場所） */
-export function noteExcursionDestination(state: SimulationWorldState, a: WorldAgent, src: '本人の今いる所から帯へ' | '見えている注意対象' | '最後に見た場所', att: Attention | null): void {
-  noteCausal(state, `attn:越境先:${src}`);
+/** 海の民の越境中（place を渡せば故郷の周期）の行き先（本人の今いる所から帯へ＝関係記憶なし（2026-12-20 その12 までは id と tick の固定式）／見えている注意対象／最後に見た場所） */
+export function noteExcursionDestination(state: SimulationWorldState, a: WorldAgent, src: '本人の今いる所から帯へ' | '見えている注意対象' | '最後に見た場所', att: Attention | null, place = '越境先'): void {
+  noteCausal(state, `attn:${place}:${src}`);
   if (!att) return;
   const e = a.bondWith.find((x) => x.id === att.id);
   if (e) {
     const v = e.v * Math.exp(-(state.tick - e.t) / 1000);
-    noteCausal(state, `attn:越境先の基準になった蓄積の今の値:${v < 0.01 ? '<0.01' : v < 0.1 ? '0.01〜0.1' : v < 1 ? '0.1〜1' : v < 5 ? '1〜5' : '5以上'}`);
+    noteCausal(state, `attn:${place}の基準になった蓄積の今の値:${v < 0.01 ? '<0.01' : v < 0.1 ? '0.01〜0.1' : v < 1 ? '0.1〜1' : v < 5 ? '1〜5' : '5以上'}`);
   }
   if (src !== '最後に見た場所') return;
   // 見えていない相手の現在位置を使っていないことの確認（測定のみ：判断には使わない）。使った場所が bondWith の最後に見た場所と違えば違反
@@ -192,9 +192,9 @@ export function noteExcursionDestination(state: SimulationWorldState, a: WorldAg
   noteCausal(state, `attn:見えていない時の確認:最後に見た場所と相手の実際の現在位置は${!truth ? '比べられない（相手が世界にいない）' : Math.hypot(truth.x - att.x, truth.y - att.y) > 1e-9 ? '違った（区別できた）' : '同じだった（区別できない）'}`);
 }
 
-/** 帰還・生理で注意を抑えた（海の民の越境中に注意対象の候補がいたが、帰還が先だった） */
-export function noteExcursionHeld(state: SimulationWorldState, a: WorldAgent, why: string): void {
-  if (a.bondWith.length > 0) noteCausal(state, `attn:帰還・生理で注意を抑えた:越境先:${why}`);
+/** 帰還・生理で注意を抑えた（海の民の越境中・故郷の周期に注意対象の候補がいたが、帰還が先だった） */
+export function noteExcursionHeld(state: SimulationWorldState, a: WorldAgent, why: string, place = '越境先'): void {
+  if (a.bondWith.length > 0) noteCausal(state, `attn:帰還・生理で注意を抑えた:${place}:${why}`);
 }
 
 export interface RelationSummary {
