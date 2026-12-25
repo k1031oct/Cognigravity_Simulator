@@ -8,9 +8,10 @@
 
 import type * as THREE from 'three';
 import { creatureModelOf } from '../../data/creatureModels';
+import { JELLY_SIZE } from '../../engine/render3d/CreaturePlan';
 import { MeshBuilder, type Lod } from './MeshBuilder';
 import { quadruped } from './CreatureQuadrupeds';
-import { crab, fish, serpent, shark, turtle } from './CreatureMarine';
+import { crab, fish, jelly, serpent, shark, turtle } from './CreatureMarine';
 import { coral, fern, kelp, mangrove, moss, reed, tideGrass } from './Flora';
 
 export interface Size {
@@ -21,7 +22,7 @@ export interface Size {
 
 export function creatureGeometry(id: string, part: string, lod: Lod): THREE.BufferGeometry {
   const m = creatureModelOf(id);
-  const s: Size = m ? { L: m.size.length, H: m.size.height, W: m.size.width } : { L: 1, H: 1, W: 1 };
+  const s: Size = m ? { L: m.size.length, H: m.size.height, W: m.size.width } : id === 'memory_jelly' ? JELLY_SIZE : { L: 1, H: 1, W: 1 };
   const b = new MeshBuilder(lod);
   switch (id) {
     case 'white_serow':
@@ -49,6 +50,9 @@ export function creatureGeometry(id: string, part: string, lod: Lod): THREE.Buff
       break;
     case 'twobreath_crab':
       crab(b, part, s);
+      break;
+    case 'memory_jelly':
+      jelly(b, part, s);
       break;
     case 'mist_moss':
       moss(b, part, s);

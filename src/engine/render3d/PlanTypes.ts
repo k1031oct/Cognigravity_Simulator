@@ -46,6 +46,10 @@ export interface PrimInstance {
   act?: PersonAct;
   /** 台帳の動物が置き場所のまわりで動く時の決めごと */
   wander?: Wander;
+  /** 人の姿勢：立ち止まっている時（still）と、歩いている時（go） */
+  stance?: { still: Stance; go: Stance };
+  /** 人の身体の状態（どれも 0〜1）：霧化・塩化・弱り・傷 */
+  cond?: readonly [number, number, number, number];
 }
 
 /** 体の動かし方と、脚の長さ（形の m。歩幅のもと）・形に対する大きさの倍率 */
@@ -53,6 +57,19 @@ export interface BodyKind {
   kind: 'person' | 'quad' | 'crab' | 'swim' | 'turtle';
   leg: number;
   scale: number;
+}
+
+/** 人の姿勢（行いごと）。掘る・摘む・手仕事・話す・泳ぐの動きは PersonAct が受け持つ */
+export interface Stance {
+  /** 前傾（rad。負は反る）・しゃがみ（0〜1） */
+  lean: number;
+  crouch: number;
+  /** 腕を肩から上げる角度（rad。負なら右手だけ）・肘の曲げ（rad）・作業の振れ（rad） */
+  arm: number;
+  elbow: number;
+  swing: number;
+  /** 体を倒す向き（1 仰向け・−1 うつ伏せ・0 立つ） */
+  lie: -1 | 0 | 1;
 }
 
 /** 人の行い：掘る・摘む（採る）・手仕事・話す・泳ぐ、背の荷と疲れ（0〜1）、顔を向ける向き */

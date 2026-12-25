@@ -22,7 +22,7 @@ function make(prim: Prim, lod: Lod): THREE.BufferGeometry {
     case 't:':
       return treeGeometry(name, a, Number(v), lod);
     case 'g:':
-      return goodsGeometry(name, lod);
+      return goodsGeometry(name, a, lod);
   }
   const b = new MeshBuilder(lod);
   b.box([0, 0, 0], [1, 1, 1]);

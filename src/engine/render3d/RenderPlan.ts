@@ -74,11 +74,11 @@ export function buildRenderPlan(scene: Scene3D, seed: number, opts: { creatureIn
   let culled = 0;
   let individuals = 0;
   scene.creatures.forEach((c, i) => {
-    culled += placeCreature(b, c, seed, off + i, sizeM, scene.sea.level);
+    culled += placeCreature(b, c, seed, off + i, sizeM);
     individuals += Math.min(c.count, MAX_DRAWN_PER_GROUP);
   });
   scene.places.forEach((p, i) => placePlace(b, p, scene.terrain, sizeM, seed, i));
-  for (const g of scene.goods) placeGoods(b, g, sizeM);
+  for (const g of scene.goods) placeGoods(b, g, scene.terrain, sizeM);
   for (const t of scene.trees) placeTree(b, t, scene.terrain, sizeM, scene.sea.level);
   for (const p of scene.people) placePerson(b, p, sizeM);
   const batches = [...b.map.values()].sort((x, y) => (x.key < y.key ? -1 : x.key > y.key ? 1 : 0));
@@ -125,6 +125,10 @@ export function summarizePlan(p: RenderPlan): Record<string, number | string> {
       mix(n.z);
       mix(n.sx);
       mix(n.yaw);
+      mix(n.pitch);
+      mix(n.sy);
+      if (n.stance) for (const q of [n.stance.still, n.stance.go]) for (const v of [q.lean, q.crouch, q.arm, q.elbow, q.swing, q.lie]) mix(v);
+      for (const v of n.cond ?? []) mix(v);
     }
   }
   return {

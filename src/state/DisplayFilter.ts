@@ -4,6 +4,7 @@
  * 描画だけの切り替え。シミュレーションは常にすべてを計算し、ここは「何を描くか」だけを持つ。
  * 21 項目・4 カテゴリ（個体 6、集まりと道 6、ものと記録 5、環境と脅威 4）。既定はすべて表示。
  * in3d は 3D 描画に対応させたかどうか（false の項目は 3D に対象がないので 2D だけに効く）。
+ * 3D の線の印（伴侶・境・道・依頼・人の印など）は engine/render3d/SceneMarks、置かれた物は SceneObjects の側で同じ項目に従う。
  */
 
 export type FilterKey =
@@ -51,32 +52,32 @@ export const FILTER_CATEGORIES: { id: FilterCategoryId; label: string; items: Fi
       { key: 'highlander', label: '山の民', in3d: true },
       { key: 'human', label: '人間', in3d: true },
       { key: 'abyssal', label: '海の民', in3d: true },
-      { key: 'legend', label: '語られる人（偉人）', in3d: false, note3d: '3D の人は種族ごとの形だけで、偉人の印を持たない' },
-      { key: 'player', label: 'プレイヤー', in3d: false, note3d: '3D の人は種族ごとの形だけで、プレイヤーの印を持たない' },
-      { key: 'partner', label: '伴侶の結線', in3d: false, note3d: '3D に伴侶を結ぶ線の描画がない' },
+      { key: 'legend', label: '語られる人（偉人）', in3d: true },
+      { key: 'player', label: 'プレイヤー', in3d: true },
+      { key: 'partner', label: '伴侶の結線', in3d: true },
     ],
   },
   {
     id: 'gatherings',
     label: '集まりと道',
     items: [
-      { key: 'territory', label: '領域（集落・街・国）', in3d: false, note3d: '3D に領域の境界と名前の描画がない' },
-      { key: 'road', label: '街道', in3d: false, note3d: '3D に道の描画がない' },
-      { key: 'gathering', label: '市・祭り', in3d: false, note3d: '3D に市・祭りの描画がない' },
-      { key: 'creed', label: '信念の特異点', in3d: false, note3d: '3D に信念の輪の描画がない' },
-      { key: 'caravan', label: '隊商', in3d: false, note3d: '3D に隊商の描画がない' },
-      { key: 'quest', label: '依頼', in3d: false, note3d: '3D に依頼の印の描画がない' },
+      { key: 'territory', label: '領域（集落・街・国）', in3d: true, note3d: '3D は境の輪だけで、領域と国の名前の文字は描かない' },
+      { key: 'road', label: '街道', in3d: true },
+      { key: 'gathering', label: '市・祭り', in3d: true },
+      { key: 'creed', label: '信念の特異点', in3d: true, note3d: '3D は本拠の二重の輪だけで、特異点の名の文字は描かない' },
+      { key: 'caravan', label: '隊商', in3d: true },
+      { key: 'quest', label: '依頼', in3d: true },
     ],
   },
   {
     id: 'things',
     label: 'ものと記録',
     items: [
-      { key: 'venue', label: '集まり場（施設の芽）', in3d: false, note3d: '3D は建てられた施設だけを描き、集まり場の輪がない' },
+      { key: 'venue', label: '集まり場（施設の芽）', in3d: true, note3d: '3D は輪だけで、名前の文字は描かない' },
       { key: 'structure', label: '建築物（住まい・施設）', in3d: true },
-      { key: 'inscription', label: '刻まれた記録・砂絵', in3d: false, note3d: '3D に記録・砂絵の描画がない' },
+      { key: 'inscription', label: '刻まれた記録・砂絵', in3d: true },
       { key: 'object', label: '置かれた物・塩化礎石', in3d: true },
-      { key: 'seabed', label: '珊瑚・大結晶・潮珀', in3d: true, note3d: '3D では海の底の大結晶だけ（珊瑚の結節・潮珀の印はない）' },
+      { key: 'seabed', label: '珊瑚・大結晶・潮珀', in3d: true, note3d: '3D は珊瑚と潮珀の結節、海の底の大結晶' },
     ],
   },
   {
