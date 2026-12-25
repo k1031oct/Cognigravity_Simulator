@@ -1,0 +1,120 @@
+seed 1000 days 8  lines: HUNGRY_NATIVE=30 AWAY_MIN_ENERGY=40 APPETITE=70  beats/day=240
+== day 1 end: fp=d0c19c60786c3069 abyssal hauls=0 puts=0 put=0.000 rotted=0.000 liveStores=0
+PAIR ab250+247(highlander) formed beat 323 tick 323 day 2.35 at (1.6705,5.9879) band=4 level=0.542 sea=false bondSet=true bond=(1.6705,5.9879) band=4 level=0.542 sea=false seaDist=1116m sat=70.8 en=92.0 ageRatio=0.00 gest=0 forage=null
+== day 2 end: fp=d79df8f58c9db95a abyssal hauls=0 puts=0 put=0.000 rotted=0.000 liveStores=0
+   alive pair ab250+247: age 157 beats, sat 51.1 en 76.1 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 8m intent=タイダルゾーンで山の伴侶と寄り添う
+== day 3 end: fp=e3527951bfda7c71 abyssal hauls=0 puts=0 put=0.000 rotted=0.000 liveStores=0
+   alive pair ab250+247: age 397 beats, sat 81.1 en 90.7 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 156m intent=タイダルゾーンで山の伴侶と寄り添う
+== day 4 end: fp=d7319def718422d0 abyssal hauls=0 puts=0 put=0.000 rotted=0.000 liveStores=0
+   alive pair ab250+247: age 637 beats, sat 81.1 en 99.9 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 156m intent=タイダルゾーンで山の伴侶と寄り添う
+== day 5 end: fp=e2bccf9d88898e14 abyssal hauls=0 puts=0 put=0.000 rotted=0.000 liveStores=0
+   alive pair ab250+247: age 877 beats, sat 81.1 en 99.9 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 156m intent=タイダルゾーンで山の伴侶と寄り添う
+PAIR ab134+336(highlander) formed beat 1275 tick 1275 day 6.31 at (1.6527,5.9006) band=4 level=0.542 sea=false bondSet=true bond=(1.6527,5.9006) band=4 level=0.542 sea=false seaDist=1205m sat=45.5 en=40.7 ageRatio=0.00 gest=0 forage=null
+beat 1282 ab134 TRIP start (sat 44.6 en 40.0 energyLine=true) dist=0m at (1.6527,5.9006) band=4 level=0.542 sea=false
+beat 1285 ab134 TRIP reached feed depth, dist=236m sat 44.3 en 39.8
+PAIR ab215+340(highlander) formed beat 1286 tick 1286 day 6.36 at (2.0788,5.5780) band=3 level=0.454 sea=false bondSet=true bond=(2.0788,5.5780) band=3 level=0.454 sea=false seaDist=1550m sat=44.3 en=42.9 ageRatio=0.00 gest=0 forage=null
+beat 1311 ab134 TRIP fed (sat 70.7 en 43.1) ate=1.46 hauled=false dist=1192m trapped=false
+beat 1311 ab134 HAUL gather begins dist=1192m food=0.030 units=0.030
+beat 1315 ab215 TRIP start (sat 40.6 en 40.0 energyLine=true) dist=0m at (2.0788,5.5780) band=3 level=0.454 sea=false
+beat 1320 ab215 TRIP reached feed depth, dist=1245m sat 40.0 en 39.6
+beat 1371 ab134 HAUL carry begins units=1.741 worked=60 food=0.980 dist=1190m sat 78.2 en 45.5 at (1.8461,5.8755) band=6 level=0.877 sea=true
+beat 1376 ab134 TRIP end (forage=null) dist=5m sat 77.5 en 45.4
+beat 1376 ab134 HAUL end: deposited; units=1.741 food=0.000 dist=5m carriedBeats=5 minDistAtBeatEnds=66m minDistWithinBeats=66m beatEndsWithin91m=1
+beat 1392 ab215 TRIP fed (sat 73.0 en 45.3) ate=1.64 hauled=false dist=1482m trapped=false
+beat 1392 ab215 HAUL gather begins dist=1482m food=0.023 units=0.023
+beat 1430 ab134 TRIP start (sat 70.8 en 39.9 energyLine=true) dist=13m at (1.6528,5.8985) band=4 level=0.545 sea=false
+beat 1433 ab134 TRIP reached feed depth, dist=227m sat 70.4 en 39.7
+== day 6 end: fp=1c61865e251b1057 abyssal hauls=1 puts=1 put=0.970 rotted=0.145 liveStores=1
+   alive pair ab250+247: age 1117 beats, sat 81.1 en 99.9 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 156m intent=タイダルゾーンで山の伴侶と寄り添う
+   alive pair ab134+336: age 165 beats, sat 69.5 en 40.2 hungryBeats 0 tiredBeats 11 trips 2 reached 2 fed 1 hauls 1 deposits 1 dist 1120m intent=伴侶のもとを離れ、海の深みへ食べに戻る
+   alive pair ab215+340: age 154 beats, sat 82.0 en 47.1 hungryBeats 0 tiredBeats 10 trips 1 reached 1 fed 1 hauls 0 deposits 0 dist 1519m intent=帰る前に、拠点へ持ち帰る食料を採る
+beat 1452 ab215 HAUL carry begins units=1.348 worked=60 food=0.679 dist=1527m sat 80.5 en 47.7 at (2.2239,5.7819) band=6 level=0.876 sea=true
+beat 1455 ab134 TRIP fed (sat 82.6 en 41.4) ate=0.73 hauled=false dist=1120m trapped=false
+beat 1455 ab134 HAUL gather begins dist=1120m food=0.027 units=0.031
+beat 1457 ab215 TRIP end (forage=null) dist=11m sat 79.9 en 47.3
+beat 1457 ab215 HAUL end: deposited; units=1.348 food=0.000 dist=11m carriedBeats=5 minDistAtBeatEnds=85m minDistWithinBeats=85m beatEndsWithin91m=1
+PAIR ab283+351(highlander) formed beat 1493 tick 1493 day 7.22 at (1.6573,5.9023) band=4 level=0.546 sea=false bondSet=true bond=(1.6573,5.9023) band=4 level=0.546 sea=false seaDist=1179m sat=75.0 en=81.4 ageRatio=0.00 gest=0 forage=null
+beat 1515 ab134 HAUL carry begins units=1.830 worked=60 food=1.550 dist=1119m sat 75.1 en 43.8 at (1.8344,5.8752) band=6 level=0.861 sea=true
+beat 1519 ab134 TRIP end (forage=null) dist=26m sat 74.6 en 43.7
+beat 1519 ab134 HAUL end: deposited; units=1.830 food=0.000 dist=26m carriedBeats=4 minDistAtBeatEnds=109m minDistWithinBeats=109m beatEndsWithin91m=0
+beat 1526 ab215 TRIP start (sat 71.3 en 39.9 energyLine=true) dist=11m at (2.0791,5.5763) band=3 level=0.452 sea=false
+beat 1531 ab215 TRIP reached feed depth, dist=1226m sat 70.7 en 39.6
+PAIR ab302+364(highlander) formed beat 1531 tick 1531 day 7.38 at (1.8068,5.6289) band=5 level=0.703 sea=true bondSet=true bond=(1.8068,5.6289) band=5 level=0.703 sea=true seaDist=973m sat=77.8 en=100.0 ageRatio=0.00 gest=0 forage=null
+beat 1556 ab134 TRIP start (sat 70.0 en 40.0 energyLine=true) dist=32m at (1.6527,5.8953) band=4 level=0.546 sea=false
+beat 1559 ab134 TRIP reached feed depth, dist=255m sat 69.6 en 39.8
+beat 1560 ab215 TRIP fed (sat 79.5 en 41.8) ate=0.49 hauled=false dist=1562m trapped=false
+beat 1560 ab215 HAUL gather begins dist=1562m food=0.020 units=0.020
+beat 1575 ab134 TRIP fed (sat 82.5 en 41.1) ate=0.73 hauled=false dist=1121m trapped=false
+beat 1575 ab134 HAUL gather begins dist=1121m food=0.027 units=0.030
+beat 1620 ab215 HAUL carry begins units=1.219 worked=60 food=1.128 dist=1536m sat 72.0 en 44.2 at (2.2268,5.7816) band=6 level=0.877 sea=true
+beat 1625 ab215 TRIP end (forage=null) dist=29m sat 71.4 en 43.7
+beat 1625 ab215 HAUL end: deposited; units=1.219 food=0.000 dist=29m carriedBeats=5 minDistAtBeatEnds=222m minDistWithinBeats=222m beatEndsWithin91m=0
+beat 1635 ab134 HAUL carry begins units=1.828 worked=60 food=1.545 dist=1124m sat 75.0 en 43.4 at (1.8349,5.8729) band=6 level=0.862 sea=true
+beat 1636 ab215 TRIP start (sat 70.0 en 38.9 energyLine=true) dist=29m at (2.0836,5.5777) band=3 level=0.451 sea=false
+beat 1640 ab134 TRIP end (forage=null) dist=1m sat 74.4 en 43.2
+beat 1640 ab134 HAUL end: deposited; units=1.828 food=0.000 dist=1m carriedBeats=5 minDistAtBeatEnds=90m minDistWithinBeats=78m beatEndsWithin91m=1
+beat 1642 ab215 TRIP reached feed depth, dist=1115m sat 69.2 en 37.2
+beat 1671 ab134 TRIP start (sat 70.5 en 40.0 energyLine=true) dist=15m at (1.6533,5.8983) band=4 level=0.546 sea=false
+beat 1674 ab134 TRIP reached feed depth, dist=256m sat 70.1 en 39.8
+beat 1680 ab215 TRIP fed (sat 76.9 en 40.2) ate=0.49 hauled=false dist=1583m trapped=false
+beat 1680 ab215 HAUL gather begins dist=1583m food=0.019 units=0.019
+== day 7 end: fp=0382c9a8c8e69a70 abyssal hauls=5 puts=5 put=5.838 rotted=0.797 liveStores=2
+   alive pair ab250+247: age 1357 beats, sat 81.1 en 99.9 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 159m intent=タイダルゾーンで山の伴侶と寄り添う
+   alive pair ab134+336: age 405 beats, sat 69.4 en 40.2 hungryBeats 0 tiredBeats 23 trips 4 reached 4 fed 3 hauls 3 deposits 3 dist 1115m intent=伴侶のもとを離れ、海の深みへ食べに戻る
+   alive pair ab215+340: age 394 beats, sat 76.9 en 40.1 hungryBeats 0 tiredBeats 64 trips 3 reached 3 fed 3 hauls 2 deposits 2 dist 1583m intent=帰る前に、拠点へ持ち帰る食料を採る
+   alive pair ab283+351: age 187 beats, sat 81.7 en 62.4 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 44m intent=タイダルゾーンで山の伴侶と寄り添う
+   alive pair ab302+364: age 149 beats, sat 74.1 en 99.9 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 59m intent=タイダルゾーンで山の伴侶と寄り添う
+beat 1695 ab134 TRIP fed (sat 82.4 en 41.4) ate=0.73 hauled=false dist=1115m trapped=false
+beat 1695 ab134 HAUL gather begins dist=1115m food=0.027 units=0.030
+PAIR ab154+378(highlander) formed beat 1737 tick 1737 day 8.24 at (2.1289,5.6743) band=4 level=0.592 sea=false bondSet=true bond=(2.1289,5.6743) band=4 level=0.592 sea=false seaDist=899m sat=57.3 en=50.2 ageRatio=0.00 gest=0 forage=null
+beat 1740 ab215 HAUL carry begins units=1.165 worked=60 food=1.078 dist=1587m sat 69.4 en 42.5 at (2.2203,5.7962) band=6 level=0.885 sea=true
+beat 1745 ab215 TRIP end (forage=null) dist=7m sat 68.8 en 42.1
+beat 1745 ab215 HAUL end: deposited; units=1.165 food=0.000 dist=7m carriedBeats=5 minDistAtBeatEnds=86m minDistWithinBeats=86m beatEndsWithin91m=1
+beat 1755 ab134 HAUL carry begins units=1.826 worked=60 food=1.539 dist=1114m sat 74.9 en 43.8 at (1.8333,5.8735) band=6 level=0.861 sea=true
+beat 1760 ab134 TRIP end (forage=null) dist=6m sat 74.3 en 43.6
+beat 1760 ab134 HAUL end: deposited; units=1.826 food=0.000 dist=6m carriedBeats=5 minDistAtBeatEnds=76m minDistWithinBeats=76m beatEndsWithin91m=1
+beat 1765 ab215 TRIP start (sat 81.3 en 39.9 energyLine=true) dist=8m at (2.0788,5.5766) band=3 level=0.453 sea=false
+beat 1770 ab215 TRIP reached feed depth, dist=1153m sat 80.7 en 39.6
+PAIR ab184+386(highlander) formed beat 1771 tick 1771 day 8.38 at (2.1369,5.6455) band=4 level=0.545 sea=false bondSet=true bond=(2.1369,5.6455) band=4 level=0.545 sea=false seaDist=1010m sat=64.2 en=49.3 ageRatio=0.00 gest=0 forage=null
+beat 1778 ab215 TRIP fed (sat 79.7 en 40.1) ate=0.00 hauled=false dist=1546m trapped=false
+beat 1778 ab215 HAUL gather begins dist=1546m food=0.019 units=0.019
+beat 1796 ab134 TRIP start (sat 69.8 en 40.0 energyLine=true) dist=89m at (1.6510,5.8861) band=4 level=0.532 sea=false
+beat 1799 ab134 TRIP reached feed depth, dist=250m sat 69.4 en 39.9
+beat 1815 ab134 TRIP fed (sat 82.3 en 41.1) ate=0.73 hauled=false dist=1119m trapped=false
+beat 1815 ab134 HAUL gather begins dist=1119m food=0.027 units=0.030
+beat 1835 ab154 TRIP start (sat 45.1 en 39.9 energyLine=true) dist=121m at (2.1202,5.6922) band=4 level=0.598 sea=false
+beat 1836 ab154 TRIP reached feed depth, dist=215m sat 45.0 en 40.0
+beat 1838 ab215 HAUL carry begins units=1.127 worked=60 food=1.042 dist=1541m sat 72.2 en 42.5 at (2.2098,5.7940) band=6 level=0.875 sea=true
+beat 1843 ab215 TRIP end (forage=null) dist=37m sat 71.6 en 41.1
+beat 1843 ab215 HAUL end: deposited; units=1.127 food=0.000 dist=37m carriedBeats=5 minDistAtBeatEnds=158m minDistWithinBeats=158m beatEndsWithin91m=0
+beat 1848 ab215 TRIP start (sat 70.9 en 39.4 energyLine=true) dist=37m at (2.0843,5.5803) band=3 level=0.452 sea=false
+beat 1854 ab215 TRIP reached feed depth, dist=1418m sat 70.2 en 37.7
+beat 1862 ab184 TRIP start (sat 52.9 en 40.0 energyLine=true) dist=125m at (2.1532,5.6578) band=4 level=0.565 sea=false
+beat 1866 ab184 TRIP reached feed depth, dist=821m sat 52.4 en 39.6
+beat 1875 ab134 HAUL carry begins units=1.825 worked=60 food=1.533 dist=1032m sat 74.8 en 43.4 at (1.8174,5.8620) band=6 level=0.848 sea=true
+beat 1880 ab134 TRIP end (forage=null) dist=4m sat 74.2 en 43.2
+beat 1880 ab134 HAUL end: deposited; units=1.825 food=0.000 dist=4m carriedBeats=5 minDistAtBeatEnds=91m minDistWithinBeats=24m beatEndsWithin91m=1
+beat 1885 ab215 TRIP fed (sat 77.8 en 40.2) ate=0.45 hauled=false dist=1474m trapped=false
+beat 1885 ab215 HAUL gather begins dist=1474m food=0.019 units=0.019
+beat 1901 ab283 TRIP start (sat 54.0 en 39.9 energyLine=true) dist=73m at (1.6518,5.9129) band=4 level=0.509 sea=false
+beat 1903 ab283 TRIP reached feed depth, dist=308m sat 53.8 en 39.9
+beat 1907 ab154 TRIP fed (sat 70.0 en 45.5) ate=1.35 hauled=false dist=844m trapped=false
+beat 1907 ab154 HAUL gather begins dist=844m food=0.018 units=0.018
+beat 1911 ab134 TRIP start (sat 70.3 en 40.0 energyLine=true) dist=6m at (1.6536,5.9006) band=4 level=0.543 sea=false
+beat 1914 ab134 TRIP reached feed depth, dist=247m sat 69.9 en 39.8
+== day 8 end: fp=613706049d09f4fd abyssal hauls=9 puts=9 put=10.991 rotted=2.016 liveStores=2
+   alive pair ab250+247: age 1597 beats, sat 81.1 en 95.3 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 159m intent=タイダルゾーンで山の伴侶と寄り添う
+   alive pair ab134+336: age 645 beats, sat 69.2 en 40.2 hungryBeats 0 tiredBeats 35 trips 6 reached 6 fed 5 hauls 5 deposits 5 dist 1119m intent=伴侶のもとを離れ、海の深みへ食べに戻る
+   alive pair ab215+340: age 634 beats, sat 73.4 en 41.4 hungryBeats 0 tiredBeats 111 trips 5 reached 5 fed 5 hauls 4 deposits 4 dist 1581m intent=帰る前に、拠点へ持ち帰る食料を採る
+   alive pair ab283+351: age 427 beats, sat 66.5 en 41.2 hungryBeats 0 tiredBeats 4 trips 1 reached 1 fed 0 hauls 0 deposits 0 dist 1094m intent=伴侶のもとを離れ、海の深みへ食べに戻る
+   alive pair ab302+364: age 389 beats, sat 74.1 en 99.9 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 50m intent=タイダルゾーンで山の伴侶と寄り添う
+   alive pair ab154+378: age 183 beats, sat 68.3 en 45.9 hungryBeats 0 tiredBeats 2 trips 1 reached 1 fed 1 hauls 0 deposits 0 dist 805m intent=帰る前に、拠点へ持ち帰る食料を採る
+   alive pair ab184+386: age 149 beats, sat 68.0 en 43.8 hungryBeats 0 tiredBeats 10 trips 1 reached 1 fed 0 hauls 0 deposits 0 dist 1144m intent=伴侶のもとを離れ、海の深みへ食べに戻る
+FINAL
+PAIR-END ab250+247 beat 1920 why=run ended with pair alive lived=1598 beats; hungry(<30)Beats=0 tired(<40)Beats=0 minSat=44.0 minEn=71.5 maxDistFromBond=166m trips=0 reached=0 fed=0 hauls=0 emptyHauls=0 deposits=0
+PAIR-END ab134+336 beat 1920 why=run ended with pair alive lived=646 beats; hungry(<30)Beats=0 tired(<40)Beats=35 minSat=44.3 minEn=39.7 maxDistFromBond=1218m trips=6 reached=6 fed=5 hauls=5 emptyHauls=0 deposits=5
+PAIR-END ab215+340 beat 1920 why=run ended with pair alive lived=635 beats; hungry(<30)Beats=0 tired(<40)Beats=111 minSat=37.3 minEn=37.1 maxDistFromBond=1587m trips=5 reached=5 fed=5 hauls=4 emptyHauls=0 deposits=4
+PAIR-END ab283+351 beat 1920 why=run ended with pair alive lived=428 beats; hungry(<30)Beats=0 tired(<40)Beats=4 minSat=52.4 minEn=39.8 maxDistFromBond=1095m trips=1 reached=1 fed=0 hauls=0 emptyHauls=0 deposits=0
+PAIR-END ab302+364 beat 1920 why=run ended with pair alive lived=390 beats; hungry(<30)Beats=0 tired(<40)Beats=0 minSat=69.5 minEn=100.0 maxDistFromBond=333m trips=0 reached=0 fed=0 hauls=0 emptyHauls=0 deposits=0
+PAIR-END ab154+378 beat 1920 why=run ended with pair alive lived=184 beats; hungry(<30)Beats=0 tired(<40)Beats=2 minSat=42.3 minEn=39.9 maxDistFromBond=896m trips=1 reached=1 fed=1 hauls=0 emptyHauls=0 deposits=0
+PAIR-END ab184+386 beat 1920 why=run ended with pair alive lived=150 beats; hungry(<30)Beats=0 tired(<40)Beats=10 minSat=49.7 minEn=39.5 maxDistFromBond=1144m trips=1 reached=1 fed=0 hauls=0 emptyHauls=0 deposits=0

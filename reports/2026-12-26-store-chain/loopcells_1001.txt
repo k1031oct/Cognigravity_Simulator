@@ -1,0 +1,7 @@
+cell 3690722: east 63.541666666666664 m, south -127 m, shut=-, entries=1393
+cell 3692642: east 63.541666666666664 m, south -106 m, shut=-, entries=692
+cell 3692641: east 31.770833333333332 m, south -106 m, shut=W, entries=692
+cell 3690721: east 31.770833333333332 m, south -127 m, shut=W, entries=1392
+cell 3688802: east 63.541666666666664 m, south -148 m, shut=-, entries=700
+cell 3688801: east 31.770833333333332 m, south -148 m, shut=W, entries=700
+first 16 cell sequence: -11518 -9598 -9599 -11519 -11518 -9598 -9599 -11519 -11518 -9598 -9599 -11519 -11518 -9598 -9599 -11519

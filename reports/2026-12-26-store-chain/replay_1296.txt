@@ -1,0 +1,3 @@
+seed 1296: carry starts beat 146, motion rel=1 cos=1.000 v=(-3.05e-5,4.83e-6) detour=no amber=0 load=1.463
+from carry start, beat-judged arrival (as carryToStore): arrived=false beats=2000 walked=497206m minDist=11m ticksWithin60=15235; distance at beat ends 674,290,172,89,148,250,517,691,615,467,305,87,89,196,488,623,636,402,205,105,89,148,250,517,691,615,467,305,87,89
+from carry start, arrival judged every tick (counterfactual): arrived=true beats=4 walked=1281m
