@@ -27,7 +27,10 @@ import { turbidityAt } from '../models/DecomposerLayer';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import { clamp } from '../utils/math';
 import { encounterProblem } from './LearningCycle';
-import { chillOf, mistOf } from './space/Climate';
+import { airOf, chillOf, mistOf } from './space/Climate';
+import { waterDepth } from './space/Terrain';
+import { IMMERSED_M } from '../data/terrain';
+import { PLACE_PHYSICS, WEATHER } from '../data/fieldRules';
 import { practise } from './Skills';
 import { reachableBands } from './Harvesting';
 import { isAt } from './Venues';
@@ -70,6 +73,17 @@ const TOLERANCE: Record<Species, [number, number, number, number, number]> = {
 export const CLOTHING_MATERIAL: Record<Species, EcoProduct> = { human: 'reeds', abyssal: 'coral', highlander: 'mistMoss' };
 export const DWELLING_MATERIAL: Record<Species, EcoProduct> = { human: 'materials', abyssal: 'coral', highlander: 'mistMoss' };
 
+/** 気温 1°C ぶんの寒さ：夜の寒さ（0.3）が、熱の場の端から端まで（WEATHER.dayC の2倍）の気温の差に当たる */
+const CHILL_PER_C = 0.3 / (2 * WEATHER.dayC);
+/** 嵐（強い風と寒さ）の強さ。耐えられる分を引かずに、衣と住まいだけが和らげる（PLACE_PHYSICS.stormDamage がそのまま1拍の削れになる重さ） */
+const STORM = PLACE_PHYSICS.stormDamage / EXPOSURE_DAMAGE;
+
+/** 嵐にさらされているか：水の外で、足元の風と気温が線を越えた時（洞窟・建物の中では風が弱い） */
+export function stormExposure(state: SimulationWorldState, a: WorldAgent): number {
+  if (!a.spatial.sensed || a.spatial.wind < PLACE_PHYSICS.stormWind || airOf(state, a).c > PLACE_PHYSICS.stormC) return 0;
+  return waterDepth(state, a.x, a.y) >= IMMERSED_M ? 0 : STORM;
+}
+
 /** いまの場所と時刻の曝露（守りの前） */
 export function rawExposure(state: SimulationWorldState, a: WorldAgent, env: Pick<EnvClocks, 'sunAltitude' | 'mistLevel'>): number {
   const t = TOLERANCE[a.species];
@@ -83,7 +97,10 @@ export function rawExposure(state: SimulationWorldState, a: WorldAgent, env: Pic
   const here = mistOf(a, env);
   const mist = here > 0.45 && band <= 3 ? (here - 0.45) / 0.55 : 0;
   const murk = Math.min(1, 2 * turbidityAt(state.ecosystem.decomposer, a.x, a.y));
-  return 0.8 * altitude * t[0] + 0.8 * deep * t[1] + 0.3 * night * t[2] + mist * t[3] + murk * t[4];
+  // 季節と地熱で気温がずれた分：冷えれば夜の寒さと同じ重さで加わり、温もれば高さと夜の寒さを和らげる
+  const shift = a.spatial.sensed ? airOf(state, a).shift : 0;
+  const cold = Math.max(0, 0.8 * altitude * t[0] + 0.3 * night * t[2] - CHILL_PER_C * shift * t[2]);
+  return cold + 0.8 * deep * t[1] + mist * t[3] + murk * t[4];
 }
 
 /** 衣と防護具の守り（他種族の衣は効かない） */
@@ -117,8 +134,14 @@ export function processExposure(state: SimulationWorldState, env: EnvClocks): vo
     }
     if (a.id % EXPOSURE_INTERVAL !== phase) continue;
     const raw = rawExposure(state, a, env);
-    const felt = raw * (1 - coverOf(a)) * (1 - shelterOf(a));
-    a.exposureLevel += (felt - a.exposureLevel) * 0.25;
+    const guard = (1 - coverOf(a)) * (1 - shelterOf(a));
+    const felt = raw * guard;
+    const storm = stormExposure(state, a) * guard;
+    if (storm > 0) {
+      ns.stormBeats[a.species] += EXPOSURE_INTERVAL;
+      ns.stormDamage[a.species] += EXPOSURE_DAMAGE * storm * EXPOSURE_INTERVAL;
+    }
+    a.exposureLevel += (felt + storm - a.exposureLevel) * 0.25;
     if (a.species === 'human') {
       ns.cloth.rawSum += raw;
       ns.cloth.feltSum += felt;
@@ -128,7 +151,7 @@ export function processExposure(state: SimulationWorldState, env: EnvClocks): vo
       a.clothing = Math.max(0, a.clothing - CLOTHING_WEAR * EXPOSURE_INTERVAL);
       if (a.clothing === 0 && a.species === 'human') ns.clothingWornOut++;
     }
-    const over = felt - EXPOSURE_TOLERANCE;
+    const over = Math.max(0, felt - EXPOSURE_TOLERANCE) + storm;
     if (over <= 0) continue;
     const damage = EXPOSURE_DAMAGE * over * EXPOSURE_INTERVAL;
     a.energy -= damage;

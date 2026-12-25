@@ -1,0 +1,171 @@
+/**
+ * 通れない地形（2026-12-25 正本指示 第1部の6(3)・7）
+ *
+ * 局所の段差（12 m。隣の升までの隔たりが長い向きでは同じ勾配）と岩壁・溶岩には入れない。判定は経路のなぞり：
+ * その Tick の移動が横切る升の辺を順に見て、通れる所まで進み、塞がれた向きの残りは捨て、障害物に沿う向きの残りだけ滑る。
+ * 進んだ分だけが速度として残る。どの辺が塞がれているかは地理から一度だけ作る（models/geo/PlaceMaps）。乱数は使わない。
+ *
+ * まっすぐ押し続けるだけの滑りは、崖のくぼみに入ると止まる（scripts/fields/walkProbe の測定）。塞がれた人は、障害物を片手で伝って歩く（follow）：
+ * 伝う間に使うのは、いま立つ升から四方の隣へ出られるか（触れて分かること）と、本人の行き先までの隔たりだけ。行き先そのものは変えない。
+ * 塞がれた所より行き先に近づき、行き先の向きが開いていれば、伝うのをやめてまっすぐ歩く
+ */
+
+import { activeGeography, geoIndex } from '../../models/Geography';
+import { GEO_COLS, GEO_PER_X, GEO_PER_Y, GEO_ROWS } from '../../models/geo/GeoGrid';
+import { placeMapsOf, SHUT_E, SHUT_N, SHUT_S, SHUT_W } from '../../models/geo/PlaceMaps';
+import type { Point2D } from '../../models/types';
+
+/** 塞がれた辺の手前で止まる、辺からの隔たり（升の割合。約3 cm） */
+const GAP = 1e-3;
+
+export interface Walked extends Point2D {
+  /** 塞がれた辺に当たったか */
+  hit: boolean;
+}
+
+/** (x, y) から (nx, ny) へまっすぐ動こうとした時に、実際に着く所 */
+export function walkTo(x: number, y: number, nx: number, ny: number): Walked {
+  if (geoIndex(x, y) === geoIndex(nx, ny)) return { x: nx, y: ny, hit: false };
+  const shut = placeMapsOf(activeGeography()).shut;
+  let fx = x * GEO_PER_X;
+  let fy = y * GEO_PER_Y;
+  let dx = nx * GEO_PER_X - fx;
+  let dy = ny * GEO_PER_Y - fy;
+  let c = Math.max(0, Math.min(GEO_COLS - 1, Math.floor(fx)));
+  let r = Math.max(0, Math.min(GEO_ROWS - 1, Math.floor(fy)));
+  let hit = false;
+  while (dx !== 0 || dy !== 0) {
+    // 次に横切る縦の辺・横の辺までの、残りの道のりに対する割合
+    const tx = dx > 0 ? (c + 1 - fx) / dx : dx < 0 ? (c - fx) / dx : Infinity;
+    const ty = dy > 0 ? (r + 1 - fy) / dy : dy < 0 ? (r - fy) / dy : Infinity;
+    const t = Math.max(0, Math.min(tx, ty));
+    if (t >= 1) {
+      fx += dx;
+      fy += dy;
+      break;
+    }
+    const s = shut[r * GEO_COLS + c];
+    fx += dx * t;
+    fy += dy * t;
+    dx *= 1 - t;
+    dy *= 1 - t;
+    if (tx <= ty) {
+      const next = c + (dx > 0 ? 1 : -1);
+      if (next < 0 || next >= GEO_COLS || (s & (dx > 0 ? SHUT_E : SHUT_W)) !== 0) {
+        fx = dx > 0 ? c + 1 - GAP : c + GAP;
+        dx = 0;
+        hit = true;
+      } else {
+        c = next;
+        fx = dx > 0 ? c : c + 1;
+      }
+    } else {
+      const next = r + (dy > 0 ? 1 : -1);
+      if (next < 0 || next >= GEO_ROWS || (s & (dy > 0 ? SHUT_S : SHUT_N)) !== 0) {
+        fy = dy > 0 ? r + 1 - GAP : r + GAP;
+        dy = 0;
+        hit = true;
+      } else {
+        r = next;
+        fy = dy > 0 ? r : r + 1;
+      }
+    }
+    // 西・北へ出た時は、辺の上でなく隣の升の内に置く（次の升の番号とずれない）
+    if (dx < 0 && fx >= c + 1) fx = c + 1 - 1e-9;
+    if (dy < 0 && fy >= r + 1) fy = r + 1 - 1e-9;
+  }
+  return { x: fx / GEO_PER_X, y: fy / GEO_PER_Y, hit };
+}
+
+/* ─────────────── 障害物を伝う ─────────────── */
+
+/** 障害物を伝っている間の本人の覚え */
+export interface Detour {
+  /** 伝う手（1 右手・−1 左手） */
+  hand: 1 | -1;
+  /** 進む向き（0 東・1 南・2 西・3 北）と、いま立つ升・次に向かう隣の升 */
+  dir: number;
+  cell: number;
+  next: number;
+  /** 塞がれた時の、行き先までの隔たり（座標の単位の升の数） */
+  hitD: number;
+  /** 伝った升の数 */
+  steps: number;
+  /** 行き先 */
+  tx: number;
+  ty: number;
+}
+
+const BITS = [SHUT_E, SHUT_S, SHUT_W, SHUT_N];
+const DC = [1, 0, -1, 0];
+const DR = [0, 1, 0, -1];
+/** 片手で伝う升の数の上限（升の一辺 21〜32 m なので約5 km）。超えたら手を替える */
+const FOLLOW_MAX = 200;
+/** 行き先がこれより遠くへ変わったら、塞がれた時の隔たりを測り直す（座標の単位。約300 m） */
+const RETARGET = 0.05;
+
+const openFrom = (shut: Uint8Array, cell: number, dir: number): boolean => {
+  const c = (cell % GEO_COLS) + DC[dir];
+  const r = Math.floor(cell / GEO_COLS) + DR[dir];
+  return c >= 0 && r >= 0 && c < GEO_COLS && r < GEO_ROWS && (shut[cell] & BITS[dir]) === 0;
+};
+
+/** 伝う手の側から順に見て、出られる隣へ向きを決める */
+function turn(shut: Uint8Array, d: Detour): void {
+  for (const k of [d.hand, 0, -d.hand, 2]) {
+    const dir = (d.dir + k + 4) % 4;
+    if (!openFrom(shut, d.cell, dir)) continue;
+    d.dir = dir;
+    d.next = d.cell + DR[dir] * GEO_COLS + DC[dir];
+    return;
+  }
+  d.next = d.cell;
+}
+
+/** 塞がれた：行き先 (tx, ty) へ向かう途中の (x, y) で、障害物を伝い始める */
+export function beginDetour(x: number, y: number, tx: number, ty: number): Detour {
+  const shut = placeMapsOf(activeGeography()).shut;
+  const cell = geoIndex(x, y);
+  const dx = tx - x;
+  const dy = ty - y;
+  const h = dx > 0 ? 0 : 2;
+  const v = dy > 0 ? 1 : 3;
+  // 塞いでいる向き：行き先への向きの成分のうち、出られない大きい方
+  const [first, second] = Math.abs(dx) >= Math.abs(dy) ? [h, v] : [v, h];
+  const wall = !openFrom(shut, cell, first) ? first : second;
+  // もう一方の成分の向きへ曲がる手を選ぶ（右手で伝うなら、壁を右に見て左へ曲がる）
+  const other = wall === first ? second : first;
+  const hand: 1 | -1 = (wall + 3) % 4 === other ? 1 : -1;
+  const d: Detour = { hand, dir: (wall - hand + 4) % 4, cell, next: cell, hitD: Math.hypot(dx, dy), steps: 0, tx, ty };
+  // 曲がった先から見て、壁の側（伝う手の側）は塞がっている
+  turn(shut, d);
+  return d;
+}
+
+/** 伝っている人の、次に押す向き先。伝い終えたら null（まっすぐ歩く） */
+export function followStep(d: Detour, x: number, y: number, tx: number, ty: number): Point2D | null {
+  const dist = Math.hypot(tx - x, ty - y);
+  if (Math.hypot(tx - d.tx, ty - d.ty) > RETARGET) {
+    d.hitD = Math.max(d.hitD, dist);
+  }
+  d.tx = tx;
+  d.ty = ty;
+  const cell = geoIndex(x, y);
+  if (cell !== d.cell) {
+    const shut = placeMapsOf(activeGeography()).shut;
+    d.cell = cell;
+    d.steps++;
+    // 塞がれた所より升1つ分近づき、行き先の向きが升2つ分開いていれば、まっすぐ歩く
+    if (dist < d.hitD - 1 / GEO_PER_X) {
+      const k = 2 / GEO_PER_X / Math.max(dist, 1e-9);
+      if (!walkTo(x, y, x + (tx - x) * Math.min(1, k), y + (ty - y) * Math.min(1, k)).hit) return null;
+    }
+    if (d.steps >= FOLLOW_MAX) {
+      d.steps = 0;
+      d.hand = d.hand === 1 ? -1 : 1;
+      d.dir = (d.dir + 2) % 4;
+    }
+    turn(shut, d);
+  }
+  return { x: ((d.next % GEO_COLS) + 0.5) / GEO_PER_X, y: (Math.floor(d.next / GEO_COLS) + 0.5) / GEO_PER_Y };
+}

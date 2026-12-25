@@ -10,7 +10,10 @@ import type { BandId } from '../data/biomes';
 import { createSightState, type SeenThing, type SightState } from './SightTypes';
 import { createOcclusionState, type OcclusionState } from './OcclusionTypes';
 import { blockMean, createTerrain, type TerrainState } from './TerrainTypes';
+import type { WarehouseInventory } from './EcosystemGrid';
 import { useGeography } from './Geography';
+import { placeMapsOf } from './geo/PlaceMaps';
+import { VOLCANO } from '../data/fieldRules';
 
 /** 粗い層の升（横16×縦24。約380×250m） */
 import { createLoadStats, type LoadStats } from './LoadTypes';
@@ -51,6 +54,8 @@ export interface CoarseField {
   windY: number[];
   /** 熱（−1 冷え切った〜1 温まった。昼夜の揺れを流体ごとの遅れで追う） */
   heat: number[];
+  /** 湿り気（0〜1。水上・湿った密林で生まれ、風で運ばれる。霧の立つ所を決める） */
+  damp: number[];
   /** 窪み（0 尾根〜1 窪地。霧が溜まり風が弱い）。地形はシードで決まり、掘られると深まる */
   hollow: number[];
   /** 地面の升ごとの、踏み固められた度合い（0〜1。通るたびに上がり、通らなければ戻る。Ground） */
@@ -59,6 +64,48 @@ export interface CoarseField {
   hard: number[];
   /** 升にある潮珀の量（掘れば減り、持ち帰れば増える。まだ何にも効かない） */
   amber: number[];
+}
+
+/** 場所に置かれた食料（space/FoodStores） */
+export interface FoodStore {
+  id: number;
+  x: number;
+  y: number;
+  goods: WarehouseInventory;
+  since: number;
+  /** 置かれた・取られた回数 */
+  puts: number;
+  takes: number;
+}
+type StoreCounts = Record<'human' | 'abyssal' | 'highlander', number>;
+export interface FoodStoresState {
+  list: FoodStore[];
+  nextId: number;
+  /** 外から数える累計：できた・空になった蓄え、荷を持った回数、置いた・取った回数と量（種族ごと）、傷んだ量、採り始めてから置くまでの拍の合計 */
+  stats: { made: number; emptied: number; hauls: StoreCounts; puts: StoreCounts; put: StoreCounts; takes: StoreCounts; taken: StoreCounts; rotted: number; haulBeats: number };
+}
+function createFoodStores(): FoodStoresState {
+  const n = (): StoreCounts => ({ human: 0, abyssal: 0, highlander: 0 });
+  return { list: [], nextId: 1, stats: { made: 0, emptied: 0, hauls: n(), puts: n(), put: n(), takes: n(), taken: n(), rotted: 0, haulBeats: 0 } };
+}
+
+/** 植生の被覆（space/Vegetation）。touched は升を最後に踏んだ拍で、そこからの再生は読む時に足す */
+export interface VegetationState {
+  cover: Float32Array;
+  touched: Int32Array;
+  /** 外から数える累計：踏まれた回数・減った被覆・食べて戻った体力と、その食事の数（種族ごと） */
+  treads: number;
+  trodden: number;
+  restored: Record<'human' | 'abyssal' | 'highlander', number>;
+  meals: Record<'human' | 'abyssal' | 'highlander', number>;
+}
+
+/** 世界の始まりの被覆：土壌の上限まで育っている。灰が厚く積もった所（VOLCANO.ashThickM 以上）だけ失われている */
+function createVegetation(seed: number): VegetationState {
+  const map = placeMapsOf(useGeography(seed)).soil;
+  const cover = map.cap.slice();
+  for (let i = 0; i < cover.length; i++) if (map.ash[i] >= VOLCANO.ashThickM) cover[i] = 0;
+  return { cover, touched: new Int32Array(cover.length), treads: 0, trodden: 0, restored: { human: 0, abyssal: 0, highlander: 0 }, meals: { human: 0, abyssal: 0, highlander: 0 } };
 }
 
 export type PlaceKind = 'building' | 'settlement' | 'pit' | 'cave' | 'ruin';
@@ -310,6 +357,9 @@ export interface SpaceStats {
   treads: number;
   groundHardened: number;
   groundSoftened: number;
+  /** 通れない地形に当たった移動（延べ Tick）・障害物を伝い始めた回数 */
+  blockedMoves: number;
+  detoursBegun: number;
   placesBuilt: number;
   inscriptions: number;
   amberMined: number;
@@ -327,6 +377,10 @@ export interface SpaceState {
   field: CoarseField;
   /** 地形の高さ・見晴らし・海面（Terrain） */
   terrain: TerrainState;
+  /** 植生の被覆（space/Vegetation） */
+  vegetation: VegetationState;
+  /** 場所に置かれた食料（space/FoodStores） */
+  stores: FoodStoresState;
   places: PlacePacket[];
   waymarks: Waymark[];
   drops: DroppedGoods[];
@@ -398,8 +452,10 @@ export function createSpaceState(seed: number): SpaceState {
   });
   return {
     running: false,
-    field: { mist: zeros(), windX: zeros(), windY: zeros(), heat: zeros(), hollow, trodden: new Array<number>(GROUND_COLS * GROUND_ROWS).fill(0), hard: new Array<number>(GROUND_COLS * GROUND_ROWS).fill(0), amber: zeros() },
+    field: { mist: zeros(), windX: zeros(), windY: zeros(), heat: zeros(), damp: zeros(), hollow, trodden: new Array<number>(GROUND_COLS * GROUND_ROWS).fill(0), hard: new Array<number>(GROUND_COLS * GROUND_ROWS).fill(0), amber: zeros() },
     terrain: createTerrain(regional, COARSE_COLS, COARSE_ROWS, GROUND_COLS, GROUND_ROWS),
+    vegetation: createVegetation(seed),
+    stores: createFoodStores(),
     places: [],
     waymarks: [],
     drops: [],
@@ -419,7 +475,7 @@ export function createSpaceState(seed: number): SpaceState {
       astrayTicks: 0, detours: 0, waits: 0, heldTongue: 0, waymarksSet: 0, waymarksLost: 0, waysTaught: 0, loadsBound: 0, notesLeft: 0,
       foodSpilled: 0, foodFound: 0, foodRotted: 0, dugWork: 0, cavesFormed: 0, collapses: 0, buried: 0,
       omens: byOmen(), omensNoticed: byOmen(), collapsesNoticed: 0, buriedNoticed: 0, omensAvoided: 0, shored: 0, digsStopped: 0,
-      treads: 0, groundHardened: 0, groundSoftened: 0, placesBuilt: 0, inscriptions: 0,
+      treads: 0, groundHardened: 0, groundSoftened: 0, blockedMoves: 0, detoursBegun: 0, placesBuilt: 0, inscriptions: 0,
       amberMined: 0, amberCarried: 0, samples: 0, mistSum: 0, windSum: 0, indoorSamples: 0,
     },
     load: createLoadStats(),
@@ -441,6 +497,10 @@ export interface AgentSpatial {
   heat: number;
   cell: number;
   placeId: number | null;
+  /** 洞窟・掘った穴の中にいるか（植生がなく、空の見えない所） */
+  underground: boolean;
+  /** 脅威を最後に知覚した拍（奇襲かどうかを分ける。なければ −1） */
+  threatSeen: number;
   /** 方角の見失い（1で迷う）と、迷っている期限・ずれた向き */
   stray: number;
   astrayUntil: number;
@@ -520,15 +580,15 @@ export interface AgentSpatial {
   amberY: number;
   /** 重い荷を運んだ先の覚え（同じ先への重い道のりの数。space/Load） */
   heavy: { x: number; y: number; n: number } | null;
-  /** 知覚している段（霧・風・熱、−1 はまだ）・潮の向き（1 満ち／−1 引き／0 水辺にいない）・最後に見た海面・月（1 明るい／−1 闇／0） */
-  perceived: { mist: number; wind: number; heat: number; tide: number; seaSeen: number; moon: number };
+  /** 知覚している段（霧・風・熱・植生〔今いる升 green と近くの升 greenNear〕、−1 はまだ）・潮の向き（1 満ち／−1 引き／0 水辺にいない）・最後に見た海面・月（1 明るい／−1 闇／0） */
+  perceived: { mist: number; wind: number; heat: number; tide: number; seaSeen: number; moon: number; green: number; greenNear: number };
   /** 気づいた変化（新しい順に上限まで。space/Perception） */
   signs: { kind: PerceivedSign; tick: number }[];
 }
 
 export function createAgentSpatial(): AgentSpatial {
   return {
-    sensed: false, mist: 0, wind: 0, windX: 0, windY: 0, heat: 0, cell: 0, placeId: null,
+    sensed: false, mist: 0, wind: 0, windX: 0, windY: 0, heat: 0, cell: 0, placeId: null, underground: false, threatSeen: -9999,
     stray: 0, astrayUntil: -1, astrayTurn: 0, inMistTrip: false, jostle: 0, unheardRun: 0,
     strayLevel: 0, unheardLevel: 0, spillLevel: 0, omenLevel: 0, unseenLevel: 0, misseenLevel: 0, trappedLevel: 0, caveinLevel: 0, decayLevel: 0, denLevel: 0, talkLevel: 0, beastTongue: 0, avoidBeastUntil: -1, interpreterId: null, interpreterUntil: -1, talkTick: -9999,
     waitClearUntil: -1, hushUntil: -1, bindUntil: -1, lightUntil: -1, speakCloseUntil: -1, noteUntil: -1, avoidOmenUntil: -1, stopDigUntil: -1, avoidCaveUntil: -1, lookTwiceUntil: -1, spareUntil: -1, avoidDenUntil: -1, raidUntil: -1, dens: new Map(),
@@ -536,6 +596,6 @@ export function createAgentSpatial(): AgentSpatial {
     trapped: null, rescue: null, caveinTick: -1,
     omens: new Map(), lastX: 0, lastY: 0,
     known: new Map(), memories: [], heardHazards: new Map(), amber: 0, amberX: 0, amberY: 0, heavy: null,
-    perceived: { mist: -1, wind: -1, heat: -1, tide: 0, seaSeen: 0, moon: 0 }, signs: [],
+    perceived: { mist: -1, wind: -1, heat: -1, tide: 0, seaSeen: 0, moon: 0, green: -1, greenNear: -1 }, signs: [],
   };
 }

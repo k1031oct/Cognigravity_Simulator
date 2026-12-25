@@ -17,6 +17,7 @@ import { refreshBlockers } from './Occlusion';
 import { processSight, refreshScene } from './Sight';
 import { learnGround } from './SpatialMovement';
 import { processDrops } from './SpatialEvents';
+import { stepStores } from './FoodStores';
 import { processSocialPackets } from './SocialPackets';
 import { processFatigue } from './Fatigue';
 import { collapseBuilding } from '../Construction';
@@ -55,6 +56,7 @@ export function beginSpace(state: SimulationWorldState, env: EnvClocks): void {
     const p = placeAt(index, a.x, a.y);
     if (p && p.kind === 'cave' && s.placeId !== p.id) enterCave(state, a, p);
     s.placeId = p ? p.id : null;
+    s.underground = p !== null && (p.kind === 'cave' || p.kind === 'pit');
     if (p) {
       s.mist = p.mist;
       s.wind = p.wind;
@@ -92,6 +94,7 @@ export function beginSpace(state: SimulationWorldState, env: EnvClocks): void {
 export function endSpace(state: SimulationWorldState, tide: number): void {
   const sp = state.space;
   processDrops(state);
+  stepStores(state);
   processFatigue(state, tide, (b) => collapseBuilding(state, b));
   if (sp.waymarks.length > 0) {
     const before = sp.waymarks.length;

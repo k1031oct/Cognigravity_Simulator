@@ -155,6 +155,8 @@ export class WorldAgent {
   public spatial: AgentSpatial = createAgentSpatial();
   public x: number;
   public y: number;
+  /** 通れない地形を伝って歩いている間の覚え（space/Barriers。伝っていなければ null） */
+  public detour: import('../engine/space/Barriers').Detour | null = null;
   public vx = 0;
   public vy = 0;
   public homeX: number;
@@ -352,6 +354,9 @@ export class WorldAgent {
   public hungerVoiced = false;
   /** 自給の道中（職とは別の、本人と家族の食料を得る営み。SelfProvision） */
   public provision: import('../engine/SelfProvision').ProvisionTrip | null = null;
+  /** 余った食料を拠点へ運んでいる荷と、自分が置いた蓄えの覚え（PlaceStoring） */
+  public storeHaul: import('../engine/PlaceStoring').StoreHaul | null = null;
+  public storeNote: import('../engine/PlaceStoring').StoreNote | null = null;
   /** 食料を得られる場所の覚え（最大4件）：自分で採れた・見た・家族から聞いた（SelfProvision） */
   public foodSpots: import('../engine/SelfProvision').FoodSpot[] = [];
   /** 自分の不足（自分が欲しい物。他人へ売れる需要には数えない。品ごとに1件。JobDemand） */
@@ -400,7 +405,7 @@ export class WorldAgent {
   public bondSet = false;
   /** 拠点づくりの記憶（BaseBuilding）。異種の組：決めた建築地と往復の進み。同種の組：建てる本人だけが、歩いて向かう建築地を持つ（kin） */
   public basePlan: BasePlan | null = null;
-  public forage: { start: number; reached: number; fed: number; ate: number; energyLine: boolean } | null = null;
+  public forage: { start: number; reached: number; fed: number; ate: number; energyLine: boolean; /** 持ち帰る食料を採り終えたか（PlaceStoring。1往復に1度） */ hauled?: boolean } | null = null;
   /**
    * 伴侶のいない海の民が、越境先から故郷の海の食料帯へ帰ろうとしている間の記録（homeward）。
    * 行動は「帰ろうとしているか」だけを見る。届いたか・潮が満ちるまでに届かなかったか（残留）は結果として記録する

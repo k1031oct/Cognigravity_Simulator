@@ -24,6 +24,7 @@ import { guessOf } from '../engine/WInference';
 import { noteCausal } from '../engine/EmergenceMeter';
 import { levelOf } from './Geography';
 import { clampWorld } from '../data/worldScale';
+import { beginDetour, followStep, walkTo } from '../engine/space/Barriers';
 
 /** 個体どうしの力の場の半径を決めた基準の広さ（m）。ワールドの広さとの比で縮める（懐胎・拠点の入口の「そば」も同じ k で縮める。WorldProcesses） */
 export const FORCE_REFERENCE_SIDE_M = 1600;
@@ -105,9 +106,18 @@ export function moveAgent(agent: WorldAgent, state: SimulationWorldState, dtBeat
   const dx = plan.target.x - agent.x;
   const dy = plan.target.y - agent.y;
   const dist = Math.hypot(dx, dy) || 0.001;
-  if (plan.rel > 0 && !agent.spatial.trapped && (dist > TARGET_PUSH_STOP || plan.leave)) {
-    const ux = plan.leave ? plan.leave.x : (dx * plan.cos - dy * plan.sin) / dist;
-    const uy = plan.leave ? plan.leave.y : (dy * plan.cos + dx * plan.sin) / dist;
+  const pushing = plan.rel > 0 && !agent.spatial.trapped && (dist > TARGET_PUSH_STOP || !!plan.leave);
+  // 通れない地形に塞がれている間は、障害物を伝って歩く（行き先は変えない。space/Barriers）
+  const along = agent.detour && pushing && !plan.leave ? followStep(agent.detour, agent.x, agent.y, plan.target.x, plan.target.y) : null;
+  if (!along) agent.detour = null;
+  if (pushing) {
+    let ux = plan.leave ? plan.leave.x : (dx * plan.cos - dy * plan.sin) / dist;
+    let uy = plan.leave ? plan.leave.y : (dy * plan.cos + dx * plan.sin) / dist;
+    if (along) {
+      const ad = Math.hypot(along.x - agent.x, along.y - agent.y) || 1e-9;
+      ux = (along.x - agent.x) / ad;
+      uy = (along.y - agent.y) / ad;
+    }
     const push = bodySpeed(agent) * plan.rel * bodyPace(state, agent, ux, uy, dist, dtBeats, false);
     agent.vx += ux * push;
     agent.vy += uy * push;
@@ -176,8 +186,19 @@ export function moveAgent(agent: WorldAgent, state: SimulationWorldState, dtBeat
   agent.vx *= BODY_DAMPING;
   agent.vy *= BODY_DAMPING;
   const raw = { x: agent.x + agent.vx, y: agent.y + agent.vy };
-  agent.x = clampWorld(raw.x, 0.04);
-  agent.y = clampWorld(raw.y, 0.04);
+  // 経路をなぞり、通れる所まで進む。塞がれた向きの速度は残さない
+  const to = walkTo(from.x, from.y, clampWorld(raw.x, 0.04), clampWorld(raw.y, 0.04));
+  agent.x = to.x;
+  agent.y = to.y;
+  if (to.hit) {
+    agent.vx = to.x - from.x;
+    agent.vy = to.y - from.y;
+    state.space.stats.blockedMoves++;
+    if (pushing && !plan.leave && !agent.detour) {
+      agent.detour = beginDetour(to.x, to.y, plan.target.x, plan.target.y);
+      state.space.stats.detoursBegun++;
+    }
+  }
   if (meter && react) noteReactionMove(state, agent, from, raw, react);
   kt?.finish(state, agent.intent.startsWith('年齢でまだ働けない'), !!plan.leave);
 }

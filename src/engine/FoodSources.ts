@@ -18,7 +18,7 @@ export function noteFood(state: SimulationWorldState, eater: WorldAgent, source:
 const meatHeld = (l: WarehouseInventory): number => l.food.meat + l.food.cured_meat;
 
 /** 蓄えから食べる（取った分のうち肉は「肉」、残りは source に数える）。戻り値は取れた量 */
-export function eatFromLarder(state: SimulationWorldState, eater: WorldAgent, larder: WarehouseInventory, amount: number, source: 'stores' | 'kin', kind?: 'raw' | 'preserved'): number {
+export function eatFromLarder(state: SimulationWorldState, eater: WorldAgent, larder: WarehouseInventory, amount: number, source: 'stores' | 'kin' | 'place', kind?: 'raw' | 'preserved'): number {
   if (amount <= 0) return 0;
   const before = meatHeld(larder);
   const got = takeFood(larder, amount, kind);

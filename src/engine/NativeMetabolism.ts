@@ -29,6 +29,8 @@ import { eatFromLarder, eatMeatFirst, noteFood } from './FoodSources';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import { isAt } from './Venues';
 import { purchasedFoodShare } from './FoodMarket';
+import { restoreByGreen } from './space/Vegetation';
+import { eatFromPlace } from './PlaceStoring';
 import { buyFood } from './Trade';
 import { noteOriginKin } from './NativeOrigin';
 import {
@@ -142,6 +144,8 @@ export function feedFromSociety(state: SimulationWorldState, a: WorldAgent, want
       }
     }
   }
+  // その場に置かれた食料（本人が気づいている蓄え。PlaceStoring）
+  if (got < want - 1e-9) got += eatFromPlace(state, a, want - got);
   // 塩貨での食料調達は、自然から得にくい時だけ（海の民は狩り、山の民は霧が先）
   if (got < want - 1e-9 && a.wealth > 0 && purchasedFoodShare(state, a) > 0 && !naturalFoodAtHand(a)) {
     const b = buyFood(state, a, want - got, BUY_URGENCY);
@@ -325,8 +329,12 @@ export function processNativeMetabolism(state: SimulationWorldState, mistLevel: 
     a.satiety = Math.max(0, a.satiety - NATIVE_SATIETY_PER_DAY / FOOD_DAY_TICKS);
     if (a.id % FEED_INTERVAL === phase && a.satiety < APPETITE_SATIETY) {
       byId ??= new Map(state.agents.map((x) => [x.id, x]));
+      const want = wantedFood(a);
+      const before = a.satiety;
       if (a.species === 'abyssal') feedAbyssal(state, a, byId);
       else feedHighlander(state, a, mistLevel, byId);
+      // 豊かな植生の中で食べると体力が少し戻る（space/Vegetation）
+      restoreByGreen(state, a, FEED_INTERVAL, (a.satiety - before) / Math.max(1e-9, toSatiety(a, want)));
     }
     if (a.satiety < STARVING_SATIETY) {
       const frailty = 0.6 + 0.8 * Math.min(1, a.age / Math.max(1, a.maxAge));

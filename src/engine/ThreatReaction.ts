@@ -71,6 +71,7 @@ export function reactToThreats(state: SimulationWorldState, prey: WorldAgent[], 
     let vis: SeenThreat | null = null;
     const list = seen.get(a);
     if (list) {
+      a.spatial.threatSeen = state.tick;
       const chaser = hunts(a) || isDefender(a);
       for (const s of list) {
         // 退く脅威は追わない。ただし狩る者・戦う者は、傷ついて退く獲物を追って仕留めにかかる
