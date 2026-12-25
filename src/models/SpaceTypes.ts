@@ -51,6 +51,8 @@ export interface CoarseField {
   windY: number[];
   /** 熱（−1 冷え切った〜1 温まった。昼夜の揺れを流体ごとの遅れで追う） */
   heat: number[];
+  /** 湿り気（0〜1。水上・湿った密林で生まれ、風で運ばれる。霧の立つ所を決める） */
+  damp: number[];
   /** 窪み（0 尾根〜1 窪地。霧が溜まり風が弱い）。地形はシードで決まり、掘られると深まる */
   hollow: number[];
   /** 地面の升ごとの、踏み固められた度合い（0〜1。通るたびに上がり、通らなければ戻る。Ground） */
@@ -398,7 +400,7 @@ export function createSpaceState(seed: number): SpaceState {
   });
   return {
     running: false,
-    field: { mist: zeros(), windX: zeros(), windY: zeros(), heat: zeros(), hollow, trodden: new Array<number>(GROUND_COLS * GROUND_ROWS).fill(0), hard: new Array<number>(GROUND_COLS * GROUND_ROWS).fill(0), amber: zeros() },
+    field: { mist: zeros(), windX: zeros(), windY: zeros(), heat: zeros(), damp: zeros(), hollow, trodden: new Array<number>(GROUND_COLS * GROUND_ROWS).fill(0), hard: new Array<number>(GROUND_COLS * GROUND_ROWS).fill(0), amber: zeros() },
     terrain: createTerrain(regional, COARSE_COLS, COARSE_ROWS, GROUND_COLS, GROUND_ROWS),
     places: [],
     waymarks: [],
