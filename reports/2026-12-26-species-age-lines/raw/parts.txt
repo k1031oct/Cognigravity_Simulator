@@ -1,0 +1,49 @@
+f8ea834 Lore exit=0 sec=1 
+f8ea834 biomeVerification exit=0 sec=16 
+f8ea834 carryingVerification exit=1 sec=16 検証失敗: 運び売り 2 回目が成功しません
+f8ea834 caveInVerification exit=1 sec=16 検証失敗: 見た人の学習の問題になっていない、または見えない人が見たことになっています
+f8ea834 conceptVerification exit=1 sec=16 検証失敗: 飢えを減らした概念が定着せず、名前が付きません（使われた undefined・前 undefined・後 undefined）
+f8ea834 historyVerification exit=0 sec=16 
+f8ea834 informationVerification exit=1 sec=17 検証失敗: 潮珀共鳴が水の中で遠くへ届きません
+f8ea834 languageVerification exit=0 sec=1646 
+f8ea834 learningVerification exit=1 sec=16 検証失敗: 塩化と霧の毒（同じ閾値超過型）の類似が知性で分かれません: 0.838 / 0.977
+f8ea834 ledgerVerification exit=0 sec=16 
+f8ea834 medicineVerification exit=0 sec=94 
+f8ea834 necessitiesVerification exit=1 sec=16 検証失敗: 曝露の失敗のあと、衣も住まいも作られていません
+f8ea834 occlusionVerification exit=0 sec=27 
+f8ea834 organizationVerification exit=0 sec=16 
+f8ea834 relationVerification exit=1 sec=17 検証失敗: 関係値の正負が非対称の重みに合いません（継承 0.170・財力 0.088）
+f8ea834 sightVerification exit=0 sec=21 
+f8ea834 skillVerification exit=1 sec=16 検証失敗: 稼いでいる人から技を教われません
+f8ea834 societyVerification exit=0 sec=15 
+f8ea834 spaceVerification exit=1 sec=26 検証失敗: 谷に霧が残っていません（谷 0.08・平野 0.11）
+f8ea834 speciesSocietyVerification exit=1 sec=16 検証失敗: 海の民の学習が種族別に数えられません: {"human":0,"abyssal":1,"highlander":0}
+f8ea834 terrainVerification exit=0 sec=50 
+f8ea834 venueVerification exit=1 sec=1752 検証失敗: 結晶化した工房へ職人が通いません
+4085c9a Biorhythm exit=0 sec=3428 
+4085c9a Determinism exit=0 sec=3746 
+4085c9a Lore exit=0 sec=1 
+4085c9a biomeVerification exit=0 sec=18 
+4085c9a carryingVerification exit=1 sec=16 検証失敗: 運び売り 2 回目が成功しません
+4085c9a caveInVerification exit=1 sec=21 検証失敗: 見た人の学習の問題になっていない、または見えない人が見たことになっています
+4085c9a conceptVerification exit=1 sec=19 検証失敗: 飢えを減らした概念が定着せず、名前が付きません（使われた undefined・前 undefined・後 undefined）
+4085c9a desireVerification exit=0 sec=1619 
+4085c9a historyVerification exit=0 sec=19 
+4085c9a informationVerification exit=1 sec=18 検証失敗: 潮珀共鳴が水の中で遠くへ届きません
+4085c9a languageVerification exit=0 sec=1641 
+4085c9a learningVerification exit=1 sec=20 検証失敗: 塩化と霧の毒（同じ閾値超過型）の類似が知性で分かれません: 0.838 / 0.977
+4085c9a ledgerVerification exit=0 sec=21 
+4085c9a medicineVerification exit=0 sec=107 
+4085c9a necessitiesVerification exit=1 sec=22 検証失敗: 曝露の失敗のあと、衣も住まいも作られていません
+4085c9a occlusionVerification exit=0 sec=31 
+4085c9a organizationVerification exit=0 sec=20 
+4085c9a playerVerification exit=0 sec=1617 
+4085c9a relationVerification exit=1 sec=21 検証失敗: 関係値の正負が非対称の重みに合いません（継承 0.170・財力 0.088）
+4085c9a sightVerification exit=0 sec=26 
+4085c9a skillVerification exit=1 sec=18 検証失敗: 稼いでいる人から技を教われません
+4085c9a societyVerification exit=0 sec=17 
+4085c9a spaceVerification exit=1 sec=31 検証失敗: 谷に霧が残っていません（谷 0.08・平野 0.11）
+4085c9a speciesSocietyVerification exit=1 sec=17 検証失敗: 海の民の学習が種族別に数えられません: {"human":0,"abyssal":1,"highlander":0}
+4085c9a speciesTraitsVerification exit=0 sec=1787 
+4085c9a terrainVerification exit=0 sec=57 
+4085c9a venueVerification exit=1 sec=1744 検証失敗: 結晶化した工房へ職人が通いません

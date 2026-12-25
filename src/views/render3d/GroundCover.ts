@@ -119,7 +119,8 @@ export class GroundCover {
 
   private scatter(fx: number, fz: number, step: number): void {
     const t = this.data!.terrain;
-    const sea = this.data!.sea.level;
+    // 草は、その場所の海面（内海・湾は外洋と違う）より上にだけ生える
+    const sea = this.data!.fields.seaM;
     const n: Record<Kind, number> = { grass: 0, herb: 0, stone: 0, shard: 0 };
     const c0 = Math.round(fx / step);
     const r0 = Math.round(fz / step);
@@ -143,7 +144,7 @@ export class GroundCover {
         // 裸に近い所にも、枯れた草がまばらに残る。草はまとまって生える：粗い升の揺らぎで疎密をつける。踏まれた道には生えない
         const patch = hash01(0x51a4, Math.floor(x / 9) * 911 + Math.floor(z / 9));
         const grass = rule.grass * Math.max(0.14, t.cover[g]) * (1 - Math.min(1, t.trodden[g] * 1.3)) * (0.6 + 0.7 * patch);
-        const dry = y > sea + 0.6;
+        const dry = y > sea[g] + 0.6;
         const leafy = hash01(0x51a7, key) < rule.herb * (0.4 + 1.2 * hash01(0x51a8, Math.floor(x / 5) * 577 + Math.floor(z / 5)));
         const kind: Kind | null = h < grass && dry ? (leafy ? 'herb' : 'grass') : h > 1 - rule.stone * 0.4 ? 'stone' : h > 1 - rule.stone * 0.4 - rule.shard * 0.4 ? 'shard' : null;
         if (!kind || n[kind] >= CAP[kind]) continue;

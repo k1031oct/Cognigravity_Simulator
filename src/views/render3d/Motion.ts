@@ -4,6 +4,7 @@
  * 形は1枚の皮のまま、頂点シェーダーで関節を曲げる。動かす値（歩みの位相・歩幅・しぐさの強さ）は Actors が個体ごとに決めて渡す。
  * - 足は「足先の道すじ」を先に決め、股・膝の角度をそこから解く（2本の骨の逆運動学）。着いている足が地面を滑らない
  * - 人：歩く・走る・泳ぐ・立ち泳ぎ・待機（呼吸・体重の移し替え・見回し）・掘る・摘む・手仕事・話す・荷の前かがみ
+ *   立ち止まっている時の姿勢（しゃがむ・腕を上げる・倒れる。PlanTypes の Stance）も重ねる
  * - 四つ足：歩く・駆ける・草を食む・見回す・尾を振る。カニ：横歩き。魚・鮫・ウツボ・海竜：体のうねり。カメ：ひれでかく
  * 座標は形の元の m（+x 前・+y 上・+z 右）。同じ式を影にも使う。
  */
@@ -22,7 +23,8 @@ const SERPENTS = new Set(['salt_eel', 'abyss_wyrm']);
 
 export function motionKind(prim: Prim): MotionKind {
   const cls = primClass(prim);
-  if (cls === 'person') return 'person';
+  // 人の形になる前の原型は、体の動きを持たない（漂うだけ）
+  if (cls === 'person') return prim.endsWith('.proto') ? 'plant' : 'person';
   if (cls !== 'creature') return 'plant';
   const id = prim.slice(2).split('.')[0];
   if (quadRig(id)) return 'quad';
@@ -53,7 +55,8 @@ export function rigOf(prim: Prim): Float32Array {
   return r;
 }
 
-export const MOTION_HEAD = `attribute vec2 aRig; attribute vec4 iLook; uniform float uTime, uWind;`;
+/** uClimate はその場の風（SharedUniforms）。頂点で読む */
+export const MOTION_HEAD = `attribute vec2 aRig; attribute vec4 iLook; uniform float uTime, uSize; uniform sampler2D uClimate;`;
 
 const COMMON = /* glsl */ `
 attribute vec4 iAnim; attribute vec4 iPose; uniform vec4 uRig[6];
@@ -89,28 +92,32 @@ vec2 cgIk(vec2 t, vec2 m, vec2 f, vec2 t2, vec2 g, float bend) {
 }
 `;
 
-/** 人。uRig：0 股・膝・足首の高さ・脚の開き／1 肩の高さ・肘の高さ・首の高さ・肩幅／2 種族（海の民 1）・胸の高さ・背の高さ・膝の x */
+/** 人。uRig：0 股・膝・足首の高さ・脚の開き／1 肩の高さ・肘の高さ・首の高さ・肩幅／2 種族（海の民 1）・胸の高さ・背の高さ・膝の x。
+ * iStance：前傾・しゃがみ（負は倒れている度合い）・腕上げ（負は右手だけ）・肘（×64 の整数部）と振れ（小数部） */
 const PERSON = /* glsl */ `
+attribute vec4 iStance;
 void cgMove(inout vec3 p, inout vec3 n) {
   float hip = uRig[0].x; float zLeg = uRig[0].w; float neck = uRig[1].z; float sea = uRig[2].x;
   float seed = floor(iAnim.x) / 64.; float ph = fract(iAnim.x); float st = iAnim.y; float run = iAnim.z; float swim = iAnim.w;
   float dig = iPose.x; float gather = max(iPose.y, 0.); float craft = max(-iPose.y, 0.); float talk = iLook.a;
   float A = clamp(st / (.6 * hip), 0., 1.); float go = A * (1. - swim);
-  float still = (1. - A) * (1. - max(dig, max(gather, craft)));
+  float crouch = max(iStance.y, 0.);
+  float still = (1. - A) * (1. - max(dig, max(gather, craft))) * (1. - max(crouch, max(-iStance.y, 0.)));
   float tm = uTime + seed * 97.; float big = hip / .86; float y0 = p.y;
   float cyc = 6.2832 * ph;
-  bool arm = abs(aRig.x) > 1.2; bool leg = !arm && abs(aRig.x) > .5;
+  /* 手に持つ物は手と、背に負う物は胸と、曲がらずに動く */
+  bool arm = abs(aRig.x) > 1.2; bool held = abs(aRig.x) > 2.5; bool leg = !arm && abs(aRig.x) > .5; bool rigid = !leg && !arm && abs(aRig.x) > .1;
   /* 腰：着く時に低く、片足で立つ時に高い。走りは逆に、跳んでいる間が高い */
   float duty = mix(.62, .36, run);
   float bob = mix(-.036 - .016 * cos(2. * cyc), -.06 + .04 * cos(2. * cyc - 5.4), run) * go;
   float digT = fract(uTime * .42 + seed);
   float digUp = smoothstep(0., .5, digT) - smoothstep(.56, .72, digT);
-  bob -= .2 * gather + dig * (.07 + .07 * (1. - digUp)) + .012 * still;
-  vec2 P = vec2(-.12 * gather - .05 * dig, bob * big);
+  bob -= .2 * gather + dig * (.07 + .07 * (1. - digUp)) + .012 * still + .43 * crouch;
+  vec2 P = vec2(-.12 * gather - .05 * dig - .16 * crouch, bob * big);
   float zs = (.02 * go * cos(cyc - 1.95) + .032 * still * (1. - swim) * cgHold(tm * .11, seed + 3.)) * big;
   /* 両脚を解く（布が脚について動くので、どの頂点でも両方要る） */
   vec2 H0 = vec2(0., hip); vec2 K0 = vec2(uRig[2].w, uRig[0].y); vec2 F0 = vec2(-.012, uRig[0].z);
-  float spread = .13 * dig + .05 * gather;
+  float spread = .13 * dig + .05 * gather + .1 * crouch;
   vec3 fl = cgFoot(ph, st * (1. - swim), duty, mix(.055, .2, run) * big, .06 * big);
   vec3 fr = cgFoot(ph + .5, st * (1. - swim), duty, mix(.055, .2, run) * big, .06 * big);
   vec2 aL = cgIk(H0, K0, F0, H0 + P, F0 + fl.xy + vec2(spread, 0.), 1.);
@@ -130,7 +137,7 @@ void cgMove(inout vec3 p, inout vec3 n) {
     cgPitch(p, n, K0, (a.y - a.x) * smoothstep(k + .07, k - .07, y0));
     cgPitch(p, n, H0, a.x);
   } else {
-    float up = smoothstep(hip - .04, uRig[2].y, y0);
+    float up = rigid ? 1. : smoothstep(hip - .04, uRig[2].y, y0);
     if (arm) {
       float side = -sign(aRig.x); vec2 S = vec2(0., uRig[1].x); vec2 E = vec2(-.025, uRig[1].y);
       float swing = -side * cos(cyc + .25);
@@ -143,6 +150,9 @@ void cgMove(inout vec3 p, inout vec3 n) {
       sh = mix(sh, 1.0 + .22 * g, gather); el = mix(el, .35 + .35 * max(0., -g), gather); ab = mix(ab, -.12, gather); in_ = mix(in_, .25, gather);
       float c = sin(uTime * 3.4 + seed * 6. + side * 1.2) * (.6 + .4 * cgHold(uTime * .4, seed));
       sh = mix(sh, .42 + .09 * c, craft); el = mix(el, 1.2 + .16 * c, craft); ab = mix(ab, -.1, craft); in_ = mix(in_, .42, craft);
+      float wa = smoothstep(.02, .3, side > 0. ? abs(iStance.z) : iStance.z);
+      float wave = fract(iStance.w) * sin(uTime * 5. + seed * 6. + side);
+      sh = mix(sh, abs(iStance.z) + wave, wa); el = mix(el, floor(iStance.w) / 64. + .4 * wave, wa); in_ = mix(in_, .24, wa);
       float hand = (side * (seed - .5) > 0. ? 1. : .35) * talk;
       sh = mix(sh, .35 + .16 * cgHold(uTime * 1.3, seed + 5.), hand); el = mix(el, 1.05 + .4 * cgHold(uTime * 1.6, seed + 8.), hand);
       if (swim > .001) {
@@ -154,13 +164,13 @@ void cgMove(inout vec3 p, inout vec3 n) {
         el = mix(el, mix(.45 + .2 * cos(scull), mix(.15 + .5 * max(0., -sin(r)), .06, sea), A), swim);
         ab = mix(ab, mix(.75 + .2 * cos(scull), mix(.06, .03, sea), A), swim);
       }
-      cgPitch(p, n, E, el * smoothstep(uRig[1].y + .06, uRig[1].y - .06, y0));
+      cgPitch(p, n, E, el * (held ? 1. : smoothstep(uRig[1].y + .06, uRig[1].y - .06, y0)));
       /* 開きと内への寄せは、腕を上げる前の姿で効かせる（上げても両手が離れない） */
       cgRoll(p, n, vec2(S.y, side * uRig[1].w), -side * ab);
       cgYaw(p, n, vec2(0., side * uRig[1].w), -side * in_);
       cgPitch(p, n, S, sh);
       up = 1.;
-    } else if (y0 < hip + .06) {
+    } else if (!rigid && y0 < hip + .06) {
       /* 裾：近い側の脚に引かれ、前の布は前の脚に、後ろの布は後ろの脚に押される */
       float s = clamp(p.z / zLeg, -1., 1.) * .5 + .5; float fb = clamp(p.x / .16 + .5, 0., 1.);
       float own = mix(aR.x, aL.x, s);
@@ -173,9 +183,9 @@ void cgMove(inout vec3 p, inout vec3 n) {
     /* 胸の呼吸と頭の向き */
     float br = sin(tm * mix(1.35, 3.4, max(run * A, dig))) * (.5 + .5 * A + .4 * dig);
     float chest = smoothstep(uRig[2].y - .3, uRig[2].y, y0) * smoothstep(neck + .02, neck - .12, y0);
-    if (!arm) p.x *= 1. + .04 * br * chest;
-    p.y += .005 * br * smoothstep(uRig[2].y - .2, uRig[2].y + .1, y0);
-    float hd = arm ? 0. : smoothstep(neck - .03, neck + .07, y0);
+    if (!arm && !rigid) p.x *= 1. + .04 * br * chest;
+    p.y += .005 * br * (arm || rigid ? 1. : smoothstep(uRig[2].y - .2, uRig[2].y + .1, y0));
+    float hd = arm || rigid ? 0. : smoothstep(neck - .03, neck + .07, y0);
     if (hd > 0.) {
       float idle = still * (1. - .6 * talk) * (1. - smoothstep(.05, .3, abs(iPose.z)));
       float nod = .05 * cgHold(tm * .23, seed + 1.) * still + .07 * sin(uTime * 3.1 + seed * 5.) * talk - .22 * (gather + dig + craft) + .55 * swim * A;
@@ -183,13 +193,13 @@ void cgMove(inout vec3 p, inout vec3 n) {
       cgYaw(p, n, vec2(-.01, 0.), (iPose.z + .5 * cgHold(tm * .17, seed + 2.) * idle) * hd);
     }
     /* 上体：歩みに合わせて肩が腰と逆へひねれ、速さ・荷・仕事で前へ傾く */
-    float lean = .035 * go + .15 * run * go + .24 * iPose.w * (1. - swim) + .62 * gather + dig * mix(.62, .12, digUp) + .16 * craft + .012 * still * cgHold(tm * .13, seed + 7.);
+    float lean = iStance.x + .035 * go + .15 * run * go + .24 * iPose.w * (1. - swim) + .62 * gather + dig * mix(.62, .12, digUp) + .16 * craft + .012 * still * cgHold(tm * .13, seed + 7.);
     cgYaw(p, n, vec2(0.), (.1 * cos(cyc) * go + .1 * dig * digUp) * up - .06 * cos(cyc) * go * (1. - up));
     cgPitch(p, n, H0, -lean * up);
     p.xy += P;
   }
   if (leg) p.xy += P;
-  p.z += zs * smoothstep(0., hip, y0);
+  p.z += zs * (arm || rigid ? 1. : smoothstep(0., hip, y0));
   if (swim > .001) {
     float k = max(length(instanceMatrix[1].xyz), .5);
     /* 海の民は胸から足へ波を送る */
@@ -326,12 +336,16 @@ const f4 = (v: number): string => v.toFixed(4);
 
 /** 風の揺れ：草木は体の大きさに対する割合、人の髪と裾は m。人と動物は歩いても位相が変わらないよう、置き場所でなく個体の種で決める */
 function gust(k: MotionKind, cls: string): string {
-  const amp = k === 'person' ? 0.35 : cls === 'tree' ? 0.05 : 0.14;
+  const amp = k === 'person' ? 0.26 : cls === 'tree' ? 0.05 : 0.14;
   const seed = usesPose(k) ? 'floor(iAnim.x) * .7' : 'fract(dot(instanceMatrix[3].xz, vec2(.137, .271))) * 6.2832';
-  const [gx, gz] = usesPose(k) ? ['0.', '0.'] : ['instanceMatrix[3].x * .02', 'instanceMatrix[3].z * .01'];
+  const along = usesPose(k) ? '0.' : 'dot(instanceMatrix[3].xz, cgDir) * .02';
+  // その場所の風の向き（世界の xz）と強さで揺らし、個体の向きに戻す
   return `float cgPh = ${seed};
-vec2 cgGust = vec2(sin(uTime * 1.3 + cgPh + ${gx} + position.y * 3.), cos(uTime * 1.1 + cgPh * 1.7 + position.x * 4.)) * .5 + vec2(sin(uTime * .37 + ${gz}) * .8 + .5, .2);
-transformed.xz += cgGust * aRig.y * ${f4(amp)} * (.35 + 1.4 * uWind);
+vec2 cgW = texture2D(uClimate, instanceMatrix[3].xz / uSize).rg; float cgF = min(1., length(cgW));
+vec2 cgDir = cgF > 1e-3 ? cgW / length(cgW) : vec2(1., 0.);
+vec2 cgGust = cgDir * (.5 + .7 * sin(uTime * (.37 + .5 * cgF) + cgPh * .3 - ${along})) + vec2(sin(uTime * 1.3 + cgPh - ${along} + position.y * 3.), cos(uTime * 1.1 + cgPh * 1.7 + position.x * 4.)) * .5;
+cgGust = vec2(dot(normalize(instanceMatrix[0].xyz + 1e-7).xz, cgGust), dot(normalize(instanceMatrix[2].xyz + 1e-7).xz, cgGust));
+transformed.xz += cgGust * aRig.y * ${f4(amp)} * (.35 + .9 * cgF);
 ${k === 'person' ? 'transformed.x -= aRig.y * (.1 + .2 * iAnim.z) * clamp(iAnim.y, 0., 1.) * (1. - iAnim.w);' : ''}`;
 }
 
