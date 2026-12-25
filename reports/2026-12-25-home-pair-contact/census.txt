@@ -1,0 +1,213 @@
+# static
+
+seed 1000 sizeM=6100 homeland origin=(1.125,5.375) greatCrystal=(2.091,6.186) level=0.962 inHomeland=true fieldCrystal=(2.091,6.186) iterations=129
+coarse cells: world 38400, homeland 384 (cell 381m x 254m)
+homeland cells at level 0.45±0.02: pull n=22 min=3.07e-21 median=1.99e-16 p90=7.19e-12 p99=6.52e-10 max=6.52e-10 >0.01:0
+homeland cells at level 0.66±0.02: pull n=4 min=4.10e-14 median=1.26e-10 p90=1.98e-9 p99=1.98e-9 max=1.98e-9 >0.01:0
+homeland cells at level 0.88±0.02: pull n=18 min=8.74e-12 median=5.62e-6 p90=9.82e-3 p99=1.89e-2 max=1.89e-2 >0.01:1
+all homeland cells: pull n=384 min=2.85e-29 median=1.25e-13 p90=1.30e-5 p99=9.82e-2 max=1.00e+0 >0.01:6
+cells with pull>0.01 (world): 9, in homeland: 6; max radius from crystal to such a cell centre: 477m
+pair spot level 0.45: (2.513,4.512) inHomeland=false pull=0.00e+0 distToCrystal=10528m
+pair spot level 0.66: (1.841,5.398) inHomeland=true pull=3.06e-20 distToCrystal=5044m
+
+seed 1148 sizeM=6100 homeland origin=(1.625,5.25) greatCrystal=(1.872,6.241) level=0.921 inHomeland=true fieldCrystal=(1.872,6.241) iterations=129
+coarse cells: world 38400, homeland 384 (cell 381m x 254m)
+homeland cells at level 0.45±0.02: pull n=1 min=2.17e-17 median=2.17e-17 p90=2.17e-17 p99=2.17e-17 max=2.17e-17 >0.01:0
+homeland cells at level 0.66±0.02: pull n=0
+homeland cells at level 0.88±0.02: pull n=63 min=8.51e-13 median=1.08e-5 p90=2.78e-3 p99=1.89e-2 max=1.89e-2 >0.01:1
+all homeland cells: pull n=384 min=7.71e-33 median=4.89e-15 p90=5.54e-6 p99=9.82e-2 max=1.00e+0 >0.01:6
+cells with pull>0.01 (world): 9, in homeland: 6; max radius from crystal to such a cell centre: 646m
+pair spot level 0.45: (1.966,5.571) inHomeland=true pull=2.17e-17 distToCrystal=4128m
+pair spot level 0.66: (1.966,5.783) inHomeland=true pull=4.78e-12 distToCrystal=2854m
+
+seed 1296 sizeM=6100 homeland origin=(5.625,5.625) greatCrystal=(6.013,6.592) level=1.000 inHomeland=true fieldCrystal=(6.013,6.592) iterations=129
+coarse cells: world 38400, homeland 384 (cell 381m x 254m)
+homeland cells at level 0.45±0.02: pull n=0
+homeland cells at level 0.66±0.02: pull n=0
+homeland cells at level 0.88±0.02: pull n=46 min=4.32e-16 median=3.75e-12 p90=9.52e-9 p99=1.23e-7 max=1.23e-7 >0.01:0
+all homeland cells: pull n=384 min=3.78e-29 median=1.13e-13 p90=1.30e-5 p99=9.82e-2 max=1.00e+0 >0.01:6
+cells with pull>0.01 (world): 9, in homeland: 6; max radius from crystal to such a cell centre: 592m
+pair spot level 0.45: (1.263,4.575) inHomeland=false pull=0.00e+0 distToCrystal=31480m
+pair spot level 0.66: (0.982,5.325) inHomeland=false pull=0.00e+0 distToCrystal=31649m
+
+# natural run seed 1000 (full population, stepBeat)
+
+beat 1 elapsed 15s agents=220 abyssal=110 highlander=110
+  cycle x levelbin[<0.6, 0.6-0.68, 0.68-0.82, 0.82-0.9, >0.9]: home=[0,2,50,41,17]
+  dist to crystal m: min=1044 median=2952
+  deciding stage: 故郷の帯=110
+  stage 故郷の帯: 110/110; own target within 91m: 10/110 = 0.091
+  highlander genesis: climbed=110; conscious=0
+
+beat 10 elapsed 18s agents=221 abyssal=111 highlander=110
+  cycle x levelbin[<0.6, 0.6-0.68, 0.68-0.82, 0.82-0.9, >0.9]: home=[0,0,0,108,3]
+  dist to crystal m: min=984 median=2649
+  deciding stage: 故郷の帯=111
+  stage 故郷の帯: 111/111; own target within 91m: 88/111 = 0.793
+  highlander genesis: climbed=110; conscious=0
+
+beat 20 elapsed 22s agents=222 abyssal=112 highlander=110
+  cycle x levelbin[<0.6, 0.6-0.68, 0.68-0.82, 0.82-0.9, >0.9]: home=[0,0,0,109,3]
+  dist to crystal m: min=984 median=2669
+  deciding stage: 故郷の帯=112
+  stage 故郷の帯: 112/112; own target within 91m: 86/112 = 0.768
+  highlander genesis: climbed=110; conscious=0
+
+beat 30 elapsed 26s agents=223 abyssal=113 highlander=110
+  cycle x levelbin[<0.6, 0.6-0.68, 0.68-0.82, 0.82-0.9, >0.9]: home=[0,0,0,111,2]
+  dist to crystal m: min=984 median=2749
+  deciding stage: 故郷の帯=113
+  stage 故郷の帯: 113/113; own target within 91m: 106/113 = 0.938
+  highlander genesis: climbed=110; conscious=0
+
+beat 40 elapsed 30s agents=224 abyssal=114 highlander=110
+  cycle x levelbin[<0.6, 0.6-0.68, 0.68-0.82, 0.82-0.9, >0.9]: home=[0,0,0,112,2]
+  dist to crystal m: min=984 median=2703
+  deciding stage: 故郷の帯=114
+  stage 故郷の帯: 114/114; own target within 91m: 105/114 = 0.921
+  highlander genesis: climbed=110; conscious=0
+
+beat 50 elapsed 34s agents=225 abyssal=115 highlander=110
+  cycle x levelbin[<0.6, 0.6-0.68, 0.68-0.82, 0.82-0.9, >0.9]: home=[0,0,0,112,3]
+  dist to crystal m: min=984 median=2697
+  deciding stage: 故郷の帯=115
+  stage 故郷の帯: 115/115; own target within 91m: 102/115 = 0.887
+  highlander genesis: climbed=110; conscious=0
+
+beat 60 elapsed 38s agents=226 abyssal=116 highlander=110
+  cycle x levelbin[<0.6, 0.6-0.68, 0.68-0.82, 0.82-0.9, >0.9]: home=[0,0,0,113,3]
+  dist to crystal m: min=984 median=2730
+  deciding stage: 故郷の帯=116
+  stage 故郷の帯: 116/116; own target within 91m: 105/116 = 0.905
+  highlander genesis: climbed=110; conscious=0
+
+beat 70 elapsed 43s agents=227 abyssal=117 highlander=110
+  cycle x levelbin[<0.6, 0.6-0.68, 0.68-0.82, 0.82-0.9, >0.9]: home=[0,0,0,114,3]
+  dist to crystal m: min=977 median=2810
+  deciding stage: 故郷の帯=117
+  stage 故郷の帯: 117/117; own target within 91m: 107/117 = 0.915
+  highlander genesis: climbed=110; conscious=0
+
+beat 80 elapsed 47s agents=228 abyssal=118 highlander=110
+  cycle x levelbin[<0.6, 0.6-0.68, 0.68-0.82, 0.82-0.9, >0.9]: home=[0,0,0,114,4]
+  dist to crystal m: min=977 median=2391
+  deciding stage: 故郷の帯=118
+  stage 故郷の帯: 118/118; own target within 91m: 109/118 = 0.924
+  highlander genesis: climbed=110; conscious=0
+
+beat 90 elapsed 51s agents=230 abyssal=120 highlander=110
+  cycle x levelbin[<0.6, 0.6-0.68, 0.68-0.82, 0.82-0.9, >0.9]: home=[0,0,1,110,9]
+  dist to crystal m: min=901 median=2225
+  deciding stage: 故郷の帯=119 (no decision this beat)=1
+  stage 故郷の帯: 119/120; own target within 91m: 105/119 = 0.882
+  highlander genesis: climbed=110; conscious=0
+
+beat 100 elapsed 57s agents=231 abyssal=121 highlander=110
+  cycle x levelbin[<0.6, 0.6-0.68, 0.68-0.82, 0.82-0.9, >0.9]: home=[0,0,0,116,5]
+  dist to crystal m: min=977 median=2101
+  deciding stage: 故郷の帯=121
+  stage 故郷の帯: 121/121; own target within 91m: 113/121 = 0.934
+  highlander genesis: climbed=110; conscious=0
+
+beat 110 elapsed 61s agents=232 abyssal=122 highlander=110
+  cycle x levelbin[<0.6, 0.6-0.68, 0.68-0.82, 0.82-0.9, >0.9]: home=[0,0,0,113,9]
+  dist to crystal m: min=682 median=2114
+  deciding stage: 故郷の帯=122
+  stage 故郷の帯: 122/122; own target within 91m: 112/122 = 0.918
+  highlander genesis: climbed=110; conscious=0
+
+beat 120 elapsed 66s agents=233 abyssal=123 highlander=110
+  cycle x levelbin[<0.6, 0.6-0.68, 0.68-0.82, 0.82-0.9, >0.9]: home=[0,0,1,110,12]
+  dist to crystal m: min=408 median=2111
+  deciding stage: 故郷の帯=123
+  stage 故郷の帯: 123/123; own target within 91m: 117/123 = 0.951
+  highlander genesis: climbed=110; conscious=0
+
+beat 130 elapsed 70s agents=234 abyssal=124 highlander=110
+  cycle x levelbin[<0.6, 0.6-0.68, 0.68-0.82, 0.82-0.9, >0.9]: home=[0,0,0,114,10]
+  dist to crystal m: min=715 median=2316
+  deciding stage: 故郷の帯=124
+  stage 故郷の帯: 124/124; own target within 91m: 113/124 = 0.911
+  highlander genesis: climbed=110; conscious=0
+
+beat 140 elapsed 75s agents=235 abyssal=125 highlander=110
+  cycle x levelbin[<0.6, 0.6-0.68, 0.68-0.82, 0.82-0.9, >0.9]: home=[0,0,0,122,3]
+  dist to crystal m: min=898 median=2162
+  deciding stage: 故郷の帯=125
+  stage 故郷の帯: 125/125; own target within 91m: 113/125 = 0.904
+  highlander genesis: climbed=110; conscious=0
+
+beat 150 elapsed 80s agents=236 abyssal=126 highlander=110
+  cycle x levelbin[<0.6, 0.6-0.68, 0.68-0.82, 0.82-0.9, >0.9]: home=[0,0,0,123,3]
+  dist to crystal m: min=527 median=2129
+  deciding stage: 故郷の帯=126
+  stage 故郷の帯: 126/126; own target within 91m: 115/126 = 0.913
+  highlander genesis: climbed=110; conscious=0
+
+beat 160 elapsed 85s agents=238 abyssal=127 highlander=111
+  cycle x levelbin[<0.6, 0.6-0.68, 0.68-0.82, 0.82-0.9, >0.9]: excursion=[77,19,22,1,0] home=[0,0,0,8,0]
+  dist to crystal m: min=1297 median=3025
+  deciding stage: 越境中=119 故郷の帯=8
+  stage 故郷の帯: 8/127; own target within 91m: 7/8 = 0.875
+  highlander genesis: climbed=110 prototype=1; conscious=0
+
+beat 170 elapsed 90s agents=240 abyssal=128 highlander=112
+  cycle x levelbin[<0.6, 0.6-0.68, 0.68-0.82, 0.82-0.9, >0.9]: excursion=[84,13,22,0,0] home=[0,0,0,9,0]
+  dist to crystal m: min=1297 median=3150
+  deciding stage: 越境中=119 故郷の帯=9
+  stage 故郷の帯: 9/128; own target within 91m: 9/9 = 1.000
+  highlander genesis: climbed=110 prototype=2; conscious=0
+
+beat 180 elapsed 95s agents=242 abyssal=129 highlander=113
+  cycle x levelbin[<0.6, 0.6-0.68, 0.68-0.82, 0.82-0.9, >0.9]: excursion=[91,11,17,0,0] home=[0,0,0,10,0]
+  dist to crystal m: min=1006 median=3169
+  deciding stage: 越境中=119 故郷の帯=10
+  stage 故郷の帯: 10/129; own target within 91m: 10/10 = 1.000
+  highlander genesis: climbed=110 prototype=3; conscious=0
+
+beat 190 elapsed 99s agents=246 abyssal=131 highlander=115
+  cycle x levelbin[<0.6, 0.6-0.68, 0.68-0.82, 0.82-0.9, >0.9]: excursion=[87,14,18,0,0] home=[0,0,0,11,1]
+  dist to crystal m: min=1006 median=3168
+  deciding stage: 越境中=119 故郷の帯=11 (no decision this beat)=1
+  stage 故郷の帯: 11/131; own target within 91m: 11/11 = 1.000
+  highlander genesis: climbed=110 humanoid=1 prototype=4; conscious=0
+
+beat 200 elapsed 104s agents=248 abyssal=132 highlander=116
+  cycle x levelbin[<0.6, 0.6-0.68, 0.68-0.82, 0.82-0.9, >0.9]: excursion=[78,17,20,4,0] home=[0,0,0,13,0]
+  dist to crystal m: min=1006 median=3168
+  deciding stage: 越境中=119 故郷の帯=13
+  stage 故郷の帯: 13/132; own target within 91m: 12/13 = 0.923
+  highlander genesis: climbed=110 humanoid=2 prototype=4; conscious=0
+
+beat 210 elapsed 109s agents=250 abyssal=133 highlander=117
+  cycle x levelbin[<0.6, 0.6-0.68, 0.68-0.82, 0.82-0.9, >0.9]: excursion=[82,17,20,0,0] home=[0,0,0,14,0]
+  dist to crystal m: min=1006 median=3167
+  deciding stage: 越境中=119 故郷の帯=14
+  stage 故郷の帯: 14/133; own target within 91m: 13/14 = 0.929
+  highlander genesis: climbed=110 humanoid=3 prototype=4; conscious=0
+
+beat 220 elapsed 114s agents=251 abyssal=134 highlander=117
+  cycle x levelbin[<0.6, 0.6-0.68, 0.68-0.82, 0.82-0.9, >0.9]: home=[0,0,0,134,0]
+  dist to crystal m: min=1006 median=2604
+  deciding stage: 故郷の帯=134
+  stage 故郷の帯: 134/134; own target within 91m: 126/134 = 0.940
+  highlander genesis: climbed=110 conscious=1 humanoid=4 prototype=2; conscious=1
+    hl#237 awareOf=node partner=none
+
+beat 230 elapsed 120s agents=251 abyssal=135 highlander=116
+  cycle x levelbin[<0.6, 0.6-0.68, 0.68-0.82, 0.82-0.9, >0.9]: home=[0,0,0,128,7]
+  dist to crystal m: min=1006 median=2493
+  deciding stage: 故郷の帯=135
+  stage 故郷の帯: 135/135; own target within 91m: 121/135 = 0.896
+  highlander genesis: climbed=109 conscious=1 humanoid=5 prototype=1; conscious=1
+    hl#237 awareOf=node partner=none
+
+beat 240 elapsed 125s agents=252 abyssal=136 highlander=116
+  cycle x levelbin[<0.6, 0.6-0.68, 0.68-0.82, 0.82-0.9, >0.9]: home=[0,0,0,125,11]
+  dist to crystal m: min=1006 median=2482
+  deciding stage: 故郷の帯=136
+  stage 故郷の帯: 136/136; own target within 91m: 120/136 = 0.882
+  highlander genesis: climbed=109 conscious=1 humanoid=6; conscious=1
+    hl#237 awareOf=node partner=none
+
+ran 240/240 beats in 125s
