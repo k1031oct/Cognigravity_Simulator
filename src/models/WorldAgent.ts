@@ -405,7 +405,7 @@ export class WorldAgent {
   public bondSet = false;
   /** 拠点づくりの記憶（BaseBuilding）。異種の組：決めた建築地と往復の進み。同種の組：建てる本人だけが、歩いて向かう建築地を持つ（kin） */
   public basePlan: BasePlan | null = null;
-  public forage: { start: number; reached: number; fed: number; ate: number; energyLine: boolean } | null = null;
+  public forage: { start: number; reached: number; fed: number; ate: number; energyLine: boolean; /** 持ち帰る食料を採り終えたか（PlaceStoring。1往復に1度） */ hauled?: boolean } | null = null;
   /**
    * 伴侶のいない海の民が、越境先から故郷の海の食料帯へ帰ろうとしている間の記録（homeward）。
    * 行動は「帰ろうとしているか」だけを見る。届いたか・潮が満ちるまでに届かなかったか（残留）は結果として記録する

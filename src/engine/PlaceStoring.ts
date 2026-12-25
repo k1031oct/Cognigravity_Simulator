@@ -65,10 +65,7 @@ const capUnits = (state: SimulationWorldState, a: WorldAgent, want: number): num
 export function gatherSurplus(state: SimulationWorldState, a: WorldAgent, dailyNeed: number): boolean {
   if (!a.bondSet || a.spatial.trapped) return false;
   const st = state.space.stores.stats;
-  if (!a.storeHaul) {
-    a.storeHaul = { units: 0, start: state.tick, worked: 0, full: false };
-    st.hauls[a.species]++;
-  }
+  a.storeHaul ??= { units: 0, start: state.tick, worked: 0, full: false };
   const h = a.storeHaul;
   if (h.full) return false;
   const target = dailyNeed * 2 * HAUL_DAYS;
@@ -78,7 +75,10 @@ export function gatherSurplus(state: SimulationWorldState, a: WorldAgent, dailyN
   const bands = SEA_BANDS.filter((b) => reachableBands(a).includes(b));
   if (take <= 1e-6 || h.worked >= GATHER_BEATS || bands.length === 0) {
     h.full = true;
-    if (h.units > 0) noteHaul(state, a, 'store', h.units * FOOD_UNIT_KG.fish);
+    if (h.units > 0) {
+      st.hauls[a.species]++;
+      noteHaul(state, a, 'store', h.units * FOOD_UNIT_KG.fish);
+    }
     return false;
   }
   const parts = partsTaker(state, a, 'forage');
@@ -89,8 +89,9 @@ export function gatherSurplus(state: SimulationWorldState, a: WorldAgent, dailyN
   h.worked++;
   h.units += got;
   a.energy = Math.max(0, a.energy - GATHER_ENERGY);
-  if (got <= 1e-6) h.full = true;
-  return !h.full;
+  // 採れなくなったら（台帳の枯渇）、次の拍に締めて運び始める
+  if (got <= 1e-6) h.worked = GATHER_BEATS;
+  return true;
 }
 
 /** 荷を持って覚えている拠点へ戻る一歩。着いたら置いて null（荷がなければ null） */

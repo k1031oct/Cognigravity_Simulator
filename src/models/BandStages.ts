@@ -266,11 +266,13 @@ function bondForageAim(c: JudgeCtx): Point2D {
       }
     }
     // 食べ終えた後、帰る前に、食べ切らない分を採って、結ばれた場所（拠点）へ運んで蓄える（PlaceStoring）
-    if (gatherSurplus(state, agent, nativeDailyNeed(agent))) {
+    // 1回の採食の往復につき1度だけ（拠点が食料帯のすぐそばでも、置いた後にまた採り始めない）
+    if (!f.hauled && gatherSurplus(state, agent, nativeDailyNeed(agent))) {
       agent.intent = '帰る前に、拠点へ持ち帰る食料を採る';
       groundFrom('本人の今いる位置＋帯');
       return { x: agent.x, y: agent.y };
     }
+    f.hauled = true;
     const carry = agent.bondSet ? carryToStore(state, agent, { x: agent.bondX, y: agent.bondY }) : null;
     if (carry) {
       groundFrom('記憶');
