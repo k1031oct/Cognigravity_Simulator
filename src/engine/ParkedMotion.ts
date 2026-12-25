@@ -18,6 +18,7 @@ import { computeEnvClocks } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import {
   advanceBody,
+  errandFirst,
   forceScale,
   minSpaceOf,
   moveAgent,
@@ -84,7 +85,7 @@ function commitMove(state: SimulationWorldState, a: WorldAgent, x: number, y: nu
   state.space.stats.blockedMoves++;
   const plan = a.motion;
   if (plan && plan.rel > 0 && !plan.leave && !a.spatial.trapped && Math.hypot(plan.target.x - to.x, plan.target.y - to.y) > TARGET_PUSH_STOP) {
-    a.detour = beginDetour(to.x, to.y, plan.target.x, plan.target.y);
+    a.detour = beginDetour(to.x, to.y, plan.target.x, plan.target.y, a.loopHand);
     state.space.stats.detoursBegun++;
   }
 }
@@ -230,7 +231,7 @@ function holdForce(state: SimulationWorldState, s: Slot, ticks: number): { x: nu
   const plan = a.motion!;
   const out = { x: 0, y: 0 };
   const partner = plan.partner;
-  if (partner && a.partnerId === partner.id && !addPull(state, s, ticks, partner, PARTNER_HOLD_STOP * forceScale(state), PARTNER_HOLD_PULL, out)) return null;
+  if (partner && !errandFirst(a) && a.partnerId === partner.id && !addPull(state, s, ticks, partner, PARTNER_HOLD_STOP * forceScale(state), PARTNER_HOLD_PULL, out)) return null;
   const ap = plan.approach;
   if (ap && !addPull(state, s, ticks, ap.o, ap.stop, PARTNER_HOLD_PULL * ap.pull, out)) return null;
   return out;
@@ -240,7 +241,8 @@ function holdForce(state: SimulationWorldState, s: Slot, ticks: number): { x: nu
 function strideAgent(state: SimulationWorldState, s: Slot, ticks: number, dtBeats: number, opt: ParkedOptions): boolean {
   const a = s.a;
   const plan = a.motion;
-  if (!plan || a.detour || s.near.length > 0 || s.seen || state.reactionGoals.has(a.id) || threatened(state, s, ticks)) return false;
+  // 荷を運んでいる人は、歩いている間に着いたかを毎 Tick 見る（PlaceStoring.storeOnArrival）
+  if (!plan || a.detour || a.storeHaul?.to || s.near.length > 0 || s.seen || state.reactionGoals.has(a.id) || threatened(state, s, ticks)) return false;
   const hold = holdForce(state, s, ticks);
   if (!hold) return false;
   const dx = plan.target.x - a.x;
@@ -290,7 +292,7 @@ function woken(state: SimulationWorldState, slots: Slot[], index: Map<WorldAgent
   }
   const plan = a.motion;
   if (!plan) return false;
-  if (plan.partner && a.partnerId === plan.partner.id && pulledAway(slots, index, a, plan.partner, PARTNER_HOLD_STOP * forceScale(state))) return true;
+  if (plan.partner && !errandFirst(a) && a.partnerId === plan.partner.id && pulledAway(slots, index, a, plan.partner, PARTNER_HOLD_STOP * forceScale(state))) return true;
   return plan.approach !== null && pulledAway(slots, index, a, plan.approach.o, plan.approach.stop);
 }
 

@@ -48,6 +48,9 @@ export interface StoreHaul {
   start: number;
   worked: number;
   full: boolean;
+  /** いま向かっている拠点（本人の記憶）と、そう決めた拍 */
+  to?: Point2D;
+  toTick?: number;
 }
 /** 自分が置いた蓄えの覚え：場所・最後に見た時の量・その拍 */
 export interface StoreNote {
@@ -108,10 +111,25 @@ export function carryToStore(state: SimulationWorldState, a: WorldAgent, to: Poi
   }
   if (!isAt(state, a, to)) {
     a.intent = '余った食料を拠点へ運ぶ';
+    h.to = { x: to.x, y: to.y };
+    h.toTick = state.tick;
     return aimAt(a, to, false);
   }
   putDown(state, a, units);
   return null;
+}
+
+/**
+ * 歩いている間（動作の Tick ごと）：直前の拍に拠点へ運ぶと決めた人が、その拠点に着いたら、そこで置く。
+ * 着いたとみなす距離も置き方も拍の判断（carryToStore）と同じで、見る回数だけが違う。ほかの用事に移った拍の間は見ない
+ */
+export function storeOnArrival(state: SimulationWorldState, a: WorldAgent): void {
+  const h = a.storeHaul;
+  if (!h?.to || h.toTick !== state.tick || !isAt(state, a, h.to)) return;
+  const units = Math.min(h.units, foodHeld(a));
+  if (units <= EMPTY) return;
+  putDown(state, a, units);
+  state.space.stats.putsOnWay++;
 }
 
 function putDown(state: SimulationWorldState, a: WorldAgent, units: number): void {
