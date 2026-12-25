@@ -7,6 +7,8 @@
  *  - 足す拍数 N は書かずに、src の見直しが統治を立てる最小の年齢を二分探索して求める
  *  - 入口で変えるのは age だけ（機械的に確かめる）。位置・住まい・記憶・関係・塩貨・拍・乱数はそのまま。領域・組織・共同体・統治は置かない
  *  - 止まったら、最も先まで進んだ領域が止まった条件と、組織の結成を名指しする。条件を1つ外した対照がその名で止まることも確かめる
+ *  - 入口は「創世の民全員が N 拍を1人も欠けずに生き延びたこと」の代わりになる。それが成り立つかは別の区間
+ *    生き残りの区間（survivalSectionVerification）で、創世からの自然な実走で測る
  * 使い方: npx tsx scripts/governmentChainVerification.ts
  */
 import { WorldConfigRepository } from '../src/repositories/WorldConfigRepository';
@@ -21,13 +23,14 @@ import { reviewOrganizations } from '../src/engine/OrganizationSystem';
 import { GOVERNMENT_MIN_POP } from '../src/data/organizations';
 import { SETTLEMENT_FOUND_POP, territoryDistance } from '../src/data/territories';
 import { FOOD_DAY_TICKS } from '../src/data/ecologyAndIndustries';
+import { BEATS_PER_YEAR } from '../src/data/timeScale';
 import { stepBeat } from './timescale/clock';
 
 declare const process: { argv: string[] };
 
 /** 既存の検証で使っているシード。1例以上が出口に届けば生きている */
-const SEEDS = [4242, 1000, 1148] as const;
-const CONTROL_SEED = 4242;
+export const SEEDS = [4242, 1000, 1148] as const;
+export const CONTROL_SEED = 4242;
 const BEATS = 5000;
 const CONTROL_BEATS = 300;
 /** 組織の見直しの間隔（src の COMMUNITY_REVIEW_INTERVAL） */
@@ -37,8 +40,8 @@ const REVIEW = 100;
 const STOP_NAMES = ['領域', '人数', '年齢（長老になれる住人）', '統治の設置（条件は揃ったが立たない）'] as const;
 
 const newEngine = (seed: number): SimulationEngine => new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), seed);
-const ratio = (a: WorldAgent): number => a.age / Math.max(1, a.maxAge);
-const bySpecies = (xs: readonly WorldAgent[]): string => (['highlander', 'abyssal', 'human'] as const).map((s) => `${s} ${xs.filter((a) => a.species === s).length}`).join('・');
+export const ratio = (a: WorldAgent): number => a.age / Math.max(1, a.maxAge);
+export const bySpecies = (xs: readonly WorldAgent[]): string => (['highlander', 'abyssal', 'human'] as const).map((s) => `${s} ${xs.filter((a) => a.species === s).length}`).join('・');
 
 /**
  * 統治が立つ最小の整数の年齢。捨て世界に、寿命 maxAge の住人 GOVERNMENT_MIN_POP 人の領域1つ（組織も共同体もなし）を作り、
@@ -85,7 +88,7 @@ function minCouncilAge(seed: number, maxAge: number): number {
   return hi;
 }
 
-interface Entrance {
+export interface Entrance {
   engine: SimulationEngine;
   state: SimulationWorldState;
   /** 長老になれる年齢の比（N0／最小の寿命） */
@@ -96,7 +99,7 @@ interface Entrance {
 }
 
 /** 創世の世界と、足す拍数 N（年齢はまだ足さない） */
-function prepare(seed: number): Entrance {
+export function prepare(seed: number): Entrance {
   const engine = newEngine(seed);
   const state = engine.getState();
   if (state.agents.length === 0 || state.agents.some((a) => a.age !== 0)) throw new Error('検証失敗: 創世の民の年齢が0ではありません');
@@ -208,7 +211,7 @@ function run(e: Entrance, beats: number, log: (s: string) => void, keep?: Set<Wo
 }
 
 /** 残す n 人：年齢/寿命の最も大きい人と、その住まいに近い順の n-1 人（同じ領域になりやすいように） */
-function nearestGroup(state: SimulationWorldState, n: number): Set<WorldAgent> {
+export function nearestGroup(state: SimulationWorldState, n: number): Set<WorldAgent> {
   const [oldest] = [...state.agents].sort((a, b) => ratio(b) - ratio(a) || a.id - b.id);
   const d = (a: WorldAgent): number => Math.hypot(a.homeX - oldest.homeX, a.homeY - oldest.homeY);
   return new Set([oldest, ...state.agents.filter((a) => a !== oldest).sort((a, b) => d(a) - d(b) || a.id - b.id).slice(0, n - 1)]);
@@ -226,6 +229,7 @@ export function runGovernmentChainVerification(): string[] {
     const gatesBefore = ageGates(e.state);
     addAge(e);
     log(`     入口で強制：全員の age に ${e.N} を足す（age 以外の世界と乱数は足す前と一致）`);
+    log(`     この入口は「創世の民${e.state.agents.length}人が ${e.N} 拍（${(e.N / BEATS_PER_YEAR).toFixed(2)}年）を1人も欠けずに生き延びたこと」の代わり。これは別に 生き残りの区間（survivalSectionVerification）で測る`);
     log(`     入口の時点：${inventory(e)}`);
     log(`     同時に開くほかの年齢の条件：足す前 ${gatesBefore} → 足した後 ${ageGates(e.state)}`);
     const r = run(e, BEATS, log);
