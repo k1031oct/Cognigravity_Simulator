@@ -21,6 +21,11 @@ export interface Posed {
   /** 掘る・摘む（負は手仕事）・顔の向き・前かがみ */
   pose: [number, number, number, number];
   talk: number;
+  /** 人の姿勢：前傾・しゃがみ（負は倒れている度合い）・腕上げ・肘・振れ（PlanTypes の Stance） */
+  stance: [number, number, number, number, number];
+  /** 倒れた体を置く、前へのずれと持ち上げ（形の m） */
+  fore: number;
+  lift: number;
 }
 
 /** 場面の姿勢（絶対の位置と向き。向きが決まらなければ null） */
@@ -32,9 +37,10 @@ export interface Target {
 }
 
 export interface World {
-  /** 描く地面の高さ（m）と海面（m） */
+  /** 描く地面の高さ（m） */
   ground: (x: number, z: number) => number;
-  sea: number;
+  /** その場所の海面（m） */
+  seaAt: (x: number, z: number) => number;
   targetOf: (ref: string) => Target | null;
   /** 画面の1秒で世界が何 Tick（秒）進むか */
   rate: number;
@@ -55,6 +61,8 @@ interface Live extends Posed {
   turn: number;
   seed: number;
   ph: number;
+  /** 倒れている度合い（1 仰向け・−1 うつ伏せ） */
+  lie: number;
 }
 
 interface Trail {
@@ -131,7 +139,7 @@ export class Actors {
     if (!a) {
       const seed = Math.floor(hash01(0x51ed, hashText(ref)) * 64);
       const yaw = t.yaw ?? n.yaw;
-      a = { frame: 0, seen: 0, x: t.x, y: t.y, z: t.z, yaw, pitch: 0, anim: [seed, 0, 0, 0], pose: [0, 0, 0, 0], talk: 0, tx: t.x, ty: t.y, tz: t.z, ex: 0, ey: 0, ez: 0, vx: 0, vz: 0, turn: 0, seed, ph: hash01(seed, 7) };
+      a = { frame: 0, seen: 0, x: t.x, y: t.y, z: t.z, yaw, pitch: 0, anim: [seed, 0, 0, 0], pose: [0, 0, 0, 0], talk: 0, stance: [0, 0, 0, 0, 0], fore: 0, lift: 0, tx: t.x, ty: t.y, tz: t.z, ex: 0, ey: 0, ez: 0, vx: 0, vz: 0, turn: 0, seed, ph: hash01(seed, 7), lie: n.stance?.still.lie ?? 0 };
       this.live.set(ref, a);
     }
     a.frame = this.frame;
@@ -209,7 +217,31 @@ export class Actors {
     a.pose[2] = ease(a.pose[2], look, 0.25);
 
     this.slope(a, body.kind === 'quad' ? n.sx * 0.28 : 0, dt);
+    if (n.stance) this.settle(a, n, going, dt);
     return a;
+  }
+
+  /** 人の姿勢へなめらかに移る。倒れる時は体の中ほどを居場所に置き、地面の傾きに沿わせる */
+  private settle(a: Live, n: PrimInstance, going: boolean, dt: number): void {
+    const to = going ? n.stance!.go : n.stance!.still;
+    const q = 1 - Math.exp(-dt / 0.35);
+    a.lie += (to.lie - a.lie) * (1 - Math.exp(-dt / 0.5));
+    const down = Math.abs(a.lie) < 0.01 ? 0 : Math.abs(a.lie);
+    const v = [to.lean, to.crouch, to.arm, to.elbow, to.swing];
+    for (let i = 0; i < 5; i++) if (i !== 1 || down === 0) a.stance[i] += (v[i] - a.stance[i]) * q;
+    a.pitch = 0;
+    a.fore = a.lift = 0;
+    if (down === 0) return;
+    a.stance[1] = -down;
+    const tall = n.body!.leg * 2;
+    const half = 0.5 * tall * n.body!.scale;
+    const { ground } = this.world!;
+    const [c, s] = [Math.cos(a.yaw) * half, Math.sin(a.yaw) * half];
+    const tilt = clamp(Math.atan2(ground(a.x + c, a.z + s) - ground(a.x - c, a.z - s), half * 2), -0.7, 0.7);
+    a.pitch = a.lie * (Math.PI / 2) + tilt * down;
+    a.fore = a.lie * 0.5 * tall;
+    // 頭と足が地面に沿うよう、足元の側の高さも合わせる
+    a.lift = 0.16 * down + (Math.tan(tilt) * a.fore);
   }
 
   /** 四つ足は斜面に沿って体を傾ける */
@@ -228,7 +260,7 @@ export class Actors {
     let a = this.wanderers.get(w);
     if (a && a.frame === this.frame) return a;
     if (!a) {
-      a = { frame: 0, x: n.x, y: n.y, z: n.z, yaw: n.yaw, pitch: n.pitch, anim: [Math.floor(hash01(w.seed, 1) * 64), 0, 0, 0], pose: [0, 0, 0, 0], talk: 0 };
+      a = { frame: 0, x: n.x, y: n.y, z: n.z, yaw: n.yaw, pitch: n.pitch, anim: [Math.floor(hash01(w.seed, 1) * 64), 0, 0, 0], pose: [0, 0, 0, 0], talk: 0, stance: [0, 0, 0, 0, 0], fore: 0, lift: 0 };
       this.wanderers.set(w, a);
       this.trails.set(w, { k: NaN, from: [n.x, n.z], to: [n.x, n.z], yaw0: n.yaw, yaw1: n.yaw, dist: 0, ring: this.ringOf(n, w) });
     }
@@ -241,7 +273,8 @@ export class Actors {
   /** 泳ぐ輪の大きさ：まわりの水の深さが足りなければ小さくする */
   private ringOf(n: PrimInstance, w: Wander): number {
     if (w.kind !== 'swim' && w.kind !== 'turtle') return 0;
-    const { ground, sea } = this.world!;
+    const { ground, seaAt } = this.world!;
+    const sea = seaAt(n.x, n.z);
     for (let r = w.range; r > w.range * 0.1; r *= 0.5) {
       let ok = true;
       for (let i = 0; ok && i < 8; i++) {
@@ -273,14 +306,15 @@ export class Actors {
     a.x = n.x + px * ring + 0.12 * n.sx * Math.sin(t * 1.3);
     a.z = n.z + pz * ring + 0.12 * n.sx * Math.cos(t);
     const deep = w.kind === 'turtle' ? this.world!.ground(a.x, a.z) + n.sy * (0.9 + 0.5 * Math.sin(t * 0.6)) : n.y + 0.1 * n.sx * Math.sin(t * 0.7);
-    a.y = Math.min(this.world!.sea - n.sy, deep);
+    a.y = Math.min(this.world!.seaAt(a.x, a.z) - n.sy, deep);
     a.yaw = Math.atan2(vz, vx);
     a.anim = [seed + fract((this.clock * w.speed) / w.stride + hash01(w.seed, 2)) * 0.9999, 0, 0.8, 0];
   }
 
   /** 群れの k 番目の居場所。歩いて行けない所（水の中・急な斜面）なら元の置き場所 */
   private spot(n: PrimInstance, w: Wander, k: number): [number, number] {
-    const { ground, sea } = this.world!;
+    const { ground, seaAt } = this.world!;
+    const sea = seaAt(n.x, n.z);
     const r = w.range * (0.3 + 0.7 * hash01(w.group, k * 4 + 11));
     const t = hash01(w.group, k * 4 + 12) * Math.PI * 2;
     const own = w.range * 0.35;
