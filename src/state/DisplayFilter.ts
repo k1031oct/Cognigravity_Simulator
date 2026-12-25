@@ -75,8 +75,8 @@ export const FILTER_CATEGORIES: { id: FilterCategoryId; label: string; items: Fi
       { key: 'venue', label: '集まり場（施設の芽）', in3d: false, note3d: '3D は建てられた施設だけを描き、集まり場の輪がない' },
       { key: 'structure', label: '建築物（住まい・施設）', in3d: true },
       { key: 'inscription', label: '刻まれた記録・砂絵', in3d: false, note3d: '3D に記録・砂絵の描画がない' },
-      { key: 'object', label: '置かれた物・塩化礎石', in3d: false, note3d: '3D に置かれた物と礎石の描画がない' },
-      { key: 'seabed', label: '珊瑚・大結晶・潮珀', in3d: false, note3d: '3D の海底は地形の色で、珊瑚の結節・大結晶・潮珀の印がない' },
+      { key: 'object', label: '置かれた物・塩化礎石', in3d: true },
+      { key: 'seabed', label: '珊瑚・大結晶・潮珀', in3d: true, note3d: '3D では海の底の大結晶だけ（珊瑚の結節・潮珀の印はない）' },
     ],
   },
   {

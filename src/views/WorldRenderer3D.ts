@@ -2,11 +2,11 @@
  * 3D 描画（docs/3d-implementation-spec-2026-12-13.md）
  *
  * 3D化準備の場面（engine/render3d/Scene3D）と描画の組み立て（engine/render3d/RenderPlan）を three.js で描く。
- * - 地形：地面の升の高さ場を、帯域ごとの地表マテリアルの色で塗った面にする
- * - 海と潮：海面の高さそのものを面の高さにする（満ちれば岸の線が上がり、引けば干潟が出る）。波は風で高くなる
+ * - 地形：地面の升の高さ場を、地形の要素・植生・踏み固められた道の色で塗った面にする（views/render3d/TerrainView）。足元には草と石（GroundCover）
+ * - 海と潮：海面の高さそのものを面の高さにする（満ちれば岸の線が上がり、引けば干潟が出る）。波は風で高くなる（SkySea）
  * - 月：空の月を、月齢の欠け方と高さ・方位で置き、地上へ届く月の光を青白い光にする
- * - 濃霧：粗い層の升ごとの霧の濃さを、窪地に溜まる霧の塊（体積）と、見ている所の霧の距離で表す。色は昼の白・月夜の青白・闇夜の灰
- * - 生物 21 種・洞窟・遺跡・建物・住まい・人：形 × マテリアルの束（InstancedMesh）
+ * - 濃霧：粗い層の升ごとの霧の濃さを、窪地に溜まる体積の霧として、カメラから面までの間を足し合わせて表す（Surfaces）。色は昼の白・月夜の青白・闇夜の灰
+ * - 生物 21 種・洞窟・遺跡・建物・住まい・人・置かれた物：形 × マテリアルの束（InstancePool。近くは細かい形、遠くは粗い形）
  * HUD の数字は出さない。世界の状態は読むだけで変えない（描画の時間でシミュレーションは変わらない）。
  *
  * 観察再生とプレイヤー視点（docs/player-viewpoint-inspection-spec-2026-12-13.md）
@@ -22,11 +22,14 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { EnvClocks } from '../models/types';
 import { buildScene3D, type CreatureInstance, type Scene3D } from '../engine/render3d/Scene3D';
-import { buildRenderPlan, mergeRenderPlans, type Prim, type PrimInstance, type RenderPlan, type PrimBatch } from '../engine/render3d/RenderPlan';
-import { RENDER_MATERIALS, type RenderMaterial } from '../data/partMaterials';
-import { paintMoon } from './MoonGlyph';
+import { buildRenderPlan, mergeRenderPlans, type RenderPlan } from '../engine/render3d/RenderPlan';
 import { ALL_FILTER_KEYS, type DisplayFilter } from '../state/DisplayFilter';
 import { densestBuilt, FACILITY_MODELS, frameDistance, groundAt, isBuiltModel, isHomeModel } from './Viewpoints3D';
+import { GroundCover } from './render3d/GroundCover';
+import { InstancePool, type Offset } from './render3d/InstancePool';
+import { SkySea } from './render3d/SkySea';
+import { createShared } from './render3d/Surfaces';
+import { TerrainView } from './render3d/TerrainView';
 
 /** 表示フィルターで場面を絞る（描くものを選ぶだけ。世界の状態と元の場面は変えない） */
 function filterScene(scene: Scene3D, f: DisplayFilter): Scene3D {
@@ -34,6 +37,7 @@ function filterScene(scene: Scene3D, f: DisplayFilter): Scene3D {
     ...scene,
     creatures: f.has('threat') ? scene.creatures : scene.creatures.filter((c) => c.source === 'ledger'),
     places: f.has('structure') ? scene.places : scene.places.filter((p) => !isBuiltModel(p.model)),
+    goods: scene.goods.filter((g) => f.has(g.kind === 'store' || g.kind === 'project' ? 'structure' : g.kind === 'crystal' ? 'seabed' : 'object')),
     people: scene.people.filter((p) => f.has(p.species)),
   };
 }
@@ -77,41 +81,14 @@ const pct = (xs: number[], q: number): number => {
   const s = [...xs].sort((a, b) => a - b);
   return s[Math.min(s.length - 1, Math.floor(s.length * q))];
 };
-/** 月を置く距離（m）と大きさ */
-const MOON_DIST = 14000;
-const MOON_SIZE = 900;
-
-const geometryOf = (prim: Prim): THREE.BufferGeometry => {
-  switch (prim) {
-    case 'sphere':
-      return new THREE.SphereGeometry(0.5, 12, 8);
-    case 'box':
-      return new THREE.BoxGeometry(1, 1, 1);
-    case 'cone':
-      return new THREE.ConeGeometry(0.5, 1, 8);
-    case 'cylinder':
-      return new THREE.CylinderGeometry(0.5, 0.5, 1, 8);
-    case 'disc':
-      return new THREE.CylinderGeometry(0.5, 0.5, 1, 16);
-  }
-};
-
-function materialOf(r: RenderMaterial): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(r.color),
-    roughness: r.roughness,
-    metalness: r.metalness,
-    emissive: new THREE.Color(r.emissive),
-    emissiveIntensity: r.emissiveStrength,
-  });
-  if (r.translucency > 0.5) {
-    m.transparent = true;
-    m.opacity = 1 - 0.45 * r.translucency;
-  }
-  return m;
-}
-
-const mixColor = (a: string, b: string, t: number): THREE.Color => new THREE.Color(a).lerp(new THREE.Color(b), Math.max(0, Math.min(1, t)));
+/** 遠くから見る時の拡大の上限：人と人里の脅威・台帳の動物・森の木 */
+const BOOST_MAX = { person: 40, animal: 24, tree: 3.2 };
+/** 描く個体と形の細かさを選び直す最短の間隔（ms）と、影を描き直す最短の間隔（ms） */
+const LAYOUT_MS = 150;
+const SHADOW_MS = 120;
+/** 描画が重い時に落とす段：フレームの間隔がこれを超え続けたら、まず画素の細かさ、次に影を落とす */
+const SLOW_FRAME_MS = 42;
+const SLOW_FRAMES = 45;
 
 export class WorldRenderer3D {
   readonly canvas: HTMLCanvasElement;
@@ -120,19 +97,11 @@ export class WorldRenderer3D {
   private readonly scene = new THREE.Scene();
   private readonly camera: THREE.PerspectiveCamera;
   private readonly controls: OrbitControls;
-  private readonly geometries = new Map<Prim, THREE.BufferGeometry>();
-  private readonly meshes = new Map<string, { mesh: THREE.InstancedMesh; batch: PrimBatch }>();
-  private terrain: THREE.Mesh | null = null;
-  private terrainSum = NaN;
-  private readonly sea: THREE.Mesh;
-  private readonly seaBase: Float32Array;
-  private readonly sun = new THREE.DirectionalLight('#fff4e0', 1);
-  private readonly moonLight = new THREE.DirectionalLight('#a9bcff', 0);
-  private readonly hemi = new THREE.HemisphereLight('#bcd4ff', '#3a3326', 0.4);
-  private readonly moon: THREE.Sprite;
-  private readonly moonCanvas = document.createElement('canvas');
-  private readonly moonTexture: THREE.CanvasTexture;
-  private fogBoxes: THREE.InstancedMesh[] = [];
+  private readonly shared = createShared();
+  private readonly pool: InstancePool;
+  private readonly terrain: TerrainView;
+  private readonly cover: GroundCover;
+  private readonly sky: SkySea;
   private data: { scene: Scene3D; plan: RenderPlan } | null = null;
   private sizeM = 6100;
   private visible = false;
@@ -141,7 +110,16 @@ export class WorldRenderer3D {
   private pending: { world: SimulationWorldState; env: EnvClocks } | null = null;
   private pendingTimer: number | null = null;
   private boost = 1;
-  private waveM = 0.3;
+  /** 見通しを決める霧の濃さ（見ている所。検査用の数字） */
+  private fogDensity = 0;
+  /** 前に形を選び直した時のカメラと時刻、影を描き直した時刻 */
+  private readonly laidAt = new THREE.Vector3(NaN, NaN, NaN);
+  private laidMs = 0;
+  private shadowMs = 0;
+  private shadowDirty = true;
+  /** 重い時に落とした段（0 そのまま・1 画素の細かさ・2 影なし）と、遅いフレームの続いた数 */
+  private quality = 0;
+  private slow = 0;
   private filter: DisplayFilter = new Set(ALL_FILTER_KEYS);
   private worldSeed = 0;
   /** 絞る前の場面（フィルターを変えた時に組み直す・視点の計算に使う） */
@@ -159,8 +137,6 @@ export class WorldRenderer3D {
   private readonly lastYaw = new Map<string, number>();
   /** 台帳の群れ（12 Tick ごとに組み直して使い回す）と、その描画計画 */
   private ledger: { key: string; creatures: CreatureInstance[]; skipped: number; plan: RenderPlan | null } | null = null;
-  /** 動く個体の形（補間とプレイヤー視点で書き直す所） */
-  private dyn: { mesh: THREE.InstancedMesh; i: number; n: PrimInstance }[] = [];
   private lastAlpha = NaN;
   private lastFrameAt = 0;
   /* プレイヤー視点 */
@@ -176,14 +152,19 @@ export class WorldRenderer3D {
   constructor(container: HTMLElement, opts: { preserveDrawingBuffer?: boolean } = {}) {
     this.container = container;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: opts.preserveDrawingBuffer ?? false });
-    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    this.renderer.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1));
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
     this.canvas = this.renderer.domElement;
     this.canvas.style.position = 'absolute';
     this.canvas.style.inset = '0';
     this.canvas.style.display = 'none';
     container.insertBefore(this.canvas, container.firstChild);
 
-    this.camera = new THREE.PerspectiveCamera(50, 1, 0.5, 40000);
+    this.camera = new THREE.PerspectiveCamera(NORMAL_FOV, 1, 0.5, 45000);
     this.controls = new OrbitControls(this.camera, this.canvas);
     this.controls.enableDamping = true;
     this.controls.maxPolarAngle = Math.PI * 0.49;
@@ -191,23 +172,10 @@ export class WorldRenderer3D {
     this.controls.maxDistance = 16000;
     this.resetView();
 
-    this.scene.add(this.hemi, this.sun, this.sun.target, this.moonLight, this.moonLight.target);
-    this.scene.fog = new THREE.FogExp2('#cfd6dd', 0);
-
-    const seaGeo = new THREE.PlaneGeometry(1, 1, 64, 64);
-    seaGeo.rotateX(-Math.PI / 2);
-    this.seaBase = Float32Array.from(seaGeo.attributes.position.array as Float32Array);
-    this.sea = new THREE.Mesh(
-      seaGeo,
-      new THREE.MeshStandardMaterial({ color: RENDER_MATERIALS.water.color, roughness: 0.18, metalness: 0.1, transparent: true, opacity: 0.8 })
-    );
-    this.scene.add(this.sea);
-
-    this.moonCanvas.width = this.moonCanvas.height = 128;
-    this.moonTexture = new THREE.CanvasTexture(this.moonCanvas);
-    this.moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.moonTexture, transparent: true, fog: false, depthWrite: false }));
-    this.moon.scale.set(MOON_SIZE, MOON_SIZE, 1);
-    this.scene.add(this.moon);
+    this.pool = new InstancePool(this.scene, this.shared);
+    this.terrain = new TerrainView(this.scene, this.shared);
+    this.cover = new GroundCover(this.scene, this.shared);
+    this.sky = new SkySea(this.scene, this.shared);
 
     this.controls.addEventListener('change', () => this.onCameraMove());
 
@@ -248,7 +216,7 @@ export class WorldRenderer3D {
     this.prev = null;
     this.interpDirty = true;
     this.lastAlpha = NaN;
-    if (this.dyn.length > 0) this.writeDynamic(1);
+    this.writeDynamic(1);
   }
 
   /** 場面から動く個体の姿勢を取り出す（絞る前の場面から。フィルターで隠した種族の人も追える） */
@@ -355,11 +323,11 @@ export class WorldRenderer3D {
     if (!was) {
       this.controls.enabled = false;
       this.camera.fov = POV_FOV;
-      this.camera.near = 0.1;
+      this.camera.near = 0.15;
       this.camera.updateProjectionMatrix();
     }
-    this.writeMatrices();
     this.updatePov(this.alphaNow());
+    this.layout();
     return true;
   }
 
@@ -370,9 +338,8 @@ export class WorldRenderer3D {
     this.lookDrag = null;
     this.controls.enabled = true;
     this.camera.fov = NORMAL_FOV;
-    this.camera.near = 0.5;
     this.camera.updateProjectionMatrix();
-    this.writeMatrices();
+    this.layout();
   }
 
   povId(): number | null {
@@ -420,7 +387,7 @@ export class WorldRenderer3D {
     const key = `p:${this.pov.id}`;
     const mp = this.manualPose;
     const pose = mp && mp.id === this.pov.id ? { x: mp.x, y: mp.z, z: mp.y, yaw: 0 } : this.poseAt(key, this.alphaNow());
-    const own = this.dyn.filter((d) => d.n.ref === key);
+    const own = this.pool.dyn.filter((d) => d.n.ref === key);
     const m = new THREE.Matrix4();
     const sc = new THREE.Vector3();
     let drawn = 0;
@@ -430,7 +397,7 @@ export class WorldRenderer3D {
       sc.setFromMatrixScale(m);
       if (sc.x * sc.y * sc.z > 1e-9) drawn++;
     }
-    const fogD = (this.scene.fog as THREE.FogExp2).density;
+    const fogD = this.fogDensity;
     return {
       id: this.pov.id,
       fov: this.camera.fov,
@@ -472,6 +439,7 @@ export class WorldRenderer3D {
   capture(): string {
     if (this.pov) this.updatePov(this.alphaNow());
     else this.controls.update();
+    this.beforeRender(performance.now(), true);
     this.renderer.render(this.scene, this.camera);
     return this.canvas.toDataURL('image/png');
   }
@@ -592,7 +560,7 @@ export class WorldRenderer3D {
     }
     // 台帳の群れ（場面の生き物の並びの先頭）は使い回し、残りだけ組んで合わせる
     const n = led.creatures.length;
-    if (!led.plan) led.plan = buildRenderPlan({ ...scene, creatures: scene.creatures.slice(0, n), places: [], people: [] }, this.worldSeed);
+    if (!led.plan) led.plan = buildRenderPlan({ ...scene, creatures: scene.creatures.slice(0, n), places: [], goods: [], people: [] }, this.worldSeed);
     const rest = buildRenderPlan({ ...scene, creatures: scene.creatures.slice(n), trees: [] }, this.worldSeed, { creatureIndexOffset: n });
     this.apply(scene, mergeRenderPlans(led.plan, rest));
   }
@@ -638,17 +606,21 @@ export class WorldRenderer3D {
       this.sizeM = plan.sizeM;
       if (first) this.resetView();
     }
-    this.applyTerrain(scene);
-    this.applySeaSky(scene);
-    this.applyFog(scene);
-    this.applyBatches(plan);
+    this.terrain.apply(scene, this.sizeM);
+    this.cover.setScene(scene, this.sizeM);
+    this.sky.apply(scene, this.sizeM, { night: this.filter.has('night'), tide: this.filter.has('tide'), mist: this.filter.has('mist') });
+    this.pool.apply(plan);
+    this.updateLocalFog();
+    this.layout();
   }
 
   /** 1枚だけ描く（撮影用） */
   renderOnce(): void {
     this.resize();
-    this.controls.update();
-    this.animate(0);
+    if (this.pov) this.updatePov(this.alphaNow());
+    else this.controls.update();
+    this.shared.uTime.value = 0;
+    this.beforeRender(performance.now(), true);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -679,6 +651,9 @@ export class WorldRenderer3D {
   /** 描画の資源を手放す（撮影で何枚も描く時に、WebGL の文脈を溜めない） */
   dispose(): void {
     this.controls.dispose();
+    this.pool.dispose();
+    this.terrain.dispose();
+    this.sky.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
   }
@@ -692,302 +667,114 @@ export class WorldRenderer3D {
     this.onCameraMove();
   }
 
-  /* ─────────── 地形 ─────────── */
-
-  private applyTerrain(scene: Scene3D): void {
-    const t = scene.terrain;
-    let sum = 0;
-    for (let i = 0; i < t.height.length; i += 7) sum += t.height[i] * (i + 1);
-    if (this.terrain && sum === this.terrainSum) return;
-    this.terrainSum = sum;
-    const pos = new Float32Array(t.cols * t.rows * 3);
-    const col = new Float32Array(t.cols * t.rows * 3);
-    const tmp = new THREE.Color();
-    for (let r = 0; r < t.rows; r++) {
-      for (let c = 0; c < t.cols; c++) {
-        const i = r * t.cols + c;
-        const surf = RENDER_MATERIALS[t.surfaces[i].material as keyof typeof RENDER_MATERIALS] ?? RENDER_MATERIALS.stone;
-        const h = t.height[i];
-        pos[i * 3] = (c + 0.5) * t.cellWM;
-        pos[i * 3 + 1] = h;
-        pos[i * 3 + 2] = (r + 0.5) * t.cellHM;
-        // 高い所は明るく、深い所は暗く
-        tmp.set(surf.color).multiplyScalar(0.75 + 0.35 * Math.max(-1, Math.min(1, h / 500)));
-        col[i * 3] = tmp.r;
-        col[i * 3 + 1] = tmp.g;
-        col[i * 3 + 2] = tmp.b;
-      }
-    }
-    const idx: number[] = [];
-    for (let r = 0; r < t.rows - 1; r++) {
-      for (let c = 0; c < t.cols - 1; c++) {
-        const a = r * t.cols + c;
-        idx.push(a, a + t.cols, a + 1, a + 1, a + t.cols, a + t.cols + 1);
-      }
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    g.setIndex(idx);
-    g.computeVertexNormals();
-    if (this.terrain) {
-      this.terrain.geometry.dispose();
-      this.terrain.geometry = g;
-    } else {
-      this.terrain = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 }));
-      this.scene.add(this.terrain);
-    }
-  }
-
-  /* ─────────── 海・空・月 ─────────── */
-
-  private applySeaSky(scene: Scene3D): void {
-    const { sea } = scene;
-    // 「月と夜の暗さ」を隠すと、昼の明るさで描く（月は出さない）
-    const nightOn = this.filter.has('night');
-    const sky = nightOn ? scene.sky : { ...scene.sky, daylight: 1, moonlight: 0, sunAltitude: Math.max(30, scene.sky.sunAltitude) };
-    const s = this.sizeM;
-    this.sea.scale.set(s * 3, 1, s * 3);
-    this.sea.position.set(s / 2, sea.level, s / 2);
-    this.sea.visible = this.filter.has('tide');
-    this.waveM = sea.waveM;
-    const seaMat = this.sea.material as THREE.MeshStandardMaterial;
-    seaMat.color = mixColor('#08151f', RENDER_MATERIALS.water.color, 0.25 + 0.75 * sky.daylight);
-
-    // 空の明るさ：昼の青・夕暮れ・月夜・闇夜
-    const night = mixColor('#03050a', '#111a2e', sky.moonlight * 2);
-    const bg = night.lerp(new THREE.Color('#8fb6d8'), sky.daylight);
-    this.scene.background = bg;
-
-    const dir = (alt: number, az: number, d: number): THREE.Vector3 => {
-      const a = (alt * Math.PI) / 180;
-      // 方位 0 = 山の側（Z の負）、π = 海の側（Z の正）
-      return new THREE.Vector3(s / 2 + Math.sin(az) * Math.cos(a) * d, Math.sin(a) * d, s / 2 - Math.cos(az) * Math.cos(a) * d);
-    };
-    // 日：山（東）から昇り海（西）へ沈む
-    const sunAz = nightOn ? (((sky.gameHour - 12) / 24 + 0.25) % 1) * Math.PI * 2 : Math.PI / 2;
-    this.sun.position.copy(dir(Math.max(2, sky.sunAltitude), sunAz, s));
-    this.sun.target.position.set(s / 2, 0, s / 2);
-    this.sun.intensity = 2.2 * sky.daylight;
-    this.moonLight.position.copy(dir(Math.max(2, sky.moonAltitude), sky.moonAzimuth, s));
-    this.moonLight.target.position.set(s / 2, 0, s / 2);
-    this.moonLight.intensity = 1.1 * sky.moonlight;
-    this.hemi.intensity = 0.12 + 0.55 * sky.daylight + 0.25 * sky.moonlight;
-
-    // 月：欠け方は月齢で描き、沈んでいれば見せない。霧で霞む
-    const ctx = this.moonCanvas.getContext('2d');
-    if (ctx) {
-      ctx.clearRect(0, 0, 128, 128);
-      paintMoon(ctx, 64, 64, 58, sky.moonPhase);
-      this.moonTexture.needsUpdate = true;
-    }
-    this.moon.visible = nightOn && sky.moonAltitude > -2;
-    this.moon.position.copy(dir(sky.moonAltitude, sky.moonAzimuth, MOON_DIST));
-    const meanMist = scene.fog.density.reduce((a, v) => a + v, 0) / Math.max(1, scene.fog.density.length);
-    (this.moon.material as THREE.SpriteMaterial).opacity = Math.max(0.15, (1 - 0.8 * meanMist) * (1 - 0.7 * sky.daylight));
-  }
-
   /* ─────────── 霧 ─────────── */
 
-  private applyFog(scene: Scene3D): void {
-    const f = scene.fog;
-    const fogColor = new THREE.Color(f.color);
-    (this.scene.fog as THREE.FogExp2).color = fogColor;
-    // 霧の塊：濃さを 4 段にまとめ、段ごとに透け具合の違う箱を升に置く（升の地面から溜まる高さまで）
-    const levels = [0.2, 0.45, 0.7, 0.9];
-    if (this.fogBoxes.length === 0) {
-      const geo = new THREE.BoxGeometry(1, 1, 1);
-      this.fogBoxes = levels.map((_, k) => {
-        const m = new THREE.MeshBasicMaterial({ color: fogColor, transparent: true, opacity: 0.035 + 0.045 * k, depthWrite: false });
-        const mesh = new THREE.InstancedMesh(geo, m, f.cols * f.rows);
-        mesh.frustumCulled = false;
-        this.scene.add(mesh);
-        return mesh;
-      });
-    }
-    const t = scene.terrain;
-    const cw = this.sizeM / f.cols;
-    const ch = this.sizeM / f.rows;
-    const counts = levels.map(() => 0);
-    const mtx = new THREE.Matrix4();
-    for (let r = 0; r < f.rows; r++) {
-      for (let c = 0; c < f.cols; c++) {
-        const d = f.density[r * f.cols + c];
-        let k = -1;
-        for (let i = 0; i < levels.length; i++) if (d >= levels[i]) k = i;
-        if (k < 0) continue;
-        // 升の地面の高さ（地面の升 3×3 の平均）と、海の上なら海面
-        const gc = Math.min(t.cols - 1, Math.floor((c + 0.5) * (t.cols / f.cols)));
-        const gr = Math.min(t.rows - 1, Math.floor((r + 0.5) * (t.rows / f.rows)));
-        const ground = Math.max(t.height[gr * t.cols + gc], scene.sea.level);
-        const top = f.layerTopM * (0.4 + 0.6 * d);
-        mtx.makeScale(cw, top, ch).setPosition((c + 0.5) * cw, ground + top / 2, (r + 0.5) * ch);
-        this.fogBoxes[k].setMatrixAt(counts[k]++, mtx);
-      }
-    }
-    const mistOn = this.filter.has('mist');
-    this.fogBoxes.forEach((m, k) => {
-      m.visible = mistOn;
-      m.count = counts[k];
-      m.instanceMatrix.needsUpdate = true;
-      (m.material as THREE.MeshBasicMaterial).color = fogColor;
-    });
-    this.updateLocalFog();
-  }
-
-  /** 見ている所の霧の濃さで、そこから先の見通し（指数の霧）を決める */
+  /** 見ている所の霧の濃さで見通しを決め、見下ろす時は霧で全部が隠れないように、カメラの距離で霧の厚みを頭打ちにする */
   private updateLocalFog(): void {
     if (!this.data) return;
     const f = this.data.scene.fog;
     // プレイヤー視点ではカメラの位置の霧で決める（注視点ではなく）
     const at = this.pov ? this.camera.position : this.controls.target;
-    const tx = at.x / this.sizeM;
-    const tz = at.z / this.sizeM;
-    const c = Math.max(0, Math.min(f.cols - 1, Math.floor(tx * f.cols)));
-    const r = Math.max(0, Math.min(f.rows - 1, Math.floor(tz * f.rows)));
+    const c = Math.max(0, Math.min(f.cols - 1, Math.floor((at.x / this.sizeM) * f.cols)));
+    const r = Math.max(0, Math.min(f.rows - 1, Math.floor((at.z / this.sizeM) * f.rows)));
     const m = f.density[r * f.cols + c] ?? 0;
     const vis = 2000 * (1 - m) ** 2 + 15;
-    // 遠くから見下ろしている時は霧で全部が隠れないように、カメラの距離で頭打ちにする
     const dist = this.camera.position.distanceTo(this.controls.target);
-    if (!this.filter.has('mist')) {
-      (this.scene.fog as THREE.FogExp2).density = 0;
-      return;
-    }
     // 一人称では遠景の頭打ちを使わない
+    this.shared.uFogCap.value = this.pov ? 30 : Math.max(0.42, Math.min(3, 300 / Math.max(50, dist)));
     const cap = this.pov ? Infinity : 0.9 / Math.max(50, dist);
-    (this.scene.fog as THREE.FogExp2).density = Math.min(1.6 / vis, cap) * (m > 0.05 ? 1 : 0.2);
+    this.fogDensity = this.filter.has('mist') ? Math.min(1.6 / vis, cap) * (m > 0.05 ? 1 : 0.2) : 0;
   }
 
   /* ─────────── 生き物・場所・人 ─────────── */
 
-  private applyBatches(plan: RenderPlan): void {
-    const seen = new Set<string>();
-    for (const b of plan.batches) {
-      seen.add(b.key);
-      let entry = this.meshes.get(b.key);
-      if (!entry || entry.mesh.instanceMatrix.count < b.instances.length) {
-        if (entry) {
-          this.scene.remove(entry.mesh);
-          entry.mesh.dispose();
-        }
-        let geo = this.geometries.get(b.prim);
-        if (!geo) this.geometries.set(b.prim, (geo = geometryOf(b.prim)));
-        const cap = Math.max(16, 1 << Math.ceil(Math.log2(b.instances.length + 1)));
-        const mesh = new THREE.InstancedMesh(geo, entry ? (entry.mesh.material as THREE.Material) : materialOf(b.material), cap);
-        mesh.frustumCulled = false;
-        this.scene.add(mesh);
-        entry = { mesh, batch: b };
-        this.meshes.set(b.key, entry);
-      }
-      entry.batch = b;
-    }
-    for (const [k, e] of this.meshes) if (!seen.has(k)) e.mesh.count = 0;
-    this.writeMatrices();
-  }
-
-  /** 遠くから見る時は生き物と人を大きく描く（足元を中心に拡大。場所は拡大しない） */
+  /** 遠くから見る時は生き物と人を大きく描く（足元を中心に拡大。森の木は少しだけ、草と場所は拡大しない） */
   private boostOf(): number {
     // プレイヤー視点は実寸
     if (this.pov) return 1;
     const d = this.camera.position.distanceTo(this.controls.target);
-    return Math.max(1, Math.min(40, 2 ** Math.round(Math.log2(Math.max(1, d / 120)))));
+    return Math.max(1, Math.min(BOOST_MAX.person, 2 ** (Math.round(2 * Math.log2(Math.max(1, d / 140))) / 2)));
   }
 
-  private readonly tm = new THREE.Matrix4();
-  private readonly tq = new THREE.Quaternion();
-  private readonly te = new THREE.Euler(0, 0, 0, 'YZX');
-  private readonly tp = new THREE.Vector3();
-  private readonly ts = new THREE.Vector3();
-
-  /**
-   * 1つの形の置き方を書く。k は遠景の拡大、off は補間で足元を動かす量と向きの差（足元を中心に回す）。
-   * hidden はプレイヤー視点の対象自身の身体（大きさ 0 で描かない）
-   */
-  private compose(mesh: THREE.InstancedMesh, i: number, n: PrimInstance, k: number, off: { dx: number; dy: number; dz: number; dyaw: number } | null, hidden: boolean): void {
-    let rx = (n.x - n.ax) * k;
-    let rz = (n.z - n.az) * k;
-    let yaw = n.yaw;
-    let ax = n.ax;
-    let ay = n.ay;
-    let az = n.az;
-    if (off) {
-      const c = Math.cos(off.dyaw);
-      const s = Math.sin(off.dyaw);
-      [rx, rz] = [rx * c - rz * s, rx * s + rz * c];
-      yaw += off.dyaw;
-      ax += off.dx;
-      ay += off.dy;
-      az += off.dz;
-    }
-    // three の yaw は +Y まわりで +X → -Z に回るので、+X → +Z（海の方）へは符号を返す
-    this.te.set(0, -yaw, n.pitch);
-    this.tq.setFromEuler(this.te);
-    this.tp.set(ax + rx, ay + (n.y - n.ay) * k, az + rz);
-    if (hidden) this.ts.set(0, 0, 0);
-    else this.ts.set(n.sx * k, n.sy * k, n.sz * k);
-    this.tm.compose(this.tp, this.tq, this.ts);
-    mesh.setMatrixAt(i, this.tm);
-  }
-
-  private writeMatrices(): void {
+  /** 今のカメラで、描く個体と形の細かさを選び直して置く */
+  private layout(): void {
     const boost = (this.boost = this.boostOf());
-    const own = this.pov ? `p:${this.pov.id}` : null;
-    this.dyn = [];
-    for (const { mesh, batch } of this.meshes.values()) {
-      if (!this.data?.plan.batches.includes(batch)) continue;
-      const k = batch.owner === 'place' ? 1 : boost;
-      batch.instances.forEach((n, i) => {
-        if (n.ref) this.dyn.push({ mesh, i, n });
-        this.compose(mesh, i, n, k, null, own !== null && n.ref === own);
-      });
-      mesh.count = batch.instances.length;
-      mesh.instanceMatrix.needsUpdate = true;
-    }
+    const h = this.renderer.domElement.height || 1;
+    this.pool.layout({
+      camera: this.camera.position,
+      pxPerRad: h / 2 / Math.tan((this.camera.fov * Math.PI) / 360),
+      person: boost,
+      animal: Math.min(BOOST_MAX.animal, boost),
+      tree: Math.min(BOOST_MAX.tree, Math.max(1, boost / 4)),
+      own: this.ownRef(),
+    });
+    this.laidAt.copy(this.camera.position);
+    this.laidMs = performance.now();
+    this.shadowDirty = true;
     this.lastAlpha = NaN;
+    // 選び直した形は現 Tick の姿勢なので、補間の途中なら合わせ直す
+    if (this.prev) this.writeDynamic(this.alphaNow());
+  }
+
+  private ownRef(): string | null {
+    return this.pov ? `p:${this.pov.id}` : null;
   }
 
   /** 動く個体の形だけを、補間した姿勢で書き直す（alpha = 1 で現 Tick） */
   private writeDynamic(alpha: number): void {
-    const boost = this.boost;
-    const own = this.pov ? `p:${this.pov.id}` : null;
-    const touched = new Set<THREE.InstancedMesh>();
-    const offs = new Map<string, { dx: number; dy: number; dz: number; dyaw: number } | null>();
-    for (const d of this.dyn) {
-      const ref = d.n.ref!;
-      let off = offs.get(ref);
-      if (off === undefined) {
-        off = null;
-        const c = this.cur?.poses.get(ref);
-        const at = alpha < 1 ? this.poseAt(ref, alpha) : null;
-        if (c && at && at !== c) off = { dx: at.x - c.x, dy: at.y - c.y, dz: at.z - c.z, dyaw: at.yaw - c.yaw };
-        offs.set(ref, off);
-      }
-      this.compose(d.mesh, d.i, d.n, boost, off, own !== null && ref === own);
-      touched.add(d.mesh);
-    }
-    for (const m of touched) m.instanceMatrix.needsUpdate = true;
+    const offsetOf = (ref: string): Offset | null => {
+      const c = this.cur?.poses.get(ref);
+      const at = alpha < 1 ? this.poseAt(ref, alpha) : null;
+      return c && at && at !== c ? { dx: at.x - c.x, dy: at.y - c.y, dz: at.z - c.z, dyaw: at.yaw - c.yaw } : null;
+    };
+    this.pool.writeDynamic(offsetOf, this.ownRef());
+    this.shadowDirty = true;
     this.lastAlpha = alpha;
   }
 
   private onCameraMove(): void {
     if (this.pov) return;
-    if (this.boostOf() !== this.boost) this.writeMatrices();
     this.updateLocalFog();
   }
 
   /* ─────────── 描画の輪 ─────────── */
 
-  private animate(time: number): void {
-    // 波：風が強いほど高い（描画の時間だけで動き、世界には触らない）
-    const pos = this.sea.geometry.attributes.position as THREE.BufferAttribute;
-    const arr = pos.array as Float32Array;
-    const amp = this.waveM / 2;
-    for (let i = 0; i < arr.length; i += 3) {
-      const x = this.seaBase[i];
-      const z = this.seaBase[i + 2];
-      arr[i + 1] = amp * (Math.sin(x * 40 + time * 0.0011) + Math.sin(z * 55 + time * 0.0007)) * 0.5;
+  /** 描く前に、カメラに合わせて手前の限界・形の細かさ・足元の草・影の範囲を合わせる。now なら間引かない */
+  private beforeRender(t: number, now = false): void {
+    const dist = this.pov ? 30 : this.camera.position.distanceTo(this.controls.target);
+    if (!this.pov) {
+      const near = Math.max(0.3, Math.min(40, dist * 0.02));
+      if (Math.abs(near - this.camera.near) > near * 0.1) {
+        this.camera.near = near;
+        this.camera.updateProjectionMatrix();
+      }
     }
-    pos.needsUpdate = true;
+    this.camera.updateMatrixWorld();
+    const moved = !(this.laidAt.distanceTo(this.camera.position) < Math.max(3, dist * 0.08)) || this.boostOf() !== this.boost;
+    if (moved && (now || t - this.laidMs > LAYOUT_MS)) this.layout();
+    const focus = this.pov ? this.camera.position : this.controls.target;
+    if (this.cover.follow(focus.x, focus.z, dist)) this.shadowDirty = true;
+    if (this.sky.follow(this.camera.position, focus, this.pov ? 75 : dist)) this.shadowDirty = true;
+    if (this.shadowDirty && (now || t - this.shadowMs > SHADOW_MS)) {
+      this.renderer.shadowMap.needsUpdate = true;
+      this.shadowDirty = false;
+      this.shadowMs = t;
+    }
+  }
+
+  /** 遅いフレームが続いたら、画素の細かさ→影の順に落とす（一度落としたら、開いている間は戻さない） */
+  private watchLoad(gapMs: number): void {
+    this.slow = gapMs > SLOW_FRAME_MS && gapMs < 1000 ? this.slow + 1 : Math.max(0, this.slow - 2);
+    if (this.slow < SLOW_FRAMES || this.quality >= 2) return;
+    this.slow = 0;
+    this.quality++;
+    if (this.quality === 1 && this.renderer.getPixelRatio() > 1) {
+      this.renderer.setPixelRatio(1);
+      this.resize();
+    } else {
+      this.quality = 2;
+      this.sky.setShadow(false);
+    }
   }
 
   private loop = (): void => {
@@ -1002,12 +789,15 @@ export class WorldRenderer3D {
         this.loop();
         return;
       }
+      this.watchLoad(now - this.lastFrameAt);
       this.lastFrameAt = now;
       const alpha = this.alphaNow(now);
       if (this.prev && !(alpha === 1 && this.lastAlpha === 1)) this.writeDynamic(alpha);
       if (this.pov) this.updatePov(alpha);
       else this.controls.update();
-      this.animate(t);
+      // 波・風・歩みの時間（描画の時間だけで動き、世界には触らない）
+      this.shared.uTime.value = (t / 1000) % 3600;
+      this.beforeRender(now);
       const r0 = performance.now();
       this.renderer.render(this.scene, this.camera);
       if (this.observe) {

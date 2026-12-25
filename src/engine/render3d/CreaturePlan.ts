@@ -1,0 +1,92 @@
+/**
+ * 生き物の組み立て：21 種のモデルの部位（data/creatureModels）を、種・部位ごとの形と質感の束に置く。
+ * 群れの中の散らばりはシードと番号のハッシュで決める（決定論）。
+ */
+
+import type { CreatureInstance } from './Scene3D';
+import { CREATURE_MODELS, type CreatureModel } from '../../data/creatureModels';
+import { RENDER_MATERIALS, resolvePartMaterial, weatheredMaterial, type RenderMaterial } from '../../data/partMaterials';
+import { greyTint, hash01, wetStep, WET_STEPS, type Batcher, type BoostClass, type Prim } from './PlanTypes';
+
+/** 1つの置き場所に描く個体の上限（魚群は大きいので形の数を抑える） */
+export const MAX_DRAWN_PER_GROUP = 36;
+
+/** 体の中の部位（骨など）は見えないので描かない。海竜の骨は体に育った結晶とひれの張りとして外に見える */
+const INTERNAL = new Set(['body_bone', 'bone']);
+const isInternal = (creature: string, part: string): boolean => INTERNAL.has(part) && creature !== 'abyss_wyrm';
+
+export interface PartShape {
+  part: string;
+  prim: Prim;
+}
+
+/** 種ごとの部位の形（体の中の部位は除く） */
+export const CREATURE_SHAPES: ReadonlyMap<string, PartShape[]> = new Map(
+  CREATURE_MODELS.map((m) => [m.id, m.parts.filter((p) => !isInternal(m.id, p.id)).map((p): PartShape => ({ part: p.id, prim: `c:${m.id}.${p.id}` }))])
+);
+
+/** 描く部位の抜け：モデルの部位のうち、どの形にも割り当てていない（体の中の部位を除く）もの */
+export function checkCreatureShapes(): string[] {
+  const out: string[] = [];
+  for (const m of CREATURE_MODELS) {
+    const shapes = CREATURE_SHAPES.get(m.id) ?? [];
+    for (const p of m.parts) if (!isInternal(m.id, p.id) && !shapes.some((s) => s.part === p.id)) out.push(`${m.label}.${p.id}`);
+  }
+  return out;
+}
+
+const materialCache = new Map<string, RenderMaterial>();
+function creatureMaterial(creature: string, part: string, wet: number): RenderMaterial {
+  const key = `${creature}.${part}|${wet}`;
+  let m = materialCache.get(key);
+  if (!m) {
+    const r = resolvePartMaterial(creature, part)?.render ?? RENDER_MATERIALS.flesh;
+    materialCache.set(key, (m = weatheredMaterial(r, WET_STEPS[wet], 0)));
+  }
+  return m;
+}
+
+const MODEL_BY_ID = new Map(CREATURE_MODELS.map((m) => [m.id, m]));
+const isPlant = (m: CreatureModel): boolean => m.locomotion === 'sessile' || m.locomotion === 'sway' || m.locomotion === 'tide_open';
+
+/** 1つの置き場所の群れを置く。描くのを省いた個体の数を返す */
+export function placeCreature(b: Batcher, c: CreatureInstance, seed: number, index: number, sizeM: number, sea: number): number {
+  const model = MODEL_BY_ID.get(c.creature);
+  const shapes = CREATURE_SHAPES.get(c.creature);
+  if (!model || !shapes) return 0;
+  const L = model.size.length * c.scale;
+  const H = model.size.height * c.scale;
+  const W = model.size.width * c.scale;
+  const drawn = Math.min(c.count, MAX_DRAWN_PER_GROUP);
+  const school = model.locomotion === 'school';
+  const plant = isPlant(model);
+  // 群れの広がり（m）：個体の大きさと数で決まる
+  const spread = Math.max(L, W) * (school ? 0.9 : 1.6) * Math.sqrt(drawn);
+  const wet = wetStep(c.wet);
+  const swimming = model.layer === 'water_column' || model.layer === 'deep_water';
+  const boost: BoostClass = plant ? 'none' : c.source === 'ledger' ? 'animal' : 'person';
+  for (let i = 0; i < drawn; i++) {
+    const h1 = hash01(seed ^ 0x5a11, index * 977 + i);
+    const h2 = hash01(seed ^ 0x5a12, index * 977 + i);
+    const h3 = hash01(seed ^ 0x5a13, index * 977 + i);
+    const r = i === 0 ? 0 : spread * Math.sqrt(h1) * 0.5;
+    const ang = h2 * Math.PI * 2;
+    const px = c.x * sizeM + Math.cos(ang) * r;
+    const pz = c.y * sizeM + Math.sin(ang) * r;
+    // 泳ぐものは群れの中で上下にも散らばる（海面より上には出さない）
+    const py = swimming ? Math.min(sea - H, c.z + (h3 - 0.5) * (school ? spread * 0.3 : 0)) : c.z;
+    // 群れは同じ向き、群生（草木）はばらつく
+    const yaw = c.yaw + (school || model.locomotion === 'lope' ? (h3 - 0.5) * 0.3 : model.locomotion === 'sessile' || model.locomotion === 'sway' ? h3 * Math.PI * 2 : (h3 - 0.5) * 1.2);
+    const k = 0.85 + 0.3 * h1;
+    const tint = greyTint(0.84 + 0.16 * h2, (h3 - 0.5) * 0.05);
+    const inst = {
+      x: px, y: py, z: pz, yaw, pitch: 0, sx: L * k, sy: H * k, sz: W * k, ax: px, ay: py, az: pz, tint,
+      // 群れは一部だけが歩く（草を食む・立ち止まる個体が混じる）。水の中のものはいつも泳ぐ
+      moving: c.moving && (swimming || c.source === 'threat' || h2 > 0.65),
+      ...(c.source === 'threat' && c.id !== undefined ? { ref: `t:${c.id}` } : {}),
+    };
+    // 部位どうしは同じ置き方（形が体全体の座標で組んである）なので、1つの置き方を共有する
+    for (const s of shapes) b.add(`${wet}`, s.prim, creatureMaterial(c.creature, s.part, wet), 'creature', boost, inst);
+  }
+  return c.count - drawn;
+}

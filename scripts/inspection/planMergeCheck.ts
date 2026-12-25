@@ -20,10 +20,10 @@ const scene = buildScene3D(st);
 const whole = buildRenderPlan(scene, st.worldSeed);
 const wholeMs = performance.now() - t0;
 const n = scene.creatures.filter((c) => c.source === 'ledger').length;
-const ledgerPlan = buildRenderPlan({ ...scene, creatures: scene.creatures.slice(0, n), places: [], people: [] }, st.worldSeed);
+const ledgerPlan = buildRenderPlan({ ...scene, creatures: scene.creatures.slice(0, n), places: [], goods: [], people: [] }, st.worldSeed);
 t0 = performance.now();
 const scene2 = buildScene3D(st, undefined, { ledger: { creatures: scene.creatures.slice(0, n), skipped: scene.skipped } });
-const rest = buildRenderPlan({ ...scene2, creatures: scene2.creatures.slice(n) }, st.worldSeed, { creatureIndexOffset: n });
+const rest = buildRenderPlan({ ...scene2, creatures: scene2.creatures.slice(n), trees: [] }, st.worldSeed, { creatureIndexOffset: n });
 const merged = mergeRenderPlans(ledgerPlan, rest);
 const restMs = performance.now() - t0;
 console.log(
