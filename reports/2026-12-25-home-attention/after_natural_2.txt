@@ -1,0 +1,37 @@
+TARGET_PUSH_STOP=92m sizeM=6100
+beat 1 human=0 highlander=110 abyssal=110 | cycle home=110 | newStage=0 homeOutsideFeedBand=0/110 | satiety mean=70.6 min=69.9 energy mean=85.8 min=75.3 | satiety<30=0 energy<40=0 either=0
+beat 10 human=0 highlander=110 abyssal=111 | cycle home=111 | newStage=0 homeOutsideFeedBand=0/111 | satiety mean=74.7 min=68.8 energy mean=86.6 min=76.1 | satiety<30=0 energy<40=0 either=0
+beat 20 human=0 highlander=110 abyssal=112 | cycle home=112 | newStage=0 homeOutsideFeedBand=0/112 | satiety mean=79.6 min=67.5 energy mean=87.4 min=76.9 | satiety<30=0 energy<40=0 either=0
+beat 30 human=0 highlander=110 abyssal=113 | cycle home=113 | newStage=0 homeOutsideFeedBand=0/113 | satiety mean=81.2 min=69.6 energy mean=88.1 min=77.7 | satiety<30=0 energy<40=0 either=0
+beat 40 human=0 highlander=110 abyssal=114 | cycle home=114 | newStage=0 homeOutsideFeedBand=0/114 | satiety mean=80.0 min=69.5 energy mean=88.8 min=78.4 | satiety<30=0 energy<40=0 either=0
+beat 50 human=0 highlander=110 abyssal=115 | cycle home=115 | newStage=0 homeOutsideFeedBand=0/115 | satiety mean=78.6 min=68.3 energy mean=89.7 min=79.2 | satiety<30=0 energy<40=0 either=0
+beat 60 human=0 highlander=110 abyssal=116 | cycle home=116 | newStage=0 homeOutsideFeedBand=0/116 | satiety mean=77.7 min=77.5 energy mean=90.3 min=77.1 | satiety<30=0 energy<40=0 either=0
+beat 70 human=0 highlander=110 abyssal=117 | cycle home=117 | newStage=0 homeOutsideFeedBand=0/117 | satiety mean=76.4 min=69.1 energy mean=90.9 min=77.9 | satiety<30=0 energy<40=0 either=0
+beat 80 human=0 highlander=110 abyssal=118 | cycle home=118 | newStage=0 homeOutsideFeedBand=0/118 | satiety mean=75.1 min=67.9 energy mean=91.6 min=78.7 | satiety<30=0 energy<40=0 either=0
+beat 90 human=0 highlander=110 abyssal=120 | cycle home=120 | newStage=0 homeOutsideFeedBand=0/120 | satiety mean=74.1 min=70.0 energy mean=92.3 min=79.5 | satiety<30=0 energy<40=0 either=0
+beat 100 human=0 highlander=110 abyssal=121 | cycle home=121 | newStage=0 homeOutsideFeedBand=0/121 | satiety mean=72.9 min=68.8 energy mean=93.0 min=80.3 | satiety<30=0 energy<40=0 either=0
+beat 110 human=0 highlander=110 abyssal=122 | cycle home=122 | newStage=0 homeOutsideFeedBand=0/122 | satiety mean=71.7 min=68.6 energy mean=93.5 min=81.1 | satiety<30=0 energy<40=0 either=0
+beat 120 human=0 highlander=110 abyssal=123 | cycle home=123 | newStage=0 homeOutsideFeedBand=0/123 | satiety mean=70.7 min=69.8 energy mean=94.0 min=80.4 | satiety<30=0 energy<40=0 either=0
+beat 130 human=0 highlander=110 abyssal=124 | cycle home=124 | newStage=0 homeOutsideFeedBand=0/124 | satiety mean=74.8 min=68.5 energy mean=94.4 min=81.2 | satiety<30=0 energy<40=0 either=0
+beat 140 human=0 highlander=110 abyssal=125 | cycle home=125 | newStage=0 homeOutsideFeedBand=0/125 | satiety mean=79.4 min=67.5 energy mean=94.8 min=81.5 | satiety<30=0 energy<40=0 either=0
+beat 150 human=0 highlander=110 abyssal=126 | cycle home=126 | newStage=0 homeOutsideFeedBand=0/126 | satiety mean=80.7 min=69.4 energy mean=95.2 min=80.8 | satiety<30=0 energy<40=0 either=0
+beat 160 human=0 highlander=111 abyssal=127 | cycle excursion=119 home=8 | newStage=0 homeOutsideFeedBand=0/8 | satiety mean=79.5 min=68.1 energy mean=94.9 min=81.6 | satiety<30=0 energy<40=0 either=0
+beat 170 human=0 highlander=112 abyssal=128 | cycle excursion=119 home=9 | newStage=0 homeOutsideFeedBand=0/9 | satiety mean=78.5 min=68.3 energy mean=94.1 min=82.2 | satiety<30=0 energy<40=0 either=0
+beat 180 human=0 highlander=113 abyssal=129 | cycle excursion=119 home=10 | newStage=0 homeOutsideFeedBand=0/10 | satiety mean=77.2 min=67.0 energy mean=93.0 min=80.2 | satiety<30=0 energy<40=0 either=0
+beat 190 human=0 highlander=115 abyssal=131 | cycle excursion=119 home=12 | newStage=0 homeOutsideFeedBand=0/12 | satiety mean=75.8 min=65.8 energy mean=91.7 min=76.8 | satiety<30=0 energy<40=0 either=0
+beat 200 human=0 highlander=116 abyssal=132 | cycle excursion=119 home=13 | newStage=0 homeOutsideFeedBand=0/13 | satiety mean=75.0 min=64.5 energy mean=90.4 min=72.2 | satiety<30=0 energy<40=0 either=0
+beat 210 human=0 highlander=117 abyssal=133 | cycle excursion=119 home=14 | newStage=0 homeOutsideFeedBand=0/14 | satiety mean=74.0 min=63.3 energy mean=89.3 min=69.0 | satiety<30=0 energy<40=0 either=0
+beat 220 human=0 highlander=117 abyssal=134 | cycle home=134 | newStage=0 homeOutsideFeedBand=0/134 | satiety mean=72.7 min=62.0 energy mean=89.7 min=68.9 | satiety<30=0 energy<40=0 either=0
+beat 230 human=0 highlander=116 abyssal=135 | cycle home=135 | newStage=0 homeOutsideFeedBand=0/135 | satiety mean=72.3 min=68.6 energy mean=90.4 min=69.7 | satiety<30=0 energy<40=0 either=0
+beat 240 human=0 highlander=116 abyssal=136 | cycle home=136 | newStage=0 homeOutsideFeedBand=0/136 | satiety mean=71.3 min=69.5 energy mean=91.0 min=70.5 | satiety<30=0 energy<40=0 either=0
+
+# per-beat totals (home-cycle abyssals, abyssal-agent-beats)
+new stage beats: visible=0 lastSeen=0; abyssals ever decided by new stage=0; max new-stage beats for one abyssal=0
+arrived at last-seen place, partner unseen: beats=0 streaks=0 streaks>=10=0 longest=0
+hunger/energy line crossings while home: down=0 up=0 reCrossWithin3Beats=0 maxCrossingsOneAbyssal=0
+switches into/out of new stage while home: total=0 maxOneAbyssal=0
+abyssals gone from world=0
+abyssal-agent-beats holding any contact memory (bondWith): home=0 away=0; distinct abyssals=0
+
+# causal meter keys (attn:故郷* and any attn: key containing 故郷, plus the current-position violation key)
+(none)

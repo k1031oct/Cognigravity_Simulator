@@ -1,0 +1,18 @@
+beat 1 cycle=home homeward=none L=0.652 fromSpot=0m satiety=89.9 energy=90.0 stage=接触した相手への注意（故郷の周期の海の身体）
+beat 100 cycle=home homeward=none L=0.652 fromSpot=0m satiety=77.5 energy=78.1 stage=接触した相手への注意（故郷の周期の海の身体）
+beat 200 cycle=excursion homeward=none L=0.652 fromSpot=0m satiety=80.0 energy=66.0 stage=越境中
+beat 300 cycle=excursion homeward=none L=0.658 fromSpot=85m satiety=82.5 energy=55.4 stage=越境中
+beat 400 cycle=excursion homeward=none L=0.658 fromSpot=86m satiety=70.0 energy=43.5 stage=越境中
+beat 500 cycle=home homeward=none L=0.691 fromSpot=1335m satiety=81.9 energy=40.4 stage=接触した相手への注意（故郷の周期の海の身体）
+beat 600 cycle=home homeward=none L=0.572 fromSpot=1254m satiety=69.4 energy=39.6 stage=故郷の帯
+beat 700 cycle=home homeward=none L=0.725 fromSpot=1392m satiety=71.9 energy=40.3 stage=接触した相手への注意（故郷の周期の海の身体）
+beat 800 cycle=home homeward=none L=0.871 fromSpot=2235m satiety=74.4 energy=40.2 stage=接触した相手への注意（故郷の周期の海の身体）
+beat 900 cycle=home homeward=none L=0.837 fromSpot=1831m satiety=76.9 energy=40.3 stage=接触した相手への注意（故郷の周期の海の身体）
+beat 1000 cycle=home homeward=none L=0.565 fromSpot=482m satiety=79.4 energy=39.8 stage=故郷の帯
+beat 1100 cycle=home homeward=none L=0.871 fromSpot=2237m satiety=74.3 energy=38.5 stage=故郷の帯
+beat 1200 cycle=home homeward=none L=0.871 fromSpot=2236m satiety=70.1 energy=40.1 stage=故郷の帯
+beat 1300 cycle=home homeward=none L=0.795 fromSpot=1680m satiety=72.6 energy=39.7 stage=故郷の帯
+beat 1400 cycle=home homeward=none L=0.538 fromSpot=1064m satiety=75.1 energy=39.7 stage=故郷の帯
+beat 1500 cycle=home homeward=none L=0.871 fromSpot=2236m satiety=70.0 energy=40.1 stage=故郷の帯
+ran=1500 alive=true minSatiety=66.6 minEnergy=37.6 beatsBelowLine=617 timesWentBelow=60 beatsOutsideFeedBand=793 beatsWithin100mOfStaleSpot=461
+stages: 接触した相手への注意（故郷の周期の海の身体）=554 越境中=243 故郷の帯=703
