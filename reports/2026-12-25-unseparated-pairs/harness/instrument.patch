@@ -1,0 +1,12 @@
+diff --git a/src/models/AgentInteraction.ts b/src/models/AgentInteraction.ts
+index 6016452..b8bd112 100644
+--- a/src/models/AgentInteraction.ts
++++ b/src/models/AgentInteraction.ts
+@@ -230,6 +230,7 @@ export function applyAgentInteractionsAndMovement(
+       if (isCrossSpecies && agent.species === 'highlander' && odist < 0.085 * k) crossFunnel(state, agent, other, nascentPair, tidalPair);
+       // 測定のみ：本人（agent）が相手（other）の申し出の表れを覚えている組で、本人の番に既存の組の条件のどれで止まったか（MateConsentMeter）
+       if (isCrossSpecies && odist < 0.085 * k && heldOffer(agent, other.id)) notePendingGate(state, '意識直後の異種', crossGateOf(state, agent, other, nascentPair, tidalPair));
++      (globalThis as any).__pairProbe?.(state, agent, other, nascentPair, odist, influenceRadius, k, myGuess);
+       if (isCrossSpecies && (tidalPair || nascentPair) && odist < 0.085 * k) {
+         agent.gainTransgression(rng.range(0.3, 0.8), state);
+         if (
