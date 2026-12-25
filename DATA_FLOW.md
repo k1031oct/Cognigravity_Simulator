@@ -194,6 +194,7 @@
 **時間の二つの時計（2026-12-24 時間尺度の全面変換。`src/data/timeScale.ts`）**：動作の時計は 1 Tick = 1秒（`SimulationEngine.step()` 1回。`state.motionTick`）で、個体（`models/AgentMotion.ts`）と脅威（`moveThreats`）の移動だけが毎 Tick 進む。暦の時計は 1日 = 86,400 暦秒・1年 = 365日（`state.calendarSec`）で、動作 1 Tick につき設定「一日の早さ」（`state.dayPace`、既定 1 = 圧縮なし）だけ進む。
 判断・相互作用・社会・環境は、暦の拍（暦360秒。240拍 = 1日。`state.tick` はこの拍を数える）の番が来た Tick に1回だけ進む（`periodicDue`）。**この章と他の章の表にある tick は、特に断らない限り拍で読む。** 変換前にあった3つの「1日」（暦 12・生活日 40・社会のリズム 240 tick）は暦の1日へ揃えた：生活日で読む値は ×6拍（`lifeBeats`）、旧い暦で読む値は ×20拍（`calendarBeats`）、社会のリズムで読む値はそのまま。表に残る「40tick」「10tick = 1 MacroTick」は 240拍・60拍と読み替える。
 デバッグ用の早送り（`SimulationEngine.stepAdaptive`、条件は `engine/AdaptiveStep.ts`）は、静かなステップが3回続くごとに刻み幅を 1→4→16→60 Tick へ広げ、活動があれば次のステップから 1 へ戻す（今の幅は `state.macroDt`）。拍の番の Tick はいつも単独で進めるので、拍の来る暦秒は通常の進行と同じ。画面の再生と一括実行は通常の刻み（1）だけを使う。
+もう一つのデバッグ用の早送り（`SimulationEngine.stepParked`、`engine/ParkedMotion.ts`）は、次の拍の手前までをまとめて移動と身体だけ進め、拍の Tick は単独で進める。16 Tick の区切りごとに間合いの届きうる相手を並べ、止まった個体は力が働くまで眠り、誰とも届かない個体は区切りの分を1回で進め、ほかは毎 Tick 通常の移動を使う。画面の再生と一括実行にはつないでいない。
 太陽高度・季節・月齢（29.53日）は暦秒だけの式（`models/SkyClock.ts`）で、光と気温の日周は太陽高度から、民の昼夜の行動は社会のリズムから取る。寿命の平均は山の民 20年・人間 60年・海の民 100年。
 
 
