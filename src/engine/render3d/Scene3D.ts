@@ -13,7 +13,7 @@ import type { EnvClocks, Species } from '../../models/types';
 import { COARSE_COLS, COARSE_PER_X, COARSE_PER_Y, GROUND_COLS, GROUND_PER_X, GROUND_PER_Y, GROUND_ROWS, coarseIndex, groundIndex, spaceHash } from '../../models/SpaceTypes';
 import { bilinear } from '../../models/TerrainTypes';
 import { type BandId } from '../../data/biomes';
-import { bandAt, elementAt, homeland, pointInBands } from '../../models/Geography';
+import { activeGeography, bandAt, elementAt, GEO_COLS, GEO_PER_X, GEO_PER_Y, GEO_ROWS, homeland, pointInBands, type Geography } from '../../models/Geography';
 import { ECO_SPECIES } from '../../data/ecologyAndIndustries';
 import { harvestDefOfEco } from '../../data/harvestDefinitions';
 import { seaLevelOf } from '../../data/terrain';
@@ -42,7 +42,7 @@ const worldView = (): View => ({ x: 0, y: 0, span: WORLD_SPAN });
 const homeView = (): View => ({ ...homeland(), span: 1 });
 const inView = (v: View, p: { x: number; y: number }): boolean => p.x >= v.x && p.y >= v.y && p.x <= v.x + v.span && p.y <= v.y + v.span;
 /** 升の並び（全体 cols 列）から窓の分だけを抜き出す */
-function crop<T>(all: readonly T[], cols: number, perX: number, perY: number, v: View): T[] {
+function crop<T>(all: ArrayLike<T>, cols: number, perX: number, perY: number, v: View): T[] {
   const c0 = Math.round(v.x * perX);
   const r0 = Math.round(v.y * perY);
   const w = v.span * perX;
@@ -145,6 +145,31 @@ export interface PersonInstance {
   id: number;
   /** 向き（ラジアン。0 = x の正、π/2 = 海の方）：進んでいる方向、止まっていれば目的の方向、なければ null */
   heading: number | null;
+  /** 歩いている・泳いでいるか（描画で手足を振る） */
+  moving: boolean;
+}
+
+/** 地面に置かれた物（世界の状態に在る物だけ） */
+export interface GoodsInstance {
+  /** store 食料の蓄え・drop 落ちた荷・carcass 仕留められた獣の体・project 建築中の現場・relic 置かれた物・cornerstone 塩化礎石・crystal 大結晶 */
+  kind: 'store' | 'drop' | 'carcass' | 'project' | 'relic' | 'cornerstone' | 'crystal';
+  x: number;
+  y: number;
+  z: number;
+  /** 大きさの倍率 */
+  scale: number;
+}
+
+/** 遠景の地形：世界全体の粗い高さと要素（窓の外の山並み・海岸を霧の向こうに描く） */
+export interface FarTerrain {
+  /** 格子の点の数（端の点を含む）と間隔（m）。先頭の点は世界の北西の角 */
+  cols: number;
+  rows: number;
+  stepWM: number;
+  stepHM: number;
+  height: readonly number[];
+  /** ELEMENTS の番号 */
+  element: readonly number[];
 }
 
 export interface Sky {
@@ -190,12 +215,29 @@ export interface Scene3D {
   tick: number;
   /** 場面の窓の北西の角（世界の座標）。場面の中の位置はここからの座標 */
   origin: { x: number; y: number };
-  terrain: { cols: number; rows: number; cellWM: number; cellHM: number; height: readonly number[]; /** 地面の升ごと（行×列）の帯域と表面の材 */ surfaces: { band: BandId; material: string }[] };
+  terrain: {
+    cols: number;
+    rows: number;
+    cellWM: number;
+    cellHM: number;
+    height: readonly number[];
+    /** 地面の升ごと（行×列）の帯域と表面の材 */
+    surfaces: { band: BandId; material: string }[];
+    /** 地面の升ごとの植生の被覆と、踏み固められた度合い（0〜1） */
+    cover: readonly number[];
+    trodden: readonly number[];
+    /** 地形の升（elementCols×elementRows）ごとの要素（ELEMENTS の番号） */
+    elementCols: number;
+    elementRows: number;
+    element: readonly number[];
+    far: FarTerrain;
+  };
   sea: Sea;
   sky: Sky;
   fog: Fog;
   creatures: CreatureInstance[];
   places: PlaceInstance[];
+  goods: GoodsInstance[];
   /** 木（表現だけ。世界の台帳の種ではない）：森林の広葉樹・密林の高木 */
   trees: TreeInstance[];
   /** 人（3種族） */
@@ -480,8 +522,74 @@ function peopleOf(state: SimulationWorldState, sea: number): PersonInstance[] {
     const goal = a.trip ? (a.trip.phase === 'back' ? { x: a.trip.fromX, y: a.trip.fromY } : { x: a.trip.toX, y: a.trip.toY }) : a.foodSource ?? a.demandAt;
     const heading =
       Math.hypot(a.vx, a.vy) > 1e-7 ? Math.atan2(a.vy, a.vx) : goal && Math.hypot(goal.x - a.x, goal.y - a.y) > 1e-6 ? Math.atan2(goal.y - a.y, goal.x - a.x) : null;
-    return { species: a.species, x: a.x - v.x, y: a.y - v.y, z, indoors: a.spatial.placeId !== null, id: a.id, heading };
+    return { species: a.species, x: a.x - v.x, y: a.y - v.y, z, indoors: a.spatial.placeId !== null, id: a.id, heading, moving: Math.hypot(a.vx, a.vy) > 1e-7 };
   });
+}
+
+/* ─────────────────────── 置かれた物 ─────────────────────── */
+
+function goodsOf(state: SimulationWorldState, sea: number): GoodsInstance[] {
+  const v = homeView();
+  const out: GoodsInstance[] = [];
+  const push = (kind: GoodsInstance['kind'], p: { x: number; y: number }, scale = 1, float = true): void => {
+    if (!inView(v, p)) return;
+    const ground = heightAt(state, p.x, p.y);
+    // 蓄え・現場・荷は水に浮かべず、海面の下なら海面に出す（潮をかぶっている）
+    out.push({ kind, x: p.x - v.x, y: p.y - v.y, z: float ? Math.max(ground, sea - 0.3) : ground, scale });
+  };
+  for (const s of state.space.stores.list) push('store', s, 1);
+  for (const d of state.space.drops) push(d.carcass ? 'carcass' : 'drop', d);
+  for (const p of state.buildProjects) push('project', p, 1);
+  for (const r of state.worldObjects) if (r.holderId === null) push('relic', r);
+  for (const s of state.statues) push('cornerstone', s, 1, false);
+  push('crystal', activeGeography().crystal, 1, false);
+  return out;
+}
+
+/* ─────────────────────── 地形の色と遠景 ─────────────────────── */
+
+/** 遠景の格子：地面の升いくつごとに1点か（窓の端に点が来る値：始まりの土地の角は 1/8 単位刻みで、地面の升では横 6・縦 9 の倍数） */
+const FAR_STEP = 3;
+interface LandLook {
+  element: number[];
+  far: FarTerrain;
+}
+const landCache = new WeakMap<Geography, LandLook>();
+/** 要素の並びと遠景の地形。遠景は霧の向こうの山並みなので、地形ごとに一度だけ作って使い回す（地面の升の細かな変化は追わない） */
+function landLookOf(state: SimulationWorldState, v: View): LandLook {
+  const geo = activeGeography();
+  let look = landCache.get(geo);
+  if (!look) {
+    const cols = GROUND_COLS / FAR_STEP + 1;
+    const rows = GROUND_ROWS / FAR_STEP + 1;
+    const height: number[] = [];
+    const element: number[] = [];
+    for (let r = 0; r < rows; r++)
+      for (let c = 0; c < cols; c++) {
+        const x = (c / (cols - 1)) * WORLD_SPAN;
+        const y = (r / (rows - 1)) * WORLD_SPAN;
+        height.push(Math.round(heightAt(state, x, y) * 10) / 10);
+        const gc = Math.min(GEO_COLS - 1, Math.floor(x * GEO_PER_X));
+        const gr = Math.min(GEO_ROWS - 1, Math.floor(y * GEO_PER_Y));
+        element.push(geo.element[gr * GEO_COLS + gc]);
+      }
+    const span = WORLD_SPAN * state.scale.sizeM;
+    look = {
+      element: crop(geo.element, GEO_COLS, GEO_PER_X, GEO_PER_Y, v),
+      far: { cols, rows, stepWM: span / (cols - 1), stepHM: span / (rows - 1), height, element },
+    };
+    landCache.set(geo, look);
+  }
+  return look;
+}
+
+/** 窓の中の地面の升ごとの植生の被覆 */
+function coverOf(state: SimulationWorldState, v: View): number[] {
+  const out: number[] = [];
+  for (let r = 0; r < v.span * GROUND_PER_Y; r++)
+    for (let c = 0; c < v.span * GROUND_PER_X; c++)
+      out.push(Math.round(Math.min(1, coverAt(state, groundIndex(v.x + (c + 0.5) / GROUND_PER_X, v.y + (r + 0.5) / GROUND_PER_Y))) * 100) / 100);
+  return out;
 }
 
 /* ─────────────────────── 組み立て ─────────────────────── */
@@ -520,6 +628,7 @@ export function buildScene3D(
   const creatures: CreatureInstance[] = [...ledger.creatures];
   const skipped = ledger.skipped;
   threatCreatures(state, sea.level, creatures);
+  const look = landLookOf(state, view);
   return {
     tick: state.tick,
     origin: { x: view.x, y: view.y },
@@ -530,8 +639,11 @@ export function buildScene3D(
         const band = bandAt(view.x + ((i % GROUND_PER_X) + 0.5) / GROUND_PER_X, view.y + (Math.floor(i / GROUND_PER_X) + 0.5) / GROUND_PER_Y);
         return { band, material: GROUND_SURFACES[band].material };
       }),
+      cover: coverOf(state, view),
+      trodden: crop(state.space.field.trodden, GROUND_COLS, GROUND_PER_X, GROUND_PER_Y, view),
+      elementCols: view.span * GEO_PER_X, elementRows: view.span * GEO_PER_Y, element: look.element, far: look.far,
     },
-    sea, sky, fog, creatures, trees: treesOf(state, view), places: placesOf(state, sea.level), people: peopleOf(state, sea.level), skipped,
+    sea, sky, fog, creatures, trees: treesOf(state, view), places: placesOf(state, sea.level), goods: goodsOf(state, sea.level), people: peopleOf(state, sea.level), skipped,
   };
 }
 
