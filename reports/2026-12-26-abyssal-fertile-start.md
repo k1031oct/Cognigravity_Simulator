@@ -14,6 +14,6 @@
 ## ここまでの生の数字
 
 - 窓の重なり（16組、計算）：20%で 1/16 → 8%で 16/16（中央値 7.59年、偶数個の平均の取り方では 7.50年）
-- 成人の線の照合：3種族×10,000点で `isAdultAge`・`isRationPriority`・`ageWorkCapacity`・`tooYoungToWork` の食い違い 0件。`isFertile` は海の民の [8%, 20%) だけが偽→真
+- 成人の線の照合：3種族×30,000点で `isAdultAge`・`isRationPriority`・`ageWorkCapacity`・`tooYoungToWork` の食い違い 0件。`isFertile` は海の民の [8%, 20%) だけが偽→真
 - 出生の鎖：全区間が出口に到達、対照はすべて成立（exit 0）。新しい区間は 6/6
 - 型チェック：既存3件のみ。`vite build`：成功
