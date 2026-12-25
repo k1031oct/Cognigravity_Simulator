@@ -9,8 +9,9 @@
  *  - 毎 Tick：それ以外。配列の順・通常の移動（AgentMotion.moveAgent）で、相手は上の並びだけを見る
  * 時刻は Tick の順、同じ Tick の中は配列の順（通常の実行と同じ）。脅威は毎 Tick 進める。乱数は使わない。
  *
- * 近似になるもの：足元の重さ（bodyPace）は区切りに1回読む。身体の連続の率は区切りの終わりにまとめて進める。一歩でまとめる個体の座標は
- * 区切りの終わりに動く。並びは区切りの間の速さの見込みで作る。sleep・stride・reusePace を切り bodyEveryTick にすると、移動は刻み1と同じ計算になる
+ * 既定（PARKED_DEFAULTS）は近似なし（exact）：眠り・一歩・重さの使い回し・身体のまとめをすべて切り、並びで相手を絞るだけで、移動は刻み1と同じ計算になる。
+ * 近似ありは PARKED_APPROX を明示して渡した時だけ：足元の重さ（bodyPace）は区切りに1回読む。身体の連続の率は区切りの終わりにまとめて進める。
+ * 一歩でまとめる個体の座標は区切りの終わりに動く。並びは（どちらも）区切りの間の速さの見込みで作る
  */
 import type { SimulationWorldState } from '../models/WorldState';
 import { computeEnvClocks } from '../models/WorldState';
@@ -46,7 +47,10 @@ export interface ParkedOptions {
   bodyEveryTick: boolean;
 }
 
-export const PARKED_DEFAULTS: ParkedOptions = { refresh: 16, sleep: true, stride: true, reusePace: true, bodyEveryTick: false };
+/** 既定：近似なし（exact。ユーザー決定 2026-12-25） */
+export const PARKED_DEFAULTS: ParkedOptions = { refresh: 16, sleep: false, stride: false, reusePace: false, bodyEveryTick: true };
+/** 近似あり：stepParked に明示して渡した時だけ使う */
+export const PARKED_APPROX: ParkedOptions = { refresh: 16, sleep: true, stride: true, reusePace: true, bodyEveryTick: false };
 
 /** 外から数えるだけ（個体×Tick） */
 export interface ParkedStats {

@@ -234,7 +234,8 @@ export class SimulationEngine {
 
   /**
    * デバッグ用の早送り（個体パーキング。ParkedMotion）：次の拍の手前までをまとめて進めるか、拍の1 Tick を進める。limit を超えては進まない。
-   * 拍は step(1) と同じ暦秒・同じ処理で、まとめて進む分は移動と身体の連続の率だけ。画面のバッチ実行にはつないでいない
+   * 拍は step(1) と同じ暦秒・同じ処理で、まとめて進む分は移動と身体の連続の率だけ。画面のバッチ実行にはつないでいない。
+   * 既定は近似なし（刻み1と同じ移動の計算）。近似ありは options に PARKED_APPROX を渡す
    */
   public stepParked(limit = Infinity, options?: Partial<ParkedOptions>, stats?: ParkedStats): StepResult & { ticks: number } {
     const state = this.state;

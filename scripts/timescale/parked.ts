@@ -1,16 +1,17 @@
 /**
  * 個体パーキングの早送りと刻み1の比較に使う生の数字（合否は出さない）。使い方：
- *   tsx scripts/timescale/parked.ts [シード=1000] [日=1] [parked|fine|exact=parked] [区切り=16] [切る項目: sleep,stride,pace,body]
- *  exact は近似（眠り・一歩・重さの使い回し・身体のまとめ）をすべて切る（移動は刻み1と同じ計算になるはず）。日ごとに1行出す
+ *   tsx scripts/timescale/parked.ts [シード=1000] [日=1] [exact|approx|fine=exact] [区切り=16] [approx で切る項目: sleep,stride,pace,body]
+ *  exact は stepParked の既定（近似なし。移動は刻み1と同じ計算になるはず）、approx は近似あり（PARKED_APPROX。parked とも書ける）、fine は刻み1。日ごとに1行出す
  */
 import { countOf, fingerprint, newEngine } from './lib';
-import type { ParkedOptions, ParkedStats } from '../../src/engine/ParkedMotion';
+import { PARKED_APPROX, type ParkedOptions, type ParkedStats } from '../../src/engine/ParkedMotion';
 
 declare const process: { argv: string[] };
 const seed = Number(process.argv[2] ?? 1000);
 const days = Number(process.argv[3] ?? 1);
-const mode = process.argv[4] ?? 'parked';
-const options: Partial<ParkedOptions> = mode === 'exact' ? { sleep: false, stride: false, reusePace: false, bodyEveryTick: true } : {};
+const mode = process.argv[4] === 'parked' ? 'approx' : (process.argv[4] ?? 'exact');
+if (!['exact', 'approx', 'fine'].includes(mode)) throw new Error(`知らない形：${mode}`);
+const options: Partial<ParkedOptions> = mode === 'approx' ? { ...PARKED_APPROX } : {};
 if (process.argv[5]) options.refresh = Number(process.argv[5]);
 for (const off of (process.argv[6] ?? '').split(',')) {
   if (off === 'sleep') options.sleep = false;
