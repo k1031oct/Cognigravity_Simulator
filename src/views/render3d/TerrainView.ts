@@ -148,6 +148,51 @@ roughnessFactor = mix(mix(1. - .1 * cgHigh, .42, cgWetness), .12, cgPool);`)
   return m;
 }
 
+/** 要素の並びだけで決まる色のもと（点ごと）：被覆 0 の色・被覆 1 で足す色の差・水の度合い */
+interface GroundBase {
+  element: readonly number[];
+  bare: Float64Array;
+  lush: Float64Array;
+  water: Float32Array;
+}
+function baseOf(t: Scene3D['terrain']): GroundBase {
+  const cols = t.elementCols;
+  const rows = t.elementRows;
+  const n = (cols + 1) * (rows + 1);
+  const bare = new Float64Array(n * 3);
+  const lush = new Float64Array(n * 3);
+  const water = new Float32Array(n);
+  const elementAt = (r: number, c: number): number => t.element[Math.max(0, Math.min(rows - 1, r)) * cols + Math.max(0, Math.min(cols - 1, c))];
+  for (let r = 0; r <= rows; r++)
+    for (let c = 0; c <= cols; c++) {
+      const i = r * (cols + 1) + c;
+      // 角を囲む4升で水の度合い、少しずらした広い範囲で地面の色をならす（升の角が見えないよう、境目を入り組ませる）
+      let wet = 0;
+      for (const [dr, dc] of [[-1, -1], [-1, 0], [0, -1], [0, 0]]) wet += LOOK[ELEMENTS[elementAt(r + dr, c + dc)]].water / 4;
+      water[i] = wet;
+      const wx = (wobble(c * 0.33, r * 0.33, 3, 71) - 0.5) * 5;
+      const wy = (wobble(c * 0.33, r * 0.33, 9, 72) - 0.5) * 5;
+      let sum = 0;
+      for (let dr = -2; dr < 2; dr++)
+        for (let dc = -2; dc < 2; dc++) {
+          const e = elementAt(Math.round(r + wy) + dr, Math.round(c + wx) + dc);
+          const look = LOOK[ELEMENTS[e]];
+          // 川と湖の底の色は、岸の外までは広げない
+          const k = (dr === -2 || dr === 1 ? 1 : 3) * (dc === -2 || dc === 1 ? 1 : 3) * (look.water > 0.5 ? 0.15 : 1);
+          for (let q = 0; q < 3; q++) {
+            bare[i * 3 + q] += BASE[e][q] * k;
+            lush[i * 3 + q] += (GREENS[e][q] - BASE[e][q]) * look.green * k;
+          }
+          sum += k;
+        }
+      for (let q = 0; q < 3; q++) {
+        bare[i * 3 + q] /= sum;
+        lush[i * 3 + q] /= sum;
+      }
+    }
+  return { element: t.element, bare, lush, water };
+}
+
 export class TerrainView {
   private readonly material: THREE.MeshStandardMaterial;
   private near: THREE.Mesh | null = null;
@@ -155,6 +200,7 @@ export class TerrainView {
   private farOf: unknown = null;
   private heightKey = NaN;
   private paintedAt = -Infinity;
+  private base: GroundBase | null = null;
 
   constructor(private readonly scene: THREE.Scene, shared: SharedUniforms) {
     this.material = groundMaterial(shared);
@@ -170,10 +216,33 @@ export class TerrainView {
     let key = 0;
     for (let i = 0; i < t.height.length; i += 7) key += t.height[i] * (i + 1);
     const now = performance.now();
-    if (key === this.heightKey && now - this.paintedAt < REPAINT_MS) return;
+    const same = key === this.heightKey;
+    if (same && now - this.paintedAt < REPAINT_MS) return;
     this.heightKey = key;
     this.paintedAt = now;
-    this.buildNear(s, sizeM);
+    if (same && this.near && this.base?.element === t.element) this.repaint(t);
+    else this.buildNear(s, sizeM);
+  }
+
+  /** 地面の形が同じ間は、被覆と道の色だけを書き直す（面・法線はそのまま） */
+  private repaint(t: Scene3D['terrain']): void {
+    const g = this.near!.geometry;
+    const color = g.getAttribute('color') as THREE.BufferAttribute;
+    const aLand = g.getAttribute('aLand') as THREE.BufferAttribute;
+    const col = color.array as Float32Array;
+    const land = aLand.array as Float32Array;
+    this.paint(t, col, land);
+    // 縁の折り返しは、元の点と同じ色
+    const from = g.userData.skirt as Uint32Array;
+    const n = (t.elementCols + 1) * (t.elementRows + 1);
+    from.forEach((f, e) => {
+      for (let q = 0; q < 3; q++) {
+        col[(n + e) * 3 + q] = col[f * 3 + q];
+        land[(n + e) * 3 + q] = land[f * 3 + q];
+      }
+    });
+    color.needsUpdate = true;
+    aLand.needsUpdate = true;
   }
 
   private replace(mesh: THREE.Mesh | null, g: THREE.BufferGeometry): THREE.Mesh {
@@ -196,17 +265,6 @@ export class TerrainView {
     const w = cols + 1;
     const n = w * (rows + 1);
     const pos = new Float32Array(n * 3);
-    const col = new Float32Array(n * 3);
-    const land = new Float32Array(n * 3);
-    // 升の中心の値を、間をつないで読む（被覆・道）
-    const soft = (a: readonly number[], u: number, v: number): number => {
-      const x = Math.max(0, Math.min(t.cols - 1.001, u * t.cols - 0.5));
-      const y = Math.max(0, Math.min(t.rows - 1.001, v * t.rows - 0.5));
-      const i = Math.floor(y) * t.cols + Math.floor(x);
-      const [p, q] = [x % 1, y % 1];
-      return (a[i] * (1 - p) + a[i + 1] * p) * (1 - q) + (a[i + t.cols] * (1 - p) + a[i + t.cols + 1] * p) * q;
-    };
-    const elementAt = (r: number, c: number): number => t.element[Math.max(0, Math.min(rows - 1, r)) * cols + Math.max(0, Math.min(cols - 1, c))];
     for (let r = 0; r <= rows; r++)
       for (let c = 0; c <= cols; c++) {
         const i = r * w + c;
@@ -215,30 +273,40 @@ export class TerrainView {
         pos[i * 3] = u * sizeM;
         pos[i * 3 + 1] = groundZ(t, u, v);
         pos[i * 3 + 2] = v * sizeM;
+      }
+    if (this.base?.element !== t.element) this.base = baseOf(t);
+    const col = new Float32Array(n * 3);
+    const land = new Float32Array(n * 3);
+    this.paint(t, col, land);
+    this.near = this.replace(this.near, grid(pos, col, land, w, rows + 1, () => true));
+  }
+
+  /** 点ごとの色（要素の色と植生の色を被覆で混ぜ、道の色を重ねる）と、水・被覆・道の度合い */
+  private paint(t: Scene3D['terrain'], col: Float32Array, land: Float32Array): void {
+    const cols = t.elementCols;
+    const rows = t.elementRows;
+    const { bare, lush, water } = this.base!;
+    // 升の中心の値を、間をつないで読む（被覆・道）
+    const soft = (a: readonly number[], u: number, v: number): number => {
+      const x = Math.max(0, Math.min(t.cols - 1.001, u * t.cols - 0.5));
+      const y = Math.max(0, Math.min(t.rows - 1.001, v * t.rows - 0.5));
+      const i = Math.floor(y) * t.cols + Math.floor(x);
+      const p = x % 1;
+      const q = y % 1;
+      return (a[i] * (1 - p) + a[i + 1] * p) * (1 - q) + (a[i + t.cols] * (1 - p) + a[i + t.cols + 1] * p) * q;
+    };
+    for (let r = 0; r <= rows; r++)
+      for (let c = 0; c <= cols; c++) {
+        const i = r * (cols + 1) + c;
+        const u = c / cols;
+        const v = r / rows;
         const cover = soft(t.cover, u, v);
-        // 角を囲む4升で水の度合い、少しずらした広い範囲で地面の色をならす（升の角が見えないよう、境目を入り組ませる）
-        let water = 0;
-        for (const [dr, dc] of [[-1, -1], [-1, 0], [0, -1], [0, 0]]) water += LOOK[ELEMENTS[elementAt(r + dr, c + dc)]].water / 4;
-        const wx = (wobble(c * 0.33, r * 0.33, 3, 71) - 0.5) * 5;
-        const wy = (wobble(c * 0.33, r * 0.33, 9, 72) - 0.5) * 5;
-        let sum = 0;
-        for (let dr = -2; dr < 2; dr++)
-          for (let dc = -2; dc < 2; dc++) {
-            const e = elementAt(Math.round(r + wy) + dr, Math.round(c + wx) + dc);
-            const look = LOOK[ELEMENTS[e]];
-            // 川と湖の底の色は、岸の外までは広げない
-            const k = (dr === -2 || dr === 1 ? 1 : 3) * (dc === -2 || dc === 1 ? 1 : 3) * (look.water > 0.5 ? 0.15 : 1);
-            const green = look.green * cover;
-            for (let q = 0; q < 3; q++) col[i * 3 + q] += (BASE[e][q] * (1 - green) + GREENS[e][q] * green) * k;
-            sum += k;
-          }
         const road = Math.min(0.75, soft(t.trodden, u, v) * 0.9);
-        for (let q = 0; q < 3; q++) col[i * 3 + q] = (col[i * 3 + q] / sum) * (1 - road) + PATH[q] * road;
-        land[i * 3] = water;
+        for (let q = 0; q < 3; q++) col[i * 3 + q] = (bare[i * 3 + q] + lush[i * 3 + q] * cover) * (1 - road) + PATH[q] * road;
+        land[i * 3] = water[i];
         land[i * 3 + 1] = cover;
         land[i * 3 + 2] = road;
       }
-    this.near = this.replace(this.near, grid(pos, col, land, w, rows + 1, () => true));
   }
 
   /** 遠景は一度だけ作る。粗い点の間をなめらかにつないで細かくし、色もならす */
@@ -341,5 +409,6 @@ function grid(pos: Float32Array, col: Float32Array, land: Float32Array, w: numbe
   g.setAttribute('color', new THREE.BufferAttribute(c2, 3));
   g.setAttribute('aLand', new THREE.BufferAttribute(l2, 3));
   g.setIndex(idx);
+  g.userData.skirt = Uint32Array.from(edges.flat());
   return g;
 }

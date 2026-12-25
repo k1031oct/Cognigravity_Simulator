@@ -19,6 +19,8 @@ import { POLICIES } from '../models/PlayerTypes';
 import { OBSERVE_SPEED } from '../viewmodels/SimulatorViewModel';
 import { WorldCanvasRenderer } from './WorldCanvasRenderer';
 import { WorldRenderer3D } from './WorldRenderer3D';
+import { paintDetailLayer } from './render3d/DetailTextures';
+import { foliageTexture } from './render3d/FoliageTexture';
 import { ChartCanvasRenderer } from './ChartCanvasRenderer';
 import { TickerView } from './TickerView';
 import { FilterPanelView } from './FilterPanelView';
@@ -92,6 +94,7 @@ export class SimulatorView {
     this.bindManual();
     // 検査用（scripts/inspection/uiCheck.cjs）：3D のカメラと、集落の視点の範囲内の数を読む
     (window as unknown as { __cgView: unknown }).__cgView = {
+      renderer: () => this.world3d,
       camera: () => (this.is3d() ? this.world3d!.stats() : null),
       town: () => this.lastTown,
       pov: () => this.world3d?.povInfo() ?? null,
@@ -110,6 +113,7 @@ export class SimulatorView {
       this.render(uiState, worldState);
       this.chronicleViewModel.refreshIfOpen();
     });
+    void this.prepare3d();
   }
 
   /* ─────────── 操作行・投入・タブ ─────────── */
@@ -500,17 +504,37 @@ export class SimulatorView {
     return this.world3d?.isVisible() ?? false;
   }
 
+  private create3d(): WorldRenderer3D {
+    const r = new WorldRenderer3D(this.container);
+    r.setFilter(this.filterPanel.filter);
+    r.setObserve(this.viewModel.getUiState().speed === OBSERVE_SPEED);
+    r.onPovLost = () => {
+      this.ticker.notify('プレイヤー視点の対象がいなくなったので、全体の視点へ戻しました');
+      this.syncPov();
+    };
+    return r;
+  }
+
+  /** 起動の後の空き時間に、3D の質感・場面・プログラムを少しずつ用意しておく（始められない機械では何もしない。切り替えた時に知らせる） */
+  private async prepare3d(): Promise<void> {
+    const idle = (): Promise<void> => new Promise((r) => requestIdleCallback(() => r(), { timeout: 1500 }));
+    try {
+      await idle();
+      while (!this.world3d && paintDetailLayer()) await idle();
+      if (!this.world3d) foliageTexture();
+      await idle();
+      this.world3d ??= this.create3d();
+      await this.world3d.prepare(() => ({ world: this.viewModel.getWorldState(), env: this.viewModel.getUiState().envClocks }), idle);
+    } catch {
+      /* 用意できなくても、3D を開いた時にふつうに作る */
+    }
+  }
+
   /** 2D の地図と 3D の描画を切り替える（世界は作り直さない。Tick・選んだ個体・プレイヤーはそのまま） */
   private toggle3d(): void {
     if (!this.world3d) {
       try {
-        this.world3d = new WorldRenderer3D(this.container);
-        this.world3d.setFilter(this.filterPanel.filter);
-        this.world3d.setObserve(this.viewModel.getUiState().speed === OBSERVE_SPEED);
-        this.world3d.onPovLost = () => {
-          this.ticker.notify('プレイヤー視点の対象がいなくなったので、全体の視点へ戻しました');
-          this.syncPov();
-        };
+        this.world3d = this.create3d();
       } catch (e) {
         this.ticker.notify(`3D を始められませんでした（2D のまま続けます）：${e instanceof Error ? e.message : String(e)}`, true);
         return;

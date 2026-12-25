@@ -11,8 +11,8 @@
  *
  * 観察再生とプレイヤー視点（docs/player-viewpoint-inspection-spec-2026-12-13.md）
  * - 観察再生（約 1 Tick／秒）では間引かずに Tick ごとに組み直し、前 Tick と現 Tick の同じ人・同じ脅威を id で対応付けて、
- *   位置・高さ・向きを描画のフレームで補間する（30FPS が上限）。誕生・消失・800m を超える移動は補間しない。
- *   重い台帳の群れは 12 Tick ごと（とフィルター・シードの変更時）だけ組み直し、場所・巣・人・脅威は Tick ごとに組む。
+ *   位置・高さ・向きを描画のフレームで補間する。誕生・消失・800m を超える移動は補間しない。
+ *   重い台帳の群れは 12 拍ごと（とフィルター・シードの変更時）だけ組み直し、場所・巣・人・脅威は Tick ごとに組む（×1 以上も同じ）。
  * - プレイヤー視点：対象の足元から 1.6m の目の高さ・画角 65 度・実寸（遠景の拡大なし）。ドラッグで見回し、対象の身体だけ描かない。
  * 補間とカメラは描画だけで、世界の状態にも社会の判断にも渡さない。
  */
@@ -45,12 +45,11 @@ function filterScene(scene: Scene3D, f: DisplayFilter): Scene3D {
 
 /** 場面を組み直す最短の間隔（ms）。シミュレーションが速く進んでも描画の重さを抑える */
 const REBUILD_MS = 250;
-/** 観察再生の 1 Tick（ms。SimulatorViewModel の OBS_TICK_MS と同じ）と、描画の上限（30FPS） */
+/** 観察再生の 1 Tick（ms。SimulatorViewModel の OBS_TICK_MS と同じ） */
 const OBS_TICK_MS = 1000;
-const OBS_FRAME_MS = 1000 / 30;
 /** これより大きく動いた個体は補間せず、現 Tick の位置へ切り替える（m） */
 const INTERP_MAX_M = 800;
-/** 台帳の群れを組み直す間隔（Tick） */
+/** 台帳の群れを組み直す間隔（拍） */
 const LEDGER_TICKS = 12;
 /** プレイヤー視点：目の高さ（m）と画角（度）。通常の画角 */
 export const POV_EYE_M = 1.6;
@@ -261,18 +260,8 @@ export class WorldRenderer3D {
     const sameWorld = this.lastWorld === world;
     if (sameWorld && this.cur?.tick === world.motionTick && !this.interpDirty) return;
     const t0 = performance.now();
-    const key = `${world.worldSeed}|${Math.floor(world.tick / LEDGER_TICKS)}`;
-    let ledgerBuilt = false;
-    if (!sameWorld || !this.ledger || this.ledger.key !== key) {
-      this.rawScene = buildScene3D(world, env);
-      const creatures = this.rawScene.creatures.filter((c) => c.source === 'ledger');
-      this.ledger = { key, creatures, skipped: this.rawScene.skipped, plan: null };
-      ledgerBuilt = true;
-    } else {
-      this.rawScene = buildScene3D(world, env, { ledger: this.ledger });
-    }
-    this.worldSeed = world.worldSeed;
-    const poses = this.posesOf(this.rawScene);
+    const ledgerBuilt = this.buildRaw(world, env);
+    const poses = this.posesOf(this.rawScene!);
     const follows = sameWorld && !this.interpDirty && this.cur !== null && this.cur.tick === world.motionTick - 1;
     this.prev = follows ? this.cur!.poses : null;
     this.cur = { tick: world.motionTick, poses };
@@ -281,6 +270,19 @@ export class WorldRenderer3D {
     this.lastWorld = world;
     this.applyFiltered();
     this.pushPerf(this.perf.rebuild, { ms: performance.now() - t0, ledger: ledgerBuilt });
+  }
+
+  /** 場面を組む。台帳の群れは、同じ世界の間は LEDGER_TICKS 拍ごとにだけ組み直して使い回す（組み直したら true） */
+  private buildRaw(world: SimulationWorldState, env: EnvClocks): boolean {
+    this.worldSeed = world.worldSeed;
+    const key = `${world.worldSeed}|${Math.floor(world.tick / LEDGER_TICKS)}`;
+    if (this.lastWorld === world && this.ledger?.key === key) {
+      this.rawScene = buildScene3D(world, env, { ledger: this.ledger });
+      return false;
+    }
+    this.rawScene = buildScene3D(world, env);
+    this.ledger = { key, creatures: this.rawScene.creatures.filter((c) => c.source === 'ledger'), skipped: this.rawScene.skipped, plan: null };
+    return true;
   }
 
   private pushPerf<T>(arr: T[], v: T): void {
@@ -513,6 +515,30 @@ export class WorldRenderer3D {
     this.camera.updateProjectionMatrix();
   }
 
+  /**
+   * 3D を開く前に、場面・形・質感のプログラムを見えないまま用意しておく（最初の切り替えの待ちを短くする）。
+   * 段の間で画面へ処理を返し、途中で開かれたら残りはふつうの描画に任せる。世界は読むだけ
+   */
+  async prepare(world: () => { world: SimulationWorldState; env: EnvClocks }, idle: () => Promise<void>): Promise<void> {
+    if (this.data || this.visible) return;
+    this.resize();
+    await idle();
+    const first = world();
+    // いちばん時間のかかる台帳の群れの置き場所を先に探しておく（Scene3D が覚えている）
+    buildScene3D(first.world, first.env);
+    await idle();
+    if (this.data || this.visible) return;
+    const now = world();
+    this.buildRaw(now.world, now.env);
+    this.lastWorld = now.world;
+    this.applyFiltered();
+    await this.renderer.compileAsync(this.scene, this.camera);
+    await idle();
+    if (this.visible) return;
+    // 絵と形を GPU へ送り、影のプログラムも作る
+    this.renderOnce();
+  }
+
   /** 世界の状態から場面を組み直す（間引いて呼ぶ） */
   update(world: SimulationWorldState, env: EnvClocks): void {
     if (!this.visible) return;
@@ -534,14 +560,13 @@ export class WorldRenderer3D {
       return;
     }
     this.lastBuild = now;
-    this.worldSeed = world.worldSeed;
-    this.rawScene = buildScene3D(world, env);
+    const ledgerBuilt = this.buildRaw(world, env);
     // ×1 以上は補間しない（現 Tick の姿勢だけ。プレイヤー視点の追従に使う）
-    this.cur = { tick: world.motionTick, poses: this.posesOf(this.rawScene) };
+    this.cur = { tick: world.motionTick, poses: this.posesOf(this.rawScene!) };
     this.prev = null;
     this.lastWorld = world;
-    this.ledger = null;
     this.applyFiltered();
+    this.pushPerf(this.perf.rebuild, { ms: performance.now() - now, ledger: ledgerBuilt });
   }
 
   /** 表示フィルターを変える（すぐに描き直す） */
@@ -554,7 +579,7 @@ export class WorldRenderer3D {
   private applyFiltered(): void {
     if (!this.rawScene) return;
     const scene = filterScene(this.rawScene, this.filter);
-    const led = this.observe ? this.ledger : null;
+    const led = this.ledger;
     if (!led) {
       this.apply(scene, buildRenderPlan(scene, this.worldSeed));
       return;
@@ -792,11 +817,6 @@ export class WorldRenderer3D {
       this.framing = false;
       if (!this.visible || this.suspended) return;
       const now = performance.now();
-      // 観察再生中は描画とカメラの更新を 30FPS までにする
-      if (this.observe && now - this.lastFrameAt < OBS_FRAME_MS - 1) {
-        this.loop();
-        return;
-      }
       if (!this.pool.built) this.watchLoad(now - this.lastFrameAt);
       this.pool.built = false;
       this.lastFrameAt = now;
@@ -809,10 +829,8 @@ export class WorldRenderer3D {
       this.beforeRender(now);
       const r0 = performance.now();
       this.renderer.render(this.scene, this.camera);
-      if (this.observe) {
-        this.pushPerf(this.perf.frameAt, now);
-        this.pushPerf(this.perf.renderMs, performance.now() - r0);
-      }
+      this.pushPerf(this.perf.frameAt, now);
+      this.pushPerf(this.perf.renderMs, performance.now() - r0);
       this.loop();
     });
   };

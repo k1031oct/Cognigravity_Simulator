@@ -314,6 +314,14 @@ function fogOf(sky: Sky, density: number[], v: View): Fog {
 
 /* ─────────────────────── 置き場所と向き ─────────────────────── */
 
+/** 窓の中の地面の高さ。前と同じ値なら同じ配列を返す（面の高さを引く道具や地形の面を、変わらない間は組み直さずに済む） */
+let lastGround: number[] = [];
+function groundOf(state: SimulationWorldState, v: View): number[] {
+  const h = crop(state.space.terrain.height, GROUND_COLS, GROUND_PER_X, GROUND_PER_Y, v);
+  if (h.length !== lastGround.length || h.some((y, i) => y !== lastGround[i])) lastGround = h;
+  return lastGround;
+}
+
 /** 描画する地面の高さ（世界の判断が読む高さとは別。Ground.ts） */
 const samplers = new WeakMap<object, { tick: number; at: (gx: number, gy: number) => number }>();
 const heightAt = (state: SimulationWorldState, x: number, y: number): number => {
@@ -377,10 +385,20 @@ function wetOf(state: SimulationWorldState, x: number, y: number, z: number, sea
 
 /* ─────────────────────── 生き物 ─────────────────────── */
 
+/** 台帳の群れの置き場所：地形とシードだけで決まるので、地形ごとに一度だけ探して使い回す（探すのが組み直しの時間の大半だった） */
+const spotCache = new WeakMap<Geography, { seed: number; at: Map<number, { x: number; y: number }> }>();
+function spotsOf(seed: number): Map<number, { x: number; y: number }> {
+  const geo = activeGeography();
+  let e = spotCache.get(geo);
+  if (!e || e.seed !== seed) spotCache.set(geo, (e = { seed, at: new Map() }));
+  return e.at;
+}
+
 function ledgerCreatures(state: SimulationWorldState, sea: number, out: CreatureInstance[]): number {
   let skipped = 0;
   const o = homeland();
   const seed = state.worldSeed;
+  const spots = spotsOf(seed);
   ECO_SPECIES.forEach((def, si) => {
     const hd = harvestDefOfEco(def.id);
     const model = hd ? creatureModelOf(hd.id) : undefined;
@@ -396,7 +414,10 @@ function ledgerCreatures(state: SimulationWorldState, sea: number, out: Creature
         const hy = spaceHash(seed ^ 0x3d02, key);
         const hz = spaceHash(seed ^ 0x3d03, key);
         // パッチの x の幅の中で、その種の帯域（地形から引く）の場所
-        const { x, y } = pointInBands([def.band], 0.05 + 0.9 * hx, 0.05 + 0.9 * hy, pi / n, (pi + 1) / n);
+        const spotKey = (si * 1024 + pi) * 4096 + c;
+        let spot = spots.get(spotKey);
+        if (!spot) spots.set(spotKey, (spot = pointInBands([def.band], 0.05 + 0.9 * hx, 0.05 + 0.9 * hy, pi / n, (pi + 1) / n)));
+        const { x, y } = spot;
         const ground = heightAt(state, x, y);
         const z = zOf(model, ground, sea, hz);
         if (z === null) {
@@ -646,7 +667,7 @@ export function buildScene3D(
     terrain: {
       cols: GROUND_PER_X, rows: GROUND_PER_Y, cellWM: state.scale.sizeM / GROUND_PER_X, cellHM: state.scale.sizeM / GROUND_PER_Y,
       col0: Math.round(view.x * GROUND_PER_X), row0: Math.round(view.y * GROUND_PER_Y),
-      height: crop(state.space.terrain.height, GROUND_COLS, GROUND_PER_X, GROUND_PER_Y, view),
+      height: groundOf(state, view),
       surfaces: Array.from({ length: GROUND_PER_Y * GROUND_PER_X }, (_, i) => {
         const band = bandAt(view.x + ((i % GROUND_PER_X) + 0.5) / GROUND_PER_X, view.y + (Math.floor(i / GROUND_PER_X) + 0.5) / GROUND_PER_Y);
         return { band, material: GROUND_SURFACES[band].material };

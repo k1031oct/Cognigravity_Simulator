@@ -14,7 +14,11 @@ export const layerIndex = (l: Layer): number => LAYERS.indexOf(l);
 
 const N = 512;
 type Field = Float32Array;
-const field = (f: (i: number) => number): Field => Float32Array.from({ length: N * N }, (_, i) => f(i));
+const field = (f: (i: number) => number): Field => {
+  const out = new Float32Array(N * N);
+  for (let i = 0; i < out.length; i++) out[i] = f(i);
+  return out;
+};
 const smooth = (t: number): number => t * t * (3 - 2 * t);
 const step01 = (a: number, b: number, x: number): number => smooth(Math.max(0, Math.min(1, (x - a) / (b - a))));
 
@@ -23,11 +27,16 @@ function value(fx: number, fy: number, seed: number): Field {
   const lat = new Float32Array(fx * fy);
   for (let i = 0; i < lat.length; i++) lat[i] = jitter(seed, i);
   const out = new Float32Array(N * N);
-  const xs = Array.from({ length: N }, (_, x) => {
+  const x0 = new Int32Array(N);
+  const x1 = new Int32Array(N);
+  const xs = new Float64Array(N);
+  for (let x = 0; x < N; x++) {
     const p = (x / N) * fx;
     const i = Math.floor(p);
-    return [i % fx, (i + 1) % fx, smooth(p - i)];
-  });
+    x0[x] = i % fx;
+    x1[x] = (i + 1) % fx;
+    xs[x] = smooth(p - i);
+  }
   for (let y = 0; y < N; y++) {
     const p = (y / N) * fy;
     const j = Math.floor(p);
@@ -35,7 +44,9 @@ function value(fx: number, fy: number, seed: number): Field {
     const a = (j % fy) * fx;
     const b = ((j + 1) % fy) * fx;
     for (let x = 0; x < N; x++) {
-      const [i0, i1, s] = xs[x];
+      const i0 = x0[x];
+      const i1 = x1[x];
+      const s = xs[x];
       const u = lat[a + i0] + (lat[a + i1] - lat[a + i0]) * s;
       const v = lat[b + i0] + (lat[b + i1] - lat[b + i0]) * s;
       out[y * N + x] = u + (v - u) * t;
@@ -235,33 +246,44 @@ function height(l: Layer): { h: Field; slope: number; hue?: Field } {
 }
 
 let made: THREE.DataArrayTexture | null = null;
-/** 全部の層の絵（一度だけ作り、描画器どうしで共有する） */
+let data: Uint8Array<ArrayBuffer> | null = null;
+let painted = 0;
+/** 層を1枚だけ作る（3D を開く前の空き時間に少しずつ進める）。全部できていれば false */
+export function paintDetailLayer(): boolean {
+  if (painted >= LAYERS.length) return false;
+  data ??= new Uint8Array(N * N * 4 * LAYERS.length);
+  paint(data, painted++);
+  return true;
+}
+
+function paint(data: Uint8Array<ArrayBuffer>, k: number): void {
+  const { h, slope, hue } = height(LAYERS[k]);
+  const wide = hue ?? fbm(4, 4, 5, 200 + k);
+  // 高さは層ごとに 0〜1 へ伸ばす
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const v of h) {
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  }
+  const s = 1 / (hi - lo || 1);
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) {
+      const i = y * N + x;
+      const dx = (h[y * N + ((x + 1) % N)] - h[y * N + ((x + N - 1) % N)]) * s * slope;
+      const dy = (h[((y + 1) % N) * N + x] - h[((y + N - 1) % N) * N + x]) * s * slope;
+      const o = (k * N * N + i) * 4;
+      data[o] = Math.max(0, Math.min(255, 127.5 + dx * 63));
+      data[o + 1] = Math.max(0, Math.min(255, 127.5 + dy * 63));
+      data[o + 2] = (h[i] - lo) * s * 255;
+      data[o + 3] = Math.max(0, Math.min(255, (wide[i] - 0.5) * 380 + 127.5));
+    }
+}
+
+/** 全部の層の絵（一度だけ作り、描画器どうしで共有する。まだの層はここで作る） */
 export function detailTextures(): THREE.DataArrayTexture {
   if (made) return made;
-  const data = new Uint8Array(N * N * 4 * LAYERS.length);
-  LAYERS.forEach((l, k) => {
-    const { h, slope, hue } = height(l);
-    const wide = hue ?? fbm(4, 4, 5, 200 + k);
-    // 高さは層ごとに 0〜1 へ伸ばす
-    let lo = Infinity;
-    let hi = -Infinity;
-    for (const v of h) {
-      if (v < lo) lo = v;
-      if (v > hi) hi = v;
-    }
-    const s = 1 / (hi - lo || 1);
-    for (let y = 0; y < N; y++)
-      for (let x = 0; x < N; x++) {
-        const i = y * N + x;
-        const dx = (h[y * N + ((x + 1) % N)] - h[y * N + ((x + N - 1) % N)]) * s * slope;
-        const dy = (h[((y + 1) % N) * N + x] - h[((y + N - 1) % N) * N + x]) * s * slope;
-        const o = (k * N * N + i) * 4;
-        data[o] = Math.max(0, Math.min(255, 127.5 + dx * 63));
-        data[o + 1] = Math.max(0, Math.min(255, 127.5 + dy * 63));
-        data[o + 2] = (h[i] - lo) * s * 255;
-        data[o + 3] = Math.max(0, Math.min(255, (wide[i] - 0.5) * 380 + 127.5));
-      }
-  });
+  while (paintDetailLayer());
   const t = new THREE.DataArrayTexture(data, N, N, LAYERS.length);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.minFilter = THREE.LinearMipmapLinearFilter;
