@@ -22,6 +22,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { EnvClocks } from '../models/types';
 import { buildScene3D, type CreatureInstance, type Scene3D } from '../engine/render3d/Scene3D';
+import { groundZ } from '../engine/render3d/PlacePlan';
 import { buildRenderPlan, mergeRenderPlans, type RenderPlan } from '../engine/render3d/RenderPlan';
 import { ALL_FILTER_KEYS, type DisplayFilter } from '../state/DisplayFilter';
 import { densestBuilt, FACILITY_MODELS, frameDistance, groundAt, isBuiltModel, isHomeModel } from './Viewpoints3D';
@@ -168,7 +169,7 @@ export class WorldRenderer3D {
     this.controls = new OrbitControls(this.camera, this.canvas);
     this.controls.enableDamping = true;
     this.controls.maxPolarAngle = Math.PI * 0.49;
-    this.controls.minDistance = 4;
+    this.controls.minDistance = 1.6;
     this.controls.maxDistance = 16000;
     this.resetView();
 
@@ -743,6 +744,11 @@ export class WorldRenderer3D {
   private beforeRender(t: number, now = false): void {
     const dist = this.pov ? 30 : this.camera.position.distanceTo(this.controls.target);
     if (!this.pov) {
+      // 見回している時に、カメラが地面にもぐらないようにする
+      const t = this.data?.scene.terrain;
+      const { x, y, z } = this.camera.position;
+      const size = this.sizeM;
+      if (t && x > 0 && z > 0 && x < size && z < size) this.camera.position.y = Math.max(y, groundZ(t, x / size, z / size) + 1);
       const near = Math.max(0.3, Math.min(40, dist * 0.02));
       if (Math.abs(near - this.camera.near) > near * 0.1) {
         this.camera.near = near;
@@ -751,7 +757,9 @@ export class WorldRenderer3D {
     }
     this.camera.updateMatrixWorld();
     const moved = !(this.laidAt.distanceTo(this.camera.position) < Math.max(3, dist * 0.08)) || this.boostOf() !== this.boost;
-    if (moved && (now || t - this.laidMs > LAYOUT_MS)) this.layout();
+    this.pool.eager = now;
+    // 細かい形がまだ組み上がっていなければ、続きを次のコマで組む
+    if ((moved && (now || t - this.laidMs > LAYOUT_MS)) || this.pool.pending) this.layout();
     const focus = this.pov ? this.camera.position : this.controls.target;
     if (this.cover.follow(focus.x, focus.z, dist)) this.shadowDirty = true;
     if (this.sky.follow(this.camera.position, focus, this.pov ? 75 : dist)) this.shadowDirty = true;
@@ -789,7 +797,8 @@ export class WorldRenderer3D {
         this.loop();
         return;
       }
-      this.watchLoad(now - this.lastFrameAt);
+      if (!this.pool.built) this.watchLoad(now - this.lastFrameAt);
+      this.pool.built = false;
       this.lastFrameAt = now;
       const alpha = this.alphaNow(now);
       if (this.prev && !(alpha === 1 && this.lastAlpha === 1)) this.writeDynamic(alpha);

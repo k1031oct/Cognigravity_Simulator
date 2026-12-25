@@ -7,6 +7,7 @@
  * 場面（Scene3D）は読むだけで変えない。
  */
 
+import { groundZ } from '../engine/render3d/PlacePlan';
 import type { Scene3D } from '../engine/render3d/Scene3D';
 
 /** 集落：密集の中心を探す半径（m）と、画面に入れる範囲の下限（m） */
@@ -55,8 +56,5 @@ export const frameDistance = (extentM: number): number => (extentM * 1.25) / Mat
 
 /** 正規化座標の地面の高さ（海の上なら海面） */
 export function groundAt(scene: Scene3D, nx: number, ny: number): number {
-  const t = scene.terrain;
-  const c = Math.max(0, Math.min(t.cols - 1, Math.floor(nx * t.cols)));
-  const r = Math.max(0, Math.min(t.rows - 1, Math.floor(ny * t.rows)));
-  return Math.max(t.height[r * t.cols + c] ?? 0, scene.sea.level);
+  return Math.max(groundZ(scene.terrain, nx, ny), scene.sea.level);
 }

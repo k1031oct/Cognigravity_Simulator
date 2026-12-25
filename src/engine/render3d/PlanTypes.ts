@@ -20,6 +20,8 @@ export const primClass = (p: Prim): PrimClass => (p[1] === ':' ? CLASS_OF[p[0]] 
 
 /** 1つの形の置き方（世界の m。X 東西・Y 高さ・Z 山→海） */
 export interface PrimInstance {
+  /** 画面での大きさ（画素）がこれより小さければ描かない（森の描き足しの木） */
+  minPx?: number;
   x: number;
   y: number;
   z: number;

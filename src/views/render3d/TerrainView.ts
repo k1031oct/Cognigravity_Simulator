@@ -8,9 +8,12 @@
 
 import * as THREE from 'three';
 import { ELEMENTS, type ElementId } from '../../data/landforms';
+import { smoothGround } from '../../engine/render3d/Ground';
 import { groundZ } from '../../engine/render3d/PlacePlan';
 import type { Scene3D } from '../../engine/render3d/Scene3D';
-import { GLSL_FOG, GLSL_NOISE, type SharedUniforms } from './Surfaces';
+import { layerIndex } from './DetailTextures';
+import { wobble } from './MeshBuilder';
+import { GLSL_DETAIL, GLSL_FOG, GLSL_NOISE, type SharedUniforms } from './Surfaces';
 
 /** 要素ごとの地面の色と、草の付きやすさ・水面の度合い */
 const LOOK: Record<ElementId, { color: string; green: number; water: number }> = {
@@ -28,7 +31,7 @@ const LOOK: Record<ElementId, { color: string; green: number; water: number }> =
   river: { color: '#4a5a5e', green: 0, water: 1 },
   lake: { color: '#435459', green: 0, water: 1 },
 };
-const GREEN: Partial<Record<ElementId, string>> = { forest: '#525b45', jungle: '#435040', plain: '#777a5f', marsh: '#5a5f4b', grassland: '#7f8064', mountain: '#6c705d' };
+const GREEN: Partial<Record<ElementId, string>> = { forest: '#56553f', jungle: '#474c39', plain: '#777a5f', marsh: '#5a5f4b', grassland: '#7f8064', mountain: '#6c705d' };
 const linear = (hex: string): [number, number, number] => {
   const c = new THREE.Color(hex);
   return [c.r, c.g, c.b];
@@ -41,6 +44,11 @@ const PATH = linear('#9c8d73');
 const REPAINT_MS = 5000;
 /** 縁を下へ折り返す深さ（m。近景と遠景の継ぎ目のすき間を隠す） */
 const SKIRT_M = 90;
+/** 遠景の点の間をいくつに分けるか */
+const FAR_FINE = 3;
+
+/** GLSL に書く層の番号 */
+const layer = (l: Parameters<typeof layerIndex>[0]): string => `${layerIndex(l)}.`;
 
 function groundMaterial(shared: SharedUniforms): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, side: THREE.DoubleSide });
@@ -53,46 +61,78 @@ function groundMaterial(shared: SharedUniforms): THREE.MeshStandardMaterial {
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
 varying vec3 vLand; varying vec3 vWPos; varying vec3 vUp; uniform vec3 uZenith;
-${GLSL_NOISE}${GLSL_FOG}
-float cgWetness; float cgPool;`)
+${GLSL_NOISE}${GLSL_FOG}${GLSL_DETAIL}
+float cgWetness; float cgPool; vec3 cgGrad;
+/* 地面に寝かせて貼る：細かい目と、向きと大きさを変えた広い目を重ねて繰り返しを消す */
+vec4 cgLay(vec2 p, float layer, float tile) {
+  float far = smoothstep(60., 420., length(vWPos - cameraPosition));
+  /* 広いむらごとに絵の貼る位置をずらし、となりのむらと混ぜる */
+  float k = cgNoise(vec3(p.x, 1., p.y) * (.55 / tile)) * 9.;
+  float i = floor(k);
+  vec2 o0 = sin(vec2(3., 7.) * i) * 1.7;
+  vec2 o1 = sin(vec2(3., 7.) * (i + 1.)) * 1.7;
+  vec2 dx = dFdx(p) / tile; vec2 dy = dFdy(p) / tile;
+  vec4 a0 = textureGrad(uDetail, vec3(p / tile + o0, layer), dx, dy);
+  vec4 a1 = textureGrad(uDetail, vec3(p / tile + o1, layer), dx, dy);
+  vec4 a = mix(mix(a0, a1, smoothstep(.2, .8, fract(k) + (a1.z - a0.z) * .3)), vec4(.5), far);
+  vec4 b = mix(texture(uDetail, vec3(vec2(p.y * .8 - p.x * .6, p.x * .8 + p.y * .6) / (tile * 5.3), layer), 1.5), vec4(.5), .45 + .55 * far);
+  return vec4((a.xy * 2. - 1.) + (b.xy * 2. - 1.) * .8, a.z * .7 + b.z * .3, a.w * .5 + b.w * .5);
+}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 vec3 up = normalize(vUp);
 float nBig = cgNoiseAA(vWPos * vec3(.012, .03, .012));
 float nMid = cgNoiseAA(vWPos * vec3(.09, .16, .09) + 3.);
 float nLow = cgNoiseAA(vWPos * vec3(.7, 1.3, .7) + 9.);
-float nTiny = cgNoiseAA(vWPos * vec3(4.5, 7., 4.5));
-/* 急な斜面は岩肌：横に走る層 */
+vec4 dSoil = cgLay(vWPos.xz, ${layer('soil')}, 3.1);
+vec4 dTurf = cgLay(vWPos.xz + 7., ${layer('turf')}, 2.3);
+CgDetail dRock = cgTri(vWPos, up, ${layer('rock')}, 6.5);
+CgDetail dRock2 = cgTri(vWPos + 3., up, ${layer('rock')}, 31.);
+/* 草の付いた所は草と落ち葉、踏まれた所・裸の所は土と小石。境目は高さの絵で入り組ませる */
+vec4 dPeb = cgLay(vWPos.xz, ${layer('gravel')}, 1.7);
+float stony = smoothstep(.5, .72, nMid * .55 + nLow * .45 + dPeb.z * .1);
+dSoil = mix(dSoil, dPeb, stony * .85);
+float bare = clamp(vLand.z * 1.5 + (.62 - vLand.y) * 1.1 + (nMid - .5) * 1.1 + (nBig - .5) * .6, 0., 1.);
+float soil = smoothstep(.35, .65, bare + (dSoil.z - dTurf.z) * .5);
+vec4 dGround = mix(dTurf, dSoil, soil);
+vec3 gCol = diffuseColor.rgb;
+gCol = mix(gCol * vec3(.9, .97, .86), gCol * vec3(.84, .8, .76), soil);
+gCol = mix(vec3(dot(gCol, vec3(.3, .6, .1))), gCol, .82);
+gCol *= .42 + 1.05 * dGround.z + .35 * (dGround.w - .5);
+/* 急な斜面は岩肌：割れた面と、横に走る層。間の棚に土と草がのる */
 float steep = 1. - up.y;
-float rock = smoothstep(.16, .34, steep + (nMid - .5) * .16 + (nLow - .5) * .05) * (1. - vLand.x);
+float rock = smoothstep(.13, .3, steep + (dRock2.h - .5) * .2 + (nMid - .5) * .1) * (1. - vLand.x);
 float strata = cgNoiseAA(vec3(vWPos.x * .02, vWPos.y * .34 + nMid * 2., vWPos.z * .02));
-vec3 rockCol = mix(vec3(.105, .105, .102), vec3(.27, .255, .232), strata * .7 + nLow * .3);
-diffuseColor.rgb = mix(diffuseColor.rgb, rockCol, rock);
-/* 筆の跡 */
-diffuseColor.rgb *= .52 + .34 * nBig + .3 * nMid + .26 * nLow + .16 * nTiny;
-diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.84, .98, 1.16), nBig * .5);
+vec3 rockCol = mix(vec3(.085, .086, .086), vec3(.25, .238, .218), strata * .45 + dRock.h * .35 + dRock2.h * .3);
+rockCol = mix(rockCol, gCol * .8, .5 * smoothstep(.6, .9, up.y + (dRock.h - .5) * .3));
+diffuseColor.rgb = mix(gCol, rockCol, rock);
+cgGrad = mix(vec3(dGround.x, 0., dGround.y) * .5, dRock.g * .8 + dRock2.g * .8, rock);
+diffuseColor.rgb *= .8 + .24 * nBig + .2 * nMid;
+diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.86, .98, 1.1), nBig * .45);
+float cgHigh = mix(dGround.z, dRock.h, rock);
 /* 海面から満ち潮の高さまでは濡れて暗い。平らな所には水が残る */
 float above = vWPos.y - uSea;
 float shore = 1. - smoothstep(.2, 3.4, above + (nMid - .5) * 1.6);
-cgPool = smoothstep(.56, .66, nMid * .65 + nLow * .22 + nBig * .13 + .03) * smoothstep(.06, .015, steep) * shore * step(-.05, above);
+cgPool = smoothstep(.56, .64, nMid * .65 + nLow * .16 + nBig * .13 + .09 - .1 * cgHigh) * smoothstep(.06, .015, steep) * shore * step(-.05, above);
 cgWetness = clamp(shore * .8, 0., 1.);
+/* 波打ち際は砂紋と小石 */
+vec4 dSand = cgLay(vWPos.xz, ${layer('sand')}, 2.6);
+float peb = stony;
+vec4 dShore = mix(dSand, dPeb, peb);
+float beach = shore * (1. - rock) * (1. - vLand.y * .6);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .18, .148) * (.55 + .8 * dShore.z), beach * .8);
+cgGrad = mix(cgGrad, vec3(dShore.x, 0., dShore.y) * .45, beach);
 float river = smoothstep(.2, .4, vLand.x + (nMid - .5) * .12);
 cgPool = max(cgPool, river);
 diffuseColor.rgb *= 1. - .48 * cgWetness;
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.018, .028, .032), cgPool * .85);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-roughnessFactor = mix(mix(.96, .42, cgWetness), .12, cgPool);`)
+roughnessFactor = mix(mix(1. - .1 * cgHigh, .42, cgWetness), .12, cgPool);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 {
-  /* 細かな凹凸（水の所は平ら） */
-  float e = nMid * 2.2 + nLow * .34 + nTiny * .035;
-  vec3 dpx = dFdx(vWPos); vec3 dpy = dFdy(vWPos);
   /* 遠くから見下ろす時は起伏を強めに見せる */
   float farK = 1. + .9 * smoothstep(900., 5000., length(vWPos - cameraPosition));
   vec3 nW = normalize(vUp * vec3(farK, 1., farK));
-  vec3 r1 = cross(dpy, nW); vec3 r2 = cross(nW, dpx);
-  float det = dot(dpx, r1);
-  vec3 grad = sign(det) * (dFdx(e) * r1 + dFdy(e) * r2);
-  vec3 bumped = normalize(abs(det) * nW - grad * .7 + nW * 1e-5);
+  vec3 bumped = normalize(nW - (cgGrad - nW * dot(cgGrad, nW)));
   nW = normalize(mix(bumped, vec3(0., 1., 0.), cgPool));
   normal = normalize((viewMatrix * vec4(nW, 0.)).xyz);
 }`)
@@ -158,6 +198,15 @@ export class TerrainView {
     const pos = new Float32Array(n * 3);
     const col = new Float32Array(n * 3);
     const land = new Float32Array(n * 3);
+    // 升の中心の値を、間をつないで読む（被覆・道）
+    const soft = (a: readonly number[], u: number, v: number): number => {
+      const x = Math.max(0, Math.min(t.cols - 1.001, u * t.cols - 0.5));
+      const y = Math.max(0, Math.min(t.rows - 1.001, v * t.rows - 0.5));
+      const i = Math.floor(y) * t.cols + Math.floor(x);
+      const [p, q] = [x % 1, y % 1];
+      return (a[i] * (1 - p) + a[i + 1] * p) * (1 - q) + (a[i + t.cols] * (1 - p) + a[i + t.cols + 1] * p) * q;
+    };
+    const elementAt = (r: number, c: number): number => t.element[Math.max(0, Math.min(rows - 1, r)) * cols + Math.max(0, Math.min(cols - 1, c))];
     for (let r = 0; r <= rows; r++)
       for (let c = 0; c <= cols; c++) {
         const i = r * w + c;
@@ -166,53 +215,64 @@ export class TerrainView {
         pos[i * 3] = u * sizeM;
         pos[i * 3 + 1] = groundZ(t, u, v);
         pos[i * 3 + 2] = v * sizeM;
-        const g = Math.min(t.rows - 1, Math.floor(v * t.rows)) * t.cols + Math.min(t.cols - 1, Math.floor(u * t.cols));
-        const cover = t.cover[g];
-        // 角を囲む升の要素をならす
+        const cover = soft(t.cover, u, v);
+        // 角を囲む4升で水の度合い、少しずらした広い範囲で地面の色をならす（升の角が見えないよう、境目を入り組ませる）
         let water = 0;
-        let k = 0;
-        for (const [dr, dc] of [[-1, -1], [-1, 0], [0, -1], [0, 0]]) {
-          const rr = r + dr;
-          const cc = c + dc;
-          if (rr < 0 || cc < 0 || rr >= rows || cc >= cols) continue;
-          const e = t.element[rr * cols + cc];
-          const look = LOOK[ELEMENTS[e]];
-          const green = look.green * cover;
-          for (let q = 0; q < 3; q++) col[i * 3 + q] += BASE[e][q] * (1 - green) + GREENS[e][q] * green;
-          water += look.water;
-          k++;
-        }
-        const road = Math.min(0.75, t.trodden[g] * 0.9);
-        for (let q = 0; q < 3; q++) col[i * 3 + q] = (col[i * 3 + q] / k) * (1 - road) + PATH[q] * road;
-        land[i * 3] = water / k;
+        for (const [dr, dc] of [[-1, -1], [-1, 0], [0, -1], [0, 0]]) water += LOOK[ELEMENTS[elementAt(r + dr, c + dc)]].water / 4;
+        const wx = (wobble(c * 0.33, r * 0.33, 3, 71) - 0.5) * 5;
+        const wy = (wobble(c * 0.33, r * 0.33, 9, 72) - 0.5) * 5;
+        let sum = 0;
+        for (let dr = -2; dr < 2; dr++)
+          for (let dc = -2; dc < 2; dc++) {
+            const e = elementAt(Math.round(r + wy) + dr, Math.round(c + wx) + dc);
+            const look = LOOK[ELEMENTS[e]];
+            // 川と湖の底の色は、岸の外までは広げない
+            const k = (dr === -2 || dr === 1 ? 1 : 3) * (dc === -2 || dc === 1 ? 1 : 3) * (look.water > 0.5 ? 0.15 : 1);
+            const green = look.green * cover;
+            for (let q = 0; q < 3; q++) col[i * 3 + q] += (BASE[e][q] * (1 - green) + GREENS[e][q] * green) * k;
+            sum += k;
+          }
+        const road = Math.min(0.75, soft(t.trodden, u, v) * 0.9);
+        for (let q = 0; q < 3; q++) col[i * 3 + q] = (col[i * 3 + q] / sum) * (1 - road) + PATH[q] * road;
+        land[i * 3] = water;
         land[i * 3 + 1] = cover;
         land[i * 3 + 2] = road;
       }
     this.near = this.replace(this.near, grid(pos, col, land, w, rows + 1, () => true));
   }
 
+  /** 遠景は一度だけ作る。粗い点の間をなめらかにつないで細かくし、色もならす */
   private buildFar(s: Scene3D, sizeM: number): void {
     const f = s.terrain.far;
     const ox = s.origin.x * sizeM;
     const oz = s.origin.y * sizeM;
-    const n = f.cols * f.rows;
+    const cols = (f.cols - 1) * FAR_FINE + 1;
+    const rows = (f.rows - 1) * FAR_FINE + 1;
+    const n = cols * rows;
     const pos = new Float32Array(n * 3);
     const col = new Float32Array(n * 3);
     const land = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) {
-      const c = i % f.cols;
-      const r = Math.floor(i / f.cols);
+      const c = (i % cols) / FAR_FINE;
+      const r = Math.floor(i / cols) / FAR_FINE;
       pos[i * 3] = c * f.stepWM - ox;
-      pos[i * 3 + 1] = f.height[i];
+      pos[i * 3 + 1] = smoothGround(f.height, f.cols, f.rows, c + 0.5, r + 0.5);
       pos[i * 3 + 2] = r * f.stepHM - oz;
-      // 遠景の川は1点が広すぎるので、水の照り返しは付けない
-      const e = ELEMENTS[f.element[i]] === 'river' ? ELEMENTS.indexOf('plain') : f.element[i];
-      const green = LOOK[ELEMENTS[e]].green * 0.75;
-      for (let q = 0; q < 3; q++) col[i * 3 + q] = BASE[e][q] * (1 - green) + GREENS[e][q] * green;
-      land[i * 3] = LOOK[ELEMENTS[e]].water;
+      const c0 = Math.min(f.cols - 2, Math.floor(c));
+      const r0 = Math.min(f.rows - 2, Math.floor(r));
+      for (const [dr, dc] of [[0, 0], [0, 1], [1, 0], [1, 1]]) {
+        const k = (dr ? r - r0 : 1 - (r - r0)) * (dc ? c - c0 : 1 - (c - c0));
+        const at = f.element[(r0 + dr) * f.cols + c0 + dc];
+        // 遠景の川は1点が広すぎるので、水の照り返しは付けない
+        const e = ELEMENTS[at] === 'river' ? ELEMENTS.indexOf('plain') : at;
+        const green = LOOK[ELEMENTS[e]].green * 0.75;
+        for (let q = 0; q < 3; q++) col[i * 3 + q] += (BASE[e][q] * (1 - green) + GREENS[e][q] * green) * k;
+        land[i * 3] += LOOK[ELEMENTS[e]].water * k;
+        land[i * 3 + 1] += green * k;
+      }
     }
     const inside = (x: number, z: number): boolean => x > 0 && z > 0 && x < sizeM && z < sizeM;
-    this.far = this.replace(this.far, grid(pos, col, land, f.cols, f.rows, (x, z) => !inside(x, z)));
+    this.far = this.replace(this.far, grid(pos, col, land, cols, rows, (x, z) => !inside(x, z)));
   }
 
   dispose(): void {

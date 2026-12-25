@@ -12,7 +12,7 @@
 import type { Scene3D, TreeInstance } from './Scene3D';
 import { RENDER_MATERIALS, type RenderMaterial } from '../../data/partMaterials';
 import { MAX_DRAWN_PER_GROUP, placeCreature } from './CreaturePlan';
-import { placeGoods, placePlace } from './PlacePlan';
+import { groundZ, placeGoods, placePlace } from './PlacePlan';
 import { placePerson } from './PersonPlan';
 import { Batcher, greyTint, hash01, primClass, PRIMS, type Prim, type PrimBatch, type RenderPlan } from './PlanTypes';
 
@@ -30,16 +30,35 @@ const CROWNS: Record<TreeInstance['kind'], RenderMaterial> = {
 };
 const TREE_VARIANTS = 3;
 
-function placeTree(b: Batcher, t: TreeInstance, sizeM: number): void {
-  const x = t.x * sizeM;
-  const z = t.y * sizeM;
-  const key = Math.round(x * 3) * 31 + Math.round(z * 3);
-  const v = Math.floor(hash01(0x4e01, key) * TREE_VARIANTS);
-  const wide = 0.85 + 0.35 * hash01(0x4e02, key);
-  const at = { x, y: t.z, z, yaw: hash01(0x4e03, key) * Math.PI * 2, pitch: 0, sx: t.heightM * wide, sy: t.heightM, sz: t.heightM * wide, ax: x, ay: t.z, az: z };
-  const tint = greyTint(0.78 + 0.22 * hash01(0x4e04, key), (hash01(0x4e05, key) - 0.4) * 0.14);
-  b.add('w', `t:${t.kind}.trunk.${v}` as Prim, BARK, 'tree', 'tree', at);
-  b.add('w', `t:${t.kind}.crown.${v}` as Prim, CROWNS[t.kind], 'tree', 'tree', { ...at, tint });
+/** 場面の木1本（木立ひとつを表す）のまわりに描き足す木立の数と散らばり（m）。always 本を超える分は、画面で nearPx 画素より大きく見える時だけ描く */
+const STAND = { mates: 16, reachM: 66, always: 3, nearPx: 16 };
+
+/** 木立：場面の木を中心に、同じ森の続く範囲へ仲間の木を散らして森の密度を見せる（表現だけ。置き場所は位置のハッシュ） */
+function placeTree(b: Batcher, t: TreeInstance, terrain: Scene3D['terrain'], sizeM: number, sea: number): void {
+  const elementAt = (u: number, v: number): number =>
+    terrain.element[Math.min(terrain.elementRows - 1, Math.floor(v * terrain.elementRows)) * terrain.elementCols + Math.min(terrain.elementCols - 1, Math.floor(u * terrain.elementCols))];
+  const home = elementAt(t.x, t.y);
+  const root = Math.round(t.x * sizeM * 3) * 31 + Math.round(t.y * sizeM * 3);
+  for (let i = 0; i <= STAND.mates; i++) {
+    const a = hash01(0x4e11, root + i * 7717) * Math.PI * 2;
+    const r = i === 0 ? 0 : STAND.reachM * Math.sqrt(0.06 + 0.94 * hash01(0x4e12, root + i * 7717));
+    const x = t.x * sizeM + Math.cos(a) * r;
+    const z = t.y * sizeM + Math.sin(a) * r;
+    const u = x / sizeM;
+    const v = z / sizeM;
+    if (i > 0 && (u <= 0 || v <= 0 || u >= 1 || v >= 1 || elementAt(u, v) !== home)) continue;
+    // 描いている地面に据える（場面の高さは細かい地形で、面とずれる所がある）
+    const y = groundZ(terrain, u, v);
+    if (i > 0 && y < sea + 0.5) continue;
+    const key = root + i * 7717;
+    const n = Math.floor(hash01(0x4e01, key) * TREE_VARIANTS);
+    const h = t.heightM * (i === 0 ? 1 : 0.42 + 0.62 * hash01(0x4e13, key));
+    const wide = 0.85 + 0.35 * hash01(0x4e02, key);
+    const at = { x, y, z, yaw: hash01(0x4e03, key) * Math.PI * 2, pitch: 0, sx: h * wide, sy: h, sz: h * wide, ax: x, ay: y, az: z, ...(i > STAND.always ? { minPx: STAND.nearPx } : {}) };
+    const tint = greyTint(0.74 + 0.26 * hash01(0x4e04, key), (hash01(0x4e05, key) - 0.4) * 0.16);
+    b.add('w', `t:${t.kind}.trunk.${n}` as Prim, BARK, 'tree', 'tree', at);
+    b.add('w', `t:${t.kind}.crown.${n}` as Prim, CROWNS[t.kind], 'tree', 'tree', { ...at, tint });
+  }
 }
 
 /* ─────────────────────── 組み立て ─────────────────────── */
@@ -60,7 +79,7 @@ export function buildRenderPlan(scene: Scene3D, seed: number, opts: { creatureIn
   });
   scene.places.forEach((p, i) => placePlace(b, p, scene.terrain, sizeM, seed, i));
   for (const g of scene.goods) placeGoods(b, g, sizeM);
-  for (const t of scene.trees) placeTree(b, t, sizeM);
+  for (const t of scene.trees) placeTree(b, t, scene.terrain, sizeM, scene.sea.level);
   for (const p of scene.people) placePerson(b, p, sizeM);
   const batches = [...b.map.values()].sort((x, y) => (x.key < y.key ? -1 : x.key > y.key ? 1 : 0));
   return { tick: scene.tick, sizeM, batches, culledIndividuals: culled, individuals, places: scene.places.length, people: scene.people.length };
