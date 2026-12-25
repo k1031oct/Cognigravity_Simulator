@@ -1,0 +1,6 @@
+{"seed":1598,"拍":50,"指紋":"795aa6ad5b063102","人数":{"highlander":110,"abyssal":115,"human":0}}
+{"seed":1598,"拍":100,"指紋":"6a902ab893075d46","人数":{"highlander":110,"abyssal":121,"human":0}}
+{"seed":1598,"拍":150,"指紋":"2149da9d3389d358","人数":{"highlander":109,"abyssal":126,"human":0}}
+{"seed":1598,"拍":200,"指紋":"24bfa8296ce7a3e2","人数":{"highlander":113,"abyssal":132,"human":0}}
+{"seed":1598,"拍":250,"指紋":"707ac6ef9cee96ee","人数":{"highlander":110,"abyssal":137,"human":0}}
+{"seed":1598,"拍":300,"指紋":"c86028ec045266ed","人数":{"highlander":108,"abyssal":142,"human":0}}
