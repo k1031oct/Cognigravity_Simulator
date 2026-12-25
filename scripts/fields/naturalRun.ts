@@ -68,6 +68,7 @@ for (let day = 1; day <= days; day++) {
   const st = sp.stores?.stats;
   console.log(`${day}日目 人口 ${three(c)} 現れた ${born} 死亡 ${three(deaths)} 体力 ${f(mean('energy', 'highlander'))}/${f(mean('energy', 'abyssal'))} 食料値 ${f(mean('satiety', 'highlander'))}/${f(mean('satiety', 'abyssal'))} 山の民の足元の霧 ${f(mist / Math.max(1, mistN), 3)} 拍 ${level} ${sec.toFixed(0)}秒 ${fingerprint(s)}`);
   console.log(`  累計 結ばれた組 ${JSON.stringify(formed)} 拠点 ${s.family.basesBuilt} 出生 ${s.family.births} 傷 ${three(enc.hitsOn)} 和らげた傷 ${three(enc.shielded, 1)} 致命打 ${three(enc.fatal)} 死因 ${JSON.stringify(s.medicalStats.deathsByCause)}`);
+  console.log(`  累計 脅威 現れた ${s.threatStats.appeared} 種類 ${JSON.stringify(Object.fromEntries(Object.entries(s.threatStats.byKind).map(([k, v]) => [k, v?.appeared])))} いま ${s.threats.length}`);
   console.log(`  累計 曝露の削れ ${three(nec.exposureDamage, 0)} 嵐の拍 ${three(nec.stormBeats)} 嵐の削れ ${three(nec.stormDamage, 0)} 踏んだ升 ${g?.treads ?? '-'} 植生で戻った体力 ${three(g?.restored, 0)} 塞がれたTick ${sp.stats.blockedMoves ?? '-'} 伝い歩き ${sp.stats.detoursBegun ?? '-'}`);
   console.log(`  累計 蓄え できた ${st?.made ?? '-'} 荷 ${three(st?.hauls)} 置いた回数 ${three(st?.puts)} 量 ${three(st?.put, 2)} 取った回数 ${three(st?.takes)} 量 ${three(st?.taken, 2)} 傷んだ ${f(st?.rotted, 2)} いま ${sp.stores?.list.length ?? '-'}か所`);
 }
