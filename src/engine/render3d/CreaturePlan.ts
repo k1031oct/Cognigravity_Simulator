@@ -6,7 +6,7 @@
 import type { CreatureInstance } from './Scene3D';
 import { CREATURE_MODELS, type CreatureModel } from '../../data/creatureModels';
 import { RENDER_MATERIALS, resolvePartMaterial, weatheredMaterial, type RenderMaterial } from '../../data/partMaterials';
-import { greyTint, hash01, wetStep, WET_STEPS, type Batcher, type BoostClass, type Prim } from './PlanTypes';
+import { greyTint, hash01, wetStep, WET_STEPS, type Batcher, type BodyKind, type BoostClass, type Prim, type Wander } from './PlanTypes';
 
 /** 1つの置き場所に描く個体の上限（魚群は大きいので形の数を抑える） */
 export const MAX_DRAWN_PER_GROUP = 36;
@@ -49,6 +49,25 @@ function creatureMaterial(creature: string, part: string, wet: number): RenderMa
 const MODEL_BY_ID = new Map(CREATURE_MODELS.map((m) => [m.id, m]));
 const isPlant = (m: CreatureModel): boolean => m.locomotion === 'sessile' || m.locomotion === 'sway' || m.locomotion === 'tide_open';
 
+/** 体の動かし方 */
+function kindOf(m: CreatureModel): BodyKind['kind'] {
+  if (m.locomotion === 'scuttle') return 'crab';
+  if (m.locomotion === 'paddle') return 'turtle';
+  return m.layer === 'ground' ? 'quad' : 'swim';
+}
+const GRAZERS = new Set(['white_serow', 'rock_sheep', 'forest_deer', 'salt_goat']);
+
+/** 群れの動き方：草食獣は数 m ずつ歩いては草を食み、魚は群れで輪をめぐる */
+function wanderOf(m: CreatureModel, kind: BodyKind['kind'], seed: number, index: number, i: number, L: number, H: number, spread: number, stay: boolean): Wander {
+  const own = Math.floor(hash01(seed ^ 0x5a21, index * 977 + i) * 1e9);
+  const group = Math.floor(hash01(seed ^ 0x5a22, index) * 1e9);
+  const base = { kind, seed: own, group, run: 0, graze: 0, height: m.size.height };
+  if (kind === 'swim') return { ...base, range: stay ? 0 : Math.max(2, 5 * L, spread * 0.9), speed: 0.35 + 0.9 * Math.sqrt(L), stride: 0.75 * L };
+  if (kind === 'turtle') return { ...base, range: stay ? 0 : 7, speed: 0.4, stride: 1.1 };
+  if (kind === 'crab') return { ...base, range: stay ? 0 : 1.6, speed: 0.22, stride: 0.45 * m.size.width };
+  return { ...base, range: stay ? 0 : 3.5 + 3 * L, speed: 0.75 * Math.sqrt(H), stride: 0.85 * H, run: m.locomotion === 'bound' ? 0.35 : 0.12, graze: GRAZERS.has(m.id) ? 0.7 : 0 };
+}
+
 /** 1つの置き場所の群れを置く。描くのを省いた個体の数を返す */
 export function placeCreature(b: Batcher, c: CreatureInstance, seed: number, index: number, sizeM: number, sea: number): number {
   const model = MODEL_BY_ID.get(c.creature);
@@ -64,6 +83,7 @@ export function placeCreature(b: Batcher, c: CreatureInstance, seed: number, ind
   const spread = Math.max(L, W) * (school ? 0.9 : 1.6) * Math.sqrt(drawn);
   const wet = wetStep(c.wet);
   const swimming = model.layer === 'water_column' || model.layer === 'deep_water';
+  const kind = kindOf(model);
   const boost: BoostClass = plant ? 'none' : c.source === 'ledger' ? 'animal' : 'person';
   for (let i = 0; i < drawn; i++) {
     const h1 = hash01(seed ^ 0x5a11, index * 977 + i);
@@ -81,9 +101,10 @@ export function placeCreature(b: Batcher, c: CreatureInstance, seed: number, ind
     const tint = greyTint(0.84 + 0.16 * h2, (h3 - 0.5) * 0.05);
     const inst = {
       x: px, y: py, z: pz, yaw, pitch: 0, sx: L * k, sy: H * k, sz: W * k, ax: px, ay: py, az: pz, tint,
-      // 群れは一部だけが歩く（草を食む・立ち止まる個体が混じる）。水の中のものはいつも泳ぐ
-      moving: c.moving && (swimming || c.source === 'threat' || h2 > 0.65),
+      ...(plant ? {} : { body: { kind, leg: model.size.height * 0.6, scale: c.scale * k } }),
       ...(c.source === 'threat' && c.id !== undefined ? { ref: `t:${c.id}` } : {}),
+      // 台帳の群れは置き場所のまわりを動く。カメは一部だけが泳ぐ。巣にいる個体は巣を離れない
+      ...(!plant && c.source !== 'threat' ? { wander: wanderOf(model, kind, seed, index, i, L, H * k, spread, c.source === 'den' || (kind === 'turtle' && h2 <= 0.65)) } : {}),
     };
     // 部位どうしは同じ置き方（形が体全体の座標で組んである）なので、1つの置き方を共有する
     for (const s of shapes) b.add(`${wet}`, s.prim, creatureMaterial(c.creature, s.part, wet), 'creature', boost, inst);

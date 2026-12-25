@@ -1,0 +1,21 @@
+ab250 bond band=4: walkable path to feed band=85m; straight to level0.88=1116m; replay from bond: arrived=true beats=1 walked=425m firstTouchBeat=0
+ab134 bond band=4: walkable path to feed band=244m; straight to level0.88=1205m; replay from bond: arrived=true beats=1 walked=395m firstTouchBeat=0
+ab215 bond band=3: walkable path to feed band=784m; straight to level0.88=1550m; replay from bond: arrived=true beats=3 walked=1216m firstTouchBeat=2
+ab283 bond band=4: walkable path to feed band=212m; straight to level0.88=1179m; replay from bond: arrived=true beats=1 walked=399m firstTouchBeat=0
+ab302 bond band=5: walkable path to feed band=0m; straight to level0.88=973m; replay from bond: arrived=true beats=0 walked=0m firstTouchBeat=-1
+ab154 bond band=4: walkable path to feed band=212m; straight to level0.88=899m; replay from bond: arrived=true beats=1 walked=384m firstTouchBeat=0
+ab184 bond band=4: walkable path to feed band=424m; straight to level0.88=1010m; replay from bond: arrived=true beats=2 walked=821m firstTouchBeat=1
+TRIP ab134 beat 1282: path to feed=244m; real outward beats=4 distinctCellsAtBeatEnds=4 distFromBond min/max=0/236m; replay arrived=true beats=1 walked=395m
+TRIP ab215 beat 1315: path to feed=784m; real outward beats=6 distinctCellsAtBeatEnds=6 distFromBond min/max=0/1245m; replay arrived=true beats=3 walked=1216m
+TRIP ab134 beat 1430: path to feed=222m; real outward beats=4 distinctCellsAtBeatEnds=4 distFromBond min/max=13/227m; replay arrived=true beats=1 walked=395m
+TRIP ab215 beat 1526: path to feed=805m; real outward beats=6 distinctCellsAtBeatEnds=6 distFromBond min/max=11/1226m; replay arrived=true beats=3 walked=1215m
+TRIP ab134 beat 1556: path to feed=222m; real outward beats=4 distinctCellsAtBeatEnds=4 distFromBond min/max=32/255m; replay arrived=true beats=1 walked=395m
+TRIP ab215 beat 1636: path to feed=784m; real outward beats=7 distinctCellsAtBeatEnds=7 distFromBond min/max=29/1115m; replay arrived=true beats=3 walked=1217m
+TRIP ab134 beat 1671: path to feed=222m; real outward beats=4 distinctCellsAtBeatEnds=4 distFromBond min/max=15/256m; replay arrived=true beats=1 walked=396m
+TRIP ab215 beat 1765: path to feed=784m; real outward beats=6 distinctCellsAtBeatEnds=6 distFromBond min/max=8/1153m; replay arrived=true beats=3 walked=1215m
+TRIP ab134 beat 1796: path to feed=254m; real outward beats=4 distinctCellsAtBeatEnds=4 distFromBond min/max=89/250m; replay arrived=true beats=1 walked=395m
+TRIP ab154 beat 1835: path to feed=106m; real outward beats=2 distinctCellsAtBeatEnds=2 distFromBond min/max=121/215m; replay arrived=true beats=1 walked=421m
+TRIP ab215 beat 1848: path to feed=762m; real outward beats=7 distinctCellsAtBeatEnds=7 distFromBond min/max=37/1418m; replay arrived=true beats=3 walked=1220m
+TRIP ab184 beat 1862: path to feed=360m; real outward beats=5 distinctCellsAtBeatEnds=5 distFromBond min/max=125/821m; replay arrived=true beats=2 walked=810m
+TRIP ab283 beat 1901: path to feed=275m; real outward beats=3 distinctCellsAtBeatEnds=3 distFromBond min/max=73/308m; replay arrived=true beats=1 walked=394m
+TRIP ab134 beat 1911: path to feed=244m; real outward beats=4 distinctCellsAtBeatEnds=4 distFromBond min/max=6/247m; replay arrived=true beats=1 walked=396m

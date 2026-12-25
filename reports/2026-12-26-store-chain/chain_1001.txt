@@ -1,0 +1,87 @@
+seed 1001 days 8  lines: HUNGRY_NATIVE=30 AWAY_MIN_ENERGY=40 APPETITE=70  beats/day=240
+== day 1 end: fp=9010c5dc0d99723d abyssal hauls=0 puts=0 put=0.000 rotted=0.000 liveStores=0
+PAIR ab126+247(highlander) formed beat 426 tick 426 day 2.77 at (1.7318,6.2564) band=5 level=0.824 sea=true bondSet=true bond=(1.7318,6.2564) band=5 level=0.824 sea=true seaDist=1043m sat=76.8 en=98.5 ageRatio=0.00 gest=0 forage=null
+== day 2 end: fp=e278e900b670a0fb abyssal hauls=0 puts=0 put=0.000 rotted=0.000 liveStores=0
+   alive pair ab126+247: age 54 beats, sat 70.0 en 98.4 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 0m intent=タイダルゾーンで山の伴侶と寄り添う
+PAIR ab199+273(highlander) formed beat 556 tick 556 day 3.32 at (1.8649,6.2964) band=5 level=0.672 sea=true bondSet=true bond=(1.8649,6.2964) band=5 level=0.672 sea=true seaDist=992m sat=75.5 en=98.9 ageRatio=0.00 gest=0 forage=null
+== day 3 end: fp=0f74773fa995764d abyssal hauls=0 puts=0 put=0.000 rotted=0.000 liveStores=0
+   alive pair ab126+247: age 294 beats, sat 70.0 en 98.4 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 0m intent=タイダルゾーンで山の伴侶と寄り添う
+   alive pair ab199+273: age 164 beats, sat 70.0 en 93.9 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 76m intent=タイダルゾーンで山の伴侶と寄り添う
+PAIR ab217+291(highlander) formed beat 775 tick 775 day 4.23 at (1.8721,6.2789) band=4 level=0.325 sea=false bondSet=true bond=(1.8721,6.2789) band=4 level=0.325 sea=false seaDist=1105m sat=78.1 en=98.6 ageRatio=0.00 gest=0 forage=null
+== day 4 end: fp=f00ff52c8e639bca abyssal hauls=0 puts=0 put=0.000 rotted=0.000 liveStores=0
+   alive pair ab126+247: age 534 beats, sat 70.0 en 98.4 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 14m intent=タイダルゾーンで山の伴侶と寄り添う
+   alive pair ab199+273: age 404 beats, sat 70.0 en 98.8 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 79m intent=文化反抗のまま、結ばれた場所で山の伴侶と寄り添う
+   alive pair ab217+291: age 185 beats, sat 55.0 en 48.3 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 133m intent=文化反抗のまま、結ばれた場所で山の伴侶と寄り添う
+PAIR ab119+310(highlander) formed beat 987 tick 987 day 5.11 at (1.8852,6.2693) band=4 level=0.288 sea=false bondSet=true bond=(1.8852,6.2693) band=4 level=0.288 sea=false seaDist=1199m sat=51.6 en=65.7 ageRatio=0.00 gest=0 forage=null
+beat 1038 ab217 TRIP start (sat 45.3 en 40.0 energyLine=true) dist=149m at (1.8917,6.2643) band=2 level=0.272 sea=false
+PAIR ab158+316(highlander) formed beat 1100 tick 1100 day 5.58 at (2.4825,6.6942) band=5 level=0.763 sea=true bondSet=true bond=(2.4825,6.6942) band=5 level=0.763 sea=true seaDist=543m sat=82.5 en=95.0 ageRatio=0.00 gest=0 forage=null
+beat 1148 ab119 TRIP start (sat 31.5 en 39.8 energyLine=true) dist=121m at (1.9047,6.2735) band=2 level=0.260 sea=false
+PAIR-END ab217+291 beat 1180 why=sea-person removed: {"species":"abyssal","cause":"傷","cycleState":"stranded","satiety":27.5,"energy":-7.3583735342911165,"ageRatio":0.00014737798944698658,"noise":52.686375036454024,"foraging":true,"tick":1180} haulActive=false lived=405 beats; hungry(<30)Beats=19 tired(<40)Beats=142 minSat=27.6 minEn=3.9 maxDistFromBond=250m trips=1 reached=0 fed=0 hauls=0 emptyHauls=0 deposits=0
+== day 5 end: fp=85bdb792a7111b12 abyssal hauls=0 puts=0 put=0.000 rotted=0.000 liveStores=0
+   alive pair ab126+247: age 774 beats, sat 70.0 en 98.4 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 14m intent=タイダルゾーンで山の伴侶と寄り添う
+   alive pair ab199+273: age 644 beats, sat 70.0 en 98.8 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 79m intent=文化反抗のまま、結ばれた場所で山の伴侶と寄り添う
+   alive pair ab119+310: age 213 beats, sat 25.0 en 29.5 hungryBeats 41 tiredBeats 54 trips 1 reached 0 fed 0 hauls 0 deposits 0 dist 90m intent=伴侶のもとを離れ、海の深みへ食べに戻る
+   alive pair ab158+316: age 100 beats, sat 70.0 en 99.9 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 73m intent=文化反抗のまま、結ばれた場所で山の伴侶と寄り添う
+PAIR ab116+352(highlander) formed beat 1270 tick 1270 day 6.29 at (1.8285,6.2196) band=4 level=0.507 sea=false bondSet=true bond=(1.8285,6.2196) band=4 level=0.507 sea=false seaDist=1316m sat=76.2 en=92.6 ageRatio=0.00 gest=0 forage=null
+PAIR-END ab119+310 beat 1335 why=sea-person removed: {"species":"abyssal","cause":"飢え（食料値15未満で体力が尽きた）","cycleState":"stranded","satiety":8.124999999999986,"energy":-0.21190361111212713,"ageRatio":0.0001496312011204743,"noise":79.22412658398989,"foraging":true,"tick":1335} haulActive=false lived=348 beats; hungry(<30)Beats=175 tired(<40)Beats=188 minSat=8.2 minEn=0.0 maxDistFromBond=160m trips=1 reached=0 fed=0 hauls=0 emptyHauls=0 deposits=0
+PAIR ab230+341(highlander) formed beat 1344 tick 1344 day 6.60 at (2.5314,6.7738) band=6 level=0.869 sea=true bondSet=true bond=(2.5314,6.7738) band=6 level=0.869 sea=true seaDist=75m sat=78.3 en=100.0 ageRatio=0.00 gest=0 forage=null
+PAIR ab271+344(highlander) formed beat 1417 tick 1417 day 6.90 at (2.4617,6.7716) band=6 level=0.869 sea=true bondSet=true bond=(2.4617,6.7716) band=6 level=0.869 sea=true seaDist=89m sat=80.2 en=100.0 ageRatio=0.00 gest=0 forage=null
+== day 6 end: fp=02ed7b2c6e21d8de abyssal hauls=0 puts=0 put=0.000 rotted=0.000 liveStores=0
+   alive pair ab126+247: age 1014 beats, sat 70.0 en 98.4 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 14m intent=タイダルゾーンで山の伴侶と寄り添う
+   alive pair ab199+273: age 884 beats, sat 70.0 en 98.8 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 79m intent=文化反抗のまま、結ばれた場所で山の伴侶と寄り添う
+   alive pair ab158+316: age 340 beats, sat 70.0 en 99.9 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 131m intent=文化反抗のまま、結ばれた場所で山の伴侶と寄り添う
+   alive pair ab116+352: age 170 beats, sat 55.0 en 75.4 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 66m intent=文化反抗のまま、結ばれた場所で山の伴侶と寄り添う
+   alive pair ab230+341: age 96 beats, sat 81.2 en 89.3 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 99m intent=タイダルゾーンで山の伴侶と寄り添う
+   alive pair ab271+344: age 23 beats, sat 77.4 en 99.9 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 47m intent=タイダルゾーンで山の伴侶と寄り添う
+PAIR ab171+372(highlander) formed beat 1468 tick 1468 day 7.12 at (1.7903,6.2484) band=5 level=0.715 sea=true bondSet=true bond=(1.7903,6.2484) band=5 level=0.715 sea=true seaDist=1091m sat=81.5 en=100.0 ageRatio=0.00 gest=0 forage=null
+PAIR ab284+375(highlander) formed beat 1484 tick 1484 day 7.18 at (1.7966,6.2499) band=5 level=0.704 sea=true bondSet=true bond=(1.7967,6.2499) band=5 level=0.704 sea=true seaDist=1089m sat=76.9 en=95.2 ageRatio=0.00 gest=0 forage=null
+PAIR ab268+374(highlander) formed beat 1506 tick 1506 day 7.28 at (2.0052,6.4319) band=5 level=0.523 sea=true bondSet=true bond=(2.0052,6.4319) band=5 level=0.523 sea=true seaDist=1141m sat=81.6 en=98.5 ageRatio=0.00 gest=0 forage=null
+PAIR ab274+388(highlander) formed beat 1521 tick 1521 day 7.34 at (1.8778,6.2843) band=4 level=0.329 sea=false bondSet=true bond=(1.8778,6.2843) band=4 level=0.329 sea=false seaDist=1099m sat=69.8 en=93.8 ageRatio=0.00 gest=0 forage=null
+PAIR ab191+382(highlander) formed beat 1555 tick 1555 day 7.48 at (1.7918,6.2998) band=5 level=0.782 sea=true bondSet=true bond=(1.7919,6.2998) band=5 level=0.782 sea=true seaDist=785m sat=70.6 en=100.0 ageRatio=0.00 gest=0 forage=null
+beat 1641 ab116 TRIP start (sat 29.9 en 55.4 energyLine=false) dist=66m at (1.8177,6.2187) band=4 level=0.340 sea=false
+PAIR ab281+385(highlander) formed beat 1658 tick 1658 day 7.91 at (1.8593,6.3263) band=5 level=0.748 sea=true bondSet=true bond=(1.8593,6.3263) band=5 level=0.748 sea=true seaDist=829m sat=77.6 en=100.0 ageRatio=0.00 gest=0 forage=null
+== day 7 end: fp=894492e428183600 abyssal hauls=0 puts=0 put=0.000 rotted=0.000 liveStores=0
+   alive pair ab126+247: age 1254 beats, sat 70.0 en 98.4 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 14m intent=タイダルゾーンで山の伴侶と寄り添う
+   alive pair ab199+273: age 1124 beats, sat 70.0 en 98.8 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 79m intent=文化反抗のまま、結ばれた場所で山の伴侶と寄り添う
+   alive pair ab158+316: age 580 beats, sat 70.0 en 99.9 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 142m intent=文化反抗のまま、結ばれた場所で山の伴侶と寄り添う
+   alive pair ab116+352: age 410 beats, sat 25.0 en 41.7 hungryBeats 41 tiredBeats 0 trips 1 reached 0 fed 0 hauls 0 deposits 0 dist 86m intent=伴侶のもとを離れ、海の深みへ食べに戻る
+   alive pair ab230+341: age 336 beats, sat 81.1 en 99.9 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 127m intent=タイダルゾーンで山の伴侶と寄り添う
+   alive pair ab271+344: age 263 beats, sat 77.3 en 99.9 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 63m intent=タイダルゾーンで山の伴侶と寄り添う
+   alive pair ab171+372: age 212 beats, sat 70.0 en 99.9 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 85m intent=文化反抗のまま、結ばれた場所で山の伴侶と寄り添う
+   alive pair ab284+375: age 196 beats, sat 67.3 en 89.7 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 124m intent=タイダルゾーンで山の伴侶と寄り添う
+   alive pair ab268+374: age 174 beats, sat 74.8 en 99.9 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 85m intent=タイダルゾーンで山の伴侶と寄り添う
+   alive pair ab274+388: age 159 beats, sat 49.9 en 77.6 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 15m intent=文化反抗のまま、結ばれた場所で山の伴侶と寄り添う
+   alive pair ab191+382: age 125 beats, sat 69.9 en 99.9 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 15m intent=文化反抗のまま、結ばれた場所で山の伴侶と寄り添う
+   alive pair ab281+385: age 22 beats, sat 74.8 en 99.9 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 105m intent=文化反抗のまま、結ばれた場所で山の伴侶と寄り添う
+PAIR ab114+400(highlander) formed beat 1718 tick 1718 day 8.16 at (2.4896,6.6835) band=5 level=0.595 sea=true bondSet=true bond=(2.4896,6.6835) band=5 level=0.595 sea=true seaDist=605m sat=80.0 en=81.0 ageRatio=0.00 gest=0 forage=null
+PAIR-END ab230+341 beat 1733 why=partner changed to null; old partner gone lived=389 beats; hungry(<30)Beats=0 tired(<40)Beats=0 minSat=67.6 minEn=88.0 maxDistFromBond=168m trips=0 reached=0 fed=0 hauls=0 emptyHauls=0 deposits=0
+PAIR-END ab171+372 beat 1804 why=partner changed to null; old partner gone lived=336 beats; hungry(<30)Beats=0 tired(<40)Beats=0 minSat=69.7 minEn=100.0 maxDistFromBond=99m trips=0 reached=0 fed=0 hauls=0 emptyHauls=0 deposits=0
+PAIR-END ab116+352 beat 1805 why=sea-person removed: {"species":"abyssal","cause":"飢え（食料値15未満で体力が尽きた）","cycleState":"stranded","satiety":9.374999999999972,"energy":-0.15964996522586894,"ageRatio":0.00018968312934077494,"noise":77.53216837357758,"foraging":true,"tick":1805} haulActive=false lived=535 beats; hungry(<30)Beats=165 tired(<40)Beats=119 minSat=9.5 minEn=0.2 maxDistFromBond=128m trips=1 reached=0 fed=0 hauls=0 emptyHauls=0 deposits=0
+PAIR ab261+383(highlander) formed beat 1807 tick 1807 day 8.53 at (1.7914,6.2967) band=5 level=0.775 sea=true bondSet=true bond=(1.7914,6.2967) band=5 level=0.775 sea=true seaDist=802m sat=78.8 en=100.0 ageRatio=0.00 gest=0 forage=null
+PAIR-END ab271+344 beat 1808 why=partner changed to null; old partner gone lived=391 beats; hungry(<30)Beats=0 tired(<40)Beats=0 minSat=67.5 minEn=100.0 maxDistFromBond=63m trips=0 reached=0 fed=0 hauls=0 emptyHauls=0 deposits=0
+PAIR ab214+410(highlander) formed beat 1839 tick 1839 day 8.66 at (2.4948,6.6678) band=5 level=0.522 sea=true bondSet=true bond=(2.4948,6.6678) band=5 level=0.522 sea=true seaDist=701m sat=79.7 en=88.0 ageRatio=0.00 gest=0 forage=null
+beat 1841 ab274 TRIP start (sat 29.8 en 61.3 energyLine=false) dist=30m at (1.8792,6.2796) band=4 level=0.318 sea=false
+== day 8 end: fp=b74c45ae7472f8ce abyssal hauls=0 puts=0 put=0.000 rotted=0.000 liveStores=0
+   alive pair ab126+247: age 1494 beats, sat 69.8 en 98.4 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 14m intent=タイダルゾーンで山の伴侶と寄り添う
+   alive pair ab199+273: age 1364 beats, sat 69.8 en 98.8 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 79m intent=文化反抗のまま、結ばれた場所で山の伴侶と寄り添う
+   alive pair ab158+316: age 820 beats, sat 69.8 en 99.9 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 153m intent=文化反抗のまま、結ばれた場所で山の伴侶と寄り添う
+   alive pair ab284+375: age 436 beats, sat 37.3 en 65.7 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 124m intent=タイダルゾーンで山の伴侶と寄り添う
+   alive pair ab268+374: age 414 beats, sat 74.5 en 99.9 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 562m intent=タイダルゾーンで山の伴侶と寄り添う
+   alive pair ab274+388: age 399 beats, sat 19.9 en 49.2 hungryBeats 81 tiredBeats 0 trips 1 reached 0 fed 0 hauls 0 deposits 0 dist 177m intent=伴侶のもとを離れ、海の深みへ食べに戻る
+   alive pair ab191+382: age 365 beats, sat 84.5 en 99.9 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 192m intent=文化反抗のまま、結ばれた場所で山の伴侶と寄り添う
+   alive pair ab281+385: age 262 beats, sat 74.5 en 99.9 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 192m intent=文化反抗のまま、結ばれた場所で山の伴侶と寄り添う
+   alive pair ab114+400: age 202 beats, sat 69.6 en 97.1 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 68m intent=文化反抗のまま、結ばれた場所で山の伴侶と寄り添う
+   alive pair ab261+383: age 113 beats, sat 79.5 en 99.9 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 58m intent=文化反抗のまま、結ばれた場所で山の伴侶と寄り添う
+   alive pair ab214+410: age 81 beats, sat 84.3 en 92.6 hungryBeats 0 tiredBeats 0 trips 0 reached 0 fed 0 hauls 0 deposits 0 dist 33m intent=文化反抗のまま、結ばれた場所で山の伴侶と寄り添う
+FINAL
+PAIR-END ab126+247 beat 1920 why=run ended with pair alive lived=1495 beats; hungry(<30)Beats=0 tired(<40)Beats=0 minSat=69.3 minEn=98.5 maxDistFromBond=14m trips=0 reached=0 fed=0 hauls=0 emptyHauls=0 deposits=0
+PAIR-END ab199+273 beat 1920 why=run ended with pair alive lived=1365 beats; hungry(<30)Beats=0 tired(<40)Beats=0 minSat=69.2 minEn=86.9 maxDistFromBond=94m trips=0 reached=0 fed=0 hauls=0 emptyHauls=0 deposits=0
+PAIR-END ab158+316 beat 1920 why=run ended with pair alive lived=821 beats; hungry(<30)Beats=0 tired(<40)Beats=0 minSat=68.2 minEn=95.0 maxDistFromBond=153m trips=0 reached=0 fed=0 hauls=0 emptyHauls=0 deposits=0
+PAIR-END ab284+375 beat 1920 why=run ended with pair alive lived=437 beats; hungry(<30)Beats=0 tired(<40)Beats=0 minSat=37.3 minEn=65.8 maxDistFromBond=136m trips=0 reached=0 fed=0 hauls=0 emptyHauls=0 deposits=0
+PAIR-END ab268+374 beat 1920 why=run ended with pair alive lived=415 beats; hungry(<30)Beats=0 tired(<40)Beats=0 minSat=68.3 minEn=98.5 maxDistFromBond=636m trips=0 reached=0 fed=0 hauls=0 emptyHauls=0 deposits=0
+PAIR-END ab274+388 beat 1920 why=run ended with pair alive lived=400 beats; hungry(<30)Beats=81 tired(<40)Beats=0 minSat=19.9 minEn=49.3 maxDistFromBond=191m trips=1 reached=0 fed=0 hauls=0 emptyHauls=0 deposits=0
+PAIR-END ab191+382 beat 1920 why=run ended with pair alive lived=366 beats; hungry(<30)Beats=0 tired(<40)Beats=0 minSat=67.2 minEn=100.0 maxDistFromBond=200m trips=0 reached=0 fed=0 hauls=0 emptyHauls=0 deposits=0
+PAIR-END ab281+385 beat 1920 why=run ended with pair alive lived=263 beats; hungry(<30)Beats=0 tired(<40)Beats=0 minSat=69.7 minEn=100.0 maxDistFromBond=208m trips=0 reached=0 fed=0 hauls=0 emptyHauls=0 deposits=0
+PAIR-END ab114+400 beat 1920 why=run ended with pair alive lived=203 beats; hungry(<30)Beats=0 tired(<40)Beats=0 minSat=67.6 minEn=81.0 maxDistFromBond=82m trips=0 reached=0 fed=0 hauls=0 emptyHauls=0 deposits=0
+PAIR-END ab261+383 beat 1920 why=run ended with pair alive lived=114 beats; hungry(<30)Beats=0 tired(<40)Beats=0 minSat=68.2 minEn=100.0 maxDistFromBond=68m trips=0 reached=0 fed=0 hauls=0 emptyHauls=0 deposits=0
+PAIR-END ab214+410 beat 1920 why=run ended with pair alive lived=82 beats; hungry(<30)Beats=0 tired(<40)Beats=0 minSat=70.0 minEn=87.0 maxDistFromBond=33m trips=0 reached=0 fed=0 hauls=0 emptyHauls=0 deposits=0

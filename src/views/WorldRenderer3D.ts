@@ -10,6 +10,7 @@
  * HUD の数字は出さない。世界の状態は読むだけで変えない（描画の時間でシミュレーションは変わらない）。
  *
  * 観察再生とプレイヤー視点（docs/player-viewpoint-inspection-spec-2026-12-13.md）
+ * - 体の動き（docs/3d-motion-2026-12-26.md）は毎コマ Actors が決め、形は頂点シェーダー（Motion）で曲げる。
  * - 観察再生（約 1 Tick／秒）では間引かずに Tick ごとに組み直し、前 Tick と現 Tick の同じ人・同じ脅威を id で対応付けて、
  *   位置・高さ・向きを描画のフレームで補間する。誕生・消失・800m を超える移動は補間しない。
  *   重い台帳の群れは 12 拍ごと（とフィルター・シードの変更時）だけ組み直し、場所・巣・人・脅威は Tick ごとに組む（×1 以上も同じ）。
@@ -22,12 +23,14 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { SimulationWorldState } from '../models/WorldState';
 import type { EnvClocks } from '../models/types';
 import { buildScene3D, type CreatureInstance, type Scene3D } from '../engine/render3d/Scene3D';
+import { restYaw } from '../engine/render3d/PersonPlan';
 import { groundZ } from '../engine/render3d/PlacePlan';
 import { buildRenderPlan, mergeRenderPlans, type RenderPlan } from '../engine/render3d/RenderPlan';
 import { ALL_FILTER_KEYS, type DisplayFilter } from '../state/DisplayFilter';
 import { densestBuilt, FACILITY_MODELS, frameDistance, groundAt, isBuiltModel, isHomeModel } from './Viewpoints3D';
 import { GroundCover } from './render3d/GroundCover';
-import { InstancePool, type Offset } from './render3d/InstancePool';
+import { Actors, type Target } from './render3d/Actors';
+import { InstancePool } from './render3d/InstancePool';
 import { SkySea } from './render3d/SkySea';
 import { createShared } from './render3d/Surfaces';
 import { TerrainView } from './render3d/TerrainView';
@@ -85,7 +88,7 @@ const pct = (xs: number[], q: number): number => {
 const BOOST_MAX = { person: 40, animal: 24, tree: 3.2 };
 /** 描く個体と形の細かさを選び直す最短の間隔（ms）と、影を描き直す最短の間隔（ms） */
 const LAYOUT_MS = 150;
-const SHADOW_MS = 120;
+const SHADOW_MS = 40;
 /** 描画が重い時に落とす段：フレームの間隔がこれを超え続けたら、まず画素の細かさ、次に影を落とす */
 const SLOW_FRAME_MS = 42;
 const SLOW_FRAMES = 45;
@@ -98,6 +101,7 @@ export class WorldRenderer3D {
   private readonly camera: THREE.PerspectiveCamera;
   private readonly controls: OrbitControls;
   private readonly shared = createShared();
+  private readonly actors = new Actors();
   private readonly pool: InstancePool;
   private readonly terrain: TerrainView;
   private readonly cover: GroundCover;
@@ -132,12 +136,14 @@ export class WorldRenderer3D {
   private cur: { tick: number; poses: Map<string, Pose> } | null = null;
   private prev: Map<string, Pose> | null = null;
   private tickAt = 0;
+  /** 前の場面から今の場面までにかける時間（ms）と、画面の1秒で進む Tick の数 */
+  private span = OBS_TICK_MS;
+  private rate = 1;
   private interpDirty = false;
   private lastWorld: SimulationWorldState | null = null;
   private readonly lastYaw = new Map<string, number>();
   /** 台帳の群れ（12 Tick ごとに組み直して使い回す）と、その描画計画 */
   private ledger: { key: string; creatures: CreatureInstance[]; skipped: number; plan: RenderPlan | null } | null = null;
-  private lastAlpha = NaN;
   private lastFrameAt = 0;
   /* プレイヤー視点 */
   private pov: { id: number; lookYaw: number; lookPitch: number; baseYaw: number } | null = null;
@@ -172,7 +178,7 @@ export class WorldRenderer3D {
     this.controls.maxDistance = 16000;
     this.resetView();
 
-    this.pool = new InstancePool(this.scene, this.shared);
+    this.pool = new InstancePool(this.scene, this.shared, this.actors);
     this.terrain = new TerrainView(this.scene, this.shared);
     this.cover = new GroundCover(this.scene, this.shared);
     this.sky = new SkySea(this.scene, this.shared);
@@ -215,8 +221,6 @@ export class WorldRenderer3D {
   resetInterp(): void {
     this.prev = null;
     this.interpDirty = true;
-    this.lastAlpha = NaN;
-    this.writeDynamic(1);
   }
 
   /** 場面から動く個体の姿勢を取り出す（絞る前の場面から。フィルターで隠した種族の人も追える） */
@@ -225,7 +229,7 @@ export class WorldRenderer3D {
     const out = new Map<string, Pose>();
     for (const p of scene.people) {
       const key = `p:${p.id}`;
-      const yaw = p.heading ?? this.lastYaw.get(key) ?? 0;
+      const yaw = p.heading ?? this.lastYaw.get(key) ?? restYaw(p.id);
       this.lastYaw.set(key, yaw);
       out.set(key, { x: p.x * s, y: p.z, z: p.y * s, yaw });
     }
@@ -251,8 +255,8 @@ export class WorldRenderer3D {
   }
 
   private alphaNow(now = performance.now()): number {
-    if (!this.observe || !this.prev) return 1;
-    return Math.max(0, Math.min(1, (now - this.tickAt) / OBS_TICK_MS));
+    if (!this.prev) return 1;
+    return Math.max(0, Math.min(1, (now - this.tickAt) / this.span));
   }
 
   /** 観察再生：Tick ごとに組み直す（台帳の群れだけは 12 Tick ごと） */
@@ -266,6 +270,8 @@ export class WorldRenderer3D {
     this.prev = follows ? this.cur!.poses : null;
     this.cur = { tick: world.motionTick, poses };
     this.tickAt = performance.now();
+    this.span = OBS_TICK_MS;
+    this.rate = 1;
     this.interpDirty = false;
     this.lastWorld = world;
     this.applyFiltered();
@@ -395,8 +401,8 @@ export class WorldRenderer3D {
     const sc = new THREE.Vector3();
     let drawn = 0;
     for (const d of own) {
-      if (d.i >= d.mesh.count) continue;
-      d.mesh.getMatrixAt(d.i, m);
+      if (d.i >= d.level.mesh.count) continue;
+      d.level.mesh.getMatrixAt(d.i, m);
       sc.setFromMatrixScale(m);
       if (sc.x * sc.y * sc.z > 1e-9) drawn++;
     }
@@ -561,9 +567,19 @@ export class WorldRenderer3D {
     }
     this.lastBuild = now;
     const ledgerBuilt = this.buildRaw(world, env);
-    // ×1 以上は補間しない（現 Tick の姿勢だけ。プレイヤー視点の追従に使う）
-    this.cur = { tick: world.motionTick, poses: this.posesOf(this.rawScene!) };
-    this.prev = null;
+    // ×1 以上：次の組み直しまでの間をかけて、前の場面の所から今の場面の所へ動かす（位置は最大で組み直し1回分だけ遅れる）
+    const poses = this.posesOf(this.rawScene!);
+    const ticks = this.cur ? world.motionTick - this.cur.tick : 0;
+    const gap = now - this.tickAt;
+    const follows = this.lastWorld === world && !this.interpDirty && this.cur !== null && ticks > 0 && gap < REBUILD_MS * 4;
+    if (follows || ticks !== 0 || this.lastWorld !== world || this.interpDirty) {
+      this.prev = follows ? this.cur!.poses : null;
+      this.span = Math.max(REBUILD_MS, Math.min(REBUILD_MS * 2, gap * 1.08));
+      if (follows) this.rate = Math.max(1, (ticks * 1000) / gap);
+      this.cur = { tick: world.motionTick, poses };
+      this.tickAt = now;
+      this.interpDirty = false;
+    } else this.cur = { tick: world.motionTick, poses };
     this.lastWorld = world;
     this.applyFiltered();
     this.pushPerf(this.perf.rebuild, { ms: performance.now() - now, ledger: ledgerBuilt });
@@ -646,6 +662,7 @@ export class WorldRenderer3D {
     if (this.pov) this.updatePov(this.alphaNow());
     else this.controls.update();
     this.shared.uTime.value = 0;
+    this.act(this.alphaNow(), performance.now(), 0);
     this.beforeRender(performance.now(), true);
     this.renderer.render(this.scene, this.camera);
   }
@@ -737,26 +754,35 @@ export class WorldRenderer3D {
     this.laidAt.copy(this.camera.position);
     this.laidMs = performance.now();
     this.shadowDirty = true;
-    this.lastAlpha = NaN;
-    // 選び直した形は現 Tick の姿勢なので、補間の途中なら合わせ直す
-    if (this.prev) this.writeDynamic(this.alphaNow());
   }
 
   private ownRef(): string | null {
     return this.pov ? `p:${this.pov.id}` : null;
   }
 
-  /** 動く個体の形だけを、補間した姿勢で書き直す（alpha = 1 で現 Tick） */
-  private writeDynamic(alpha: number): void {
-    const offsetOf = (ref: string): Offset | null => {
-      const c = this.cur?.poses.get(ref);
-      const at = alpha < 1 ? this.poseAt(ref, alpha) : null;
-      return c && at && at !== c ? { dx: at.x - c.x, dy: at.y - c.y, dz: at.z - c.z, dyaw: at.yaw - c.yaw } : null;
+  /** 動く個体を1コマ分動かして書き直す。alpha は前の場面から今の場面までの割合、dt は前のコマからの秒 */
+  private act(alpha: number, now: number, dt: number): void {
+    const scene = this.data?.scene;
+    if (!scene) return;
+    const { sizeM } = this;
+    const targetOf = (ref: string): Target | null => {
+      const p = this.poseAt(ref, alpha);
+      return p && { x: p.x, y: p.y, z: p.z, yaw: this.cur?.poses.get(ref)?.yaw ?? null };
     };
-    this.pool.writeDynamic(offsetOf, this.ownRef());
-    this.shadowDirty = true;
-    this.lastAlpha = alpha;
+    const first = this.actedAt === 0;
+    this.actedAt = now;
+    this.actors.begin(dt, this.prev ? (now - this.tickAt) / 1000 : Infinity, this.boost, {
+      ground: (x, z) => groundZ(scene.terrain, x / sizeM, z / sizeM),
+      sea: scene.sea.level,
+      targetOf,
+      rate: this.rate,
+    });
+    // 最初のコマは、姿勢が決まる前に置いた形を置き直す
+    if (first) this.layout();
+    this.pool.writeDynamic(this.ownRef());
+    if (this.pool.dyn.length > 0) this.shadowDirty = true;
   }
+  private actedAt = 0;
 
   private onCameraMove(): void {
     if (this.pov) return;
@@ -819,9 +845,10 @@ export class WorldRenderer3D {
       const now = performance.now();
       if (!this.pool.built) this.watchLoad(now - this.lastFrameAt);
       this.pool.built = false;
+      const dt = (now - this.lastFrameAt) / 1000;
       this.lastFrameAt = now;
       const alpha = this.alphaNow(now);
-      if (this.prev && !(alpha === 1 && this.lastAlpha === 1)) this.writeDynamic(alpha);
+      this.act(alpha, now, dt);
       if (this.pov) this.updatePov(alpha);
       else this.controls.update();
       // 波・風・歩みの時間（描画の時間だけで動き、世界には触らない）

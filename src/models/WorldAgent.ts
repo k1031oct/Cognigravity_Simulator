@@ -155,6 +155,8 @@ export class WorldAgent {
   public y: number;
   /** 通れない地形を伝って歩いている間の覚え（space/Barriers。伝っていなければ null） */
   public detour: import('../engine/space/Barriers').Detour | null = null;
+  /** 直前の伝い歩きが輪になった手（1 右手・−1 左手・0 覚えなし）。輪にならずに伝い終えるか、行き先に着けば忘れる（space/Barriers） */
+  public loopHand: 1 | 0 | -1 = 0;
   public vx = 0;
   public vy = 0;
   public homeX: number;

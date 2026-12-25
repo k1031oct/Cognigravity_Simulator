@@ -1,0 +1,6 @@
+fin_nobarrier 3 fin_nobarrier 0
+fin_nosteep 3 fin_nosteep 0
+fin_nosand 3 fin_nosand 0
+b0_nosand 3 b0_nosand 0
+l4 1 l4_sand 0
+l6a 1 l6a_sand 0

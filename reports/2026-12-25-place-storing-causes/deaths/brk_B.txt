@@ -1,0 +1,91 @@
+# old_1001: 走行 5 本 ['old_1001_k11', 'old_1001_k12', 'old_1001_k13', 'old_1001_k14', 'old_1001_k15']
+# new_1001: 走行 5 本 ['new_1001_k11', 'new_1001_k12', 'new_1001_k13', 'new_1001_k14', 'new_1001_k15']
+# off-walk_1001: 走行 5 本 ['off-walk_1001_k11', 'off-walk_1001_k12', 'off-walk_1001_k13', 'off-walk_1001_k14', 'off-walk_1001_k15']
+# off-shift_1001: 走行 5 本 ['off-shift_1001_k11', 'off-shift_1001_k12', 'off-shift_1001_k13', 'off-shift_1001_k14', 'off-shift_1001_k15']
+# off-brace_storm_1001: 走行 5 本 ['off-brace_storm_1001_k11', 'off-brace_storm_1001_k12', 'off-brace_storm_1001_k13', 'off-brace_storm_1001_k14', 'off-brace_storm_1001_k15']
+
+## 山の民全員の体力の出入り（1人×1日=240拍あたり。n:は回数）
+cat | old_1001 | new_1001 | off-walk_1001 | off-shift_1001 | off-brace_storm_1001
+n:detourTick | 0.000 | 4386.308 | 0.000 | 4536.333 | 4026.795
+n:blocked | 0.000 | 1897.305 | 0.000 | 2055.694 | 2340.294
+AgentMotion:237 | 0.000 | -24.000 | -24.000 | -24.000 | -24.000
+AgentMotion:214 | -24.000 | 0.000 | 0.000 | 0.000 | 0.000
+AgentBehavior:57 | 20.700 | 17.600 | 20.270 | 17.607 | 17.553
+RecordedMedia:240 | -8.511 | -11.997 | -7.740 | -11.191 | -11.112
+AgentBehavior:102 | 2.825 | 5.276 | 3.273 | 4.743 | 5.423
+NativeMetabolism:335 | -3.956 | 0.000 | 0.000 | 0.000 | 0.000
+NativeMetabolism:343 | 0.000 | -3.309 | -3.224 | -3.819 | -3.288
+expo:cold | -1.213 | -2.709 | -3.035 | -1.046 | -2.473
+WorldProcesses:292 | 0.000 | -1.208 | -1.066 | -1.164 | -1.178
+WorldProcesses:291 | -1.117 | 0.000 | 0.000 | 0.000 | 0.000
+Exposure:447 | 0.000 | -0.588 | -0.611 | -0.095 | -0.530
+walk:mul | -0.141 | -0.339 | -0.121 | -0.375 | -0.346
+Vegetation:72 | 0.000 | 0.368 | 0.354 | 0.357 | 0.358
+info:grade | -0.110 | -0.228 | -0.090 | -0.261 | -0.237
+WorldAgent:697 | 0.000 | -0.140 | -0.116 | -0.172 | -0.192
+LearningCountermeasures:327 | -0.153 | -0.190 | -0.144 | -0.175 | -0.189
+WorldAgent:684 | 0.000 | -0.162 | -0.187 | -0.138 | -0.131
+WorldAgent:692 | -0.172 | 0.000 | 0.000 | 0.000 | 0.000
+Exposure:422 | -0.166 | 0.000 | 0.000 | 0.000 | 0.000
+WorldAgent:679 | -0.110 | 0.000 | 0.000 | 0.000 | 0.000
+walk:brace | 0.000 | -0.062 | -0.034 | -0.063 | 0.000
+ThreatSystem:390 | 0.000 | -0.051 | -0.036 | 0.000 | -0.040
+info:mist | -0.009 | -0.047 | -0.009 | -0.051 | -0.044
+Sight:183 | -0.047 | -0.044 | -0.029 | -0.044 | -0.035
+NecessityConcepts:65 | -0.004 | -0.013 | -0.029 | -0.005 | -0.019
+ConceptEmergence:250 | -0.007 | -0.002 | -0.017 | -0.003 | -0.004
+info:wind | -0.008 | -0.014 | -0.006 | -0.015 | -0.014
+Exposure:547 | 0.000 | 0.000 | 0.000 | 0.000 | -0.013
+info:medium | 0.013 | -0.006 | 0.009 | -0.008 | -0.011
+expo:storm | 0.000 | -0.007 | -0.002 | -0.007 | 0.000
+InformationPropagation:273 | -0.001 | -0.004 | -0.000 | -0.001 | -0.006
+BeastTalk:123 | -0.003 | -0.002 | -0.003 | -0.003 | -0.001
+SpatialCountermeasures:199 | 0.000 | 0.000 | 0.000 | 0.000 | -0.002
+人×拍 | 722584 | 658187 | 727120 | 675029 | 674411
+
+## 死者（走行あたり平均の人数と内訳）
+
+### old_1001: 死者 424 人（84.8/走行）
+死因 {'energy': 83.6, 'energy+threat': 1.2}
+帯 {2: 3.4, 3: 23.0, 4: 49.4, 5: 8.2, 6: 0.8}
+意図 上位 [('文化反抗：無所有を破りタイダルゾーンで活動', 42.8), ('干潮のタイダルゾーンへ下山', 23.6), ('濃霧に乗りタイダルゾーンへ入り込む', 14.4), ('無言の稜線で言語外共鳴', 2.4), ('潮が満ち、稜線へ帰ろうとしている', 0.8), ('白霧と共に境界へ霧水を恵む', 0.6)]
+体力切れ n=424 (84.8/走行): 年齢中央 746 寿命比中央 0.00 標高中央 50m 満腹中央 73.0 住まいまで中央 2290m 伝い歩き中に死亡 0.00 伴侶あり 0.00 生まれが走行中 0.12
+  lastDay の平均: AgentMotion:214 -13.46, RecordedMedia:240 -12.32, AgentBehavior:57 6.42, WorldProcesses:291 -0.84, expo:cold -0.84, WorldAgent:679 -0.50, NativeMetabolism:335 -0.37
+  life の平均: AgentMotion:214 -77.38, AgentBehavior:57 50.60, RecordedMedia:240 -42.87, NativeMetabolism:335 -9.60, WorldProcesses:291 -3.65, AgentBehavior:102 3.19, expo:cold -3.04, LearningCountermeasures:327 -0.77, WorldAgent:679 -0.72, WorldAgent:692 -0.54, walk:mul -0.40, info:grade -0.30
+残差の絶対値の最大 1.4406538184630335e-09
+
+### new_1001: 死者 546 人（109.2/走行）
+死因 {'energy': 108.0, 'energy+threat': 1.2}
+帯 {2: 2.8, 3: 30.8, 4: 62.0, 5: 12.8, 6: 0.8}
+意図 上位 [('文化反抗：無所有を破りタイダルゾーンで活動', 43.6), ('干潮のタイダルゾーンへ下山', 34.2), ('濃霧に乗りタイダルゾーンへ入り込む', 23.6), ('無言の稜線で言語外共鳴', 3.4), ('潮が満ち、稜線へ帰ろうとしている', 2.4), ('帰り着けず残留中(1周期目)・稜線へ帰ろうとしている', 0.8)]
+体力切れ n=546 (109.2/走行): 年齢中央 672 寿命比中央 0.00 標高中央 57m 満腹中央 72.7 住まいまで中央 2279m 伝い歩き中に死亡 0.04 伴侶あり 0.00 生まれが走行中 0.16
+  lastDay の平均: n:detourTick 2141.28, n:blocked 1160.04, RecordedMedia:240 -15.66, AgentMotion:237 -13.66, AgentBehavior:57 8.17, expo:cold -1.63, WorldProcesses:292 -0.99, NativeMetabolism:343 -0.62, AgentBehavior:102 0.55, WorldAgent:684 -0.31
+  life の平均: n:detourTick 10613.05, n:blocked 5328.05, AgentMotion:237 -67.91, AgentBehavior:57 49.14, RecordedMedia:240 -47.85, NativeMetabolism:343 -8.36, expo:cold -8.35, AgentBehavior:102 4.77, WorldProcesses:292 -3.78, Exposure:447 -1.53, Vegetation:72 1.10, walk:mul -0.86, LearningCountermeasures:327 -0.67, info:grade -0.61, WorldAgent:684 -0.55, WorldAgent:697 -0.47
+残差の絶対値の最大 1.289294004891417e-09
+
+### off-walk_1001: 死者 429 人（85.8/走行）
+死因 {'energy': 85.4, 'energy+threat': 0.4}
+帯 {2: 4.0, 3: 22.0, 4: 51.8, 5: 7.0, 6: 1.0}
+意図 上位 [('文化反抗：無所有を破りタイダルゾーンで活動', 39.8), ('干潮のタイダルゾーンへ下山', 23.4), ('濃霧に乗りタイダルゾーンへ入り込む', 19.2), ('無言の稜線で言語外共鳴', 2.6), ('潮が満ち、稜線へ帰ろうとしている', 0.4), ('白霧と共に境界へ霧水を恵む', 0.4)]
+体力切れ n=429 (85.8/走行): 年齢中央 818 寿命比中央 0.00 標高中央 56m 満腹中央 72.3 住まいまで中央 2486m 伝い歩き中に死亡 0.00 伴侶あり 0.00 生まれが走行中 0.10
+  lastDay の平均: AgentMotion:237 -13.96, RecordedMedia:240 -10.84, AgentBehavior:57 7.50, expo:cold -1.62, WorldProcesses:292 -0.92, WorldAgent:684 -0.45, NativeMetabolism:343 -0.39
+  life の平均: AgentMotion:237 -80.39, AgentBehavior:57 56.35, RecordedMedia:240 -39.57, expo:cold -9.06, NativeMetabolism:343 -8.08, WorldProcesses:292 -4.37, AgentBehavior:102 2.70, Exposure:447 -1.86, Vegetation:72 1.16, LearningCountermeasures:327 -0.73, WorldAgent:684 -0.69, walk:mul -0.41, info:grade -0.32
+残差の絶対値の最大 1.3569234624810633e-09
+
+### off-shift_1001: 死者 500 人（100.0/走行）
+死因 {'energy': 99.2, 'energy+threat': 0.8}
+帯 {2: 1.2, 3: 27.8, 4: 57.4, 5: 12.8, 6: 0.8}
+意図 上位 [('文化反抗：無所有を破りタイダルゾーンで活動', 43.8), ('干潮のタイダルゾーンへ下山', 27.4), ('濃霧に乗りタイダルゾーンへ入り込む', 23.2), ('潮が満ち、稜線へ帰ろうとしている', 1.6), ('無言の稜線で言語外共鳴', 1.6), ('白霧と共に境界へ霧水を恵む', 0.8)]
+体力切れ n=500 (100.0/走行): 年齢中央 674 寿命比中央 0.00 標高中央 55m 満腹中央 72.7 住まいまで中央 2286m 伝い歩き中に死亡 0.03 伴侶あり 0.00 生まれが走行中 0.16
+  lastDay の平均: n:detourTick 1845.46, n:blocked 1461.48, RecordedMedia:240 -16.20, AgentMotion:237 -14.53, AgentBehavior:57 7.99, WorldProcesses:292 -1.14, NativeMetabolism:343 -0.85, expo:cold -0.60, WorldAgent:684 -0.34, AgentBehavior:102 0.31
+  life の平均: n:detourTick 10484.16, n:blocked 6206.40, AgentMotion:237 -69.73, RecordedMedia:240 -48.25, AgentBehavior:57 46.90, NativeMetabolism:343 -10.69, AgentBehavior:102 4.32, WorldProcesses:292 -4.05, expo:cold -2.46, Vegetation:72 1.02, walk:mul -0.98, info:grade -0.71, LearningCountermeasures:327 -0.64, WorldAgent:697 -0.61, WorldAgent:684 -0.47
+残差の絶対値の最大 1.3580034874394187e-09
+
+### off-brace_storm_1001: 死者 519 人（103.8/走行）
+死因 {'energy': 102.8, 'energy+threat': 1.0}
+帯 {2: 1.2, 3: 30.4, 4: 58.2, 5: 12.6, 6: 1.4}
+意図 上位 [('文化反抗：無所有を破りタイダルゾーンで活動', 42.0), ('干潮のタイダルゾーンへ下山', 33.6), ('濃霧に乗りタイダルゾーンへ入り込む', 23.4), ('無言の稜線で言語外共鳴', 1.8), ('潮が満ち、稜線へ帰ろうとしている', 1.4), ('白霧と共に境界へ霧水を恵む', 0.4)]
+体力切れ n=519 (103.8/走行): 年齢中央 698 寿命比中央 0.00 標高中央 57m 満腹中央 73.6 住まいまで中央 2287m 伝い歩き中に死亡 0.03 伴侶あり 0.00 生まれが走行中 0.14
+  lastDay の平均: n:detourTick 1939.14, n:blocked 988.19, AgentMotion:237 -13.97, RecordedMedia:240 -13.01, AgentBehavior:57 8.22, expo:cold -1.43, WorldProcesses:292 -0.89, NativeMetabolism:343 -0.71, WorldAgent:684 -0.33, AgentBehavior:102 0.31, WorldAgent:697 -0.30
+  life の平均: n:detourTick 9954.95, n:blocked 5787.98, AgentMotion:237 -71.24, AgentBehavior:57 50.33, RecordedMedia:240 -44.51, NativeMetabolism:343 -8.94, expo:cold -8.29, AgentBehavior:102 3.97, WorldProcesses:292 -3.91, Exposure:447 -1.48, Vegetation:72 1.07, walk:mul -0.90, WorldAgent:697 -0.69, LearningCountermeasures:327 -0.67, info:grade -0.65, WorldAgent:684 -0.47
+残差の絶対値の最大 1.361755153084232e-09

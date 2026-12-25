@@ -5,6 +5,7 @@
  * 結晶に刻まれた知識を受け取る。知識は結晶という物に宿る（「海の民の知識レベル」のような集計値は持たない）。
  */
 
+import type { Point2D } from './types';
 import type { Hypothesis } from './LearningTypes';
 import { deepestPoint } from './Geography';
 
@@ -21,6 +22,14 @@ export interface GreatCrystal {
   x: number;
   y: number;
   records: CrystalRecord[];
+}
+
+/**
+ * 大結晶の場所。海の民は生まれつきこの場所を知っている（本能。2026-12-26 判断）。使うのは海の民の大結晶との同期
+ * （そばへ向かう行き先と、そばにいるかの判定）だけで、他の種族・他の振る舞いには広げない（構造確認 crystalStructureCheck C9）
+ */
+export function crystalPlace(c: GreatCrystal): Point2D {
+  return { x: c.x, y: c.y };
 }
 
 export function createGreatCrystal(): GreatCrystal {

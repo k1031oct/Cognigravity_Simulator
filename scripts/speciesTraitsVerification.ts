@@ -3,7 +3,8 @@
  * （docs/species-deviation-spec-2026-12-10.md・docs/food-ecology-spec-2026-12-10.md）
  *
  * - 種族の分布：知性は 海 < 人間 < 山、身体（体力の上限）は 山 < 人間 < 海、人間の幅がもっとも広い
- * - 深海の大結晶：確かめた知識を深みで預けた海の民から、深みにいる別の（知性の低い）海の民が受け取る。潮間帯にいる者は受け取らない
+ * - 深海の大結晶：確かめた知識を大結晶のそばで預けた海の民から、そばにいる別の（知性の低い）海の民が受け取る。
+ *   潮間帯にいる者も、深い所でも大結晶から離れた者も受け取らない
  * - 山の民の風化欲求：欲求が満たされると溜まり、満ちると務めより稜線を選び、潮間帯へ下りる衝動が抑えられる。稜線で霧を吸うと抜ける
  * - 欲求の対：一方が満たされると、対の充足が下がって渇きになり、W の向きによらず目的を生む
  * - 食性：海の民は海のバイオマスを、山の民は霧を食べて食料値を補い、人間の倉庫の食料は減らない。海の民の漁は人間の倉庫へ入らない
@@ -18,7 +19,8 @@ import { drawInnateIntellect } from '../src/models/IntellectEndowment';
 import { drawBody, meanSd, addMoment, type Moments } from '../src/models/SpeciesEndowment';
 import { VECTOR_DIMS, type Hypothesis } from '../src/models/LearningTypes';
 import { learningOf } from '../src/engine/LearningVectors';
-import { processGreatCrystal } from '../src/engine/GreatCrystal';
+import { atGreatCrystal, processGreatCrystal } from '../src/engine/GreatCrystal';
+import { crystalPlace } from '../src/models/GreatCrystalTypes';
 import { desireOf, satisfyDesire } from '../src/engine/Desires';
 import { nativePurposeTarget } from '../src/models/NativeSocialLife';
 import { feelsExcursionUrge } from '../src/models/NativeImpulses';
@@ -31,7 +33,7 @@ import { WorldConfigRepository } from '../src/repositories/WorldConfigRepository
 import { SimulationHistoryRepository } from '../src/repositories/SimulationHistoryRepository';
 import { runBeats } from './timescale/clock';
 
-import { homelandAtLevel, homelandX } from '../src/models/Geography';
+import { homelandAtLevel, homelandX, nearestAtLevel } from '../src/models/Geography';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) throw new Error(`検証失敗: ${message}`);
@@ -102,9 +104,15 @@ function crystalScenario(seed: number): string {
   const teacher = being(state, rng, 'abyssal', 0.4, 0.9);
   const learner = being(state, rng, 'abyssal', 0.6, 0.9);
   const ashore = being(state, rng, 'abyssal', 0.5, 0.5);
+  // 同期の条件は大結晶のそばにいること：預ける者と受け取る者は大結晶の所に置く
+  for (const a of [teacher, learner]) Object.assign(a, crystalPlace(state.greatCrystal));
+  // 深い段（0.88）でも大結晶から離れた海の民
+  const apart = being(state, rng, 'abyssal', 0.5, 0.88);
+  Object.assign(apart, nearestAtLevel(state.greatCrystal.x + 2, state.greatCrystal.y, 0.88));
+  assert(!atGreatCrystal(state, ashore) && !atGreatCrystal(state, apart), '離れた場所に置いたはずの海の民が大結晶のそばにいます');
   learner.intellect = 0.03;
   learningOf(teacher).hypotheses.push(knownHypothesis(state));
-  for (const a of [learner, ashore]) learningOf(a).problems.push({ vec: new Array(VECTOR_DIMS).fill(0), unit: 'murk', tick: 0, x: a.x, y: a.y, resolved: false });
+  for (const a of [learner, ashore, apart]) learningOf(a).problems.push({ vec: new Array(VECTOR_DIMS).fill(0), unit: 'murk', tick: 0, x: a.x, y: a.y, resolved: false });
   ashore.cycleState = 'excursion';
   // 預ける番 → 受け取る番（id でずれる番を一巡させる）
   for (let k = 0; k < 40; k++) {
@@ -115,7 +123,8 @@ function crystalScenario(seed: number): string {
   assert(state.greatCrystal.records.length === 1, `大結晶に知識が刻まれません: ${state.greatCrystal.records.length}`);
   const got = learner.learning!.hypotheses.find((h) => h.fromCrystal);
   assert(got !== undefined && got.counter === 'drink_mist_water', '深みの海の民が大結晶から知識を受け取りません');
-  assert(!ashore.learning!.hypotheses.some((h) => h.fromCrystal), '潮間帯にいる海の民が大結晶から受け取っています（深海への往復が条件）');
+  assert(!ashore.learning!.hypotheses.some((h) => h.fromCrystal), '潮間帯にいる海の民が大結晶から受け取っています（大結晶のそばにいることが条件）');
+  assert(!apart.learning!.hypotheses.some((h) => h.fromCrystal), '深い所でも大結晶から離れた海の民が受け取っています（大結晶のそばにいることが条件）');
   assert(learner.intellect < 0.1, '受け取った海の民の知性が上がっています（記録で補うだけ）');
   return `預け入れ ${st.crystalDeposits}・受け取り ${st.crystalReceipts}、受け取った海の民の知性 ${learner.intellect.toFixed(2)}・前評判 ${got!.prior.toFixed(2)}`;
 }
