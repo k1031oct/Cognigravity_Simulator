@@ -6,6 +6,7 @@
  */
 
 import * as THREE from 'three';
+import { groundZ } from '../../engine/render3d/PlacePlan';
 import type { Scene3D, Sky } from '../../engine/render3d/Scene3D';
 import { paintMoon } from '../MoonGlyph';
 import { GLSL_FOG, GLSL_NOISE, type SharedUniforms } from './Surfaces';
@@ -16,6 +17,8 @@ const MOON_DIST = 24000;
 const MOON_SIZE = 1500;
 /** 影の絵の一辺（画素） */
 const SHADOW_PX = 2048;
+/** 海の深さの絵を、地面の升より何倍細かくするか */
+const DEPTH_FINE = 4;
 
 const lerpColor = (out: THREE.Color, a: string, b: string, t: number): THREE.Color => out.set(a).lerp(new THREE.Color(b), Math.max(0, Math.min(1, t)));
 const smooth = (a: number, b: number, v: number): number => {
@@ -50,6 +53,7 @@ export class SkySea {
   private readonly hemi = new THREE.HemisphereLight('#b9c8d6', '#5d564a', 1);
   private readonly keyDir = new THREE.Vector3(0, 1, 0);
   private fogTex: ReturnType<typeof halfTexture> | null = null;
+  private depthKey = NaN;
   private nearTex: ReturnType<typeof halfTexture> | null = null;
   private farTex: ReturnType<typeof halfTexture> | null = null;
   private farOf: unknown = null;
@@ -200,7 +204,7 @@ void main() {
     const dusk = lerpColor(new THREE.Color(), '#c4ccd2', '#97a6c4', low);
     lerpColor(this.hemi.color, '#141b2b', '#4a5f8c', moonlit * 1.6).lerp(dusk, smooth(0, 0.35, day));
     lerpColor(this.hemi.groundColor, '#14161c', '#6d6a68', smooth(0, 0.5, day));
-    this.hemi.intensity = 1.5 + 0.9 * smooth(0, 0.35, day) + 0.3 * moonlit;
+    this.hemi.intensity = 1.6 + 1.25 * smooth(0, 0.35, day) + 0.3 * moonlit;
 
     this.own.uStars.value = (1 - day) * (1 - 0.7 * mist);
     this.own.uCloud.value = 0.45 + 0.5 * mist;
@@ -264,8 +268,16 @@ void main() {
   /** 海の深さを引くための地面の高さの絵（窓の中と、世界全体の粗いもの） */
   private applyDepth(s: Scene3D, sizeM: number): void {
     const t = s.terrain;
-    if (!this.nearTex) this.nearTex = halfTexture(t.cols, t.rows);
-    for (let i = 0; i < t.height.length; i++) this.nearTex.set(i, t.height[i], 0);
+    // 地形の面と同じなめらかな高さを、升を細かくして写す
+    let key = 0;
+    for (let i = 0; i < t.height.length; i += 7) key += t.height[i] * (i + 1);
+    if (!this.nearTex || key !== this.depthKey) {
+      this.depthKey = key;
+      const w = t.cols * DEPTH_FINE;
+      const h = t.rows * DEPTH_FINE;
+      this.nearTex ??= halfTexture(w, h);
+      for (let i = 0; i < w * h; i++) this.nearTex.set(i, groundZ(t, ((i % w) + 0.5) / w, (Math.floor(i / w) + 0.5) / h), 0);
+    }
     this.nearTex.tex.needsUpdate = true;
     this.own.uNear.value = this.nearTex.tex;
     const f = t.far;

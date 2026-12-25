@@ -27,21 +27,21 @@ interface Piece {
 const PIECES: Record<Species, readonly Piece[]> = {
   highlander: [
     { part: 'skin', material: SKIN, colors: [0x9a9793, 0xa8a49e, 0x8d8b8a, 0xb0a79d] },
-    { part: 'cloth', material: CLOTH, colors: [0xb5a68e, 0xa89a84, 0xc2b59f, 0x9c8f7c] },
-    { part: 'wrap', material: CLOTH, colors: [0xcabfab, 0xb8ab96, 0x9a8468, 0xd3cab9] },
+    { part: 'cloth', material: CLOTH, colors: [0x94866f, 0x877a66, 0x9f927c, 0x7d715f] },
+    { part: 'wrap', material: CLOTH, colors: [0xa89c87, 0x968a75, 0x7d6b54, 0xb3a997] },
     { part: 'hair', material: HAIR, colors: [0x9fb1bd, 0xb4c0c8, 0x8a9caa, 0xc6ced2] },
   ],
   human: [
     { part: 'skin', material: SKIN, colors: [0xb0795a, 0x9a6446, 0xc48f6e, 0x7d5139] },
-    { part: 'cloth', material: CLOTH, colors: [0xd6ccba, 0xc6b9a2, 0xb9b3a6, 0xcdbd9b] },
+    { part: 'cloth', material: CLOTH, colors: [0xb1a692, 0xa1957f, 0x958f82, 0xa89a7b] },
     { part: 'wrap', material: LEATHER, colors: [0x3a434e, 0x4a4038, 0x34404a, 0x574536, 0x2f3b3c] },
     { part: 'legs', material: CLOTH, colors: [0x6a6256, 0x59554f, 0x766a58] },
     { part: 'boot', material: LEATHER, colors: [0x3d3430, 0x4b3c31] },
     { part: 'hair', material: HAIR, colors: [0x3b2e27, 0x2a2523, 0x5a4130, 0x7a6a58, 0x8c8780] },
   ],
   abyssal: [
-    { part: 'skin', material: SKIN, colors: [0x76868c, 0x6a7b82, 0x839296, 0x627379] },
-    { part: 'torso', material: SKIN, colors: [0x76868c, 0x6a7b82, 0x839296, 0x627379] },
+    { part: 'skin', material: SKIN, colors: [0x78858a, 0x6d7a80, 0x848f92, 0x657278] },
+    { part: 'torso', material: SKIN, colors: [0x78858a, 0x6d7a80, 0x848f92, 0x657278] },
     { part: 'cloth', material: CLOTH, colors: [0x5a6044, 0x4c5540, 0x67684a] },
     { part: 'wrap', material: LEATHER, colors: [0x4f3f31, 0x5a4a37, 0x433a33] },
     { part: 'hair', material: HAIR, colors: [0x3f4a33, 0x4a5238, 0x343f31] },

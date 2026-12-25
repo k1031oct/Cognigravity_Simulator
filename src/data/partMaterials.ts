@@ -69,6 +69,7 @@ export const RENDER_MATERIALS: Record<MaterialId, RenderMaterial> = {
   fang: m('#ece6d6', 0.25, 0.1, 0.05, 0.1, 0.3),
 };
 
+const EYE: Partial<RenderMaterial> = { color: '#17110d', roughness: 0.12, surface: 'plain' };
 /** 種によって違う部位（「採取定義 id.モデルの部位 id」） */
 export const PART_MATERIAL_OVERRIDES: Record<string, Partial<RenderMaterial>> = {
   // 霧吸い苔：吸った霧が潮珀化した箇所が光る
@@ -89,13 +90,15 @@ export const PART_MATERIAL_OVERRIDES: Record<string, Partial<RenderMaterial>> = 
   // 鏡ウロコイワシ：鏡のような鱗
   'mirror_sardine.scale': { roughness: 0.05, metalness: 0.9, color: '#dfe7ea' },
   // 塩晶珊瑚
+  // 塩華アシ：綿毛の穂（毛の質感で描く）
+  'saltflower_reed.flower': { surface: 'fur', color: '#dcdfe0', roughness: 0.8 },
   'salt_coral.skeleton': { color: '#f0c9c0' },
   // 霧狼
   'mist_wolf.fur': { color: '#9aa3a8' },
   // 鋏鮫：頭部の上下一対の刃（平たく長い刃のつや）
   'scissor_shark.jaw_blade_upper': { color: '#d8d4c8', roughness: 0.15, metalness: 0.35 },
   'scissor_shark.jaw_blade_lower': { color: '#d8d4c8', roughness: 0.15, metalness: 0.35 },
-  'scissor_shark.skin': { color: '#4b5a63', roughness: 0.55 },
+  'scissor_shark.skin': { color: '#4b5a63', roughness: 0.5, surface: 'skin' },
   // 腹側や体の色（コンセプトアートの生物画）
   'scissor_shark.body': { color: '#9fa8a8', roughness: 0.6, surface: 'skin' },
   'scissor_shark.fin': { color: '#41505a', surface: 'skin' },
@@ -120,6 +123,8 @@ export const PART_MATERIAL_OVERRIDES: Record<string, Partial<RenderMaterial>> = 
   // 深淵の海竜・岩喰いの巨獣
   'abyss_wyrm.scale': { color: '#2c363c', metalness: 0.2, roughness: 0.55, emissive: '#2b6f8f', emissiveStrength: 0.06 },
   'rock_devourer.rock_hide': { color: '#66655c', roughness: 0.95, surface: 'stone' },
+  // 目：暗い瞳のつや
+  'white_serow.eye': EYE, 'rock_sheep.eye': EYE, 'forest_deer.eye': EYE, 'salt_goat.eye': EYE, 'mist_wolf.eye': { ...EYE, color: '#4a3b1c' }, 'salt_eel.eye': EYE, 'twobreath_crab.eye': EYE, 'abyss_wyrm.eye': { ...EYE, color: '#3d5a5c' },
   'rock_devourer.eye': { emissive: '#ffb347', emissiveStrength: 0.8 },
 };
 

@@ -7,8 +7,9 @@
 
 import * as THREE from 'three';
 import { primClass, type PrimBatch, type PrimClass, type PrimInstance, type RenderPlan } from '../../engine/render3d/PlanTypes';
-import { geometryFor } from './Geometries';
-import { surfaceMaterial, type SharedUniforms } from './Surfaces';
+import { geometryFor, geometryReady } from './Geometries';
+import type { Lod } from './MeshBuilder';
+import { shadowMaterial, surfaceMaterial, usesCards, type SharedUniforms } from './Surfaces';
 
 /** 補間で足元を動かす量と向きの差 */
 export interface Offset {
@@ -30,8 +31,9 @@ export interface LayoutView {
   own: string | null;
 }
 
-/** 細かい形で描く画面での大きさ（画素）の下限 */
-const HI_PX: Record<PrimClass, number> = { post: 1e9, creature: 40, person: 40, place: 34, tree: 170, goods: 40 };
+/** 間近の形・ふつうの形で描く、画面での大きさ（画素）の下限 */
+const NEAR_PX: Record<PrimClass, number> = { post: 1e9, creature: 230, person: 260, place: 150, tree: 520, goods: 200 };
+const MID_PX: Record<PrimClass, number> = { post: 1e9, creature: 40, person: 44, place: 30, tree: 95, goods: 40 };
 /** これより小さければ描かない（画素） */
 const MIN_PX: Record<PrimClass, number> = { post: 1.2, creature: 1, person: 0.4, place: 0.5, tree: 1, goods: 1.2 };
 
@@ -48,15 +50,26 @@ interface Entry {
   batch: PrimBatch;
   cls: PrimClass;
   material: THREE.MeshStandardMaterial;
-  hi: Level | null;
-  lo: Level | null;
+  shadow: THREE.MeshDepthMaterial;
+  /** 遠く・ふつう・間近 */
+  levels: [Level | null, Level | null, Level | null];
 }
+const LODS: readonly Lod[] = [0, 1, 2];
+/** 1回の選び直しで、新しい形を組むのに使う時間の目安（ms）。超えたら残りは次の回まで粗い形で描く */
+const BUILD_MS = 12;
 
 export class InstancePool {
   private readonly entries = new Map<string, Entry>();
   private live: Entry[] = [];
   /** 動く個体の形（補間とプレイヤー視点で書き直す所） */
   dyn: { mesh: THREE.InstancedMesh; i: number; n: PrimInstance; k: number }[] = [];
+
+  /** まだ細かい形にできていない個体がある（次のコマで続きを組む） */
+  pending = false;
+  /** 直前の選び直しで形を組んだ（そのコマの遅さを描画の重さと数えない） */
+  built = false;
+  /** 待たずに全部組む（撮影用） */
+  eager = false;
 
   constructor(private readonly scene: THREE.Scene, private readonly shared: SharedUniforms) {}
 
@@ -66,17 +79,17 @@ export class InstancePool {
     for (const b of plan.batches) {
       seen.add(b.key);
       let e = this.entries.get(b.key);
-      if (!e) this.entries.set(b.key, (e = { batch: b, cls: primClass(b.prim), material: surfaceMaterial(b.prim, b.material, this.shared), hi: null, lo: null }));
+      if (!e) this.entries.set(b.key, (e = { batch: b, cls: primClass(b.prim), material: surfaceMaterial(b.prim, b.material, this.shared), shadow: shadowMaterial(b.prim, usesCards(b.material), this.shared), levels: [null, null, null] }));
       e.batch = b;
       this.live.push(e);
     }
     for (const [k, e] of this.entries)
-      if (!seen.has(k)) for (const l of [e.hi, e.lo]) if (l) l.mesh.count = 0;
+      if (!seen.has(k)) for (const l of e.levels) if (l) l.mesh.count = 0;
   }
 
   /** 要る数が入る入れ物（足りなければ作り直す） */
-  private level(e: Entry, hi: boolean, need: number): Level {
-    const cur = hi ? e.hi : e.lo;
+  private level(e: Entry, lod: Lod, need: number): Level {
+    const cur = e.levels[lod];
     if (cur && cur.cap >= need) return cur;
     if (cur) {
       this.scene.remove(cur.mesh);
@@ -84,10 +97,11 @@ export class InstancePool {
       cur.mesh.dispose();
     }
     const cap = Math.max(8, 1 << Math.ceil(Math.log2(need)));
-    const src = geometryFor(e.batch.prim, hi);
+    const src = geometryFor(e.batch.prim, lod);
     // 頂点は束どうしで共有し、個体ごとの色と動きだけを束に持つ
     const geo = new THREE.BufferGeometry();
-    for (const name of ['position', 'normal', 'color', 'aRig']) geo.setAttribute(name, src.getAttribute(name));
+    for (const name of ['position', 'normal', 'color', 'aRig', 'uv']) geo.setAttribute(name, src.getAttribute(name));
+    geo.setIndex(src.getIndex());
     const look = new THREE.InstancedBufferAttribute(new Uint8Array(cap * 4), 4, true);
     look.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('iLook', look);
@@ -95,11 +109,11 @@ export class InstancePool {
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false;
     mesh.receiveShadow = true;
-    mesh.castShadow = hi || e.cls === 'tree' || e.cls === 'place' || e.cls === 'post';
+    mesh.customDepthMaterial = e.shadow;
+    mesh.castShadow = lod > 0 || e.cls === 'place' || e.cls === 'post';
     this.scene.add(mesh);
     const level = { mesh, look, cap };
-    if (hi) e.hi = level;
-    else e.lo = level;
+    e.levels[lod] = level;
     return level;
   }
 
@@ -107,32 +121,45 @@ export class InstancePool {
   layout(v: LayoutView): void {
     this.dyn = [];
     const { x: cx, y: cy, z: cz } = v.camera;
-    const near: PrimInstance[] = [];
-    const far: PrimInstance[] = [];
+    const lists: [PrimInstance[], PrimInstance[], PrimInstance[]] = [[], [], []];
+    let spent = 0;
+    this.pending = false;
     for (const e of this.live) {
-      near.length = 0;
-      far.length = 0;
+      for (const l of lists) l.length = 0;
       const k = e.batch.boost === 'none' ? 1 : v[e.batch.boost];
-      const hiPx = HI_PX[e.cls];
+      const nearPx = NEAR_PX[e.cls];
+      const midPx = MID_PX[e.cls];
       const minPx = MIN_PX[e.cls];
       for (const n of e.batch.instances) {
         const d = Math.max(0.5, Math.hypot(n.ax - cx, n.ay - cy, n.az - cz));
         const px = (sizeOf(e.cls, e.batch.prim, n) * k * v.pxPerRad) / d;
-        if (px < minPx) continue;
-        (px >= hiPx ? near : far).push(n);
+        if (px < (n.minPx ?? minPx)) continue;
+        lists[px >= nearPx ? 2 : px >= midPx ? 1 : 0].push(n);
       }
-      this.fill(e, true, near, k, v.own);
-      this.fill(e, false, far, k, v.own);
+      for (const lod of [2, 1] as const) {
+        if (lists[lod].length === 0 || geometryReady(e.batch.prim, lod)) continue;
+        if (this.eager || spent < BUILD_MS) {
+          const t0 = performance.now();
+          geometryFor(e.batch.prim, lod);
+          spent += performance.now() - t0;
+        } else {
+          this.pending = true;
+          for (const n of lists[lod]) lists[lod - 1].push(n);
+          lists[lod].length = 0;
+        }
+      }
+      for (const lod of LODS) this.fill(e, lod, lists[lod], k, v.own);
     }
+    this.built = spent > 4;
   }
 
-  private fill(e: Entry, hi: boolean, list: PrimInstance[], k: number, own: string | null): void {
+  private fill(e: Entry, lod: Lod, list: PrimInstance[], k: number, own: string | null): void {
     if (list.length === 0) {
-      const l = hi ? e.hi : e.lo;
+      const l = e.levels[lod];
       if (l) l.mesh.count = 0;
       return;
     }
-    const { mesh, look } = this.level(e, hi, list.length);
+    const { mesh, look } = this.level(e, lod, list.length);
     const arr = look.array as Uint8Array;
     list.forEach((n, i) => {
       if (n.ref) this.dyn.push({ mesh, i, n, k });
@@ -164,7 +191,8 @@ export class InstancePool {
 
   dispose(): void {
     for (const e of this.entries.values()) {
-      for (const l of [e.hi, e.lo]) l?.mesh.geometry.dispose();
+      for (const l of e.levels) l?.mesh.geometry.dispose();
+      e.shadow.dispose();
       e.material.dispose();
     }
     this.entries.clear();

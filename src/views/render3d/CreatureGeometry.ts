@@ -8,7 +8,7 @@
 
 import type * as THREE from 'three';
 import { creatureModelOf } from '../../data/creatureModels';
-import { MeshBuilder } from './MeshBuilder';
+import { MeshBuilder, type Lod } from './MeshBuilder';
 import { quadruped } from './CreatureQuadrupeds';
 import { crab, fish, serpent, shark, turtle } from './CreatureMarine';
 import { coral, fern, kelp, mangrove, moss, reed, tideGrass } from './Flora';
@@ -19,10 +19,10 @@ export interface Size {
   W: number;
 }
 
-export function creatureGeometry(id: string, part: string, hi: boolean): THREE.BufferGeometry {
+export function creatureGeometry(id: string, part: string, lod: Lod): THREE.BufferGeometry {
   const m = creatureModelOf(id);
   const s: Size = m ? { L: m.size.length, H: m.size.height, W: m.size.width } : { L: 1, H: 1, W: 1 };
-  const b = new MeshBuilder(hi);
+  const b = new MeshBuilder(lod);
   switch (id) {
     case 'white_serow':
     case 'rock_sheep':
