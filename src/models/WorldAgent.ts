@@ -318,9 +318,10 @@ export class WorldAgent {
    * 伴侶形成の蓄積（相手ごと、最大4人。docs/human-emergence-causal-repair-spec-2026-12-14.md 第1段階。MateBonds）。
    * x・y・seen は、その相手を最後に実際に見た（deedSee 以内にいた）場所とティック（見た記録がなければ seen＝-1）。注意（Attention）の基準になる。
    * offer は、本人の側の蓄積が閾値に達して「結びたい」と申し出たティック（申し出ていなければなし。MateConsent）。
-   * offerSeen は、本人がその相手の申し出の表れを知覚して覚えた最後のティック（知覚していなければなし。MateConsent.expressOffer）
+   * offerSeen は、本人がその相手の申し出の表れを知覚して覚えた最後のティック（知覚していなければなし。MateConsent.expressOffer）。
+   * missed は、本人が最後に見た場所に着いて、その相手を知覚できなかったティック（なければ未到着）。ある間はその場所へ向かわず、相手をまた実際に見たら消える（Attention.excursionDestination／MateBonds.markSeen）。記憶（蓄積・場所）は消さない
    */
-  public bondWith: { id: number; v: number; t: number; x: number; y: number; seen: number; offer?: number; offerSeen?: number }[] = [];
+  public bondWith: { id: number; v: number; t: number; x: number; y: number; seen: number; offer?: number; offerSeen?: number; missed?: number }[] = [];
   /** 伴侶との摩擦の蓄積（W4 の差と斥力で溜まり、W4 の絶対値と引力で抜ける。MateBonds） */
   public partnerStrain = 0;
   /** 職の需要の記憶（受けた依頼・見た不足。最大8件。JobDemand） */

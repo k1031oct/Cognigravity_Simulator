@@ -8,6 +8,7 @@
  *
  * 注意対象が見える距離（deedSee）以内で実際に知覚できていれば（既存の視界の定義。霧・遮蔽で見えなければ見えていない）、その相手の今の位置を移動の材料にする。見えていなければ
  * 現在位置は使わず、最後に実際に見た場所（bondWith の x・y・seen。主を覚えた山の民は主の最後に見た場所 awareX/Y）を使う。
+ * ただし行き先（excursionDestination）としては、本人がその場所に着いて相手を知覚できなければ、また実際に見るまでそこへは向かわない（bondWith の missed。記憶と注意対象の選び方は変えない）。
  * 全個体どうしの表や全人口の走査は持たない（見えているかの確認は注意対象の一人だけ）。乱数は使わない。
  *
  * 優先順位：潮・生理（帰還・採食の往復・生理の線以下）・老齢・沈殿葬・伴侶・採食・務め（nativePurposeTarget）はこれより前に来る。
@@ -19,6 +20,8 @@ import type { WorldAgent } from '../models/WorldAgent';
 import { infoDistance } from '../data/informationChannels';
 import { nearbyAgents } from './InformationPropagation';
 import { BOND_FADE_TICKS, markSeen } from './MateBonds';
+import { TARGET_PUSH_STOP } from '../models/AgentMotion';
+import { noteCausal } from './EmergenceMeter';
 import { noteAttention } from './AttentionMeter';
 import { perceivesPerson } from './InterpreterSense';
 import { noteSeenById } from './CopresenceMeter';
@@ -130,10 +133,23 @@ function pullTo(state: SimulationWorldState, a: WorldAgent, id: number): number 
 
 /**
  * 海の民の行き先の基準（越境中と、帰還・生理の線に当たらない故郷の周期）：注意対象がいて、見えていればその相手の今の位置、見えていなければ最後に見た場所。
- * 関係記憶がない時（または最後に見た場所の記録がない時）は null＝呼ぶ側の段の既存の形のまま（越境の帯・故郷の帯）
+ * 関係記憶がない時（または最後に見た場所の記録がない時）は null＝呼ぶ側の段の既存の形のまま（越境の帯・故郷の帯）。
+ * 見えていない相手の最後に見た場所に本人が着いた（押す力の止まる距離 TARGET_PUSH_STOP の内）のに知覚できなければ、記憶に missed を残し、
+ * また実際に見る（markSeen が消す）まで null。使うのは本人の位置・記憶・知覚だけで、相手が世界にいるかは調べない
  */
 export function excursionDestination(state: SimulationWorldState, a: WorldAgent): { x: number; y: number; visible: boolean; att: Attention } | null {
   const att = attentionOf(state, a);
   if (!att || att.kind !== 'bond' || !att.has) return null;
+  if (!att.visible) {
+    const e = a.bondWith.find((x) => x.id === att.id);
+    if (e) {
+      if (e.missed !== undefined) return null;
+      if (Math.hypot(att.x - a.x, att.y - a.y) <= TARGET_PUSH_STOP) {
+        e.missed = state.tick;
+        noteCausal(state, `attn:注意をやめた:最後に見た場所に着いて相手が見えなかった:${a.species}`);
+        return null;
+      }
+    }
+  }
   return { x: att.x, y: att.y, visible: att.visible, att };
 }

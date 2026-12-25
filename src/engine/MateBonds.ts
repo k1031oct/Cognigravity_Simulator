@@ -64,11 +64,12 @@ export function liveBondOf(state: SimulationWorldState, a: WorldAgent, id: numbe
   return e ? e.v * Math.exp(-(state.tick - e.t) / BOND_FADE_TICKS) : 0;
 }
 
-/** 相手を実際に見た：その場所とティックを覚える（見えている時だけ呼ぶ） */
-export function markSeen(state: SimulationWorldState, e: { x: number; y: number; seen: number }, o: { x: number; y: number }): void {
+/** 相手を実際に見た：その場所とティックを覚える（見えている時だけ呼ぶ）。前に最後に見た場所に着いて相手がいなかった記録（missed）は消す */
+export function markSeen(state: SimulationWorldState, e: { x: number; y: number; seen: number; missed?: number }, o: { x: number; y: number }): void {
   e.x = o.x;
   e.y = o.y;
   e.seen = state.tick;
+  delete e.missed;
 }
 
 /** 言葉・接触の履歴・信頼による偏り（0.56〜1.2） */

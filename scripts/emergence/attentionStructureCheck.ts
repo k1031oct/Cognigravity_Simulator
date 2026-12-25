@@ -10,6 +10,7 @@
  *  6. 主を覚えた山の民は、蓄積のより大きい別の相手が見えていても乗り換えない
  *  7. 関係記憶がなければ、越境先は既存の固定式のまま
  *  8. 故郷の周期の海の身体も、接触した相手に注意を向ける（帰還・生理の線が先。山の民の故郷の周期は変わらない。段の順）
+ *  9. 最後に見た場所に着いて相手を知覚できなければ、また見るまでそこへ向かわない（記憶は残る。世界に相手がいるかは読まない。越境中の海の民・山の民も同じ）
  * シード1000の Tick5 の個体を借り、位置・W・関係の記録を強制し、state.agents を一時的にその個体だけにして呼ぶ。終わりに全て戻す。
  */
 import { WorldConfigRepository } from '../../src/repositories/WorldConfigRepository';
@@ -32,6 +33,7 @@ import { attentionOf } from '../../src/engine/Attention';
 import { addBondProgress } from '../../src/engine/MateBonds';
 import { wForce } from '../../src/engine/WForces';
 import { infoDistance } from '../../src/data/informationChannels';
+import { TARGET_PUSH_STOP } from '../../src/models/AgentMotion';
 import type { WorldAgent } from '../../src/models/WorldAgent';
 import { runBeats, ticksPerBeat } from '../timescale/clock';
 
@@ -318,6 +320,92 @@ const excursion = (att: WorldAgent | null, e: ReturnType<typeof entry> | null, o
   const names = JUDGMENT_STAGES.map((s) => s.name);
   const i = names.indexOf(NEW);
   out.push(`   段の順：新しい段は「越境中」より後で「故郷の帯」の直前（越境中=${names.indexOf('越境中')}・新しい段=${i}・故郷の帯=${names.indexOf('故郷の帯')}）＝${ok(i >= 0 && names.indexOf('越境中') < i && i === names.indexOf('故郷の帯') - 1)}`);
+}
+
+// ── 9. 最後に見た場所に着いて相手がいなければ、そこへ向かうのをやめる ──
+{
+  const NEW = '接触した相手への注意（故郷の周期の海の身体）';
+  const PX = 0.30;
+  const PY = 0.52;
+  const GAVE = 'attn:注意をやめた:最後に見た場所に着いて相手が見えなかった:';
+  /** 記憶と本人の状態は持ち越し、位置だけ置き直して次のティックの判断を1回行う */
+  const step = (x: WorldAgent, px: number, py: number, others: WorldAgent[]): { x: number; y: number; stage: string } => {
+    state.tick++;
+    x.x = px; x.y = py; x.vx = 0; x.vy = 0;
+    x.lastCyclePhase = tideNow(x);
+    live([x, ...others]);
+    const felt = feltClimate(x, env);
+    const trace: JudgeTrace = { stage: '', ground: '' };
+    const p = decideOne({ agent: x, env, state, rng, tide: felt.tide, mist: felt.mist, body: bodyTermsOf(x) }, trace);
+    return { x: p.x, y: p.y, stage: trace.stage };
+  };
+  const setup = (x: WorldAgent, cycle: 'home' | 'excursion', o: WorldAgent): ReturnType<typeof entry> & { missed?: number } => {
+    [A, H, N1].forEach(reset);
+    x.cycleState = cycle; x.isRebel = false; x.age = 1;
+    if (cycle === 'excursion') x.excursionStart = state.tick;
+    const e = entry(o, 5, 1, PX, PY);
+    x.bondWith = [e];
+    return e;
+  };
+  const got = (d: { x: number; y: number; stage: string }): string => `得た (${d.x.toFixed(3)}, ${d.y.toFixed(3)})・段「${d.stage}」`;
+  const at = (d: { x: number; y: number }, p: { x: number; y: number }): boolean => near2(d, p);
+  const place = { x: PX, y: PY };
+  const farX = 0.5 + 1500 / sizeM;
+  const same = (e: ReturnType<typeof entry>, before: ReturnType<typeof entry>): boolean => e.v === before.v && e.t === before.t && e.x === before.x && e.y === before.y && e.seen === before.seen && e.id === before.id;
+
+  // (a)(b)(c)
+  H.x = farX; H.y = 0.5;
+  const e = setup(A, 'home', H);
+  const before = { ...e };
+  const c0 = causal(`${GAVE}abyssal`);
+  const a = step(A, PX, PY, [H]);
+  const count = causal(`${GAVE}abyssal`) - c0;
+  out.push(`9. (a) 最後に見た場所に着いて見えない→故郷の帯へ（${got(a)}・missed=${e.missed}（今のTick ${state.tick}）・記憶は ${A.bondWith.length} 件で v=${e.v} 場所 (${e.x}, ${e.y})・やめた +${count}）＝${ok(a.stage === '故郷の帯' && !at(a, place) && A.bondWith[0] === e && same(e, before) && e.missed === state.tick && count === 1)}`);
+  const missedAt = e.missed;
+  const b = step(A, 0.5, 0.5, [H]);
+  out.push(`   (b) その後また離れても、見えない間はそこへ戻らない（${got(b)}・missed=${e.missed}）＝${ok(b.stage === '故郷の帯' && !at(b, place) && e.missed === missedAt && causal(`${GAVE}abyssal`) - c0 === 1)}`);
+  H.x = 0.5 + 80 / sizeM;
+  const c1 = step(A, 0.5, 0.5, [H]);
+  const clearedOk = e.missed === undefined && !('missed' in e);
+  const seenAt = { x: H.x, y: H.y };
+  out.push(`   (c) 相手が80mで見える→今の位置へ（${got(c1)}）・missed は消える（${e.missed}）＝${ok(c1.stage === NEW && at(c1, H) && clearedOk)}`);
+  H.x = farX + 0.3;
+  const c2 = step(A, 0.7, 0.5, [H]);
+  out.push(`      その後また見えなくなれば、遠くの新しい最後に見た場所 (${seenAt.x.toFixed(3)}, ${seenAt.y.toFixed(3)}) へ向かう（${got(c2)}）＝${ok(c2.stage === NEW && at(c2, seenAt) && e.missed === undefined)}`);
+
+  // (d) 押す力の止まる距離のすぐ外
+  H.x = farX;
+  const e4 = setup(A, 'home', H);
+  const d = step(A, PX + TARGET_PUSH_STOP * 1.01, PY, [H]);
+  out.push(`   (d) 止まる距離 ${(TARGET_PUSH_STOP * sizeM).toFixed(1)}m のすぐ外（${(TARGET_PUSH_STOP * 1.01 * sizeM).toFixed(1)}m）ではまだ向かう（${got(d)}・missed=${e4.missed}）＝${ok(d.stage === NEW && at(d, place) && e4.missed === undefined)}`);
+
+  // (e) 相手が世界にいる（最後に見た場所から150mより遠い）時と、世界にいない時
+  const variant = (present: boolean) => {
+    H.x = PX + 400 / sizeM; H.y = PY;
+    const m = setup(A, 'home', H);
+    const others = present ? [H] : [];
+    const p = step(A, PX, PY, others);
+    const q = step(A, 0.5, 0.5, others);
+    return { p, q, missed: m.missed !== undefined };
+  };
+  const inW = variant(true);
+  const gone = variant(false);
+  out.push(`   (e) 相手が400m先に実在する時と世界にいない時で同じ判断（実在: ${got(inW.p)}→${got(inW.q)}・missed=${inW.missed}／不在: ${got(gone.p)}→${got(gone.q)}・missed=${gone.missed}）＝${ok(inW.missed && gone.missed && inW.p.stage === gone.p.stage && inW.q.stage === gone.q.stage && at(inW.p, gone.p) && at(inW.q, gone.q))}`);
+
+  // (f) 越境中の海の民（注意の段）と越境中の山の民（NativeWays.bandAim）
+  for (const [label, x, o] of [['海の民の越境中', A, H], ['山の民の越境中（bandAim）', H, A]] as [string, WorldAgent, WorldAgent][]) {
+    const saved = { g: x.genesis, r: x.ridgeReturnStart, es: x.excursionStart };
+    o.x = farX; o.y = 0.5;
+    const m = setup(x, 'excursion', o);
+    if (x.species === 'highlander') { x.genesis = 'climbed'; x.ridgeReturnStart = -1; }
+    const k0 = causal(`${GAVE}${x.species}`);
+    const first = step(x, 0.5, 0.5, [o]);
+    const arrive = step(x, PX, PY, [o]);
+    const later = step(x, 0.5, 0.5, [o]);
+    const k = causal(`${GAVE}${x.species}`) - k0;
+    out.push(`   (f) ${label}：着く前は最後に見た場所へ（${got(first)}）／着いて見えなければやめる（${got(arrive)}）／離れても戻らない（${got(later)}・missed=${m.missed}・やめた +${k}）＝${ok(at(first, place) && !at(arrive, place) && !at(later, place) && m.missed !== undefined && x.bondWith[0] === m && k === 1)}`);
+    x.genesis = saved.g; x.ridgeReturnStart = saved.r; x.excursionStart = saved.es;
+  }
 }
 
 // 戻す
