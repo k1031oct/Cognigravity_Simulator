@@ -1,0 +1,8 @@
+1000 21600 60 2965d13cbef32a85 {"highlander":110,"abyssal":116,"human":0} 23s
+1000 43200 120 f39af92cf4dcf3fc {"highlander":110,"abyssal":123,"human":0} 49s
+1000 64800 180 8778b9fb8f120945 {"highlander":113,"abyssal":129,"human":0} 76s
+1000 86400 240 d0c19c60786c3069 {"highlander":116,"abyssal":136,"human":0} 111s
+1598 21600 60 2025b7b5e103850e {"highlander":110,"abyssal":116,"human":0} 26s
+1598 43200 120 4366a013531c78bc {"highlander":110,"abyssal":123,"human":0} 54s
+1598 64800 180 d65de34e4e69fdfa {"highlander":113,"abyssal":129,"human":0} 84s
+1598 86400 240 0a6ea9200c04c100 {"highlander":117,"abyssal":136,"human":0} 117s

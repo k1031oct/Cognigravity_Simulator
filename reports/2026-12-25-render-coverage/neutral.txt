@@ -1,0 +1,4 @@
+{"seed":1000,"ticks":21600,"draw":true,"beat":60,"fingerprint":"2965d13cbef32a85","stateHash":"f11848853a305aa0","built":60,"checked":6,"sameAround":6,"samePlanTwice":6}
+{"seed":1598,"ticks":21600,"draw":true,"beat":60,"fingerprint":"2025b7b5e103850e","stateHash":"af94a914605c7167","built":60,"checked":6,"sameAround":6,"samePlanTwice":6}
+{"seed":1000,"ticks":21600,"draw":false,"beat":60,"fingerprint":"2965d13cbef32a85","stateHash":"f11848853a305aa0","built":0,"checked":0,"sameAround":0,"samePlanTwice":0}
+{"seed":1598,"ticks":21600,"draw":false,"beat":60,"fingerprint":"2025b7b5e103850e","stateHash":"af94a914605c7167","built":0,"checked":0,"sameAround":0,"samePlanTwice":0}

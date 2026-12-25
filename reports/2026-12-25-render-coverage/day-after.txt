@@ -1,0 +1,2 @@
+{"seed":1000,"ticks":86400,"sec":116,"ticksPerSec":745,"count":{"highlander":116,"abyssal":136,"human":0},"fingerprint":"d0c19c60786c3069"}
+{"seed":1598,"ticks":86400,"sec":121.4,"ticksPerSec":712,"count":{"highlander":117,"abyssal":136,"human":0},"fingerprint":"0a6ea9200c04c100"}
