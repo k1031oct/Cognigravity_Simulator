@@ -4,18 +4,18 @@
  */
 
 import type * as THREE from 'three';
-import { jitter, MeshBuilder } from './MeshBuilder';
+import { jitter, MeshBuilder, type Lod } from './MeshBuilder';
 
 const TAU = Math.PI * 2;
 
-export function goodsGeometry(kind: string, hi: boolean): THREE.BufferGeometry {
-  const b = new MeshBuilder(hi);
+export function goodsGeometry(kind: string, lod: Lod): THREE.BufferGeometry {
+  const b = new MeshBuilder(lod);
   const seg = b.seg(9, 5);
   switch (kind) {
     case 'basket':
       for (const [x, z, r] of [[0, 0, 0.42], [0.75, 0.35, 0.34], [-0.25, 0.8, 0.3]] as const) {
         b.loft([{ c: [x, 0, z], a: r * 0.7, shade: 0.6 }, { c: [x, r * 0.8, z], a: r, shade: 0.9 }, { c: [x, r * 1.25, z], a: r * 0.92 }, { c: [x, r * 1.1, z], a: r * 0.75, shade: 0.45 }], seg);
-        b.blob([x, r * 1.15, z], [r * 0.72, r * 0.28, r * 0.72], 0.25, 3, 0);
+        b.blob([x, r * 1.15, z], [r * 0.72, r * 0.28, r * 0.72], 0.25, 3, b.pick(3, 2, 0));
       }
       break;
     case 'jar':
@@ -24,8 +24,8 @@ export function goodsGeometry(kind: string, hi: boolean): THREE.BufferGeometry {
       break;
     case 'bundle':
       b.blob([0, 0.2, 0], [0.36, 0.24, 0.28], 0.18, 5);
-      b.blob([0.02, 0.46, 0.02], [0.1, 0.1, 0.09], 0.2, 6, 0);
-      b.blob([0.42, 0.12, 0.26], [0.18, 0.14, 0.16], 0.2, 7, 0);
+      b.blob([0.02, 0.46, 0.02], [0.1, 0.1, 0.09], 0.2, 6, b.pick(3, 2, 0));
+      b.blob([0.42, 0.12, 0.26], [0.18, 0.14, 0.16], 0.2, 7, b.pick(3, 2, 0));
       break;
     case 'carcass':
       // 横たわる獣の体
@@ -72,14 +72,14 @@ export function goodsGeometry(kind: string, hi: boolean): THREE.BufferGeometry {
       for (let i = 0; i < b.seg(10, 6); i++) {
         const a = (i / 10) * TAU;
         const r = 6 + 4 * jitter(14, i);
-        b.blob([Math.cos(a) * r, 0, Math.sin(a) * r], [2.2 + 2 * jitter(15, i), 1.4 + jitter(16, i), 2.2], 0.35, i, 0);
+        b.blob([Math.cos(a) * r, 0, Math.sin(a) * r], [2.2 + 2 * jitter(15, i), 1.4 + jitter(16, i), 2.2], 0.35, i, b.pick(3, 2, 0));
       }
       break;
     default:
       // 骨
       b.limb([-0.32, 0.05, 0], [0.32, 0.06, 0.04], 0.035, 0.03, 4);
-      b.blob([-0.34, 0.06, 0], [0.07, 0.05, 0.07], 0.2, 1, 0);
-      b.blob([0.34, 0.06, 0.04], [0.07, 0.05, 0.07], 0.2, 2, 0);
+      b.blob([-0.34, 0.06, 0], [0.07, 0.05, 0.07], 0.2, 1, b.pick(3, 2, 0));
+      b.blob([0.34, 0.06, 0.04], [0.07, 0.05, 0.07], 0.2, 2, b.pick(3, 2, 0));
       break;
   }
   return b.build();

@@ -18,6 +18,7 @@ import {
   bondLossStage,
   bondStage,
   funeralStage,
+  homeAttentionStage,
   homeStage,
   mistStage,
   rebelOverBondStage,
@@ -81,6 +82,7 @@ export const JUDGMENT_STAGES: readonly Stage[] = [
   { name: '稜線へ歩いて帰る途中', run: ridgeReturnStage },
   { name: '越境中', run: awayStage },
   { name: '霧', run: mistStage },
+  { name: '接触した相手への注意（故郷の周期の海の身体）', run: homeAttentionStage },
   { name: '故郷の帯', run: homeStage },
   { name: '人里の暮らし', run: settledStage },
 ];

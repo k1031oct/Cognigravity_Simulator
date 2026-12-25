@@ -1,0 +1,6 @@
+attention exit 0
+oneJudgment exit 0
+individual exit 0
+placeCapacity exit 0
+copresence exit 0
+nativeOrigin exit 0

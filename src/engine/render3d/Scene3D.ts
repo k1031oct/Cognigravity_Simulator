@@ -11,7 +11,6 @@ import type { SimulationWorldState } from '../../models/WorldState';
 import { computeEnvClocks } from '../../models/WorldState';
 import type { EnvClocks, Species } from '../../models/types';
 import { COARSE_COLS, COARSE_PER_X, COARSE_PER_Y, GROUND_COLS, GROUND_PER_X, GROUND_PER_Y, GROUND_ROWS, coarseIndex, groundIndex, spaceHash } from '../../models/SpaceTypes';
-import { bilinear } from '../../models/TerrainTypes';
 import { type BandId } from '../../data/biomes';
 import { activeGeography, bandAt, elementAt, GEO_COLS, GEO_PER_X, GEO_PER_Y, GEO_ROWS, homeland, pointInBands, type Geography } from '../../models/Geography';
 import { ECO_SPECIES } from '../../data/ecologyAndIndustries';
@@ -24,6 +23,7 @@ import {
 } from '../../data/placeModels';
 import { HARVEST_DEFINITIONS } from '../../data/harvestDefinitions';
 import { clamp } from '../../utils/math';
+import { groundSampler } from './Ground';
 import { WORLD_SPAN } from '../../data/worldScale';
 import { coverAt } from '../space/Vegetation';
 
@@ -220,6 +220,9 @@ export interface Scene3D {
     rows: number;
     cellWM: number;
     cellHM: number;
+    /** 窓の北西の角の升（世界の升で数えて） */
+    col0: number;
+    row0: number;
     height: readonly number[];
     /** 地面の升ごと（行×列）の帯域と表面の材 */
     surfaces: { band: BandId; material: string }[];
@@ -311,7 +314,15 @@ function fogOf(sky: Sky, density: number[], v: View): Fog {
 
 /* ─────────────────────── 置き場所と向き ─────────────────────── */
 
-const heightAt = (state: SimulationWorldState, x: number, y: number): number => bilinear(state.space.terrain.height, GROUND_COLS, GROUND_ROWS, x, y);
+/** 描画する地面の高さ（世界の判断が読む高さとは別。Ground.ts） */
+const samplers = new WeakMap<object, { tick: number; at: (gx: number, gy: number) => number }>();
+const heightAt = (state: SimulationWorldState, x: number, y: number): number => {
+  const h = state.space.terrain.height;
+  let s = samplers.get(h);
+  // 地面は掘り・堆積でゆっくり変わるので、Tick ごとに引き直す
+  if (!s || s.tick !== state.tick) samplers.set(h, (s = { tick: state.tick, at: groundSampler(h, GROUND_COLS, GROUND_ROWS) }));
+  return s.at(x * GROUND_PER_X, y * GROUND_PER_Y);
+};
 
 function upslopeYaw(state: SimulationWorldState, x: number, y: number): number {
   const e = 0.004;
@@ -634,6 +645,7 @@ export function buildScene3D(
     origin: { x: view.x, y: view.y },
     terrain: {
       cols: GROUND_PER_X, rows: GROUND_PER_Y, cellWM: state.scale.sizeM / GROUND_PER_X, cellHM: state.scale.sizeM / GROUND_PER_Y,
+      col0: Math.round(view.x * GROUND_PER_X), row0: Math.round(view.y * GROUND_PER_Y),
       height: crop(state.space.terrain.height, GROUND_COLS, GROUND_PER_X, GROUND_PER_Y, view),
       surfaces: Array.from({ length: GROUND_PER_Y * GROUND_PER_X }, (_, i) => {
         const band = bandAt(view.x + ((i % GROUND_PER_X) + 0.5) / GROUND_PER_X, view.y + (Math.floor(i / GROUND_PER_X) + 0.5) / GROUND_PER_Y);

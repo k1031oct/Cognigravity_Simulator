@@ -7,17 +7,20 @@ import type { GoodsInstance, PlaceInstance, Scene3D } from './Scene3D';
 import { CAVE_MODELS, DWELLING_MODELS, FACILITY_MODELS, RUIN_MODEL, SETTLEMENT_MODEL, type PlaceModel } from '../../data/placeModels';
 import { RENDER_MATERIALS, weatheredMaterial, type RenderMaterial } from '../../data/partMaterials';
 import type { MaterialId } from '../../data/materials';
+import { groundSampler } from './Ground';
 import { greyTint, hash01, rot, wetStep, WET_STEPS, type Batcher, type Prim } from './PlanTypes';
 
 const PLACE_MODELS: ReadonlyMap<string, PlaceModel> = new Map(
   [...Object.values(CAVE_MODELS), RUIN_MODEL, SETTLEMENT_MODEL, ...Object.values(FACILITY_MODELS), ...Object.values(DWELLING_MODELS)].map((m) => [m.id, m])
 );
 
-type Look = MaterialId | 'plank' | 'thatch' | 'canvas' | 'dark' | 'lamp' | 'tide_amber' | 'paving' | 'moss_roof';
+type Look = MaterialId | 'plank' | 'beam' | 'thatch' | 'canvas' | 'dark' | 'lamp' | 'tide_amber' | 'paving' | 'moss_roof';
 const base = RENDER_MATERIALS;
 const LOOKS: Partial<Record<Look, RenderMaterial>> = {
   /** 風雨にさらされた黒木の板（芯の黒木より明るい） */
   plank: { ...base.blackwood, color: '#6d5b49', roughness: 0.85 },
+  /** 柱・棟木の黒木（板より暗い） */
+  beam: { ...base.blackwood, color: '#40362d', roughness: 0.82 },
   thatch: { ...base.reed, color: '#8d7c5c', roughness: 0.95, surface: 'thatch' },
   canvas: { ...base.fur, color: '#b9ab91', roughness: 0.95, surface: 'cloth' },
   dark: { color: '#07090b', roughness: 1, metalness: 0, emissive: '#000000', emissiveStrength: 0, translucency: 0, wetDarken: 0, wearRoughen: 0, surface: 'plain' },
@@ -30,20 +33,20 @@ const LOOKS: Partial<Record<Look, RenderMaterial>> = {
 /** 場所ごとの部品と材 */
 const PARTS: Record<string, readonly [string, Look][]> = {
   shrine: [['wall', 'stone'], ['trim', 'paving'], ['glow', 'tide_amber']],
-  tavern: [['wall', 'plank'], ['trim', 'blackwood'], ['roof', 'thatch'], ['stone', 'paving'], ['glow', 'lamp'], ['dark', 'dark']],
-  clinic: [['wall', 'plank'], ['trim', 'blackwood'], ['roof', 'thatch'], ['stone', 'stone'], ['glow', 'lamp'], ['dark', 'dark']],
-  workshop: [['wall', 'plank'], ['trim', 'blackwood'], ['roof', 'plank'], ['stone', 'stone'], ['glow', 'lamp'], ['dark', 'dark']],
-  bellpost: [['wall', 'blackwood'], ['trim', 'plank'], ['roof', 'thatch'], ['bell', 'bone'], ['glow', 'lamp']],
+  tavern: [['wall', 'plank'], ['trim', 'beam'], ['roof', 'thatch'], ['stone', 'paving'], ['glow', 'lamp'], ['dark', 'dark']],
+  clinic: [['wall', 'plank'], ['trim', 'beam'], ['roof', 'thatch'], ['stone', 'stone'], ['glow', 'lamp'], ['dark', 'dark']],
+  workshop: [['wall', 'plank'], ['trim', 'beam'], ['roof', 'plank'], ['stone', 'stone'], ['glow', 'lamp'], ['dark', 'dark']],
+  bellpost: [['wall', 'beam'], ['trim', 'plank'], ['roof', 'thatch'], ['bell', 'bone'], ['glow', 'lamp']],
   market: [['wall', 'plank'], ['roof', 'canvas'], ['trim', 'reed'], ['glow', 'lamp']],
-  dwelling_human: [['wall', 'plank'], ['trim', 'blackwood'], ['roof', 'thatch'], ['stone', 'paving'], ['glow', 'lamp'], ['dark', 'dark']],
+  dwelling_human: [['wall', 'plank'], ['trim', 'beam'], ['roof', 'thatch'], ['stone', 'paving'], ['glow', 'lamp'], ['dark', 'dark']],
   dwelling_abyssal: [['wall', 'coral'], ['roof', 'shell'], ['glow', 'tide_amber'], ['dark', 'dark']],
-  dwelling_highlander: [['wall', 'stone'], ['roof', 'moss_roof'], ['trim', 'blackwood'], ['bell', 'bone'], ['glow', 'lamp'], ['dark', 'dark']],
+  dwelling_highlander: [['wall', 'stone'], ['roof', 'moss_roof'], ['trim', 'beam'], ['bell', 'bone'], ['glow', 'lamp'], ['dark', 'dark']],
   cave_natural_rock: [['wall', 'stone'], ['dark', 'dark']],
   cave_natural_tidal: [['wall', 'stone'], ['dark', 'dark']],
   cave_natural_sea: [['wall', 'coral'], ['dark', 'dark']],
-  cave_dug: [['wall', 'stone'], ['trim', 'blackwood'], ['dark', 'dark']],
+  cave_dug: [['wall', 'stone'], ['trim', 'beam'], ['dark', 'dark']],
   pit: [['wall', 'stone'], ['dark', 'dark']],
-  ruin: [['wall', 'stone'], ['roof', 'blackwood'], ['trim', 'paving']],
+  ruin: [['wall', 'stone'], ['roof', 'beam'], ['trim', 'paving']],
   settlement: [],
 };
 /** 部品の出る崩れの段の上限（これを超えたら描かない） */
@@ -58,17 +61,12 @@ function placeMaterial(look: Look, wet: number, wear: number): RenderMaterial {
   return m;
 }
 
-/** 場面の地面の高さ（m。升の中心の値を双一次でつなぐ。地形の面と同じ） */
+const samplers = new WeakMap<object, (gx: number, gy: number) => number>();
+/** 場面の地面の高さ（m。地形の面と同じ） */
 export function groundZ(t: Scene3D['terrain'], x: number, y: number): number {
-  const fx = Math.max(0, Math.min(t.cols - 1, x * t.cols - 0.5));
-  const fy = Math.max(0, Math.min(t.rows - 1, y * t.rows - 0.5));
-  const c = Math.min(t.cols - 2, Math.floor(fx));
-  const r = Math.min(t.rows - 2, Math.floor(fy));
-  const kx = fx - c;
-  const ky = fy - r;
-  const i = r * t.cols + c;
-  const h = t.height;
-  return (h[i] * (1 - kx) + h[i + 1] * kx) * (1 - ky) + (h[i + t.cols] * (1 - kx) + h[i + t.cols + 1] * kx) * ky;
+  let at = samplers.get(t.height);
+  if (!at) samplers.set(t.height, (at = groundSampler(t.height, t.cols, t.rows, t.col0, t.row0)));
+  return at(x * t.cols, y * t.rows);
 }
 
 export function placePlace(b: Batcher, p: PlaceInstance, terrain: Scene3D['terrain'], sizeM: number, seed: number, index: number): void {
@@ -119,8 +117,12 @@ export function placePlace(b: Batcher, p: PlaceInstance, terrain: Scene3D['terra
       const x = cx + Math.cos(a) * r;
       const z = cz + Math.sin(a) * r;
       const y = groundZ(terrain, x / sizeM, z / sizeM) + 0.02;
+      // 坂では、石の面を坂の向きに寝かせる
+      const gx = groundZ(terrain, (x + 1) / sizeM, z / sizeM) + 0.02 - y;
+      const gz = groundZ(terrain, x / sizeM, (z + 1) / sizeM) + 0.02 - y;
+      const slope = Math.hypot(gx, gz);
       const s = 0.75 + 0.55 * h;
-      b.add(key, 'g:slab', placeMaterial('paving', wet, wear), 'place', 'none', { x, y, z, yaw: h * 6.3, pitch: 0, sx: s, sy: s, sz: s, ax: x, ay: y, az: z, tint: greyTint(0.8 + 0.2 * h) });
+      b.add(key, 'g:slab', placeMaterial('paving', wet, wear), 'place', 'none', { x, y, z, yaw: slope > 0.03 ? Math.atan2(gz, gx) : h * 6.3, pitch: slope > 0.03 ? Math.atan(slope) : 0, sx: s, sy: s, sz: s, ax: x, ay: y, az: z, tint: greyTint(0.8 + 0.2 * h) });
     }
   }
   // 巣の気配：骨が散る

@@ -9,6 +9,7 @@
  *  5. 帰還中・生理の線以下では、注意より帰還が優先される（越境先・W接近とも）
  *  6. 主を覚えた山の民は、蓄積のより大きい別の相手が見えていても乗り換えない
  *  7. 関係記憶がなければ、越境先は既存の固定式のまま
+ *  8. 故郷の周期の海の身体も、接触した相手に注意を向ける（帰還・生理の線が先。山の民の故郷の周期は変わらない。段の順）
  * シード1000の Tick5 の個体を借り、位置・W・関係の記録を強制し、state.agents を一時的にその個体だけにして呼ぶ。終わりに全て戻す。
  */
 import { WorldConfigRepository } from '../../src/repositories/WorldConfigRepository';
@@ -23,6 +24,8 @@ import { moveAgent } from '../../src/models/AgentMotion';
 import { beginReactions } from '../../src/engine/ReactionMove';
 import { levelOf, nearestAtLevel } from '../../src/models/Geography';
 import { bodyTermsOf } from '../../src/models/BodyTerms';
+import { decideOne, JUDGMENT_STAGES, type JudgeTrace } from '../../src/models/OneJudgment';
+import { homeAttentionStage } from '../../src/models/BandStages';
 import { feltClimate } from '../../src/engine/space/Perception';
 import { SeededRandom } from '../../src/utils/prng';
 import { attentionOf } from '../../src/engine/Attention';
@@ -245,6 +248,76 @@ const excursion = (att: WorldAgent | null, e: ReturnType<typeof entry> | null, o
   N1.x = 0.5 + 2000 / sizeM; // N1 も見えなくなる
   const t4 = decideAgentTarget(H, env, state, rng);
   out.push(`   場所を覚えた山の民：注意対象 #${N1.id}（蓄積最大）が60mで見えていればその今の位置（得た (${t3.x.toFixed(3)}, ${t3.y.toFixed(3)})・#${N1.id} は (${(0.5 + 60 / sizeM).toFixed(3)}, 0.5)）＝${ok(Math.abs(t3.x - (0.5 + 60 / sizeM)) < 1e-9)}／見えない時は覚えた場所 (0.40, 0.5)（得た (${t4.x.toFixed(3)}, ${t4.y.toFixed(3)})）＝${ok(t4.x === 0.40 && t4.y === 0.5)}`);
+}
+
+// ── 8. 故郷の周期の接触した相手への注意 ──
+{
+  const NEW = '接触した相手への注意（故郷の周期の海の身体）';
+  const ctxOf = (x: WorldAgent) => {
+    const felt = feltClimate(x, env);
+    return { agent: x, env, state, rng, tide: felt.tide, mist: felt.mist, body: bodyTermsOf(x) };
+  };
+  const decide = (x: WorldAgent): { x: number; y: number; stage: string } => {
+    const trace: JudgeTrace = { stage: '', ground: '' };
+    const p = decideOne(ctxOf(x), trace);
+    return { x: p.x, y: p.y, stage: trace.stage };
+  };
+  const atHome = (att: WorldAgent | null, e: ReturnType<typeof entry> | null, opt: { hw?: boolean; sat?: number; en?: number } = {}) => {
+    [A, H].forEach(reset);
+    state.tick++;
+    A.cycleState = 'home'; A.isRebel = false;
+    A.x = 0.5; A.y = 0.5; A.age = 1; A.satiety = opt.sat ?? 80; A.energy = opt.en ?? 80;
+    A.lastCyclePhase = tideNow(A);
+    if (att && e) A.bondWith = [e];
+    if (opt.hw) A.homeward = { start: state.tick - 1, reason: '潮が引いた', reached: -1, ate: 0, stranded: 0, gateOk: true, energyLine: false, startCls: '通常・伴侶なし' } as never;
+    live([A, H]);
+    const d = decide(A);
+    return { ...d, home: homePoint(A) };
+  };
+  const toHome = (d: ReturnType<typeof atHome>): boolean => d.stage === '故郷の帯' && near2(d, d.home) && !near2(d, H);
+  const got = (d: { x: number; y: number; stage: string }): string => `得た (${d.x.toFixed(3)}, ${d.y.toFixed(3)})・段「${d.stage}」`;
+  H.x = 0.5 + 1500 / sizeM; H.y = 0.5;
+  const far = atHome(H, entry(H, 5, 1, 0.30, 0.52));
+  out.push(`8. 故郷の周期：相手が1500m先で見えない→最後に見た場所 (0.30, 0.52) へ（${got(far)}。相手の今の位置 (${H.x.toFixed(3)}, 0.5) は使わない）＝${ok(far.stage === NEW && far.x === 0.30 && far.y === 0.52)}`);
+  H.x = 0.5 + 80 / sizeM; H.y = 0.5;
+  const near = atHome(H, entry(H, 5, 1, 0.30, 0.52));
+  out.push(`   80mで見えている→相手の今の位置（${got(near)}）＝${ok(near.stage === NEW && Math.abs(near.x - H.x) < 1e-12 && Math.abs(near.y - H.y) < 1e-12)}`);
+  const none = atHome(null, null);
+  out.push(`   関係記憶なし→故郷の帯へ（${got(none)}）＝${ok(toHome(none))}`);
+  const heldKey = (why: string): string => `attn:帰還・生理で注意を抑えた:故郷の行き先:${why}`;
+  for (const [label, opt, why] of [
+    ['帰ろうとしている（homeward）', { hw: true }, '潮'],
+    ['食料値10', { sat: 10 }, '生理の線（空腹）'],
+    ['体力30（40未満）', { en: 30 }, '生理の線（体力低下）'],
+  ] as [string, { hw?: boolean; sat?: number; en?: number }, string][]) {
+    const heldBefore = causal(heldKey(why));
+    const d = atHome(H, entry(H, 5, 1, 0.30, 0.52), opt);
+    const held = causal(heldKey(why)) - heldBefore;
+    out.push(`   ${label}→注意対象が80mで見えていても故郷の帯へ（${got(d)}・注意を抑えた:故郷の行き先:${why} +${held}）＝${ok(toHome(d) && held === 1)}`);
+  }
+  // 山の民の故郷の周期：新しい段は行き先を返さず、新しい段を外した時と同じ段・同じ行き先
+  const hlRun = (skip: boolean): { x: number; y: number; stage: string; own: unknown } => {
+    [A, H].forEach(reset);
+    state.tick++;
+    H.genesis = 'climbed'; H.age = 1; H.isRebel = false;
+    H.cycleState = 'home'; H.x = 0.5; H.y = 0.5; A.x = 0.5 + 80 / sizeM; A.y = 0.5;
+    H.lastCyclePhase = tideNow(H);
+    H.bondWith = [entry(A, 5, 1, 0.30, 0.52)];
+    live([H, A]);
+    const own = homeAttentionStage(ctxOf(H));
+    const s = JUDGMENT_STAGES.find((x) => x.name === NEW)! as { run: (c: ReturnType<typeof ctxOf>) => unknown };
+    const orig = s.run;
+    if (skip) s.run = () => null;
+    const d = decide(H);
+    s.run = orig;
+    return { ...d, own };
+  };
+  const withStage = hlRun(false);
+  const skipped = hlRun(true);
+  out.push(`   故郷の周期の山の民（形を成した身体・接触の蓄積あり）：新しい段は null（${ok(withStage.own === null)}）／決めた段は「${withStage.stage}」で、新しい段を外した時（「${skipped.stage}」）と同じ段・同じ行き先＝${ok(withStage.stage === skipped.stage && withStage.stage !== NEW && near2(withStage, skipped))}`);
+  const names = JUDGMENT_STAGES.map((s) => s.name);
+  const i = names.indexOf(NEW);
+  out.push(`   段の順：新しい段は「越境中」より後で「故郷の帯」の直前（越境中=${names.indexOf('越境中')}・新しい段=${i}・故郷の帯=${names.indexOf('故郷の帯')}）＝${ok(i >= 0 && names.indexOf('越境中') < i && i === names.indexOf('故郷の帯') - 1)}`);
 }
 
 // 戻す

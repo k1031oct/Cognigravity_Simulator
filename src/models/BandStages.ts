@@ -311,6 +311,17 @@ function bondForageAim(c: JudgeCtx): Point2D {
   return agent.mateSeen < 0 ? { x: agent.x, y: agent.y } : { x: agent.mateX, y: agent.mateY };
 }
 
+/** 注意対象への行き先（越境中と故郷の周期の共通）：見えていればその相手の今の位置、見えていなければ最後に見た場所。注意対象がなければ null。place は測定の名前だけ */
+function attentionAim(c: JudgeCtx, place: string, visibleIntent: string, lastSeenIntent: string): Point2D | null {
+  const { agent, state } = c;
+  const dest = excursionDestination(state, agent);
+  if (!dest) return null;
+  noteExcursionDestination(state, agent, dest.visible ? '見えている注意対象' : '最後に見た場所', dest.att, place);
+  agent.intent = dest.visible ? visibleIntent : lastSeenIntent;
+  groundFrom(dest.visible ? '知覚した対象' : '最後に見た場所');
+  return { x: dest.x, y: dest.y };
+}
+
 /** 越境中：（海の身体は濁りを浅瀬で潮珀として吐き、帰還中なら故郷の帯へ）注意対象の今の位置／最後に見た場所、なければ本人の今いる位置から越境の帯へ */
 export function awayStage(c: JudgeCtx): Point2D | null {
   const { agent, state, body } = c;
@@ -329,13 +340,8 @@ export function awayStage(c: JudgeCtx): Point2D | null {
   }
   // 帰還中でない越境中の行き先：実際に接触して蓄積した相手（注意対象）がいれば、見えていればその相手の今の位置、
   // 見えていなければその相手を最後に見た場所（全知で追わない）。関係記憶がなければ、本人の今いる所から四方で最も近い越境の帯の所へ
-  const dest = excursionDestination(state, agent);
-  if (dest) {
-    noteExcursionDestination(state, agent, dest.visible ? '見えている注意対象' : '最後に見た場所', dest.att);
-    agent.intent = dest.visible ? '越境先で、接触した相手（注意対象）のもとへ' : '越境先で、接触した相手を最後に見た場所へ';
-    groundFrom(dest.visible ? '知覚した対象' : '最後に見た場所');
-    return { x: dest.x, y: dest.y };
-  }
+  const aim = attentionAim(c, '越境先', '越境先で、接触した相手（注意対象）のもとへ', '越境先で、接触した相手を最後に見た場所へ');
+  if (aim) return aim;
   noteExcursionDestination(state, agent, '本人の今いる所から帯へ', null);
   agent.intent = agent.cycleState === 'stranded' ? `帰還失敗・残留中(${agent.strandedCycles}周期目)` : '満潮のタイダルゾーンへ越境';
   bumpIndividual(state, '5 行き先:越境した海の民:本人の今いる所から帯へ');
@@ -412,6 +418,23 @@ export function mistStage(c: JudgeCtx): Point2D | null {
   bumpIndividual(state, '5 行き先:霧水を恵む山の民:本人の今いる所から境界の高さへ');
   groundFrom('本人の今いる位置＋帯');
   return nearestAtLevel(agent.x, agent.y, 0.24);
+}
+
+/**
+ * 故郷の周期の海の身体の、接触した相手への注意（2026-12-25 ユーザー判断：海の民も故郷の周期で、実際に接触した相手に注意を向ける）。
+ * 順：帰還・生理の線 → 注意対象（見えていれば今の位置、見えていなければ最後に見た場所）→ 次の段（故郷の帯）。
+ * 生理の線をここで見るのは、故郷の周期の海の身体には帰還が始まらず（線の判定は越境中だけ）、homeStage で故郷の帯へ歩くことが
+ * そのまま食べに戻ることになるため。この段で行き先が決まった拍は homeStage を通らないので、大結晶との記憶振動の同期（濁り +0.14）も起きない
+ */
+export function homeAttentionStage(c: JudgeCtx): Point2D | null {
+  const { agent, state, body } = c;
+  if (body.homing !== 'seaFeed' || body.homeBandLevel === null || agent.cycleState !== 'home') return null;
+  if (agent.homeward || belowNativeLines(agent)) {
+    const reason = agent.homeward ? agent.homeward.reason : lineReason(agent);
+    noteExcursionHeld(state, agent, reason === '潮が引いた' ? '潮' : `生理の線（${reason}）`, '故郷の行き先');
+    return null;
+  }
+  return attentionAim(c, '故郷の行き先', '故郷の周期で、接触した相手（注意対象）のもとへ', '故郷の周期で、接触した相手を最後に見た場所へ');
 }
 
 /** 故郷の帯：本人の今いる所から四方で最も近い、故郷の帯の高さの所へ（稜線の砂絵・深海大結晶との同期は身体の共鳴） */
