@@ -61,6 +61,7 @@ import { processMissions } from './MissionSystem';
 import { moveThreats, processThreats } from './ThreatSystem';
 import { advanceBody, moveAgentFor } from '../models/AgentMotion';
 import { BEAT_SECONDS, DEFAULT_DAY_PACE, periodicDue } from '../data/timeScale';
+import { moveParked, ticksBeforeBeat, type ParkedOptions, type ParkedStats } from './ParkedMotion';
 import { activityOf, QUIET_STEPS, STEP_WIDTHS, takeBaseline, ticksToTake, type Activity } from './AdaptiveStep';
 import type { EnvClocks } from '../models/types';
 import { processWildPredators } from './WildPredators';
@@ -229,6 +230,23 @@ export class SimulationEngine {
       state.quietSteps = 0;
     }
     return { ...res, ticks, activity };
+  }
+
+  /**
+   * デバッグ用の早送り（個体パーキング。ParkedMotion）：次の拍の手前までをまとめて進めるか、拍の1 Tick を進める。limit を超えては進まない。
+   * 拍は step(1) と同じ暦秒・同じ処理で、まとめて進む分は移動と身体の連続の率だけ。画面のバッチ実行にはつないでいない
+   */
+  public stepParked(limit = Infinity, options?: Partial<ParkedOptions>, stats?: ParkedStats): StepResult & { ticks: number } {
+    const state = this.state;
+    const ticks = Math.min(limit, ticksBeforeBeat(state));
+    if (ticks < 1) return { ...this.step(1), ticks: 1 };
+    useGeography(state.worldSeed);
+    WorldAgent.currentTick = state.tick;
+    const held = holdManualBegin(state);
+    this.indexAgents();
+    moveParked(state, ticks, options, stats);
+    holdManualEnd(state, held);
+    return { chronicled: null, newCivilizationStarted: false, ticks };
   }
 
   /** 移動（個体・脅威）と身体の連続の率を進める */

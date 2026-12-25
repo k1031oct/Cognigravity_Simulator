@@ -30,7 +30,7 @@ export const FORCE_REFERENCE_SIDE_M = 1600;
 /** 目的地へ押す力が止まる距離（正規化座標。ワールドの広さで縮めていない） */
 export const TARGET_PUSH_STOP = 0.015;
 /** 伴侶への接近維持の強さ（1 Tick）と止まる距離（基準の広さの正規化座標）。W の引力による接近の上限・尺度にも使う */
-const PARTNER_HOLD_PULL = 0.0032 * MOTION_SCALE;
+export const PARTNER_HOLD_PULL = 0.0032 * MOTION_SCALE;
 export const PARTNER_HOLD_STOP = 0.022;
 /** 間合いの押し返しの強さ（1 Tick） */
 const SPACING_PUSH = 0.003 * MOTION_SCALE;
@@ -89,14 +89,22 @@ export function moveAgentFor(agent: WorldAgent, state: SimulationWorldState, tic
   }
 }
 /** 止まったとみなす速さと力（正規化座標／Tick。広さ 6,100m で 0.6mm/秒。残りの惰性は 3mm ほど）。力は丸め誤差の分だけ許す */
-const REST_SPEED = 1e-7;
-const REST_FORCE = 1e-12;
+export const REST_SPEED = 1e-7;
+export const REST_FORCE = 1e-12;
 
 /**
  * 動作 1 Tick 分の移動。
- * meter は拍の Tick だけ真：測定（力ごとの分解・反応の移動）は拍ごとの標本として数える
+ * meter は拍の Tick だけ真：測定（力ごとの分解・反応の移動）は拍ごとの標本として数える。
+ * around（間合いを見る相手。元の配列の順）と pace（目標へ歩く時の歩みの倍率）は早送り（engine/ParkedMotion）だけが渡す
  */
-export function moveAgent(agent: WorldAgent, state: SimulationWorldState, dtBeats: number, meter: boolean): void {
+export function moveAgent(
+  agent: WorldAgent,
+  state: SimulationWorldState,
+  dtBeats: number,
+  meter: boolean,
+  around?: readonly WorldAgent[],
+  pace: typeof bodyPace = bodyPace,
+): void {
   const plan = agent.motion;
   if (!plan) return;
   const kt = meter && agent.species === 'human' && agent.tooYoungToWork ? new KidTrace(agent) : null;
@@ -108,7 +116,7 @@ export function moveAgent(agent: WorldAgent, state: SimulationWorldState, dtBeat
   if (plan.rel > 0 && !agent.spatial.trapped && (dist > TARGET_PUSH_STOP || plan.leave)) {
     const ux = plan.leave ? plan.leave.x : (dx * plan.cos - dy * plan.sin) / dist;
     const uy = plan.leave ? plan.leave.y : (dy * plan.cos + dx * plan.sin) / dist;
-    const push = bodySpeed(agent) * plan.rel * bodyPace(state, agent, ux, uy, dist, dtBeats, false);
+    const push = bodySpeed(agent) * plan.rel * pace(state, agent, ux, uy, dist, dtBeats, false);
     agent.vx += ux * push;
     agent.vy += uy * push;
   }
@@ -126,7 +134,7 @@ export function moveAgent(agent: WorldAgent, state: SimulationWorldState, dtBeat
   const k = forceScale(state);
   const repel = agent.getRepulsion();
   const reach = minSpaceOf(0, 1, repel, k);
-  const near = state.agentGrid ? state.agentGrid.candidates(agent.x, agent.y, reach) : state.agents;
+  const near = around ?? (state.agentGrid ? state.agentGrid.candidates(agent.x, agent.y, reach) : state.agents);
   for (let i = 0; i < near.length; i++) {
     const o = near[i];
     if (o === agent || o === plan.partner || o.id === agent.partnerId) continue;
