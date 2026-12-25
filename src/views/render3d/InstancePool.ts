@@ -2,22 +2,16 @@
  * 描画の束（engine/render3d/RenderPlan）を InstancedMesh に置く。
  * - 遠近の描き分け：個体ごとに画面での大きさ（画素）を見て、近ければ細かい形・遠ければ粗い形に振り分け、点にも満たないものは描かない
  * - 遠景の拡大：見下ろしている時は人と動物を足元を中心に大きく描く（森の木は少しだけ。草と場所は実寸）
- * - 動く個体（人・人里の脅威）の行列だけを、補間した姿勢で書き直す
+ * - 動く個体（人・人里の脅威・近くの動物）の行列と動きの値だけを、毎コマ今の姿勢（Actors）で書き直す
  */
 
 import * as THREE from 'three';
 import { primClass, type PrimBatch, type PrimClass, type PrimInstance, type RenderPlan } from '../../engine/render3d/PlanTypes';
 import { geometryFor, geometryReady } from './Geometries';
 import type { Lod } from './MeshBuilder';
+import type { Actors, Posed } from './Actors';
+import { motionKind, usesPose } from './Motion';
 import { shadowMaterial, surfaceMaterial, usesCards, type SharedUniforms } from './Surfaces';
-
-/** 補間で足元を動かす量と向きの差 */
-export interface Offset {
-  dx: number;
-  dy: number;
-  dz: number;
-  dyaw: number;
-}
 
 export interface LayoutView {
   camera: THREE.Vector3;
@@ -44,6 +38,9 @@ const sizeOf = (cls: PrimClass, prim: string, n: PrimInstance): number =>
 interface Level {
   mesh: THREE.InstancedMesh;
   look: THREE.InstancedBufferAttribute;
+  /** 動きの値（Motion の iAnim・iPose）。草木・場所・物には無い */
+  anim: THREE.InstancedBufferAttribute | null;
+  pose: THREE.InstancedBufferAttribute | null;
   cap: number;
 }
 interface Entry {
@@ -55,14 +52,18 @@ interface Entry {
   levels: [Level | null, Level | null, Level | null];
 }
 const LODS: readonly Lod[] = [0, 1, 2];
+/** 台帳の動物を毎コマ動かす、画面での大きさ（画素）の下限。これより小さければ置き場所のまま */
+const ALIVE_PX = 7;
 /** 1回の選び直しで、新しい形を組むのに使う時間の目安（ms）。超えたら残りは次の回まで粗い形で描く */
 const BUILD_MS = 12;
 
 export class InstancePool {
   private readonly entries = new Map<string, Entry>();
   private live: Entry[] = [];
-  /** 動く個体の形（補間とプレイヤー視点で書き直す所） */
-  dyn: { mesh: THREE.InstancedMesh; i: number; n: PrimInstance; k: number }[] = [];
+  /** 動く個体の形（毎コマ書き直す所） */
+  dyn: { level: Level; i: number; n: PrimInstance; k: number }[] = [];
+
+  private readonly alive = new Set<PrimInstance>();
 
   /** まだ細かい形にできていない個体がある（次のコマで続きを組む） */
   pending = false;
@@ -71,7 +72,7 @@ export class InstancePool {
   /** 待たずに全部組む（撮影用） */
   eager = false;
 
-  constructor(private readonly scene: THREE.Scene, private readonly shared: SharedUniforms) {}
+  constructor(private readonly scene: THREE.Scene, private readonly shared: SharedUniforms, private readonly actors: Actors) {}
 
   apply(plan: RenderPlan): void {
     this.live = [];
@@ -105,6 +106,15 @@ export class InstancePool {
     const look = new THREE.InstancedBufferAttribute(new Uint8Array(cap * 4), 4, true);
     look.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('iLook', look);
+    const extra = (name: string): THREE.InstancedBufferAttribute => {
+      const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
+      a.setUsage(THREE.DynamicDrawUsage);
+      geo.setAttribute(name, a);
+      return a;
+    };
+    const posed = usesPose(motionKind(e.batch.prim));
+    const anim = posed ? extra('iAnim') : null;
+    const pose = posed ? extra('iPose') : null;
     const mesh = new THREE.InstancedMesh(geo, e.material, cap);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false;
@@ -112,7 +122,7 @@ export class InstancePool {
     mesh.customDepthMaterial = e.shadow;
     mesh.castShadow = lod > 0 || e.cls === 'place' || e.cls === 'post';
     this.scene.add(mesh);
-    const level = { mesh, look, cap };
+    const level: Level = { mesh, look, anim, pose, cap };
     e.levels[lod] = level;
     return level;
   }
@@ -120,6 +130,7 @@ export class InstancePool {
   /** 今のカメラで、描く個体と形の細かさを選び直して置く */
   layout(v: LayoutView): void {
     this.dyn = [];
+    this.alive.clear();
     const { x: cx, y: cy, z: cz } = v.camera;
     const lists: [PrimInstance[], PrimInstance[], PrimInstance[]] = [[], [], []];
     let spent = 0;
@@ -134,7 +145,9 @@ export class InstancePool {
         const d = Math.max(0.5, Math.hypot(n.ax - cx, n.ay - cy, n.az - cz));
         const px = (sizeOf(e.cls, e.batch.prim, n) * k * v.pxPerRad) / d;
         if (px < (n.minPx ?? minPx)) continue;
-        lists[px >= nearPx ? 2 : px >= midPx ? 1 : 0].push(n);
+        const lod = px >= nearPx ? 2 : px >= midPx ? 1 : 0;
+        lists[lod].push(n);
+        if (n.ref || (n.wander && px >= ALIVE_PX)) this.alive.add(n);
       }
       for (const lod of [2, 1] as const) {
         if (lists[lod].length === 0 || geometryReady(e.batch.prim, lod)) continue;
@@ -159,34 +172,44 @@ export class InstancePool {
       if (l) l.mesh.count = 0;
       return;
     }
-    const { mesh, look } = this.level(e, lod, list.length);
+    const level = this.level(e, lod, list.length);
+    const { mesh, look, anim, pose } = level;
     const arr = look.array as Uint8Array;
     list.forEach((n, i) => {
-      if (n.ref) this.dyn.push({ mesh, i, n, k });
-      compose(mesh.instanceMatrix.array as Float32Array, i, n, k, null, own !== null && n.ref === own);
+      const at = this.alive.has(n) ? this.actors.pose(n) : null;
+      if (at) this.dyn.push({ level, i, n, k });
+      compose(mesh.instanceMatrix.array as Float32Array, i, n, k, at, own !== null && n.ref === own);
+      if (anim && pose) writePose(anim.array as Float32Array, pose.array as Float32Array, i, at, n);
       const t = n.tint ?? 0xffffff;
       arr[i * 4] = t >> 16;
       arr[i * 4 + 1] = (t >> 8) & 255;
       arr[i * 4 + 2] = t & 255;
-      arr[i * 4 + 3] = n.moving ? 255 : 0;
+      arr[i * 4 + 3] = at ? Math.round(at.talk * 255) : 0;
     });
     mesh.count = list.length;
     mesh.instanceMatrix.needsUpdate = true;
     look.needsUpdate = true;
+    if (anim) anim.needsUpdate = true;
+    if (pose) pose.needsUpdate = true;
   }
 
-  /** 動く個体の形だけを、補間した姿勢で書き直す */
-  writeDynamic(offsetOf: (ref: string) => Offset | null, own: string | null): void {
-    const touched = new Set<THREE.InstancedMesh>();
-    const offs = new Map<string, Offset | null>();
-    for (const d of this.dyn) {
-      const ref = d.n.ref!;
-      let off = offs.get(ref);
-      if (off === undefined) offs.set(ref, (off = offsetOf(ref)));
-      compose(d.mesh.instanceMatrix.array as Float32Array, d.i, d.n, d.k, off, own !== null && ref === own);
-      touched.add(d.mesh);
+  /** 動く個体の形だけを、今の姿勢で書き直す */
+  writeDynamic(own: string | null): void {
+    const touched = new Set<Level>();
+    for (const { level, i, n, k } of this.dyn) {
+      const at = this.actors.pose(n);
+      if (!at) continue;
+      compose(level.mesh.instanceMatrix.array as Float32Array, i, n, k, at, own !== null && n.ref === own);
+      if (level.anim && level.pose) writePose(level.anim.array as Float32Array, level.pose.array as Float32Array, i, at, n);
+      (level.look.array as Uint8Array)[i * 4 + 3] = Math.round(at.talk * 255);
+      touched.add(level);
     }
-    for (const m of touched) m.instanceMatrix.needsUpdate = true;
+    for (const l of touched) {
+      l.mesh.instanceMatrix.needsUpdate = true;
+      l.look.needsUpdate = true;
+      if (l.anim) l.anim.needsUpdate = true;
+      if (l.pose) l.pose.needsUpdate = true;
+    }
   }
 
   dispose(): void {
@@ -199,31 +222,41 @@ export class InstancePool {
   }
 }
 
+/** 動きの値を書く。動かさない個体（遠くの動物）は、位置の種だけを変えて立たせておく */
+function writePose(anim: Float32Array, pose: Float32Array, i: number, at: Posed | null, n: PrimInstance): void {
+  const o = i * 4;
+  if (at) {
+    for (let q = 0; q < 4; q++) {
+      anim[o + q] = at.anim[q];
+      pose[o + q] = at.pose[q];
+    }
+    return;
+  }
+  anim[o] = (n.wander?.seed ?? 0) % 64;
+  anim[o + 1] = 0;
+  anim[o + 2] = n.wander?.kind === 'swim' ? 0.5 : 0;
+  anim[o + 3] = 0;
+  pose.fill(0, o, o + 4);
+}
+
 /**
- * 1つの形の置き方を行列に書く。k は遠景の拡大、off は補間で足元を動かす量と向きの差（足元を中心に回す）。
+ * 1つの形の置き方を行列に書く。k は遠景の拡大、at は今の姿勢（なければ置き場所のまま）。
  * hidden はプレイヤー視点の対象自身の身体（大きさ 0 で描かない）
  */
-function compose(out: Float32Array, i: number, n: PrimInstance, k: number, off: Offset | null, hidden: boolean): void {
-  let rx = (n.x - n.ax) * k;
-  let rz = (n.z - n.az) * k;
-  let yaw = n.yaw;
-  let ax = n.ax;
-  let ay = n.ay;
-  let az = n.az;
-  if (off) {
-    const c = Math.cos(off.dyaw);
-    const s = Math.sin(off.dyaw);
-    [rx, rz] = [rx * c - rz * s, rx * s + rz * c];
-    yaw += off.dyaw;
-    ax += off.dx;
-    ay += off.dy;
-    az += off.dz;
-  }
+function compose(out: Float32Array, i: number, n: PrimInstance, k: number, at: Posed | null, hidden: boolean): void {
+  // 動く個体の形は足元が中心（n.x = n.ax）なので、位置をそのまま置き換えられる
+  const rx = at ? 0 : (n.x - n.ax) * k;
+  const rz = at ? 0 : (n.z - n.az) * k;
+  const yaw = at ? at.yaw : n.yaw;
+  const pitch = at ? at.pitch : n.pitch;
+  const ax = at ? at.x : n.ax;
+  const ay = at ? at.y : n.ay;
+  const az = at ? at.z : n.az;
   // 場面の yaw は +X → +Z（海の方）に回る
   const c = Math.cos(yaw);
   const s = Math.sin(yaw);
-  const cp = Math.cos(n.pitch);
-  const sp = Math.sin(n.pitch);
+  const cp = Math.cos(pitch);
+  const sp = Math.sin(pitch);
   const sx = hidden ? 0 : n.sx * k;
   const sy = hidden ? 0 : n.sy * k;
   const sz = hidden ? 0 : n.sz * k;
@@ -241,7 +274,7 @@ function compose(out: Float32Array, i: number, n: PrimInstance, k: number, off: 
   out[o + 10] = c * sz;
   out[o + 11] = 0;
   out[o + 12] = ax + rx;
-  out[o + 13] = ay + (n.y - n.ay) * k;
+  out[o + 13] = at ? ay : ay + (n.y - n.ay) * k;
   out[o + 14] = az + rz;
   out[o + 15] = 1;
 }

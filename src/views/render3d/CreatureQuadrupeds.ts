@@ -5,6 +5,7 @@
  */
 
 import { cellOf } from './FoliageTexture';
+import { creatureModelOf } from '../../data/creatureModels';
 import { jitter, type MeshBuilder, mix, type Ring, type V3, wobble } from './MeshBuilder';
 import { plantFur, Sculpt } from './Sculpt';
 import type { Size } from './CreatureGeometry';
@@ -125,6 +126,30 @@ export function quadruped(b: MeshBuilder, id: string, part: string, s: Size): vo
       fangs(b, id, f, s, headC, nose);
       return;
   }
+}
+
+/** 食む時の首の下げ（ラジアン）と、尾の振りの強さ */
+const GRAZE: Record<string, number> = { white_serow: 1.6, forest_deer: 1.55, rock_sheep: 1.3, salt_goat: 1.4, mist_wolf: 0.55, rock_devourer: 0.3 };
+const TAIL: Record<string, number> = { mist_wolf: 0.8, rock_devourer: 0.5 };
+
+/** 関節の位置（Motion の uRig。body() の脚の骨と揃える）。四つ足でなければ null */
+export function quadRig(id: string): number[] | null {
+  const f = FRAMES[id];
+  const m = creatureModelOf(id);
+  if (!f || !m) return null;
+  const { length: L, height: H, width: W } = m.size;
+  const dv = f.deep * H;
+  const yc = f.back * H - dv;
+  const a = footX(true, L);
+  const h = footX(false, L);
+  return [
+    a - 0.02 * L, yc - dv * 0.1, a + 0.004 * L, H * 0.225,
+    a - 0.002 * L, H * 0.065, h + 0.01 * L, yc,
+    h - 0.038 * L, H * 0.245, h - 0.008 * L, H * 0.065,
+    f.neck[0] * L, f.neck[1] * H - f.neckR * H * 0.3, f.head[0] * L, f.head[1] * H,
+    L, H, W, GRAZE[id],
+    yc, -0.41 * L, yc - dv * 0.1, TAIL[id] ?? 1.2,
+  ];
 }
 
 const footX = (front: boolean, L: number): number => (front ? 0.21 : -0.31) * L;

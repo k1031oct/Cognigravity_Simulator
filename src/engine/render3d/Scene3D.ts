@@ -25,6 +25,11 @@ import { HARVEST_DEFINITIONS } from '../../data/harvestDefinitions';
 import { clamp } from '../../utils/math';
 import { groundSampler } from './Ground';
 import { WORLD_SPAN } from '../../data/worldScale';
+import type { JobId } from '../../data/ecologyAndIndustries';
+import { CHANNEL_DEFINITIONS } from '../../data/informationChannels';
+import type { WorldAgent } from '../../models/WorldAgent';
+import { loadKg } from '../space/Load';
+import type { PersonAct } from './PlanTypes';
 import { coverAt } from '../space/Vegetation';
 
 /*
@@ -145,8 +150,8 @@ export interface PersonInstance {
   id: number;
   /** 向き（ラジアン。0 = x の正、π/2 = 海の方）：進んでいる方向、止まっていれば目的の方向、なければ null */
   heading: number | null;
-  /** 歩いている・泳いでいるか（描画で手足を振る） */
-  moving: boolean;
+  /** 行い（描画の動作に使う。世界の状態から分かるものだけ） */
+  act: PersonAct;
 }
 
 /** 地面に置かれた物（世界の状態に在る物だけ） */
@@ -544,17 +549,60 @@ function placesOf(state: SimulationWorldState, sea: number): PlaceInstance[] {
 /** 人の足元の高さ（m）：陸は地面、水の中は海面の少し下（海の民はもっと深く）。手動確認モードの即時のカメラ位置でも使う */
 export function personZAt(state: SimulationWorldState, x: number, y: number, species: Species, sea: number): number {
   const ground = heightAt(state, x, y);
-  return ground < sea ? (species === 'abyssal' ? Math.max(ground, sea - 1.2) : sea - 0.6) : ground;
+  if (ground >= sea) return ground;
+  // 足の立つ浅さなら、海の底を歩いて渡る
+  if (species === 'abyssal') return Math.max(ground, sea - 1.2);
+  return sea - ground < WADE_M ? ground : sea - 0.6;
+}
+
+/** 人が歩いて渡れる水の深さ（m） */
+const WADE_M = 1;
+/** 話している相手とみなす距離（m。ふつうの声の届く範囲） */
+const TALK_M = CHANNEL_DEFINITIONS.voice.rangeM;
+/** 体を使う仕事の動作。ほかの職（商い・見張りなど）は、決まった動作を持たせない */
+const WORK_ACT: Partial<Record<JobId, 'dig' | 'gather' | 'craft'>> = {
+  miner: 'dig', farmer: 'dig', forester: 'dig', builder: 'dig',
+  fisher_hunter: 'gather', aquaculturist: 'gather', herder: 'gather',
+  food_preserver: 'craft', minter: 'craft', artisan: 'craft', apothecary: 'craft', weaponsmith: 'craft', salt_scraper: 'craft',
+};
+
+/** 人の行い：いまの拍に働いた・採った・話した・荷を負っていることだけを読む */
+function actsOf(state: SimulationWorldState, shown: readonly WorldAgent[], swims: (a: WorldAgent) => boolean): Map<number, PersonAct> {
+  const byId = new Map(shown.map((a) => [a.id, a]));
+  const out = new Map<number, PersonAct>();
+  for (const a of shown) {
+    const act: PersonAct = { swim: swims(a), burden: Math.min(1, Math.max(loadKg(state, a) / 30, a.energy < 25 ? 0.5 : 0)) };
+    const work = state.tick - a.atWorkTick <= 1 && a.job !== null ? WORK_ACT[a.workedJob ?? a.job] : undefined;
+    if (work) act[work] = true;
+    else if (a.provision && a.provision.worked > 0 && (a.provision.arrived ?? -1) >= 0) act.gather = true;
+    out.set(a.id, act);
+  }
+  // 話した相手がまだ声の届く所にいれば、互いの方へ顔を向け、話し手は身振りをする
+  for (const a of shown) {
+    for (const c of a.contacts) {
+      if (c.via !== 'talk' || state.tick - c.refreshed > 1) continue;
+      const o = byId.get(c.fromId);
+      if (!o || Math.hypot(o.x - a.x, o.y - a.y) * state.scale.sizeM > TALK_M) continue;
+      const [me, them] = [out.get(a.id)!, out.get(o.id)!];
+      me.lookAt ??= Math.atan2(o.y - a.y, o.x - a.x);
+      them.lookAt ??= Math.atan2(a.y - o.y, a.x - o.x);
+      them.talk = true;
+      break;
+    }
+  }
+  return out;
 }
 
 function peopleOf(state: SimulationWorldState, sea: number): PersonInstance[] {
   const v = homeView();
-  return state.agents.filter((a) => inView(v, a)).map((a) => {
+  const shown = state.agents.filter((a) => inView(v, a));
+  const acts = actsOf(state, shown, (a) => heightAt(state, a.x, a.y) < sea - (a.species === 'abyssal' ? 1.2 : WADE_M));
+  return shown.map((a) => {
     const z = personZAt(state, a.x, a.y, a.species, sea);
     const goal = a.trip ? (a.trip.phase === 'back' ? { x: a.trip.fromX, y: a.trip.fromY } : { x: a.trip.toX, y: a.trip.toY }) : a.foodSource ?? a.demandAt;
     const heading =
       Math.hypot(a.vx, a.vy) > 1e-7 ? Math.atan2(a.vy, a.vx) : goal && Math.hypot(goal.x - a.x, goal.y - a.y) > 1e-6 ? Math.atan2(goal.y - a.y, goal.x - a.x) : null;
-    return { species: a.species, x: a.x - v.x, y: a.y - v.y, z, indoors: a.spatial.placeId !== null, id: a.id, heading, moving: Math.hypot(a.vx, a.vy) > 1e-7 };
+    return { species: a.species, x: a.x - v.x, y: a.y - v.y, z, indoors: a.spatial.placeId !== null, id: a.id, heading, act: acts.get(a.id)! };
   });
 }
 
