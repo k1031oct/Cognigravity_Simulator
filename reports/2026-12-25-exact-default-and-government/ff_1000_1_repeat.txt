@@ -1,0 +1,2 @@
+exact シード 1000 日 1 人口 252 {"highlander":116,"abyssal":136,"human":0} 現れた 33 死亡 {"highlander":1,"abyssal":0,"human":0} 脅威の出現 2 傷 {"human":0,"abyssal":0,"highlander":6} d0c19c60786c3069 累計 56.7秒（拍の Tick 20.9秒）
+個体×Tick：毎 Tick で進めた 20207751、眠り 0、一歩 0

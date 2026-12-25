@@ -1,0 +1,4 @@
+fine シード 1001 日 1 人口 247 {"highlander":111,"abyssal":136,"human":0} 現れた 34 死亡 {"highlander":7,"abyssal":0,"human":0} 脅威の出現 1 傷 {"human":0,"abyssal":10,"highlander":0} 9010c5dc0d99723d 累計 215.5秒（拍の Tick 30.5秒）
+fine シード 1001 日 2 人口 257 {"highlander":106,"abyssal":151,"human":0} 現れた 59 死亡 {"highlander":22,"abyssal":0,"human":0} 脅威の出現 1 傷 {"human":0,"abyssal":10,"highlander":0} e278e900b670a0fb 累計 436.7秒（拍の Tick 54.8秒）
+fine シード 1001 日 3 人口 252 {"highlander":89,"abyssal":163,"human":0} 現れた 81 死亡 {"highlander":49,"abyssal":0,"human":0} 脅威の出現 3 傷 {"human":0,"abyssal":14,"highlander":8} 0f74773fa995764d 累計 700.3秒（拍の Tick 83.8秒）
+個体×Tick：毎 Tick で進めた 0、眠り 0、一歩 0
