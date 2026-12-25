@@ -7,8 +7,8 @@
 import type { Species } from './types';
 
 /** 食料の源泉：肉（狩った脅威）・バイオマス（海の藻場・霧・鉱物・潮珀など自然から直接）・自分の蓄え・家族の蓄え・買った・溜め場・施し */
-export type FoodSource = 'meat' | 'biomass' | 'stores' | 'kin' | 'bought' | 'cache' | 'charity';
-export const FOOD_SOURCES: readonly FoodSource[] = ['meat', 'biomass', 'stores', 'kin', 'bought', 'cache', 'charity'];
+export type FoodSource = 'meat' | 'biomass' | 'stores' | 'kin' | 'bought' | 'cache' | 'charity' | 'place';
+export const FOOD_SOURCES: readonly FoodSource[] = ['meat', 'biomass', 'stores', 'kin', 'bought', 'cache', 'charity', 'place'];
 export const FOOD_SOURCE_LABELS: Record<FoodSource, string> = {
   meat: '肉（狩り）',
   biomass: 'バイオマス（自然から直接）',
@@ -17,11 +17,12 @@ export const FOOD_SOURCE_LABELS: Record<FoodSource, string> = {
   bought: '買った',
   cache: '溜め場',
   charity: '施し',
+  place: '場所の蓄え',
 };
 
 export type FoodSourceStats = Record<Species, Record<FoodSource, number>>;
 
-const zeroSources = (): Record<FoodSource, number> => ({ meat: 0, biomass: 0, stores: 0, kin: 0, bought: 0, cache: 0, charity: 0 });
+const zeroSources = (): Record<FoodSource, number> => ({ meat: 0, biomass: 0, stores: 0, kin: 0, bought: 0, cache: 0, charity: 0, place: 0 });
 export const createFoodSourceStats = (): FoodSourceStats => ({ human: zeroSources(), abyssal: zeroSources(), highlander: zeroSources() });
 
 type Counts = Record<Species, number>;
@@ -39,6 +40,9 @@ export interface ThreatEncounterStats {
   talkViaInterpreter: number;
   /** 脅威に傷を負わされた（襲われた人の種族、のべ） */
   hitsOn: Counts;
+  /** 植生が和らげた傷（体力）・開けた場所で単独の気づかない者が受けた致命打（のべ） */
+  shielded: Counts;
+  fatal: Counts;
   /** 獲物を求めて脅威へ向かった狩り（狩った人の種族、のべの試み） */
   hunts: Counts;
   /** 死（種族別）と、そのうち脅威の傷がもとで倒れた数 */
@@ -46,7 +50,7 @@ export interface ThreatEncounterStats {
   deathsByThreat: Counts;
 }
 export const createThreatEncounterStats = (): ThreatEncounterStats => ({
-  slainBy: zero(), repelledBy: zero(), guided: 0, talkTried: zero(), talkFailed: zero(), talkViaInterpreter: 0, hitsOn: zero(), hunts: zero(), deaths: zero(), deathsByThreat: zero(),
+  slainBy: zero(), repelledBy: zero(), guided: 0, talkTried: zero(), talkFailed: zero(), talkViaInterpreter: 0, hitsOn: zero(), shielded: zero(), fatal: zero(), hunts: zero(), deaths: zero(), deathsByThreat: zero(),
 });
 
 /** 親子：拠点づくりと出生・独り立ち */

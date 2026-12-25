@@ -58,6 +58,10 @@ import { reportDeed } from './Renown';
 import { depositThreatRemains } from './DecomposerEngine';
 import type { WildIndividual } from './WildPredators';
 import type { PlacePacket } from '../models/SpaceTypes';
+import { coverOf } from './space/Vegetation';
+import { GREEN, PLACE_PHYSICS } from '../data/fieldRules';
+import { infoDistance } from '../data/informationChannels';
+import { spaceHash } from '../models/SpaceTypes';
 import { denPlace, noteDenAttack } from './space/ThreatDens';
 import { walkTo } from './space/Barriers';
 import { isSocialBeing } from '../models/SpeciesSociety';
@@ -360,11 +364,31 @@ export function moveThreats(state: SimulationWorldState, ticks: number, meter: b
   }
 }
 
+/** 致命打を受けた体力 */
+const FATAL_ENERGY = -100;
+
+/** 奇襲になるか：開けた場所（被覆が GREEN.restFrom 以下で、住まい・穴の中でない）で、まわり（見える範囲）に社会の者がおらず、本人がまだどの脅威にも気づいていない */
+function surprised(state: SimulationWorldState, a: WorldAgent, cover: number): boolean {
+  if (cover > GREEN.restFrom || a.spatial.underground || shelterDamageFactor(a) < 1) return false;
+  if (a.spatial.threatSeen >= state.tick - 1) return false;
+  return preyWithin(state, a.x, a.y, infoDistance(state.scale, 'deedSee'), isPrey).length <= 1;
+}
+
 /** 接触した人間を襲う（一人だけ）。次に襲えるのは HIT_INTERVAL_TICKS の後 */
 function hitPrey(state: SimulationWorldState, t: Threat): void {
   for (const a of preyWithin(state, t.x, t.y, CONTACT, isPrey)) {
     // 住まいの中にいれば傷は和らぐ（Exposure）
-    a.sufferCombatAttrition(damageOf(t) * shelterDamageFactor(a) * (a.hasArmor ? ARMOR_DAMAGE_FACTOR : 1));
+    // 植生の茂みにいれば、獣の牙は届きにくい（被覆 1 で PLACE_PHYSICS.coverShield だけ和らぐ）
+    const cover = coverOf(state, a);
+    const raw = damageOf(t) * shelterDamageFactor(a) * (a.hasArmor ? ARMOR_DAMAGE_FACTOR : 1);
+    const hurt = raw * (1 - PLACE_PHYSICS.coverShield * Math.min(1, cover));
+    state.threatEncounters.shielded[a.species] += raw - hurt;
+    a.sufferCombatAttrition(hurt);
+    if (surprised(state, a, cover) && spaceHash(t.id * 7919 + a.id, state.motionTick) < PLACE_PHYSICS.fatalShare) {
+      // 致命打：この後の休みや食事では戻らない深さまで削れ、次の拍の生死の処理で亡くなる
+      a.energy = Math.min(a.energy, FATAL_ENERGY);
+      state.threatEncounters.fatal[a.species]++;
+    }
     state.threatEncounters.hitsOn[a.species]++;
     // 巣から出た獣に襲われた（同じ獣の続けての傷は1件）
     if (t.denId !== undefined && (a.lastThreatHitBy !== t.id || state.tick - a.lastThreatHitTick > 24)) noteDenAttack(state, a, t.denId);

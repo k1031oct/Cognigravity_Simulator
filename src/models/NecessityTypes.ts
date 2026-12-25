@@ -54,6 +54,9 @@ export interface NecessityStats {
   cloth: ClothingStats;
   /** 曝露で削れた体力（種族別）・曝露の失敗として学習に渡した件数 */
   exposureDamage: PerSpecies<number>;
+  /** 嵐（強い風と寒さ）にさらされた拍と、それで削れた体力 */
+  stormBeats: PerSpecies<number>;
+  stormDamage: PerSpecies<number>;
   exposureFailures: PerSpecies<number>;
   /** 衣を作った・住まいを建てた・住まいが崩れた（種族別） */
   clothingMade: PerSpecies<number>;
@@ -84,6 +87,8 @@ export function createNecessityStats(): NecessityStats {
   return {
     cloth: createClothingStats(),
     exposureDamage: per(() => 0),
+    stormBeats: per(() => 0),
+    stormDamage: per(() => 0),
     exposureFailures: per(() => 0),
     clothingMade: per(() => 0),
     dwellingsBuilt: per(() => 0),

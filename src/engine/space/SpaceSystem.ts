@@ -17,6 +17,7 @@ import { refreshBlockers } from './Occlusion';
 import { processSight, refreshScene } from './Sight';
 import { learnGround } from './SpatialMovement';
 import { processDrops } from './SpatialEvents';
+import { stepStores } from './FoodStores';
 import { processSocialPackets } from './SocialPackets';
 import { processFatigue } from './Fatigue';
 import { collapseBuilding } from '../Construction';
@@ -93,6 +94,7 @@ export function beginSpace(state: SimulationWorldState, env: EnvClocks): void {
 export function endSpace(state: SimulationWorldState, tide: number): void {
   const sp = state.space;
   processDrops(state);
+  stepStores(state);
   processFatigue(state, tide, (b) => collapseBuilding(state, b));
   if (sp.waymarks.length > 0) {
     const before = sp.waymarks.length;
