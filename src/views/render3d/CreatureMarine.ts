@@ -215,9 +215,46 @@ export function turtle(b: MeshBuilder, part: string, s: Size): void {
   }
 }
 
+/** 記憶クラゲ（脅威だけの形）：伏せた椀の傘・垂れて揺れる触手・傘の内の淡い光 */
+export function jelly(b: MeshBuilder, part: string, s: Size): void {
+  const { H, W } = s;
+  switch (part) {
+    case 'bell': {
+      const seg = b.seg(10, 6);
+      b.loft([{ c: [0, H * 0.58, 0], a: W * 0.5, shade: 0.7 }, { c: [0, H * 0.72, 0], a: W * 0.47, shade: 0.9 }, { c: [0, H * 0.9, 0], a: W * 0.32 }, { c: [0, H, 0], a: W * 0.08, shade: 1.15 }], seg);
+      return;
+    }
+    case 'tentacle': {
+      // 先ほど大きく揺れる
+      b.swayAt = (p) => Math.max(0, 0.6 - p[1] / H);
+      const n = b.seg(8, 5);
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        const x = Math.cos(a) * W * 0.34;
+        const z = Math.sin(a) * W * 0.34;
+        const len = H * (0.42 + 0.18 * jitter(31, i));
+        const mid: V3 = [x * 1.25, H * 0.6 - len * 0.5, z * 1.25];
+        b.limb([x, H * 0.62, z], mid, W * 0.035, W * 0.025, b.seg(4, 3));
+        b.limb(mid, [x * 0.95 + (jitter(32, i) - 0.5) * W * 0.2, H * 0.6 - len, z * 0.95 + (jitter(33, i) - 0.5) * W * 0.2], W * 0.025, W * 0.006, b.seg(4, 3));
+      }
+      b.swayAt = null;
+      return;
+    }
+    case 'glow':
+      b.blob([0, H * 0.6, 0], [W * 0.22, H * 0.09, W * 0.22], 0, 1, b.seg(1, 0), 1);
+      return;
+  }
+}
+
 /** 二息ガニ：岩に擬態した甲羅と、大小のはさみ */
 export function crab(b: MeshBuilder, part: string, s: Size): void {
   const { L, H, W } = s;
+  // 抱えて帰る食料の包み（量の段 1〜3）：甲の上に積む
+  if (part.startsWith('loot')) {
+    const at: V3[] = [[-0.04 * L, H * 1.2, 0], [-0.22 * L, H * 1.15, 0.22 * W], [-0.1 * L, H * 1.65, -0.08 * W]];
+    for (let i = 0; i < Number(part.slice(4)); i++) b.blob(at[i], [L * 0.2, H * 0.34, W * 0.17], 0.18, 60 + i, b.seg(1, 0));
+    return;
+  }
   switch (part) {
     case 'shell':
       b.blob([0, H * 0.6, 0], [L * 0.36, H * 0.36, W * 0.34], 0.2, 7, b.seg(1, 0));

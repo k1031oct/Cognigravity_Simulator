@@ -3,10 +3,12 @@
  *
  * 場面（Scene3D）の日と月の高さ・海面の高さ・霧の濃さを、空の色・斜めの光と影・波と泡・体積の霧の絵に直す。
  * 場面の値を読むだけで、HUD の数字は出さない。
+ * 升ごとの場（風・嵐・気温・海面・海草床）は2枚の絵にして、ほかの質感と共有する（Surfaces の uClimate・uSeaMap）。
  */
 
 import * as THREE from 'three';
 import type { Scene3D, Sky } from '../../engine/render3d/Scene3D';
+import { hash01 } from '../../engine/render3d/PlanTypes';
 import { paintMoon } from '../MoonGlyph';
 import { GLSL_FOG, GLSL_NOISE, type SharedUniforms } from './Surfaces';
 
@@ -16,6 +18,8 @@ const MOON_DIST = 24000;
 const MOON_SIZE = 1500;
 /** 影の絵の一辺（画素） */
 const SHADOW_PX = 2048;
+/** 嵐の雨・飛沫の筋の数（カメラの見ている所のまわりに散らし、嵐の升の上だけ出す） */
+const STREAKS = 3200;
 
 const lerpColor = (out: THREE.Color, a: string, b: string, t: number): THREE.Color => out.set(a).lerp(new THREE.Color(b), Math.max(0, Math.min(1, t)));
 const smooth = (a: number, b: number, v: number): number => {
@@ -23,21 +27,46 @@ const smooth = (a: number, b: number, v: number): number => {
   return t * t * (3 - 2 * t);
 };
 
-function halfTexture(w: number, h: number, linear = true): { tex: THREE.DataTexture; set: (i: number, r: number, g: number) => void } {
+function halfTexture(w: number, h: number, linear = true): { tex: THREE.DataTexture; set: (i: number, r: number, g: number, b?: number, a?: number) => void } {
   const data = new Uint16Array(w * h * 4);
   const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.HalfFloatType);
   tex.magFilter = tex.minFilter = linear ? THREE.LinearFilter : THREE.NearestFilter;
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
   return {
     tex,
-    set: (i, r, g) => {
+    set: (i, r, g, b = 0, a = 0) => {
       data[i * 4] = THREE.DataUtils.toHalfFloat(r);
       data[i * 4 + 1] = THREE.DataUtils.toHalfFloat(g);
+      data[i * 4 + 2] = THREE.DataUtils.toHalfFloat(b);
+      data[i * 4 + 3] = THREE.DataUtils.toHalfFloat(a);
     },
   };
 }
 
 const SCREEN_OUT = '#include <tonemapping_fragment>\n#include <colorspace_fragment>';
+
+/**
+ * 海の面の格子（場面の窓の辺を 1 とする座標）。窓の中は細かく、外は粗い。
+ * 1枚の大きな四角のままだと、深度の誤差で海面より上の物まで隠れ、内海の海面の高さの差も出せない
+ */
+const SEA_CELLS = 72;
+const SEA_REACH = [0.05, 0.15, 0.4, 0.8, 1.5, 2.5, 4, 6.5, 11];
+function seaGeometry(): THREE.BufferGeometry {
+  const line = [...SEA_REACH.map((v) => -v).reverse(), ...Array.from({ length: SEA_CELLS + 1 }, (_, i) => i / SEA_CELLS), ...SEA_REACH.map((v) => 1 + v)];
+  const n = line.length;
+  const pos = new Float32Array(n * n * 3);
+  const idx: number[] = [];
+  for (let r = 0; r < n; r++)
+    for (let c = 0; c < n; c++) {
+      pos[(r * n + c) * 3] = line[c];
+      pos[(r * n + c) * 3 + 2] = line[r];
+      if (r + 1 < n && c + 1 < n) idx.push(r * n + c, (r + 1) * n + c, r * n + c + 1, r * n + c + 1, (r + 1) * n + c, (r + 1) * n + c + 1);
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  return g;
+}
 
 export class SkySea {
   private readonly dome: THREE.Mesh;
@@ -53,6 +82,9 @@ export class SkySea {
   private nearTex: ReturnType<typeof halfTexture> | null = null;
   private farTex: ReturnType<typeof halfTexture> | null = null;
   private farOf: unknown = null;
+  private climateTex: ReturnType<typeof halfTexture> | null = null;
+  private seaTex: ReturnType<typeof halfTexture> | null = null;
+  private readonly rain: THREE.LineSegments;
   private readonly own = {
     uStars: { value: 0 },
     uCloud: { value: 0.4 },
@@ -63,6 +95,8 @@ export class SkySea {
     uFarBox: { value: new THREE.Vector4() },
     uDeep: { value: new THREE.Color('#0d2530') },
     uShallow: { value: new THREE.Color('#4a6f72') },
+    /** 雨の筋を散らす範囲：中心 x・z と半幅（m） */
+    uRain: { value: new THREE.Vector3(0, 0, 100) },
   };
 
   constructor(private readonly scene: THREE.Scene, private readonly shared: SharedUniforms) {
@@ -97,15 +131,20 @@ void main() {
     this.dome.renderOrder = -10;
     this.dome.frustumCulled = false;
 
-    const plane = new THREE.PlaneGeometry(1, 1, 1, 1);
-    plane.rotateX(-Math.PI / 2);
+    const plane = seaGeometry();
     this.sea = new THREE.Mesh(
       plane,
       new THREE.ShaderMaterial({
         uniforms, transparent: true, depthWrite: false,
-        vertexShader: 'varying vec3 vWPos; void main() { vec4 w = modelMatrix * vec4(position, 1.); vWPos = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+        vertexShader: `varying vec3 vWPos; uniform float uSize, uSea; uniform sampler2D uSeaMap;
+void main() {
+  /* 窓の中はその場所の海面へ動かす（窓の外と縁は外洋の高さ） */
+  bool in1 = position.x >= 0. && position.z >= 0. && position.x <= 1. && position.z <= 1.;
+  vWPos = vec3(position.x * uSize, in1 ? texture2D(uSeaMap, position.xz).r : uSea, position.z * uSize);
+  gl_Position = projectionMatrix * viewMatrix * vec4(vWPos, 1.);
+}`,
         fragmentShader: `varying vec3 vWPos; uniform vec3 uZenith, uDeep, uShallow; uniform float uWave, uDay;
-uniform sampler2D uNear, uFar; uniform vec4 uFarBox;
+uniform sampler2D uNear, uFar, uSeaMap, uClimate; uniform vec4 uFarBox;
 ${GLSL_NOISE}${GLSL_FOG}
 float swell(vec2 p) {
   float t = uTime;
@@ -117,14 +156,22 @@ void main() {
   vec2 uv = vWPos.xz / uSize;
   bool in1 = uv.x > 0. && uv.y > 0. && uv.x < 1. && uv.y < 1.;
   float ground = in1 ? texture2D(uNear, uv).r : texture2D(uFar, vWPos.xz * uFarBox.zw + uFarBox.xy).r;
-  float depth = vWPos.y - ground;
+  /* 窓の中はその場所の海面（内海・湾は遅れて小さく動く）、外は外洋の海面 */
+  vec2 place = in1 ? texture2D(uSeaMap, uv).rg : vec2(uSea, 0.);
+  float depth = place.x - ground;
+  float storm = in1 ? texture2D(uClimate, uv).b : 0.;
   vec3 v = vWPos - cameraPosition; float dist = length(v); v /= dist;
-  float amp = (.18 + uWave * .5) / (1. + dist * .0006);
+  float amp = (.18 + uWave * .5 + storm * .9) / (1. + dist * .0006);
   vec2 e = vec2(max(.15, dist * .0018), 0.);
   float h0 = swell(vWPos.xz);
   vec3 n = normalize(vec3((h0 - swell(vWPos.xz + e.xy)) / e.x * amp, 1., (h0 - swell(vWPos.xz + e.yx)) / e.x * amp));
   float fres = .03 + .97 * pow(1. - max(dot(-v, n), 0.), 5.);
   vec3 body = mix(uShallow, uDeep, 1. - exp(-max(depth, 0.) * .16));
+  /* 海草床は水越しにも緑に透ける（窓の外には海草の値がないので、縁へ向けて消して段を出さない） */
+  vec2 rim = min(uv, 1. - uv);
+  float grassIn = smoothstep(0., .08, min(rim.x, rim.y));
+  body = mix(body, vec3(.018, .085, .03) * (.25 + .75 * uDay), min(1., place.y) * .5 * grassIn * exp(-max(depth, 0.) * .05));
+  body *= 1. - .4 * storm;
   vec3 refl = reflect(v, n);
   vec3 sky = mix(uHorizon, uZenith, smoothstep(0., .6, max(refl.y, 0.)));
   vec3 col = mix(body, sky, fres * .85);
@@ -138,6 +185,9 @@ void main() {
   foam = max(foam, smoothstep(.09, .02, abs(wash - .85)) * smoothstep(.45, .7, n1) * .6);
   float crest = smoothstep(.74, .9, cgNoiseAA(vec3(vWPos.xz * vec2(.05, .11) + vec2(uTime * .06, -uTime * .2), 2.))) * n2 * smoothstep(.6, 2., uWave);
   foam = clamp(max(foam, crest * .7), 0., 1.) * smoothstep(3500., 500., dist);
+  /* 嵐の升は波頭が砕ける（見下ろしても見える大きさの白い筋） */
+  float gale = smoothstep(.62, .8, cgNoiseAA(vec3(vWPos.xz * vec2(.03, .11) + vec2(uTime * .15, -uTime * .9), 4.)));
+  foam = max(foam, storm * gale * (.5 + .5 * n1) * .55 * step(.05, depth));
   col = mix(col, (uHorizon * .8 + uSunCol * .16) * 1.05, foam * .75);
   float a = mix(1. - exp(-max(depth, 0.) * .55), 1., fres);
   a = max(clamp(a, .0, .97), foam * .8) * smoothstep(-.12, .04, depth);
@@ -149,6 +199,48 @@ void main() {
     this.sea.frustumCulled = false;
     this.sea.renderOrder = 5;
 
+    // 嵐の筋：1本は2頂点。position に筋ごとの散らし（0〜1）、aEnd に端の区別
+    const seed = new Float32Array(STREAKS * 6);
+    const end = new Float32Array(STREAKS * 2);
+    for (let i = 0; i < STREAKS; i++) {
+      for (let k = 0; k < 2; k++) for (let q = 0; q < 3; q++) seed[i * 6 + k * 3 + q] = hash01(0x57a1 + q, i);
+      end[i * 2 + 1] = 1;
+    }
+    const streaks = new THREE.BufferGeometry();
+    streaks.setAttribute('position', new THREE.BufferAttribute(seed, 3));
+    streaks.setAttribute('aEnd', new THREE.BufferAttribute(end, 1));
+    this.rain = new THREE.LineSegments(
+      streaks,
+      new THREE.ShaderMaterial({
+        uniforms, transparent: true, depthWrite: false,
+        vertexShader: `attribute float aEnd; uniform vec3 uRain; uniform float uTime, uSize, uSea; uniform sampler2D uClimate, uNear;
+varying float vA;
+void main() {
+  float H = uRain.z;
+  vec2 xz = uRain.xy + mod(position.xz * 2. * H - uRain.xy, 2. * H) - H;
+  vec2 uv = xz / uSize;
+  vec4 air = texture2D(uClimate, uv);
+  bool on = air.b > .5 && uv.x > 0. && uv.y > 0. && uv.x < 1. && uv.y < 1.;
+  float tall = clamp(H * .3, 18., 320.);
+  float fall = fract(position.y - uTime * .8);
+  vec3 dir = normalize(vec3(air.r * 1.8, -1., air.g * 1.8));
+  vec3 p = vec3(xz.x, max(texture2D(uNear, uv).r, uSea) + fall * tall, xz.y);
+  p.xz -= air.rg * 1.8 * fall * tall;
+  p -= dir * aEnd * tall * .22;
+  vA = (1. - aEnd * .7) * min(1., (1. - fall) * 4.);
+  gl_Position = on ? projectionMatrix * viewMatrix * vec4(p, 1.) : vec4(2., 2., 2., 1.);
+}`,
+        fragmentShader: `varying float vA; uniform float uDay;
+void main() {
+  gl_FragColor = vec4(mix(vec3(.16, .2, .28), vec3(.82, .86, .9), uDay), vA * .6);
+  ${SCREEN_OUT}
+}`,
+      })
+    );
+    this.rain.frustumCulled = false;
+    this.rain.renderOrder = 6;
+    this.rain.visible = false;
+
     this.moonCanvas.width = this.moonCanvas.height = 256;
     this.moonTexture = new THREE.CanvasTexture(this.moonCanvas);
     this.moonTexture.colorSpace = THREE.SRGBColorSpace;
@@ -159,7 +251,7 @@ void main() {
     this.key.shadow.mapSize.set(SHADOW_PX, SHADOW_PX);
     this.key.shadow.bias = -0.0006;
     this.key.shadow.radius = 2.5;
-    scene.add(this.dome, this.sea, this.moon, this.hemi, this.key, this.key.target);
+    scene.add(this.dome, this.sea, this.rain, this.moon, this.hemi, this.key, this.key.target);
   }
 
   /** 月の光が夜の主な光か（0 新月〜1）を含めて、空・光・海の色を決める */
@@ -170,6 +262,8 @@ void main() {
     const day = sky.daylight;
     const mist = s.fog.density.reduce((a, v) => a + v, 0) / Math.max(1, s.fog.density.length);
     const low = 1 - smooth(4, 34, sky.sunAltitude);
+    // 窓のうち嵐の升の割合：嵐が広いほど空と光を暗くする
+    const storm = s.fields.storm.reduce((a, v) => a + v, 0) / Math.max(1, s.fields.storm.length);
     const moonlit = sky.moonlight;
 
     // 日：山（東）から昇り海（西）へ沈む。月も同じ道
@@ -185,6 +279,7 @@ void main() {
       this.key.color.set('#a3b8ea');
       this.key.intensity = 1.5 * Math.min(1, moonlit * 1.8);
     }
+    this.key.intensity *= 1 - 0.5 * storm;
     u.uSunCol.value.copy(this.key.color).multiplyScalar(this.key.intensity * 0.42);
 
     // 空：昼は灰みの青、日が低いと地平が温かく、夜は月の光で青白く
@@ -194,16 +289,19 @@ void main() {
     lerpColor(u.uZenith.value, '#6f8da6', '#65708a', low).lerp(new THREE.Color('#a9b3ba'), mist * 0.6);
     u.uHorizon.value.lerp(nightHorizon, 1 - day);
     u.uZenith.value.lerp(nightZenith, 1 - day);
+    const gloom = new THREE.Color('#4b545e').multiplyScalar(0.15 + 0.85 * day);
+    u.uHorizon.value.lerp(gloom, 0.65 * storm);
+    u.uZenith.value.lerp(gloom, 0.75 * storm);
     u.uNight.value = 1 - 0.92 * smooth(0.1, 0.75, day);
 
     // 回り込む光：昼は灰白、日の低い時は青く、夜は月の光の分だけ暗い青
     const dusk = lerpColor(new THREE.Color(), '#c4ccd2', '#97a6c4', low);
     lerpColor(this.hemi.color, '#141b2b', '#4a5f8c', moonlit * 1.6).lerp(dusk, smooth(0, 0.35, day));
     lerpColor(this.hemi.groundColor, '#14161c', '#6d6a68', smooth(0, 0.5, day));
-    this.hemi.intensity = 1.5 + 0.9 * smooth(0, 0.35, day) + 0.3 * moonlit;
+    this.hemi.intensity = (1.5 + 0.9 * smooth(0, 0.35, day) + 0.3 * moonlit) * (1 - 0.25 * storm);
 
     this.own.uStars.value = (1 - day) * (1 - 0.7 * mist);
-    this.own.uCloud.value = 0.45 + 0.5 * mist;
+    this.own.uCloud.value = 0.45 + 0.5 * Math.max(mist, storm);
     this.own.uDay.value = day;
     this.own.uWave.value = s.sea.waveM;
     lerpColor(this.own.uDeep.value, '#040a10', '#12303a', 0.12 + 0.88 * day);
@@ -212,8 +310,8 @@ void main() {
     u.uSea.value = on.tide ? s.sea.level : -1e4;
     u.uSize.value = sizeM;
     this.sea.visible = on.tide;
-    this.sea.scale.set(140000, 1, 140000);
-    this.sea.position.set(sizeM / 2, s.sea.level, sizeM / 2);
+    this.rain.visible = storm > 0;
+    this.applyFields(s, on.tide);
 
     // 月：欠け方は月齢で描き、沈んでいれば見せない。霧で霞む
     const ctx = this.moonCanvas.getContext('2d');
@@ -231,6 +329,19 @@ void main() {
     this.applyDepth(s, sizeM);
   }
   private readonly moonDir = new THREE.Vector3(0, 1, 0);
+
+  /** 升ごとの場を絵にする。潮を隠す時は海面をなくす（地面の濡れも出ない） */
+  private applyFields(s: Scene3D, tide: boolean): void {
+    const f = s.fields;
+    if (!this.climateTex) this.climateTex = halfTexture(f.cols, f.rows);
+    for (let i = 0; i < f.windX.length; i++) this.climateTex.set(i, f.windX[i], f.windY[i], f.storm[i], f.temperatureC[i]);
+    this.climateTex.tex.needsUpdate = true;
+    if (!this.seaTex) this.seaTex = halfTexture(f.groundCols, f.groundRows);
+    for (let i = 0; i < f.seaM.length; i++) this.seaTex.set(i, tide ? f.seaM[i] : -1e4, f.seagrass[i]);
+    this.seaTex.tex.needsUpdate = true;
+    this.shared.uClimate.value = this.climateTex.tex;
+    this.shared.uSeaMap.value = this.seaTex.tex;
+  }
 
   private applyFog(s: Scene3D, on: boolean): void {
     const f = s.fog;
@@ -283,6 +394,7 @@ void main() {
   /** カメラに合わせて、影の範囲と月の位置を置く。影を描き直す必要があれば true */
   follow(camera: THREE.Vector3, focus: THREE.Vector3, dist: number): boolean {
     this.moon.position.copy(camera).addScaledVector(this.moonDir, MOON_DIST);
+    this.own.uRain.value.set(focus.x, focus.z, Math.max(40, Math.min(3500, dist * 0.55)));
     const half = Math.max(45, Math.min(2200, dist * 0.8));
     const cam = this.key.shadow.camera;
     const resized = Math.abs(cam.right - half) > half * 0.15;
@@ -314,7 +426,7 @@ void main() {
   }
 
   dispose(): void {
-    for (const m of [this.dome, this.sea]) {
+    for (const m of [this.dome, this.sea, this.rain]) {
       m.geometry.dispose();
       (m.material as THREE.Material).dispose();
     }
@@ -322,7 +434,9 @@ void main() {
     this.fogTex?.tex.dispose();
     this.nearTex?.tex.dispose();
     this.farTex?.tex.dispose();
-    this.scene.remove(this.dome, this.sea, this.moon);
+    this.climateTex?.tex.dispose();
+    this.seaTex?.tex.dispose();
+    this.scene.remove(this.dome, this.sea, this.rain, this.moon);
   }
 }
 

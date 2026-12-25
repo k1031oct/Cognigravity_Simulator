@@ -13,7 +13,10 @@ const PLACE_MODELS: ReadonlyMap<string, PlaceModel> = new Map(
   [...Object.values(CAVE_MODELS), RUIN_MODEL, SETTLEMENT_MODEL, ...Object.values(FACILITY_MODELS), ...Object.values(DWELLING_MODELS)].map((m) => [m.id, m])
 );
 
-type Look = MaterialId | 'plank' | 'thatch' | 'canvas' | 'dark' | 'lamp' | 'tide_amber' | 'paving' | 'moss_roof';
+type Look =
+  | MaterialId | 'plank' | 'thatch' | 'canvas' | 'dark' | 'lamp' | 'tide_amber' | 'paving' | 'moss_roof'
+  | 'new_wood' | 'dust' | 'violet_amber' | 'warm_amber' | 'shard1' | 'shard2' | 'shard3' | 'mark' | 'sand' | 'paper' | 'paper_blurred'
+  | 'cloth_red' | 'cloth_worn' | 'cloth_faded' | 'cloth_torn' | 'cloth_blue' | 'cloth_pink' | 'fire';
 const base = RENDER_MATERIALS;
 const LOOKS: Partial<Record<Look, RenderMaterial>> = {
   /** 風雨にさらされた黒木の板（芯の黒木より明るい） */
@@ -25,6 +28,27 @@ const LOOKS: Partial<Record<Look, RenderMaterial>> = {
   tide_amber: { ...base.amber, color: '#a6ecf2', emissive: '#6fdff0', emissiveStrength: 1.1, translucency: 0 },
   paving: { ...base.stone, color: '#7d7a72' },
   moss_roof: { ...base.moss, color: '#61664c', surface: 'leaf' },
+  /** 削りたての木（補強の突っかい。古い石と坑木から浮く明るさ） */
+  new_wood: { ...base.blackwood, color: '#b89060', roughness: 0.8 },
+  /** 地鳴りの土煙 */
+  dust: { ...base.stone, color: '#b7a688', roughness: 1, emissive: '#6d6250', emissiveStrength: 0.35, surface: 'plain' },
+  violet_amber: { ...base.amber, color: '#c7b8f4', emissive: '#9d86ee', emissiveStrength: 1.1, translucency: 0 },
+  warm_amber: { ...base.amber, color: '#f0c27a', emissive: '#e59a3c', emissiveStrength: 0.8, translucency: 0 },
+  shard1: { ...base.amber, color: '#e8fbff', emissive: '#bdf2ff', emissiveStrength: 1.4, translucency: 0 },
+  shard2: { ...base.amber, color: '#eefcff', emissive: '#c8f5ff', emissiveStrength: 2.1, translucency: 0 },
+  shard3: { ...base.amber, color: '#f6feff', emissive: '#d8f8ff', emissiveStrength: 2.9, translucency: 0 },
+  /** 語られる物の印 */
+  mark: { ...base.amber, color: '#ffe6a8', emissive: '#ffc85a', emissiveStrength: 1.8, translucency: 0 },
+  sand: { ...base.stone, color: '#d9b36c', roughness: 1, surface: 'plain' },
+  paper: { ...base.reed, color: '#e0cf9c', surface: 'plain' },
+  paper_blurred: { ...base.reed, color: '#85837b', surface: 'plain' },
+  cloth_red: { ...base.fur, color: '#c1503f', roughness: 0.9, surface: 'cloth' },
+  cloth_worn: { ...base.fur, color: '#a27465', roughness: 0.95, surface: 'cloth' },
+  cloth_faded: { ...base.fur, color: '#8e8a84', roughness: 0.95, surface: 'cloth' },
+  cloth_torn: { ...base.fur, color: '#6e4038', roughness: 0.95, surface: 'cloth' },
+  cloth_blue: { ...base.fur, color: '#4f7a8c', roughness: 0.9, surface: 'cloth' },
+  cloth_pink: { ...base.fur, color: '#d9799c', roughness: 0.9, surface: 'cloth' },
+  fire: { ...base.amber, color: '#ffc36b', emissive: '#ff7a1e', emissiveStrength: 2.6, translucency: 0 },
 };
 
 /** 場所ごとの部品と材 */
@@ -123,6 +147,51 @@ export function placePlace(b: Batcher, p: PlaceInstance, terrain: Scene3D['terra
       b.add(key, 'g:slab', placeMaterial('paving', wet, wear), 'place', 'none', { x, y, z, yaw: h * 6.3, pitch: 0, sx: s, sy: s, sz: s, ax: x, ay: y, az: z, tint: greyTint(0.8 + 0.2 * h) });
     }
   }
+  // 崩落の予兆と補強（穴と洞窟。口は +x。CaveOmens の段：1 ひび・2 落石・3 地鳴り）
+  if (p.omen || p.shored) {
+    const half = Math.min(p.widthM, p.depthM) * 0.5;
+    const isPit = p.model === 'pit';
+    const k = Math.max(0.8, Math.min(2, half / 2.5));
+    const put = (prim: Prim, look: Look, fx: number, fz: number, yaw: number, sx: number, sy: number, sz: number, lift = 0): void => {
+      const [ox, oz] = rot(p.yaw, fx, fz);
+      const x = cx + ox;
+      const z = cz + oz;
+      const y = groundZ(terrain, x / sizeM, z / sizeM) + lift;
+      b.add(`omen|${look}`, prim, placeMaterial(look, 0, 0), 'place', 'none', { x, y, z, yaw, pitch: 0, sx, sy, sz, ax: x, ay: y, az: z });
+    };
+    /** 口の手前（穴は周り全部）の放射状の点 */
+    const around = (i: number, n: number, reach: number): [number, number, number] => {
+      const a = isPit ? (i / n) * Math.PI * 2 + 0.3 : ((i + 0.5) / n - 0.5) * Math.PI * 1.2;
+      return [Math.cos(a) * reach, Math.sin(a) * reach, a];
+    };
+    const omen = p.omen ?? 0;
+    for (let i = 0; i < omen * 3; i++) {
+      const [fx, fz, a] = around(i, omen * 3, half + 0.4);
+      put('g:crack', 'dark', fx, fz, p.yaw + a, k, 1, k);
+    }
+    if (omen >= 2)
+      for (let i = 0; i < (omen - 1) * 4; i++) {
+        const h = hash01(seed ^ 0x6b41, index * 31 + i);
+        const [fx, fz] = around(i, (omen - 1) * 4, half * (0.9 + 0.7 * h) + 0.8);
+        put('g:fallrock', 'stone', fx, fz, h * 6.3, k, k, k);
+      }
+    if (omen >= 3)
+      for (let i = 0; i < 5; i++) {
+        const [fx, fz] = around(i, 5, half * 0.8);
+        const d = k * (0.8 + 0.5 * hash01(seed ^ 0x6b42, index * 13 + i));
+        put('g:dust', 'dust', fx, fz, i, d, d, d, p.heightM * 0.3);
+      }
+    if (p.shored) {
+      const at = isPit ? 0 : p.widthM * 0.3;
+      const [ox, oz] = rot(p.yaw, at, 0);
+      const x = cx + ox;
+      const z = cz + oz;
+      // 形は幅 3 m・高さ 2 m（GoodsGeometry の shore）
+      const sz = (half * 2 * 0.9) / 3;
+      const sy = Math.max(0.8, (p.heightM * 0.95) / 2);
+      for (const turn of isPit ? [0, Math.PI / 2] : [0]) b.add('shore', 'g:shore', placeMaterial('new_wood', 0, 0), 'place', 'none', { x, y: y0, z, yaw: p.yaw + turn, pitch: 0, sx: Math.max(1, sz), sy, sz, ax: x, ay: y0, az: z });
+    }
+  }
   // 巣の気配：骨が散る
   if (p.nested)
     for (let i = 0; i < 6; i++) {
@@ -133,18 +202,81 @@ export function placePlace(b: Batcher, p: PlaceInstance, terrain: Scene3D['terra
     }
 }
 
-/** 地面に置かれた物：食料の蓄え（籠と壺）・落ちた荷・獣の体・建築中の現場・置かれた物・塩化礎石・大結晶 */
-const GOODS: Record<GoodsInstance['kind'], readonly [Prim, Look][]> = {
-  store: [['g:basket', 'reed'], ['g:jar', 'shell']],
-  drop: [['g:bundle', 'canvas']],
-  carcass: [['g:carcass', 'hide']],
-  project: [['g:frame', 'plank'], ['g:lumber', 'blackwood']],
-  relic: [['g:relic', 'bone']],
-  cornerstone: [['g:cornerstone', 'salt']],
-  crystal: [['g:great_crystal', 'tide_amber'], ['g:crystal_base', 'stone']],
+/** 地面に置かれた物の1部品：形・材・（あれば）傾き */
+type Piece = readonly [Prim, Look, number?];
+
+const SHIOHAKU: Record<string, Piece> = { initial: ['g:amber_node', 'tide_amber'], crystal: ['g:amber_spire', 'violet_amber'], shed: ['g:amber_drop', 'warm_amber'] };
+const RECORD: Record<string, Piece[]> = { stele: [['g:stele', 'stone'], ['g:stele_mark', 'tide_amber']], salt: [['g:salt_slab', 'salt'], ['g:stele_mark', 'tide_amber']], gem: [['g:record_gem', 'tide_amber']] };
+const WAYMARK_CLOTH: readonly Look[] = ['cloth_red', 'cloth_worn', 'cloth_faded'];
+const CONCEPT: Record<string, Piece[]> = {
+  trial: [['g:concept_trial', 'new_wood']],
+  established: [['g:concept_post', 'blackwood'], ['g:concept_banner', 'cloth_blue']],
+  abandoned: [['g:concept_fallen', 'blackwood']],
 };
+
+/** 置かれた物の部品（食料の蓄え・荷・現場・記録・隊商・市と祭りなど。種類と段は level と variant。SceneObjects の goodsOf） */
+function piecesOf(g: GoodsInstance): readonly Piece[] {
+  const v = g.variant ?? '';
+  switch (g.kind) {
+    case 'store':
+      return [[`g:basket.${v || 1}`, 'reed'], [`g:jar.${v || 1}`, 'shell']];
+    case 'drop':
+      return [[`g:bundle.${v || 1}`, 'canvas']];
+    case 'carcass':
+      return [['g:carcass', 'hide']];
+    case 'project': {
+      // 骨組みは手間の段、積んだ丸太は集まった材の割合（0〜3 山）
+      const logs = Math.ceil((g.level ?? 0) * 3);
+      return [[`g:frame.${v || 'stakes'}`, 'plank'], ...(logs > 0 ? [[`g:lumber.${Math.min(3, logs)}`, 'blackwood'] as Piece] : [])];
+    }
+    case 'relic':
+      return v === 'told' ? [['g:relic', 'bone'], ['g:relic_mark', 'mark']] : [['g:relic', 'bone']];
+    case 'cornerstone':
+      return [['g:cornerstone', 'salt']];
+    case 'crystal':
+      return [['g:great_crystal', 'tide_amber'], ['g:crystal_base', 'stone'], ...(v && v !== '0' ? [[`g:crystal_shards.${v}`, `shard${v}` as Look] as Piece] : [])];
+    case 'shiohaku':
+      return [SHIOHAKU[v] ?? SHIOHAKU.initial];
+    case 'reef':
+      return [['g:reef', 'coral']];
+    case 'sand_art':
+      return [[`g:mandala.${v || 1}`, 'sand']];
+    case 'record_paper':
+      return [['g:tag_post', 'blackwood'], ['g:tag_face', v === 'blurred' ? 'paper_blurred' : 'paper']];
+    case 'record_crystal':
+      return RECORD[v] ?? RECORD.gem;
+    case 'waymark': {
+      // 傷みで傾く
+      const lean = (g.level ?? 0) * 0.65;
+      return [['g:waymark', 'new_wood', lean], ['g:waymark_cloth', WAYMARK_CLOTH[Number(v) || 0], lean]];
+    }
+    case 'caravan': {
+      const load = Number(v[0]) || 0;
+      const hurt = v.endsWith('x');
+      const tilt = hurt ? -0.12 : 0;
+      const cart: Piece[] = [[hurt ? 'g:cart_broken' : 'g:cart', 'new_wood', tilt], ['g:cart_wheels', 'blackwood', tilt]];
+      if (load > 0) cart.push([`g:cargo.${load}`, hurt ? 'cloth_torn' : 'canvas', tilt]);
+      return cart;
+    }
+    case 'board':
+      return v && v !== '0' ? [['g:board', 'blackwood'], [`g:board_tags.${v}`, 'paper']] : [['g:board', 'blackwood']];
+    case 'base_timber':
+      return [[`g:timber.${v || 1}`, 'new_wood']];
+    case 'estate':
+      return [['g:estate_box', 'plank'], ['g:estate_bundle', 'cloth_faded']];
+    case 'concept':
+      return CONCEPT[v] ?? CONCEPT.trial;
+    case 'stall':
+      return [['g:stall_frame', 'blackwood'], ['g:stall_cloth', 'cloth_red'], ['g:stall_goods', 'reed']];
+    case 'festival':
+      return [['g:flag_poles', 'blackwood'], ['g:flags', 'cloth_pink'], ['g:fire_logs', 'blackwood'], ['g:fire', 'fire']];
+  }
+}
+
 export function placeGoods(b: Batcher, g: GoodsInstance, sizeM: number): void {
   const x = g.x * sizeM;
   const z = g.y * sizeM;
-  for (const [prim, look] of GOODS[g.kind]) b.add('goods', prim, placeMaterial(look, 0, 0), 'place', 'none', { x, y: g.z, z, yaw: hash01(0x6c01, Math.round(x * 7 + z * 13)) * 6.28, pitch: 0, sx: g.scale, sy: g.scale, sz: g.scale, ax: x, ay: g.z, az: z });
+  const yaw = g.yaw ?? hash01(0x6c01, Math.round(x * 7 + z * 13)) * 6.28;
+  for (const [prim, look, pitch = 0] of piecesOf(g))
+    b.add(`goods|${look}`, prim, placeMaterial(look, 0, 0), 'place', 'none', { x, y: g.z, z, yaw, pitch, sx: g.scale, sy: g.scale, sz: g.scale, ax: x, ay: g.z, az: z });
 }

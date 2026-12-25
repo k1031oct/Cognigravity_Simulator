@@ -55,7 +55,7 @@ export function buildRenderPlan(scene: Scene3D, seed: number, opts: { creatureIn
   let culled = 0;
   let individuals = 0;
   scene.creatures.forEach((c, i) => {
-    culled += placeCreature(b, c, seed, off + i, sizeM, scene.sea.level);
+    culled += placeCreature(b, c, seed, off + i, sizeM);
     individuals += Math.min(c.count, MAX_DRAWN_PER_GROUP);
   });
   scene.places.forEach((p, i) => placePlace(b, p, scene.terrain, sizeM, seed, i));
@@ -106,6 +106,10 @@ export function summarizePlan(p: RenderPlan): Record<string, number | string> {
       mix(n.z);
       mix(n.sx);
       mix(n.yaw);
+      mix(n.pitch);
+      mix(n.sy);
+      for (const v of n.pose ?? []) mix(v);
+      for (const v of n.body ?? []) mix(v);
     }
   }
   return {

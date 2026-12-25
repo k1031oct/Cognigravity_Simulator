@@ -40,6 +40,10 @@ export interface PrimInstance {
   tint?: number;
   /** 歩いている（泳いでいる）か：手足を振る */
   moving?: boolean;
+  /** 姿勢（人だけ）：前傾(rad)・しゃがみ(0〜1)・腕上げ(rad。負なら右手だけ)・腕の作業の振れ(rad) */
+  pose?: readonly [number, number, number, number];
+  /** 身体の状態（人だけ。どれも 0〜1）：霧化・塩化・弱り・傷 */
+  body?: readonly [number, number, number, number];
 }
 
 /** 遠くから見る時の拡大の扱い：person 人と人里の脅威・animal 台帳の動物・tree 森の木（森と分かる程度に少しだけ）・none 拡大しない（草・場所） */

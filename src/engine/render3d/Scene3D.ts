@@ -24,8 +24,16 @@ import {
 } from '../../data/placeModels';
 import { HARVEST_DEFINITIONS } from '../../data/harvestDefinitions';
 import { clamp } from '../../utils/math';
+import { THREAT_DEFINITIONS } from '../../data/threats';
+import { JELLY_SIZE } from './CreaturePlan';
 import { WORLD_SPAN } from '../../data/worldScale';
+import { seaAt } from '../space/Terrain';
 import { coverAt } from '../space/Vegetation';
+import { CAVE_DEPTH } from '../space/PlacePackets';
+import { goodsOf } from './SceneObjects';
+import { fieldsOf, volcanoAround, type SceneFields } from './SceneFields';
+import { marksOf, type SceneMarks } from './SceneMarks';
+import { activityOf, ageLookOf, bodyOf, carryOf, gearOf, swimsAt, threatFacing, type Activity, type PersonBody, type PersonCarry, type PersonGear } from './PersonState';
 
 /*
  * 3D の場面は始まりの土地（1単位四方）の窓だけを作る（世界全体の地面の升は描くには多すぎる）。
@@ -106,10 +114,18 @@ export interface CreatureInstance {
   moving: boolean;
   /** 濡れ（0〜1。水の中は 1、陸は霧の濃さ） */
   wet: number;
+  /** その場所の海面の高さ（m。space/Terrain.seaAt） */
+  seaM: number;
   /** 出どころ：台帳（群れ・群生）・人里に出た脅威・巣にいる個体 */
   source: 'ledger' | 'threat' | 'den';
   /** 人里に出た脅威の id（描画の Tick 間補間で前後の Tick の同じ個体を対応付ける。読み取り専用） */
   id?: number;
+  /** 脅威の状態：傷ついて退いている・帰り始めた・山の民の言葉で巣へ帰された */
+  wounded?: boolean;
+  retreating?: boolean;
+  guided?: boolean;
+  /** 抱えた食料（0〜1。満腹の量に対する割合）。食料を抱える二息ガニだけ */
+  load?: number;
 }
 
 export interface PlaceInstance {
@@ -131,6 +147,10 @@ export interface PlaceInstance {
   wet: number;
   /** 巣が住み着いているか（巣の気配の描画：骨・足跡） */
   nested: boolean;
+  /** 崩落の予兆の段（1 ひび・2 落石・3 地鳴り。穴と洞窟だけ。0 はなし） */
+  omen?: number;
+  /** 補強が効いている */
+  shored?: boolean;
 }
 
 export interface PersonInstance {
@@ -147,17 +167,45 @@ export interface PersonInstance {
   heading: number | null;
   /** 歩いている・泳いでいるか（描画で手足を振る） */
   moving: boolean;
+  /** いましていること（PersonState.activityOf） */
+  activity: Activity;
+  /** 水に浸かっているか（深さ IMMERSED_M 以上） */
+  swimming: boolean;
+  /** その場所の海面の高さ（m） */
+  seaM: number;
+  /** 年頃の背丈の倍率（大人 1）と老い（0〜1） */
+  size: number;
+  elder: number;
+  /** 閉じ込められている時の、かぶさった土砂（0〜1）と選んだ振る舞い */
+  trapped: { pinned: number; mode: 'dig' | 'call' | 'rest' | null } | null;
+  body: PersonBody;
+  carry: PersonCarry;
+  gear: PersonGear;
+  pregnant: boolean;
+  genesis: 'prototype' | 'humanoid' | 'conscious' | 'climbed';
 }
 
-/** 地面に置かれた物（世界の状態に在る物だけ） */
+/** 地面に置かれた物（世界の状態に在る物だけ。組み立ては SceneObjects の goodsOf） */
 export interface GoodsInstance {
-  /** store 食料の蓄え・drop 落ちた荷・carcass 仕留められた獣の体・project 建築中の現場・relic 置かれた物・cornerstone 塩化礎石・crystal 大結晶 */
-  kind: 'store' | 'drop' | 'carcass' | 'project' | 'relic' | 'cornerstone' | 'crystal';
+  /**
+   * store 食料の蓄え・drop 落ちた荷・carcass 仕留められた獣の体・project 建築中の現場・relic 置かれた物・cornerstone 塩化礎石・crystal 大結晶・
+   * shiohaku 潮珀の結節・reef 珊瑚の結節・sand_art 砂絵・record_paper 紙と木札の記録・record_crystal 潮珀結晶と塩像と石碑の記録・waymark 道しるべ・
+   * caravan 隊商・board 掲示板・base_timber 建築地の材・estate 残された物・concept 概念の実体・stall 市の天幕・festival 祭り
+   */
+  kind:
+    | 'store' | 'drop' | 'carcass' | 'project' | 'relic' | 'cornerstone' | 'crystal' | 'shiohaku' | 'reef' | 'sand_art' | 'record_paper' | 'record_crystal'
+    | 'waymark' | 'caravan' | 'board' | 'base_timber' | 'estate' | 'concept' | 'stall' | 'festival';
   x: number;
   y: number;
   z: number;
   /** 大きさの倍率 */
   scale: number;
+  /** 量・進み・薄れ（0〜1。意味は kind ごと） */
+  level?: number;
+  /** 種類・段（形や材を選ぶ文字列。意味は kind ごと） */
+  variant?: string;
+  /** 向き（ラジアン。0 = x の正）。なければ位置のハッシュ */
+  yaw?: number;
 }
 
 /** 遠景の地形：世界全体の粗い高さと要素（窓の外の山並み・海岸を霧の向こうに描く） */
@@ -170,6 +218,9 @@ export interface FarTerrain {
   height: readonly number[];
   /** ELEMENTS の番号 */
   element: readonly number[];
+  /** 点の受け持つ範囲の溶岩（0/1）と灰の濃さ（0〜1） */
+  lava: readonly number[];
+  ash: readonly number[];
 }
 
 export interface Sky {
@@ -242,6 +293,9 @@ export interface Scene3D {
   trees: TreeInstance[];
   /** 人（3種族） */
   people: PersonInstance[];
+  /** 升ごとの場（風・気温・嵐・海面・海草床・灰・溶岩）と、線で描く印 */
+  fields: SceneFields;
+  marks: SceneMarks;
   /** 置けなかった（水が要るのに陸だった・陸が要るのに水だった）群れの数 */
   skipped: number;
 }
@@ -366,7 +420,7 @@ function wetOf(state: SimulationWorldState, x: number, y: number, z: number, sea
 
 /* ─────────────────────── 生き物 ─────────────────────── */
 
-function ledgerCreatures(state: SimulationWorldState, sea: number, out: CreatureInstance[]): number {
+function ledgerCreatures(state: SimulationWorldState, out: CreatureInstance[]): number {
   let skipped = 0;
   const o = homeland();
   const seed = state.worldSeed;
@@ -387,6 +441,7 @@ function ledgerCreatures(state: SimulationWorldState, sea: number, out: Creature
         // パッチの x の幅の中で、その種の帯域（地形から引く）の場所
         const { x, y } = pointInBands([def.band], 0.05 + 0.9 * hx, 0.05 + 0.9 * hy, pi / n, (pi + 1) / n);
         const ground = heightAt(state, x, y);
+        const sea = seaAt(state, x, y);
         const z = zOf(model, ground, sea, hz);
         if (z === null) {
           skipped++;
@@ -400,6 +455,7 @@ function ledgerCreatures(state: SimulationWorldState, sea: number, out: Creature
           count: Math.max(1, Math.round((gMin + (gMax - gMin) * hz) * (0.4 + 0.6 * fill))),
           moving: model.locomotion !== 'sessile' && model.locomotion !== 'sway' && model.locomotion !== 'tide_open',
           wet: wetOf(state, x, y, z, sea),
+          seaM: sea,
           source: 'ledger',
         });
       }
@@ -408,20 +464,33 @@ function ledgerCreatures(state: SimulationWorldState, sea: number, out: Creature
   return skipped;
 }
 
-function threatCreatures(state: SimulationWorldState, sea: number, out: CreatureInstance[]): void {
+function threatCreatures(state: SimulationWorldState, out: CreatureInstance[]): void {
   const v = homeView();
   for (const t of state.threats) {
     if (!inView(v, t)) continue;
     const hd = HARVEST_DEFINITIONS.find((d) => d.threat === t.kind);
-    const model = hd ? creatureModelOf(hd.id) : undefined;
-    if (!model) continue; // 記憶クラゲは生物21種の外
+    // 二息ガニは採取定義に threat の対応がないので、同じ名のモデルを引く。記憶クラゲは生物21種の外：脅威だけの形（CreaturePlan の c:memory_jelly）で描く
+    const model = creatureModelOf(hd ? hd.id : t.kind);
+    if (!model && t.kind !== 'memory_jelly') continue;
     const ground = heightAt(state, t.x, t.y);
+    const sea = seaAt(state, t.x, t.y);
     const h = spaceHash(state.worldSeed ^ 0x7e11, t.id);
-    const z = zOf(model, ground, sea, h) ?? (model.layer === 'ground' ? Math.max(ground, sea) : Math.min(sea - 0.5, Math.max(ground + 0.5, sea - 1)));
-    const heading = Math.atan2(t.homeY - t.y, 0) + (t.retreating ? 0 : Math.PI);
+    const z = model
+      ? zOf(model, ground, sea, h) ?? (model.layer === 'ground' ? Math.max(ground, sea) : Math.min(sea - 0.5, Math.max(ground + 0.5, sea - 1)))
+      : // 満ち潮に漂う：水があれば傘の先が水面に届く深さ、浜に寄れば地面の少し上
+        sea - ground > JELLY_SIZE.H ? sea - JELLY_SIZE.H * 0.85 : ground + 0.15;
+    // 向き：行き先があれば進む先（ref があればその今の位置。ThreatSystem.moveThreats と同じ引き方。読むだけ）
+    const g = t.goal;
+    const gx = g ? (g.ref ? (g.source === 'leader' ? g.ref.x + g.x : g.ref.x) : g.x) - t.x : 0;
+    const gy = g ? (g.ref && g.source !== 'leader' ? g.ref.y : g.y) - t.y : 0;
+    const toGoal = Math.hypot(gx, gy) > 1e-6 ? Math.atan2(gy, gx) : null;
+    const heading = toGoal ?? Math.atan2(t.homeY - t.y, 0) + (t.retreating ? 0 : Math.PI);
     out.push({
-      creature: model.id, x: t.x - v.x, y: t.y - v.y, z, yaw: yawOf(state, model.facing, t.x, t.y, h, heading),
-      scale: t.size ?? 1, count: 1, moving: true, wet: wetOf(state, t.x, t.y, z, sea), source: 'threat', id: t.id,
+      creature: model ? model.id : t.kind, x: t.x - v.x, y: t.y - v.y, z, yaw: toGoal ?? yawOf(state, model ? model.facing : 'heading', t.x, t.y, h, heading),
+      scale: t.size ?? 1, count: 1, moving: true, wet: wetOf(state, t.x, t.y, z, sea), seaM: sea, source: 'threat', id: t.id,
+      ...(t.wounded ? { wounded: true } : {}), ...(t.retreating ? { retreating: true } : {}), ...(t.guided ? { guided: true } : {}),
+      // fed の意味は種で違う（二息ガニは抱えた食料、ほかは与えた傷）ので、荷はカニだけ
+      ...(t.kind === 'twobreath_crab' && t.fed > 0 ? { load: clamp(t.fed / THREAT_DEFINITIONS.twobreath_crab.satiety, 0, 1) } : {}),
     });
   }
   const dens = new Map(state.space.places.map((p) => [p.id, p]));
@@ -436,7 +505,8 @@ function threatCreatures(state: SimulationWorldState, sea: number, out: Creature
     const y = p.y + (spaceHash(state.worldSeed ^ 0x7e13, w.id) - 0.5) * p.radius;
     if (!inView(v, { x, y })) continue;
     const z = heightAt(state, x, y);
-    out.push({ creature: model.id, x: x - v.x, y: y - v.y, z, yaw: h * Math.PI * 2, scale: w.size, count: 1, moving: false, wet: wetOf(state, x, y, z, sea), source: 'den' });
+    const sea = seaAt(state, x, y);
+    out.push({ creature: model.id, x: x - v.x, y: y - v.y, z, yaw: h * Math.PI * 2, scale: w.size, count: 1, moving: false, wet: wetOf(state, x, y, z, sea), seaM: sea, source: 'den' });
   }
 }
 
@@ -464,7 +534,7 @@ function placeZ(model: PlaceModel, ground: number): number {
   return ground;
 }
 
-function placesOf(state: SimulationWorldState, sea: number): PlaceInstance[] {
+function placesOf(state: SimulationWorldState): PlaceInstance[] {
   const out: PlaceInstance[] = [];
   const centers = state.space.places.filter((p) => p.kind === 'settlement').map((p) => ({ x: p.x, y: p.y }));
   const nearest = (x: number, y: number): { x: number; y: number } | null => {
@@ -480,7 +550,7 @@ function placesOf(state: SimulationWorldState, sea: number): PlaceInstance[] {
     return best;
   };
   const v = homeView();
-  const push = (model: PlaceModel, x: number, y: number, key: number, integrity: number, blocked: number, nested: boolean, radiusM?: number): void => {
+  const push = (model: PlaceModel, x: number, y: number, key: number, integrity: number, blocked: number, nested: boolean, radiusM?: number, grow = 1, extra: Pick<PlaceInstance, 'omen' | 'shored'> = {}): void => {
     if (!inView(v, { x, y })) return;
     const ground = heightAt(state, x, y);
     const z = placeZ(model, ground);
@@ -488,14 +558,19 @@ function placesOf(state: SimulationWorldState, sea: number): PlaceInstance[] {
     const [w, d] = radiusM ? [Math.max(model.footprintM[0], radiusM * 2), Math.max(model.footprintM[1], radiusM * 2)] : model.footprintM;
     out.push({
       model: model.id, label: model.label, x: x - v.x, y: y - v.y, z, yaw: placeYaw(state, model, x, y, h, nearest(x, y)),
-      widthM: w, depthM: d, heightM: model.heightM, damage: damageStageOf(model, integrity), blocked,
-      wet: z < sea ? 1 : state.space.field.mist[coarseIndex(x, y)], nested,
+      widthM: w * grow, depthM: d * grow, heightM: model.heightM * grow, damage: damageStageOf(model, integrity), blocked,
+      wet: wetOf(state, x, y, z, seaAt(state, x, y)), nested, ...extra,
     });
   };
   for (const p of state.space.places) {
     const r = p.radius * state.scale.sizeM;
-    if (p.kind === 'cave') push(p.origin === 'natural' && p.band ? naturalCaveModelOf(p.band) : CAVE_MODELS.dug, p.x, p.y, p.id, p.integrity, p.blocked, p.nest !== null);
-    else if (p.kind === 'pit') push(CAVE_MODELS.pit, p.x, p.y, p.id, p.integrity, p.blocked, false);
+    // 掘った穴と洞窟は、掘った深さ（depth）で大きさが変わる（洞窟になる深さ CAVE_DEPTH の2倍まで。崩れの塞がりと同じ上限）
+    const dug = 0.6 + 0.4 * Math.min(2, Math.max(0, p.depth) / CAVE_DEPTH);
+    const warn = { ...(p.omen > 0 ? { omen: p.omen } : {}), ...(p.shoredUntil > state.tick ? { shored: true } : {}) };
+    if (p.kind === 'cave') {
+      const natural = p.origin === 'natural' && p.band;
+      push(natural ? naturalCaveModelOf(p.band!) : CAVE_MODELS.dug, p.x, p.y, p.id, p.integrity, p.blocked, p.nest !== null, undefined, natural ? 1 : dug, warn);
+    } else if (p.kind === 'pit') push(CAVE_MODELS.pit, p.x, p.y, p.id, p.integrity, p.blocked, false, undefined, dug, warn);
     else if (p.kind === 'ruin') push(RUIN_MODEL, p.x, p.y, p.id, p.integrity, 0, p.nest !== null, r);
     else if (p.kind === 'settlement') push(SETTLEMENT_MODEL, p.x, p.y, p.id, p.integrity, 0, false, Math.min(r, 60));
     // 建物の場所は、下の施設（Building）として置く
@@ -509,41 +584,37 @@ function placesOf(state: SimulationWorldState, sea: number): PlaceInstance[] {
 
 /* ─────────────────────── 人 ─────────────────────── */
 
-/** 人の足元の高さ（m）：陸は地面、水の中は海面の少し下（海の民はもっと深く）。手動確認モードの即時のカメラ位置でも使う */
-export function personZAt(state: SimulationWorldState, x: number, y: number, species: Species, sea: number): number {
+/** 人の足元の高さ（m）：陸と浅瀬は地面、浸かる深さの水の中は海面の少し下（海の民はもっと深く）。手動確認モードの即時のカメラ位置でも使う */
+export function personZAt(state: SimulationWorldState, x: number, y: number, species: Species): number {
   const ground = heightAt(state, x, y);
-  return ground < sea ? (species === 'abyssal' ? Math.max(ground, sea - 1.2) : sea - 0.6) : ground;
+  const sea = seaAt(state, x, y);
+  return swimsAt(ground, sea) ? (species === 'abyssal' ? Math.max(ground, sea - 1.2) : sea - 0.6) : ground;
 }
 
-function peopleOf(state: SimulationWorldState, sea: number): PersonInstance[] {
+/** これより遅ければ立ち止まっている（1動作あたりの m。描画の値：止まった後の速度の残りで歩き続けて見えないように） */
+const WALKING_M = 0.2;
+
+function peopleOf(state: SimulationWorldState): PersonInstance[] {
   const v = homeView();
   return state.agents.filter((a) => inView(v, a)).map((a) => {
-    const z = personZAt(state, a.x, a.y, a.species, sea);
+    const z = personZAt(state, a.x, a.y, a.species);
     const goal = a.trip ? (a.trip.phase === 'back' ? { x: a.trip.fromX, y: a.trip.fromY } : { x: a.trip.toX, y: a.trip.toY }) : a.foodSource ?? a.demandAt;
-    const heading =
-      Math.hypot(a.vx, a.vy) > 1e-7 ? Math.atan2(a.vy, a.vx) : goal && Math.hypot(goal.x - a.x, goal.y - a.y) > 1e-6 ? Math.atan2(goal.y - a.y, goal.x - a.x) : null;
-    return { species: a.species, x: a.x - v.x, y: a.y - v.y, z, indoors: a.spatial.placeId !== null, id: a.id, heading, moving: Math.hypot(a.vx, a.vy) > 1e-7 };
+    const moving = Math.hypot(a.vx, a.vy) * state.scale.sizeM > WALKING_M;
+    const threat = threatFacing(state, a);
+    const towards = (p: { x: number; y: number }, sign = 1): number | null =>
+      Math.hypot(p.x - a.x, p.y - a.y) > 1e-6 ? Math.atan2((p.y - a.y) * sign, (p.x - a.x) * sign) : null;
+    // 止まっている時、脅威へ向かう・逃げる人は脅威の側・反対の側を向く
+    const heading = moving ? Math.atan2(a.vy, a.vx) : threat ? towards(threat, threat.flee ? -1 : 1) : goal ? towards(goal) : null;
+    const t = a.spatial.trapped;
+    const sea = seaAt(state, a.x, a.y);
+    const swimming = swimsAt(heightAt(state, a.x, a.y), sea);
+    return {
+      species: a.species, x: a.x - v.x, y: a.y - v.y, z, indoors: a.spatial.placeId !== null, id: a.id, heading, moving,
+      activity: activityOf(state, a), swimming, seaM: sea, ...ageLookOf(a),
+      trapped: t ? { pinned: t.pinned, mode: t.mode } : null,
+      body: bodyOf(state, a), carry: carryOf(state, a), gear: gearOf(a), pregnant: a.gestationTimer > 0, genesis: a.genesis,
+    };
   });
-}
-
-/* ─────────────────────── 置かれた物 ─────────────────────── */
-
-function goodsOf(state: SimulationWorldState, sea: number): GoodsInstance[] {
-  const v = homeView();
-  const out: GoodsInstance[] = [];
-  const push = (kind: GoodsInstance['kind'], p: { x: number; y: number }, scale = 1, float = true): void => {
-    if (!inView(v, p)) return;
-    const ground = heightAt(state, p.x, p.y);
-    // 蓄え・現場・荷は水に浮かべず、海面の下なら海面に出す（潮をかぶっている）
-    out.push({ kind, x: p.x - v.x, y: p.y - v.y, z: float ? Math.max(ground, sea - 0.3) : ground, scale });
-  };
-  for (const s of state.space.stores.list) push('store', s, 1);
-  for (const d of state.space.drops) push(d.carcass ? 'carcass' : 'drop', d);
-  for (const p of state.buildProjects) push('project', p, 1);
-  for (const r of state.worldObjects) if (r.holderId === null) push('relic', r);
-  for (const s of state.statues) push('cornerstone', s, 1, false);
-  push('crystal', activeGeography().crystal, 1, false);
-  return out;
 }
 
 /* ─────────────────────── 地形の色と遠景 ─────────────────────── */
@@ -564,6 +635,8 @@ function landLookOf(state: SimulationWorldState, v: View): LandLook {
     const rows = GROUND_ROWS / FAR_STEP + 1;
     const height: number[] = [];
     const element: number[] = [];
+    const lava: number[] = [];
+    const ash: number[] = [];
     for (let r = 0; r < rows; r++)
       for (let c = 0; c < cols; c++) {
         const x = (c / (cols - 1)) * WORLD_SPAN;
@@ -572,11 +645,14 @@ function landLookOf(state: SimulationWorldState, v: View): LandLook {
         const gc = Math.min(GEO_COLS - 1, Math.floor(x * GEO_PER_X));
         const gr = Math.min(GEO_ROWS - 1, Math.floor(y * GEO_PER_Y));
         element.push(geo.element[gr * GEO_COLS + gc]);
+        const v = volcanoAround(x, y, FAR_STEP / 2);
+        lava.push(v.lava);
+        ash.push(v.ash);
       }
     const span = WORLD_SPAN * state.scale.sizeM;
     look = {
       element: crop(geo.element, GEO_COLS, GEO_PER_X, GEO_PER_Y, v),
-      far: { cols, rows, stepWM: span / (cols - 1), stepHM: span / (rows - 1), height, element },
+      far: { cols, rows, stepWM: span / (cols - 1), stepHM: span / (rows - 1), height, element, lava, ash },
     };
     landCache.set(geo, look);
   }
@@ -611,9 +687,9 @@ export function atmosphereOf(state: SimulationWorldState, env: EnvClocks, v: Vie
 }
 
 /** 台帳の群れ・群生だけ（重いので、観察再生では 12 Tick ごとに組み直して使い回す） */
-export function ledgerCreaturesOf(state: SimulationWorldState, seaLevel: number): { creatures: CreatureInstance[]; skipped: number } {
+export function ledgerCreaturesOf(state: SimulationWorldState): { creatures: CreatureInstance[]; skipped: number } {
   const creatures: CreatureInstance[] = [];
-  const skipped = ledgerCreatures(state, seaLevel, creatures);
+  const skipped = ledgerCreatures(state, creatures);
   return { creatures, skipped };
 }
 
@@ -624,10 +700,10 @@ export function buildScene3D(
 ): Scene3D {
   const view = homeView();
   const { sky, sea, fog } = atmosphereOf(state, env, view);
-  const ledger = opts.ledger ?? ledgerCreaturesOf(state, sea.level);
+  const ledger = opts.ledger ?? ledgerCreaturesOf(state);
   const creatures: CreatureInstance[] = [...ledger.creatures];
   const skipped = ledger.skipped;
-  threatCreatures(state, sea.level, creatures);
+  threatCreatures(state, creatures);
   const look = landLookOf(state, view);
   return {
     tick: state.tick,
@@ -643,7 +719,8 @@ export function buildScene3D(
       trodden: crop(state.space.field.trodden, GROUND_COLS, GROUND_PER_X, GROUND_PER_Y, view),
       elementCols: view.span * GEO_PER_X, elementRows: view.span * GEO_PER_Y, element: look.element, far: look.far,
     },
-    sea, sky, fog, creatures, trees: treesOf(state, view), places: placesOf(state, sea.level), goods: goodsOf(state, sea.level), people: peopleOf(state, sea.level), skipped,
+    fields: fieldsOf(state, view), marks: marksOf(state, view),
+    sea, sky, fog, creatures, trees: treesOf(state, view), places: placesOf(state), goods: goodsOf(state), people: peopleOf(state), skipped,
   };
 }
 
@@ -663,7 +740,7 @@ export function summarizeScene(s: Scene3D): Record<string, number | string> {
     creatureIndividuals: s.creatures.reduce((a, c) => a + c.count, 0),
     ledger: bySource.ledger, threat: bySource.threat, den: bySource.den,
     skipped: s.skipped,
-    speciesShown: Object.keys(byCreature).length,
+    speciesShown: CREATURE_MODELS.filter((m) => byCreature[m.id]).length,
     places: s.places.length,
     damagedPlaces: damaged,
     seaLevel: s.sea.level.toFixed(2),

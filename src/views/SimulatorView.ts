@@ -404,7 +404,7 @@ export class SimulatorView {
     const w = this.viewModel.getWorldState();
     const id = this.viewModel.manualId();
     const a = id !== null ? w.agents.find((x) => x.id === id) : undefined;
-    this.world3d.setManualPose(a ? { id: a.id, x: a.x, y: a.y, z: personZAt(w, a.x, a.y, a.species, this.world3d.seaLevel()) } : null);
+    this.world3d.setManualPose(a ? { id: a.id, x: a.x, y: a.y, z: personZAt(w, a.x, a.y, a.species) } : null);
   }
 
   /** 手動操作の行・高速・地図で置く・スティックの表示と押された状態 */

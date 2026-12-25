@@ -8,7 +8,8 @@
 import * as THREE from 'three';
 import { primClass, type PrimBatch, type PrimClass, type PrimInstance, type RenderPlan } from '../../engine/render3d/PlanTypes';
 import { geometryFor } from './Geometries';
-import { surfaceMaterial, type SharedUniforms } from './Surfaces';
+import { poseDepthMaterial, speciesOf, surfaceMaterial, type SharedUniforms } from './Surfaces';
+import type { Species } from '../../models/types';
 
 /** 補間で足元を動かす量と向きの差 */
 export interface Offset {
@@ -30,6 +31,9 @@ export interface LayoutView {
   own: string | null;
 }
 
+/** 姿勢・身体の状態を持たない形 */
+const NONE = [0, 0, 0, 0] as const;
+
 /** 細かい形で描く画面での大きさ（画素）の下限 */
 const HI_PX: Record<PrimClass, number> = { post: 1e9, creature: 40, person: 40, place: 34, tree: 170, goods: 40 };
 /** これより小さければ描かない（画素） */
@@ -42,6 +46,9 @@ const sizeOf = (cls: PrimClass, prim: string, n: PrimInstance): number =>
 interface Level {
   mesh: THREE.InstancedMesh;
   look: THREE.InstancedBufferAttribute;
+  /** 人の束だけ：姿勢と身体の状態（PrimInstance.pose・body） */
+  pose: THREE.InstancedBufferAttribute | null;
+  body: THREE.InstancedBufferAttribute | null;
   cap: number;
 }
 interface Entry {
@@ -55,6 +62,8 @@ interface Entry {
 export class InstancePool {
   private readonly entries = new Map<string, Entry>();
   private live: Entry[] = [];
+  /** 人の影の材質（種族ごと） */
+  private readonly depth = new Map<Species, THREE.MeshDepthMaterial>();
   /** 動く個体の形（補間とプレイヤー視点で書き直す所） */
   dyn: { mesh: THREE.InstancedMesh; i: number; n: PrimInstance; k: number }[] = [];
 
@@ -91,13 +100,28 @@ export class InstancePool {
     const look = new THREE.InstancedBufferAttribute(new Uint8Array(cap * 4), 4, true);
     look.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('iLook', look);
+    const person = e.cls === 'person';
+    const vec4s = (name: string): THREE.InstancedBufferAttribute => {
+      const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
+      a.setUsage(THREE.DynamicDrawUsage);
+      geo.setAttribute(name, a);
+      return a;
+    };
+    const pose = person ? vec4s('iPose') : null;
+    const body = person ? vec4s('iBody') : null;
     const mesh = new THREE.InstancedMesh(geo, e.material, cap);
+    if (person) {
+      const sp = speciesOf(e.batch.prim);
+      let d = this.depth.get(sp);
+      if (!d) this.depth.set(sp, (d = poseDepthMaterial(sp, this.shared)));
+      mesh.customDepthMaterial = d;
+    }
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false;
     mesh.receiveShadow = true;
     mesh.castShadow = hi || e.cls === 'tree' || e.cls === 'place' || e.cls === 'post';
     this.scene.add(mesh);
-    const level = { mesh, look, cap };
+    const level = { mesh, look, pose, body, cap };
     if (hi) e.hi = level;
     else e.lo = level;
     return level;
@@ -132,7 +156,7 @@ export class InstancePool {
       if (l) l.mesh.count = 0;
       return;
     }
-    const { mesh, look } = this.level(e, hi, list.length);
+    const { mesh, look, pose, body } = this.level(e, hi, list.length);
     const arr = look.array as Uint8Array;
     list.forEach((n, i) => {
       if (n.ref) this.dyn.push({ mesh, i, n, k });
@@ -142,10 +166,14 @@ export class InstancePool {
       arr[i * 4 + 1] = (t >> 8) & 255;
       arr[i * 4 + 2] = t & 255;
       arr[i * 4 + 3] = n.moving ? 255 : 0;
+      if (pose) (pose.array as Float32Array).set(n.pose ?? NONE, i * 4);
+      if (body) (body.array as Float32Array).set(n.body ?? NONE, i * 4);
     });
     mesh.count = list.length;
     mesh.instanceMatrix.needsUpdate = true;
     look.needsUpdate = true;
+    if (pose) pose.needsUpdate = true;
+    if (body) body.needsUpdate = true;
   }
 
   /** 動く個体の形だけを、補間した姿勢で書き直す */
@@ -168,6 +196,8 @@ export class InstancePool {
       e.material.dispose();
     }
     this.entries.clear();
+    for (const d of this.depth.values()) d.dispose();
+    this.depth.clear();
   }
 }
 

@@ -4,7 +4,8 @@
  * ローポリの形を三角形の並びで組み、最後に「足元の中心が原点・各辺が 1」の箱へ縮めた BufferGeometry にする。
  * 面の向きの陰は材質の flatShading で付けるので、法線は持たない。頂点ごとに持つのは
  * - color：形の中の陰（付け根・裏・裾を暗く）
- * - aRig ：x＝歩みで振る手足の位相（0 なら振らない。±1 で互い違い）、y＝揺れやすさ（葉・髪・裾・ひれの先ほど大きい）
+ * - aRig ：x＝歩みで振る手足の位相（0 なら振らない。±1 で互い違い）、y＝揺れやすさ（葉・髪・裾・ひれの先ほど大きい）、
+ *         z＝人の腕と手の持ち物の印（1 なら姿勢で肩を支点に上げる）
  * 乱れは引数のシードのハッシュだけで決める（決定論）。
  */
 
@@ -57,6 +58,7 @@ export class MeshBuilder {
   shade = 1;
   gait = 0;
   sway = 0;
+  arm = 0;
   /** 揺れやすさを高さや位置で変える時の式（指定があれば sway より優先） */
   swayAt: ((p: V3) => number) | null = null;
 
@@ -71,7 +73,7 @@ export class MeshBuilder {
   private vert(p: V3, shade: number): void {
     this.pos.push(p[0], p[1], p[2]);
     this.col.push(shade, shade, shade);
-    this.rig.push(this.gait, this.swayAt ? this.swayAt(p) : this.sway);
+    this.rig.push(this.gait, this.swayAt ? this.swayAt(p) : this.sway, this.arm);
   }
 
   tri(a: V3, b: V3, c: V3, sa = 1, sb = sa, sc = sa): void {
@@ -214,7 +216,7 @@ export class MeshBuilder {
     // 法線は flatShading が面から求めるので、読まれない値だけ置く（three の材質が属性を要るため）
     g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(p.length).fill(0).map((_, i) => (i % 3 === 1 ? 127 : 0)), 3, true));
     g.setAttribute('color', new THREE.BufferAttribute(Float32Array.from(this.col), 3));
-    g.setAttribute('aRig', new THREE.BufferAttribute(Float32Array.from(this.rig), 2));
+    g.setAttribute('aRig', new THREE.BufferAttribute(Float32Array.from(this.rig), 3));
     return g;
   }
 }
