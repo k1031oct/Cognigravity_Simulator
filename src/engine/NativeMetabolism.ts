@@ -183,6 +183,7 @@ export type SeaEatRoute = 'meal' | 'autonomy' | 'work';
  * 食べる帯域は、本人 a の今いる位置から手の届く帯域（Harvesting.reachableBands。住まい・衣・薬草・道しるべ・修繕・補強・自立欲の採取・蓄え場・漁師・猟師の野生食料・SelfProvision・goHarvest と同じ既存の判定。
  * 新しい半径・閾値・移動や旅・記憶・在庫・働いた帯域の台帳は置いていない）と既存の SEA_BANDS の共通部分だけ。共通部分が空なら0を返し、生態系の減少・食料値・seaEaten・パーツ・食事の記録のどれも起こさない。
  * 共通部分があった場合の既存の扱いと値（量0でも seaEaten に0を足す・食べる量・呼び出し側の条件）は変えていない。
+ * 量0だった帯は本人の記憶 seaEmpty に残り、空腹の時の食べに行く先から外れる（models/BandStages.feedAim）。
  * 未接続：生態系のパッチは帯域の中の個々のx位置を持たない／周期の途中で仕事場や職が変わった分の帯域別の配分／MacroTick の runPrimaryIndustry の harvestProduct／養殖・農耕・牧畜／山の民の霧・鉱物・潮珀。
  * 測定は seaEat:<経路>: のキーで数える（判断には戻さない）。
  */
@@ -210,17 +211,21 @@ export function eatSeaBiomass(state: SimulationWorldState, a: WorldAgent, amount
     return 0;
   }
   const take = partsTaker(state, a, 'forage');
+  const takenBands = new Set<BandId>();
   const got = harvestProduct(
     state.ecosystem,
     'rawFood',
     amount,
     (id, n) => {
       noteCausal(state, `${mk}採れた種の帯域別内訳（本人の帯域:種の帯域）:${bandAt(a.x, a.y)}:${getSpeciesDefinition(id).band}`, n);
+      takenBands.add(getSpeciesDefinition(id).band);
       take(id, n);
     },
     bands
   );
   if (outBiomass() < out0 - 1e-9 || outTaken() > outTaken0 + 1e-9) noteCausal(state, `${mk}範囲外で生態系の減少・パーツの台帳が動いた`);
+  // 本人の記憶：何も採れなければ採ろうとした帯を覚え（置き換え）、採れた帯は忘れる（海の民だけ）
+  if (a.species === 'abyssal' && amount > 0) a.seaEmpty = got <= 0 ? [...bands] : a.seaEmpty.filter((b) => !takenBands.has(b));
   traits.seaEaten += got;
   eat(state, a, got);
   if (got <= 0) {

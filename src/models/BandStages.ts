@@ -28,7 +28,7 @@ import { meterOf, noteCausal } from '../engine/EmergenceMeter';
 import { nativeDailyNeed, naturalFoodAtHand } from '../engine/NativeMetabolism';
 import { carryToStore, gatherSurplus } from '../engine/PlaceStoring';
 import { APPETITE_SATIETY } from '../engine/PopulationCarryingCapacity';
-import { AWAY_MIN_ENERGY } from './NativeSocialLife';
+import { AWAY_MIN_ENERGY, HUNGRY_NATIVE } from './NativeSocialLife';
 import { advanceBasePlan, aimAt } from '../engine/BaseBuilding';
 import { atGreatCrystal } from '../engine/GreatCrystal';
 import { crystalPlace } from './GreatCrystalTypes';
@@ -37,7 +37,7 @@ import { giveKirimizuAt, kirimizuPlaceOf } from '../engine/KirimizuPlaces';
 import { noteGift, noteOthersMoved, snapshotPlaces } from '../engine/KirimizuMeter';
 import { atFeedBand, tidePhaseOf, type BodyTerms } from './BodyTerms';
 import { arriveHomeward, belowNativeLines, departOnExcursion, endHomeward, excursionHeldBack, homewardRecovered, lineReason, startHomeward } from './SeaHomeward';
-import { homelandX, homelandAtLevel, nearestAtLevel } from './Geography';
+import { bandAt, bandOfLevel, homelandX, homelandAtLevel, nearestAtLevel, nearestInBands } from './Geography';
 import { clampWorld } from '../data/worldScale';
 
 /** 判断の段が読むもの（本人・本人が感じた潮と霧・本人の身体の条件） */
@@ -60,6 +60,24 @@ const MIST_SHELTER_LEVEL = 0.32;
 
 const away = (a: WorldAgent): boolean => a.cycleState === 'excursion' || a.cycleState === 'stranded';
 const homeAim = (c: JudgeCtx, path: string): Point2D => homeBandAim(c.state, c.agent, path, c.body.homeBandLevel!);
+
+/**
+ * 海の身体の食べに戻る行き先：空腹なら、採れなかった記憶のない食料帯のうち今いる所から最も近い所へ。
+ * それが故郷の帯なら、また空腹でなければ（体力低下だけの帰還）、homeAim のまま。空腹の線は往復中なら往復の終わりの線
+ */
+function feedAim(c: JudgeCtx, path: string): Point2D {
+  const { agent, state, body } = c;
+  if (agent.satiety >= (agent.homeward || agent.forage ? APPETITE_SATIETY : HUNGRY_NATIVE)) return homeAim(c, path);
+  const bands = body.feedBand!.bands.filter((b) => !agent.seaEmpty.includes(b));
+  if (bands.length === 0) return homeAim(c, path);
+  const p = nearestInBands(agent.x, agent.y, bands);
+  const band = bandAt(p.x, p.y);
+  // 候補の帯が世界になければ nearestInBands は今の位置を返す
+  if (band === bandOfLevel(body.homeBandLevel!) || !bands.includes(band)) return homeAim(c, path);
+  bumpIndividual(state, `5 行き先:${path}:本人の今いる所から故郷の帯でない食料帯へ`);
+  groundFrom(agent.seaEmpty.length > 0 ? '記憶' : '本人の今いる位置＋帯');
+  return aimAt(agent, p, bandAt(agent.x, agent.y) === band);
+}
 
 /** 終わりの身体：老いか、霧化・濁りが線を越えれば、還る先へ（霧散葬・沈殿葬） */
 export function funeralStage(c: JudgeCtx): Point2D | null {
@@ -143,7 +161,7 @@ export function bondStage(c: JudgeCtx): Point2D | null {
   return partneredHighlanderAim(state, agent);
 }
 
-/** 反抗が伴侶との暮らしの後の身体（伴侶のない反抗者）：線を下回れば故郷の食料帯へ食べ・休みに戻り、線まで戻れば反抗の帯へ */
+/** 反抗が伴侶との暮らしの後の身体（伴侶のない反抗者）：線を下回れば海の食料帯へ食べ・休みに戻り（行き先は feedAim）、線まで戻れば反抗の帯へ */
 export function rebelStage(c: JudgeCtx): Point2D | null {
   const { agent, state, body } = c;
   const r = body.rebel;
@@ -162,7 +180,7 @@ export function rebelStage(c: JudgeCtx): Point2D | null {
   }
   noteCausal(state, `home:帰る途中Tick:反抗者${hr.reached >= 0 ? ':着いて回復中' : ''}`);
   agent.intent = hr.reached >= 0 ? '反抗者のまま、海の深みで食べ・休んでいる' : '反抗者のまま、海の深みへ食べ・休みに戻ろうとしている';
-  return homeAim(c, '帰ろうとしている反抗した海の民');
+  return feedAim(c, '帰ろうとしている反抗した海の民');
 }
 
 /** 潮か生理の線で海の食料帯へ帰る身体：潮の変わり目、越境先の生理の線、着いたか・線まで戻ったか（行き先は返さない） */
@@ -228,8 +246,8 @@ export function ridgeReturnStage(c: JudgeCtx): Point2D | null {
 
 /**
  * 伴侶と暮らしながら食べに下りる身体（伴侶のいる海の民。これまでの partneredAbyssal）：結ばれた場所・拠点に戻る。伴侶は見える範囲で見えた時だけ居場所を覚え直す。
- * 腹が空けば（NativeSocialLife.HUNGRY_NATIVE を下回る）、故郷の海の食べられる深さ（NativeMetabolism.SEA_FEED_Y より深い、
- * 故郷の台本と同じ深さ）の、四方で最も近い所へ下りて、既存の食事（NativeMetabolism）で食べる。食欲の線（APPETITE_SATIETY）まで戻れば、
+ * 腹が空けば（NativeSocialLife.HUNGRY_NATIVE を下回る）、海の食料帯（行き先は feedAim。故郷の帯か、採れなかった記憶や
+ * 近さによっては帯5）へ下りて、既存の食事（NativeMetabolism）で食べる。食欲の線（APPETITE_SATIETY）まで戻れば、
  * 結ばれた場所・拠点へ戻る。食料は保証しない（食べられなければ海に留まったまま）。懐胎中も同じ
  */
 function bondForageAim(c: JudgeCtx): Point2D {
@@ -264,7 +282,7 @@ function bondForageAim(c: JudgeCtx): Point2D {
         if (f.reached >= 0) noteCausal(state, 'forage:海にいたTick', state.tick - f.reached);
       } else {
         agent.intent = '伴侶のもとを離れ、海の深みへ食べに戻る';
-        return homeAim(c, '採食の往復の海の民');
+        return feedAim(c, '採食の往復の海の民');
       }
     }
     // 食べ終えた後、帰る前に、食べ切らない分を採って、結ばれた場所（拠点）へ運んで蓄える（PlaceStoring）
@@ -338,7 +356,7 @@ export function awayStage(c: JudgeCtx): Point2D | null {
     noteExcursionHeld(state, agent, agent.homeward.reason === '潮が引いた' ? '潮' : `生理の線（${agent.homeward.reason}）`);
     noteCausal(state, `home:帰る途中Tick${agent.cycleState === 'stranded' ? ':残留と記録された後' : ''}`);
     agent.intent = agent.cycleState === 'stranded' ? `帰り着けず残留中(${agent.strandedCycles}周期目)・海の深みへ帰ろうとしている` : '故郷の海の深みへ帰ろうとしている';
-    return homeAim(c, '帰ろうとしている海の民');
+    return feedAim(c, '帰ろうとしている海の民');
   }
   // 帰還中でない越境中の行き先：実際に接触して蓄積した相手（注意対象）がいれば、見えていればその相手の今の位置、
   // 見えていなければその相手を最後に見た場所（全知で追わない）。関係記憶がなければ、本人の今いる所から四方で最も近い越境の帯の所へ
@@ -442,7 +460,7 @@ export function homeAttentionStage(c: JudgeCtx): Point2D | null {
 /**
  * 故郷の帯：本人の今いる所から四方で最も近い、故郷の帯の高さの所へ（稜線の砂絵は身体の共鳴）。
  * 大結晶と共鳴する身体（海の身体）は、生まれつき知っている大結晶のそばへ向かう（本能。2026-12-26 判断）。
- * ただし帰還中・生理の線以下は故郷の帯へ食べに戻るのが先（homeAttentionStage と同じ順。この段が食べに戻る役も兼ねるため）。
+ * ただし帰還中・生理の線以下は海の食料帯へ食べに戻るのが先（行き先は feedAim。homeAttentionStage と同じ順。この段が食べに戻る役も兼ねるため）。
  * 同期そのもの（濁り・知識）はこの段では起こさず、そばにいるかだけで決まる（engine/GreatCrystal）
  */
 export function homeStage(c: JudgeCtx): Point2D | null {
@@ -467,7 +485,7 @@ export function homeStage(c: JudgeCtx): Point2D | null {
   if (body.homeResonance === 'crystal') {
     if (agent.homeward || belowNativeLines(agent)) {
       agent.intent = '故郷の海の深みへ食べに戻る';
-      return homeAim(c, '故郷の海の民');
+      return feedAim(c, '故郷の海の民');
     }
     const here = atGreatCrystal(state, agent);
     agent.intent = here ? '深海大結晶と記憶振動を同期' : '深海大結晶のそばへ向かう';

@@ -57,7 +57,7 @@ import { clamp } from '../utils/math';
 import { decideAgentTarget } from './AgentBehavior';
 import { applyAgentInteractionsAndMovement } from './AgentInteraction';
 import { bandAt, nearestInLevels, nearestAtLevel } from './Geography';
-import { bandZone } from '../data/biomes';
+import { bandZone, type BandId } from '../data/biomes';
 
 /** 海・山の民の生理の故郷の帯の高さ（帰還の旧判定 NativeImpulses.canReturnHome と同じ値。種族の生理と地形） */
 /** 海・山の民の故郷の帯の地形の段（models/Geography。以前の y と同じ値） */
@@ -79,6 +79,8 @@ export class WorldAgent {
   public sex: Sex;
   /** 滋養（0〜1）。食料に余裕のある時代に男性が多く食べて蓄え、紛争での生存率を上げる */
   public vigor = 0;
+  /** 本人の記憶：直前に自分の手で採ろうとして何も採れなかった海の帯（いちばん新しい失敗だけ。engine/NativeMetabolism.eatSeaBiomass） */
+  public seaEmpty: BandId[] = [];
   /** 食料値（0〜100）。暮らすほど減り、自分で買って食べて戻す（性質定義 4） */
   public satiety = 70;
   /** 身体（種族の中心 × 個体のずれ × 性差。体力の上限・回復・滋養の抜け・塩化と霧化の溜まりやすさ・食べる量。SpeciesEndowment） */
