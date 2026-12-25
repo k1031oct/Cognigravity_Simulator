@@ -1,0 +1,41 @@
+birthChainVerification exit=0 443s
+governmentChainVerification exit=0 4215s
+playerVerification exit=0 2305s
+languageVerification exit=0 2045s
+relationVerification exit=1 42s
+informationVerification exit=1 48s
+speciesTraitsVerification exit=0 2748s
+caveInVerification exit=1 41s
+spaceVerification exit=1 81s
+informationVerification exit=1 52s
+learningVerification exit=1 41s
+relationVerification exit=1 42s
+skillVerification exit=1 43s
+conceptVerification exit=1 42s
+speciesSocietyVerification exit=1 47s
+necessitiesVerification exit=1 44s
+spaceVerification exit=1 73s
+carryingVerification exit=1 31s
+caveInVerification exit=1 30s
+learningVerification exit=1 28s
+venueVerification exit=1 2337s
+societyVerification exit=0 31s
+organizationVerification exit=0 29s
+historyVerification exit=0 30s
+ledgerVerification exit=0 30s
+biomeVerification exit=0 32s
+terrainVerification exit=0 100s
+desireVerification exit=0 2607s
+occlusionVerification exit=0 72s
+sightVerification exit=0 41s
+medicineVerification exit=0 193s
+carryingVerification.txt:Error: 検証失敗: 運び売り 2 回目が成功しません
+caveInVerification.txt:Error: 検証失敗: 見た人の学習の問題になっていない、または見えない人が見たことになっています
+conceptVerification.txt:Error: 検証失敗: 飢えを減らした概念が定着せず、名前が付きません（使われた undefined・前 undefined・後 undefined）
+informationVerification.txt:Error: 検証失敗: 潮珀共鳴が水の中で遠くへ届きません
+ 0.977
+necessitiesVerification.txt:Error: 検証失敗: 曝露の失敗のあと、衣も住まいも作られていません
+relationVerification.txt:Error: 検証失敗: 関係値の正負が非対称の重みに合いません（継承 0.170・財力 0.088）
+spaceVerification.txt:Error: 検証失敗: 谷に霧が残っていません（谷 0.08・平野 0.11）
+speciesSocietyVerification.txt:Error: 検証失敗: 海の民の学習が種族別に数えられません: {"human":0,"abyssal":1,"highlander":0}
+venueVerification.txt:Error: 検証失敗: 施設がないと営みが起きません
