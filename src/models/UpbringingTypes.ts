@@ -12,7 +12,7 @@ export interface Upbringing {
   /** 本人の1生活日の始めの w4 と、その日に経路を数えた変化の和（未分離の残りを出すため） */
   w4DayStart: number;
   w4Attributed: number;
-  /** w4 の形成が決まったティック（-1＝まだ）と、その時の値。大人の線（FERTILE_START_RATIO）で、蓄積が1件以上あれば決まる */
+  /** w4 の形成が決まったティック（-1＝まだ）と、その時の値。大人の線（AGE_LINES の adult）で、蓄積が1件以上あれば決まる */
   w4FormedTick: number;
   w4AtFormed: number;
   /** 大人の線に達した時に蓄積が0だった（w4 は中立 0 のまま。未形成） */
@@ -21,7 +21,7 @@ export interface Upbringing {
   langInputs: number[];
   /** 母語が定着したティック（-1＝まだ） */
   tongueSettledTick: number;
-  /** 大人の線（FERTILE_START_RATIO）に達したか（母語の定着を見る線。2026-12-20 判断1 案1） */
+  /** 大人の線（AGE_LINES の adult）に達したか（母語の定着を見る線。2026-12-20 判断1 案1） */
   tongueLineReached: boolean;
   /** 大人の線に達した時に習熟がすべて0で、その時は定着しなかった */
   tongueZeroAtLine: boolean;

@@ -48,7 +48,7 @@ const BOARD_UPKEEP = 0.15;
 const FEE_BASE = 0.05;
 const FEE_W3 = 0.15;
 
-const isAdult = (a: WorldAgent): boolean => a.age / Math.max(1, a.maxAge) >= 0.2 && a.workCapacity > 0;
+const isAdult = (a: WorldAgent): boolean => a.isAdultAge && a.workCapacity > 0;
 
 /** 依頼主が決める報酬（手持ちから。帰属を重んじる人ほど多く出す） */
 export function rewardOffer(a: WorldAgent): number {
