@@ -3,14 +3,15 @@
  * 使い方: npx tsx scripts/fields/storeWayCheck.ts [シード=1000]
  *  P. 伴侶へ引く力：ふだんは引く／採食の往復の間・伝い歩きの間は引かない／終われば戻る
  *  L. 輪：同じ升を同じ向きに歩き直した時だけ気づき、輪の中で行き先にいちばん近い升でやめ、次は逆の手で伝う
+ *  E. やめた升：一度やめた升は次の輪で選ばず、尽きれば選ばない／着くか行き先が遠くへ変われば忘れる
  *  A. 到着：拍の間に拠点の60 m以内へ入れば、そこで置く／直前の拍に運ぶと決めていなければ置かない
  */
 import { homeland, isSeaAt, useGeography } from '../../src/models/Geography';
 import { GEO_COLS, GEO_PER_X, GEO_PER_Y } from '../../src/models/geo/GeoGrid';
 import { spaceHash } from '../../src/models/SpaceTypes';
 import type { WorldAgent } from '../../src/models/WorldAgent';
-import { moveAgent } from '../../src/models/AgentMotion';
-import { beginDetour, followStep, walkTo } from '../../src/engine/space/Barriers';
+import { moveAgent, planMotion } from '../../src/models/AgentMotion';
+import { beginDetour, followStep, noLoopExits, walkTo } from '../../src/engine/space/Barriers';
 import { newEngine } from '../timescale/lib';
 import { stepBeat } from '../timescale/clock';
 
@@ -74,8 +75,8 @@ say('P4 伝い歩きの間は引かない', Math.hypot(ab.vx / speed - (heading.
 
 /* L：開けた所で伝い始めると、壁がないので4升の輪になる（塞がれた時の隔たりを小さく置き、近づいて抜ける条件は満たさせない） */
 const goal = { x: at.x + 0.2, y: at.y + 0.03 };
-const circle = (loopHand: 1 | 0 | -1): { cells: number[]; hand: number; looped: boolean; steps: number; counted: number } => {
-  const d = beginDetour(at.x, at.y, goal.x, goal.y, loopHand);
+const circle = (loopHand: 1 | 0 | -1, left = noLoopExits()): { cells: number[]; hand: number; looped: boolean; steps: number; counted: number } => {
+  const d = beginDetour(at.x, at.y, goal.x, goal.y, loopHand, left);
   d.hitD = 0;
   let p = { x: at.x, y: at.y };
   const cells = [d.cell];
@@ -100,6 +101,27 @@ const d3 = beginDetour(at.x, at.y, goal.x, goal.y);
 say('L4 伝い始めは輪とみなさない', d3.exit === -1 && !d3.looped && d3.trail.length === 1, `跡 ${d3.trail.length}升`);
 
 say('L5 もう歩いた升は、手を替えるまでの数に入れない', one.counted === new Set(one.cells).size - 1, `${one.steps}升歩き、数えたのは ${one.counted}升`);
+
+/* E：同じ所から同じ手で輪を繰り返す（4升の輪なので、5回目は選ぶ升が残っていない） */
+const left = noLoopExits();
+const laps = [0, 1, 2, 3, 4].map(() => circle(one.hand === 1 ? -1 : 1, left));
+const quits = laps.slice(0, 4).map((l) => l.cells[l.cells.length - 1]);
+say('E1 一度やめた升は次に選ばない', laps.slice(0, 4).every((l) => l.looped) && new Set(quits).size === 4, `4回の輪でやめた升 ${quits.join('・')}`);
+say('E2 残った升のうち行き先に近い順に選ぶ', quits.every((q, i) => i === 0 || far(q) >= far(quits[i - 1])), quits.map((q) => `${(far(q) * M).toFixed(0)} m`).join(' → '));
+say('E3 輪の升が尽きれば、やめる升を選ばず伝い続ける', !laps[4].looped && laps[4].steps === 300, `${laps[4].steps}升で打ち切り`);
+const still = { rel: 1, ux: 1, uy: 0, leave: false } as unknown as Parameters<typeof planMotion>[2];
+const recall = (from: { x: number; y: number }, was: { x: number; y: number } | null, to: { x: number; y: number }): number => {
+  put(ab, from.x, from.y);
+  ab.motion = was && { target: was, rel: 1, leave: null, cos: 1, sin: 0, partner: null, approach: null };
+  ab.loopExits = { cells: [1, 2], tx: goal.x, ty: goal.y };
+  planMotion(ab, to, still, null, null);
+  return ab.loopExits.cells.length;
+};
+const near = { x: goal.x + 0.04, y: goal.y };
+const away = { x: goal.x + 0.06, y: goal.y };
+say('E4 同じ移動の間は覚えている', recall(at, goal, goal) === 2 && recall(at, goal, near) === 2, `行き先が同じ・0.04 ずれ`);
+say('E5 行き先が遠くへ変われば忘れる', recall(at, goal, away) === 0, `0.06 ずれ`);
+say('E6 着けば忘れる', recall(goal, goal, goal) === 0 && recall(goal, goal, near) === 0, `着いた所で決め直した時`);
 
 /* A：拠点の手前 90 m から、拍をまたがずに歩かせる */
 const base = { x: at.x, y: at.y };

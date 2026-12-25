@@ -13,6 +13,10 @@
  * （片手で伝う歩みは升と向きだけで次が決まるので、同じ升・同じ向きは同じ輪の繰り返し）。気づいたら、回った輪の中で行き先にいちばん近かった升まで伝い、
  * そこで伝うのをやめてまっすぐ歩く。その先でまた塞がれたら、輪になった手とは逆の手で伝う。手を替えて同じ道を戻る間は、新しく歩いた升が増えないので、
  * まだ歩いていない側へ出てから升の数の上限（FOLLOW_MAX）を数える。使うのは本人の歩いた跡と行き先までの隔たりだけ
+ *
+ * 一度やめた升は次に選ばない（2026-12-26 正本指示）：輪に気づいて伝うのをやめた升を、その移動の間は本人が覚えていて、次に輪になった時はそれを除いた中で
+ * 行き先にいちばん近い升を選ぶ。輪の升をすべてやめた後なら、選ぶ升がないので、行き先へ近づいて抜けられるか手を替えるまで伝い続ける。
+ * 移動が終わる（行き先に着く・行き先が RETARGET より遠くへ変わる）と忘れる（endMoveMemory）
  */
 
 import { activeGeography, geoIndex } from '../../models/Geography';
@@ -84,6 +88,15 @@ export function walkTo(x: number, y: number, nx: number, ny: number): Walked {
 
 /* ─────────────── 障害物を伝う ─────────────── */
 
+/** この移動の間に、輪に気づいて伝うのをやめた升の、本人の覚え（tx, ty は最初にやめた時の行き先） */
+export interface LoopExits {
+  cells: number[];
+  tx: number;
+  ty: number;
+}
+
+export const noLoopExits = (): LoopExits => ({ cells: [], tx: 0, ty: 0 });
+
 /** 障害物を伝っている間の本人の覚え */
 export interface Detour {
   /** 伝う手（1 右手・−1 左手） */
@@ -106,6 +119,8 @@ export interface Detour {
   /** 輪に気づいた後、伝うのをやめる升（気づいていなければ −1）と、そこでやめたか */
   exit: number;
   looped: boolean;
+  /** この移動の間に輪でやめた升（本人の覚えそのもの。WorldAgent.loopExits） */
+  left: LoopExits;
 }
 
 const BITS = [SHUT_E, SHUT_S, SHUT_W, SHUT_N];
@@ -136,8 +151,8 @@ function turn(shut: Uint8Array, d: Detour): void {
   d.next = d.cell;
 }
 
-/** 塞がれた：行き先 (tx, ty) へ向かう途中の (x, y) で、障害物を伝い始める。loopHand は直前に輪になった手（なければ 0）で、その逆の手で伝う */
-export function beginDetour(x: number, y: number, tx: number, ty: number, loopHand: 1 | 0 | -1 = 0): Detour {
+/** 塞がれた：行き先 (tx, ty) へ向かう途中の (x, y) で、障害物を伝い始める。loopHand は直前に輪になった手（なければ 0）で、その逆の手で伝う。left はこの移動の間に輪でやめた升の覚え */
+export function beginDetour(x: number, y: number, tx: number, ty: number, loopHand: 1 | 0 | -1 = 0, left: LoopExits = noLoopExits()): Detour {
   const shut = placeMapsOf(activeGeography()).shut;
   const cell = geoIndex(x, y);
   const dx = tx - x;
@@ -150,14 +165,14 @@ export function beginDetour(x: number, y: number, tx: number, ty: number, loopHa
   // もう一方の成分の向きへ曲がる手を選ぶ（右手で伝うなら、壁を右に見て左へ曲がる）
   const other = wall === first ? second : first;
   const hand: 1 | -1 = loopHand !== 0 ? (loopHand === 1 ? -1 : 1) : (wall + 3) % 4 === other ? 1 : -1;
-  const d: Detour = { hand, dir: (wall - hand + 4) % 4, cell, next: cell, hitD: Math.hypot(dx, dy), steps: 0, tx, ty, trail: [], known: [cell], exit: -1, looped: false };
+  const d: Detour = { hand, dir: (wall - hand + 4) % 4, cell, next: cell, hitD: Math.hypot(dx, dy), steps: 0, tx, ty, trail: [], known: [cell], exit: -1, looped: false, left };
   // 曲がった先から見て、壁の側（伝う手の側）は塞がっている
   turn(shut, d);
   d.trail.push(d.cell * 4 + d.dir);
   return d;
 }
 
-/** 歩いた跡に、いまの升と向きを足す。同じ升を同じ向きに歩いた覚えがあれば輪で、輪の中で行き先にいちばん近い升を、伝うのをやめる所に決める */
+/** 歩いた跡に、いまの升と向きを足す。同じ升を同じ向きに歩いた覚えがあれば輪で、輪の中でまだやめていない升のうち行き先にいちばん近い升を、伝うのをやめる所に決める（残っていなければ決めない） */
 function noticeLoop(d: Detour): void {
   const step = d.cell * 4 + d.dir;
   const from = d.trail.indexOf(step);
@@ -166,8 +181,10 @@ function noticeLoop(d: Detour): void {
     return;
   }
   let best = Infinity;
+  d.exit = -1;
   for (let i = from; i < d.trail.length; i++) {
     const cell = Math.floor(d.trail[i] / 4);
+    if (d.left.cells.includes(cell)) continue;
     const c = centreOf(cell);
     const dist = Math.hypot(d.tx - c.x, d.ty - c.y);
     if (dist < best) {
@@ -177,6 +194,11 @@ function noticeLoop(d: Detour): void {
   }
   // やめる升へ着く前にまた輪になったら（ほかの力でそれた時）、新しい跡で決め直す
   d.trail = [step];
+}
+
+/** 行き先が決め直された時：もう着いていたか、行き先が最初にやめた時から RETARGET より遠くへ変わっていれば別の移動なので、やめた升の覚えを忘れる */
+export function endMoveMemory(left: LoopExits, arrived: boolean, tx: number, ty: number): void {
+  if (left.cells.length > 0 && (arrived || Math.hypot(tx - left.tx, ty - left.ty) > RETARGET)) left.cells.length = 0;
 }
 
 /** 伝っている人の、次に押す向き先。伝い終えたら null（まっすぐ歩く） */
@@ -212,6 +234,11 @@ export function followStep(d: Detour, x: number, y: number, tx: number, ty: numb
     noticeLoop(d);
     if (cell === d.exit) {
       d.looped = true;
+      if (d.left.cells.length === 0) {
+        d.left.tx = tx;
+        d.left.ty = ty;
+      }
+      d.left.cells.push(cell);
       return null;
     }
   }

@@ -24,7 +24,7 @@ import { guessOf } from '../engine/WInference';
 import { noteCausal } from '../engine/EmergenceMeter';
 import { levelOf } from './Geography';
 import { clampWorld } from '../data/worldScale';
-import { beginDetour, followStep, walkTo } from '../engine/space/Barriers';
+import { beginDetour, endMoveMemory, followStep, walkTo } from '../engine/space/Barriers';
 import { storeOnArrival } from '../engine/PlaceStoring';
 
 /** 個体どうしの力の場の半径を決めた基準の広さ（m）。ワールドの広さとの比で縮める（懐胎・拠点の入口の「そば」も同じ k で縮める。WorldProcesses） */
@@ -60,6 +60,9 @@ export function planMotion(agent: WorldAgent, target: Point2D, step: SpatialStep
   const d = Math.hypot(dx, dy) || 0.001;
   const ux = dx / d;
   const uy = dy / d;
+  const was = agent.motion?.target;
+  const arrived = d <= TARGET_PUSH_STOP || (!!was && Math.hypot(was.x - agent.x, was.y - agent.y) <= TARGET_PUSH_STOP);
+  endMoveMemory(agent.loopExits, arrived, target.x, target.y);
   agent.motion = {
     target,
     rel: step.rel,
@@ -219,7 +222,7 @@ export function moveAgent(
     agent.vy = to.y - from.y;
     state.space.stats.blockedMoves++;
     if (pushing && !plan.leave && !agent.detour) {
-      agent.detour = beginDetour(to.x, to.y, plan.target.x, plan.target.y, agent.loopHand);
+      agent.detour = beginDetour(to.x, to.y, plan.target.x, plan.target.y, agent.loopHand, agent.loopExits);
       state.space.stats.detoursBegun++;
     }
   }
