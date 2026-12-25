@@ -49,7 +49,7 @@ const rel = (a: WorldAgent, i: number, st: Stats): number => (a.w[i] - st.mean[i
 /** z を 0〜1 に寄せる */
 const unit = (z: number): number => clamp(0.5 + z / 6, 0, 1);
 
-const isAdult = (a: WorldAgent): boolean => a.age / Math.max(1, a.maxAge) >= 0.2 && a.workCapacity > 0;
+const isAdult = (a: WorldAgent): boolean => a.isAdultAge && a.workCapacity > 0;
 
 /** 裁き手：W が平均から外れていない（偏りの小さい）人のうち、w2 の最も高い人 */
 function judgeOf(residents: WorldAgent[], st: Stats): WorldAgent | undefined {

@@ -32,7 +32,6 @@ import type { WorldAgent } from '../models/WorldAgent';
 import type { SeededRandom } from '../utils/prng';
 import type { JobId } from '../data/ecologyAndIndustries';
 import { getJobDefinition } from '../data/ecologyAndIndustries';
-import { FERTILE_START_RATIO } from '../data/worldConstants';
 import { clamp } from '../utils/math';
 import { useOwn } from './OwnedStock';
 import { purchasedFoodShare } from './FoodMarket';
@@ -119,7 +118,7 @@ const SOS_LOG_INTERVAL = lifeBeats(120);
 function isAdultCitizen(a: WorldAgent): boolean {
   return (
     isSocialBeing(a) &&
-    a.age / Math.max(1, a.maxAge) >= FERTILE_START_RATIO
+    a.isAdultAge
   );
 }
 

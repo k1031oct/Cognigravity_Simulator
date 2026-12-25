@@ -21,7 +21,6 @@
  */
 import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
-import { FERTILE_START_RATIO } from '../data/worldConstants';
 import { bumpFamily } from './FamilyMeter';
 
 export type OriginPath = '創世' | '再出現' | '原型' | '湧き';
@@ -32,7 +31,7 @@ const bump = (state: SimulationWorldState, k: string, n = 1): void => bumpFamily
 /** 測定専用：元の記録を得た個体の id → 経路（判断には使わない） */
 const tagged = new WeakMap<SimulationWorldState, Map<number, OriginPath>>();
 
-const minor = (c: WorldAgent): boolean => c.age / Math.max(1, c.maxAge) < FERTILE_START_RATIO;
+const minor = (c: WorldAgent): boolean => !c.isAdultAge;
 
 /**
  * 現れた海・山の民 child に、元の個体 origin を親の記録として書く。origin が null なら書かず、理由を数える

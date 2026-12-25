@@ -132,7 +132,7 @@ const speak = (s: WorldAgent): void => {
   const w3zero = /const w3 = 0;/.test(wa) && /born && i === 3 \? v :/.test(wa);
   out.push(`U0b. 出生した人間の子は tongueSettled=false で生まれる=${bornBranch}、w4 は 0 で個体のずれ（種族の幅）を掛けない=${w3zero} ${ok(bornBranch && w3zero)}`);
   const gainCalls = (lg.match(/gain\(state, a, [^;]*\);/g) ?? []).length;
-  const settle = /if \(a\.langSkill\[lang\] >= PRACTICAL_UNDERSTANDING && a\.age \/ Math\.max\(1, a\.maxAge\) < FERTILE_START_RATIO\) settleTongue\(state, a, lang, '実用水準（大人の線の前）'\);/.test(lg);
+  const settle = /if \(a\.langSkill\[lang\] >= PRACTICAL_UNDERSTANDING && !a\.isAdultAge\) settleTongue\(state, a, lang, '実用水準（大人の線の前）'\);/.test(lg);
   // 習熟を伸ばす入口：hearLanguage（会話・記録から）と processLanguages の身内（その日に見た）だけ
   const hearers = ['src/engine/InformationPropagation.ts', 'src/engine/RecordedMedia.ts'].map((f) => (src(f).match(/hearLanguage\(/g) ?? []).length);
   out.push(`U0c. Languages：gain の呼び出し ${gainCalls} か所（hearLanguage と同居の身内）、未定着の子の大人の線の前の定着は実用水準で settleTongue=${settle}、hearLanguage の呼び出し（会話 ${hearers[0]}・記録 ${hearers[1]}） ${ok(gainCalls === 2 && settle && hearers[0] >= 1 && hearers[1] >= 1)}`);

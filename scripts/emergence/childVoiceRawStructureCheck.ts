@@ -102,8 +102,8 @@ const coinSnap = (xs: WorldAgent[]): string => JSON.stringify(xs.map((x) => [Num
   out.push(`V0. ParentHandOff・ChildVoiceHandOff が子の課題（c.mission・coinShortOf）を読む箇所（coinKeepOf が読むのは親自身の課題）：${childMission ? 'あり' : '0 件'} ${ok(!childMission)}`);
   const coinInReview = /'coin'/.test(ph.slice(ph.indexOf('export function parentHandOff')));
   out.push(`V0. 見直し（parentHandOff・processParentHandOff）に塩貨を渡す行：${coinInReview ? 'あり' : 'なし'} ${ok(!coinInReview)}`);
-  const ageUses = (cv.replace(/^import.*$/gm, '').match(/FERTILE_START_RATIO/g) ?? []).length;
-  const ageInDecision = /if\s*\([^)]*(age|FERTILE)/.test(cv);
+  const ageUses = (cv.replace(/^import.*$/gm, '').match(/FERTILE_START_RATIO|AGE_LINES|isAdultAge/g) ?? []).length;
+  const ageInDecision = /if\s*\([^)]*(age|FERTILE|isAdultAge|AGE_LINES)/.test(cv);
   out.push(`V0. ChildVoiceHandOff の年齢（FERTILE_START_RATIO）は測定の区分（ageLabel）だけ：使用 ${ageUses} 箇所、判断の if に年齢 ${ageInDecision ? 'あり' : 'なし'} ${ok(ageUses === 1 && !ageInDecision)}`);
   // 2026-12-21 判断15 から、未成年の子の声（ChildVoice.processChildVoices）も broadcastSos の後に answerChildVoice を呼ぶ
   const files = ['src/engine/SimulationEngine.ts', 'src/engine/MissionSystem.ts', 'src/engine/ParentHandOff.ts', 'src/engine/Family.ts', 'src/engine/InformationSituations.ts', 'src/engine/PopulationCarryingCapacity.ts', 'src/engine/ChildVoice.ts'];

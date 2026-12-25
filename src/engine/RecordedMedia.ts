@@ -49,7 +49,6 @@ import {
 import { scaleCount } from '../data/worldScale';
 import { capacityPlaceOf, sandRoomAt } from './PlaceCapacity';
 import { noteSand } from './PlaceCapacityMeter';
-import { FERTILE_START_RATIO } from '../data/worldConstants';
 import {
   SPEAK_INTERVAL,
   UNDERSTAND_FIDELITY,
@@ -215,7 +214,7 @@ function writeRecord(state: SimulationWorldState, a: WorldAgent, m: KnownMemory)
 
 function canWrite(a: WorldAgent): boolean {
   // 2026-12-20 判断2：習熟のある言葉が1つもない未定着の人は言葉で書かない（欄の既定値の言葉で書く経路を残さない）
-  return isSocialBeing(a) && !a.isMute && a.w[1] > WRITER_MIN_W2 && a.age / Math.max(1, a.maxAge) >= FERTILE_START_RATIO && !speaksNoWords(a);
+  return isSocialBeing(a) && !a.isMute && a.w[1] > WRITER_MIN_W2 && a.isAdultAge && !speaksNoWords(a);
 }
 
 /**
