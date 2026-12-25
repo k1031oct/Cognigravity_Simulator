@@ -50,7 +50,7 @@ export interface PrimBatch {
   prim: Prim;
   material: RenderMaterial;
   /** 何の部位か（測定・確かめ用） */
-  owner: 'creature' | 'place' | 'person';
+  owner: 'creature' | 'place' | 'person' | 'tree';
   instances: PrimInstance[];
 }
 
@@ -417,6 +417,15 @@ export function buildRenderPlan(scene: Scene3D, seed: number, opts: { creatureIn
     individuals += Math.min(c.count, MAX_DRAWN_PER_GROUP);
   });
   scene.places.forEach((p, i) => placePlace(b, p, sizeM, seed, i));
+  for (const t of scene.trees) {
+    // 広葉樹は丸い樹冠、高木は長い幹の上に傘のような樹冠
+    const at = { ax: t.x * sizeM, ay: t.z, az: t.y * sizeM };
+    const H = t.heightM;
+    const tall = t.kind === 'tall';
+    const crown = tall ? { y: 0.88, h: 0.24, w: 0.55 } : { y: 0.68, h: 0.64, w: 0.7 };
+    b.add(`w:${t.kind}.trunk`, 'cylinder', RENDER_MATERIALS.blackwood, 'tree', { x: at.ax, y: t.z + H * 0.4, z: at.az, yaw: 0, pitch: 0, sx: H * 0.05, sy: H * 0.8, sz: H * 0.05, ...at });
+    b.add(`w:${t.kind}.crown`, 'sphere', RENDER_MATERIALS.leaf, 'tree', { x: at.ax, y: t.z + H * crown.y, z: at.az, yaw: 0, pitch: 0, sx: H * crown.w, sy: H * crown.h, sz: H * crown.w, ...at });
+  }
   for (const p of scene.people) {
     const m = personMat(p.species);
     const tall = p.species === 'highlander' ? 1.9 : p.species === 'abyssal' ? 1.6 : 1.7;
@@ -453,7 +462,7 @@ export function mergeRenderPlans(a: RenderPlan, b: RenderPlan): RenderPlan {
 /** 測定用の要約（数字だけ）と、同じ場面から同じ並びが出るかを確かめる指紋 */
 export function summarizePlan(p: RenderPlan): Record<string, number | string> {
   const byPrim: Record<string, number> = Object.fromEntries(PRIMS.map((k) => [k, 0]));
-  const byOwner: Record<string, number> = { creature: 0, place: 0, person: 0 };
+  const byOwner: Record<string, number> = { creature: 0, place: 0, person: 0, tree: 0 };
   let fp = 0x811c9dc5;
   const mix = (v: number): void => {
     fp = Math.imul(fp ^ (Math.round(v * 100) | 0), 16777619) >>> 0;
@@ -475,6 +484,7 @@ export function summarizePlan(p: RenderPlan): Record<string, number | string> {
     creaturePrims: byOwner.creature,
     placePrims: byOwner.place,
     personPrims: byOwner.person,
+    treePrims: byOwner.tree,
     individuals: p.individuals,
     culled: p.culledIndividuals,
     people: p.people,

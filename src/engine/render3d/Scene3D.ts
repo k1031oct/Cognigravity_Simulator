@@ -10,10 +10,10 @@
 import type { SimulationWorldState } from '../../models/WorldState';
 import { computeEnvClocks } from '../../models/WorldState';
 import type { EnvClocks, Species } from '../../models/types';
-import { COARSE_COLS, COARSE_PER_X, COARSE_PER_Y, GROUND_COLS, GROUND_PER_X, GROUND_PER_Y, GROUND_ROWS, coarseIndex, spaceHash } from '../../models/SpaceTypes';
+import { COARSE_COLS, COARSE_PER_X, COARSE_PER_Y, GROUND_COLS, GROUND_PER_X, GROUND_PER_Y, GROUND_ROWS, coarseIndex, groundIndex, spaceHash } from '../../models/SpaceTypes';
 import { bilinear } from '../../models/TerrainTypes';
 import { type BandId } from '../../data/biomes';
-import { bandAt, homeland, pointInBands } from '../../models/Geography';
+import { bandAt, elementAt, homeland, pointInBands } from '../../models/Geography';
 import { ECO_SPECIES } from '../../data/ecologyAndIndustries';
 import { harvestDefOfEco } from '../../data/harvestDefinitions';
 import { seaLevelOf } from '../../data/terrain';
@@ -25,6 +25,7 @@ import {
 import { HARVEST_DEFINITIONS } from '../../data/harvestDefinitions';
 import { clamp } from '../../utils/math';
 import { WORLD_SPAN } from '../../data/worldScale';
+import { coverAt } from '../space/Vegetation';
 
 /*
  * 3D の場面は始まりの土地（1単位四方）の窓だけを作る（世界全体の地面の升は描くには多すぎる）。
@@ -52,6 +53,42 @@ function crop<T>(all: readonly T[], cols: number, perX: number, perY: number, v:
 }
 
 /* ─────────────────────── 場面の型 ─────────────────────── */
+
+export type TreeKind = 'broadleaf' | 'tall';
+export interface TreeInstance {
+  kind: TreeKind;
+  x: number;
+  y: number;
+  z: number;
+  /** 樹高（m） */
+  heightM: number;
+}
+
+/** 木の置き方（表現の値。1本が木立ひとつを表す）：地面の升1つ（約127×85 m）に、被覆 1 の時に置く数と、樹高の幅（m） */
+const TREES: Record<TreeKind, { perCell: number; heightM: readonly [number, number] }> = {
+  broadleaf: { perCell: 4, heightM: [9, 16] },
+  tall: { perCell: 7, heightM: [22, 34] },
+};
+
+/** 窓の中の木：森林には広葉樹、密林には高木を、その升の植生の被覆に比例した数だけ（置き場所はシードのハッシュ） */
+function treesOf(state: SimulationWorldState, v: View): TreeInstance[] {
+  const out: TreeInstance[] = [];
+  for (let r = 0; r < v.span * GROUND_PER_Y; r++)
+    for (let c = 0; c < v.span * GROUND_PER_X; c++) {
+      const cell = groundIndex(v.x + (c + 0.5) / GROUND_PER_X, v.y + (r + 0.5) / GROUND_PER_Y);
+      const cover = Math.min(1, coverAt(state, cell));
+      for (let k = 0; k < TREES.tall.perCell; k++) {
+        const x = v.x + (c + spaceHash(state.worldSeed ^ 0x7ee1, cell * 8 + k)) / GROUND_PER_X;
+        const y = v.y + (r + spaceHash(state.worldSeed ^ 0x7ee2, cell * 8 + k)) / GROUND_PER_Y;
+        const element = elementAt(x, y);
+        const kind: TreeKind | null = element === 'forest' ? 'broadleaf' : element === 'jungle' ? 'tall' : null;
+        if (!kind || k >= Math.round(TREES[kind].perCell * cover)) continue;
+        const [lo, hi] = TREES[kind].heightM;
+        out.push({ kind, x: x - v.x, y: y - v.y, z: heightAt(state, x, y), heightM: lo + (hi - lo) * spaceHash(state.worldSeed ^ 0x7ee3, cell * 8 + k) });
+      }
+    }
+  return out;
+}
 
 export interface CreatureInstance {
   creature: string;
@@ -159,6 +196,8 @@ export interface Scene3D {
   fog: Fog;
   creatures: CreatureInstance[];
   places: PlaceInstance[];
+  /** 木（表現だけ。世界の台帳の種ではない）：森林の広葉樹・密林の高木 */
+  trees: TreeInstance[];
   /** 人（3種族） */
   people: PersonInstance[];
   /** 置けなかった（水が要るのに陸だった・陸が要るのに水だった）群れの数 */
@@ -492,7 +531,7 @@ export function buildScene3D(
         return { band, material: GROUND_SURFACES[band].material };
       }),
     },
-    sea, sky, fog, creatures, places: placesOf(state, sea.level), people: peopleOf(state, sea.level), skipped,
+    sea, sky, fog, creatures, trees: treesOf(state, view), places: placesOf(state, sea.level), people: peopleOf(state, sea.level), skipped,
   };
 }
 
@@ -507,6 +546,7 @@ export function summarizeScene(s: Scene3D): Record<string, number | string> {
   const damaged = s.places.filter((p) => p.damage > 0).length;
   const shore = s.sea.shoreline.reduce((a, b) => a + b, 0) / s.sea.shoreline.length;
   return {
+    trees: s.trees.length,
     creatureGroups: s.creatures.length,
     creatureIndividuals: s.creatures.reduce((a, c) => a + c.count, 0),
     ledger: bySource.ledger, threat: bySource.threat, den: bySource.den,

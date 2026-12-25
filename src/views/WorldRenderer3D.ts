@@ -593,7 +593,7 @@ export class WorldRenderer3D {
     // 台帳の群れ（場面の生き物の並びの先頭）は使い回し、残りだけ組んで合わせる
     const n = led.creatures.length;
     if (!led.plan) led.plan = buildRenderPlan({ ...scene, creatures: scene.creatures.slice(0, n), places: [], people: [] }, this.worldSeed);
-    const rest = buildRenderPlan({ ...scene, creatures: scene.creatures.slice(n) }, this.worldSeed, { creatureIndexOffset: n });
+    const rest = buildRenderPlan({ ...scene, creatures: scene.creatures.slice(n), trees: [] }, this.worldSeed, { creatureIndexOffset: n });
     this.apply(scene, mergeRenderPlans(led.plan, rest));
   }
 
