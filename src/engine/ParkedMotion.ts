@@ -85,7 +85,7 @@ function commitMove(state: SimulationWorldState, a: WorldAgent, x: number, y: nu
   state.space.stats.blockedMoves++;
   const plan = a.motion;
   if (plan && plan.rel > 0 && !plan.leave && !a.spatial.trapped && Math.hypot(plan.target.x - to.x, plan.target.y - to.y) > TARGET_PUSH_STOP) {
-    a.detour = beginDetour(to.x, to.y, plan.target.x, plan.target.y, a.loopHand);
+    a.detour = beginDetour(to.x, to.y, plan.target.x, plan.target.y, a.loopHand, a.loopExits);
     state.space.stats.detoursBegun++;
   }
 }
