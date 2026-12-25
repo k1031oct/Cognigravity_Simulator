@@ -1,0 +1,9 @@
+day 10 pairs 8
+162 t 587 outer_sea -13.2 sea below 0 -1 det 0 puts 0 end -1  trips []
+122 t 601 outer_sea -22.1 sea below 0 -1 det 0 puts 0 end -1  trips []
+120 t 857 outer_sea -5.1 sea below 0 -1 det 0 puts 0 end -1  trips []
+168 t 1470 grassland 9.7 LAND below 13 1787 det 0 puts 0 end -1  trips [(1788, 1789, -1, -1, -1, '')]
+188 t 1539 grassland 4 LAND below 0 -1 det 0 puts 0 end 2046 伴侶を失った（相手が消えた） trips []
+190 t 1717 grassland 2.2 LAND below 299 2002 det 0 puts 0 end -1  trips [(2003, 2005, -1, -1, -1, '')]
+119 t 1962 plain 3.5 LAND below 228 2173 det 0 puts 0 end -1  trips [(2174, 2177, -1, -1, -1, '')]
+126 t 2247 grassland 10.3 LAND below 40 2361 det 0 puts 0 end -1  trips [(2362, 2365, -1, -1, -1, '')]

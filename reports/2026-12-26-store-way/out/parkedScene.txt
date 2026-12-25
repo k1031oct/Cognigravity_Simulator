@@ -1,0 +1,6 @@
+{"seed":1001,"rank":0,"mode":"fine","put":148,"putsOnWay":1,"loops":0,"detours":3,"fp":"adf7ddfee2cc9aa3"}
+{"seed":1001,"rank":0,"mode":"exact","put":148,"putsOnWay":1,"loops":0,"detours":3,"fp":"adf7ddfee2cc9aa3"}
+{"seed":1001,"rank":0,"mode":"approx","put":148,"putsOnWay":1,"loops":0,"detours":3,"fp":"b010ee0ac8d79e02"}
+{"seed":1001,"rank":10,"mode":"fine","put":-1,"putsOnWay":0,"loops":3,"detours":21,"fp":"48374e1cda239d28"}
+{"seed":1001,"rank":10,"mode":"exact","put":-1,"putsOnWay":0,"loops":3,"detours":21,"fp":"48374e1cda239d28"}
+{"seed":1001,"rank":10,"mode":"approx","put":-1,"putsOnWay":0,"loops":4,"detours":22,"fp":"2ad6d3ac17fbb63e"}

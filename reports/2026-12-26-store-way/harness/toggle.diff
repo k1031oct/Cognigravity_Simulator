@@ -1,0 +1,46 @@
+diff -ru impl/src/engine/space/Barriers.ts tog/src/engine/space/Barriers.ts
+--- impl/src/engine/space/Barriers.ts	2026-12-25 19:43:15.222575260 +0000
++++ tog/src/engine/space/Barriers.ts	2026-12-25 19:42:08.482124296 +0000
+@@ -191,11 +191,10 @@
+   if (cell !== d.cell) {
+     const shut = placeMapsOf(activeGeography()).shut;
+     d.cell = cell;
+-    // 手を替えて戻る道は、もう歩いた升なので数えない。数えると、塞がれた所へ戻った時にまた手を替え、同じ道を行き来し続ける
+     if (!d.known.includes(cell)) {
+       d.known.push(cell);
+       d.steps++;
+-    }
++    } else if (!((globalThis as any).__r?.back ?? true)) d.steps++;
+     // 塞がれた所より升1つ分近づき、行き先の向きが升2つ分開いていれば、まっすぐ歩く
+     if (dist < d.hitD - 1 / GEO_PER_X) {
+       const k = 2 / GEO_PER_X / Math.max(dist, 1e-9);
+@@ -209,7 +208,7 @@
+       d.exit = -1;
+     }
+     turn(shut, d);
+-    noticeLoop(d);
++    if (((globalThis as any).__r?.loop ?? true)) noticeLoop(d);
+     if (cell === d.exit) {
+       d.looped = true;
+       return null;
+diff -ru impl/src/models/AgentMotion.ts tog/src/models/AgentMotion.ts
+--- impl/src/models/AgentMotion.ts	2026-12-25 19:10:01.542980902 +0000
++++ tog/src/models/AgentMotion.ts	2026-12-25 19:13:54.255277218 +0000
+@@ -182,7 +182,7 @@
+     const ox = partner.x - agent.x;
+     const oy = partner.y - agent.y;
+     const od = Math.hypot(ox, oy) || 0.001;
+-    const held = errandFirst(agent) || along !== null;
++    const held = ((globalThis as any).__r?.pull ?? true) && (errandFirst(agent) || along !== null);
+     const pulls = !held && od > PARTNER_HOLD_STOP * k;
+     if (pulls) {
+       agent.vx += (ox / od) * PARTNER_HOLD_PULL;
+@@ -224,7 +224,7 @@
+     }
+   }
+   // 拠点へ荷を運んでいる人は、拍の判断を待たず、歩いている間に着いたかを見る（PlaceStoring）
+-  if (agent.storeHaul) storeOnArrival(state, agent);
++  if (((globalThis as any).__r?.arrive ?? true) && agent.storeHaul) storeOnArrival(state, agent);
+   if (meter && react) noteReactionMove(state, agent, from, raw, react);
+   kt?.finish(state, agent.intent.startsWith('年齢でまだ働けない'), !!plan.leave);
+ }

@@ -1,0 +1,4 @@
+base シード 1000 刻み 1 14400 Tick 24.2秒 595 Tick/秒 bbab0fec3e93277a
+impl シード 1000 刻み 1 14400 Tick 25.3秒 570 Tick/秒 95d68594c11d25e0
+base シード 1000 刻み 1 14400 Tick 23.8秒 606 Tick/秒 bbab0fec3e93277a
+impl シード 1000 刻み 1 14400 Tick 23.4秒 615 Tick/秒 95d68594c11d25e0

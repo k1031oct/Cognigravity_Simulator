@@ -1,0 +1,11 @@
+exact シード 1001 日 1 人口 246 {"highlander":110,"abyssal":136,"human":0} 現れた 33 死亡 {"highlander":7,"abyssal":0,"human":0} 脅威の出現 3 傷 {"human":0,"abyssal":27,"highlander":2} 423ccee8b5b89f06 累計 74.4秒（拍の Tick 23.8秒）
+exact シード 1001 日 2 人口 249 {"highlander":98,"abyssal":151,"human":0} 現れた 58 死亡 {"highlander":29,"abyssal":0,"human":0} 脅威の出現 4 傷 {"human":0,"abyssal":39,"highlander":2} 2e3f85229394f694 累計 150.8秒（拍の Tick 44.4秒）
+exact シード 1001 日 3 人口 248 {"highlander":85,"abyssal":163,"human":0} 現れた 88 死亡 {"highlander":60,"abyssal":0,"human":0} 脅威の出現 7 傷 {"human":0,"abyssal":47,"highlander":15} 7ab3c3b7d9337525 累計 241.6秒（拍の Tick 68.5秒）
+exact シード 1001 日 4 人口 260 {"highlander":85,"abyssal":175,"human":0} 現れた 119 死亡 {"highlander":79,"abyssal":0,"human":0} 脅威の出現 7 傷 {"human":0,"abyssal":47,"highlander":15} 15b8fbf7abe29ce1 累計 353.0秒（拍の Tick 97.7秒）
+exact シード 1001 日 5 人口 262 {"highlander":78,"abyssal":184,"human":0} 現れた 147 死亡 {"highlander":105,"abyssal":0,"human":0} 脅威の出現 8 傷 {"human":0,"abyssal":52,"highlander":20} a02409d5df551f37 累計 455.5秒（拍の Tick 123.6秒）
+exact シード 1001 日 6 人口 275 {"highlander":87,"abyssal":188,"human":0} 現れた 170 死亡 {"highlander":115,"abyssal":0,"human":0} 脅威の出現 9 傷 {"human":0,"abyssal":54,"highlander":28} 99690472a473fdc2 累計 569.5秒（拍の Tick 155.4秒）
+exact シード 1001 日 7 人口 281 {"highlander":89,"abyssal":192,"human":0} 現れた 190 死亡 {"highlander":129,"abyssal":0,"human":0} 脅威の出現 11 傷 {"human":0,"abyssal":62,"highlander":40} 21189e4f8351294a 累計 666.2秒（拍の Tick 183.9秒）
+exact シード 1001 日 8 人口 288 {"highlander":91,"abyssal":197,"human":0} 現れた 209 死亡 {"highlander":141,"abyssal":0,"human":0} 脅威の出現 19 傷 {"human":0,"abyssal":127,"highlander":61} 45433f37c5c6cc1a 累計 760.6秒（拍の Tick 211.9秒）
+exact シード 1001 日 9 人口 287 {"highlander":87,"abyssal":200,"human":0} 現れた 228 死亡 {"highlander":160,"abyssal":1,"human":0} 脅威の出現 27 傷 {"human":0,"abyssal":186,"highlander":74} abf9821c95329eb7 累計 849.9秒（拍の Tick 238.0秒）
+exact シード 1001 日 10 人口 291 {"highlander":89,"abyssal":202,"human":0} 現れた 249 死亡 {"highlander":175,"abyssal":3,"human":0} 脅威の出現 27 傷 {"human":0,"abyssal":191,"highlander":76} 0bbc307c655a32f0 累計 934.6秒（拍の Tick 263.4秒）
+個体×Tick：毎 Tick で進めた 226039683、眠り 0、一歩 0

@@ -1,0 +1,7 @@
+{"on":"none","rank":0,"reached":0,"haul":146,"put":-1,"putAmt":0,"gone":425,"cause":"体力が尽きた","maxD":1255,"detours":3}
+{"on":"none","rank":2,"reached":-1,"haul":-1,"put":-1,"putAmt":0,"gone":226,"cause":"体力が尽きた","maxD":374,"detours":2}
+{"on":"none","rank":5,"reached":-1,"haul":-1,"put":-1,"putAmt":0,"gone":333,"cause":"体力が尽きた","maxD":398,"detours":2}
+{"on":"none","rank":10,"reached":-1,"haul":-1,"put":-1,"putAmt":0,"gone":195,"cause":"体力が尽きた","maxD":2823,"detours":2}
+{"on":"none","rank":12,"reached":1,"haul":146,"put":-1,"putAmt":0,"gone":-1,"cause":"","maxD":2690,"detours":5}
+{"on":"none","rank":16,"reached":1,"haul":146,"put":-1,"putAmt":0,"gone":-1,"cause":"","maxD":789,"detours":3}
+{"on":"none","rank":17,"reached":3,"haul":146,"put":-1,"putAmt":0,"gone":-1,"cause":"","maxD":2657,"detours":4}

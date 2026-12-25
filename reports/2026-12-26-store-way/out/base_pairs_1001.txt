@@ -1,0 +1,10 @@
+day 10 pairs 9
+139 t 322 rock_shoal -1.5 sea below 0 -1 det 0 puts 0 end -1  trips []
+163 t 531 rock_shoal -1.6 sea below 0 -1 det 0 puts 0 end -1  trips []
+203 t 1230 rock_shoal -1.7 sea below 0 -1 det 0 puts 0 end -1  trips []
+202 t 1940 grassland 50.2 LAND below 2 2096 det 15 puts 1 end -1  trips [(2097, 2098, 2171, 2231, 2243, '往復を終えた（拠点へ戻った）')]
+176 t 2002 grassland 44 LAND below 92 2309 det 0 puts 0 end -1  trips [(2310, -1, -1, -1, -1, '')]
+116 t 2113 outer_sea -6.4 sea below 0 -1 det 0 puts 0 end -1  trips []
+204 t 2216 grassland 50.8 LAND below 0 -1 det 0 puts 0 end -1  trips []
+119 t 2242 grassland 34.6 LAND below 0 -1 det 1 puts 0 end -1  trips []
+174 t 2314 outer_sea -5.6 sea below 0 -1 det 0 puts 0 end -1  trips []

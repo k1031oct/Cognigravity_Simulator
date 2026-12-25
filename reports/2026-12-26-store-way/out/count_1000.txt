@@ -1,0 +1,13 @@
+1 b0fcccd182aec52c 個体×Tick 20239200 {} 荷 {"human":0,"abyssal":0,"highlander":0} 歩行中に置いた 0 輪 836 伝い始め 942
+2 3e08162ad6c52fdb 個体×Tick 42710400 {} 荷 {"human":0,"abyssal":0,"highlander":0} 歩行中に置いた 0 輪 1713 伝い始め 1927
+3 66abca99f5ea9520 個体×Tick 65959560 {} 荷 {"human":0,"abyssal":0,"highlander":0} 歩行中に置いた 0 輪 2050 伝い始め 2278
+4 73ccee4a3435dea2 個体×Tick 89606520 {} 荷 {"human":0,"abyssal":0,"highlander":0} 歩行中に置いた 0 輪 2052 伝い始め 2299
+5 8e1a56d5ea9717f7 個体×Tick 113024160 {"called":42877,"checked":1117} 荷 {"human":0,"abyssal":1,"highlander":0} 歩行中に置いた 1 輪 2053 伝い始め 2320
+6 c2132ed15842f7e2 個体×Tick 135376920 {"called":107790,"checked":4470} 荷 {"human":0,"abyssal":4,"highlander":0} 歩行中に置いた 4 輪 2053 伝い始め 2334
+7 23c31b0dae7b2348 個体×Tick 157037400 {"called":179912,"checked":7472} 荷 {"human":0,"abyssal":7,"highlander":0} 歩行中に置いた 7 輪 2054 伝い始め 2530
+8 b0e1caf067c6dc89 個体×Tick 179401680 {"called":307949,"checked":13109} 荷 {"human":0,"abyssal":13,"highlander":0} 歩行中に置いた 13 輪 2054 伝い始め 2535
+9 b127fb45644efade 個体×Tick 202771440 {"called":375769,"checked":17209} 荷 {"human":0,"abyssal":18,"highlander":0} 歩行中に置いた 17 輪 2055 伝い始め 2546
+10 f7a5eb8637660ab2 個体×Tick 226861560 {"called":377569,"checked":17209} 荷 {"human":0,"abyssal":19,"highlander":0} 歩行中に置いた 17 輪 2055 伝い始め 2553
+1回 56.2 ns（数える分を含む）
+1回 58.1 ns（数える分を含む）
+1回 54.2 ns（数える分を含む）
