@@ -1,0 +1,2 @@
+fine シード 1000 日 0.042 人口 221 {"highlander":110,"abyssal":111,"human":0} 現れた 1 死亡 {"highlander":0,"abyssal":0,"human":0} 脅威の出現 0 傷 {"human":0,"abyssal":0,"highlander":0} 20cb41b6f6ad777b 累計 4.2秒（拍の Tick 1.0秒）
+個体×Tick：毎 Tick で進めた 0、眠り 0、一歩 0
