@@ -38,6 +38,12 @@ export interface SharedUniforms {
   uFogCap: THREE.IUniform<number>;
   uFogOn: THREE.IUniform<number>;
   uHaze: THREE.IUniform<number>;
+  /** 窓の粗い升ごとの風 x・y、嵐（0/1）、気温（°C） */
+  uClimate: THREE.IUniform<THREE.Texture | null>;
+  /** 地面の升ごとの海面の高さ（m）と海草床の被覆 */
+  uSeaMap: THREE.IUniform<THREE.Texture | null>;
+  /** 霧の濃淡が風に流された量 */
+  uDrift: THREE.IUniform<THREE.Vector2>;
   /** 表面の質感の絵（層の配列）と、葉・毛の札の絵 */
   uDetail: THREE.IUniform<THREE.DataArrayTexture>;
   uLeaf: THREE.IUniform<THREE.DataTexture>;
@@ -59,6 +65,9 @@ export const createShared = (): SharedUniforms => ({
   uFogCap: { value: 1 },
   uFogOn: { value: 1 },
   uHaze: { value: 1 / 24000 },
+  uClimate: { value: null },
+  uSeaMap: { value: null },
+  uDrift: { value: new THREE.Vector2() },
   uDetail: { value: detailTextures() },
   uLeaf: { value: foliageTexture() },
 });
@@ -80,6 +89,7 @@ export const GLSL_FOG = /* glsl */ `
 uniform sampler2D uFogMap;
 uniform float uSize, uFogTop, uFogCap, uFogOn, uHaze, uTime, uSea;
 uniform vec3 uFogCol, uSunDir, uSunCol, uHorizon;
+uniform vec2 uDrift;
 float cgMist(vec3 p) {
   vec2 s = texture2D(uFogMap, p.xz / uSize).rg;
   float vis = 2000. * (1. - s.r) * (1. - s.r) + 15.;
@@ -96,8 +106,8 @@ vec3 cgFog(vec3 eye, vec3 p, vec3 col) {
     for (float i = 0.; i < N; i++) {
       float a = i / N; float b = (i + 1.) / N;
       vec3 q = eye + ray * (a * a + b * b) * .5;
-      /* 流れる濃淡 */
-      float drift = .72 + .56 * cgNoise(vec3(q.x * .011 - uTime * .035, q.y * .02, q.z * .011 + uTime * .02));
+      /* 風の向きへ流れる濃淡 */
+      float drift = .72 + .56 * cgNoise(vec3(q.x * .011 - uDrift.x, q.y * .02, q.z * .011 - uDrift.y));
       tau += cgMist(q) * drift * (b * b - a * a) * d;
     }
     tau = uFogCap * (1. - exp(-tau / uFogCap));
@@ -193,6 +203,8 @@ export function surfaceMaterial(prim: Prim, r: RenderMaterial, shared: SharedUni
   const uLayer = { value: layerIndex(layer) };
   const glow = r.nightOnly ? 'uNight' : '(.35 + .65 * uNight)';
   const uRig = { value: rigOf(prim) };
+  // 身体の状態を持つ形（人）
+  const body = kind === 'person';
   m.customProgramCacheKey = () => `cg|${r.surface}|${cls}|${kind}|${r.nightOnly ? 1 : 0}`;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, shared, { uTile, uLayer, uRig });
@@ -200,7 +212,7 @@ export function surfaceMaterial(prim: Prim, r: RenderMaterial, shared: SharedUni
       .replace('#include <common>', `#include <common>
 ${MOTION_HEAD}
 ${motionFunctions(kind)}
-varying vec3 vWPos; varying vec3 vObj; varying vec3 vNObj; varying vec3 vAxX; varying vec3 vAxY; varying vec2 vCard;`)
+varying vec3 vWPos; varying vec3 vObj; varying vec3 vNObj; varying vec3 vAxX; varying vec3 vAxY; varying vec2 vCard;${body ? ' attribute vec4 iCond; varying vec4 vCond;' : ''}`)
       .replace('#include <color_vertex>', `#include <color_vertex>
 vColor.rgb = vColor.rgb * pow(iLook.rgb, vec3(2.2));`)
       // 向きも一緒に曲げるので、法線を決める前に形を動かしておく
@@ -213,13 +225,13 @@ objectNormal = cgN;`)
 vObj = position * ${cls === 'person' ? 'vec3(1.)' : 'cgScale'};
 vNObj = normalize(normal / cgScale);
 vAxX = normalize(mat3(viewMatrix) * instanceMatrix[0].xyz); vAxY = normalize(mat3(viewMatrix) * instanceMatrix[1].xyz);
-vCard = uv;`)
+vCard = uv;${body ? ' vCond = iCond;' : ''}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
 vWPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xyz;`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
 varying vec3 vWPos; varying vec3 vObj; varying vec3 vNObj; varying vec3 vAxX; varying vec3 vAxY; varying vec2 vCard;
-uniform float uNight, uTile, uLayer; uniform sampler2D uLeaf;
+uniform float uNight, uTile, uLayer; uniform sampler2D uLeaf;${body ? ' varying vec4 vCond;' : ''}
 ${GLSL_NOISE}${GLSL_FOG}${GLSL_DETAIL}
 bool cgIsCard; CgDetail cgD; vec3 cgSlope; float cgThin;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -256,7 +268,15 @@ ${g.along
   diffuseColor.rgb *= 1. + ${fv(g.amp)} * (cgD.h - .55) * 1.6 + ${fv(g.wide)} * ((cgD.v - .5) * .6 + (cgBig - .5) * .8);
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.93, .99, 1.05), cgBig * .4);
 }
-diffuseColor.rgb = max(mix(vec3(dot(diffuseColor.rgb, vec3(.3, .6, .1))), diffuseColor.rgb, .72), 0.);`)
+diffuseColor.rgb = max(mix(vec3(dot(diffuseColor.rgb, vec3(.3, .6, .1))), diffuseColor.rgb, .72), 0.);${body ? `
+/* 身体の状態（x 霧化・y 塩化・z 弱り・w 傷）。霧化は網の目に抜けて薄れる（透明の並べ替えをしない） */
+if (vCond.x > 0. && cgHash(vec3(floor(gl_FragCoord.xy), 3.)) < vCond.x * .7) discard;
+if (vCond.y + vCond.z + vCond.w > 0.) {
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.3, .6, .1))) * .55, vCond.z * .8);
+  float cgSp = cgNoiseAA(vObj * 5. + 4.) * .6 + cgNoiseAA(vObj * 14.) * .25 + cgD.h * .15;
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.24, .015, .01), vCond.w * (.04 + .76 * smoothstep(.6, .7, cgSp)));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .84, .87), min(1., vCond.y * (.35 + 1.1 * smoothstep(.36, .62, cgNoiseAA(vObj * 7.) * .45 + cgNoiseAA(vObj * 19. + 3.) * .3 + cgD.h * .25))));
+}` : ''}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 roughnessFactor = clamp(roughnessFactor * (1.12 - .3 * cgD.h), .05, 1.);`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
@@ -270,6 +290,7 @@ float cgEdge = pow(1. - abs(dot(normal, normalize(vViewPosition))), 4.);
 float cgBack = max(dot(cgView, uSunDir), 0.);
 outgoingLight += uHorizon * cgEdge * ${fv(g.rim * 0.5)} * (diffuseColor.rgb + .06);
 outgoingLight += uSunCol * diffuseColor.rgb * (cgEdge * ${fv(g.rim * 1.2)} + ${fv(g.back * 0.6)} * (.4 + cgThin)) * cgBack * cgBack;
+${body ? 'outgoingLight += vec3(.35, .55, .95) * vCond.x * (.08 + cgEdge * 1.4);' : ''}
 outgoingLight = cgFog(cameraPosition, vWPos, outgoingLight);
 #include <opaque_fragment>`);
   };

@@ -5,7 +5,7 @@
  *  L. 輪：同じ升を同じ向きに歩き直した時だけ気づき、輪の中で行き先にいちばん近い升でやめ、次は逆の手で伝う
  *  A. 到着：拍の間に拠点の60 m以内へ入れば、そこで置く／直前の拍に運ぶと決めていなければ置かない
  */
-import { bandAt, homeland, isSeaAt, useGeography } from '../../src/models/Geography';
+import { homeland, isSeaAt, useGeography } from '../../src/models/Geography';
 import { GEO_COLS, GEO_PER_X, GEO_PER_Y } from '../../src/models/geo/GeoGrid';
 import { spaceHash } from '../../src/models/SpaceTypes';
 import type { WorldAgent } from '../../src/models/WorldAgent';
@@ -39,14 +39,13 @@ const open = (x: number, y: number): boolean => {
   for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) if (walkTo(x, y, x + i / GEO_PER_X, y + j / GEO_PER_Y).hit) return false;
   return true;
 };
-let at = { x: 0, y: 0 };
-for (let i = 0; i < 20000; i++) {
+let found: { x: number; y: number } | null = null;
+for (let i = 0; i < 20000 && !found; i++) {
   const p = { x: h.x + spaceHash(seed, 2 * i), y: h.y + spaceHash(seed, 2 * i + 1) };
-  if (bandAt(p.x, p.y) === 4 && !isSeaAt(p.x, p.y) && open(p.x, p.y)) {
-    at = p;
-    break;
-  }
+  if (!isSeaAt(p.x, p.y) && open(p.x, p.y)) found = p;
 }
+if (!found) throw new Error('四方の開けた陸の所が見つからない（この確認の前提が作れない）');
+const at = found;
 
 /* P：伴侶は西へ 100 m、行き先はその場（目標へ押す力なし）か東。1 Tick の速度の西向きの成分で見る */
 const put = (a: WorldAgent, x: number, y: number): void => void Object.assign(a, { x, y, vx: 0, vy: 0, energy: 90, detour: null, loopHand: 0, storeHaul: null });

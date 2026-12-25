@@ -5,14 +5,14 @@
  * - 山の民：長身痩躯。生成りの麻布をゆるく重ね、銀灰色の長い髪が後ろへなびく。目鼻は淡い起伏だけで、裸足
  * - 人間（タイダルゾーンの民）：濃い色の防水ベストに麻の肩掛け、帯、脚絆と靴。短い髪
  * - 海の民：低く重い体躯。青灰色の肌、海藻のように編んだ髪、魚油防水革、胸に宿る淡く光る潮珀
- * 持ち物（杖・銛など）は世界の状態にないので描かない。座標は m（+x 前・+y 上、足元が原点）。
- * 手足は歩みの位相を持ち（脚 ±1・腕 ±2）、歩いている人だけ描画で振る。
+ * 荷・道具・身に着けた物・成り立ちの途中の形は、世界の状態にある人にだけ重ねる（engine/render3d/PersonState）。座標は m（+x 前・+y 上、足元が原点）。
+ * 手足は歩みの位相を持ち（脚 ±1・腕 ±2・手に持つ物 ±3）、歩いている人だけ描画で振る。背に負う物は 0.3（曲がらずに胸と一緒に動く）。
  */
 
 import type * as THREE from 'three';
 import type { Species } from '../../models/types';
 import { cellOf } from './FoliageTexture';
-import { jitter, MeshBuilder, type Lod, type V3, wobble } from './MeshBuilder';
+import { jitter, MeshBuilder, mix, type Lod, type V3, wobble } from './MeshBuilder';
 import { Sculpt } from './Sculpt';
 
 /** 体の割合（m。高さは PERSON_HEIGHT_M に縮める前の値） */
@@ -147,7 +147,7 @@ export function personGeometry(sp: Species, part: string, lod: Lod): THREE.Buffe
         for (let i = 0; i < b.pick(3, 1, 1); i++) b.crystal([m.thick * (1.12 - 2.2 * z * z), m.chest + y - 0.05 * k, z + 0.012 * i * (i % 2 ? 1 : -1)], [0.4 + 0.2 * i, 1 - 0.7 * i, z * 2 + 0.5 * (i - 1) * (i ? 1 : 0)], (0.12 - 0.03 * i) * k, (0.022 - 0.004 * i) * k);
       break;
     default:
-      b.blob([0, m.top / 2, 0], [0.2, 0.8, 0.2]);
+      if (!extra(b, sp, m, part)) b.blob([0, m.top / 2, 0], [0.2, 0.8, 0.2]);
   }
   return b.build();
 }
@@ -338,6 +338,8 @@ interface Drape {
   seed: number;
   slant?: number;
   seam?: boolean;
+  /** 前への張り出し（m）を高さから決める */
+  front?: (y: number) => number;
 }
 /** 襞のある布：rows＝高さ・横・前後の半径。下ほど襞が深く、裾は裂けて不揃い */
 function cloth(b: MeshBuilder, rows: readonly (readonly [number, number, number])[], d: Drape): void {
@@ -370,7 +372,7 @@ function cloth(b: MeshBuilder, rows: readonly (readonly [number, number, number]
       const r = 1 + amp * fold * 2 + 0.018 * wrinkle;
       sh[i].push(Math.max(0.55, Math.min(1.12, 0.96 + fold * 1.15 * Math.min(1, amp * 9) + wrinkle * 0.1 - (d.seam && Math.abs(sz) < 0.05 && cx > 0 ? 0.3 : 0))));
       const cut = i === n ? d.ragged * wobble(9 + cx * 6, 9 + sz * 6, 1, d.seed + 5) ** 1.5 * (0.6 + 0.8 * jitter(d.seed + 6, k)) : 0;
-      return [cx * th * r, y + cut - (d.slant ?? 0) * down * sz, sz * w * r] as V3;
+      return [cx * th * r + (d.front ? d.front(y) * Math.max(0, cx) ** 1.2 : 0), y + cut - (d.slant ?? 0) * down * sz, sz * w * r] as V3;
     });
   });
   b.swayAt = (p) => 0.26 * Math.max(0, 1 - (p[1] - low) / (high - low)) ** 2;
@@ -503,4 +505,349 @@ function hair(b: MeshBuilder, sp: Species, m: Build, c: V3): void {
     b.loft(rings, b.seg(6, 3));
   }
   b.swayAt = null;
+}
+
+/* ─────────── 荷・持ち物・身に着けた物・成り立ちの途中 ─────────── */
+
+/** 着ている物の外まわり（胸の横・前後の半径に対する倍率）。重ねる物はこの外に置く */
+const OUTER: Record<Species, readonly [number, number]> = { highlander: [1.36, 1.9], human: [1.22, 1.42], abyssal: [1.0, 1.2] };
+/** 背に負う物・手に持つ物の印（Motion の aRig.x） */
+const ON_BACK = 0.3;
+const IN_HAND = -3;
+
+function extra(b: MeshBuilder, sp: Species, m: Build, part: string): boolean {
+  const zLeg = m.hipW * 0.6;
+  const [ow, ot] = [m.wide * OUTER[sp][0], m.thick * OUTER[sp][1]];
+  /** 背の面 */
+  const back = -ot - 0.02;
+  const big = part.endsWith('2') ? 1.32 : 1;
+  switch (part.replace(/[12]$/, '')) {
+    case 'packFood': {
+      // 背負い籠：編み目の輪と、口に盛り上がる包み・肩紐
+      b.gait = ON_BACK;
+      const r = 0.15 * big;
+      const x = back - r * 0.92;
+      const [lo, hi] = [m.waist, m.shoulder + 0.02];
+      const n = b.pick(9, 6, 2);
+      const rings = Array.from({ length: n * 2 + 1 }, (_, i) => {
+        const t = i / (n * 2);
+        return { c: [x + 0.035 * (1 - t), lo + (hi - lo) * t, 0] as V3, a: r * (0.74 + 0.3 * t) * (i % 2 ? 1.035 : 0.985), shade: i % 2 ? 1 : 0.68 };
+      });
+      b.loft(rings, b.seg(9, 5));
+      b.loft([{ c: [x, hi - 0.012, 0], a: r * 1.1, shade: 0.8 }, { c: [x, hi + 0.012, 0], a: r * 1.13, shade: 1.1 }, { c: [x, hi + 0.03, 0], a: r * 1.05, shade: 0.7 }], b.seg(9, 5));
+      b.tint = [0.92, 0.94, 0.86];
+      b.blob([x, hi + 0.02, 0], [r * 0.95, r * 0.5 * big, r * 0.95], 0.25, 11, b.pick(3, 2, 0));
+      b.blob([x + 0.03, hi + 0.06 * big, 0.04], [r * 0.5, r * 0.4, r * 0.45], 0.3, 12, b.pick(2, 1, 0));
+      b.tint = [1, 1, 1];
+      shoulderStraps(b, m, ow, ot);
+      break;
+    }
+    case 'packTimber': {
+      // 背に横たえて縄でくくった材の束
+      b.gait = ON_BACK;
+      const n = part.endsWith('2') ? 7 : 4;
+      for (let i = 0; i < n; i++) {
+        const x = back - 0.06 - 0.1 * (i % 2);
+        const y = m.chest - 0.08 + 0.088 * Math.floor(i / 2) + 0.03 * (i % 2);
+        const l = (0.4 + 0.08 * jitter(61, i)) * big;
+        b.limb([x, y, -l], [x + 0.01, y + 0.02 * (jitter(62, i) - 0.5), l * (0.85 + 0.2 * jitter(63, i))], 0.05, 0.044, b.seg(6, 4));
+      }
+      const top = m.chest - 0.08 + 0.088 * Math.floor((n - 1) / 2);
+      b.tint = [1.5, 1.45, 1.3];
+      for (const z of [0.17, -0.17]) b.loft([[-0.0, -0.07], [-0.23, -0.07], [-0.23, top - m.chest + 0.15], [0.0, top - m.chest + 0.15], [-0.0, -0.07]].map(([dx, dy]) => ({ c: [back + 0.01 + dx, m.chest - 0.06 + dy, z] as V3, a: 0.012 })), 4);
+      b.tint = [1, 1, 1];
+      shoulderStraps(b, m, ow, ot);
+      break;
+    }
+    case 'packFrame':
+      // 重い塊を負う背負子：2本の縦木と横木・肩紐
+      b.gait = ON_BACK;
+      for (const z of [0.1, -0.1]) b.limb([back - 0.01, m.waist - 0.05, z], [back - 0.02, m.shoulder + 0.06, z * 0.8], 0.012, 0.011, 5);
+      for (const y of [m.waist, m.chest - 0.19, m.chest + 0.08]) b.limb([back - 0.018, y, -0.14], [back - 0.018, y, 0.14], 0.011, 0.011, 5);
+      b.limb([back - 0.02, m.waist + 0.02, -0.1], [back - 0.17, m.waist + 0.03, -0.09], 0.01, 0.009, 5);
+      b.limb([back - 0.02, m.waist + 0.02, 0.1], [back - 0.17, m.waist + 0.03, 0.09], 0.01, 0.009, 5);
+      shoulderStraps(b, m, ow, ot);
+      break;
+    case 'packAmber': {
+      // 掘った潮珀の塊
+      b.gait = ON_BACK;
+      const x = back - 0.09 * big;
+      b.blob([x, m.chest - 0.08, 0], [0.085 * big, 0.1 * big, 0.12 * big], 0.32, 7, b.pick(3, 2, 0), 0.7, 5);
+      for (let i = 0; i < b.pick(10, 7, 4); i++) {
+        const a = i * 2.4;
+        const q = Math.sqrt((i + 0.5) / 10);
+        b.crystal([x - 0.02 * (1 - q), m.chest - 0.06 + Math.sin(a) * 0.08 * q * big, Math.cos(a) * 0.1 * q * big], [-0.45, 0.8 + 0.5 * Math.sin(a), Math.cos(a) * 1.2], (0.17 - 0.07 * q) * big, (0.032 - 0.012 * q) * big);
+      }
+      break;
+    }
+    case 'tool': {
+      // 右手に下げた鍬：腕を振り下ろした時に、刃が前の土へ向く
+      const { wr } = armOf(m, 1);
+      const h: V3 = [wr[0] + 0.015, wr[1] - 0.075, wr[2]];
+      const at = (d: number, off = 0): V3 => [h[0] + 0.17 * d - 0.985 * off, h[1] - 0.985 * d - 0.17 * off, h[2]];
+      const low = Math.min(0.62, h[1] - 0.1);
+      b.gait = IN_HAND;
+      b.loft([{ c: at(-0.3), a: 0.013 }, { c: at(0), a: 0.0145 }, { c: at(low), a: 0.016 }], b.seg(6, 4));
+      b.tint = [0.55, 0.62, 0.72];
+      b.loft([{ c: at(low - 0.02, -0.03), a: 0.028, b: 0.02 }, { c: at(low - 0.01, 0.05), a: 0.045, b: 0.012 }, { c: at(low - 0.035, 0.17), a: 0.058, b: 0.005 }], b.seg(6, 4));
+      b.tint = [1, 1, 1];
+      break;
+    }
+    case 'spearHand': {
+      // 右手に構えた槍：腕を上げた時に、穂先が前へ向く
+      const { wr } = armOf(m, 1);
+      const h: V3 = [wr[0] + 0.015, wr[1] - 0.075, wr[2]];
+      b.gait = IN_HAND;
+      spear(b, h, [0.36, -0.93, 0], 0.62, 0.95);
+      break;
+    }
+    case 'spearBack':
+      b.gait = ON_BACK;
+      spear(b, [back - 0.02, m.chest, 0], [0, 0.93, -0.36], m.chest - m.hip - 0.02, m.top - m.chest + 0.26);
+      break;
+    case 'armor': {
+      // 胸当て：継いだ板と縁の帯、肩当て
+      const rows = [[m.shoulder - 0.01, ow * 0.92, ot * 0.98], [m.chest + 0.02, ow * 1.12, ot * 1.24], [m.waist + 0.1, ow * 1.08, ot * 1.16], [m.waist, ow * 1.0, ot * 1.04]] as const;
+      cloth(b, rows, { folds: 2, depth: 0.004, ragged: 0, seed: 21, seam: true });
+      for (const t of [0.12, 0.42, 0.72, 1]) {
+        const y = m.shoulder - 0.05 + (m.waist + 0.02 - m.shoulder + 0.05) * t;
+        belt(b, y, ow * (t < 0.2 ? 1.02 : t > 0.8 ? 1.03 : 1.12), ot * (t < 0.2 ? 1.1 : t > 0.8 ? 1.07 : 1.24), 0.022, 0.75);
+      }
+      for (const z of [1, -1]) for (let i = 0; i < b.pick(3, 3, 1); i++) b.blob([0, m.shoulder + 0.0 - 0.05 * i, z * (ow * 0.94 + 0.018 * i)], [0.1 - 0.008 * i, 0.045, 0.075], 0, 0, b.pick(3, 2, 1), 0.55);
+      break;
+    }
+    case 'coldwear': {
+      // 毛皮の襟巻きと、背に落とした頭巾。毛束が外へ寝る
+      const n = b.pick(16, 12, 7);
+      const at = (a: number, y: number, k: number): V3 => [Math.cos(a) * ot * 0.92 * k - 0.01, y, Math.sin(a) * ow * 0.74 * k];
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        const drop = 0.035 * Math.cos(a);
+        b.blob(at(a, m.shoulder + 0.035 - drop, 0.86), [0.062, 0.058, 0.07], 0.25, 30 + i, b.pick(2, 2, 0), 0.6);
+        b.blob(at(a + 0.2, m.shoulder - 0.045 - drop, 1.08), [0.055, 0.07, 0.066], 0.25, 50 + i, b.pick(2, 1, 0), 0.6);
+      }
+      const cell = cellOf('fur');
+      for (let i = 0; i < b.pick(260, 90, 0); i++) {
+        const a = jitter(71, i) * Math.PI * 2;
+        const t = jitter(72, i);
+        const p = at(a, m.shoulder + 0.075 - 0.16 * t - 0.035 * Math.cos(a), 0.86 + 0.34 * t);
+        const o: V3 = [Math.cos(a), 0.15 - 0.9 * t, Math.sin(a)];
+        const l = 0.055 + 0.03 * jitter(73, i);
+        b.ribbon([p, [p[0] + o[0] * l * 0.6, p[1] + o[1] * l * 0.6, p[2] + o[2] * l * 0.6], [p[0] + o[0] * l, p[1] + o[1] * l - 0.015, p[2] + o[2] * l]], 0.045, [-Math.sin(a), 0, Math.cos(a)], cell, [Math.cos(a), 0.7, Math.sin(a)], 0.75, 1.1);
+      }
+      b.blob([back + 0.02, m.shoulder - 0.01, 0], [0.07, 0.11, ow * 0.5], 0.2, 5, b.pick(3, 2, 0), 0.6);
+      break;
+    }
+    case 'mask': {
+      // 濁りと霧の毒を防ぐ覆面：鼻と口を覆う布、濾し筒、頭の後ろへ回した帯
+      const r = m.head;
+      const c: V3 = [0.01, m.top - r * 1.15, 0];
+      const broad = sp === 'abyssal' ? 1.12 : sp === 'highlander' ? 0.88 : 1;
+      if (b.hi) {
+        const sc = new Sculpt(b.pick(40, 22, 10));
+        sc.ball([c[0] + 0.3 * r, c[1] - 0.42 * r, 0], [0.78 * r, 0.62 * r, 0.76 * r * broad], { k: 0.1 * r });
+        sc.ball([c[0] + 0.92 * r, c[1] - 0.32 * r, 0], [0.2 * r, 0.3 * r, 0.24 * r], { k: 0.12 * r });
+        b.solid(sc.solid({ bump: (p) => 0.003 * (wobble(p[0] * 60, p[1] * 90, p[2] * 60, 4) - 0.5) }));
+      } else b.blob([c[0] + 0.35 * r, c[1] - 0.4 * r, 0], [0.8 * r, 0.6 * r, 0.8 * r]);
+      b.shade = 0.55;
+      for (const z of [1, -1]) b.loft([{ c: [c[0] + 0.8 * r, c[1] - 0.55 * r, z * 0.4 * r], a: 0.2 * r }, { c: [c[0] + 1.06 * r, c[1] - 0.7 * r, z * 0.58 * r], a: 0.22 * r }, { c: [c[0] + 1.12 * r, c[1] - 0.74 * r, z * 0.62 * r], a: 0.17 * r, shade: 0.6 }], b.seg(6, 4));
+      b.shade = 0.7;
+      const n = b.pick(28, 16, 7);
+      const band = (k: number, dy: number): V3 => {
+        const a = (k / n) * Math.PI * 2;
+        return [c[0] - 0.12 * r + Math.cos(a) * r * 1.1, c[1] - 0.12 * r - 0.2 * r * Math.cos(a) + dy, Math.sin(a) * r * 0.94 * broad];
+      };
+      for (let k = 0; k < n; k++) b.quad(band(k, 0.012), band(k + 1, 0.012), band(k + 1, -0.012), band(k, -0.012));
+      b.shade = 1;
+      break;
+    }
+    case 'shoes':
+      for (const z of [1, -1] as const) shoe(b, zLeg, z, sp === 'highlander' ? 0.98 : sp === 'human' ? 1.2 : 1.42);
+      break;
+    case 'gloves':
+      for (const z of [1, -1] as const) {
+        const { el, wr } = armOf(m, z);
+        hand(b, { ...m, arm: m.arm * 1.34 }, wr, z);
+        b.gait = -2 * z;
+        const c = (t: number): V3 => mix(el, wr, t);
+        b.loft([{ c: c(0.5), a: m.arm * 1.24, shade: 0.7 }, { c: c(0.56), a: m.arm * 1.2 }, { c: c(0.85), a: m.arm * 0.86 }, { c: c(1.03), a: m.arm * 0.78, shade: 0.85 }], b.seg(7, 4));
+      }
+      break;
+    case 'ornament': {
+      // 胸元へ垂れる玉の首飾りと、額の輪
+      const n = b.pick(26, 16, 7);
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        const f = Math.max(0, Math.cos(a));
+        const r = 0.011 + 0.008 * f ** 6;
+        b.blob([Math.cos(a) * (ot * (0.82 + 0.24 * f)), m.shoulder + 0.045 - 0.17 * f ** 1.5, Math.sin(a) * ow * 0.62], [r, r, r], 0, 0, b.pick(2, 1, 0));
+      }
+      const q = b.pick(32, 18, 7);
+      const c: V3 = [-0.004, m.top - m.head * 0.72, 0];
+      const broad = sp === 'abyssal' ? 1.12 : sp === 'highlander' ? 0.88 : 1;
+      const ring = (k: number, dy: number): V3 => [c[0] + Math.cos((k / q) * Math.PI * 2) * m.head * 1.08, c[1] + dy + 0.01 * Math.cos((k / q) * Math.PI * 2), Math.sin((k / q) * Math.PI * 2) * m.head * 0.92 * broad];
+      for (let k = 0; k < q; k++) b.quad(ring(k, 0.008), ring(k + 1, 0.008), ring(k + 1, -0.008), ring(k, -0.008));
+      b.blob([c[0] + m.head * 1.09, c[1] + 0.01, 0], [0.01, 0.016, 0.013], 0, 0, b.pick(2, 1, 0));
+      break;
+    }
+    case 'mantle':
+      mantle(b, m, ow, ot);
+      break;
+    case 'relic': {
+      // 左手に持った遺物
+      const { wr } = armOf(m, -1);
+      b.gait = 3;
+      b.blob([wr[0] + 0.05, wr[1] - 0.11, wr[2]], [0.045, 0.05, 0.04], 0.2, 9, b.pick(3, 2, 0), 0.7, 4);
+      b.crystal([wr[0] + 0.05, wr[1] - 0.1, wr[2]], [0.45, 1, 0], 0.12, 0.024);
+      break;
+    }
+    case 'belly': {
+      // 胸からなだらかに張り出し、腰の下で収まる胴着
+      const mid = m.waist - 0.02;
+      cloth(b, [[m.chest + 0.02, ow * 0.86, ot * 0.9], [m.waist + 0.08, ow * 0.9, ot * 1.0], [m.waist - 0.06, ow * 0.94, ot * 1.06], [m.hip - 0.06, ow * 0.96, ot * 1.06]], {
+        folds: 6, depth: 0.02, ragged: 0, seed: 22, front: (y) => 0.13 * Math.exp(-(((y - mid) / (y > mid ? 0.15 : 0.11)) ** 2)),
+      });
+      break;
+    }
+    case 'crust':
+      // 肩・背・頭・膝に生えた塩の結晶の群れ
+      for (const [i, [x, y, z, len]] of ([
+        [-0.03, m.shoulder + 0.02, ow * 0.82, 0.15], [0, m.shoulder + 0.02, -ow * 0.8, 0.12], [-ot * 0.9, m.chest, 0.05, 0.14], [-m.head * 0.7, m.top - m.head * 0.6, -0.04, 0.08],
+        [-ot * 0.7, m.waist + 0.05, -ow * 0.6, 0.1], [ot * 0.75, m.chest + 0.05, ow * 0.5, 0.08],
+      ] as const).entries())
+        for (let q = 0; q < b.pick(7, 5, 2); q++) {
+          const a = q * 2.4;
+          const s = Math.sqrt(q / 7);
+          b.crystal([x + Math.cos(a) * 0.04 * s, y + Math.sin(a) * 0.03 * s, z + Math.sin(a) * 0.05 * s], [x * 3 + Math.cos(a) * 0.6 * s - 0.05, 0.8, z * 2.4 + Math.sin(a) * 0.7 * s], len * (1 - 0.55 * s) * (0.8 + 0.4 * jitter(64 + i, q)), len * 0.13);
+        }
+      break;
+    case 'proto': {
+      // 霧と潮珀の原型：人の形を成さない淡い塊
+      const sc = new Sculpt(b.pick(48, 26, 10));
+      sc.ball([0, 0.34, 0], [0.3, 0.36, 0.28], { k: 0.15 });
+      sc.ball([0.07, 0.78, 0.04], [0.17, 0.22, 0.16], { k: 0.16 });
+      for (const [x, z] of [[0.27, 0.16], [-0.2, -0.24], [-0.05, 0.3]] as const) sc.ball([x, 0.1, z], [0.13, 0.12, 0.13], { k: 0.12 });
+      b.solid(sc.solid({ bump: (p) => 0.05 * (wobble(p[0] * 7, p[1] * 7, p[2] * 7, 3) - 0.5), sway: (p) => 0.05 * Math.max(0, p[1]) }));
+      break;
+    }
+    case 'smooth': {
+      // 人型：顔も髪も衣もない滑らかな形
+      const r = m.head;
+      if (b.hi) {
+        const sc = new Sculpt(b.pick(84, 44, 14));
+        const k = 0.05;
+        sc.ball([0.005, m.top - r * 1.1, 0], [r * 0.95, r * 1.12, r * 0.84], { k: 0.03 });
+        sc.bone([{ c: [-0.01, m.shoulder - 0.02, 0], a: r * 0.8, b: r * 0.7 }, { c: [-0.01, m.neck + 0.04, 0], a: r * 0.5 }], { k });
+        sc.bone([{ c: [0, m.hip - 0.02, 0], a: m.hipW * 0.95, b: m.thick * 0.95 }, { c: [0, m.waist, 0], a: m.hipW * 0.85, b: m.thick * 0.82 }, { c: [0.01, m.chest, 0], a: m.wide * 0.82, b: m.thick * 0.98 }, { c: [0, m.shoulder - 0.05, 0], a: m.wide * 0.78, b: m.thick * 0.7 }], { k });
+        sc.pair((z) => sc.ball([0, m.shoulder - 0.05, z * m.wide * 0.93], [m.arm * 1.35, m.arm * 1.4, m.arm * 1.3], { k: 0.03 }));
+        b.solid(sc.solid());
+      } else b.loft([{ c: [0, m.hip, 0], a: m.hipW, b: m.thick }, { c: [0, m.chest, 0], a: m.wide * 0.9, b: m.thick }, { c: [0, m.neck, 0], a: r * 0.5 }, { c: [0, m.top - r, 0], a: r * 0.9 }, { c: [0, m.top, 0], a: r * 0.3 }], 6);
+      for (const z of [1, -1] as const) {
+        const { sh, el, wr } = armOf(m, z);
+        b.gait = -2 * z;
+        b.loft([{ c: sh, a: m.arm * 1.2 }, { c: el, a: m.arm * 0.92 }, { c: wr, a: m.arm * 0.6 }], b.seg(7, 4));
+        hand(b, m, wr, z);
+      }
+      legs(b, { ...m }, zLeg);
+      for (const z of [1, -1] as const) foot(b, m, zLeg, z);
+      break;
+    }
+    case 'spark':
+      // 得たばかりの意識：胸の淡い光
+      b.blob([m.thick * 0.92, m.chest, 0], [0.035, 0.06, 0.055], 0, 0, b.pick(3, 2, 1), 1);
+      break;
+    default:
+      return false;
+  }
+  b.gait = 0;
+  return true;
+}
+
+/** 槍：握り h から、向き d の先へ fore、後ろへ aft。穂は葉の形 */
+function spear(b: MeshBuilder, h: V3, d: V3, aft: number, fore: number): void {
+  const at = (t: number): V3 => [h[0] + d[0] * t, h[1] + d[1] * t, h[2] + d[2] * t];
+  b.loft([{ c: at(-aft), a: 0.012 }, { c: at(0), a: 0.0145 }, { c: at(fore - 0.2), a: 0.013 }], b.seg(6, 4));
+  b.shade = 0.7;
+  b.loft([{ c: at(fore - 0.27), a: 0.017 }, { c: at(fore - 0.23), a: 0.019 }, { c: at(fore - 0.19), a: 0.017 }], b.seg(6, 4));
+  b.shade = 1;
+  b.tint = [0.95, 1.05, 1.18];
+  b.loft([{ c: at(fore - 0.2), a: 0.011, b: 0.009 }, { c: at(fore - 0.13), a: 0.034, b: 0.009 }, { c: at(fore - 0.05), a: 0.02, b: 0.007 }, { c: at(fore), a: 0.003, b: 0.003 }], b.seg(6, 4));
+  b.tint = [1, 1, 1];
+}
+
+/** 荷の肩紐：肩の前から脇へ回る */
+function shoulderStraps(b: MeshBuilder, m: Build, ow: number, ot: number): void {
+  const n = b.pick(14, 8, 3);
+  const keep = b.tint;
+  b.tint = [0.62, 0.55, 0.48];
+  for (const z of [1, -1]) {
+    const at = (t: number, off: number): V3 => {
+      const a = -0.35 + t * (Math.PI + 0.7);
+      return [-Math.cos(a) * (ot + 0.012), m.chest + 0.02 + Math.sin(a) * (m.shoulder - m.chest + 0.045), z * (ow * (0.44 + 0.1 * (1 - Math.sin(a))) + off)];
+    };
+    for (let i = 0; i < n; i++) b.quad(at(i / n, 0.02), at((i + 1) / n, 0.02), at((i + 1) / n, -0.02), at(i / n, -0.02));
+  }
+  b.tint = keep;
+}
+
+/** 外套：肩から膝の下へ、前を開けて垂れる。襞は下ほど深く、裾は風で揺れる */
+function mantle(b: MeshBuilder, m: Build, ow: number, ot: number): void {
+  const nu = b.pick(64, 28, 8);
+  const nv = b.pick(20, 10, 3);
+  const [hi, lo] = [m.shoulder + 0.075, m.hip * 0.5];
+  // 下ろした腕の外側を通る横幅
+  const { el } = armOf(m, 1);
+  const wide = Math.max(ow, (el[2] + m.arm * 1.5 + 0.03) / 1.16);
+  const sh: number[][] = [];
+  const grid = Array.from({ length: nv + 1 }, (_, i) => {
+    const v = i / nv;
+    // 肩へ広がってから落ちる
+    const out = v < 0.16 ? 0.5 + 0.66 * Math.sin((v / 0.16) * 1.5708) : 1.16 + 0.2 * (v - 0.16);
+    const y = v < 0.16 ? hi - 0.1 * (v / 0.16) ** 2 : hi - 0.1 - (hi - 0.1 - lo) * ((v - 0.16) / 0.84);
+    sh.push([]);
+    return Array.from({ length: nu + 1 }, (__, k) => {
+      const u = k / nu;
+      const a = Math.PI + (u - 0.5) * 2 * (2.35 - 0.35 * v);
+      const f = 0.65 * Math.sin(u * 41 + 1.5 * wobble(u * 4 + 2, v * 2 + 2, 1, 13)) + 1.2 * (wobble(u * 9 + 2, v * 2.4 + 2, 3, 14) - 0.5);
+      const r = out * (1 + 0.075 * f * Math.min(1, v * 1.6));
+      sh[i].push(Math.max(0.55, Math.min(1.12, 0.92 + 0.2 * f * Math.min(1, v * 2))));
+      const side = ow + (wide - ow) * Math.min(1, v / 0.3);
+      return [Math.cos(a) * ot * 1.08 * r, y + (i === nv ? 0.05 * wobble(u * 14 + 3, 3, 3, 15) : 0), Math.sin(a) * side * r] as V3;
+    });
+  });
+  b.swayAt = (p) => 0.34 * Math.max(0, 1 - (p[1] - lo) / (hi - lo)) ** 2;
+  for (let i = 0; i < nv; i++) for (let k = 0; k < nu; k++) b.quad(grid[i][k], grid[i][k + 1], grid[i + 1][k + 1], grid[i + 1][k], sh[i][k], sh[i][k + 1], sh[i + 1][k + 1], sh[i + 1][k]);
+  b.swayAt = null;
+  // 両の前端を胸元でつなぐ紐と、留めた所の玉
+  const row = Math.max(1, Math.round(nv * 0.13));
+  const [l, r] = [grid[row][0], grid[row][nu]];
+  b.shade = 0.7;
+  const cord = b.pick(10, 6, 2);
+  b.loft(Array.from({ length: cord + 1 }, (_, i) => {
+    const t = i / cord;
+    const k = 4 * t * (1 - t);
+    return { c: [l[0] + (ot * 1.04 - l[0]) * Math.min(1, k * 1.6), l[1] - 0.035 * k, l[2] + (r[2] - l[2]) * t] as V3, a: 0.006 };
+  }), 4);
+  b.shade = 1;
+  for (const p of [l, r]) b.blob(p, [0.014, 0.014, 0.014], 0, 0, b.pick(2, 1, 0));
+}
+
+/** 丈夫な靴：足の形に縫った革と、厚い底・脛を巻く紐。g は足の大きさ */
+function shoe(b: MeshBuilder, zLeg: number, z: 1 | -1, g: number): void {
+  const c = z * zLeg;
+  b.gait = z;
+  if (!b.hi) b.box([0.04, 0.045 * g, c], [0.25 * g, 0.09 * g, 0.1 * g]);
+  else {
+    const sc = new Sculpt(b.pick(44, 24, 10));
+    const o = { k: 0.03, gait: z };
+    sc.bone([{ c: [-0.01, 0.2 * g, c], a: 0.057 * g }, { c: [-0.01, 0.08, c], a: 0.052 * g, b: 0.06 * g }], o);
+    sc.bone([{ c: [-0.03, 0.05, c], a: 0.045 * g, b: 0.045 }, { c: [0.06, 0.05, c], a: 0.05 * g, b: 0.044 }, { c: [0.13, 0.04, c + z * 0.004], a: 0.05 * g, b: 0.036 }], o);
+    b.solid(sc.solid({ bump: (p) => 0.005 * (wobble(p[0] * 26, p[1] * 40, p[2] * 26, 4) - 0.5) }));
+    b.shade = 0.5;
+    b.loft([{ c: [-0.065, 0.012, c], a: 0.045 * g, b: 0.013 }, { c: [0.03, 0.012, c], a: 0.056 * g, b: 0.014 }, { c: [0.145, 0.012, c + z * 0.004], a: 0.05 * g, b: 0.013 }], 6);
+    b.shade = 0.7;
+    for (const y of [0.1, 0.145, 0.19]) b.loft([{ c: [-0.01, y * g + 0.008, c], a: 0.056 * g }, { c: [-0.01, y * g, c], a: 0.063 * g }, { c: [-0.01, y * g - 0.008, c], a: 0.056 * g }], 7);
+    b.shade = 1;
+  }
+  b.gait = 0;
 }

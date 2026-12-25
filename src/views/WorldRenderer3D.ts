@@ -7,6 +7,7 @@
  * - 月：空の月を、月齢の欠け方と高さ・方位で置き、地上へ届く月の光を青白い光にする
  * - 濃霧：粗い層の升ごとの霧の濃さを、窪地に溜まる体積の霧として、カメラから面までの間を足し合わせて表す（Surfaces）。色は昼の白・月夜の青白・闇夜の灰
  * - 生物 21 種・洞窟・遺跡・建物・住まい・人・置かれた物：形 × マテリアルの束（InstancePool。近くは細かい形、遠くは粗い形）
+ * - 場と印：升ごとの風・嵐・霜・海面・海草床・灰と溶岩は地形と海と草木の質感に（SceneFields）、伴侶・境・道・依頼・人の印などは線で（MarkView）
  * HUD の数字は出さない。世界の状態は読むだけで変えない（描画の時間でシミュレーションは変わらない）。
  *
  * 観察再生とプレイヤー視点（docs/player-viewpoint-inspection-spec-2026-12-13.md）
@@ -26,14 +27,35 @@ import { buildScene3D, type CreatureInstance, type Scene3D } from '../engine/ren
 import { restYaw } from '../engine/render3d/PersonPlan';
 import { groundZ } from '../engine/render3d/PlacePlan';
 import { buildRenderPlan, mergeRenderPlans, type RenderPlan } from '../engine/render3d/RenderPlan';
-import { ALL_FILTER_KEYS, type DisplayFilter } from '../state/DisplayFilter';
+import { ALL_FILTER_KEYS, type DisplayFilter, type FilterKey } from '../state/DisplayFilter';
 import { densestBuilt, FACILITY_MODELS, frameDistance, groundAt, isBuiltModel, isHomeModel } from './Viewpoints3D';
 import { GroundCover } from './render3d/GroundCover';
 import { Actors, type Target } from './render3d/Actors';
 import { InstancePool } from './render3d/InstancePool';
+import { MarkView } from './render3d/MarkView';
 import { SkySea } from './render3d/SkySea';
 import { createShared } from './render3d/Surfaces';
 import { TerrainView } from './render3d/TerrainView';
+
+/** 置かれた物の種類と表示の項目（ここにない種類は「置かれた物」） */
+const GOODS_KEYS: Readonly<Record<string, FilterKey>> = {
+  store: 'structure', project: 'structure', board: 'structure', base_timber: 'structure', concept: 'structure',
+  shiohaku: 'seabed', reef: 'seabed', crystal: 'seabed',
+  sand_art: 'inscription', record_paper: 'inscription', record_crystal: 'inscription',
+  waymark: 'road', caravan: 'caravan', stall: 'gathering', festival: 'gathering',
+};
+
+/** 印を絞る。偉人とプレイヤーの印は項目と種族の両方に、反抗・残留・失語・選択の輪は種族に従う。波紋は常に出す */
+function filterMarks(m: Scene3D['marks'], f: DisplayFilter): Scene3D['marks'] {
+  const RING: Readonly<Record<string, FilterKey>> = { town: 'territory', settlement: 'territory', ruin: 'territory', creed: 'creed', venue: 'venue' };
+  return {
+    links: f.has('partner') ? m.links : [],
+    rings: m.rings.filter((r) => r.kind === 'ripple' || f.has(RING[r.kind])),
+    paths: f.has('road') ? m.paths : [],
+    people: m.people.filter((p) => f.has(p.species) && ((p.kind !== 'legend' && p.kind !== 'player') || f.has(p.kind))),
+    quests: f.has('quest') ? m.quests : [],
+  };
+}
 
 /** 表示フィルターで場面を絞る（描くものを選ぶだけ。世界の状態と元の場面は変えない） */
 function filterScene(scene: Scene3D, f: DisplayFilter): Scene3D {
@@ -41,8 +63,9 @@ function filterScene(scene: Scene3D, f: DisplayFilter): Scene3D {
     ...scene,
     creatures: f.has('threat') ? scene.creatures : scene.creatures.filter((c) => c.source === 'ledger'),
     places: f.has('structure') ? scene.places : scene.places.filter((p) => !isBuiltModel(p.model)),
-    goods: scene.goods.filter((g) => f.has(g.kind === 'store' || g.kind === 'project' ? 'structure' : g.kind === 'crystal' ? 'seabed' : 'object')),
+    goods: scene.goods.filter((g) => f.has(GOODS_KEYS[g.kind] ?? 'object')),
     people: scene.people.filter((p) => f.has(p.species)),
+    marks: filterMarks(scene.marks, f),
   };
 }
 
@@ -106,6 +129,7 @@ export class WorldRenderer3D {
   private readonly terrain: TerrainView;
   private readonly cover: GroundCover;
   private readonly sky: SkySea;
+  private readonly marks: MarkView;
   private data: { scene: Scene3D; plan: RenderPlan } | null = null;
   private sizeM = 6100;
   private visible = false;
@@ -182,6 +206,7 @@ export class WorldRenderer3D {
     this.terrain = new TerrainView(this.scene, this.shared);
     this.cover = new GroundCover(this.scene, this.shared);
     this.sky = new SkySea(this.scene, this.shared);
+    this.marks = new MarkView(this.scene);
 
     this.controls.addEventListener('change', () => this.onCameraMove());
 
@@ -517,6 +542,7 @@ export class WorldRenderer3D {
     this.renderer.setSize(w, h, false);
     this.canvas.style.width = `${w}px`;
     this.canvas.style.height = `${h}px`;
+    this.marks.resize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
@@ -651,6 +677,7 @@ export class WorldRenderer3D {
     this.terrain.apply(scene, this.sizeM);
     this.cover.setScene(scene, this.sizeM);
     this.sky.apply(scene, this.sizeM, { night: this.filter.has('night'), tide: this.filter.has('tide'), mist: this.filter.has('mist') });
+    this.marks.setScene(scene, this.sizeM);
     this.pool.apply(plan);
     this.updateLocalFog();
     this.layout();
@@ -696,6 +723,7 @@ export class WorldRenderer3D {
     this.controls.dispose();
     this.pool.dispose();
     this.terrain.dispose();
+    this.marks.dispose();
     this.sky.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
@@ -773,7 +801,12 @@ export class WorldRenderer3D {
     this.actedAt = now;
     this.actors.begin(dt, this.prev ? (now - this.tickAt) / 1000 : Infinity, this.boost, {
       ground: (x, z) => groundZ(scene.terrain, x / sizeM, z / sizeM),
-      sea: scene.sea.level,
+      seaAt: (x, z) => {
+        const f = scene.fields;
+        const [u, v] = [x / sizeM, z / sizeM];
+        if (u < 0 || v < 0 || u >= 1 || v >= 1) return scene.sea.level;
+        return f.seaM[Math.floor(v * f.groundRows) * f.groundCols + Math.floor(u * f.groundCols)];
+      },
       targetOf,
       rate: this.rate,
     });
@@ -781,7 +814,11 @@ export class WorldRenderer3D {
     if (first) this.layout();
     this.pool.writeDynamic(this.ownRef());
     if (this.pool.dyn.length > 0) this.shadowDirty = true;
+    // 人に付く印は、前の場面から今の場面へ動いている間だけ組み直す
+    if (alpha < 1 || this.markedAlpha < 1) this.marks.movePeople();
+    this.markedAlpha = alpha;
   }
+  private markedAlpha = 1;
   private actedAt = 0;
 
   private onCameraMove(): void {
@@ -790,6 +827,15 @@ export class WorldRenderer3D {
   }
 
   /* ─────────── 描画の輪 ─────────── */
+
+  /** 霧の濃淡を、窓の平均の風の向きへ流す（描画の時間で積むだけ） */
+  private drift(dt: number): void {
+    const f = this.data?.scene.fields;
+    if (!f) return;
+    const k = (Math.min(dt, 0.1) * 0.08) / f.windX.length;
+    this.shared.uDrift.value.x += f.windX.reduce((a, v) => a + v, 0) * k;
+    this.shared.uDrift.value.y += f.windY.reduce((a, v) => a + v, 0) * k;
+  }
 
   /** 描く前に、カメラに合わせて手前の限界・形の細かさ・足元の草・影の範囲を合わせる。now なら間引かない */
   private beforeRender(t: number, now = false): void {
@@ -808,6 +854,9 @@ export class WorldRenderer3D {
     }
     this.camera.updateMatrixWorld();
     const moved = !(this.laidAt.distanceTo(this.camera.position) < Math.max(3, dist * 0.08)) || this.boostOf() !== this.boost;
+    // 印（線）はプレイヤー視点では隠し、世界の物だけにする
+    const alpha = this.prev ? this.alphaNow(t) : 1;
+    this.marks.frame(!this.pov, dist, this.boost, (id) => this.poseAt(`p:${id}`, alpha));
     this.pool.eager = now;
     // 細かい形がまだ組み上がっていなければ、続きを次のコマで組む
     if ((moved && (now || t - this.laidMs > LAYOUT_MS)) || this.pool.pending) this.layout();
@@ -846,6 +895,7 @@ export class WorldRenderer3D {
       if (!this.pool.built) this.watchLoad(now - this.lastFrameAt);
       this.pool.built = false;
       const dt = (now - this.lastFrameAt) / 1000;
+      this.drift(dt);
       this.lastFrameAt = now;
       const alpha = this.alphaNow(now);
       this.act(alpha, now, dt);

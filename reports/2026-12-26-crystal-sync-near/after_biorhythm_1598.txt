@@ -1,0 +1,15 @@
+500 256 human 0 abyssal 152 highlander 104 deposit 0 receipt 0
+1000 228 human 0 abyssal 177 highlander 51 deposit 16 receipt 22
+1500 237 human 0 abyssal 190 highlander 47 deposit 179 receipt 204
+2000 246 human 0 abyssal 199 highlander 47 deposit 361 receipt 616
+2500 260 human 0 abyssal 207 highlander 53 deposit 436 receipt 789
+3000 269 human 0 abyssal 216 highlander 53 deposit 447 receipt 823
+3500 270 human 0 abyssal 214 highlander 56 deposit 452 receipt 831
+4000 169 human 0 abyssal 119 highlander 50 deposit 464 receipt 849
+4500 170 human 0 abyssal 115 highlander 55 deposit 472 receipt 856
+5000 176 human 0 abyssal 127 highlander 49 deposit 472 receipt 856
+5500 175 human 0 abyssal 127 highlander 48 deposit 472 receipt 856
+6000 173 human 0 abyssal 125 highlander 48 deposit 472 receipt 856
+6500 180 human 0 abyssal 126 highlander 54 deposit 475 receipt 856
+[OK] 連続バイオリズム検証完了 (Seed=#1598, 6500Tick): 到達文明紀=第1文明紀 (新しい文明紀の始まり=0回), 人間の最大=0人, 最小山人口=37, 最小海人口=109, 最大1Tick減少幅=3体 (ハードワイプ0回)
+exit=0
