@@ -8,6 +8,7 @@
 import { perCalendarBeat } from '../../data/timeScale';
 import type { SimulationWorldState } from '../../models/WorldState';
 import { GROUND_PER_X, GROUND_PER_Y, groundIndex } from '../../models/SpaceTypes';
+import { treadOn } from './Vegetation';
 
 /** 1回通るごとの踏み固め（残りの柔らかさに掛かる）と、1ティックに戻る割合（半分に戻るまで約29日） */
 const TREAD = 0.012;
@@ -49,6 +50,7 @@ export function wearGround(state: SimulationWorldState): void {
       eachCell(s.lastX, s.lastY, a.x, a.y, (c) => {
         t[c] += TREAD * (1 - t[c]);
         st.treads++;
+        treadOn(state, c);
         if (f.hard[c] === 0 && t[c] >= HARD_GROUND) {
           f.hard[c] = 1;
           st.groundHardened++;

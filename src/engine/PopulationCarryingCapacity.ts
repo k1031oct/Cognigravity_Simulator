@@ -27,6 +27,7 @@ import { barterForFood, buyFood, buyToLarder, receiveCharity, CHILD_CHARITY_SHAR
 import { dispose } from './WorkRounds';
 import { noteCausal, meterOf } from './EmergenceMeter';
 import { isAt } from './Venues';
+import { restoreByGreen } from './space/Vegetation';
 import { eatFromLarder, noteFood } from './FoodSources';
 
 /** 人間1人が1日に食べる食料ユニット */
@@ -363,6 +364,8 @@ export function processFoodConsumptionAndRegime(state: SimulationWorldState): vo
       }
       if (got <= 1e-9) cs.foodUnmet++;
       a.satiety = Math.min(100, a.satiety + (got / need) * SATIETY_PER_DAY);
+      // 豊かな植生の中で食べると体力が少し戻る（space/Vegetation）。食べた量が1日の量に占める分の拍だけ
+      restoreByGreen(state, a, (got / need) * FOOD_DAY_TICKS, 1);
     }
   satietySum += a.satiety;
     if (a.satiety < HUNGER_NOISE_SATIETY) a.noise = Math.min(100, a.noise + HUNGER_NOISE);

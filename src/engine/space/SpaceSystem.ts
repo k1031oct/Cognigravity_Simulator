@@ -55,6 +55,7 @@ export function beginSpace(state: SimulationWorldState, env: EnvClocks): void {
     const p = placeAt(index, a.x, a.y);
     if (p && p.kind === 'cave' && s.placeId !== p.id) enterCave(state, a, p);
     s.placeId = p ? p.id : null;
+    s.underground = p !== null && (p.kind === 'cave' || p.kind === 'pit');
     if (p) {
       s.mist = p.mist;
       s.wind = p.wind;

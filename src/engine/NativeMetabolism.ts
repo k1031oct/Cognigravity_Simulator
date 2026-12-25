@@ -29,6 +29,7 @@ import { eatFromLarder, eatMeatFirst, noteFood } from './FoodSources';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import { isAt } from './Venues';
 import { purchasedFoodShare } from './FoodMarket';
+import { restoreByGreen } from './space/Vegetation';
 import { buyFood } from './Trade';
 import { noteOriginKin } from './NativeOrigin';
 import {
@@ -325,8 +326,12 @@ export function processNativeMetabolism(state: SimulationWorldState, mistLevel: 
     a.satiety = Math.max(0, a.satiety - NATIVE_SATIETY_PER_DAY / FOOD_DAY_TICKS);
     if (a.id % FEED_INTERVAL === phase && a.satiety < APPETITE_SATIETY) {
       byId ??= new Map(state.agents.map((x) => [x.id, x]));
+      const want = wantedFood(a);
+      const before = a.satiety;
       if (a.species === 'abyssal') feedAbyssal(state, a, byId);
       else feedHighlander(state, a, mistLevel, byId);
+      // 豊かな植生の中で食べると体力が少し戻る（space/Vegetation）
+      restoreByGreen(state, a, FEED_INTERVAL, (a.satiety - before) / Math.max(1e-9, toSatiety(a, want)));
     }
     if (a.satiety < STARVING_SATIETY) {
       const frailty = 0.6 + 0.8 * Math.min(1, a.age / Math.max(1, a.maxAge));

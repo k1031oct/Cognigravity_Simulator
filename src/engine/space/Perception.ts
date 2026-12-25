@@ -13,12 +13,15 @@ import type { WorldAgent } from '../../models/WorldAgent';
 import type { EnvClocks } from '../../models/types';
 import { PERCEIVED_SIGNS, type PerceivedSign } from '../../models/SpaceTypes';
 import { seaRises, waterDepth } from './Terrain';
+import { coverNear, coverOf } from './Vegetation';
 import { levelOf } from '../../models/Geography';
 
 /** 段の境目（ちょうど気づける差。物質の側の値で、社会の側には渡さない） */
 const MIST_STEPS = [0.2, 0.45, 0.7];
 const WIND_STEPS = [0.15, 0.4, 0.7];
 const HEAT_STEPS = [-0.4, 0.3];
+/** 植生の被覆の段：まばら／ふつう／豊か／茂り（食べて体が休まる線 0.35 と、土壌の上限の並び〔平野 0.65・森林 0.95〕） */
+const GREEN_STEPS = [0.35, 0.65, 0.95];
 /** 潮に気づける所：水辺（この y より海側）か、足元が水 */
 const SHORE_LEVEL = 0.45;
 /** 月：明るい夜・闇夜と感じる光の割合と、夜の時刻 */
@@ -62,6 +65,9 @@ export function perceive(state: SimulationWorldState, a: WorldAgent, env: EnvClo
   pv.mist = mist;
   pv.wind = wind;
   pv.heat = heat;
+  // 植生：今いる升と、近くの升のいちばん豊かな所（洞窟の中では 0）。霧と同じく段だけを持つ。行き先の判断には配線していない
+  pv.green = stepOf(coverOf(state, a), GREEN_STEPS);
+  pv.greenNear = stepOf(coverNear(state, a), GREEN_STEPS);
 
   // 潮：水辺の外・屋内では気づかない。その場所の海面の満ち・引きの向きが変わった時に気づく（内海・湾では外洋より遅れる）
   const trend = seaRises(state, a.x, a.y) ? 1 : -1;
