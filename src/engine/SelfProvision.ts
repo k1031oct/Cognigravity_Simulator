@@ -33,6 +33,7 @@ import { noteKinRead } from './KinReadMeter';
 import { personalDailyFoodNeed } from './PopulationCarryingCapacity';
 import { carryCapKg, loadKg } from './space/Load';
 import { skillLevel } from './Skills';
+import { haulFromTrip, storeStep } from './PlaceStoring';
 import { noteCausal } from './EmergenceMeter';
 import { FOOD_JOBS } from './JobAssignment';
 import { foodHeld } from './Trade';
@@ -166,6 +167,8 @@ function endTrip(state: SimulationWorldState, a: WorldAgent, why: string): void 
   c(state, '時間', ticks);
   c(state, `場所の出どころ:${t.src}`);
   if (ok) c(state, '食料', t.got);
+  // 当面の分を超えて採れた残りは、住まいへ運んで蓄える（PlaceStoring）
+  if (ok) haulFromTrip(state, a, t.got, (personalDailyFoodNeed(a) + a.familyNeed) * HOLD_DAYS);
   // 試行ごとの分解（測定のみ）：結末ごとに、出発時の距離・着いたか・移動・採集・目標・得た量・一歩が呼ばれなかったティック
   const arrived = (t.arrived ?? -1) >= 0;
   const pre = `分解:${why}`;
@@ -194,6 +197,9 @@ function threatNear(state: SimulationWorldState, a: WorldAgent, x: number, y: nu
 export function provisionStep(state: SimulationWorldState, a: WorldAgent, tideLevel: number, mistLevel: number): { x: number; y: number } | null {
   let t = a.provision;
   if (!t) {
+    // 運んでいる荷を置く・覚えている蓄えを取りに戻るのが、新しく採りに出るより先（PlaceStoring）
+    const store = storeStep(state, a, () => (needsProvision(state, a) ? (personalDailyFoodNeed(a) + a.familyNeed) * HOLD_DAYS - foodHeld(a) : 0));
+    if (store) return store;
     if (!needsProvision(state, a)) return null;
     const spot = pickSpot(state, a);
     if (threatNear(state, a, spot.x, spot.y)) {

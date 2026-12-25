@@ -354,6 +354,9 @@ export class WorldAgent {
   public hungerVoiced = false;
   /** 自給の道中（職とは別の、本人と家族の食料を得る営み。SelfProvision） */
   public provision: import('../engine/SelfProvision').ProvisionTrip | null = null;
+  /** 余った食料を拠点へ運んでいる荷と、自分が置いた蓄えの覚え（PlaceStoring） */
+  public storeHaul: import('../engine/PlaceStoring').StoreHaul | null = null;
+  public storeNote: import('../engine/PlaceStoring').StoreNote | null = null;
   /** 食料を得られる場所の覚え（最大4件）：自分で採れた・見た・家族から聞いた（SelfProvision） */
   public foodSpots: import('../engine/SelfProvision').FoodSpot[] = [];
   /** 自分の不足（自分が欲しい物。他人へ売れる需要には数えない。品ごとに1件。JobDemand） */

@@ -30,6 +30,7 @@ import { isSocialBeing } from '../models/SpeciesSociety';
 import { isAt } from './Venues';
 import { purchasedFoodShare } from './FoodMarket';
 import { restoreByGreen } from './space/Vegetation';
+import { eatFromPlace } from './PlaceStoring';
 import { buyFood } from './Trade';
 import { noteOriginKin } from './NativeOrigin';
 import {
@@ -143,6 +144,8 @@ export function feedFromSociety(state: SimulationWorldState, a: WorldAgent, want
       }
     }
   }
+  // その場に置かれた食料（本人が気づいている蓄え。PlaceStoring）
+  if (got < want - 1e-9) got += eatFromPlace(state, a, want - got);
   // 塩貨での食料調達は、自然から得にくい時だけ（海の民は狩り、山の民は霧が先）
   if (got < want - 1e-9 && a.wealth > 0 && purchasedFoodShare(state, a) > 0 && !naturalFoodAtHand(a)) {
     const b = buyFood(state, a, want - got, BUY_URGENCY);

@@ -28,6 +28,7 @@ import { dispose } from './WorkRounds';
 import { noteCausal, meterOf } from './EmergenceMeter';
 import { isAt } from './Venues';
 import { restoreByGreen } from './space/Vegetation';
+import { eatFromPlace } from './PlaceStoring';
 import { eatFromLarder, noteFood } from './FoodSources';
 
 /** 人間1人が1日に食べる食料ユニット */
@@ -297,6 +298,8 @@ export function processFoodConsumptionAndRegime(state: SimulationWorldState): vo
           if (skippedAbsent > 0) noteCausal(state, 'kinAtH:不在の家族の見送りの後、在場する家族から食べられた延べ');
         }
       }
+      // その場に置かれた食料（本人が気づいている蓄え。PlaceStoring）
+      if (got < want - 1e-9) got += eatFromPlace(state, a, want - got);
       if (got < want - 1e-9) {
         const urgency = 1 - a.satiety / APPETITE_SATIETY;
         if (purchasedFoodShare(state, a) > 0) {

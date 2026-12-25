@@ -25,7 +25,8 @@ import { noteExcursionDestination, noteExcursionHeld } from '../engine/Attention
 import { TARGET_PUSH_STOP } from './AgentInteraction';
 import { noteForager, noteSnapshot, retClassOf } from '../engine/IgnitionFunnel';
 import { meterOf, noteCausal } from '../engine/EmergenceMeter';
-import { naturalFoodAtHand } from '../engine/NativeMetabolism';
+import { nativeDailyNeed, naturalFoodAtHand } from '../engine/NativeMetabolism';
+import { carryToStore, gatherSurplus } from '../engine/PlaceStoring';
 import { APPETITE_SATIETY } from '../engine/PopulationCarryingCapacity';
 import { AWAY_MIN_ENERGY } from './NativeSocialLife';
 import { advanceBasePlan } from '../engine/BaseBuilding';
@@ -95,7 +96,11 @@ export function bondLossStage(c: JudgeCtx): Point2D | null {
     noteCausal(state, `ret:${retClassOf(agent, true)}:届かなかった・戻れなかった:往復の途中で伴侶がいなくなった`);
     agent.forage = null;
   }
-  if (agent.partnerId === null) agent.bondSet = false;
+  if (agent.partnerId === null) {
+    agent.bondSet = false;
+    // 運ぶ先を失った荷は、手元の食料に戻る
+    agent.storeHaul = null;
+  }
   return null;
 }
 
@@ -259,6 +264,17 @@ function bondForageAim(c: JudgeCtx): Point2D {
         agent.intent = '伴侶のもとを離れ、海の深みへ食べに戻る';
         return homeAim(c, '採食の往復の海の民');
       }
+    }
+    // 食べ終えた後、帰る前に、食べ切らない分を採って、結ばれた場所（拠点）へ運んで蓄える（PlaceStoring）
+    if (gatherSurplus(state, agent, nativeDailyNeed(agent))) {
+      agent.intent = '帰る前に、拠点へ持ち帰る食料を採る';
+      groundFrom('本人の今いる位置＋帯');
+      return { x: agent.x, y: agent.y };
+    }
+    const carry = agent.bondSet ? carryToStore(state, agent, { x: agent.bondX, y: agent.bondY }) : null;
+    if (carry) {
+      groundFrom('記憶');
+      return carry;
     }
     if (agent.bondSet && Math.hypot(agent.x - agent.bondX, agent.y - agent.bondY) > TARGET_PUSH_STOP) {
       agent.intent = '食べ終え、結ばれた場所（拠点）へ戻る';
