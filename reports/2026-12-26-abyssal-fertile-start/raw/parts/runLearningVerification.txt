@@ -1,0 +1,14 @@
+impl/scripts/learningVerification.ts:33
+  if (!condition) throw new Error(`検証失敗: ${message}`);
+                        ^
+
+Error: 検証失敗: 塩化と霧の毒（同じ閾値超過型）の類似が知性で分かれません: 0.838 / 0.977
+    at assert (impl/scripts/learningVerification.ts:33:25)
+    at runSimilarity (impl/scripts/learningVerification.ts:81:3)
+    at Object.runLearningVerification (impl/scripts/learningVerification.ts:233:3)
+    at <anonymous> (impl/scripts/__part.ts:162:22)
+    at ModuleJob.run (node:internal/modules/esm/module_job:343:25)
+    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26)
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)
+
+Node.js v22.24.0

@@ -386,14 +386,20 @@ export const inHomeland = (p: { x: number; y: number }): boolean => {
   return p.x >= h.x && p.x < h.x + 1 && p.y >= h.y && p.y < h.y + 1;
 };
 
-/** 列 c の行 [r0, r1) を北から見て、段が初めて level をまたぐ（または等しい）所の行（小数）。なければ −1 */
-function firstRowAtLevel(c: number, level: number, r0: number, r1: number): number {
+/** 升の番号が条件に合うか（渡されなければ、どの升でもよい） */
+type CellTest = (i: number) => boolean;
+
+/** 列 c の行 [r0, r1) を北から見て、段が初めて level をまたぐ（または等しい）所の行（小数）。fits を渡せば、その所の升が fits に合うものだけ。なければ −1 */
+function firstRowAtLevel(c: number, level: number, r0: number, r1: number, fits?: CellTest): number {
   const v = activeGeography().level;
   let prev = v[r0 * GEO_COLS + c];
-  if (prev === level) return r0 + 0.5;
+  if (prev === level && (!fits || fits(r0 * GEO_COLS + c))) return r0 + 0.5;
   for (let r = r0 + 1; r < r1; r++) {
     const next = v[r * GEO_COLS + c];
-    if (prev !== next && (prev - level) * (next - level) <= 0) return r - 0.5 + (level - prev) / (next - prev);
+    if (prev !== next && (prev - level) * (next - level) <= 0) {
+      const at = r - 0.5 + (level - prev) / (next - prev);
+      if (!fits || fits(Math.floor(at) * GEO_COLS + c)) return at;
+    }
     prev = next;
   }
   return -1;
@@ -427,24 +433,27 @@ function walkHomeColumns<T>(x: number, take: (c: number, own: number) => T | nul
 /**
  * 始まりの土地の中で、地形の段 level の場所（創世・湧きの場所）。引かれているのは横の位置 x だけなので、x の線からの距離が最も近い所を選ぶ：
  * x の列に段があればその列、なければ段のある最も近い列（同じ距離なら西）。列の中に段が何度も現れるなら北の方。
- * 始まりの土地のどこにも段がなければ、段の値がいちばん近い升（同じ値なら x の線に近い方、次に升の番号の小さい方）
+ * 始まりの土地のどこにも段がなければ、段の値がいちばん近い升（同じ値なら x の線に近い方、次に升の番号の小さい方）。
+ * fits を渡せば、升が fits に合う所の中から同じ順で選ぶ（合う升が始まりの土地になければ、fits を渡さない時と同じ所）
  */
-export function homelandAtLevel(x: number, level: number): { x: number; y: number } {
+export function homelandAtLevel(x: number, level: number, fits?: CellTest): { x: number; y: number } {
   const { c0, c1, r0, r1 } = homelandCells();
   // 近い列から順に
-  const { found, own, offOf } = walkHomeColumns(x, (c, own) => {
-    const r = firstRowAtLevel(c, level, r0, r1);
+  const { found, offOf } = walkHomeColumns(x, (c, own) => {
+    const r = firstRowAtLevel(c, level, r0, r1, fits);
     return r >= 0 ? { x: c === own ? x : (c + 0.5) / GEO_PER_X, y: r / GEO_PER_Y } : null;
   });
   if (found) return found;
   const v = activeGeography().level;
-  let best = r0 * GEO_COLS + own;
+  let best = -1;
   for (let r = r0; r < r1; r++)
     for (let c = c0; c < c1; c++) {
       const i = r * GEO_COLS + c;
-      const gap = Math.abs(v[i] - level) - Math.abs(v[best] - level);
+      if (fits && !fits(i)) continue;
+      const gap = best < 0 ? -1 : Math.abs(v[i] - level) - Math.abs(v[best] - level);
       if (gap < 0 || (gap === 0 && offOf(c) < offOf(best % GEO_COLS))) best = i;
     }
+  if (best < 0) return homelandAtLevel(x, level);
   return { x: cellX(best), y: cellY(best) };
 }
 
@@ -545,9 +554,13 @@ function spreadBlocks(x: number, y: number, may: (b: number) => boolean, best: N
   }
 }
 
-const offer = (best: Nearest, x: number, y: number, px: number, py: number, key: number): void => {
+/** 場所が条件に合うか */
+type PlaceTest = (x: number, y: number) => boolean;
+const cellTest = (ok?: PlaceTest): CellTest | undefined => ok && ((i) => ok(cellX(i), cellY(i)));
+
+const offer = (best: Nearest, x: number, y: number, px: number, py: number, key: number, ok?: PlaceTest): void => {
   const d2 = (px - x) * (px - x) + (py - y) * (py - y);
-  if (d2 < best.d2 || (d2 === best.d2 && key < best.key)) {
+  if ((d2 < best.d2 || (d2 === best.d2 && key < best.key)) && (!ok || ok(px, py))) {
     best.d2 = d2;
     best.key = key;
     best.x = px;
@@ -568,11 +581,11 @@ function nearestCell(x: number, y: number, may: (b: number) => boolean, fits: (i
   return best.d2 < Infinity ? { x: best.x, y: best.y } : null;
 }
 
-/** 段が [lo, hi] に入る升の中心のうち、(x, y) に最も近い所。世界になければ null */
-function nearestCellWithin(x: number, y: number, lo: number, hi: number): { x: number; y: number } | null {
+/** 段が [lo, hi] に入る（fits を渡せばそれにも合う）升の中心のうち、(x, y) に最も近い所。世界になければ null */
+function nearestCellWithin(x: number, y: number, lo: number, hi: number, fits?: CellTest): { x: number; y: number } | null {
   const v = activeGeography().level;
   const { min, max } = levelBlocks(v);
-  return nearestCell(x, y, (b) => min[b] <= hi && max[b] >= lo, (i) => v[i] >= lo && v[i] <= hi);
+  return nearestCell(x, y, (b) => min[b] <= hi && max[b] >= lo, (i) => v[i] >= lo && v[i] <= hi && (!fits || fits(i)));
 }
 
 /** 帯域 bands のどれかの升の中心のうち、(x, y) に最も近い所。within を渡せば、その升の中だけ。なければ null */
@@ -587,14 +600,15 @@ function nearestBandCell(x: number, y: number, bands: readonly BandId[], within?
  * 地形の段 level の場所：(x, y) から四方で最も近い、段が level をまたぐ所（隣り合う升の中心の間を、段の値で按分した点）。
  * 距離は升目の上の実際の距離。同じ距離なら升の番号の小さい方（北、次に西）、同じ升なら東の隣との間が先。
  * 以前 y の値で書かれていた行き先・生まれる高さを、同じ段の地形へ移すのに使う。
- * 世界のどこにもその段がなければ、段の値がいちばん近い升（同じ値の中で最も近い所）
+ * 世界のどこにもその段がなければ、段の値がいちばん近い升（同じ値の中で最も近い所）。
+ * ok を渡せば、ok に合う所の中で最も近い所（なければその場所のまま）
  */
-export function nearestAtLevel(x: number, y: number, level: number): { x: number; y: number } {
+export function nearestAtLevel(x: number, y: number, level: number, ok?: PlaceTest): { x: number; y: number } {
   const v = activeGeography().level;
-  if (v[geoIndex(x, y)] === level) return { x, y };
+  if (v[geoIndex(x, y)] === level && (!ok || ok(x, y))) return { x, y };
   const { low, high } = levelBlocks(v);
-  if (level < low) return nearestCellWithin(x, y, low, low) ?? { x, y };
-  if (level > high) return nearestCellWithin(x, y, high, high) ?? { x, y };
+  if (level < low) return nearestCellWithin(x, y, low, low, cellTest(ok)) ?? { x, y };
+  if (level > high) return nearestCellWithin(x, y, high, high, cellTest(ok)) ?? { x, y };
   const best: Nearest = { d2: Infinity, key: Infinity, x, y };
   const { min, max } = levelBlocks(v);
   spreadBlocks(x, y, (b) => min[b] <= level && max[b] >= level, best, (bc, br) => {
@@ -604,11 +618,11 @@ export function nearestAtLevel(x: number, y: number, level: number): { x: number
         const a = v[i];
         if (c + 1 < GEO_COLS) {
           const e = v[i + 1];
-          if (a !== e && (a - level) * (e - level) <= 0) offer(best, x, y, (c + 0.5 + (level - a) / (e - a)) / GEO_PER_X, (r + 0.5) / GEO_PER_Y, i * 2);
+          if (a !== e && (a - level) * (e - level) <= 0) offer(best, x, y, (c + 0.5 + (level - a) / (e - a)) / GEO_PER_X, (r + 0.5) / GEO_PER_Y, i * 2, ok);
         }
         if (r + 1 < GEO_ROWS) {
           const s = v[i + GEO_COLS];
-          if (a !== s && (a - level) * (s - level) <= 0) offer(best, x, y, (c + 0.5) / GEO_PER_X, (r + 0.5 + (level - a) / (s - a)) / GEO_PER_Y, i * 2 + 1);
+          if (a !== s && (a - level) * (s - level) <= 0) offer(best, x, y, (c + 0.5) / GEO_PER_X, (r + 0.5 + (level - a) / (s - a)) / GEO_PER_Y, i * 2 + 1, ok);
         }
       }
   });
@@ -617,12 +631,13 @@ export function nearestAtLevel(x: number, y: number, level: number): { x: number
 
 /**
  * 段の範囲 [lo, hi] の内へ寄せる（以前の clamp(y, lo, hi) を地形の段で）：すでに内にいればその場所、
- * いなければ四方で最も近い、段が範囲に入る升の中心。世界のどこにもなければ、近い方の端の段の所
+ * いなければ四方で最も近い、段が範囲に入る升の中心。世界のどこにもなければ、近い方の端の段の所。
+ * fits を渡せば、升が fits に合う所だけ
  */
-export function nearestInLevels(x: number, y: number, lo: number, hi: number): { x: number; y: number } {
+export function nearestInLevels(x: number, y: number, lo: number, hi: number, fits?: CellTest): { x: number; y: number } {
   const L = terrainLevelAt(x, y);
-  if (L >= lo && L <= hi) return { x, y };
-  return nearestCellWithin(x, y, lo, hi) ?? nearestAtLevel(x, y, L < lo ? lo : hi);
+  if (L >= lo && L <= hi && (!fits || fits(geoIndex(x, y)))) return { x, y };
+  return nearestCellWithin(x, y, lo, hi, fits) ?? nearestAtLevel(x, y, L < lo ? lo : hi);
 }
 
 /** 帯域の升の数（面積の比を外から読む） */
@@ -674,10 +689,10 @@ export function pointInBands(bands: readonly BandId[], u: number, v: number, x0 
   return { x, y: (r + 0.5) / GEO_PER_Y };
 }
 
-/** 帯域 bands のどれかの場所：すでにその帯域の升にいればその場所、いなければ四方で最も近い、帯域の升の中心（同じ距離なら北、次に西）。世界のどこにもなければその場所のまま */
-export function nearestInBands(x: number, y: number, bands: readonly BandId[]): { x: number; y: number } {
-  if (bands.includes(bandAt(x, y))) return { x, y };
-  return nearestBandCell(x, y, bands) ?? { x, y };
+/** 帯域 bands のどれかの場所：すでにその帯域の升にいればその場所、いなければ四方で最も近い、帯域の升の中心（同じ距離なら北、次に西）。世界のどこにもなければその場所のまま。ok を渡せば、ok に合う所だけ */
+export function nearestInBands(x: number, y: number, bands: readonly BandId[], ok?: PlaceTest): { x: number; y: number } {
+  if (bands.includes(bandAt(x, y)) && (!ok || ok(x, y))) return { x, y };
+  return nearestBandCell(x, y, bands, cellTest(ok)) ?? { x, y };
 }
 
 /** 場所から手の届く帯域（境目の前後なら隣の帯域も。bandWeights と同じ幅） */

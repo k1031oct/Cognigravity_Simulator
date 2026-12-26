@@ -1,0 +1,14 @@
+impl/scripts/carryingVerification.ts:20
+  if (!condition) throw new Error(`検証失敗: ${message}`);
+                        ^
+
+Error: 検証失敗: 運び売り 2 回目が成功しません
+    at assert (impl/scripts/carryingVerification.ts:20:25)
+    at scenario (impl/scripts/carryingVerification.ts:119:5)
+    at Object.runCarryingVerification (impl/scripts/carryingVerification.ts:148:13)
+    at <anonymous> (impl/scripts/__part.ts:162:22)
+    at ModuleJob.run (node:internal/modules/esm/module_job:343:25)
+    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26)
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)
+
+Node.js v22.24.0

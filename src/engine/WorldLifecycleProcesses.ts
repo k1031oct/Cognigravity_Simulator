@@ -14,6 +14,7 @@ import { getSpeciesDefinition, weatherAbandonedWarehouse } from '../models/Ecosy
 import { SEA_BANDS } from './NativeMetabolism';
 import { recordOrigin } from './NativeOrigin';
 import { nearestInLevels, levelOf, homelandX, homelandAtLevel } from '../models/Geography';
+import { canStartAt } from './space/Barriers';
 import { clampWorld } from '../data/worldScale';
 
 /** Step 7: 海・山の場所からの環境収容力に応じた呼吸発生（定常バイオリズム波を形成） */
@@ -85,7 +86,7 @@ export function processPlaceGeneration(
         }
         const src = exhalers[Math.floor(rng.next() * exhalers.length)];
         const hx = clampWorld(src.x + rng.range(-0.04, 0.04), 0.05);
-        const p = nearestInLevels(hx, src.y - rng.range(0.02, 0.08), 0.4, 0.66);
+        const p = nearestInLevels(hx, src.y - rng.range(0.02, 0.08), 0.4, 0.66, canStartAt);
         const h = new WorldAgent(state.nextId++, 'highlander', p.x, p.y, state, rng);
         h.genesis = 'prototype';
         noteIgnition(state, '原型が生まれた');

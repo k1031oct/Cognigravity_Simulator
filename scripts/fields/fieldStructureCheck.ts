@@ -13,7 +13,7 @@ import { ELEMENTS } from '../../src/data/landforms';
 import { BEAT_SECONDS, BEATS_PER_DAY } from '../../src/data/timeScale';
 import { activeGeography, geoIndex, levelOf, nearestInLevels, GEO_COLS, GEO_PER_X, GEO_PER_Y, GEO_ROWS } from '../../src/models/Geography';
 import { CELLS, CELL_H_M, CELL_W_M } from '../../src/models/geo/GeoGrid';
-import { placeMapsOf, SHUT_E, SHUT_N, SHUT_S, SHUT_W } from '../../src/models/geo/PlaceMaps';
+import { ENCLOSED_CELL, placeMapsOf, SHUT_E, SHUT_N, SHUT_S, SHUT_W } from '../../src/models/geo/PlaceMaps';
 import { computeEnvClocks } from '../../src/models/WorldState';
 import { WorldAgent } from '../../src/models/WorldAgent';
 import { moveAgent } from '../../src/models/AgentMotion';
@@ -367,16 +367,17 @@ function barriers(): void {
   let edges = 0;
   let closed = 0;
   for (let i = 0; i < CELLS; i++) {
-    const want = nb(i).filter(([j]) => rule(i, j)).length;
-    const all4 = nb(i).length === 4 && want === 4;
-    if (all4) forced++;
+    // 出口のない囲いだった升から、外へ出る向きに通した辺だけは、規則では塞がれていて通っている（PlaceMaps.openEnclosures）
+    const enclosed = (maps.noStart[i] & ENCLOSED_CELL) !== 0;
     for (const [j] of nb(i)) {
       edges++;
       if (isShut(i, j)) closed++;
-      if (isShut(i, j) !== rule(i, j) && !all4) diff++;
+      if (isShut(i, j) === rule(i, j)) continue;
+      if (enclosed && !isShut(i, j)) forced++;
+      else diff++;
     }
   }
-  say('c1 塞がれた辺が、地理から自分で作った規則（段差0.8超・岩壁/溶岩へ外から入れない）と一致', diff === 0, `向き付きの辺 ${edges}、塞がれ ${((100 * closed) / edges).toFixed(2)}%、食い違い ${diff}、四方とも塞がるので1辺を開けた升 ${forced}`);
+  say('c1 塞がれた辺が、地理から自分で作った規則（段差0.8超・岩壁/溶岩へ外から入れない）と一致', diff === 0, `向き付きの辺 ${edges}、塞がれ ${((100 * closed) / edges).toFixed(2)}%、食い違い ${diff}、出口のない囲いから外へ通した辺 ${forced}`);
 
   // 直線の区間：塞がれていないと答えた区間は、細かく刻んでも塞がれた辺を横切らない／当たった区間は、着いた所まで開いた辺だけで行ける
   const cellOf = (x: number, y: number): number => Math.min(GEO_ROWS - 1, Math.max(0, Math.floor(y * GEO_PER_Y))) * GEO_COLS + Math.min(GEO_COLS - 1, Math.max(0, Math.floor(x * GEO_PER_X)));

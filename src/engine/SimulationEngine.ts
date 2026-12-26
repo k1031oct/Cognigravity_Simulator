@@ -75,6 +75,7 @@ import { processConcepts } from './ConceptEmergence';
 import { processDesires } from './Desires';
 import { SHIOHAKU_NODE_VALUE_MAX } from '../data/worldConstants';
 import { useGeography, homelandX, homelandAtLevel } from '../models/Geography';
+import { canStartAt } from './space/Barriers';
 
 export interface StepResult {
   /** このティックに年代記へ記された人・物（語りが結晶した事後の記録） */
@@ -125,7 +126,7 @@ export class SimulationEngine {
     // 生まれる場所は地形から：x を引き、始まりの土地の中でその x の線に最も近い、以前の y の範囲と同じ地形の段の所（山の民は結晶峰〜霧樹林、海の民は珊瑚棚〜深淵）
     for (let i = 0; i < natives; i++) {
       const x = homelandX(this.rng.range(0.10, 0.90));
-      const p = homelandAtLevel(x, this.rng.range(0.08, 0.28));
+      const p = homelandAtLevel(x, this.rng.range(0.08, 0.28), canStartAt);
       const first = new WorldAgent(
         this.state.nextId++,
         'highlander',
@@ -140,7 +141,7 @@ export class SimulationEngine {
     }
     for (let i = 0; i < natives; i++) {
       const x = homelandX(this.rng.range(0.10, 0.90));
-      const p = homelandAtLevel(x, this.rng.range(0.68, 0.94));
+      const p = homelandAtLevel(x, this.rng.range(0.68, 0.94), canStartAt);
       const first = new WorldAgent(
         this.state.nextId++,
         'abyssal',

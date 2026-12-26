@@ -36,8 +36,9 @@ import { groundFrom } from '../engine/JudgmentMeter';
 import { giveKirimizuAt, kirimizuPlaceOf } from '../engine/KirimizuPlaces';
 import { noteGift, noteOthersMoved, snapshotPlaces } from '../engine/KirimizuMeter';
 import { atFeedBand, tidePhaseOf, type BodyTerms } from './BodyTerms';
+import { bandsAim, levelAim } from '../engine/NoWay';
 import { arriveHomeward, belowNativeLines, departOnExcursion, endHomeward, excursionHeldBack, homewardRecovered, lineReason, startHomeward } from './SeaHomeward';
-import { bandAt, bandOfLevel, homelandX, homelandAtLevel, nearestAtLevel, nearestInBands } from './Geography';
+import { bandAt, bandOfLevel, homelandX, homelandAtLevel } from './Geography';
 import { clampWorld } from '../data/worldScale';
 
 /** 判断の段が読むもの（本人・本人が感じた潮と霧・本人の身体の条件） */
@@ -70,7 +71,7 @@ function feedAim(c: JudgeCtx, path: string): Point2D {
   if (agent.satiety >= (agent.homeward || agent.forage ? APPETITE_SATIETY : HUNGRY_NATIVE)) return homeAim(c, path);
   const bands = body.feedBand!.bands.filter((b) => !agent.seaEmpty.includes(b));
   if (bands.length === 0) return homeAim(c, path);
-  const p = nearestInBands(agent.x, agent.y, bands);
+  const p = bandsAim(state, agent, bands);
   const band = bandAt(p.x, p.y);
   // 候補の帯が世界になければ nearestInBands は今の位置を返す
   if (band === bandOfLevel(body.homeBandLevel!) || !bands.includes(band)) return homeAim(c, path);
@@ -90,10 +91,28 @@ export function funeralStage(c: JudgeCtx): Point2D | null {
   if (f.to === 'mistPeak') {
     agent.etherealness += 0.45;
     agent.intent = '霧散葬（山頂の白霧へ還る）';
-    return nearestAtLevel(agent.x, agent.y, 0.04);
+    return levelAim(c.state, agent, 0.04);
   }
   agent.intent = '沈殿葬（深海大結晶の土台へ同化）';
   return homelandAtLevel(homelandX(0.5), 0.94);
+}
+
+/**
+ * 反抗した山の民の周期の表示を、いまいる所に合わせる（2026-12-26 正本指示）。反抗すると潮の段（ridgeTideStage）を通らず、反抗した時の stranded が付いたままだった。
+ * どの段で行き先が決まる拍でも合うよう、並びの最初に置く（行き先は返さない）。稜線の帯（体の食べ・休める帯）にいれば、帰り着いた山の民（NativeWays.highlanderReached）と同じ home、そこを離れれば、反抗した時（WorldAgent.triggerRebellion）と同じ stranded
+ */
+export function rebelWhereaboutsStage(c: JudgeCtx): Point2D | null {
+  const { agent, state, body } = c;
+  if (!body.rebel?.overBond || !body.formed || !agent.isRebel) return null;
+  const home = atFeedBand(body, agent);
+  if (home === (agent.cycleState === 'home')) return null;
+  agent.cycleState = home ? 'home' : 'stranded';
+  if (home) {
+    agent.strandedCycles = 0;
+    agent.ridgeReturnStart = -1;
+  }
+  bumpIndividual(state, `6 反抗した山の民の周期の表示:${home ? '稜線の帯にいるので home' : '稜線の帯を離れたので stranded'}`);
+  return null;
 }
 
 /** 反抗が伴侶との暮らしより先の身体：反抗すれば反抗の帯へ（注意対象／本人の今いる所から帯へ） */
@@ -366,7 +385,7 @@ export function awayStage(c: JudgeCtx): Point2D | null {
   agent.intent = agent.cycleState === 'stranded' ? `帰還失敗・残留中(${agent.strandedCycles}周期目)` : '満潮のタイダルゾーンへ越境';
   bumpIndividual(state, '5 行き先:越境した海の民:本人の今いる所から帯へ');
   groundFrom('本人の今いる位置＋帯');
-  return nearestAtLevel(agent.x, agent.y, body.awayBandLevel);
+  return levelAim(state, agent, body.awayBandLevel);
 }
 
 /**
@@ -426,7 +445,7 @@ export function mistStage(c: JudgeCtx): Point2D | null {
     if (agent.etherealness > 0) agent.etherealness = Math.max(0, agent.etherealness - HIGHLANDER_MIST_RECOVERY);
     bumpIndividual(state, '5 行き先:霧を避ける山の民:本人の今いる所から避け場の高さへ');
     groundFrom('本人の今いる位置＋帯');
-    return nearestAtLevel(agent.x, agent.y, MIST_SHELTER_LEVEL);
+    return levelAim(state, agent, MIST_SHELTER_LEVEL);
   }
   // 霧の濃い稜線に居続けると、老いる前でも体が霧へ寄っていく（霧化の進み過ぎ。毒場の印を知っていれば和らぐ）
   agent.etherealness = Math.min(100, agent.etherealness + HIGHLANDER_MIST_DRIFT * rawMist * markGuard(agent, state.tick));
@@ -437,7 +456,7 @@ export function mistStage(c: JudgeCtx): Point2D | null {
   agent.intent = '白霧と共に境界へ霧水を恵む';
   bumpIndividual(state, '5 行き先:霧水を恵む山の民:本人の今いる所から境界の高さへ');
   groundFrom('本人の今いる位置＋帯');
-  return nearestAtLevel(agent.x, agent.y, 0.24);
+  return levelAim(state, agent, 0.24);
 }
 
 /**
