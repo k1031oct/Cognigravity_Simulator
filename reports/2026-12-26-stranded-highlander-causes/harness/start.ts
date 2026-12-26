@@ -1,0 +1,5 @@
+import { newEngine } from './timescale/lib'; import { activeGeography, geoIndex, useGeography, nearestAtLevel } from '../src/models/Geography'; import { ELEMENTS } from '../src/data/landforms'; import { placeMapsOf } from '../src/models/geo/PlaceMaps'; import { readFileSync } from 'node:fs';
+const s = newEngine(1148).getState(); useGeography(1148); const g = activeGeography(); const m = placeMapsOf(g);
+for (const id of [27,49,55,62,81,94,104,105,66]) { const a = s.agents.find((x) => x.id === id)!; const i = geoIndex(a.x, a.y); console.log(id, ELEMENTS[g.element[i]], '塞がれた辺', m.shut[i].toString(2).padStart(4, '0')); }
+// 海の民の反抗者：止まっている者の、行き先(0.44)までの距離
+for (const t of ['new1148', 'old1148']) { const L = readFileSync(`${process.argv[2]}/out/${t}.days.csv`, 'utf8').trim().split('\n').map((l) => l.split(',')); const d = L[L.length - 1][0]; const r = L.filter((c) => c[0] === d && c[2] === 'abyssal' && c[3] === '1' && c[5] === '' && +c[14] < 5); const k = r.map((c) => { const q = nearestAtLevel(+c[6], +c[7], 0.44); return Math.hypot(q.x - +c[6], q.y - +c[7]) * 6100; }); console.log(t, '動かない反抗の海の民', r.length, '行き先まで(m)', k.map((v) => v.toFixed(0)).join(' ')); }

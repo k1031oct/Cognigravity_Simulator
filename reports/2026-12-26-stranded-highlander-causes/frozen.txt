@@ -1,0 +1,29 @@
+== old1148 40
+55 day0 1 reb1 stranded p 1.79009 5.30976 b2 84.60/84.60 path 2065 span 79 det 240 pk 7 文化反抗：無所有を破りタイダルゾーンで活動
+66 day0 1 reb1 stranded p 2.00151 5.38522 b2 84.39/84.39 path 1929 span 45 det 240 pk 0 文化反抗：無所有を破りタイダルゾーンで活動
+94 day0 1 reb1 stranded p 1.83459 5.35232 b2 88.47/88.47 path 2590 span 43 det 240 pk 4 文化反抗：無所有を破りタイダルゾーンで活動
+104 day0 1 reb1 stranded p 1.69075 5.72897 b2 84.88/84.88 path 7104 span 78 det 240 pk 6 文化反抗：無所有を破りタイダルゾーンで活動
+316 day0 4 reb1 stranded p161 2.18230 6.07639 b4 100.00/85.30 path 111 span 18 det 0 pk 0 登る前に結ばれた海の民と、結ばれた場所（拠点）に
+383 day0 7 reb1 stranded p163 3.25897 6.21352 b4 100.00/86.33 path 234 span 65 det 0 pk 0 登る前に結ばれた海の民と、結ばれた場所（拠点）に
+427 day0 10 reb1 stranded p121 2.14060 6.11109 b5 100.00/83.18 path 33 span 15 det 0 pk 0 登る前に結ばれた海の民と、結ばれた場所（拠点）に
+524 day0 17 reb0 home p395 2.23905 5.98963 b6 100.00/82.10 path 13 span 8 det 0 pk 0 登る前に結ばれた海の民と、結ばれた場所（拠点）に
+544 day0 18 reb1 stranded p 2.19091 6.13194 b2 80.82/80.82 path 225 span 67 det 0 pk 0 文化反抗：無所有を破りタイダルゾーンで活動
+671 day0 27 reb1 stranded p 1.91659 5.90972 b2 84.66/84.66 path 11 span 2 det 0 pk 0 文化反抗：無所有を破りタイダルゾーンで活動
+[(('abyssal', 'reb1', 'stranded', '伴侶False', 'b6', '沈殿葬（深海大結晶の土台へ同化）', 'detFalse', '静止False', 'e100True'), 11), (('abyssal', 'reb1
+== new1148 30
+49 day0 1 reb0 home p 1.74479 5.26736 b2 80.55/80.55 path 0 span 0 det 0 pk 9 無言の稜線で言語外共鳴
+55 day0 1 reb1 stranded p 1.78495 5.30640 b2 84.60/84.60 path 12964 span 97 det 217 pk 7 文化反抗：無所有を破りタイダルゾーンで活動
+81 day0 1 reb0 home p 1.74479 5.26126 b2 82.61/82.61 path 3 span 1 det 0 pk 9 無言の稜線で言語外共鳴
+104 day0 1 reb1 stranded p 1.68728 5.72772 b2 84.88/84.88 path 12256 span 99 det 222 pk 6 文化反抗：無所有を破りタイダルゾーンで活動
+268 day0 2 reb0 home p223 2.15467 6.01892 b6 100.00/83.00 path 99 span 54 det 0 pk 0 登る前に結ばれた海の民と、結ばれた場所（拠点）に
+339 day0 6 reb1 stranded p205 2.20999 6.00280 b5 100.00/84.61 path 101 span 66 det 0 pk 0 登る前に結ばれた海の民と、結ばれた場所（拠点）に
+464 day0 15 reb1 stranded p207 2.19815 6.07293 b4 100.00/88.73 path 47 span 29 det 0 pk 0 登る前に結ばれた海の民と、結ばれた場所（拠点）に
+466 day0 15 reb1 stranded p161 2.14165 6.05501 b6 100.00/84.74 path 942 span 245 det 0 pk 0 登る前に結ばれた海の民と、結ばれた場所（拠点）に
+[(('abyssal', 'reb1', 'stranded', '伴侶False', 'b5', '文化反抗：同調網を離脱し陸上へ脱走', 'detFalse', '静止True', 'e100True'), 14), (('abyssal', 're
+== new4242 32
+521 day0 17 reb1 stranded p 3.22394 6.45139 b2 82.89/82.89 path 6 span 1 det 0 pk 0 文化反抗：無所有を破りタイダルゾーンで活動
+586 day0 20 reb0 home p173 3.57683 6.55776 b4 100.00/80.00 path 32 span 13 det 0 pk 0 登る前に結ばれた海の民と、結ばれた場所（拠点）に
+604 day0 21 reb1 stranded p418 3.19733 6.43853 b2 99.96/78.20 path 40 span 20 det 0 pk 0 登る前に結ばれた海の民と、結ばれた場所（拠点）に
+633 day0 23 reb0 home p112 3.21069 6.43664 b2 100.00/78.46 path 33 span 33 det 0 pk 0 登る前に結ばれた海の民と、結ばれた場所（拠点）に
+691 day0 26 reb1 stranded p120 3.58607 6.56678 b5 100.00/86.37 path 103 span 72 det 0 pk 0 登る前に結ばれた海の民と、結ばれた場所（拠点）に
+[(('abyssal', 'reb1', 'stranded', '伴侶True', 'b5', '文化反抗のまま、結ばれた場所で山の伴侶と寄り', 'detFalse', '静止False', 'e100True'), 4), ((
