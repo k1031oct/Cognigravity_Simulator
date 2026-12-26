@@ -1,0 +1,21 @@
+const {chromium}=require('playwright');const {spawn}=require('child_process');
+const {HASH_IN_PAGE,stepBeats}=require('/home/user/Cognigravity_Simulator/scripts/inspection/hashInPage.cjs');
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+(async()=>{const srv=spawn('npx',['vite','preview','--port','4199','--strictPort'],{cwd:'/home/user/Cognigravity_Simulator',detached:true,stdio:'ignore'});
+const b=await chromium.launch();try{await wait(2500);const p=await b.newPage({viewport:{width:640,height:400}});const errs=[];p.on('pageerror',e=>errs.push(e.message));
+await p.goto('http://localhost:4199/');await p.waitForFunction(()=>!!window.__cgInspect);
+await p.fill('#seed-input','1598');await p.click('#btn-reset');if((await p.textContent('#btn-reset')).includes('本当に'))await p.click('#btn-reset');await wait(300);
+await stepBeats(p,100);await p.evaluate(()=>{document.getElementById('btn-pc-insert').click();document.getElementById('btn-pc-insert').click()});await stepBeats(p,60);
+const js=s=>p.evaluate(s=>document.querySelector(s).click(),s);
+await js('#btn-view-3d');await p.waitForFunction(()=>window.__cgView.camera(),null,{timeout:60000});await js('#btn-pov');await wait(500);
+await p.evaluate(()=>document.querySelector('#pov-list .pov-item')?.click());await p.waitForFunction(()=>window.__cgView.pov(),null,{timeout:60000});await js('#btn-manual');
+const g=()=>p.evaluate(()=>{const m=window.__cgView.manual(),a=window.__cgInspect.state().agents.find(a=>a.id===m.id),S=window.__cgInspect.state().scale.sizeM;return{x:a.x*S,y:a.y*S,log:m.log,h:m.height}});
+const h0=(await p.evaluate(HASH_IN_PAGE)).hash;
+await p.keyboard.down('Control');await wait(1500);const c=await g();await p.keyboard.up('Control');await p.waitForFunction(()=>window.__cgView.manual().height.eyeM===1.6);
+await p.keyboard.press('Space');let top=0;const z0=c.h.z;for(let i=0;i<40;i++){top=Math.max(top,(await g()).h.z-z0);await wait(40)}
+const h1=(await p.evaluate(HASH_IN_PAGE)).hash;
+const w0=await g();await p.keyboard.down('KeyW');await wait(2500);await p.keyboard.up('KeyW');await wait(400);const w1=await g();
+await p.keyboard.down('Shift');await p.keyboard.down('KeyD');await wait(1500);await p.keyboard.up('KeyD');await p.keyboard.up('Shift');await wait(400);const w2=await g();
+const mv=(a,b)=>({m:+Math.hypot(b.x-a.x,b.y-a.y).toFixed(3),s:+(b.log.seconds-a.log.seconds).toFixed(3),logM:+(b.log.meters-a.log.meters).toFixed(3)});
+console.log(JSON.stringify({crouchEye:c.h.eyeM,jumpRise:top,hashSame:h0===h1,hash:h0,walk:mv(w0,w1),fast:mv(w1,w2),errs},null,1));
+}finally{await b.close();process.kill(-srv.pid)}})().catch(e=>{console.error(e);process.exit(1)});
