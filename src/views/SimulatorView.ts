@@ -27,7 +27,12 @@ import { FilterPanelView } from './FilterPanelView';
 import { StatusWindowView, type StatusItem } from './StatusWindowView';
 import { PolicyDropdown } from './PolicyDropdown';
 import { ManualInput } from './ManualInput';
+import { ManualHeight, type HeightEnv, type VerticalInput } from './ManualHeight';
 import { personZAt } from '../engine/render3d/Scene3D';
+import { groundSampler } from '../engine/render3d/Ground';
+import { seaAt } from '../engine/space/Terrain';
+import { GROUND_COLS, GROUND_PER_X, GROUND_PER_Y, GROUND_ROWS } from '../models/SpaceTypes';
+import type { WorldAgent } from '../models/WorldAgent';
 import { renderInspector, renderLegendSlots, renderLogs, renderMetrics, renderPlayers } from './StatusContentRenderer';
 import { WORLD_SPAN } from '../data/worldScale';
 
@@ -61,6 +66,11 @@ export class SimulatorView {
   private readonly manual: ManualInput;
   private placing = false;
   private lastManualId: number | null = null;
+  /** 手動対象の視点の高さ（画面だけが持つ。世界の状態には書かない）と、それがどの世界の誰のものか */
+  private readonly height = new ManualHeight();
+  private heightOf: { world: SimulationWorldState; id: number } | null = null;
+  /** 描く地面の高さを引く道具（地面の値と Tick が同じ間は使い回す） */
+  private drawnGround: { h: ArrayLike<number>; tick: number; at: (gx: number, gy: number) => number } | null = null;
   /** 検査用：直前のスクリーンショット */
   private lastShot: { filename: string; width: number; height: number; bytes: number; savedTo: string | null; error: string | null } | null = null;
 
@@ -86,7 +96,8 @@ export class SimulatorView {
       () => this.world3d?.povYaw() ?? null,
       (dx, dy) => {
         if (this.viewModel.moveManual(dx, dy)) this.syncManualPose();
-      }
+      },
+      (dt, v) => this.stepVertical(dt, v)
     );
     this.bindControls();
     this.bindCanvas();
@@ -104,7 +115,7 @@ export class SimulatorView {
       resetPerf: () => this.world3d?.resetPerf(),
       look: (dx: number, dy: number) => this.world3d?.lookBy(dx, dy),
       stepTimes: () => this.viewModel.getObserveStepTimes(),
-      manual: () => ({ id: this.viewModel.manualId(), active: this.manualActive(), placing: this.placing, fast: this.manual.fast(), intent: this.manual.intent(), log: { ...this.manual.log } }),
+      manual: () => ({ id: this.viewModel.manualId(), active: this.manualActive(), placing: this.placing, fast: this.manual.fast(), intent: this.manual.intent(), log: { ...this.manual.log }, vertical: this.manual.vertical(), height: this.heightInfo() }),
       manualStep: (dt: number) => this.manual.stepBy(dt),
       shot: () => this.lastShot,
       toWorld2d: (fx: number, fy: number) => this.worldRenderer.toWorld(fx, fy),
@@ -252,6 +263,8 @@ export class SimulatorView {
       if (this.placing) {
         this.placing = false;
         const at = this.viewModel.placeManual(p.x, p.y);
+        // 置き直した所では立った高さから
+        this.height.reset();
         if (at) this.ticker.notify(`#${this.viewModel.manualId()} を (${at.x.toFixed(4)}, ${at.y.toFixed(4)}) へ置きました`);
         this.syncManual();
         this.redraw();
@@ -354,6 +367,8 @@ export class SimulatorView {
     if (!this.world3d) return;
     // 停止中でも入れるように、今の状態で場面を組んでから入る
     this.world3d.update(this.viewModel.getWorldState(), this.viewModel.getUiState().envClocks);
+    // 視点を離れた後に入り直す・別の人へ移る時は、立った高さから
+    if (this.world3d.povId() !== id) this.height.reset();
     if (!this.world3d.enterPov(id)) this.ticker.notify(`#${id} は場面にいないので、プレイヤー視点に入れません`, true);
     this.syncPov();
     this.syncManual();
@@ -408,7 +423,50 @@ export class SimulatorView {
     const w = this.viewModel.getWorldState();
     const id = this.viewModel.manualId();
     const a = id !== null ? w.agents.find((x) => x.id === id) : undefined;
-    this.world3d.setManualPose(a ? { id: a.id, x: a.x, y: a.y, z: personZAt(w, a.x, a.y, a.species) } : null);
+    if (!a) {
+      this.height.reset();
+      this.heightOf = null;
+      this.world3d.setManualPose(null);
+      return;
+    }
+    // 対象や世界が変わった時と、対象の視点を離れた時は、高さを持ち越さない
+    if (this.heightOf?.world !== w || this.heightOf.id !== a.id || this.world3d.povId() !== a.id) this.height.reset();
+    this.heightOf = { world: w, id: a.id };
+    this.height.follow(this.heightEnv(w, a));
+    this.world3d.setManualPose({ id: a.id, x: a.x, y: a.y, ...this.height.pose() });
+    if (this.height.busy && this.world3d.povId() === a.id) this.manual.wake();
+  }
+
+  /**
+   * 対象のいる所の地面と、立つ（浮く）高さ。地面は personZAt が足元に使うものと同じ「描く地面」
+   * （世界の判断が読む heightAt とは数 m 違うことがあり、混ぜると陸で目の高さがずれる）
+   */
+  private heightEnv(w: SimulationWorldState, a: WorldAgent): HeightEnv {
+    const h = w.space.terrain.height;
+    let s = this.drawnGround;
+    if (!s || s.h !== h || s.tick !== w.tick) s = this.drawnGround = { h, tick: w.tick, at: groundSampler(h, GROUND_COLS, GROUND_ROWS) };
+    return { ground: s.at(a.x * GROUND_PER_X, a.y * GROUND_PER_Y), base: personZAt(w, a.x, a.y, a.species) };
+  }
+
+  /** 上下の入力で視点の高さを進める（世界の状態は読むだけ）。まだ続きがあれば true */
+  private stepVertical(dt: number, v: VerticalInput): boolean {
+    const w = this.viewModel.getWorldState();
+    const id = this.viewModel.manualId();
+    const a = id !== null ? w.agents.find((x) => x.id === id) : undefined;
+    if (!a || !this.is3d() || this.world3d!.povId() !== a.id) return false;
+    this.height.step(dt, v, this.heightEnv(w, a));
+    this.syncManualPose();
+    return this.height.busy;
+  }
+
+  /** 検査用：視点の高さと、対象のいる所の地面・立つ高さ・海面 */
+  private heightInfo(): { z: number; eyeM: number; crouch: number; submerged: boolean; airborne: boolean; ground: number; base: number; sea: number } | null {
+    const w = this.viewModel.getWorldState();
+    const id = this.viewModel.manualId();
+    const a = id !== null ? w.agents.find((x) => x.id === id) : undefined;
+    if (!a) return null;
+    const { crouch, submerged, airborne } = this.height;
+    return { ...this.height.pose(), crouch, submerged, airborne, ...this.heightEnv(w, a), sea: seaAt(w, a.x, a.y) };
   }
 
   /** 手動操作の行・高速・地図で置く・スティックの表示と押された状態 */
@@ -427,7 +485,8 @@ export class SimulatorView {
     const btn = $('btn-manual');
     const on = id !== null;
     btn.textContent = !on ? '手動操作' : pov !== null && pov !== id ? `手動 #${id}→#${pov}` : `手動 #${id} 解除`;
-    btn.title = !on ? 'プレイヤー視点の対象を手動で動かす' : pov !== null && pov !== id ? `#${id} を解除して #${pov} を手動操作にする` : `#${id} の手動操作を解除して方針どおりに戻す`;
+    const keys = '（Space ジャンプ・水中で上昇／Ctrl しゃがみ・水中で下降）';
+    btn.title = !on ? 'プレイヤー視点の対象を手動で動かす' : (pov !== null && pov !== id ? `#${id} を解除して #${pov} を手動操作にする` : `#${id} の手動操作を解除して方針どおりに戻す`) + keys;
     btn.classList.toggle('is-on', on);
     btn.setAttribute('aria-pressed', String(on));
     const place = $('btn-manual-place');

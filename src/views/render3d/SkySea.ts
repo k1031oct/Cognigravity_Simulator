@@ -139,7 +139,7 @@ void main() {
     this.sea = new THREE.Mesh(
       plane,
       new THREE.ShaderMaterial({
-        uniforms, transparent: true, depthWrite: false,
+        uniforms, transparent: true, depthWrite: false, forceSinglePass: true,
         vertexShader: `varying vec3 vWPos; uniform float uSize, uSea; uniform sampler2D uSeaMap;
 void main() {
   /* 窓の中はその場所の海面へ動かす（窓の外と縁は外洋の高さ） */
@@ -431,6 +431,12 @@ void main() {
     p.set(px, py, pz);
     this.key.target.position.set(x, y, z);
     return moved || resized;
+  }
+
+  /** 目が水の下にある時は、海面を裏からも描く（水の上では表だけ） */
+  setUnderwater(on: boolean): void {
+    const m = this.sea.material as THREE.ShaderMaterial;
+    m.side = on ? THREE.DoubleSide : THREE.FrontSide;
   }
 
   /** 影を落とすか（重い機械では切る） */
