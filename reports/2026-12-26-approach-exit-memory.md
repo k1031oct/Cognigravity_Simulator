@@ -84,7 +84,7 @@
   - **統治・territory**：シード4242の出口が 900拍 → 1,100拍。2本とも同じ値
   - **生き残り**：10日目の山の民 92 → 89、うち創世の民 26 → 18。海の民は 207 で同じ
   - **大結晶 C8**：別のシードの値だけ
-- `birthChainVerification`（93行）、`placeStoreCheck` 1000・1001・1296、`genesisSmoke` は、前後で出力が同じ。
+- `birthChainVerification`（93行）、`placeStoreCheck` 1000・1001・1296、`genesisSmoke` は、前後で出力が同じ（`genesisSmoke` は所要時間を除く。指紋は一致）。
 
 ### 囲い対策と合わせた姿
 
@@ -118,3 +118,4 @@
 - モデル運用：主作業はセッションの本体。相談役は使っていない
 - 停止条件に当たるものはなかった
 - 生の出力とスクリプト：`reports/2026-12-26-approach-exit-memory/`。仮想の歩みと軌跡は `2026-12-26-loop-exit-memory/harness/` の `walk4.ts`・`ex.ts`、囲いの歩きは `2026-12-26-enclosure-exits/harness/` の `walk.mts` をそのまま使った
+- `out/*_ids_1148.txt` の「id94」は、置いた場所が id104 の囲いの近くだった。id94 の囲いの値は `out/*_ids2_1148.txt` のもの
