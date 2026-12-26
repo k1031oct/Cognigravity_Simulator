@@ -3,7 +3,7 @@
  * 使い方: npx tsx scripts/fields/storeWayCheck.ts [シード=1000]
  *  P. 伴侶へ引く力：ふだんは引く／採食の往復の間・伝い歩きの間は引かない／終われば戻る
  *  L. 輪：同じ升を同じ向きに歩き直した時だけ気づき、輪の中で行き先にいちばん近い升でやめ、次は逆の手で伝う
- *  E. やめた升：一度やめた升は次の輪で選ばず、尽きれば選ばない／着くか行き先が遠くへ変われば忘れる
+ *  E. やめた升：一度やめた升は次の輪で選ばず、尽きれば選ばない／着くか行き先が遠くへ変われば忘れる／行き先に近づいたのでやめた升も同じ
  *  A. 到着：拍の間に拠点の60 m以内へ入れば、そこで置く／直前の拍に運ぶと決めていなければ置かない
  */
 import { homeland, isSeaAt, useGeography } from '../../src/models/Geography';
@@ -75,9 +75,9 @@ say('P4 伝い歩きの間は引かない', Math.hypot(ab.vx / speed - (heading.
 
 /* L：開けた所で伝い始めると、壁がないので4升の輪になる（塞がれた時の隔たりを小さく置き、近づいて抜ける条件は満たさせない） */
 const goal = { x: at.x + 0.2, y: at.y + 0.03 };
-const circle = (loopHand: 1 | 0 | -1, left = noLoopExits()): { cells: number[]; hand: number; looped: boolean; steps: number; counted: number } => {
+const circle = (loopHand: 1 | 0 | -1, left = noLoopExits(), hitD = 0): { cells: number[]; hand: number; looped: boolean; steps: number; counted: number } => {
   const d = beginDetour(at.x, at.y, goal.x, goal.y, loopHand, left);
-  d.hitD = 0;
+  d.hitD = hitD;
   let p = { x: at.x, y: at.y };
   const cells = [d.cell];
   let steps = 0;
@@ -109,6 +109,12 @@ const quits = laps.slice(0, 4).map((l) => l.cells[l.cells.length - 1]);
 say('E1 一度やめた升は次に選ばない', laps.slice(0, 4).every((l) => l.looped) && new Set(quits).size === 4, `4回の輪でやめた升 ${quits.join('・')}`);
 say('E2 残った升のうち行き先に近い順に選ぶ', quits.every((q, i) => i === 0 || far(q) >= far(quits[i - 1])), quits.map((q) => `${(far(q) * M).toFixed(0)} m`).join(' → '));
 say('E3 輪の升が尽きれば、やめる升を選ばず伝い続ける', !laps[4].looped && laps[4].steps === 300, `${laps[4].steps}升で打ち切り`);
+// 塞がれた時の隔たりを大きく置くと、どの升でも「近づいて行き先の向きが開いている」。輪の4升を1つずつやめ、尽きれば伝い続ける
+const nearLeft = noLoopExits();
+const nears = [0, 1, 2, 3, 4].map(() => circle(one.hand === 1 ? -1 : 1, nearLeft, 1));
+const nearQuits = nears.slice(0, 4).map((l) => l.cells[l.cells.length - 1]);
+say('E7 近づいたのでやめた升も次に選ばない', nears.slice(0, 4).every((l) => !l.looped && l.steps < 5) && new Set(nearQuits).size === 4 && nearLeft.cells.join() === nearQuits.join(), `4回でやめた升 ${nearQuits.join('・')}`);
+say('E8 近づいてやめる升が尽きれば伝い続ける', !nears[4].looped && nears[4].steps === 300, `${nears[4].steps}升で打ち切り`);
 const still = { rel: 1, ux: 1, uy: 0, leave: false } as unknown as Parameters<typeof planMotion>[2];
 const recall = (from: { x: number; y: number }, was: { x: number; y: number } | null, to: { x: number; y: number }): number => {
   put(ab, from.x, from.y);
