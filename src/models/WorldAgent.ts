@@ -160,7 +160,7 @@ export class WorldAgent {
   public detour: import('../engine/space/Barriers').Detour | null = null;
   /** 直前の伝い歩きが輪になった手（1 右手・−1 左手・0 覚えなし）。輪にならずに伝い終えるか、行き先に着けば忘れる（space/Barriers） */
   public loopHand: 1 | 0 | -1 = 0;
-  /** この移動の間に、輪に気づいて伝うのをやめた升（次の輪では選ばない。着くか行き先が変われば忘れる。space/Barriers） */
+  /** この移動の間に伝うのをやめた升（輪に気づいた・行き先に近づいた。次は選ばない。着くか行き先が変われば忘れる。space/Barriers） */
   public loopExits: import('../engine/space/Barriers').LoopExits = { cells: [], tx: 0, ty: 0 };
   /** 本人の記憶：伝い歩きで輪を回りきり、着けないと知った行き先と、知った拍（古い順。どこかの行き先に着いて移動が終われば忘れる。engine/NoWay） */
   public noWay: { x: number; y: number; t: number }[] = [];
