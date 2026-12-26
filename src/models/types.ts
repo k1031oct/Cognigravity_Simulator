@@ -16,8 +16,15 @@ export type ZoneType = 'yama' | 'tidal' | 'umi';
 /** 4次元思考偏差ベクトル W = (w1:過程・終焉, w2:言語・枠組み, w3:社会・貨幣, w4:時間執着) */
 export type CognitionVector = [number, number, number, number];
 
-/** 個体の回遊・残留サイクル状態 */
-export type AgentCycleState = 'home' | 'excursion' | 'stranded';
+/**
+ * 個体の回遊・残留サイクル状態。
+ * apart＝反抗して離れている（2026-12-26 ユーザー判断）：反抗した山・海の民が、体の食べ・休める帯にいる時の表示。帯の外では stranded。
+ * 表示のための値で、判断と相互作用は stranded と同じに扱う（inStrandedCycle）。残留のカウント strandedCycles も帰還の記録も動かさない
+ */
+export type AgentCycleState = 'home' | 'excursion' | 'stranded' | 'apart';
+
+/** 残留として扱う状態か（反抗者の表示 apart を含む）。表示の言葉で振る舞いが変わらないよう、振る舞いの側はこれを読む */
+export const inStrandedCycle = (a: { cycleState: AgentCycleState }): boolean => a.cycleState === 'stranded' || a.cycleState === 'apart';
 
 /** 偉人の終焉運命タイプ */
 export type FateType =

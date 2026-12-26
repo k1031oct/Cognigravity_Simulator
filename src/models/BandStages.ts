@@ -6,7 +6,7 @@
  * 行き先の決め方（注意対象の今の位置／最後に見た場所、本人の今いる位置＋帯、歩いての帰還）は前回までのものをそのまま使う。
  * 段の並びと各段の中身は、これまでの二つの関数の順と同じ（同じ身体なら同じ順に通る）。
  */
-import type { EnvClocks, Point2D } from './types';
+import { inStrandedCycle, type EnvClocks, type Point2D } from './types';
 import type { SimulationWorldState } from './WorldState';
 import type { WorldAgent } from './WorldAgent';
 import type { SeededRandom } from '../utils/prng';
@@ -59,7 +59,7 @@ export const HIGHLANDER_MIST_RECOVERY = 0.03;
 /** 霧化を避けて留まる地形の段（霧の毒の届く段 0.26 より下） */
 const MIST_SHELTER_LEVEL = 0.32;
 
-const away = (a: WorldAgent): boolean => a.cycleState === 'excursion' || a.cycleState === 'stranded';
+const away = (a: WorldAgent): boolean => a.cycleState === 'excursion' || inStrandedCycle(a);
 const homeAim = (c: JudgeCtx, path: string): Point2D => homeBandAim(c.state, c.agent, path, c.body.homeBandLevel!);
 
 /**
@@ -98,20 +98,17 @@ export function funeralStage(c: JudgeCtx): Point2D | null {
 }
 
 /**
- * 反抗した山の民の周期の表示を、いまいる所に合わせる（2026-12-26 正本指示）。反抗すると潮の段（ridgeTideStage）を通らず、反抗した時の stranded が付いたままだった。
- * どの段で行き先が決まる拍でも合うよう、並びの最初に置く（行き先は返さない）。稜線の帯（体の食べ・休める帯）にいれば、帰り着いた山の民（NativeWays.highlanderReached）と同じ home、そこを離れれば、反抗した時（WorldAgent.triggerRebellion）と同じ stranded
+ * 反抗した山・海の民の周期の表示を、いまいる所に合わせる（2026-12-26 ユーザー判断）。どの段で行き先が決まる拍でも合うよう、並びの最初に置く（行き先は返さない）。
+ * 体の食べ・休める帯（山の民は稜線、海の民は海の食料帯）にいれば apart（反抗して離れている）、離れれば、反抗した時（WorldAgent.triggerRebellion）と同じ stranded。
+ * 変えるのは表示の言葉だけ：残留のカウントと帰還の記録には触れず、職・務めを止める条件も stranded と同じ（types.inStrandedCycle）
  */
 export function rebelWhereaboutsStage(c: JudgeCtx): Point2D | null {
   const { agent, state, body } = c;
-  if (!body.rebel?.overBond || !body.formed || !agent.isRebel) return null;
-  const home = atFeedBand(body, agent);
-  if (home === (agent.cycleState === 'home')) return null;
-  agent.cycleState = home ? 'home' : 'stranded';
-  if (home) {
-    agent.strandedCycles = 0;
-    agent.ridgeReturnStart = -1;
-  }
-  bumpIndividual(state, `6 反抗した山の民の周期の表示:${home ? '稜線の帯にいるので home' : '稜線の帯を離れたので stranded'}`);
+  if (!body.rebel || !body.formed || !agent.isRebel) return null;
+  const shown = atFeedBand(body, agent) ? 'apart' : 'stranded';
+  if (agent.cycleState === shown) return null;
+  bumpIndividual(state, `6 反抗した${agent.species === 'abyssal' ? '海' : '山'}の民の周期の表示:${agent.cycleState}→${shown}`);
+  agent.cycleState = shown;
   return null;
 }
 
