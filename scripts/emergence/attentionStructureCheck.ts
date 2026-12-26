@@ -23,7 +23,7 @@ import { decideAgentTarget } from '../../src/models/AgentBehavior';
 import { applyAgentInteractionsAndMovement } from '../../src/models/AgentInteraction';
 import { moveAgent } from '../../src/models/AgentMotion';
 import { beginReactions } from '../../src/engine/ReactionMove';
-import { levelOf, nearestAtLevel } from '../../src/models/Geography';
+import { bandAt, levelOf, nearestAtLevel, nearestInBands } from '../../src/models/Geography';
 import { bodyTermsOf } from '../../src/models/BodyTerms';
 import { decideOne, JUDGMENT_STAGES, type JudgeTrace } from '../../src/models/OneJudgment';
 import { homeAttentionStage } from '../../src/models/BandStages';
@@ -166,6 +166,17 @@ const interactAndPush = (a: WorldAgent): void => {
 const awayPoint = (x: WorldAgent): { x: number; y: number } => nearestAtLevel(x.x, x.y, bodyTermsOf(x).awayBandLevel!);
 /** 帰還の行き先：本人の今いる所から四方で最も近い、故郷の帯の段（BodyTerms.homeBandLevel）の所 */
 const homePoint = (x: WorldAgent): { x: number; y: number } => nearestAtLevel(x.x, x.y, bodyTermsOf(x).homeBandLevel!);
+/**
+ * 空腹の時の行き先（2026-12-26 判断：帯5へも食べに行く）：記憶（seaEmpty）のない人は四方で最も近い食料帯へ。それが帯5なら帯5の所
+ * （押す力の止まる距離の内なら、同じ向きに TARGET_PUSH_STOP 先）、帯6なら従来の故郷の帯の段の所
+ */
+const hungryPoint = (x: WorldAgent): { x: number; y: number } => {
+  const p = nearestInBands(x.x, x.y, [5, 6]);
+  if (bandAt(p.x, p.y) !== 5) return homePoint(x);
+  const d = Math.hypot(p.x - x.x, p.y - x.y);
+  if (d === 0 || d > TARGET_PUSH_STOP) return p;
+  return { x: p.x + ((p.x - x.x) / d) * TARGET_PUSH_STOP, y: p.y + ((p.y - x.y) / d) * TARGET_PUSH_STOP };
+};
 const near2 = (p: { x: number; y: number }, q: { x: number; y: number }): boolean => Math.abs(p.x - q.x) < 1e-9 && Math.abs(p.y - q.y) < 1e-9;
 const excursion = (att: WorldAgent | null, e: ReturnType<typeof entry> | null, opt: { hw?: boolean; sat?: number } = {}): { x: number; y: number } => {
   [A, H].forEach(reset);
@@ -202,7 +213,7 @@ const excursion = (att: WorldAgent | null, e: ReturnType<typeof entry> | null, o
   const hwAt = homePoint(A);
   const hwOk = near2(hw, hwAt) && !near2(hw, H);
   const hunger = excursion(H, entry(H, 5, 1, 0.30, 0.52), { sat: 10 }); // HUNGRY_NATIVE（30）未満
-  const hungerOk = A.homeward !== null && near2(hunger, homePoint(A)) && !near2(hunger, H);
+  const hungerOk = A.homeward !== null && near2(hunger, hungryPoint(A)) && !near2(hunger, H);
   // W接近：帰還中は接近を抑える（注意対象が見えていても動かない）。帰還中でない同じ配置では右へ動くこと（対照）も見る
   const holdRun = (homing: boolean): { vx: number; held: number; heldAtt: number } => {
     [A, N1, N2].forEach(reset);
@@ -274,7 +285,7 @@ const excursion = (att: WorldAgent | null, e: ReturnType<typeof entry> | null, o
     if (opt.hw) A.homeward = { start: state.tick - 1, reason: '潮が引いた', reached: -1, ate: 0, stranded: 0, gateOk: true, energyLine: false, startCls: '通常・伴侶なし' } as never;
     live([A, H]);
     const d = decide(A);
-    return { ...d, home: homePoint(A) };
+    return { ...d, home: opt.sat === undefined ? homePoint(A) : hungryPoint(A) };
   };
   const toHome = (d: ReturnType<typeof atHome>): boolean => d.stage === '故郷の帯' && near2(d, d.home) && !near2(d, H);
   const got = (d: { x: number; y: number; stage: string }): string => `得た (${d.x.toFixed(3)}, ${d.y.toFixed(3)})・段「${d.stage}」`;
