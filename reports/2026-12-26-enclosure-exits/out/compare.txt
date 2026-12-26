@@ -1,0 +1,88 @@
+<作業場所>/tools/compare.py:60: DeprecationWarning: 'maxsplit' is passed as positional argument
+  return re.sub(r'\d+(\.\d+)?', '#', re.sub(r'【?不成立】?|成立', '', re.split(r'[：:]', l, 1)[0])).strip()[:60]
+## reg/base
+本数 98／終了コード非0 11（うち timeout 0）／秒の合計 3386
+判定行の数（まとめ行は除く）：成立 1082、不成立 22、[OK] 12、OK 37、例外 20
+  rc=1 carryingVerification (15秒)
+  rc=1 caveInVerification (15秒)
+  rc=1 conceptVerification (15秒)
+  rc=1 informationVerification (15秒)
+  rc=1 learningVerification (15秒)
+  rc=1 necessitiesVerification (16秒)
+  rc=1 relationVerification (15秒)
+  rc=1 skillVerification (15秒)
+  rc=1 spaceVerification (24秒)
+  rc=1 speciesSocietyVerification (15秒)
+  rc=1 wGuessForceStructureCheck (17秒)
+## reg/impl
+本数 99／終了コード非0 11（うち timeout 0）／秒の合計 3715
+判定行の数（まとめ行は除く）：成立 1092、不成立 21、[OK] 12、OK 37、例外 20
+  rc=1 carryingVerification (17秒)
+  rc=1 caveInVerification (17秒)
+  rc=1 conceptVerification (18秒)
+  rc=1 informationVerification (18秒)
+  rc=1 learningVerification (18秒)
+  rc=1 necessitiesVerification (16秒)
+  rc=1 relationVerification (16秒)
+  rc=1 skillVerification (16秒)
+  rc=1 spaceVerification (24秒)
+  rc=1 speciesSocietyVerification (16秒)
+  rc=1 wGuessForceStructureCheck (19秒)
+
+## 除いた（伏せた）もの：経過秒 "sec"、Tick/秒 "ticksPerSec"、Tick/秒、ミリ秒、所要時間の語を伴う秒・分、メモリ量、node のプロセス番号、木の場所 base/impl、スタックの行 "    at …"（行ごと）、Node.js の版の行（行ごと）
+片側だけにある確認：noWayStructureCheck（impl）
+
+## 終了コードの変化 0
+
+## 判定行の数が変わった確認 1
+fieldStructureCheck: 成立 25→26、不成立 2→1
+
+## 判定が変わった行 1
+[fieldStructureCheck]
+  base: 【不成立】 c3 閉じ込められる升がない（主なつながりへ戻れない陸の升）：戻れない陸の升 124274（うち岩壁・溶岩でない升 83653）、外から入れない陸の升 550716
+  impl: 成立 c3 閉じ込められる升がない（主なつながりへ戻れない陸の升）：戻れない陸の升 0（うち岩壁・溶岩でない升 0）、外から入れない陸の升 550716
+
+## 判定は同じで値が変わった確認 5（各確認、先頭8組まで）
+[attentionStructureCheck] 1行
+  base:    段の順：新しい段は「越境中」より後で「故郷の帯」の直前（越境中=11・新しい段=13・故郷の帯=14）＝成立
+  impl:    段の順：新しい段は「越境中」より後で「故郷の帯」の直前（越境中=12・新しい段=14・故郷の帯=15）＝成立
+[fieldStructureCheck] 5行
+  base: 成立 c2 無作為の区間（120 m まで）で塞がれた辺を越えない：200000本（当たり 4125本）、素通りで塞がれた辺を横切る 0、当たって着いた所が開いた辺でつながらない 0
+  impl: 成立 c2 無作為の区間（120 m まで）で塞がれた辺を越えない：200000本（当たり 4119本）、素通りで塞がれた辺を横切る 0、当たって着いた所が開いた辺でつながらない 0
+  base: （19.5 秒）
+  impl: （17.7 秒）
+  base: （6.8 秒）
+  impl: （7.1 秒）
+  base: 不成立 2 件
+  impl: 不成立 1 件
+  base: 成立 c1 塞がれた辺が、地理から自分で作った規則（段差0.8超・岩壁/溶岩へ外から入れない）と一致：向き付きの辺 22108800、塞がれ 4.66%、食い違い 0、四方とも塞がるので1辺を開けた升 2242
+  impl: 成立 c1 塞がれた辺が、地理から自分で作った規則（段差0.8超・岩壁/溶岩へ外から入れない）と一致：向き付きの辺 22108800、塞がれ 4.62%、食い違い 0、出口のない囲いから外へ通した辺 12814
+[genesisSmoke] 4行
+  base: {"when":"創世","seed":1000,"species":"highlander","n":110,"outside":0,"northEdge":3,"southEdge":0,"westEdge":0,"eastEdge":0,"coarseCells":26,"crowded":23,"medianM":2600,"maxM":4065}
+  impl: {"when":"創世","seed":1000,"species":"highlander","n":110,"outside":0,"northEdge":3,"southEdge":0,"westEdge":0,"eastEdge":0,"coarseCells":27,"crowded":23,"medianM":2600,"maxM":4065}
+  base: {"when":"86400 Tick","seed":1000,"species":"highlander","n":117,"outside":0,"northEdge":0,"southEdge":0,"westEdge":0,"eastEdge":0,"coarseCells":20,"crowded":43,"medianM":975,"maxM":2855}
+  impl: {"when":"86400 Tick","seed":1000,"species":"highlander","n":116,"outside":0,"northEdge":0,"southEdge":0,"westEdge":0,"eastEdge":0,"coarseCells":17,"crowded":44,"medianM":976,"maxM":2932}
+  base: {"when":"86400 Tick","seed":1000,"species":"abyssal","n":136,"outside":7,"northEdge":0,"southEdge":0,"westEdge":0,"eastEdge":9,"coarseCells":3,"crowded":127,"medianM":3498,"maxM":3648}
+  impl: {"when":"86400 Tick","seed":1000,"species":"abyssal","n":136,"outside":4,"northEdge":0,"southEdge":0,"westEdge":0,"eastEdge":6,"coarseCells":4,"crowded":129,"medianM":3483,"maxM":3648}
+  base: {"seed":1000,"ticks":86400,"sec":*,"ticksPerSec":*,"count":{"highlander":117,"abyssal":136,"human":0},"fingerprint":"cdf1838e08f83ed8"}
+  impl: {"seed":1000,"ticks":86400,"sec":*,"ticksPerSec":*,"count":{"highlander":116,"abyssal":136,"human":0},"fingerprint":"4612bcfbddfdb36e"}
+[oneJudgmentStructureCheck] 2行
+  base: J0. 判断の段の並び：夜の家族の拠点 → 引き受けた務め・職 → 形を成していない身体 → 終わりの身体 → 反抗（伴侶との暮らしより先の身体） → 伴侶を失った往復の片付け → 潮の変わり目（稜線へ歩いて帰る身体） → 伴侶との暮らし → 反抗（伴侶のない時） → 潮と生理の線（海の食料帯へ帰る身体） → 稜線へ歩いて帰る途中 → 越境中 → 霧 → 接触した相手への注意（故郷の周期の海の身体） → 故郷の帯 → 人里の暮らし
+  impl: J0. 判断の段の並び：反抗した山の民のいる所の表示 → 夜の家族の拠点 → 引き受けた務め・職 → 形を成していない身体 → 終わりの身体 → 反抗（伴侶との暮らしより先の身体） → 伴侶を失った往復の片付け → 潮の変わり目（稜線へ歩いて帰る身体） → 伴侶との暮らし → 反抗（伴侶のない時） → 潮と生理の線（海の食料帯へ帰る身体） → 稜線へ歩いて帰る途中 → 越境中 → 霧 → 接触した相手への注意（故郷の周期の海の身体） → 故郷の帯 → 人里の暮らし
+  base: J1. 場面「反抗者（伴侶なし・腹は満ちている）」・霧の身体（山の民の身体の条件）：山の民 段「反抗（伴侶との暮らしより先の身体）」・材料「本人の今いる位置＋帯」・行き先 (1.626, 5.745)・周期 home・帰還 なし・稜線への帰還 なし・採食の往復 false
+  impl: J1. 場面「反抗者（伴侶なし・腹は満ちている）」・霧の身体（山の民の身体の条件）：山の民 段「反抗（伴侶との暮らしより先の身体）」・材料「本人の今いる位置＋帯」・行き先 (1.626, 5.745)・周期 stranded・帰還 なし・稜線への帰還 なし・採食の往復 false
+[placeCapacityStructureCheck] 2行
+  base:     src/engine/FateAndMortalityProcessor.ts:304: for (let i = state.sandArts.length - 1; i >= 0; i--) {
+  impl:     src/engine/FateAndMortalityProcessor.ts:305: for (let i = state.sandArts.length - 1; i >= 0; i--) {
+  base:     src/models/NascentBody.ts:62: bumpIndividual(state, nearNode ? '8 人型:目に入る結節があった（Tick）' : state.shiohakuNodes.length > 0 ? '8 人型:結節は世界にあったが目に入っていない（使わない。Tick）' : '8 人型:結節が
+  impl:     src/models/NascentBody.ts:63: bumpIndividual(state, nearNode ? '8 人型:目に入る結節があった（Tick）' : state.shiohakuNodes.length > 0 ? '8 人型:結節は世界にあったが目に入っていない（使わない。Tick）' : '8 人型:結節が
+
+## 対応の取れない行がある確認 2（各側、先頭8行まで）
+[crystalStructureCheck] base のみ 1行／impl のみ 1行
+  - C8. 同じシード 300 ティック後の結節の位置・値 2fbc1813=2fbc1813（うち深海結晶から 2）、別のシード 80ec1173 成立
+  + C8. 同じシード 300 ティック後の結節の位置・値 5042b53f=5042b53f（うち深海結晶から 2）、別のシード b1863db1 成立
+[oneJudgmentStructureCheck] base のみ 1行／impl のみ 1行
+  -     海の民 段「反抗（伴侶との暮らしより先の身体）」・材料「本人の今いる位置＋帯」・行き先 (1.626, 5.745)・周期 home・帰還 なし・稜線への帰還 なし・採食の往復 false：同じ段・材料・行き先・状態の変化 成立
+  +     海の民 段「反抗（伴侶との暮らしより先の身体）」・材料「本人の今いる位置＋帯」・行き先 (1.626, 5.745)・周期 stranded・帰還 なし・稜線への帰還 なし・採食の往復 false：同じ段・材料・行き先・状態の変化 成立
+
+## 出力が同じ確認 92
