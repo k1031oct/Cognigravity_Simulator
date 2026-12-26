@@ -1,0 +1,258 @@
+--- a/src/engine/Relations.ts	2026-12-25 18:05:06.716105425 +0000
++++ b/src/engine/Relations.ts	2026-12-25 18:05:06.759210860 +0000
+@@ -50,6 +50,54 @@
+ 
+ const contactsOf = (a: WorldAgent): ContactMemory[] => a.contacts;
+ 
++// ===== 測定用の写しだけの切り替え（harness/plans.patch）。globalThis.__contactPlan が未設定か 'K0' なら現状と同じ =====
++const planOf = (): string => (globalThis as any).__contactPlan ?? 'K0';
++/** 測定の口（harness が globalThis.__cm に置く。無ければ何もしない） */
++const cm = (): any => (globalThis as any).__cm;
++function capacityOf(plan: string): number {
++  if (plan === 'K5') return Infinity;
++  if (plan[0] === 'C') return Number(plan.slice(1));
++  return CAPACITY;
++}
++/** K6：記憶ごとの見た目の種族（書いた時に相手が世界にいればその species、いなければ '不明'） */
++const speciesMemo = new WeakMap<ContactMemory, string>();
++/** K1：本人ごとの 相手id→{last: 最後に居合わせの書き込みが呼ばれた tick, full: この出会いで上限に達した} */
++const encounters = new WeakMap<WorldAgent, Map<number, { last: number; full: boolean }>>();
++
++/** 器から押し出す位置 */
++function victimOf(state: SimulationWorldState, holder: WorldAgent, list: ContactMemory[], plan: string): number {
++  const weakestOf = (ok: (c: ContactMemory) => boolean): number => {
++    let w = -1;
++    for (let i = 0; i < list.length; i++) if (ok(list[i]) && (w < 0 || liveStrength(state, list[i]) < liveStrength(state, list[w]))) w = i;
++    return w;
++  };
++  if (plan === 'K3') {
++    const w = weakestOf((c) => !holder.bondWith.some((b) => b.id === c.fromId));
++    if (w >= 0) return w;
++  }
++  if (plan === 'K6') {
++    const count = new Map<string, number>();
++    for (const c of list) {
++      const sp = speciesMemo.get(c) ?? '不明';
++      count.set(sp, (count.get(sp) ?? 0) + 1);
++    }
++    const max = Math.max(...count.values());
++    let best = -1;
++    for (const [sp, n] of count) {
++      if (n !== max) continue;
++      const w = weakestOf((c) => (speciesMemo.get(c) ?? '不明') === sp);
++      if (best < 0) best = w;
++      else {
++        const a = liveStrength(state, list[w]);
++        const b = liveStrength(state, list[best]);
++        if (a < b || (a === b && w < best)) best = w;
++      }
++    }
++    return best;
++  }
++  return weakestOf(() => true);
++}
++
+ /** 記憶の強さを今の時点に薄めて読む（器の外の積み SeenPending も同じ規則で薄める） */
+ function liveStrength(state: SimulationWorldState, c: { strength: number; refreshed: number }): number {
+   return c.strength * Math.exp(-(state.tick - c.refreshed) / FADE_TICKS);
+@@ -67,9 +115,12 @@
+  * あれば今の強さに add を積んで上限で止め、受け取った時刻と受け取り方を書き換える。なければ add の強さで新しく入れ、
+  * 器（8人分）を超えたら、いちばん薄れた記憶を押し出す（入れたばかりの記憶がいちばん薄ければ、それが押し出される）
+  */
+-function placeContact(state: SimulationWorldState, list: ContactMemory[], id: number, add: number, via: ContactMemory['via']): Placed {
++function placeContact(state: SimulationWorldState, holder: WorldAgent, list: ContactMemory[], id: number, add: number, via: ContactMemory['via']): Placed {
++  const plan = planOf();
++  const spNow = plan === 'K6' ? (state.agents.find((x) => x.id === id)?.species ?? '不明') : '';
+   let c = list.find((x) => x.fromId === id);
+   if (c) {
++    if (plan === 'K6') speciesMemo.set(c, spNow);
+     c.strength = Math.min(STRENGTH_CAP, liveStrength(state, c) + add);
+     c.refreshed = state.tick;
+     c.via = via;
+@@ -77,13 +128,18 @@
+   }
+   c = { fromId: id, s: 0.5, pull: 0, push: 0, influence: 0, strength: add, refreshed: state.tick, via };
+   list.push(c);
++  if (plan === 'K6') speciesMemo.set(c, spNow);
+   let evicted: ContactMemory | null = null;
+-  if (list.length > CAPACITY) {
+-    // 器から押し出されるのは、いちばん薄れた記憶
+-    let weakest = 0;
+-    for (let i = 1; i < list.length; i++) if (liveStrength(state, list[i]) < liveStrength(state, list[weakest])) weakest = i;
+-    evicted = list.splice(weakest, 1)[0];
++  if (list.length > capacityOf(plan)) {
++    // 器から押し出されるのは、いちばん薄れた記憶（候補によって選び方が変わる。victimOf）
++    evicted = list.splice(victimOf(state, holder, list, plan), 1)[0];
+     state.relationStats.evicted++;
++    cm()?.evict?.(state, holder, evicted, evicted === c);
++    if (plan === 'K2' && evicted !== c) {
++      // K2：押し出された側の強さと refreshed を器の外の積みへ戻す（推量・信頼は失う）
++      dropPending(holder, evicted.fromId);
++      holder.seenPending.push({ fromId: evicted.fromId, strength: evicted.strength, refreshed: evicted.refreshed });
++    }
+   }
+   return { c, fresh: true, evicted };
+ }
+@@ -106,7 +162,8 @@
+   // clarity：言葉の理解度（三言語。通じにくい相手から受けた記憶ほど弱く残り、W も動きにくい）
+   if (senderId === listener.id || senderId < 0) return;
+   const rs = state.relationStats;
+-  const placed = placeContact(state, contactsOf(listener), senderId, clarity, via);
++  cm()?.write?.(state, listener, senderId, clarity, via);
++  const placed = placeContact(state, listener, contactsOf(listener), senderId, clarity, via);
+   const c = placed.c;
+   // 器に入った（載った）相手の器の外の積みは、その時点で解消する（二重に効かせない。2026-12-21 ユーザー判断）
+   if (placed.evicted !== c && dropPending(listener, senderId)) notePendingCleared(state, listener, via);
+@@ -182,7 +239,23 @@
+  */
+ export function notePerceivedPresence(state: SimulationWorldState, a: WorldAgent, o: WorldAgent): void {
+   if (o.id === a.id) return;
++  cm()?.seen?.(state, a, o);
+   const list = contactsOf(a);
++  let enc: { last: number; full: boolean } | null = null;
++  if (planOf() === 'K1') {
++    let m = encounters.get(a);
++    if (!m) encounters.set(a, (m = new Map()));
++    const prev = m.get(o.id);
++    if (prev && (prev.last === state.tick - 1 || prev.last === state.tick)) enc = prev;
++    else m.set(o.id, (enc = { last: state.tick, full: false }));
++    enc.last = state.tick;
++    if (enc.full) {
++      // この出会いではもう書かない（strength・refreshed・via を動かさず、器の外の積みも作らない）。推量から読む値だけ読み直す
++      const known = list.find((x) => x.fromId === o.id);
++      if (known) readGuess(a, known);
++      return;
++    }
++  }
+   // 器の外の積み（2026-12-21 ユーザー判断。停止報告 44859f8 の判断1）：相手が器に載っていなければ、器の外に本人ごと・相手ごとの積みを持ち、
+   // 居合わせが続く Tick ごとに一回の強さ（0.3）ずつ積む（上限は器の上限 3）。器へはその積んだ強さ（＝0.3 × 続いた Tick 数）で入れる。
+   // 途切れた後は接触の記憶と同じ規則（liveStrength。600 Tick で 1/e）で薄れた値から積み直す。載っていれば器の既存の規則（placeContact）だけ
+@@ -201,11 +274,24 @@
+     }
+     add = pend.strength;
+   }
+-  const r = placeContact(state, list, o.id, add, 'seen');
++  const r = placeContact(state, a, list, o.id, add, 'seen');
+   const c = r.c;
++  if (enc && c.strength >= STRENGTH_CAP - 1e-9) enc.full = true;
+   // 器に入った（その場で押し出されなかった）なら、器の外の積みは解消する。押し出されたら積みは器の外に残る
+   const entered = pend !== null && r.evicted !== c;
+   if (entered) dropPending(a, o.id);
++  readGuess(a, c);
++  let ev: { via: string; guess: boolean; species: string; self: boolean } | null = null;
++  if (r.evicted) {
++    const e = r.evicted;
++    const who = e === c ? o : state.agents.find((x) => x.id === e.fromId);
++    ev = { via: e.via, guess: !!e.guessW, species: who ? spOf(who) : '亡くなった人', self: e === c };
++  }
++  notePerceivedWrite(state, a, o, r.fresh, ev, pend ? { strength: add, entered } : null);
++}
++
++/** 知覚した居合わせの書き込みの後、S・引力斥力・重みを本人の推量から読み直す */
++function readGuess(a: WorldAgent, c: ContactMemory): void {
+   const g = c.guessW;
+   if (!g) {
+     c.s = 0.5;
+@@ -219,13 +305,6 @@
+     c.push = f.push;
+     c.influence = asymmetricInfluence(a.w, g);
+   }
+-  let ev: { via: string; guess: boolean; species: string; self: boolean } | null = null;
+-  if (r.evicted) {
+-    const e = r.evicted;
+-    const who = e === c ? o : state.agents.find((x) => x.id === e.fromId);
+-    ev = { via: e.via, guess: !!e.guessW, species: who ? spOf(who) : '亡くなった人', self: e === c };
+-  }
+-  notePerceivedWrite(state, a, o, r.fresh, ev, pend ? { strength: add, entered } : null);
+ }
+ 
+ /** 本人 a の器の外の積みから、相手 id の分を消す（器に入った時点。消したら true） */
+@@ -259,6 +338,7 @@
+ /** 薄れきった記憶を捨てる（見直しのついでに。id の位相で間引く） */
+ export function pruneContacts(state: SimulationWorldState): void {
+   if (state.tick % 20 !== 9) return;
++  cm()?.prune?.(state);
+   for (const a of state.agents) {
+     const list = a.contacts;
+     if (!list || list.length === 0) continue;
+--- a/src/models/AgentInteraction.ts	2026-12-25 18:05:06.717839041 +0000
++++ b/src/models/AgentInteraction.ts	2026-12-25 18:05:06.760815575 +0000
+@@ -243,7 +243,22 @@
+           agent.cooldown === 0 &&
+           other.cooldown === 0 &&
+           copresent(state, agent, other, '伴侶形成の蓄積（意識直後の異種）') &&
+-          inContactMemory(state, agent, other)
++          inContactMemory(
++            state,
++            agent,
++            other,
++            // 測定の口へ渡す値（下の蓄積の gain と同じ式。純粋な計算）と、そばの範囲
++            (globalThis as any).__cm
++              ? {
++                  gain: (() => {
++                    const mt0 = guessedMateTerms(agent.w, myGuess);
++                    return (0.35 + 1.7 * (mt0.drive + force.pull)) * (1 - 0.5 * clamp(mt0.friction + force.push, 0, 1)) * (bothStranded ? 1 : 0.6) * CROSS_BOND_RATE;
++                  })(),
++                  near: Math.min(influenceRadius, 0.085 * k),
++                  threshold: CROSS_BOND_THRESHOLD,
++                }
++              : null
++          )
+         ) {
+           // 伴侶形成の蓄積は相手ごと（MateBonds）。W4 の絶対値が押し、引力で偏り、W4 の差と斥力が鈍らせる。
+           // 蓄積は、同じ場所にいて実際に知覚できた相手との間だけ（copresent）。
+@@ -258,7 +273,9 @@
+           // 伴侶成立は一方ずつの相互同意（MateConsent）：本人の蓄積が閾値に達した時、本人が相手の申し出の表れを知覚して覚えていれば
+           // 本人が同意して成立（相手の内部は読まない。判断23）。覚えていなければ本人が申し出る（行為として表れ、相手が知覚すれば覚える）だけで、
+           // partnerId は書かない（相手が相手自身の番に同意するまで待つ）
+-          if (mateIntent(state, agent, other, bond, CROSS_BOND_THRESHOLD, '意識直後の異種') === 'consented') {
++          const intent = mateIntent(state, agent, other, bond, CROSS_BOND_THRESHOLD, '意識直後の異種');
++          (globalThis as any).__cm?.intent?.(state, agent, other, intent, '意識直後の異種');
++          if (intent === 'consented') {
+             notePairStage(state, 'ign:意識直後', '伴侶成立', 7, agent, other);
+             if (!agent.canConceiveWith(other)) notePairStage(state, 'ign:意識直後', '伴侶成立:年齢前', 7.5, agent, other);
+             // 伴侶の居場所の覚え：同意した本人（agent）は相手をいま知覚している（copresent）。申し出た側（other）は、
+@@ -286,6 +303,7 @@
+             other.partnerId = agent.id;
+             agent.bondWith = [];
+             other.bondWith = [];
++            (globalThis as any).__cm?.mated?.(state, agent, other);
+             agent.gestationTimer = 0;
+           }
+         }
+@@ -322,14 +340,18 @@
+             (1.2 + heritageSim * 0.8) *
+             bondBias(agent, other) * 2;
+           const bond = addBondProgress(state, agent, other, gain);
++          (globalThis as any).__cm?.bondAdd?.(state, agent, other, gain);
+           notePairBond(state, 'hum', agent, other, bond);
+           // 伴侶成立は一方ずつの相互同意（MateConsent）。本人が同意した時だけ双方の partnerId を書く
+-          if (mateIntent(state, agent, other, bond, HUMAN_BOND_THRESHOLD, '人間同士') === 'consented') {
++          const intent = mateIntent(state, agent, other, bond, HUMAN_BOND_THRESHOLD, '人間同士');
++          (globalThis as any).__cm?.intent?.(state, agent, other, intent, '人間同士');
++          if (intent === 'consented') {
+             notePairStage(state, 'hum', '伴侶成立', 7, agent, other);
+             agent.partnerId = other.id;
+             other.partnerId = agent.id;
+             agent.bondWith = [];
+             other.bondWith = [];
++            (globalThis as any).__cm?.mated?.(state, agent, other);
+             agent.gestationTimer = 0;
+             other.gestationTimer = 0;
+           }
+@@ -404,8 +426,13 @@
+  * 伴侶の蓄積のゲート（2026-12-21 ユーザー判断。M-09／M-12 の系路）：相手 o が本人 a の接触の記憶に載っている時だけ蓄積が進む。
+  * 載っていない相手との蓄積は進まない
+  */
+-function inContactMemory(state: SimulationWorldState, a: WorldAgent, o: WorldAgent): boolean {
+-  const known = a.contacts.some((c) => c.fromId === o.id);
++function inContactMemory(state: SimulationWorldState, a: WorldAgent, o: WorldAgent, probe: { gain: number; near: number; threshold: number } | null = null): boolean {
++  const plan: string = (globalThis as any).__contactPlan ?? 'K0';
++  const known =
++    a.contacts.some((c) => c.fromId === o.id) ||
++    ((plan === 'K4' || plan === 'K4p') && a.bondWith.some((b) => b.id === o.id)) ||
++    (plan === 'K4p' && a.seenPending.some((x) => x.fromId === o.id));
++  (globalThis as any).__cm?.gate?.(state, a, o, known, probe);
+   noteBondMemoryGate(state, a, known);
+   return known;
+ }
