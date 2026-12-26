@@ -70,7 +70,7 @@ function settledStage(c: JudgeCtx): Point2D | null {
 
 /** 判断の段の並び（上から通り、最初に行き先を返した段で決まる）。これまでの4つの経路の順を保つ並び */
 export const JUDGMENT_STAGES: readonly Stage[] = [
-  { name: '反抗した山の民のいる所の表示', run: rebelWhereaboutsStage },
+  { name: '反抗した山・海の民のいる所の表示', run: rebelWhereaboutsStage },
   { name: '夜の家族の拠点', run: familyNightStage },
   { name: '引き受けた務め・職', run: purposeStage },
   { name: '形を成していない身体', run: formingStage },

@@ -23,7 +23,7 @@ import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { Building, BuildingKind, BuildProject } from '../models/SocialTypes';
-import type { FacilityId } from '../models/types';
+import { inStrandedCycle, type FacilityId } from '../models/types';
 import type { Venue } from '../models/VenueTypes';
 import { venueAt, venueFor } from './Venues';
 import { genericName, venueDescriptor } from '../models/ItemNaming';
@@ -65,7 +65,7 @@ function wantsToBuild(state: SimulationWorldState, a: WorldAgent): Venue | null 
     pick('market', a.job === 'merchant' || a.job === 'broker' || a.carrier || purpose === 'future_trade') ??
     pick('workshop', knowsRecipe(state, a)) ??
     pick('clinic', a.saltLevel >= 25 || a.job === 'salt_scraper' || purpose === 'relieve_poison') ??
-    pick('bellpost', a.w[3] > 0.3 && a.cycleState === 'stranded') ??
+    pick('bellpost', a.w[3] > 0.3 && inStrandedCycle(a)) ??
     pick('shrine', a.isMute || purpose === 'future_mist')
   );
 }

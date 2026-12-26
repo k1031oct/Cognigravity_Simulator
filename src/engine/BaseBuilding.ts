@@ -29,6 +29,7 @@ import { AWAY_MIN_ENERGY, HUNGRY_NATIVE } from '../models/NativeSocialLife';
 import { DWELLING_EFFORT, DWELLING_ENERGY, DWELLING_MATERIAL, DWELLING_MIN, buildDwellingAt, newDwelling } from './Exposure';
 import { TRIP_TICKS } from './SelfProvision';
 import { reachableBands } from './Harvesting';
+import { bandsAim } from './NoWay';
 import { isAt } from './Venues';
 import { MATERIAL_UNIT_KG, carryCapKg, fitLoad, loadKg, noteHaul } from './space/Load';
 import { bump, whyNotAdvanced } from './BaseBuildMeter';
@@ -59,10 +60,12 @@ const inReach = (a: WorldAgent, bands: readonly BandId[]): boolean => reachableB
 
 /**
  * 材の帯域の、四方で最も近い所へ歩く目標（地形から引いた帯域の升。Geography.nearestInBands。歩く途中で reachableBands の判定が先に満たされる）。
- * 手の届かないまま押す力が止まらないよう、その所の近くでは少し先を目指す（aimAt）。呼ぶのは手が届いていない時だけ
+ * 手の届かないまま押す力が止まらないよう、その所の近くでは少し先を目指す（aimAt）。呼ぶのは手が届いていない時だけ。
+ * 着けないと知った材場は除いて選び直す（本人の記憶 noWay。NoWay.bandsAim。2026-12-26 ユーザー判断）。除くとほかに材場がなければ、これまでどおり最も近い所へ
  */
-function nearestBandPoint(a: WorldAgent, bands: readonly BandId[]): Point2D {
-  return aimAt(a, nearestInBands(a.x, a.y, bands), false);
+function nearestBandPoint(state: SimulationWorldState, a: WorldAgent, bands: readonly BandId[]): Point2D {
+  const p = bandsAim(state, a, bands);
+  return aimAt(a, bands.includes(bandAt(p.x, p.y)) ? p : nearestInBands(a.x, a.y, bands), false);
 }
 
 const siteOf = (state: SimulationWorldState, id: number): BaseSite | undefined => state.baseBuild.sites.find((s) => s.id === id);
@@ -290,7 +293,7 @@ export function advanceBasePlan(state: SimulationWorldState, a: WorldAgent): Poi
   if (trip?.phase === 'out') {
     if (!inReach(a, bands)) {
       a.intent = '拠点の材（黒木材）を採りに、材の帯域へ歩く';
-      return nearestBandPoint(a, bands);
+      return nearestBandPoint(state, a, bands);
     }
     if (trip.arrived < 0) {
       trip.arrived = state.tick;
@@ -328,7 +331,7 @@ export function advanceBasePlan(state: SimulationWorldState, a: WorldAgent): Poi
     site.lastCarrier = a.id;
   }
   a.intent = '拠点の材（黒木材）を採りに出る';
-  return alreadyInReach ? { x: a.x, y: a.y } : nearestBandPoint(a, bands);
+  return alreadyInReach ? { x: a.x, y: a.y } : nearestBandPoint(state, a, bands);
 }
 
 /**
