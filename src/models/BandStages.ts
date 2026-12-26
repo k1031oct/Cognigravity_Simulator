@@ -100,7 +100,8 @@ export function funeralStage(c: JudgeCtx): Point2D | null {
 /**
  * 反抗した山・海の民の周期の表示を、いまいる所に合わせる（2026-12-26 ユーザー判断）。どの段で行き先が決まる拍でも合うよう、並びの最初に置く（行き先は返さない）。
  * 体の食べ・休める帯（山の民は稜線、海の民は海の食料帯）にいれば apart（反抗して離れている）、離れれば、反抗した時（WorldAgent.triggerRebellion）と同じ stranded。
- * 変えるのは表示の言葉だけ：残留のカウントと帰還の記録には触れず、職・務めを止める条件も stranded と同じ（types.inStrandedCycle）
+ * 残留のカウントと帰還の記録には触れず、職・務めを止める条件も stranded と同じ（types.inStrandedCycle）。
+ * 学習の対策 sink_to_crystal・climb_home で home になった反抗者も、次の拍にここで合わせ直す（反抗している間は home の扱いを受けない）
  */
 export function rebelWhereaboutsStage(c: JudgeCtx): Point2D | null {
   const { agent, state, body } = c;

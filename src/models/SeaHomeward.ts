@@ -4,6 +4,7 @@
  */
 import type { SimulationWorldState } from './WorldState';
 import type { WorldAgent } from './WorldAgent';
+import { inStrandedCycle } from './types';
 import { canReturnHome } from './NativeImpulses';
 import { noteSnapshot, retClassOf } from '../engine/IgnitionFunnel';
 import { noteCausal } from '../engine/EmergenceMeter';
@@ -55,7 +56,7 @@ export function startHomeward(agent: WorldAgent, state: SimulationWorldState, re
   noteCausal(state, `home:帰ろうとした:${reason}`);
   noteCausal(state, `home:帰ろうとした:旧判定で${gateOk ? '帰れる' : '残留'}`);
   noteCausal(state, `ret:${cls}:試み:${reason}`);
-  if (agent.cycleState === 'stranded') noteCausal(state, 'home:帰ろうとした:既に残留と記録されていた');
+  if (inStrandedCycle(agent)) noteCausal(state, 'home:帰ろうとした:既に残留と記録されていた');
   if (naturalFoodAtHand(agent)) {
     noteCausal(state, 'home:帰ろうとした:既に食料帯にいた');
     noteCausal(state, `ret:${cls}:試みた時に既に食料帯にいた`);
