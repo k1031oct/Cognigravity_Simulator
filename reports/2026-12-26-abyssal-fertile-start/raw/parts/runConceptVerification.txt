@@ -1,0 +1,14 @@
+impl/scripts/conceptVerification.ts:24
+  if (!condition) throw new Error(`検証失敗: ${message}`);
+                        ^
+
+Error: 検証失敗: 飢えを減らした概念が定着せず、名前が付きません（使われた undefined・前 undefined・後 undefined）
+    at assert (impl/scripts/conceptVerification.ts:24:25)
+    at runEstablishAndSpread (impl/scripts/conceptVerification.ts:86:3)
+    at Object.runConceptVerification (impl/scripts/conceptVerification.ts:133:17)
+    at <anonymous> (impl/scripts/__part.ts:162:22)
+    at ModuleJob.run (node:internal/modules/esm/module_job:343:25)
+    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26)
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)
+
+Node.js v22.24.0

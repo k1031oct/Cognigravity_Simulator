@@ -1,0 +1,14 @@
+impl/scripts/spaceVerification.ts:31
+  if (!condition) throw new Error(`検証失敗: ${message}`);
+                        ^
+
+Error: 検証失敗: 谷に霧が残っていません（谷 0.08・平野 0.11）
+    at assert (impl/scripts/spaceVerification.ts:31:25)
+    at fieldScenario (impl/scripts/spaceVerification.ts:70:3)
+    at Object.runSpaceVerification (impl/scripts/spaceVerification.ts:217:13)
+    at <anonymous> (impl/scripts/__part.ts:162:22)
+    at ModuleJob.run (node:internal/modules/esm/module_job:343:25)
+    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26)
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)
+
+Node.js v22.24.0
