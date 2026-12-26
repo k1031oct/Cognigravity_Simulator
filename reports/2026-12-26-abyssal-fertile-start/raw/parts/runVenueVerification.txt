@@ -1,0 +1,14 @@
+impl/scripts/venueVerification.ts:26
+  if (!condition) throw new Error(`検証失敗: ${message}`);
+                        ^
+
+Error: 検証失敗: 結晶化した工房へ職人が通いません
+    at assert (impl/scripts/venueVerification.ts:26:25)
+    at crystalScenario (impl/scripts/venueVerification.ts:98:3)
+    at Object.runVenueVerification (impl/scripts/venueVerification.ts:150:13)
+    at <anonymous> (impl/scripts/__part.ts:162:22)
+    at ModuleJob.run (node:internal/modules/esm/module_job:343:25)
+    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26)
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)
+
+Node.js v22.24.0
