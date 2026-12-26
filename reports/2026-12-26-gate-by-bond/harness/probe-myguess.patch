@@ -1,0 +1,19 @@
+--- a/src/models/AgentInteraction.ts	2026-12-26 00:49:51.356798871 +0000
++++ b/src/models/AgentInteraction.ts	2026-12-26 00:49:51.340530739 +0000
+@@ -256,6 +256,7 @@
+                   })(),
+                   near: Math.min(influenceRadius, 0.085 * k),
+                   threshold: CROSS_BOND_THRESHOLD,
++                  myGuess: !!myGuess,
+                 }
+               : null
+           )
+@@ -426,7 +427,7 @@
+  * 伴侶の蓄積のゲート（2026-12-21 ユーザー判断。M-09／M-12 の系路）：相手 o が本人 a の接触の記憶に載っている時だけ蓄積が進む。
+  * 載っていない相手との蓄積は進まない
+  */
+-function inContactMemory(state: SimulationWorldState, a: WorldAgent, o: WorldAgent, probe: { gain: number; near: number; threshold: number } | null = null): boolean {
++function inContactMemory(state: SimulationWorldState, a: WorldAgent, o: WorldAgent, probe: { gain: number; near: number; threshold: number; myGuess?: boolean } | null = null): boolean {
+   const plan: string = (globalThis as any).__contactPlan ?? 'K0';
+   const known =
+     a.contacts.some((c) => c.fromId === o.id) ||

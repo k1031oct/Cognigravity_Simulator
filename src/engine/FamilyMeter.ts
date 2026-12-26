@@ -6,6 +6,7 @@ import type { WorldAgent } from '../models/WorldAgent';
 import type { BirthRecord, PairTrack } from '../models/FamilyMeterTypes';
 import { preservedFoodTotal, rawFoodTotal } from '../models/EcosystemGrid';
 import { AT_BASE, CHILD_STRAY } from './Family';
+import { inStrandedCycle } from '../models/types';
 
 export const foodOf = (a: WorldAgent): number => rawFoodTotal(a.larder) + preservedFoodTotal(a.larder);
 export const bumpFamily = (state: SimulationWorldState, k: string, n = 1): void => {
@@ -88,7 +89,7 @@ export function trackFamilyTick(state: SimulationWorldState, night: boolean, rhy
     const B = byId.get(t.b);
     if (A && B && A.partnerId === B.id && B.partnerId === A.id) {
       t.keptTicks++;
-      if (A.cycleState === 'stranded' || B.cycleState === 'stranded') t.strandedTicks++;
+      if (inStrandedCycle(A) || inStrandedCycle(B)) t.strandedTicks++;
       continue;
     }
     t.endTick = state.tick;

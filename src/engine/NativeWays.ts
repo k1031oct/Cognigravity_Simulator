@@ -11,7 +11,7 @@
  *    次の潮の変わり目までに入れなければ残留と記録する（海の民の homeward と同じ考え方。旧判定 canReturnHome・世界の returnFailBoost は読まない）
  * 種族で違うのは、故郷の帯の高さ（生理と地形）と、既存の体の速さ・生理の線だけ。新しい閾値・確率は置いていない。
  */
-import type { Point2D } from '../models/types';
+import { inStrandedCycle, type Point2D } from '../models/types';
 import type { SimulationWorldState } from '../models/WorldState';
 import { NATIVE_HOME_LEVEL, type WorldAgent } from '../models/WorldAgent';
 import type { SeededRandom } from '../utils/prng';
@@ -77,7 +77,7 @@ export function partneredHighlanderAim(state: SimulationWorldState, a: WorldAgen
  */
 export function highlanderTideTurn(state: SimulationWorldState, a: WorldAgent, phase: 'low_tide' | 'high_tide', rng: SeededRandom): void {
   if (phase === 'high_tide') {
-    if ((a.cycleState === 'excursion' || a.cycleState === 'stranded') && a.ridgeReturnStart < 0) {
+    if ((a.cycleState === 'excursion' || inStrandedCycle(a)) && a.ridgeReturnStart < 0) {
       a.ridgeReturnStart = state.tick;
       bumpIndividual(state, '6 山の民の帰還:潮が満ちて稜線へ歩いて帰り始めた');
     }

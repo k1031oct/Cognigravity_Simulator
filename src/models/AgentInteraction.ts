@@ -8,7 +8,7 @@ import { mistOf } from '../engine/space/Climate';
 import { markGuard } from '../engine/ConceptEmergence';
 import { mechanisms } from '../engine/Mechanisms';
 import { auditCandidates } from '../engine/InformationPropagation';
-import type { EnvClocks, Point2D } from './types';
+import { inStrandedCycle, type EnvClocks, type Point2D } from './types';
 import { HUMAN_BOND_THRESHOLD } from '../data/worldConstants';
 import type { SimulationWorldState } from './WorldState';
 import type { WorldAgent } from './WorldAgent';
@@ -178,10 +178,10 @@ export function applyAgentInteractionsAndMovement(
         }
       }
       const bothStranded =
-        agent.cycleState === 'stranded' && other.cycleState === 'stranded';
+        inStrandedCycle(agent) && inStrandedCycle(other);
       const tidalPair =
         bothStranded ||
-        ((agent.cycleState === 'stranded' || other.cycleState === 'stranded') &&
+        ((inStrandedCycle(agent) || inStrandedCycle(other)) &&
           agent.getZone() === 'tidal' &&
           other.getZone() === 'tidal');
       // 人どうしの考え方の伝播は、近くにいる人の数だけ重なる（町では何十人もの影響を同時に受ける）。

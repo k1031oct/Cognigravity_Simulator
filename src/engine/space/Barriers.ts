@@ -17,6 +17,8 @@
  * 一度やめた升は次に選ばない（2026-12-26 正本指示）：輪に気づいて伝うのをやめた升を、その移動の間は本人が覚えていて、次に輪になった時はそれを除いた中で
  * 行き先にいちばん近い升を選ぶ。輪の升をすべてやめた後なら、選ぶ升がないので、行き先へ近づいて抜けられるか手を替えるまで伝い続ける。
  * 移動が終わる（行き先に着く・行き先が RETARGET より遠くへ変わる）と忘れる（endMoveMemory）
+ * 行き先に近づいたのでやめた升も、同じ覚えに入れる（2026-12-26 正本指示）：その移動の間にまた伝ってそこへ来ても、そこではやめずに伝い続ける。
+ * まっすぐ歩いてまた塞がれ、前と同じ升で近づいたと思ってやめる、大きな周回を繰り返さない
  *
  * 着けないと知る（2026-12-26 正本指示）：輪の升をすべてやめた後にまた同じ輪を回れば、その行き先へ抜ける所は輪に残っていない（spent）。
  * それを本人の記憶へ渡し（AgentMotion → engine/NoWay）、行き先の判断が選び直す
@@ -94,7 +96,7 @@ export function walkTo(x: number, y: number, nx: number, ny: number): Walked {
 
 /* ─────────────── 障害物を伝う ─────────────── */
 
-/** この移動の間に、輪に気づいて伝うのをやめた升の、本人の覚え（tx, ty は最初にやめた時の行き先） */
+/** この移動の間に伝うのをやめた升（輪に気づいた・行き先に近づいた）の、本人の覚え（tx, ty は最初にやめた時の行き先） */
 export interface LoopExits {
   cells: number[];
   tx: number;
@@ -127,7 +129,7 @@ export interface Detour {
   looped: boolean;
   /** 回った輪の升のすべてで、もう伝うのをやめてみていた（その行き先へ抜ける所が輪に残っていない＝着けないと知った。engine/NoWay） */
   spent: boolean;
-  /** この移動の間に輪でやめた升（本人の覚えそのもの。WorldAgent.loopExits） */
+  /** この移動の間に伝うのをやめた升（本人の覚えそのもの。WorldAgent.loopExits） */
   left: LoopExits;
 }
 
@@ -159,7 +161,7 @@ function turn(shut: Uint8Array, d: Detour): void {
   d.next = d.cell;
 }
 
-/** 塞がれた：行き先 (tx, ty) へ向かう途中の (x, y) で、障害物を伝い始める。loopHand は直前に輪になった手（なければ 0）で、その逆の手で伝う。left はこの移動の間に輪でやめた升の覚え */
+/** 塞がれた：行き先 (tx, ty) へ向かう途中の (x, y) で、障害物を伝い始める。loopHand は直前に輪になった手（なければ 0）で、その逆の手で伝う。left はこの移動の間に伝うのをやめた升の覚え */
 export function beginDetour(x: number, y: number, tx: number, ty: number, loopHand: 1 | 0 | -1 = 0, left: LoopExits = noLoopExits()): Detour {
   const shut = placeMapsOf(activeGeography()).shut;
   const cell = geoIndex(x, y);
@@ -205,6 +207,15 @@ function noticeLoop(d: Detour): void {
   d.trail = [step];
 }
 
+/** いまの升で伝うのをやめたことを、本人が覚える */
+function rememberExit(d: Detour): void {
+  if (d.left.cells.length === 0) {
+    d.left.tx = d.tx;
+    d.left.ty = d.ty;
+  }
+  d.left.cells.push(d.cell);
+}
+
 /** 行き先が決め直された時：もう着いていたか、行き先が最初にやめた時から RETARGET より遠くへ変わっていれば別の移動なので、やめた升の覚えを忘れる */
 export function endMoveMemory(left: LoopExits, arrived: boolean, tx: number, ty: number): void {
   if (left.cells.length > 0 && (arrived || Math.hypot(tx - left.tx, ty - left.ty) > RETARGET)) left.cells.length = 0;
@@ -227,10 +238,13 @@ export function followStep(d: Detour, x: number, y: number, tx: number, ty: numb
       d.known.push(cell);
       d.steps++;
     }
-    // 塞がれた所より升1つ分近づき、行き先の向きが升2つ分開いていれば、まっすぐ歩く
-    if (dist < d.hitD - 1 / GEO_PER_X) {
+    // 塞がれた所より升1つ分近づき、行き先の向きが升2つ分開いていれば、まっすぐ歩く（この移動の間に一度やめた升では、やめない）
+    if (dist < d.hitD - 1 / GEO_PER_X && !d.left.cells.includes(cell)) {
       const k = 2 / GEO_PER_X / Math.max(dist, 1e-9);
-      if (!walkTo(x, y, x + (tx - x) * Math.min(1, k), y + (ty - y) * Math.min(1, k)).hit) return null;
+      if (!walkTo(x, y, x + (tx - x) * Math.min(1, k), y + (ty - y) * Math.min(1, k)).hit) {
+        rememberExit(d);
+        return null;
+      }
     }
     if (d.steps >= FOLLOW_MAX) {
       d.steps = 0;
@@ -243,11 +257,7 @@ export function followStep(d: Detour, x: number, y: number, tx: number, ty: numb
     noticeLoop(d);
     if (cell === d.exit) {
       d.looped = true;
-      if (d.left.cells.length === 0) {
-        d.left.tx = tx;
-        d.left.ty = ty;
-      }
-      d.left.cells.push(cell);
+      rememberExit(d);
       return null;
     }
   }

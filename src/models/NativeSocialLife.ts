@@ -6,7 +6,7 @@
  * 故郷を離れている間は体力が戻らないので、疲れれば生理の台本（故郷での休息）へ帰る：生理は制約になる。
  */
 
-import type { EnvClocks, Point2D } from './types';
+import { inStrandedCycle, type EnvClocks, type Point2D } from './types';
 import type { SimulationWorldState } from './WorldState';
 import type { WorldAgent } from './WorldAgent';
 import type { SeededRandom } from '../utils/prng';
@@ -31,7 +31,7 @@ const DAY_END = 0.62;
 function physiologyPulls(agent: WorldAgent, env: EnvClocks, body: BodyTerms): boolean {
   if (!body.formed || agent.partnerId !== null) return true;
   if (agent.energy < AWAY_MIN_ENERGY) return true;
-  if (agent.cycleState === 'excursion' || agent.cycleState === 'stranded') return true;
+  if (agent.cycleState === 'excursion' || inStrandedCycle(agent)) return true;
   if (agent.age > agent.maxAge * NATIVE_LATE_LIFE) return true;
   // 腹が減れば、食べに行く（海の民は深みへ、山の民は稜線か潮珀の鉱脈へ。食性と食料事情）
   if (agent.satiety < HUNGRY_NATIVE) return true;
