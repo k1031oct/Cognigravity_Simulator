@@ -1,0 +1,97 @@
+--- a/src/engine/MateBonds.ts
++++ b/src/engine/MateBonds.ts
+@@ -37,11 +37,14 @@
+   noteSeenUpdate(state, seen, inDistance);
+   let e = a.bondWith.find((x) => x.id === o.id);
+   let pushedOut = false;
++  // 測定のみ（写しの中だけ）：書く前の状態を読む
++  (globalThis as any).__cm?.addPre?.(state, a, o, gain);
+   if (e) {
+     e.v = live(e) + Math.max(0, gain);
+     e.t = state.tick;
+     if (seen) markSeen(state, e, o);
+     noteBondUpdate(state, a, o, gain, e.v, false);
++    (globalThis as any).__cm?.addPost?.(state, a, o);
+     return e.v;
+   }
+   e = { id: o.id, v: Math.max(0, gain), t: state.tick, x: 0, y: 0, seen: -1 };
+@@ -55,6 +58,7 @@
+     noteCausal(state, 'mate:蓄積の押し出し');
+   }
+   noteBondUpdate(state, a, o, gain, e.v, pushedOut);
++  (globalThis as any).__cm?.addPost?.(state, a, o);
+   return e.v;
+ }
+ 
+--- a/src/models/AgentInteraction.ts
++++ b/src/models/AgentInteraction.ts
+@@ -243,7 +243,21 @@
+           agent.cooldown === 0 &&
+           other.cooldown === 0 &&
+           copresent(state, agent, other, '伴侶形成の蓄積（意識直後の異種）') &&
+-          bondMemoryOpen(state, agent, other)
++          bondMemoryOpen(
++            state,
++            agent,
++            other,
++            (globalThis as any).__cm
++              ? {
++                  gain: (() => {
++                    const mt0 = guessedMateTerms(agent.w, myGuess);
++                    return (0.35 + 1.7 * (mt0.drive + force.pull)) * (1 - 0.5 * clamp(mt0.friction + force.push, 0, 1)) * (bothStranded ? 1 : 0.6) * CROSS_BOND_RATE;
++                  })(),
++                  threshold: CROSS_BOND_THRESHOLD,
++                  myGuess: !!myGuess,
++                }
++              : null
++          )
+         ) {
+           // 伴侶形成の蓄積は相手ごと（MateBonds）。W4 の絶対値が押し、引力で偏り、W4 の差と斥力が鈍らせる。
+           // 蓄積は、同じ場所にいて実際に知覚できた相手との間だけ（copresent）。
+@@ -258,7 +272,9 @@
+           // 伴侶成立は一方ずつの相互同意（MateConsent）：本人の蓄積が閾値に達した時、本人が相手の申し出の表れを知覚して覚えていれば
+           // 本人が同意して成立（相手の内部は読まない。判断23）。覚えていなければ本人が申し出る（行為として表れ、相手が知覚すれば覚える）だけで、
+           // partnerId は書かない（相手が相手自身の番に同意するまで待つ）
+-          if (mateIntent(state, agent, other, bond, CROSS_BOND_THRESHOLD, '意識直後の異種') === 'consented') {
++          const intent = mateIntent(state, agent, other, bond, CROSS_BOND_THRESHOLD, '意識直後の異種');
++          (globalThis as any).__cm?.intent?.(state, agent, other, intent, '意識直後の異種');
++          if (intent === 'consented') {
+             notePairStage(state, 'ign:意識直後', '伴侶成立', 7, agent, other);
+             if (!agent.canConceiveWith(other)) notePairStage(state, 'ign:意識直後', '伴侶成立:年齢前', 7.5, agent, other);
+             // 伴侶の居場所の覚え：同意した本人（agent）は相手をいま知覚している（copresent）。申し出た側（other）は、
+@@ -286,6 +302,7 @@
+             other.partnerId = agent.id;
+             agent.bondWith = [];
+             other.bondWith = [];
++            (globalThis as any).__cm?.mated?.(state, agent, other);
+             agent.gestationTimer = 0;
+           }
+         }
+@@ -324,12 +341,15 @@
+           const bond = addBondProgress(state, agent, other, gain);
+           notePairBond(state, 'hum', agent, other, bond);
+           // 伴侶成立は一方ずつの相互同意（MateConsent）。本人が同意した時だけ双方の partnerId を書く
+-          if (mateIntent(state, agent, other, bond, HUMAN_BOND_THRESHOLD, '人間同士') === 'consented') {
++          const intent = mateIntent(state, agent, other, bond, HUMAN_BOND_THRESHOLD, '人間同士');
++          (globalThis as any).__cm?.intent?.(state, agent, other, intent, '人間同士');
++          if (intent === 'consented') {
+             notePairStage(state, 'hum', '伴侶成立', 7, agent, other);
+             agent.partnerId = other.id;
+             other.partnerId = agent.id;
+             agent.bondWith = [];
+             other.bondWith = [];
++            (globalThis as any).__cm?.mated?.(state, agent, other);
+             agent.gestationTimer = 0;
+             other.gestationTimer = 0;
+           }
+@@ -406,8 +426,9 @@
+  * 蓄積の始まりには接触の記憶が要る。一度始まった蓄積は、混雑で器から押し出された後も、居合わせて知覚している間は進む。
+  * どちらも本人の側の記憶だけを読む（相手の記録は読まない）
+  */
+-function bondMemoryOpen(state: SimulationWorldState, a: WorldAgent, o: WorldAgent): boolean {
++function bondMemoryOpen(state: SimulationWorldState, a: WorldAgent, o: WorldAgent, probe: { gain: number; threshold: number; myGuess: boolean } | null = null): boolean {
+   const by = a.contacts.some((c) => c.fromId === o.id) ? 'contact' : a.bondWith.some((b) => b.id === o.id) ? 'bond' : null;
++  (globalThis as any).__cm?.gate?.(state, a, o, by !== null, probe);
+   noteBondMemoryGate(state, a, by);
+   return by !== null;
+ }

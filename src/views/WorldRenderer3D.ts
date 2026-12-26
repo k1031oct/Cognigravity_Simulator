@@ -34,6 +34,7 @@ import { Actors, type Target } from './render3d/Actors';
 import { InstancePool } from './render3d/InstancePool';
 import { MarkView } from './render3d/MarkView';
 import { SkySea } from './render3d/SkySea';
+import { EYE_STAND_M } from './ManualHeight';
 import { createShared } from './render3d/Surfaces';
 import { TerrainView } from './render3d/TerrainView';
 
@@ -77,8 +78,8 @@ const OBS_TICK_MS = 1000;
 const INTERP_MAX_M = 800;
 /** 台帳の群れを組み直す間隔（拍） */
 const LEDGER_TICKS = 12;
-/** プレイヤー視点：目の高さ（m）と画角（度）。通常の画角 */
-export const POV_EYE_M = 1.6;
+/** プレイヤー視点：目の高さ（m。立った時）と画角（度）。通常の画角 */
+export const POV_EYE_M = EYE_STAND_M;
 export const POV_FOV = 65;
 const NORMAL_FOV = 50;
 
@@ -175,7 +176,7 @@ export class WorldRenderer3D {
   /** 対象がいなくなってプレイヤー視点を終えた時に呼ぶ */
   onPovLost: (() => void) | null = null;
   /** 手動確認モード：直接動かしている人の今の位置（m。Tick の組み直しを待たずにカメラを置く） */
-  private manualPose: { id: number; x: number; y: number; z: number } | null = null;
+  private manualPose: { id: number; x: number; y: number; z: number; eyeM: number } | null = null;
   /* 性能の数字（描画のフレームの時刻・描画にかかった時間・組み直しの時間） */
   private readonly perf = { frameAt: [] as number[], renderMs: [] as number[], rebuild: [] as { ms: number; ledger: boolean }[] };
 
@@ -406,12 +407,16 @@ export class WorldRenderer3D {
     }
     const mp = this.manualPose;
     // 手動操作の対象は入力した位置そのもの（補間しない）。向きは見回しで決める（進行方向で回さない）
-    if (mp && mp.id === this.pov.id) pose = { x: mp.x, y: mp.z, z: mp.y, yaw: this.pov.baseYaw };
+    let eye = POV_EYE_M;
+    if (mp && mp.id === this.pov.id) {
+      pose = { x: mp.x, y: mp.z, z: mp.y, yaw: this.pov.baseYaw };
+      eye = mp.eyeM;
+    }
     this.pov.baseYaw = pose.yaw;
     const yaw = pose.yaw + this.pov.lookYaw;
     const pitch = this.pov.lookPitch;
-    this.camera.position.set(pose.x, pose.y + POV_EYE_M, pose.z);
-    this.camera.lookAt(pose.x + Math.cos(yaw) * Math.cos(pitch), pose.y + POV_EYE_M + Math.sin(pitch), pose.z + Math.sin(yaw) * Math.cos(pitch));
+    this.camera.position.set(pose.x, pose.y + eye, pose.z);
+    this.camera.lookAt(pose.x + Math.cos(yaw) * Math.cos(pitch), pose.y + eye + Math.sin(pitch), pose.z + Math.sin(yaw) * Math.cos(pitch));
     this.updateLocalFog();
   }
 
@@ -449,11 +454,11 @@ export class WorldRenderer3D {
     };
   }
 
-  /** 手動確認モード：対象の位置（正規化座標 x・y と足元の高さ z m）を置く。null で解除 */
-  setManualPose(p: { id: number; x: number; y: number; z: number } | null): void {
+  /** 手動確認モード：対象の位置（正規化座標 x・y と足元の高さ z m）と目の高さ（足元から m）を置く。null で解除 */
+  setManualPose(p: { id: number; x: number; y: number; z: number; eyeM: number } | null): void {
     // p は世界の座標。場面は窓の角からの座標
     const o = this.rawScene?.origin ?? { x: 0, y: 0 };
-    this.manualPose = p ? { id: p.id, x: (p.x - o.x) * this.sizeM, y: (p.y - o.y) * this.sizeM, z: p.z } : null;
+    this.manualPose = p ? { id: p.id, x: (p.x - o.x) * this.sizeM, y: (p.y - o.y) * this.sizeM, z: p.z, eyeM: p.eyeM } : null;
   }
 
   /** 海面の高さ（m。場面がまだなければ 0） */
@@ -801,12 +806,7 @@ export class WorldRenderer3D {
     this.actedAt = now;
     this.actors.begin(dt, this.prev ? (now - this.tickAt) / 1000 : Infinity, this.boost, {
       ground: (x, z) => groundZ(scene.terrain, x / sizeM, z / sizeM),
-      seaAt: (x, z) => {
-        const f = scene.fields;
-        const [u, v] = [x / sizeM, z / sizeM];
-        if (u < 0 || v < 0 || u >= 1 || v >= 1) return scene.sea.level;
-        return f.seaM[Math.floor(v * f.groundRows) * f.groundCols + Math.floor(u * f.groundCols)];
-      },
+      seaAt: (x, z) => this.localSea(scene, x, z),
       targetOf,
       rate: this.rate,
     });
@@ -820,6 +820,14 @@ export class WorldRenderer3D {
   }
   private markedAlpha = 1;
   private actedAt = 0;
+
+  /** 場面のその場所の海面の高さ（m。x・z は場面の m。窓の外は外洋） */
+  private localSea(scene: Scene3D, x: number, z: number): number {
+    const f = scene.fields;
+    const [u, v] = [x / this.sizeM, z / this.sizeM];
+    if (u < 0 || v < 0 || u >= 1 || v >= 1) return scene.sea.level;
+    return f.seaM[Math.floor(v * f.groundRows) * f.groundCols + Math.floor(u * f.groundCols)];
+  }
 
   private onCameraMove(): void {
     if (this.pov) return;
@@ -853,6 +861,9 @@ export class WorldRenderer3D {
       }
     }
     this.camera.updateMatrixWorld();
+    // プレイヤー視点の目が海面より下の時だけ、海面を裏からも描く
+    const eye = this.camera.position;
+    this.sky.setUnderwater(!!this.pov && !!this.data && eye.y < this.localSea(this.data.scene, eye.x, eye.z));
     const moved = !(this.laidAt.distanceTo(this.camera.position) < Math.max(3, dist * 0.08)) || this.boostOf() !== this.boost;
     // 印（線）はプレイヤー視点では隠し、世界の物だけにする
     const alpha = this.prev ? this.alphaNow(t) : 1;

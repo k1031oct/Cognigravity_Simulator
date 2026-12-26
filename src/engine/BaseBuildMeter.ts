@@ -6,6 +6,7 @@ import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import { HUNGRY_NATIVE, AWAY_MIN_ENERGY } from '../models/NativeSocialLife';
 import { headingToRest } from '../models/AgeRest';
+import { inStrandedCycle } from '../models/types';
 
 export function bump(state: SimulationWorldState, key: string, n = 1): void {
   const m = state.baseBuild.counts;
@@ -17,7 +18,7 @@ export function whyNotAdvanced(a: WorldAgent): string {
   if (headingToRest(a)) return '老い（沈殿葬・霧散葬へ）';
   if (a.forage) return '生理・採食（採食の往復中）';
   if (a.satiety < HUNGRY_NATIVE || a.energy < AWAY_MIN_ENERGY) return '生理（空腹か体力の線以下）';
-  if (a.homeward || a.cycleState === 'excursion' || a.cycleState === 'stranded') return '潮・帰還（越境・帰還）';
+  if (a.homeward || a.cycleState === 'excursion' || inStrandedCycle(a)) return '潮・帰還（越境・帰還）';
   if (a.isRebel && a.species === 'highlander') return 'その他（反抗者の行き先が先）';
   if (a.genesis !== 'climbed' && a.genesis !== 'conscious') return 'その他（原型・人型）';
   if (a.spatial.trapped) return 'その他（崩れた穴に閉じ込められている）';

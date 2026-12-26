@@ -3,9 +3,12 @@
  *
  * WASD・矢印キー・仮想スティックから、カメラの水平方向を基準にした前後左右の入力（前 f・右 r、長さは 1 まで）を作る。
  * 斜めでも速度を増やさない（長さ 1 に収める）。通常 1.2 m/秒、高速（Shift か「高速」ボタン）30 m/秒。
+ * Space（跳ぶ・水中で上昇）と Ctrl（しゃがむ・水中で下降）は上下の入力として別に持ち、onVertical へ渡す。
  * 文字入力中はキーを受けない。画面から離れた時・入力が取り消された時は押したままの入力を解く。
- * 世界には触らない：動かす量（m）を onMove へ渡すだけ（Tick は進めない）。
+ * 世界には触らない：動かす量（m）を onMove へ渡すだけ（Tick は進めない）。上下の入力は視点の高さだけに使う。
  */
+
+import type { VerticalInput } from './ManualHeight';
 
 export const MANUAL_WALK_MPS = 1.2;
 export const MANUAL_FAST_MPS = 30;
@@ -26,6 +29,9 @@ const KEYS: Record<string, [number, number]> = {
   ArrowLeft: [0, -1],
 };
 
+/** 上下の操作のキー */
+const VERTICAL_KEYS = new Set(['Space', 'ControlLeft', 'ControlRight']);
+
 const isTyping = (t: EventTarget | null): boolean => {
   const el = t as HTMLElement | null;
   if (!el || !el.tagName) return false;
@@ -35,6 +41,14 @@ const isTyping = (t: EventTarget | null): boolean => {
 export class ManualInput {
   private readonly held = new Set<string>();
   private shift = false;
+  /** 押している上下の操作のキー */
+  private readonly vheld = new Set<string>();
+  /** Space を押した瞬間（1 コマより短く押しても跳べるように覚えておく） */
+  private jumpLatch = false;
+  /** Space の押下をこちらで受けた（離した時の「ボタンを押す」も止める） */
+  private spaceTaken = false;
+  /** 上下の操作が入力なしでも続く（跳んでいる・立つ途中） */
+  private busy = false;
   /** 画面の「高速」ボタン */
   fastToggle = false;
   /** スティックの入力（前・右。長さ 1 まで） */
@@ -53,10 +67,22 @@ export class ManualInput {
     /** カメラの水平の向き（ラジアン。x の正が 0、y の正が π/2） */
     private readonly yaw: () => number | null,
     /** 動かす量（m。x の正・y の正） */
-    private readonly onMove: (dxM: number, dyM: number) => void
+    private readonly onMove: (dxM: number, dyM: number) => void,
+    /** 上下の入力で dt 秒進める。まだ時間を進める必要があれば true */
+    private readonly onVertical?: (dt: number, v: VerticalInput) => boolean
   ) {
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Shift') this.shift = true;
+      if (VERTICAL_KEYS.has(e.code)) {
+        const taken = !isTyping(e.target) && this.active();
+        if (e.code === 'Space') this.spaceTaken = taken;
+        if (!taken) return;
+        e.preventDefault();
+        this.vheld.add(e.code);
+        if (e.code === 'Space' && !e.repeat) this.jumpLatch = true;
+        this.kick();
+        return;
+      }
       if (!(e.code in KEYS) || isTyping(e.target) || !this.active()) return;
       e.preventDefault();
       this.held.add(e.code);
@@ -65,6 +91,16 @@ export class ManualInput {
     window.addEventListener('keyup', (e) => {
       if (e.key === 'Shift') this.shift = false;
       this.held.delete(e.code);
+      this.vheld.delete(e.code);
+      // Space は離した時にフォーカスのあるボタン（手動操作など）を押すので、押下を受けていれば止める
+      if (e.code === 'Space' && this.spaceTaken) {
+        e.preventDefault();
+        this.spaceTaken = false;
+      }
+    });
+    // Ctrl（しゃがむ）+W（前）はタブを閉じるキーで、ページからは止められない。閉じる前の確認を出す
+    window.addEventListener('beforeunload', (e) => {
+      if (this.active() && (this.vheld.has('ControlLeft') || this.vheld.has('ControlRight'))) e.preventDefault();
     });
     window.addEventListener('blur', () => this.releaseAll());
     document.addEventListener('visibilitychange', () => {
@@ -118,6 +154,8 @@ export class ManualInput {
   /** 押したままの入力をすべて解く */
   releaseAll(): void {
     this.held.clear();
+    this.vheld.clear();
+    this.jumpLatch = false;
     this.shift = false;
     this.endStick();
   }
@@ -142,6 +180,17 @@ export class ManualInput {
     return len > 1 ? { f: f / len, r: r / len } : { f, r };
   }
 
+  /** 今の上下の入力 */
+  vertical(): VerticalInput {
+    return { up: this.vheld.has('Space'), down: this.vheld.has('ControlLeft') || this.vheld.has('ControlRight'), jump: this.jumpLatch, fast: this.fast() };
+  }
+
+  /** 入力がなくても上下の時間を進める（Tick で足場が変わって、立つ必要ができた時など） */
+  wake(): void {
+    this.busy = true;
+    this.kick();
+  }
+
   /** 入力（前 f・右 r）と経過秒から、世界の x・y の移動量（m）を作る */
   static displacement(yaw: number, f: number, r: number, mps: number, dt: number): { dx: number; dy: number } {
     const c = Math.cos(yaw);
@@ -152,6 +201,13 @@ export class ManualInput {
 
   /** 1 回分だけ進める（検査用にも使う） */
   stepBy(dt: number): void {
+    this.moveBy(dt);
+    this.busy = this.onVertical?.(dt, this.active() ? this.vertical() : { up: false, down: false, jump: false, fast: false }) ?? false;
+    this.jumpLatch = false;
+  }
+
+  /** 水平の移動 */
+  private moveBy(dt: number): void {
     const { f, r } = this.intent();
     const yaw = this.yaw();
     if ((f === 0 && r === 0) || yaw === null || !this.active()) return;
@@ -162,7 +218,7 @@ export class ManualInput {
     this.onMove(d.dx, d.dy);
   }
 
-  /** 入力がある間だけ requestAnimationFrame で動かし続ける */
+  /** 入力がある間と、上下の動きが終わるまでだけ requestAnimationFrame で動かし続ける */
   private kick(): void {
     if (this.raf !== null) return;
     this.lastAt = performance.now();
@@ -172,7 +228,9 @@ export class ManualInput {
       this.lastAt = now;
       if (!this.active()) this.releaseAll();
       const { f, r } = this.intent();
-      if (f === 0 && r === 0 && this.held.size === 0 && !this.stick) {
+      const level = f === 0 && r === 0 && this.held.size === 0 && !this.stick;
+      const upright = this.vheld.size === 0 && !this.jumpLatch && !this.busy;
+      if (level && upright) {
         this.raf = null;
         return;
       }

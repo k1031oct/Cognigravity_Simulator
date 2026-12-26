@@ -1,0 +1,13 @@
+diff --git a/src/engine/WorldProcesses.ts b/src/engine/WorldProcesses.ts
+index f2d457b..01a2ebc 100644
+--- a/src/engine/WorldProcesses.ts
++++ b/src/engine/WorldProcesses.ts
+@@ -292,7 +292,7 @@ export function processRebellionAndAttacks(state: SimulationWorldState): void {
+     victim.energy = Math.max(1, victim.energy - 12);
+     // 海・山の民の傷は、治療を受けうる傷として残る（3種族の社会形成：患者の側も開く）
+     if (victim.species !== 'human') victim.lastWoundTick = state.tick;
+-    if (victim.species === 'abyssal') victim.noise = clamp(victim.noise + 6, 0, 100);
++    if (victim.species === 'abyssal') victim.noise = clamp(victim.noise + 0, 0, 100);
+     else victim.etherealness = clamp(victim.etherealness + 6, 0, 100);
+ 
+     a.rebellion = Math.max(0, a.rebellion - 15);
