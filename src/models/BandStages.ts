@@ -99,25 +99,26 @@ export function funeralStage(c: JudgeCtx): Point2D | null {
 
 /**
  * 反抗した山の民の周期の表示を、いまいる所に合わせる（2026-12-26 正本指示）。反抗すると潮の段（ridgeTideStage）を通らず、反抗した時の stranded が付いたままだった。
- * 稜線の帯（体の食べ・休める帯）にいれば、帰り着いた山の民（NativeWays.highlanderReached）と同じ home、そこを離れれば、反抗した時（WorldAgent.triggerRebellion）と同じ stranded
+ * どの段で行き先が決まる拍でも合うよう、並びの最初に置く（行き先は返さない）。稜線の帯（体の食べ・休める帯）にいれば、帰り着いた山の民（NativeWays.highlanderReached）と同じ home、そこを離れれば、反抗した時（WorldAgent.triggerRebellion）と同じ stranded
  */
-function noteRebelWhereabouts(c: JudgeCtx): void {
+export function rebelWhereaboutsStage(c: JudgeCtx): Point2D | null {
   const { agent, state, body } = c;
+  if (!body.rebel?.overBond || !body.formed || !agent.isRebel) return null;
   const home = atFeedBand(body, agent);
-  if (home === (agent.cycleState === 'home')) return;
+  if (home === (agent.cycleState === 'home')) return null;
   agent.cycleState = home ? 'home' : 'stranded';
   if (home) {
     agent.strandedCycles = 0;
     agent.ridgeReturnStart = -1;
   }
   bumpIndividual(state, `6 反抗した山の民の周期の表示:${home ? '稜線の帯にいるので home' : '稜線の帯を離れたので stranded'}`);
+  return null;
 }
 
 /** 反抗が伴侶との暮らしより先の身体：反抗すれば反抗の帯へ（注意対象／本人の今いる所から帯へ） */
 export function rebelOverBondStage(c: JudgeCtx): Point2D | null {
   const r = c.body.rebel;
   if (!r || !r.overBond || !c.agent.isRebel) return null;
-  noteRebelWhereabouts(c);
   c.agent.intent = '文化反抗：無所有を破りタイダルゾーンで活動';
   return bandAim(c.state, c.agent, r.bandLevel, '反抗した山の民');
 }

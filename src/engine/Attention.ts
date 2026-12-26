@@ -152,7 +152,15 @@ export function excursionDestination(state: SimulationWorldState, a: WorldAgent)
       }
     }
   }
-  // 伝い歩きで輪を回り、着けないと知った場所へは向かわない（呼ぶ側の段の既存の形のまま。記憶と注意対象は変えない。engine/NoWay）
-  if (knowsNoWay(a, att.x, att.y)) return null;
+  // 伝い歩きで輪を回り、着けないと知った場所へは向かわない（呼ぶ側の段の既存の形のまま。engine/NoWay）。
+  // 最後に見た場所なら、着いて会えなかった時と同じ missed を残し、また実際に見るまで向かわない
+  if (knowsNoWay(a, att.x, att.y)) {
+    const e = att.visible ? undefined : a.bondWith.find((x) => x.id === att.id);
+    if (e) {
+      e.missed = state.tick;
+      noteCausal(state, `attn:注意をやめた:最後に見た場所へは着けないと知った:${a.species}`);
+    }
+    return null;
+  }
   return { x: att.x, y: att.y, visible: att.visible, att };
 }
