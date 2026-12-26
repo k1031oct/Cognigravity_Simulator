@@ -9,7 +9,7 @@
  *  - 「居合わせ:接触:<経路>」：Relations.noteContact を呼ぶ箇所ごとに1回（会話で聞き取れた話し手／会話を取り持った人／記録の書き手）
  *  - 「居合わせ:知覚した居合わせ:…」：Relations.notePerceivedPresence（本人が知覚した居合わせの相手を本人の接触の記憶に書く経路）の一回ごと。
  *      新しく入れた／載っていた相手を書き直した、器から押し出した記憶の受け取り方・推量の有無・相手の種、入れたばかりの記憶自身が押し出された件
- *  - 「居合わせ:蓄積のゲート:意識直後の異種:…」：AgentInteraction の意識直後の異種の蓄積で、知覚できた相手が本人の接触の記憶に載っていたか
+ *  - 「居合わせ:蓄積のゲート:意識直後の異種:…」：AgentInteraction の意識直後の異種の蓄積で、知覚できた相手が本人の接触の記憶に載っていたか、蓄積の記録があったか
  *  - 「居合わせ:最後に見た場所の更新:…」：MateBonds.addBondProgress で、相手を見た場所を更新した／しなかった
  *  - 「居合わせ:見えているか（seenById）:…」：Attention.seenById の呼び出しごと。見える距離の内に相手がいたが知覚できなかった件は、
  *      これまでの距離だけの判定なら現在位置を使っていた件（「旧（距離だけ）なら現在位置を使っていた」）
@@ -149,9 +149,11 @@ export function notePerceivedWrite(
   bumpFamily(state, `${P}押し出した:相手の種 ${evicted.species}`);
 }
 
-/** 意識直後の異種の蓄積のゲート：知覚できた相手が本人の接触の記憶に載っていたか */
-export function noteBondMemoryGate(state: SimulationWorldState, a: WorldAgent, inMemory: boolean): void {
-  bumpFamily(state, `居合わせ:蓄積のゲート:意識直後の異種:${spOf(a)}:${inMemory ? '接触の記憶に載っていた（積んだ）' : '接触の記憶に載っておらず積まなかった'}`);
+/** 意識直後の異種の蓄積のゲート：知覚できた相手が、本人の接触の記憶に載っていたか、載っていなくても本人に蓄積の記録があったか */
+export function noteBondMemoryGate(state: SimulationWorldState, a: WorldAgent, by: 'contact' | 'bond' | null): void {
+  const how =
+    by === 'contact' ? '接触の記憶に載っていた（積んだ）' : by === 'bond' ? '接触の記憶に載っていないが蓄積の記録があった（積んだ）' : '接触の記憶に載っておらず積まなかった';
+  bumpFamily(state, `居合わせ:蓄積のゲート:意識直後の異種:${spOf(a)}:${how}`);
 }
 
 /** 器の外の積みが、会話・記録（取り持ちを含む）で相手が器に入ったことで解消した（2026-12-21 ユーザー判断。二重に効かせない） */

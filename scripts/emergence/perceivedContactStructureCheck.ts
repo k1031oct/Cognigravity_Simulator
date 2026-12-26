@@ -8,6 +8,8 @@
  *  P3. 知覚しているが範囲の外：A の記憶に B は載らない
  *  P4. A の器が強い記憶8件で満杯：書いた B の記憶がいちばん薄く、その場で押し出される → ゲートで蓄積が進まない（「載っておらず」が1）
  *  P5. 言葉の理解は条件にしない：A の B の言葉の理解が既定（隔たり 0→4）でも P1 が成り立つ（理解の値を出す）
+ *  P7. P4 と同じ満杯の器で、A に B との蓄積の記録がある（2026-12-26 利用者の判断）：B の記憶は載らないまま、蓄積は進む
+ *  P8. P4 と同じ満杯の器で、蓄積の記録が別の相手とのものだけ、または B の側だけにある：蓄積は進まない（本人の、その相手との記録だけを読む）
  *  P6. 配線（ソースの文字列）：notePerceivedPresence の呼び出しは AgentInteraction の1か所だけ。既存3経路の呼び出し側
  *      （InformationPropagation・RecordedMedia）の noteContact の呼び出しは 'talk'／'record' のまま
  */
@@ -121,6 +123,27 @@ setup(40, clear);
 A.contacts = Array.from({ length: 8 }, (_, i) => ({ fromId: 900000 + i, s: 0.5, pull: 0, push: 0, influence: 0, strength: 3, refreshed: state.tick, via: 'talk' as const }));
 const p4 = runA();
 out.push(`P4. 40m・晴れ・A の器が強さ3の記憶8件で満杯：${show(p4)}、A の器の件数=${A.contacts.length} ${ok(p4.sees && p4.aHasB === 'なし' && p4.bond === 0 && p4.gate['接触の記憶に載っておらず積まなかった'] === 1 && p4.write['入れたばかりの記憶がいちばん薄く、その場で押し出された'] === 1 && A.contacts.length === 8)}`);
+
+// P7・P8. 満杯の器で、蓄積の記録の有無だけを変える（2026-12-26 利用者の判断）
+{
+  const full = () => Array.from({ length: 8 }, (_, i) => ({ fromId: 900000 + i, s: 0.5, pull: 0, push: 0, influence: 0, strength: 3, refreshed: state.tick, via: 'talk' as const }));
+  const rec = (id: number) => ({ id, v: 5, t: state.tick, x: 0, y: 0, seen: -1 });
+  const NONE = '接触の記憶に載っておらず積まなかった';
+  setup(40, clear);
+  A.contacts = full();
+  A.bondWith = [rec(B.id)];
+  const p7 = runA();
+  out.push(`P7. 40m・晴れ・器は満杯・A に B との蓄積の記録 5：${show(p7)} ${ok(p7.sees && p7.aHasB === 'なし' && p7.bond > 5 && p7.gate['接触の記憶に載っていないが蓄積の記録があった（積んだ）'] === 1 && A.contacts.length === 8)}`);
+  setup(40, clear);
+  A.contacts = full();
+  A.bondWith = [rec(900100)];
+  const p8a = runA();
+  setup(40, clear);
+  A.contacts = full();
+  B.bondWith = [rec(A.id)];
+  const p8b = runA();
+  out.push(`P8. 器は満杯・A の記録が別の相手だけ：${show(p8a)}／B の側だけに記録：${show(p8b)} ${ok([p8a, p8b].every((r) => r.sees && r.aHasB === 'なし' && r.bond === 0 && r.gate[NONE] === 1))}`);
+}
 
 // P6. 配線
 {
