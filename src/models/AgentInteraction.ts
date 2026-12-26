@@ -243,7 +243,7 @@ export function applyAgentInteractionsAndMovement(
           agent.cooldown === 0 &&
           other.cooldown === 0 &&
           copresent(state, agent, other, '伴侶形成の蓄積（意識直後の異種）') &&
-          inContactMemory(state, agent, other)
+          bondMemoryOpen(state, agent, other)
         ) {
           // 伴侶形成の蓄積は相手ごと（MateBonds）。W4 の絶対値が押し、引力で偏り、W4 の差と斥力が鈍らせる。
           // 蓄積は、同じ場所にいて実際に知覚できた相手との間だけ（copresent）。
@@ -401,13 +401,15 @@ function copresent(state: SimulationWorldState, a: WorldAgent, o: WorldAgent, pa
 }
 
 /**
- * 伴侶の蓄積のゲート（2026-12-21 ユーザー判断。M-09／M-12 の系路）：相手 o が本人 a の接触の記憶に載っている時だけ蓄積が進む。
- * 載っていない相手との蓄積は進まない
+ * 伴侶の蓄積のゲート（2026-12-21 ユーザー判断。M-09／M-12 の系路。2026-12-26 利用者の判断で一部を緩めた）：
+ * 相手 o が本人 a の接触の記憶に載っているか、本人 a に o との蓄積の記録（bondWith）がある時だけ蓄積が進む。
+ * 蓄積の始まりには接触の記憶が要る。一度始まった蓄積は、混雑で器から押し出された後も、居合わせて知覚している間は進む。
+ * どちらも本人の側の記憶だけを読む（相手の記録は読まない）
  */
-function inContactMemory(state: SimulationWorldState, a: WorldAgent, o: WorldAgent): boolean {
-  const known = a.contacts.some((c) => c.fromId === o.id);
-  noteBondMemoryGate(state, a, known);
-  return known;
+function bondMemoryOpen(state: SimulationWorldState, a: WorldAgent, o: WorldAgent): boolean {
+  const by = a.contacts.some((c) => c.fromId === o.id) ? 'contact' : a.bondWith.some((b) => b.id === o.id) ? 'bond' : null;
+  noteBondMemoryGate(state, a, by);
+  return by !== null;
 }
 
 /**
