@@ -1,0 +1,483 @@
+{
+ "seed": 1598,
+ "seconds": 2002,
+ "passed": 32,
+ "failed": 0,
+ "results": [
+  {
+   "name": "手動操作が切れている時、ボタンの上の Space はボタンを押す（対照）",
+   "ok": true,
+   "detail": null
+  },
+  {
+   "name": "ボタンを押した直後の Space で手動操作が切れない",
+   "ok": true,
+   "detail": {
+    "focus": "btn-manual",
+    "id": 232
+   }
+  },
+  {
+   "name": "手動操作の間のボタンの説明にキーがある",
+   "ok": true,
+   "detail": "#232 の手動操作を解除して方針どおりに戻す（Space ジャンプ・水中で上昇／Ctrl しゃがみ・水中で下降）"
+  },
+  {
+   "name": "陸：手動操作の目の位置は、手動でない時と同じ",
+   "ok": true,
+   "detail": {
+    "unmanualY": 24.654713777007505,
+    "y": 24.654713777007505
+   }
+  },
+  {
+   "name": "投入した所は陸で、目は 1.6 m",
+   "ok": true,
+   "detail": {
+    "z": 23.054713777007503,
+    "eyeM": 1.6,
+    "crouch": 0,
+    "submerged": false,
+    "airborne": false,
+    "ground": 23.054713777007503,
+    "base": 23.054713777007503,
+    "sea": 0.8021280044760153
+   }
+  },
+  {
+   "name": "水の上では海面は表だけ",
+   "ok": true,
+   "detail": null
+  },
+  {
+   "name": "陸：Space（短い押下）で目が上がる",
+   "ok": true,
+   "detail": {
+    "riseM": 0.9888754051582218
+   }
+  },
+  {
+   "name": "陸：着地して元の高さ",
+   "ok": true,
+   "detail": {
+    "base": 24.654713777007505,
+    "y": 24.654713777007505
+   }
+  },
+  {
+   "name": "陸：Ctrl で目が 1.0 m",
+   "ok": true,
+   "detail": {
+    "eye": 1,
+    "y": 24.054713777007503
+   }
+  },
+  {
+   "name": "陸：Ctrl を離すと 1.6 m",
+   "ok": true,
+   "detail": {
+    "eye": 1.6000000000000014,
+    "y": 24.654713777007505
+   }
+  },
+  {
+   "name": "陸：Space を押し続けても跳んで戻る",
+   "ok": true,
+   "detail": {
+    "riseM": 0.9894744600020573
+   }
+  },
+  {
+   "name": "陸：右の Ctrl でもしゃがむ",
+   "ok": true,
+   "detail": null
+  },
+  {
+   "name": "Ctrl を押している間だけ閉じる前の確認を出す",
+   "ok": true,
+   "detail": {
+    "whileCtrl": true
+   }
+  },
+  {
+   "name": "しゃがんでも水平の速さは 1.2 m/秒",
+   "ok": true,
+   "detail": {
+    "mps": 1.2
+   }
+  },
+  {
+   "name": "文字入力中は Space・Ctrl を受けない",
+   "ok": true,
+   "detail": {
+    "v": {
+     "up": false,
+     "down": false,
+     "jump": false,
+     "fast": false
+    },
+    "h": {
+     "z": 23.057922027728843,
+     "eyeM": 1.6,
+     "crouch": 0,
+     "submerged": false,
+     "airborne": false,
+     "ground": 23.057922027728843,
+     "base": 23.057922027728843,
+     "sea": 0.8021280044760153
+    },
+    "y": 24.657922027728844
+   }
+  },
+  {
+   "name": "跳んでいる最中の blur：着地して入力は解ける",
+   "ok": true,
+   "detail": {
+    "h": {
+     "z": 23.057922027728843,
+     "eyeM": 1.6,
+     "crouch": 0,
+     "submerged": false,
+     "airborne": false,
+     "ground": 23.057922027728843,
+     "base": 23.057922027728843,
+     "sea": 0.8021280044760153
+    },
+    "v": {
+     "up": false,
+     "down": false,
+     "jump": false,
+     "fast": false
+    }
+   }
+  },
+  {
+   "name": "上下の動きが終わると入力の描画の輪は止まる",
+   "ok": true,
+   "detail": {
+    "loops": 0
+   }
+  },
+  {
+   "name": "海：水深 8 m より深く、水面に浮いて目は海の上",
+   "ok": true,
+   "detail": {
+    "depthM": 11.311792439134695,
+    "z": 0.2365334794282825,
+    "eyeM": 1.6,
+    "crouch": 0,
+    "submerged": false,
+    "airborne": false,
+    "ground": -10.475258959706412,
+    "base": 0.2365334794282825,
+    "sea": 0.8365334794282825
+   }
+  },
+  {
+   "name": "水中：ステータスを開閉しても深さを保つ",
+   "ok": true,
+   "detail": {
+    "before": -0.8057465205721654,
+    "after": -0.8057465205721654
+   }
+  },
+  {
+   "name": "水中：海面が下から見える（表だけでは見えない）",
+   "ok": true,
+   "detail": {
+    "withSeaVsNoSea": 0.9658627573003064,
+    "frontOnlyVsNoSea": 0
+   }
+  },
+  {
+   "name": "水中：Ctrl で目が海面より下",
+   "ok": true,
+   "detail": {
+    "eyeBelowSeaM": 1.642280000000448
+   }
+  },
+  {
+   "name": "水中：海面は両面",
+   "ok": true,
+   "detail": {
+    "side": 2
+   }
+  },
+  {
+   "name": "水中：離すと深さを保つ",
+   "ok": true,
+   "detail": {
+    "dived": -0.8057465205721654,
+    "held": -0.8057465205721654
+   }
+  },
+  {
+   "name": "水中：Space で水面へ戻り、跳び出さない",
+   "ok": true,
+   "detail": {
+    "start": 1.8365334794282826,
+    "atTopHeld": 1.8365334794282826,
+    "up": 1.8365334794282826
+   }
+  },
+  {
+   "name": "浮き上がると海面は表だけに戻る",
+   "ok": true,
+   "detail": {
+    "side": 0
+   }
+  },
+  {
+   "name": "水中で視点を離れる：海面は表だけに戻る",
+   "ok": true,
+   "detail": {
+    "sideOut": 0
+   }
+  },
+  {
+   "name": "視点に入り直すと水面の高さから",
+   "ok": true,
+   "detail": {
+    "h": {
+     "z": 0.2365334794282825,
+     "eyeM": 1.6,
+     "crouch": 0,
+     "submerged": false,
+     "airborne": false,
+     "ground": -10.475258959706412,
+     "base": 0.2365334794282825,
+     "sea": 0.8365334794282825
+    },
+    "y": 1.8365334794282826
+   }
+  },
+  {
+   "name": "手動操作でキーなしと、Space・Ctrl ありで状態が同じ（陸の後）",
+   "ok": true,
+   "detail": {
+    "idle": {
+     "tick": 180,
+     "motionTick": 64441,
+     "hash": "1e38828473519780bf200cb6e2a65ad95fd12f1f21428a59a51b6afbe3b7b738"
+    },
+    "keys": {
+     "tick": 180,
+     "motionTick": 64441,
+     "hash": "1e38828473519780bf200cb6e2a65ad95fd12f1f21428a59a51b6afbe3b7b738"
+    }
+   }
+  },
+  {
+   "name": "手動操作でキーなしと、Space・Ctrl ありで状態が同じ（水の後）",
+   "ok": true,
+   "detail": {
+    "idle": {
+     "tick": 190,
+     "motionTick": 68041,
+     "hash": "ff9007772f8f48afc441fdc67309271380949616a1bf39f5d3a8c9d3f6bcb44d"
+    },
+    "keys": {
+     "tick": 190,
+     "motionTick": 68041,
+     "hash": "ff9007772f8f48afc441fdc67309271380949616a1bf39f5d3a8c9d3f6bcb44d"
+    }
+   }
+  },
+  {
+   "name": "上下のキーの直前と直後で状態が同じ（陸。拍は進めない）",
+   "ok": true,
+   "detail": {
+    "label": "陸",
+    "before": "43ffe943c7d3965fb192200190d575bc21907031b2da3efb6c7ceff051895f1d",
+    "after": "43ffe943c7d3965fb192200190d575bc21907031b2da3efb6c7ceff051895f1d",
+    "ticks": [
+     160,
+     160
+    ]
+   }
+  },
+  {
+   "name": "上下のキーの直前と直後で状態が同じ（水。拍は進めない）",
+   "ok": true,
+   "detail": {
+    "label": "水",
+    "before": "a152b7cdda2f866541c06653decaefd06808a60950b9d5c26a60d2d973c1ab4f",
+    "after": "a152b7cdda2f866541c06653decaefd06808a60950b9d5c26a60d2d973c1ab4f",
+    "ticks": [
+     180,
+     180
+    ]
+   }
+  },
+  {
+   "name": "画面のエラーがない",
+   "ok": true,
+   "detail": []
+  }
+ ],
+ "info": {
+  "land": {
+   "base": 24.654713777007505,
+   "tapRise": 0.9888754051582218,
+   "tapAir": true,
+   "low": {
+    "eye": 1,
+    "y": 24.054713777007503
+   },
+   "after": {
+    "eye": 1.6000000000000014,
+    "y": 24.654713777007505
+   }
+  },
+  "holdRise": 0.9894744600020573,
+  "underSea": {
+   "withSeaVsNoSea": 0.9658627573003064,
+   "frontOnlyVsNoSea": 0
+  },
+  "water": {
+   "start": {
+    "h": {
+     "z": 0.2365334794282825,
+     "eyeM": 1.6,
+     "crouch": 0,
+     "submerged": false,
+     "airborne": false,
+     "ground": -10.475258959706412,
+     "base": 0.2365334794282825,
+     "sea": 0.8365334794282825
+    },
+    "y": 1.8365334794282826,
+    "side": 0
+   },
+   "dived": {
+    "h": {
+     "z": -2.4057465205721655,
+     "eyeM": 1.6,
+     "crouch": 0,
+     "submerged": true,
+     "airborne": false,
+     "ground": -10.475258959706412,
+     "base": 0.2365334794282825,
+     "sea": 0.8365334794282825
+    },
+    "y": -0.8057465205721654,
+    "side": 2
+   },
+   "held": {
+    "h": {
+     "z": -2.4057465205721655,
+     "eyeM": 1.6,
+     "crouch": 0,
+     "submerged": true,
+     "airborne": false,
+     "ground": -10.475258959706412,
+     "base": 0.2365334794282825,
+     "sea": 0.8365334794282825
+    },
+    "y": -0.8057465205721654
+   },
+   "atTopHeld": {
+    "h": {
+     "z": 0.2365334794282825,
+     "eyeM": 1.6,
+     "crouch": 0,
+     "submerged": false,
+     "airborne": false,
+     "ground": -10.475258959706412,
+     "base": 0.2365334794282825,
+     "sea": 0.8365334794282825
+    },
+    "y": 1.8365334794282826
+   },
+   "up": {
+    "h": {
+     "z": 0.2365334794282825,
+     "eyeM": 1.6,
+     "crouch": 0,
+     "submerged": false,
+     "airborne": false,
+     "ground": -10.475258959706412,
+     "base": 0.2365334794282825,
+     "sea": 0.8365334794282825
+    },
+    "y": 1.8365334794282826,
+    "side": 0
+   }
+  },
+  "fingerprint": {
+   "none": {
+    "mode": "none",
+    "pairs": [],
+    "a": {
+     "tick": 180,
+     "motionTick": 64441,
+     "hash": "2bdcbe13941ebcf79f75223991436ea80ed9244a0db98125c8eef752cc411638"
+    }
+   },
+   "idle": {
+    "mode": "idle",
+    "pairs": [],
+    "a": {
+     "tick": 180,
+     "motionTick": 64441,
+     "hash": "1e38828473519780bf200cb6e2a65ad95fd12f1f21428a59a51b6afbe3b7b738"
+    },
+    "depthM": 10.95650140861721,
+    "b": {
+     "tick": 190,
+     "motionTick": 68041,
+     "hash": "ff9007772f8f48afc441fdc67309271380949616a1bf39f5d3a8c9d3f6bcb44d"
+    },
+    "alive": true
+   },
+   "keys": {
+    "mode": "keys",
+    "pairs": [
+     {
+      "label": "陸",
+      "before": "43ffe943c7d3965fb192200190d575bc21907031b2da3efb6c7ceff051895f1d",
+      "after": "43ffe943c7d3965fb192200190d575bc21907031b2da3efb6c7ceff051895f1d",
+      "ticks": [
+       160,
+       160
+      ]
+     },
+     {
+      "label": "水",
+      "before": "a152b7cdda2f866541c06653decaefd06808a60950b9d5c26a60d2d973c1ab4f",
+      "after": "a152b7cdda2f866541c06653decaefd06808a60950b9d5c26a60d2d973c1ab4f",
+      "ticks": [
+       180,
+       180
+      ]
+     }
+    ],
+    "a": {
+     "tick": 180,
+     "motionTick": 64441,
+     "hash": "1e38828473519780bf200cb6e2a65ad95fd12f1f21428a59a51b6afbe3b7b738"
+    },
+    "depthM": 10.95650140861721,
+    "b": {
+     "tick": 190,
+     "motionTick": 68041,
+     "hash": "ff9007772f8f48afc441fdc67309271380949616a1bf39f5d3a8c9d3f6bcb44d"
+    },
+    "alive": true
+   }
+  },
+  "noneVsIdle": {
+   "same": false,
+   "none": {
+    "tick": 180,
+    "motionTick": 64441,
+    "hash": "2bdcbe13941ebcf79f75223991436ea80ed9244a0db98125c8eef752cc411638"
+   },
+   "idle": {
+    "tick": 180,
+    "motionTick": 64441,
+    "hash": "1e38828473519780bf200cb6e2a65ad95fd12f1f21428a59a51b6afbe3b7b738"
+   }
+  }
+ }
+}
