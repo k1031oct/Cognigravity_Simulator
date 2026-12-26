@@ -97,7 +97,8 @@ export function processPlaceGeneration(
         agentsChanged(state);
       } else {
         const sx = homelandX(rng.range(0.12, 0.88));
-        const p = homelandAtLevel(sx, rng.range(0.80, 0.92));
+        // 岩壁・溶岩・囲いの升は避ける（創世・再出現・原型と同じ。2026-12-26 ユーザー判断）
+        const p = homelandAtLevel(sx, rng.range(0.80, 0.92), canStartAt);
         const spawned = new WorldAgent(state.nextId++, sp, p.x, p.y, state, rng);
         // 元にあたる個体を選ぶ行がない（位置は乱数、条件は人数と海の食料の比の集計）。記録しない
         recordOrigin(state, spawned, '湧き', null, '元にあたる個体がコードにない（位置は乱数・条件は集計）');

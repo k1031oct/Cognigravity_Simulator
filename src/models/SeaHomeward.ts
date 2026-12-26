@@ -63,7 +63,7 @@ export function startHomeward(agent: WorldAgent, state: SimulationWorldState, re
   noteSnapshot(state, `帰ろうとし始めた時:${cls}`, agent);
 }
 
-/** 故郷の海の食料帯に着いた（通常の個体は故郷の暮らしへ。反抗者は cycleState を触らない） */
+/** 故郷の海の食料帯に着いた（通常の個体は故郷の暮らしへ。反抗者の表示は BandStages.rebelWhereaboutsStage が合わせる） */
 export function arriveHomeward(agent: WorldAgent, state: SimulationWorldState, normal: boolean): void {
   const h = agent.homeward;
   if (!h) return;
