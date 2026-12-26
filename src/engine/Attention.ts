@@ -21,6 +21,7 @@ import { infoDistance } from '../data/informationChannels';
 import { nearbyAgents } from './InformationPropagation';
 import { BOND_FADE_TICKS, markSeen } from './MateBonds';
 import { TARGET_PUSH_STOP } from '../models/AgentMotion';
+import { knowsNoWay } from './NoWay';
 import { noteCausal } from './EmergenceMeter';
 import { noteAttention } from './AttentionMeter';
 import { perceivesPerson } from './InterpreterSense';
@@ -150,6 +151,16 @@ export function excursionDestination(state: SimulationWorldState, a: WorldAgent)
         return null;
       }
     }
+  }
+  // 伝い歩きで輪を回り、着けないと知った場所へは向かわない（呼ぶ側の段の既存の形のまま。engine/NoWay）。
+  // 最後に見た場所なら、着いて会えなかった時と同じ missed を残し、また実際に見るまで向かわない
+  if (knowsNoWay(a, att.x, att.y)) {
+    const e = att.visible ? undefined : a.bondWith.find((x) => x.id === att.id);
+    if (e) {
+      e.missed = state.tick;
+      noteCausal(state, `attn:注意をやめた:最後に見た場所へは着けないと知った:${a.species}`);
+    }
+    return null;
   }
   return { x: att.x, y: att.y, visible: att.visible, att };
 }

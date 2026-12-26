@@ -370,7 +370,146 @@ export const SHUT_W = 2;
 export const SHUT_S = 4;
 export const SHUT_N = 8;
 
-export function buildBarriers(g: Geography, v: VolcanoMap): Uint8Array {
+export interface BarrierMap {
+  /** 升ごとの、出られない辺の印（SHUT_*） */
+  shut: Uint8Array;
+  /** 創世・再出現・原型を置かない升：岩壁・溶岩（WALL_CELL）と、出口を通す前に出口のなかった囲いの升（ENCLOSED_CELL） */
+  noStart: Uint8Array;
+}
+export const WALL_CELL = 1;
+export const ENCLOSED_CELL = 2;
+
+const SIDES = [[SHUT_E, 1, 0, CELL_W_M], [SHUT_W, -1, 0, CELL_W_M], [SHUT_S, 0, 1, CELL_H_M], [SHUT_N, 0, -1, CELL_H_M]] as const;
+const OPPOSITE: Record<number, number> = { [SHUT_E]: SHUT_W, [SHUT_W]: SHUT_E, [SHUT_S]: SHUT_N, [SHUT_N]: SHUT_S };
+
+/** 両向きとも通れる辺でつながる升のまとまりのうち、いちばん大きいもの（同じ大きさなら升の番号の小さい方）の升を1つ */
+function mainlandCell(shut: Uint8Array): number {
+  const seen = new Uint8Array(CELLS);
+  const q = new Int32Array(CELLS);
+  let best = 0;
+  let most = 0;
+  for (let s = 0; s < CELLS; s++) {
+    if (seen[s]) continue;
+    seen[s] = 1;
+    q[0] = s;
+    let tail = 1;
+    for (let h = 0; h < tail; h++) {
+      const i = q[h];
+      for (const [bit, dc, dr] of SIDES) {
+        if (shut[i] & bit) continue;
+        const j = neighbor(i, dc, dr);
+        if (j < 0 || seen[j] || shut[j] & OPPOSITE[bit]) continue;
+        seen[j] = 1;
+        q[tail++] = j;
+      }
+    }
+    if (tail > most) {
+      most = tail;
+      best = s;
+    }
+  }
+  return best;
+}
+
+/** skip の印のない升を、互いに行き来できるまとまり（強連結成分）に分ける。まとまりごとの升の並び（反復で書いた Tarjan の方法） */
+function enclosedGroups(shut: Uint8Array, skip: Uint8Array): number[][] {
+  // 着いた順（1から。0 はまだ）と、そこから戻れるいちばん早い順
+  const order = new Int32Array(CELLS);
+  const low = new Int32Array(CELLS);
+  const grouped = new Uint8Array(CELLS);
+  let n = 0;
+  const stack: number[] = [];
+  const out: number[][] = [];
+  for (let s = 0; s < CELLS; s++) {
+    if (skip[s] || order[s]) continue;
+    const path = [{ i: s, side: 0 }];
+    order[s] = low[s] = ++n;
+    stack.push(s);
+    while (path.length > 0) {
+      const top = path[path.length - 1];
+      const { i } = top;
+      if (top.side < SIDES.length) {
+        const [bit, dc, dr] = SIDES[top.side++];
+        const j = shut[i] & bit ? -1 : neighbor(i, dc, dr);
+        if (j < 0 || skip[j] || grouped[j]) continue;
+        if (order[j]) low[i] = Math.min(low[i], order[j]);
+        else {
+          order[j] = low[j] = ++n;
+          stack.push(j);
+          path.push({ i: j, side: 0 });
+        }
+        continue;
+      }
+      path.pop();
+      if (path.length > 0) {
+        const up = path[path.length - 1].i;
+        low[up] = Math.min(low[up], low[i]);
+      }
+      if (low[i] !== order[i]) continue;
+      const group = stack.splice(stack.lastIndexOf(i));
+      for (const k of group) grouped[k] = 1;
+      out.push(group);
+    }
+  }
+  return out;
+}
+
+/**
+ * 出口のない囲い（通れる辺だけをたどって外へ出られない升のまとまり。1升のものも）に、外へ出る向きの辺を1本ずつ通す（2026-12-26 正本指示）。
+ * 選ぶ辺は、1升だけを対象にしていたこれまでの救済と同じ：囲いの升から外の升への辺のうち、面の高さの差の勾配がいちばん小さいもの（同じなら升の番号の小さい方、東・西・南・北の順）。
+ * 通すのは出る向きだけで、標高・岩壁・溶岩などの地形の値と、外から入れない決まりは変えない。
+ * 通した先が別の囲いで互いに行き来できるようになれば、合わせて一つの囲いと見る。すべての升からいちばん大きいつながりへ出られるまで繰り返す。
+ * 囲いだった升には ENCLOSED_CELL の印を残す
+ */
+function openEnclosures(shut: Uint8Array, face: (i: number) => number, noStart: Uint8Array): void {
+  // いちばん大きいつながりへ出られる升（通れる辺を逆向きにたどる）
+  const free = new Uint8Array(CELLS);
+  const spread = (from: number): void => {
+    free[from] = 1;
+    const q = [from];
+    while (q.length > 0) {
+      const i = q.pop()!;
+      for (const [bit, dc, dr] of SIDES) {
+        const j = neighbor(i, dc, dr);
+        if (j < 0 || free[j] || shut[j] & OPPOSITE[bit]) continue;
+        free[j] = 1;
+        q.push(j);
+      }
+    }
+  };
+  spread(mainlandCell(shut));
+  for (let groups = enclosedGroups(shut, free); groups.length > 0; groups = enclosedGroups(shut, free)) {
+    const opened: [number, number][] = [];
+    for (const group of groups) {
+      const inside = new Set(group);
+      let from = -1;
+      let side = 0;
+      let to = -1;
+      let least = Infinity;
+      let hasExit = false;
+      for (const i of group.sort((a, b) => a - b))
+        for (const [bit, dc, dr, d] of SIDES) {
+          const j = neighbor(i, dc, dr);
+          if (j < 0 || inside.has(j)) continue;
+          if (!(shut[i] & bit)) hasExit = true;
+          const slope = Math.abs(face(i) - face(j)) / d;
+          if (slope >= least) continue;
+          least = slope;
+          from = i;
+          side = bit;
+          to = j;
+        }
+      // ほかのまとまりへ出られるものは囲いではない（その先の囲いに出口が通れば出られる）
+      if (hasExit) continue;
+      for (const i of group) noStart[i] |= ENCLOSED_CELL;
+      opened.push([from, to]);
+      shut[from] &= ~side;
+    }
+    for (const [from, to] of opened) if (free[to] && !free[from]) spread(from);
+  }
+}
+
+export function buildBarriers(g: Geography, v: VolcanoMap): BarrierMap {
   const shut = new Uint8Array(CELLS);
   const grade = BARRIER.stepM / BARRIER.spanM;
   const face = (i: number): number => Math.max(0, g.elevation[i]);
@@ -391,23 +530,9 @@ export function buildBarriers(g: Geography, v: VolcanoMap): Uint8Array {
       if (blocked(i + GEO_COLS, i, CELL_H_M)) shut[i + GEO_COLS] |= SHUT_N;
     }
   }
-  // 四方とも出られない升：いちばん低い差の辺だけ、出る向きに通す（岩の上に立った者が永久に閉じ込められない）
-  for (let i = 0; i < CELLS; i++) {
-    if (shut[i] !== 15) continue;
-    let best = 0;
-    let least = Infinity;
-    for (const [bit, dc, dr, d] of [[SHUT_E, 1, 0, CELL_W_M], [SHUT_W, -1, 0, CELL_W_M], [SHUT_S, 0, 1, CELL_H_M], [SHUT_N, 0, -1, CELL_H_M]] as const) {
-      const j = neighbor(i, dc, dr);
-      if (j < 0) continue;
-      const s = Math.abs(face(i) - face(j)) / d;
-      if (s < least) {
-        least = s;
-        best = bit;
-      }
-    }
-    shut[i] &= ~best;
-  }
-  return shut;
+  const noStart = markWhere(wall);
+  openEnclosures(shut, face, noStart);
+  return { shut, noStart };
 }
 
 /* ─────────────── まとめ ─────────────── */
@@ -417,6 +542,7 @@ export interface PlaceMaps {
   volcano: VolcanoMap;
   soil: SoilMap;
   shut: Uint8Array;
+  noStart: Uint8Array;
 }
 
 const made = new WeakMap<Geography, PlaceMaps>();
@@ -426,7 +552,7 @@ export function placeMapsOf(g: Geography): PlaceMaps {
   let p = made.get(g);
   if (!p) {
     const volcano = buildVolcano(g);
-    p = { tide: buildTide(g), volcano, soil: buildSoil(g, volcano), shut: buildBarriers(g, volcano) };
+    p = { tide: buildTide(g), volcano, soil: buildSoil(g, volcano), ...buildBarriers(g, volcano) };
     made.set(g, p);
   }
   return p;

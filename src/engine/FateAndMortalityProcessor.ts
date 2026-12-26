@@ -38,6 +38,7 @@ import { noteCausal } from './EmergenceMeter';
 import { bumpThreatSpace } from './ThreatSpaceMeter';
 import { recordOrigin } from './NativeOrigin';
 import { homelandX, homelandAtLevel, nearestAtLevel } from '../models/Geography';
+import { canStartAt } from './space/Barriers';
 import { amberRiseX } from './space/AmberRise';
 import { clampWorld } from '../data/worldScale';
 
@@ -141,7 +142,7 @@ export function processLifeCycleAndFates(state: SimulationWorldState, rng: Seede
       if (accumulateRebirth(state, 'highlander')) {
         state.reemergedCount++;
         const bx = homelandX(rng.range(0.12, 0.88));
-        const p = homelandAtLevel(bx, 0.24);
+        const p = homelandAtLevel(bx, 0.24, canStartAt);
         const reborn = new WorldAgent(state.nextId++, 'highlander', p.x, p.y, state, rng);
         // 元＝この枠の死んだ個体 a（親の記録の片方だけ。NativeOrigin）
         recordOrigin(state, reborn, '再出現', a);
@@ -173,7 +174,7 @@ export function processLifeCycleAndFates(state: SimulationWorldState, rng: Seede
       if (accumulateRebirth(state, 'abyssal')) {
         state.reemergedCount++;
         const bx = homelandX(0.5 + rng.range(-0.2, 0.2));
-        const p = homelandAtLevel(bx, 0.9);
+        const p = homelandAtLevel(bx, 0.9, canStartAt);
         const reborn = new WorldAgent(state.nextId++, 'abyssal', p.x, p.y, state, rng);
         recordOrigin(state, reborn, '再出現', a);
         state.agents.splice(i, 1, reborn);
