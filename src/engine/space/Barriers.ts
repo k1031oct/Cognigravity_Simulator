@@ -17,12 +17,18 @@
  * 一度やめた升は次に選ばない（2026-12-26 正本指示）：輪に気づいて伝うのをやめた升を、その移動の間は本人が覚えていて、次に輪になった時はそれを除いた中で
  * 行き先にいちばん近い升を選ぶ。輪の升をすべてやめた後なら、選ぶ升がないので、行き先へ近づいて抜けられるか手を替えるまで伝い続ける。
  * 移動が終わる（行き先に着く・行き先が RETARGET より遠くへ変わる）と忘れる（endMoveMemory）
+ *
+ * 着けないと知る（2026-12-26 正本指示）：輪の升をすべてやめた後にまた同じ輪を回れば、その行き先へ抜ける所は輪に残っていない（spent）。
+ * それを本人の記憶へ渡し（AgentMotion → engine/NoWay）、行き先の判断が選び直す
  */
 
 import { activeGeography, geoIndex } from '../../models/Geography';
 import { GEO_COLS, GEO_PER_X, GEO_PER_Y, GEO_ROWS } from '../../models/geo/GeoGrid';
 import { placeMapsOf, SHUT_E, SHUT_N, SHUT_S, SHUT_W } from '../../models/geo/PlaceMaps';
 import type { Point2D } from '../../models/types';
+
+/** 創世・再出現・原型を置いてよい升か（岩壁・溶岩と、出口のなかった囲いの升には置かない。2026-12-26 正本指示） */
+export const canStartAt = (cell: number): boolean => placeMapsOf(activeGeography()).noStart[cell] === 0;
 
 /** 塞がれた辺の手前で止まる、辺からの隔たり（升の割合。約3 cm） */
 const GAP = 1e-3;
@@ -119,6 +125,8 @@ export interface Detour {
   /** 輪に気づいた後、伝うのをやめる升（気づいていなければ −1）と、そこでやめたか */
   exit: number;
   looped: boolean;
+  /** 回った輪の升のすべてで、もう伝うのをやめてみていた（その行き先へ抜ける所が輪に残っていない＝着けないと知った。engine/NoWay） */
+  spent: boolean;
   /** この移動の間に輪でやめた升（本人の覚えそのもの。WorldAgent.loopExits） */
   left: LoopExits;
 }
@@ -129,7 +137,7 @@ const DR = [0, 1, 0, -1];
 /** 片手で伝う升の数の上限（升の一辺 21〜32 m なので約5 km）。超えたら手を替える */
 const FOLLOW_MAX = 200;
 /** 行き先がこれより遠くへ変わったら、塞がれた時の隔たりを測り直す（座標の単位。約300 m） */
-const RETARGET = 0.05;
+export const RETARGET = 0.05;
 
 const openFrom = (shut: Uint8Array, cell: number, dir: number): boolean => {
   const c = (cell % GEO_COLS) + DC[dir];
@@ -165,7 +173,7 @@ export function beginDetour(x: number, y: number, tx: number, ty: number, loopHa
   // もう一方の成分の向きへ曲がる手を選ぶ（右手で伝うなら、壁を右に見て左へ曲がる）
   const other = wall === first ? second : first;
   const hand: 1 | -1 = loopHand !== 0 ? (loopHand === 1 ? -1 : 1) : (wall + 3) % 4 === other ? 1 : -1;
-  const d: Detour = { hand, dir: (wall - hand + 4) % 4, cell, next: cell, hitD: Math.hypot(dx, dy), steps: 0, tx, ty, trail: [], known: [cell], exit: -1, looped: false, left };
+  const d: Detour = { hand, dir: (wall - hand + 4) % 4, cell, next: cell, hitD: Math.hypot(dx, dy), steps: 0, tx, ty, trail: [], known: [cell], exit: -1, looped: false, spent: false, left };
   // 曲がった先から見て、壁の側（伝う手の側）は塞がっている
   turn(shut, d);
   d.trail.push(d.cell * 4 + d.dir);
@@ -192,6 +200,7 @@ function noticeLoop(d: Detour): void {
       d.exit = cell;
     }
   }
+  d.spent = d.exit < 0;
   // やめる升へ着く前にまた輪になったら（ほかの力でそれた時）、新しい跡で決め直す
   d.trail = [step];
 }

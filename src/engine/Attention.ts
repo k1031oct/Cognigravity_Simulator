@@ -21,6 +21,7 @@ import { infoDistance } from '../data/informationChannels';
 import { nearbyAgents } from './InformationPropagation';
 import { BOND_FADE_TICKS, markSeen } from './MateBonds';
 import { TARGET_PUSH_STOP } from '../models/AgentMotion';
+import { knowsNoWay } from './NoWay';
 import { noteCausal } from './EmergenceMeter';
 import { noteAttention } from './AttentionMeter';
 import { perceivesPerson } from './InterpreterSense';
@@ -151,5 +152,7 @@ export function excursionDestination(state: SimulationWorldState, a: WorldAgent)
       }
     }
   }
+  // 伝い歩きで輪を回り、着けないと知った場所へは向かわない（呼ぶ側の段の既存の形のまま。記憶と注意対象は変えない。engine/NoWay）
+  if (knowsNoWay(a, att.x, att.y)) return null;
   return { x: att.x, y: att.y, visible: att.visible, att };
 }

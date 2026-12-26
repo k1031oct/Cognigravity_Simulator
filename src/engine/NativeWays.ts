@@ -20,7 +20,7 @@ import { infoDistance } from '../data/informationChannels';
 import { naturalFoodAtHand } from './NativeMetabolism';
 import { bumpIndividual } from './IndividualMeter';
 import { groundFrom } from './JudgmentMeter';
-import { nearestAtLevel } from '../models/Geography';
+import { levelAim } from './NoWay';
 
 /** 越境・反抗・濃霧の行き先：注意対象（見えていれば今の位置、見えなければ最後に見た場所）。なければ本人の今いる所から四方で最も近い、地形の段 level の所へ */
 export function bandAim(state: SimulationWorldState, a: WorldAgent, level: number, path: string): Point2D {
@@ -32,7 +32,7 @@ export function bandAim(state: SimulationWorldState, a: WorldAgent, level: numbe
   }
   bumpIndividual(state, `5 行き先:${path}:本人の今いる所から帯へ`);
   groundFrom('本人の今いる位置＋帯');
-  return nearestAtLevel(a.x, a.y, level);
+  return levelAim(state, a, level);
 }
 
 /**
@@ -42,7 +42,7 @@ export function bandAim(state: SimulationWorldState, a: WorldAgent, level: numbe
 export function homeBandAim(state: SimulationWorldState, a: WorldAgent, path: string, level: number = NATIVE_HOME_LEVEL[a.species === 'abyssal' ? 'abyssal' : 'highlander']): Point2D {
   bumpIndividual(state, `5 行き先:${path}:本人の今いる所から故郷の帯へ`);
   groundFrom('本人の今いる位置＋帯');
-  return nearestAtLevel(a.x, a.y, level);
+  return levelAim(state, a, level);
 }
 
 /** 伴侶のいる山の民：伴侶が見えていればそのそば、見えなければ結ばれた場所（拠点）、なければ最後に見た伴侶の場所、それもなければその場 */
