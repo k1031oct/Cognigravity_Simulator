@@ -1,0 +1,14 @@
+impl/scripts/speciesSocietyVerification.ts:25
+  if (!condition) throw new Error(`検証失敗: ${message}`);
+                        ^
+
+Error: 検証失敗: 海の民の学習が種族別に数えられません: {"human":0,"abyssal":1,"highlander":0}
+    at assert (impl/scripts/speciesSocietyVerification.ts:25:25)
+    at murkScenario (impl/scripts/speciesSocietyVerification.ts:56:3)
+    at Object.runSpeciesSocietyVerification (impl/scripts/speciesSocietyVerification.ts:160:16)
+    at <anonymous> (impl/scripts/__part.ts:162:22)
+    at ModuleJob.run (node:internal/modules/esm/module_job:343:25)
+    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26)
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)
+
+Node.js v22.24.0

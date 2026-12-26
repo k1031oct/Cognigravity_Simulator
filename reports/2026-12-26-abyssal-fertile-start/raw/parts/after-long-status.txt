@@ -1,0 +1,14 @@
+runContinuousBiorhythmTest exit=0 3369秒
+runInformationVerification exit=1 17秒
+runDeterminismTest exit=0 4913秒
+runOrganizationVerification exit=0 16秒
+runSocietyVerification exit=0 17秒
+runHistoryVerification exit=0 16秒
+runSpeciesTraitsVerification exit=0 2245秒
+runDesireVerification exit=0 2374秒
+runTerritoryVerification exit=0 18568秒
+runVenueVerification exit=1 1975秒
+runLanguageVerification exit=0 1906秒
+runPlayerVerification exit=0 2100秒
+runDecomposerVerification exit=1 20455秒
+runMultiSeedVerification exit=143 25458秒

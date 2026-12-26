@@ -1,0 +1,16 @@
+     [注] 人のいる場所の濁りが薄く（窓の平均の最大 0.000）、濁りと死・塩化・思考の濁りの相関は測れませんでした（0.00 / 0.00 / 0.00）
+[OK] 分解者層の実測 (4シード×6000tick): 野生バイオマス指数 平均0.879, パッチのデトリタス最大207.8, 濁り最大1.00, 相関（200tickごと） 死骸数→人のいる場所の濁り 0.00・濁り→塩化 0.00・濁り→思考の濁り 0.00, 記憶の断片の混入 記憶417回・ノイズ446回
+impl/scripts/decomposerVerification.ts:29
+  if (!condition) throw new Error(`検証失敗: ${message}`);
+                        ^
+
+Error: 検証失敗: 山で死んだ人の記憶が海で死んだ人より長く残りません: 山907 / 海907
+    at assert (impl/scripts/decomposerVerification.ts:29:25)
+    at runForgettingScene (impl/scripts/decomposerVerification.ts:152:3)
+    at Object.runDecomposerVerification (impl/scripts/decomposerVerification.ts:181:3)
+    at <anonymous> (impl/scripts/__part.ts:162:22)
+    at ModuleJob.run (node:internal/modules/esm/module_job:343:25)
+    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26)
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)
+
+Node.js v22.24.0
