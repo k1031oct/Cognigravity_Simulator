@@ -16,9 +16,12 @@
  * 本人の位置・状態（葬送は足す前の濁り>94）で分ける。
  * 区分：RP=反抗+伴侶、R=反抗、P=伴侶、NH=ふつう(home)、NE=ふつう(excursion|stranded)
  *
- * 使い方: npx tsx reports/2026-12-26-murk-deaths/murkTrace.ts <シード> <拍数> <出力の接頭辞> [none|meal|shed]
+ * 使い方: npx tsx reports/2026-12-26-murk-deaths/murkTrace.ts <シード> <拍数> <出力の接頭辞> [none|meal|shed|room|feed]
  *   meal＝反実仮想：拍の後、食料値30未満の海の民の食料値を70にする（往復も飢えも要らない世界で、濁りの死が起きるかを見る）
  *   shed＝反実仮想：拍の後、浅瀬（潮間帯）にいる濁り50以上の反抗者・伴侶持ちの濁りを8下げる（越境中の人だけの吐き出しと同じ量。結節は作らない）
+ *   room＝反実仮想：結節の容量で吐き出せなかった拍に、吐き出せた時と同じく濁りを8下げる（結節は作らない）
+ * 襲撃の濁りを除く反実仮想は、襲撃と死の判定が同じ拍の中で続くので外からはできない。使い捨ての作業コピーに nohit.diff を当てて none で走らせる
+ *   feed＝反実仮想：拍の後、食料値70未満の海の民の食料値を80にする（食べに行く用がなく、大結晶へ通い続ける世界）
  * 出力: <接頭辞>_agents.jsonl（海の民1人1行。亡くなった順に追記、終わりに生きている人）、_agents_alive.jsonl（250拍ごとの生存者の途中経過。上書き）、
  *       _series.jsonl（25拍ごと）、_summary.txt（250拍ごと。追記）
  */
@@ -35,6 +38,7 @@ import { atGreatCrystal } from '../../src/engine/GreatCrystal';
 import { crystalPlace } from '../../src/models/GreatCrystalTypes';
 import { bandAt } from '../../src/models/Geography';
 import type { WorldAgent } from '../../src/models/WorldAgent';
+import { coarseIndex } from '../../src/models/SpaceTypes';
 import { stepBeat } from '../../scripts/timescale/clock';
 
 declare const process: { argv: string[]; env: Record<string, string | undefined> };
@@ -42,7 +46,7 @@ const seed = Number(process.argv[2] ?? 1598);
 const BEATS = Number(process.argv[3] ?? 6500);
 const OUT = process.argv[4] ?? `murk_${seed}`;
 const MODE = process.argv[5] ?? 'none';
-if (!['none', 'meal', 'shed'].includes(MODE)) throw new Error(`mode は none・meal・shed: ${MODE}`);
+if (!['none', 'meal', 'shed', 'room', 'feed'].includes(MODE)) throw new Error(`mode は none・meal・shed・room・feed: ${MODE}`);
 const ACCESSOR = process.env.MURK_STACK === 'on' || process.env.MURK_STACK === 'all';
 const STACK_ALL = process.env.MURK_STACK === 'all';
 const SYNC = 0.14;
@@ -93,6 +97,7 @@ const newCounters = () => ({
   eatingGainBand5: 0,
   crystalReceipts: 0,
   meals: 0,
+  blocked: 0,
 });
 const newMilestones = () => ({
   firstNoise50: null as number | null,
@@ -115,11 +120,13 @@ interface Rec {
   seenHypotheses: Set<number>;
   flushed: boolean;
   prev: number;
+  lastBlocked: number;
 }
 const recs = new Map<WorldAgent, Rec>();
 
 /** 全体の累計 */
 const total = { synced: byClass(), syncedFuneral: byClass(), sheds: 0, shedRemoved: 0, meals: 0, shortcutMismatch: 0 };
+let blockedTotal = 0;
 const sources: Record<string, Bucket> = {};
 
 /** setter の呼び出し元（captureStackTrace で setter より内側を除いた最初の行） */
@@ -197,6 +204,9 @@ const split = (r: Rec): void => {
     for (let i = 0; i < hit; i++) put(6, 'processRebellionAndAttacks@WorldProcesses.ts');
     return;
   }
+  // 襲撃（+6）が上限100で切れた、または記憶の断片（DecomposerEngine の +3）
+  if (v === 100 && st.tick - r.a.lastWoundTick <= 1) return onWrite(r, old, v, null, '襲撃（上限100で切れた）');
+  if (near(3) || near(3 + SYNC)) return onWrite(r, old, v, null, '断片 +3（同期を含むことがある）');
   onWrite(r, old, v, null, `不明:${(v - old).toFixed(3)}`);
 };
 
@@ -207,7 +217,7 @@ const wrap = (): void => {
     const r: Rec = {
       a, firstSeen: st.tick, initialNoise: value, maxAge: a.maxAge,
       c: newCounters(), m: newMilestones(), buckets: {},
-      seenHypotheses: new Set(), flushed: false, prev: value,
+      seenHypotheses: new Set(), flushed: false, prev: value, lastBlocked: a.shedBlockedTick,
     };
     if (value >= 50) r.m.firstNoise50 = st.tick;
     if (value > 94) r.m.firstNoise94 = st.tick;
@@ -306,12 +316,17 @@ const maxResidual = (): number => {
   }
   return m;
 };
+const fullPlaces = (): number => {
+  const n: Record<number, number> = {};
+  for (const x of st.shiohakuNodes) n[coarseIndex(x.x, x.y)] = (n[coarseIndex(x.x, x.y)] ?? 0) + 1;
+  return Object.values(n).filter((v) => v >= 30).length;
+};
 const row = (b: number): void => {
   const ab = st.agents.filter((a) => a.species === 'abyssal');
   say(
     `${b} 海の民 ${ab.length}・死 ${JSON.stringify(deaths)}・同期の延べ ${JSON.stringify(total.synced)}（うち葬送 ${JSON.stringify(total.syncedFuneral)}）・` +
       `吐き出し ${total.sheds}回（${total.shedRemoved.toFixed(1)}）・反抗 ${ab.filter((a) => a.isRebel).length}・濁り50以上 ${ab.filter((a) => a.noise >= 50).length}/80以上 ${ab.filter((a) => a.noise >= 80).length}/94超 ${ab.filter((a) => a.noise > 94).length}・` +
-      `採った量 帯5 ${taken(5).toFixed(0)}/帯6 ${taken(6).toFixed(0)}${MODE !== 'none' ? `・反実仮想の介入 ${total.meals}回` : ''}・残差の最大 ${maxResidual().toExponential(1)}`,
+      `採った量 帯5 ${taken(5).toFixed(0)}/帯6 ${taken(6).toFixed(0)}${MODE !== 'none' ? `・反実仮想の介入 ${total.meals}回` : ''}・容量で吐けなかった延べ ${blockedTotal}・結節 ${st.shiohakuNodes.length}（満ちた区画 ${fullPlaces()}）・残差の最大 ${maxResidual().toExponential(1)}`,
   );
 };
 
@@ -353,6 +368,24 @@ for (let b = 1; b <= BEATS; b++) {
       const r = recs.get(a);
       if (r) r.c.meals++;
     }
+  }
+  for (const a of st.agents) {
+    const r = recs.get(a);
+    if (!r || a.shedBlockedTick === r.lastBlocked) continue;
+    r.lastBlocked = a.shedBlockedTick;
+    r.c.blocked++;
+    blockedTotal++;
+    if (MODE === 'room' && a.noise >= 50) {
+      const old = a.noise;
+      a.noise -= 8;
+      r.prev = a.noise;
+      onWrite(r, old, a.noise, null, '反実仮想の吐き出し');
+      total.meals++;
+    }
+  }
+  if (MODE === 'feed') for (const a of st.agents) if (a.species === 'abyssal' && a.satiety < 70) {
+    a.satiety = 80;
+    total.meals++;
   }
   if (MODE === 'shed') {
     for (const a of st.agents) {
