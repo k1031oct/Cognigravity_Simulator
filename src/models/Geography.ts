@@ -96,7 +96,7 @@ export interface DeepestPoint {
 /* ─────────────── バイオームと要素の正本 ─────────────── */
 
 /** 段がどの帯域の段の範囲にあるか（水への近さを足す前） */
-function bandOfLevel(level: number): BandId {
+export function bandOfLevel(level: number): BandId {
   for (const b of BANDS) if (level < BAND_DEFINITIONS[b].level[1]) return b;
   return 6;
 }
