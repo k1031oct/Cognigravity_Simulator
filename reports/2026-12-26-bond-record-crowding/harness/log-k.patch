@@ -1,0 +1,25 @@
+--- a/src/engine/MateBonds.ts
++++ b/src/engine/MateBonds.ts
+@@ -37,11 +37,14 @@
+   noteSeenUpdate(state, seen, inDistance);
+   let e = a.bondWith.find((x) => x.id === o.id);
+   let pushedOut = false;
++  // 測定のみ（写しの中だけ）：書く前の状態を読む
++  (globalThis as any).__cm?.addPre?.(state, a, o, gain);
+   if (e) {
+     e.v = live(e) + Math.max(0, gain);
+     e.t = state.tick;
+     if (seen) markSeen(state, e, o);
+     noteBondUpdate(state, a, o, gain, e.v, false);
++    (globalThis as any).__cm?.addPost?.(state, a, o);
+     return e.v;
+   }
+   e = { id: o.id, v: Math.max(0, gain), t: state.tick, x: 0, y: 0, seen: -1 };
+@@ -55,6 +58,7 @@
+     noteCausal(state, 'mate:蓄積の押し出し');
+   }
+   noteBondUpdate(state, a, o, gain, e.v, pushedOut);
++  (globalThis as any).__cm?.addPost?.(state, a, o);
+   return e.v;
+ }
+ 

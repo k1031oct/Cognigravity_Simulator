@@ -1,0 +1,11 @@
+--- a/src/models/AgentInteraction.ts
++++ b/src/models/AgentInteraction.ts
+@@ -427,7 +427,7 @@
+  * どちらも本人の側の記憶だけを読む（相手の記録は読まない）
+  */
+ function bondMemoryOpen(state: SimulationWorldState, a: WorldAgent, o: WorldAgent, probe: { gain: number; threshold: number; myGuess: boolean } | null = null): boolean {
+-  const by = a.contacts.some((c) => c.fromId === o.id) ? 'contact' : a.bondWith.some((b) => b.id === o.id) ? 'bond' : null;
++  const by = a.contacts.some((c) => c.fromId === o.id) ? 'contact' : (globalThis as any).__contactPlan !== 'K0' && a.bondWith.some((b) => b.id === o.id) ? 'bond' : null;
+   (globalThis as any).__cm?.gate?.(state, a, o, by !== null, probe);
+   noteBondMemoryGate(state, a, by);
+   return by !== null;
