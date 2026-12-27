@@ -341,8 +341,13 @@ canvas {
   /* 低いと手動操作の解除の行が視点の切り替えに重なるので、解除の行を前にする。行は上げず切り替えの側を下げる
      （後ろにある z-20 の表示フィルターが、引き続き解除の行を覆うように）。行の箱はほぼ全幅なので、空いた所は押下を通す */
   #view-presets { z-index: 19 !important; }
-  #manual-bar { pointer-events: none; }
-  #manual-bar > button { pointer-events: auto; }
+  #manual-bar { pointer-events: none; height: min(44px, calc(100% - 10px)); }
+  /* 解除の行も視点の切り替えと同じ式で、キャンバスの低さに合わせて縮める */
+  #manual-bar > button { pointer-events: auto; height: 100%; }
+  /* プレイヤー視点の間だけ、解除の行の下になる「全体」「集落」を行の右端へ移す。空いた所（40px 2 つと間隔 4px 2 つ）は
+     幅が足りる限り空けたままにして他のボタンを動かさず、足りない時はここから先に詰める */
+  #view-presets:has(#btn-pov.is-on)::before { content: ''; flex: 0 9999 88px; margin-right: -4px; }
+  #view-presets:has(#btn-pov.is-on) > :is([data-preset='world'], [data-preset='town']) { order: 1; }
 }
 /* 低い横向き：詰めて空いた幅で、縮んだ上下ボタンを横に広げる */
 @media (orientation: landscape) and (pointer: coarse) and (max-height: 380px) and (min-width: 640px) {
