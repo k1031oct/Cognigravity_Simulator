@@ -639,6 +639,53 @@ async function worldTownTap(p, t, name, id) {
 }
 
 /**
+ * プレイヤー視点の外で手動操作が続いている間の「全体」「集落」：解除の行が出ていて、中心でいちばん上にあり、本物のタッチが届く。
+ * 「全体」のタッチで視点を離れ、続けて「集落」「全体」をタッチする。視点の外では押しても視点の有無が変わらないので、
+ * 届いたかは click の data-preset で見る。最後は click() でプレイヤー視点に戻す（手動操作は続いたまま）
+ */
+async function worldTownOutsidePov(p, t, name, id) {
+  const wait60 = (fn, arg) => p.waitForFunction(fn, arg, { timeout: 60000, polling: 50 }).then(() => true, () => false);
+  const sel = (preset) => `#view-presets > [data-preset="${preset}"]`;
+  const tap = async (preset) => {
+    await t.down(1, sel(preset));
+    await t.up(1);
+  };
+  await tap('world');
+  const left = await wait60(() => window.__cgView.pov() === null);
+  await frames(p);
+  await p.screenshot({ path: join(outDir, `outside-${name}.png`) });
+  const covered = await coveredPresets(p);
+  for (const [preset, label] of [['town', '集落'], ['world', '全体']]) {
+    const before = await p.evaluate((s) => {
+      const el = document.querySelector(s);
+      const b = el.getBoundingClientRect();
+      window.__pressed = [];
+      document.getElementById('view-presets').addEventListener('click', (e) => window.__pressed.push(e.target.closest('[data-preset]')?.dataset.preset ?? null), { once: true, capture: true });
+      return {
+        pov: window.__cgView.pov()?.id ?? null,
+        manual: window.__cgView.manual().id,
+        bar: document.getElementById('manual-bar').getClientRects().length > 0,
+        rect: [b.left, b.top, b.width, b.height],
+        top: el.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)),
+      };
+    }, sel(preset));
+    await tap(preset);
+    const reached = await wait60((k) => window.__pressed.length === 1 && window.__pressed[0] === k, preset);
+    await frames(p);
+    const still = (await manual(p)).id === id;
+    check(`${name}：プレイヤー視点の外で手動操作中、「${label}」は中心でいちばん上にあり、タッチが届く`, left && before.pov === null && before.manual === id && before.bar && before.top && reached && still, { ...before, reached, still, coveredPresets: covered });
+  }
+  await p.evaluate((i) => {
+    document.getElementById('btn-pov').click();
+    document.querySelector(`#pov-list:not(.hidden) [data-pov-id="${i}"]`)?.click();
+  }, id);
+  const back = await wait60((i) => window.__cgView.pov()?.id === i && !document.getElementById('manual-updown').classList.contains('hidden'), id);
+  await p.evaluate(() => document.activeElement && document.activeElement.blur());
+  await frames(p);
+  check(`${name}：プレイヤー視点に戻る`, back);
+}
+
+/**
  * スマホの縦と横（通常の表示と最大化）：上下ボタンは 2 つともキャンバスの中にあり、スティック・視点プリセット・他のボタンと
  * 重ならない。縦はスティックの左に縦 2 段（上下がスティックと揃う）、横はスティックの左に横 1 列（下がスティックと揃う）。
  * 横の通常の表示ではスティックがキャンバスの上で切れる（上下ボタンより前からある）ので、スティックが中かは info に残すだけ。
@@ -646,7 +693,7 @@ async function worldTownTap(p, t, name, id) {
  * 通常の表示の 844x390・667x375・800x360 は、視点の切り替えボタンが 1 行でキャンバスの中にあることも見る。
  * 低い 667x375・800x360 は上下ボタンの押しやすさと重なりも見て、「正面」も押す。800x360 は上下ボタンの高さが 25px であることも見る。
  * 通常の表示の 844x390・667x375・800x360 は、「解除」が中心でいちばん上にあってタッチで外れること（外した後は手動操作に戻す）と、
- * プレイヤー視点の間に「全体」「集落」がタッチで押せること（押した後は視点に戻す）も見る。568x320・932x430 は記録だけする
+ * プレイヤー視点の間と、視点の外で手動操作が続く間に「全体」「集落」がタッチで押せること（押した後は視点に戻す）も見る。568x320・932x430 は記録だけする
  */
 async function layout(p) {
   const small = p.viewportSize();
@@ -682,6 +729,7 @@ async function layout(p) {
         if (width === 844) {
           await releaseTap(p, t, name, id);
           await worldTownTap(p, t, name, id);
+          await worldTownOutsidePov(p, t, name, id);
         }
       }
     }
@@ -700,6 +748,7 @@ async function layout(p) {
         await frontTap(p, t, g.name);
         await releaseTap(p, t, g.name, id);
         await worldTownTap(p, t, g.name, id);
+        await worldTownOutsidePov(p, t, g.name, id);
         if (width === 800) check(`${g.name}：上下ボタンの高さは 25px`, [r.up, r.down].every((a) => near(a.b - a.t, 25, 1)), { up: size(r.up), down: size(r.down) });
       }
   }
