@@ -46,6 +46,13 @@ export function levelAim(state: SimulationWorldState, a: WorldAgent, level: numb
   return nearestAtLevel(a.x, a.y, level, ok);
 }
 
+/** 本人の今いる所から四方で最も近い、地形の段 level の所のうち、fits に合う所（着けないと知った所も除く）。なければ null */
+export function levelAimWhere(a: WorldAgent, level: number, fits: (x: number, y: number) => boolean): Point2D | null {
+  const p = nearestAtLevel(a.x, a.y, level, (x, y) => fits(x, y) && !knowsNoWay(a, x, y));
+  // 合う所が世界になければ nearestAtLevel は今の位置を返す
+  return p.x === a.x && p.y === a.y ? null : p;
+}
+
 /** 本人の今いる所から四方で最も近い、帯域 bands の所（着けないと知った所を除く） */
 export function bandsAim(state: SimulationWorldState, a: WorldAgent, bands: readonly BandId[]): Point2D {
   const usual = nearestInBands(a.x, a.y, bands);
