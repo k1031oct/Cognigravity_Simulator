@@ -334,6 +334,14 @@ canvas {
   .manual-updown { flex-direction: row; height: min(48px, calc(100% - 10px)); }
   .manual-updown-btn { height: 100%; }
   #view-presets.with-stick { right: 232px !important; }
+  /* 視点の切り替えは折り返さず 1 行にし、幅を詰める（折り返しと間隔は Tailwind の指定より先に効かせる）。高さはキャンバスに合わせて縮める */
+  #view-presets { flex-wrap: nowrap !important; gap: 4px !important; height: min(44px, calc(100% - 10px)); }
+  #view-presets > .overlay-btn-wide { height: 100%; min-width: 0; padding: 0 6px; white-space: nowrap; }
+}
+/* 低い横向き：詰めて空いた幅で、縮んだ上下ボタンを横に広げる */
+@media (orientation: landscape) and (pointer: coarse) and (max-height: 380px) and (min-width: 640px) {
+  .manual-updown-btn { width: 72px; }
+  #view-presets.with-stick { right: 280px !important; }
 }
 .overlay-badge {
   position: absolute;
