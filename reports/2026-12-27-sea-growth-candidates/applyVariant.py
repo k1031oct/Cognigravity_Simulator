@@ -3,7 +3,8 @@
 帯5・帯6の rawFood の種だけに効く。__seaVar が空なら式は元のまま。使い方: python3 -I applyVariant.py <計測を入れた写しの根>
   halve  枯渇線の下の増え方の倍率（元 0.5）      form   'fox' なら r·B·ln(K/B)
   scale  増え方の倍率（元 1）                    inflow 沖・種からの流れ込み s·K·(1−B/K)
-  refuge 枯渇した群れが採れるようになる戻りの線 R（K に対する割合。元はなし）"""
+  refuge 枯渇した群れが採れるようになる戻りの線 R（K に対する割合。元はなし）
+  start  始めの残量（K に対する割合。元 0.8）"""
 import pathlib
 import sys
 
@@ -40,6 +41,7 @@ g = sub(g, "def.growthRate * B * (1 - B / K) * mod * depletedFactor * nutrientGr
         "def.growthRate * B * (v.form === 'fox' ? (B > 0 ? Math.log(K / B) : 0) : 1 - B / K) * mod * depletedFactor * nutrientGrowthFactor(cell) * (v.scale ?? 1);")
 g = sub(g, "let next = B + growth;", "let next = B + growth;\n      if (v.inflow) next += v.inflow * K * (1 - B / K);")
 g = sub(g, "if (isPatchDepleted(def, B)) continue;", "if (isPatchClosed(def, sp.patches, p)) continue;")
+g = sub(g, "() => d.carryingCapacity * 0.8)", "() => d.carryingCapacity * (seaVar(d).start ?? 0.8))")
 GRID.write_text(g, encoding="utf-8")
 
 w = WILD.read_text(encoding="utf-8")
