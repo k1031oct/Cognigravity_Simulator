@@ -36,7 +36,7 @@ import { groundFrom } from '../engine/JudgmentMeter';
 import { giveKirimizuAt, kirimizuPlaceOf } from '../engine/KirimizuPlaces';
 import { noteGift, noteOthersMoved, snapshotPlaces } from '../engine/KirimizuMeter';
 import { atFeedBand, tidePhaseOf, type BodyTerms } from './BodyTerms';
-import { bandsAim, levelAim } from '../engine/NoWay';
+import { bandsAim, levelAim, levelAimWhere } from '../engine/NoWay';
 import { arriveHomeward, belowNativeLines, departOnExcursion, endHomeward, excursionHeldBack, homewardRecovered, lineReason, startHomeward } from './SeaHomeward';
 import { bandAt, bandOfLevel, homelandX, homelandAtLevel } from './Geography';
 import { clampWorld } from '../data/worldScale';
@@ -359,7 +359,7 @@ function attentionAim(c: JudgeCtx, place: string, visibleIntent: string, lastSee
   return { x: dest.x, y: dest.y };
 }
 
-/** 越境中：（海の身体は濁りを浅瀬で潮珀として吐き、帰還中なら故郷の帯へ）注意対象の今の位置／最後に見た場所、なければ本人の今いる位置から越境の帯へ */
+/** 越境中：（海の身体は濁りを浅瀬で潮珀として吐き、帰還中なら故郷の帯へ、吐く浅瀬が塞がっていれば別の浅瀬へ）注意対象の今の位置／最後に見た場所、なければ本人の今いる位置から越境の帯へ */
 export function awayStage(c: JudgeCtx): Point2D | null {
   const { agent, state, body } = c;
   if (body.awayBandLevel === null || !away(agent)) return null;
@@ -375,6 +375,9 @@ export function awayStage(c: JudgeCtx): Point2D | null {
     agent.intent = agent.cycleState === 'stranded' ? `帰り着けず残留中(${agent.strandedCycles}周期目)・海の深みへ帰ろうとしている` : '故郷の海の深みへ帰ろうとしている';
     return feedAim(c, '帰ろうとしている海の民');
   }
+  // 濁りを吐こうとした浅瀬が塞がっていた：別の浅瀬を探す。濁りは身体のことなので、覚えた相手への注意より先（帰還・生理の線より後）
+  const other = body.shedsAmber ? otherShallowsAim(c) : null;
+  if (other) return other;
   // 帰還中でない越境中の行き先：実際に接触して蓄積した相手（注意対象）がいれば、見えていればその相手の今の位置、
   // 見えていなければその相手を最後に見た場所（全知で追わない）。関係記憶がなければ、本人の今いる所から四方で最も近い越境の帯の所へ
   const aim = attentionAim(c, '越境先', '越境先で、接触した相手（注意対象）のもとへ', '越境先で、接触した相手を最後に見た場所へ');
@@ -387,9 +390,30 @@ export function awayStage(c: JudgeCtx): Point2D | null {
 }
 
 /**
+ * 濁りを吐こうとした浅瀬が結節で塞がっていた海の民の行き先（2026-12-26 判断）：越境の帯の高さの所のうち、塞がっていた覚えのない場所の、
+ * 本人の今いる所から四方で最も近い所へ。行き先の選び直しの形は、採れなかった帯を外す seaEmpty・着けないと知った所を外す noWay と同じ。
+ * 使うのは本人が吐けなかった覚えと本人の位置だけで、行く先が空いているかは読まない（着いて吐いてみて初めて分かり、塞がっていればそこも覚えて次を探す）。
+ * 濁りが線を下回るか、塞がっていた覚えがなければ null（既存の行き先のまま）
+ */
+function otherShallowsAim(c: JudgeCtx): Point2D | null {
+  const { agent, state, body } = c;
+  if (agent.fullShallows.length === 0 || agent.noise < ABYSSAL_SHED_NOISE) return null;
+  const untried = (x: number, y: number): boolean => !agent.fullShallows.includes(capacityPlaceOf(x, y));
+  // 覚えのない浅瀬にいる（いま吐けた）：線を下回るまでここで吐く
+  const here = agent.getZone() === 'tidal' && untried(agent.x, agent.y);
+  const p = here ? { x: agent.x, y: agent.y } : levelAimWhere(agent, body.awayBandLevel!, untried);
+  if (!p) return null;
+  bumpIndividual(state, `5 行き先:越境した海の民:${here ? '別の浅瀬で吐いている' : '塞がった浅瀬の覚えを除いて別の浅瀬へ'}`);
+  agent.intent = here ? '別の浅瀬で、濁りを潮珀として吐き出す' : '浅瀬が潮珀で塞がっていたので、別の浅瀬を探す';
+  groundFrom('記憶');
+  return aimAt(agent, p, here);
+}
+
+/**
  * 濁りの溜まった海の民は、越境先の浅瀬でそれを潮珀として吐き出す（濁りが深いほど鉱脈は大きい）。
  * 吐き出すのは本人が実際に浅瀬（既存の領域判定で潮間帯）にいる Tick だけで、結節は本人のいる場所に生まれる。
- * 故郷の海にいる間は吐き出さない（離れた浅瀬に結節を作らない）。浅瀬の鉱脈がいっぱいで吐き出せなければ、排出が滞る（NativeProblems）
+ * 故郷の海にいる間は吐き出さない（離れた浅瀬に結節を作らない）。浅瀬の鉱脈がいっぱいで吐き出せなければ、排出が滞る（NativeProblems）。
+ * 吐こうとして吐けなかった場所は本人が覚え（fullShallows）、この越境の間は行き先から外す（otherShallowsAim）
  */
 function shedAmber(c: JudgeCtx): void {
   const { agent, state } = c;
@@ -406,9 +430,11 @@ function shedAmber(c: JudgeCtx): void {
     noteShedAt(state, place, false);
     agent.shedBlockedTick = state.tick;
     noteCausal(state, 'amber:その場所の結節の容量で吐き出せなかった');
+    if (!agent.fullShallows.includes(place)) agent.fullShallows.push(place);
     return;
   }
   noteShedAt(state, place, true);
+  if (agent.fullShallows.length > 0) agent.fullShallows = agent.fullShallows.filter((p) => p !== place);
   const node = {
     // 世界の端の既存の座標制限（縁から 0.02）だけ。本人は移動でその内側にいるので、ふつうは本人の座標そのまま
     x: sx,

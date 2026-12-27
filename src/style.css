@@ -301,8 +301,40 @@ canvas {
   background: rgba(226, 232, 240, 0.55);
   pointer-events: none;
 }
-/* スティックを出している間は、視点プリセットの行をスティックの左で折り返す */
-#view-presets.with-stick { right: 120px; }
+/* 手動操作の上下ボタン（スティックのすぐ左に縦 2 段。高さは合わせてスティックと同じ） */
+.manual-updown {
+  position: absolute;
+  right: 120px;
+  bottom: 8px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.manual-updown.hidden { display: none; }
+.manual-updown-btn {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  border: 1px solid #475569;
+  background: rgba(15, 23, 42, 0.35);
+  color: #e2e8f0;
+  font-size: 16px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.manual-updown-btn.is-on { background: rgba(15, 118, 110, 0.35); border-color: #5eead4; }
+/* スティックを出している間は、視点プリセットの行を上下ボタンの左で折り返す（Tailwind の right-16 より先に効かせる） */
+#view-presets.with-stick { right: 176px !important; }
+/* スマホの横：キャンバスが低く切れるので、上下ボタンは横 1 列（▲ が左・▼ が右）にして、低さに合わせて縮める。
+   マウスの PC は横長でも pointer: coarse でないので変わらない */
+@media (orientation: landscape) and (pointer: coarse) {
+  .manual-updown { flex-direction: row; height: min(48px, calc(100% - 10px)); }
+  .manual-updown-btn { height: 100%; }
+  #view-presets.with-stick { right: 232px !important; }
+}
 .overlay-badge {
   position: absolute;
   top: -4px;

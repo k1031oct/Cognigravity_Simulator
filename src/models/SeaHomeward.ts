@@ -22,11 +22,13 @@ export function excursionHeldBack(a: WorldAgent): string | null {
   return null;
 }
 
-/** 越境に出る（開いている帰還の記録を閉じ、出発の Tick を覚える） */
+/** 越境に出る（開いている帰還の記録を閉じ、出発の Tick を覚える。塞がっていた浅瀬の覚えは忘れる） */
 export function departOnExcursion(agent: WorldAgent, state: SimulationWorldState, why: string): void {
   endHomeward(agent, state, why);
   agent.cycleState = 'excursion';
   agent.excursionStart = state.tick;
+  // 前の越境で塞がっていた浅瀬の覚えは、その越境の間だけ（潮で結節は減るので、次はまた近い所から試す）
+  agent.fullShallows = [];
 }
 
 /** 既存の生理の線（HUNGRY_NATIVE・AWAY_MIN_ENERGY）を下回っているか */
