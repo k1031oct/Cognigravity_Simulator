@@ -5,6 +5,7 @@
  * - 各パッチはその領域に棲む種のバイオマス B_k を持ち、MacroTick ごとにロジスティック成長する：
  *     ΔB = r · B · (1 − B/K) · EnvMod(tide, mist) − Harvest
  * - B < 0.15K のパッチは枯渇状態（採取不可・繁殖半減）。隣接パッチに B > 0.5K の群れがあれば微量に再定着する。
+ * - 帯5・帯6の食料の種には、獲られない沖・深みから稚魚や胞子が届く（ΔB に SEA_INFLOW_RATIO · K · (1 − B/K) を足す。枯渇していても届く）。
  * - 都市倉庫の食料は品目ごと（data/foodItems.ts）に持ち、毎ティック品目ごとの速さで腐敗する
  *   （生食料は平均1日約35%、保存食は約2%）。
  *
@@ -19,6 +20,8 @@ import {
   PATCHES_PER_ZONE,
   RECOLONIZE_FLOW_RATIO,
   RECOLONIZE_SOURCE_RATIO,
+  SEA_INFLOW_BANDS,
+  SEA_INFLOW_RATIO,
 } from '../data/ecologyAndIndustries';
 import type { EcoProduct, EcoSpeciesDefinition, EcoSpeciesId } from '../data/ecologyAndIndustries';
 import {
@@ -131,6 +134,11 @@ export function isPatchDepleted(def: EcoSpeciesDefinition, biomass: number): boo
   return biomass < DEPLETION_RATIO * def.carryingCapacity;
 }
 
+/** 沖・深みからの流れ込みの割合。帯5・帯6の食料の種だけに届き、ほかの種は0 */
+function seaInflowRatio(def: EcoSpeciesDefinition): number {
+  return def.product === 'rawFood' && SEA_INFLOW_BANDS.includes(def.band) ? SEA_INFLOW_RATIO : 0;
+}
+
 function envModifier(def: EcoSpeciesDefinition, tideLevel: number, mistLevel: number): number {
   if (def.envModifier === 'mist_double') return mistLevel > 0.65 ? 2 : 1;
   if (def.envModifier === 'tide_change') {
@@ -144,6 +152,7 @@ function envModifier(def: EcoSpeciesDefinition, tideLevel: number, mistLevel: nu
  * MacroTick 1回分の自然繁殖と再定着を進める。
  * 成長は同じ帯域・パッチの分解者層の栄養塩に応じた倍率で押し上げられ、伸びたぶんだけ栄養塩を吸い上げる
  * （栄養塩が尽きれば基礎率まで落ちる＝回復が循環に置き換わる）。野生の入れ替わりで出る死骸・落ち葉はデトリタスへ。
+ * 沖・深みからの流れ込みは外から届く分なので、この場の栄養塩は吸い上げない。沖の元は減らない前提。
  */
 export function growEcosystem(eco: EcosystemState, tideLevel: number, mistLevel: number): void {
   const dec = eco.decomposer;
@@ -151,6 +160,7 @@ export function growEcosystem(eco: EcosystemState, tideLevel: number, mistLevel:
     const def = getSpeciesDefinition(sp.speciesId);
     const K = def.carryingCapacity;
     const mod = envModifier(def, tideLevel, mistLevel);
+    const inflow = seaInflowRatio(def);
     const row = dec.cells[def.band];
     const before = [...sp.patches];
     for (let p = 0; p < sp.patches.length; p++) {
@@ -159,6 +169,7 @@ export function growEcosystem(eco: EcosystemState, tideLevel: number, mistLevel:
       const depletedFactor = isPatchDepleted(def, B) ? 0.5 : 1;
       const growth = def.growthRate * B * (1 - B / K) * mod * depletedFactor * nutrientGrowthFactor(cell);
       let next = B + growth;
+      if (inflow > 0) next += inflow * K * (1 - B / K);
       if (isPatchDepleted(def, B)) {
         const neighbors = [before[p - 1], before[p + 1]].filter((v) => v !== undefined);
         if (neighbors.some((v) => v > RECOLONIZE_SOURCE_RATIO * K)) {

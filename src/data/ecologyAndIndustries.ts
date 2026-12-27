@@ -86,6 +86,15 @@ export const RECOLONIZE_SOURCE_RATIO = 0.5;
 /** 再定着で MacroTick ごとに流れ込むバイオマス（隣接元の K に対する割合） */
 export const RECOLONIZE_FLOW_RATIO = 0.01;
 
+/**
+ * 獲られない沖・深みから、稚魚や胞子が届く割合 s（2026-12-28 利用者の判断。海は「沖から補われる開いた海」）。
+ * 帯5・帯6の食料の種のどのパッチにも、MacroTick ごとに s·K·(1 − B/K) が足される。残量に比例しないので、底をついた所ほど多く届く
+ */
+export const SEA_INFLOW_RATIO = 0.02;
+
+/** 沖・深みからの流れ込みが届く帯域（珊瑚棚・発光藻場／深淵海溝・外洋） */
+export const SEA_INFLOW_BANDS: readonly number[] = [5, 6];
+
 /** パッチの行きやすさ（x方向の並び順）。集落に近い中央のパッチほど採取が集中する */
 export const PATCH_ACCESSIBILITY: readonly number[] = [0.6, 1.4, 1.4, 0.6];
 
