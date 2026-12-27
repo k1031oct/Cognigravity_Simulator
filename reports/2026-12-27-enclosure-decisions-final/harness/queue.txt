@@ -1,0 +1,32 @@
+walk_1148 impl <作業場所>/tools/probe.mts <作業場所>/impl 1148 12 <作業場所>/out/impl/n1148 <作業場所>/out/mask_1148.bin
+walk_1148 base <作業場所>/tools/probe.mts <作業場所>/base 1148 12 <作業場所>/out/base/n1148 <作業場所>/out/mask_1148.bin
+walk_1000 impl <作業場所>/tools/probe.mts <作業場所>/impl 1000 12 <作業場所>/out/impl/n1000 <作業場所>/out/mask_1000.bin
+walk_1000 base <作業場所>/tools/probe.mts <作業場所>/base 1000 12 <作業場所>/out/base/n1000 <作業場所>/out/mask_1000.bin
+walk_4242 impl <作業場所>/tools/probe.mts <作業場所>/impl 4242 12 <作業場所>/out/impl/n4242 <作業場所>/out/mask_4242.bin
+walk_4242 base <作業場所>/tools/probe.mts <作業場所>/base 4242 12 <作業場所>/out/base/n4242 <作業場所>/out/mask_4242.bin
+again_1148 impl <作業場所>/tools/probe.mts <作業場所>/impl 1148 12 <作業場所>/out/again/n1148 <作業場所>/out/mask_1148.bin
+birthChain impl scripts/birthChainVerification.ts
+encl_1148 impl scripts/geography/enclosures.ts 1148
+encl_1000 impl scripts/geography/enclosures.ts 1000
+encl_4242 impl scripts/geography/enclosures.ts 4242
+birthChain base scripts/birthChainVerification.ts
+encl_1148 base scripts/geography/enclosures.ts 1148
+encl_1000 base scripts/geography/enclosures.ts 1000
+encl_4242 base scripts/geography/enclosures.ts 4242
+nw_1148 impl scripts/emergence/noWayStructureCheck.ts 1148
+nw_1000 impl scripts/emergence/noWayStructureCheck.ts 1000
+nw_4242 impl scripts/emergence/noWayStructureCheck.ts 4242
+surv_1148 impl scripts/survivalSectionVerification.ts 1148 20
+surv_1148 base scripts/survivalSectionVerification.ts 1148 20
+surv_1000 impl scripts/survivalSectionVerification.ts 1000 20
+surv_1000 base scripts/survivalSectionVerification.ts 1000 20
+surv_4242 impl scripts/survivalSectionVerification.ts 4242 20
+surv_4242 base scripts/survivalSectionVerification.ts 4242 20
+surv_controls impl scripts/survivalSectionVerification.ts controls
+surv_controls base scripts/survivalSectionVerification.ts controls
+gov_1148 impl <作業場所>/tools/gov.mts <作業場所>/impl 1148
+gov_1148 base <作業場所>/tools/gov.mts <作業場所>/base 1148
+gov_4242 impl <作業場所>/tools/gov.mts <作業場所>/impl 4242
+gov_4242 base <作業場所>/tools/gov.mts <作業場所>/base 4242
+gov_1000 impl <作業場所>/tools/gov.mts <作業場所>/impl 1000
+gov_1000 base <作業場所>/tools/gov.mts <作業場所>/base 1000
