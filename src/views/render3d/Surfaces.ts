@@ -44,6 +44,11 @@ export interface SharedUniforms {
   uSeaMap: THREE.IUniform<THREE.Texture | null>;
   /** 霧の濃淡が風に流された量 */
   uDrift: THREE.IUniform<THREE.Vector2>;
+  /** 目が水の中か（0/1）・目の所の海面の高さ（m）・水の色（上の明るい色と下の深い色） */
+  uUnder: THREE.IUniform<number>;
+  uEyeSea: THREE.IUniform<number>;
+  uWaterUp: THREE.IUniform<THREE.Color>;
+  uWaterDown: THREE.IUniform<THREE.Color>;
   /** 表面の質感の絵（層の配列）と、葉・毛の札の絵 */
   uDetail: THREE.IUniform<THREE.DataArrayTexture>;
   uLeaf: THREE.IUniform<THREE.DataTexture>;
@@ -68,6 +73,10 @@ export const createShared = (): SharedUniforms => ({
   uClimate: { value: null },
   uSeaMap: { value: null },
   uDrift: { value: new THREE.Vector2() },
+  uUnder: { value: 0 },
+  uEyeSea: { value: 0 },
+  uWaterUp: { value: new THREE.Color() },
+  uWaterDown: { value: new THREE.Color() },
   uDetail: { value: detailTextures() },
   uLeaf: { value: foliageTexture() },
 });
@@ -84,19 +93,21 @@ float cgNoise(vec3 p) {
 float cgNoiseAA(vec3 p) { vec3 w = fwidth(p); return mix(cgNoise(p), .5, smoothstep(.35, 1.1, max(w.x, max(w.y, w.z)))); }
 `;
 
-/** 体積の霧。cgFog(目, 面の位置, 色) が霧を通した色を返す */
+/** 体積の霧と水の濁り。cgFog(目, 面の位置, 色) が霧（目が水の中なら水）を通した色を返す */
 export const GLSL_FOG = /* glsl */ `
 uniform sampler2D uFogMap;
 uniform float uSize, uFogTop, uFogCap, uFogOn, uHaze, uTime, uSea;
 uniform vec3 uFogCol, uSunDir, uSunCol, uHorizon;
 uniform vec2 uDrift;
+uniform float uUnder, uEyeSea;
+uniform vec3 uWaterUp, uWaterDown;
 float cgMist(vec3 p) {
   vec2 s = texture2D(uFogMap, p.xz / uSize).rg;
   float vis = 2000. * (1. - s.r) * (1. - s.r) + 15.;
   float h = max(0., p.y - max(s.g, uSea)) / (uFogTop * .75);
   return 2.77 / vis * smoothstep(0., .1, s.r) * exp(-h * h);
 }
-vec3 cgFog(vec3 eye, vec3 p, vec3 col) {
+vec3 cgAirFog(vec3 eye, vec3 p, vec3 col) {
   vec3 ray = p - eye;
   float d = length(ray);
   vec3 dir = ray / max(d, 1e-4);
@@ -118,6 +129,24 @@ vec3 cgFog(vec3 eye, vec3 p, vec3 col) {
   vec3 far = uHorizon + uSunCol * .12 * pow(toSun, 6.);
   col = mix(far, col, exp(-d * uHaze));
   return mix(lit, col, exp(-tau));
+}
+vec3 cgFog(vec3 eye, vec3 p, vec3 col) {
+  if (uUnder < .5) return cgAirFog(eye, p, col);
+  vec3 ray = p - eye;
+  float d = length(ray);
+  vec3 dir = ray / max(d, 1e-4);
+  /* len は視線が水の中を進む長さ。海面より上の点は、抜けた所から先にだけ空気の霧をかける */
+  float len = d;
+  if (p.y > uEyeSea) {
+    len = d * clamp((uEyeSea - eye.y) / max(p.y - eye.y, 1e-4), 0., 1.);
+    col = cgAirFog(eye + dir * len, p, col);
+  }
+  /* 海面より下の底や物は明るさを持ち上げる（暗い水の中で数 m 先が見えるように。見た目の候補値） */
+  col *= 1. + 1.6 * smoothstep(.1, .6, uEyeSea - p.y);
+  /* 水の散乱の色：上を向くと明るく、下を向くと暗い。目が深いほど少し暗い。係数は見た目の候補値 */
+  vec3 water = mix(uWaterDown, uWaterUp, smoothstep(-.6, .7, dir.y)) * (.5 + .5 * exp(-max(uEyeSea - eye.y, 0.) / 14.));
+  /* 波長ごとの減衰（1 m あたり。赤が最も速い。見た目の候補値） */
+  return mix(water, col, exp(-len * vec3(.28, .10, .09)));
 }
 `;
 

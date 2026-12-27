@@ -301,8 +301,54 @@ canvas {
   background: rgba(226, 232, 240, 0.55);
   pointer-events: none;
 }
-/* スティックを出している間は、視点プリセットの行をスティックの左で折り返す */
-#view-presets.with-stick { right: 120px; }
+/* 手動操作の上下ボタン（スティックのすぐ左に縦 2 段。高さは合わせてスティックと同じ） */
+.manual-updown {
+  position: absolute;
+  right: 120px;
+  bottom: 8px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.manual-updown.hidden { display: none; }
+.manual-updown-btn {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  border: 1px solid #475569;
+  background: rgba(15, 23, 42, 0.35);
+  color: #e2e8f0;
+  font-size: 16px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.manual-updown-btn.is-on { background: rgba(15, 118, 110, 0.35); border-color: #5eead4; }
+/* スティックを出している間は、視点プリセットの行を上下ボタンの左で折り返す（Tailwind の right-16 より先に効かせる） */
+#view-presets.with-stick { right: 176px !important; }
+/* スマホの横：キャンバスが低く切れるので、上下ボタンは横 1 列（▲ が左・▼ が右）にして、低さに合わせて縮める。
+   マウスの PC は横長でも pointer: coarse でないので変わらない */
+@media (orientation: landscape) and (pointer: coarse) {
+  /* 低い所では下の余白も詰めて高さを稼ぐ（キャンバスの内側が 29px なら高さ 25px で上下 2px、59px 以上なら 48px で下 8px） */
+  .manual-updown { flex-direction: row; height: min(48px, calc(100% - 4px)); bottom: clamp(2px, calc(100% - 50px), 8px); }
+  .manual-updown-btn { height: 100%; }
+  #view-presets.with-stick { right: 232px !important; }
+  /* 視点の切り替えは折り返さず 1 行にし、幅を詰める（折り返しと間隔は Tailwind の指定より先に効かせる）。高さはキャンバスに合わせて縮める */
+  #view-presets { flex-wrap: nowrap !important; gap: 4px !important; height: min(44px, calc(100% - 10px)); }
+  #view-presets > .overlay-btn-wide { height: 100%; min-width: 0; padding: 0 6px; white-space: nowrap; }
+  /* 低いと手動操作の解除の行が視点の切り替えに重なるので、解除の行を前にする。行は上げず切り替えの側を下げる
+     （後ろにある z-20 の表示フィルターが、引き続き解除の行を覆うように）。行の箱はほぼ全幅なので、空いた所は押下を通す */
+  #view-presets { z-index: 19 !important; }
+  #manual-bar { pointer-events: none; }
+  #manual-bar > button { pointer-events: auto; }
+}
+/* 低い横向き：詰めて空いた幅で、縮んだ上下ボタンを横に広げる */
+@media (orientation: landscape) and (pointer: coarse) and (max-height: 380px) and (min-width: 640px) {
+  .manual-updown-btn { width: 72px; }
+  #view-presets.with-stick { right: 280px !important; }
+}
 .overlay-badge {
   position: absolute;
   top: -4px;

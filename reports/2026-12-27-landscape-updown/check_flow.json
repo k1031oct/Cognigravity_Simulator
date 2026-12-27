@@ -1,0 +1,1409 @@
+{
+ "seed": 1598,
+ "part": "flow",
+ "seconds": 2207,
+ "passed": 57,
+ "failed": 0,
+ "results": [
+  {
+   "name": "手動操作が切れている時、ボタンの上の Space はボタンを押す（対照）",
+   "ok": true,
+   "detail": null
+  },
+  {
+   "name": "ボタンを押した直後の Space で手動操作が切れない",
+   "ok": true,
+   "detail": {
+    "focus": "btn-manual",
+    "id": 232
+   }
+  },
+  {
+   "name": "手動操作の間のボタンの説明にキーがある",
+   "ok": true,
+   "detail": "#232 の手動操作を解除して方針どおりに戻す（Space ジャンプ・水中で上昇／Ctrl・C しゃがみ・水中で下降）"
+  },
+  {
+   "name": "陸：手動操作の目の位置は、手動でない時と同じ",
+   "ok": true,
+   "detail": {
+    "unmanualY": 24.654713777007505,
+    "y": 24.654713777007505
+   }
+  },
+  {
+   "name": "投入した所は陸で、目は 1.6 m",
+   "ok": true,
+   "detail": {
+    "z": 23.054713777007503,
+    "eyeM": 1.6,
+    "crouch": 0,
+    "submerged": false,
+    "airborne": false,
+    "ground": 23.054713777007503,
+    "base": 23.054713777007503,
+    "sea": 0.8021280044760153
+   }
+  },
+  {
+   "name": "水の上では海面は表だけ",
+   "ok": true,
+   "detail": null
+  },
+  {
+   "name": "陸：Space（短い押下）で目が上がる",
+   "ok": true,
+   "detail": {
+    "riseM": 0.9877490931621153
+   }
+  },
+  {
+   "name": "陸：着地して元の高さ",
+   "ok": true,
+   "detail": {
+    "base": 24.654713777007505,
+    "y": 24.654713777007505
+   }
+  },
+  {
+   "name": "陸：Ctrl で目が 1.0 m",
+   "ok": true,
+   "detail": {
+    "eye": 1,
+    "y": 24.054713777007503
+   }
+  },
+  {
+   "name": "陸：Ctrl を離すと 1.6 m",
+   "ok": true,
+   "detail": {
+    "eye": 1.6000000000000014,
+    "y": 24.654713777007505
+   }
+  },
+  {
+   "name": "陸：Space を押し続けても跳んで戻る",
+   "ok": true,
+   "detail": {
+    "riseM": 0.9878238515387316
+   }
+  },
+  {
+   "name": "陸：右の Ctrl でもしゃがむ",
+   "ok": true,
+   "detail": null
+  },
+  {
+   "name": "Ctrl を押している間だけ閉じる前の確認を出す",
+   "ok": true,
+   "detail": {
+    "whileCtrl": true
+   }
+  },
+  {
+   "name": "しゃがんでも水平の速さは 1.2 m/秒",
+   "ok": true,
+   "detail": {
+    "mps": 1.2
+   }
+  },
+  {
+   "name": "陸：C でもしゃがみ、離すと立つ",
+   "ok": true,
+   "detail": {
+    "low": 1
+   }
+  },
+  {
+   "name": "C を押している間は閉じる前の確認を出さない",
+   "ok": true,
+   "detail": {
+    "asked": false
+   }
+  },
+  {
+   "name": "Ctrl・Meta・Alt を伴う C は受けない",
+   "ok": true,
+   "detail": {
+    "mods": [
+     {
+      "m": "ctrlKey",
+      "passed": true,
+      "down": false
+     },
+     {
+      "m": "metaKey",
+      "passed": true,
+      "down": false
+     },
+     {
+      "m": "altKey",
+      "passed": true,
+      "down": false
+     }
+    ],
+    "afterCtrl": false
+   }
+  },
+  {
+   "name": "文字入力中は C を受けない",
+   "ok": true,
+   "detail": {
+    "down": false,
+    "crouch": 0
+   }
+  },
+  {
+   "name": "陸：上ボタンのタッチで跳んで戻る",
+   "ok": true,
+   "detail": {
+    "riseM": 0.9885459701658128,
+    "air": true,
+    "back": true
+   }
+  },
+  {
+   "name": "陸：下ボタンのタッチでしゃがみ、離すと立つ",
+   "ok": true,
+   "detail": {
+    "low": {
+     "eye": 1,
+     "on": true
+    },
+    "after": {
+     "eye": 1.6,
+     "on": false
+    }
+   }
+  },
+  {
+   "name": "スティックと下ボタンを 2 本の指で同時に使え、片方を離しても他方は続く",
+   "ok": true,
+   "detail": {
+    "both": {
+     "intent": {
+      "f": 1,
+      "r": 0
+     },
+     "v": {
+      "up": false,
+      "down": true,
+      "jump": false,
+      "fast": false
+     },
+     "meters": 1.680000000000001
+    },
+    "stickUp": {
+     "intent": {
+      "f": 0,
+      "r": 0
+     },
+     "v": {
+      "up": false,
+      "down": true,
+      "jump": false,
+      "fast": false
+     }
+    }
+   }
+  },
+  {
+   "name": "ボタンとキーの片方を離しても、もう片方の下の入力は続く",
+   "ok": true,
+   "detail": {
+    "keyLeft": true,
+    "padLeft": true,
+    "none": false
+   }
+  },
+  {
+   "name": "pointercancel でボタンが解ける",
+   "ok": true,
+   "detail": {
+    "v": {
+     "up": false,
+     "down": false,
+     "jump": false,
+     "fast": false
+    },
+    "on": false
+   }
+  },
+  {
+   "name": "画面から離れるとボタンが解ける",
+   "ok": true,
+   "detail": {
+    "v": {
+     "up": false,
+     "down": false,
+     "jump": false,
+     "fast": false
+    },
+    "on": false
+   }
+  },
+  {
+   "name": "文字入力中は Space・Ctrl を受けない",
+   "ok": true,
+   "detail": {
+    "v": {
+     "up": false,
+     "down": false,
+     "jump": false,
+     "fast": false
+    },
+    "h": {
+     "z": 23.071557093294505,
+     "eyeM": 1.6,
+     "crouch": 0,
+     "submerged": false,
+     "airborne": false,
+     "ground": 23.071557093294505,
+     "base": 23.071557093294505,
+     "sea": 0.8021280044760153
+    },
+    "y": 24.671557093294506
+   }
+  },
+  {
+   "name": "跳んでいる最中の blur：着地して入力は解ける",
+   "ok": true,
+   "detail": {
+    "h": {
+     "z": 23.071557093294505,
+     "eyeM": 1.6,
+     "crouch": 0,
+     "submerged": false,
+     "airborne": false,
+     "ground": 23.071557093294505,
+     "base": 23.071557093294505,
+     "sea": 0.8021280044760153
+    },
+    "v": {
+     "up": false,
+     "down": false,
+     "jump": false,
+     "fast": false
+    }
+   }
+  },
+  {
+   "name": "上下の動きが終わると入力の描画の輪は止まる",
+   "ok": true,
+   "detail": {
+    "loops": 0
+   }
+  },
+  {
+   "name": "390x844：上下ボタンは 48px で縦 2 段にスティックの左に揃い、キャンバスの中にあって、ボタン・スティック・プリセットと重ならない",
+   "ok": true,
+   "detail": {
+    "up": [
+     48,
+     48
+    ],
+    "down": [
+     48,
+     48
+    ],
+    "canvasH": 527,
+    "inside": true,
+    "coarse": true,
+    "overlaps": []
+   }
+  },
+  {
+   "name": "390x844：上下ボタンは中心と四隅の内側でいちばん上にある",
+   "ok": true,
+   "detail": [
+    {
+     "id": "btn-manual-up",
+     "hits": [
+      "btn-manual-up",
+      "btn-manual-up",
+      "btn-manual-up",
+      "btn-manual-up",
+      "btn-manual-up"
+     ]
+    },
+    {
+     "id": "btn-manual-down",
+     "hits": [
+      "btn-manual-down",
+      "btn-manual-down",
+      "btn-manual-down",
+      "btn-manual-down",
+      "btn-manual-down"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "390x844：▲ のタッチで跳んで着地する",
+   "ok": true,
+   "detail": {
+    "air": true
+   }
+  },
+  {
+   "name": "390x844：▼ のタッチでしゃがみ、離すと立つ",
+   "ok": true,
+   "detail": {
+    "crouched": true,
+    "stood": true
+   }
+  },
+  {
+   "name": "844x390：上下ボタンは 48px で横 1 列にスティックの左に揃い、キャンバスの中にあって、ボタン・スティック・プリセットと重ならない",
+   "ok": true,
+   "detail": {
+    "up": [
+     48,
+     48
+    ],
+    "down": [
+     48,
+     48
+    ],
+    "canvasH": 61,
+    "inside": true,
+    "coarse": true,
+    "overlaps": []
+   }
+  },
+  {
+   "name": "844x390：上下ボタンは中心と四隅の内側でいちばん上にある",
+   "ok": true,
+   "detail": [
+    {
+     "id": "btn-manual-up",
+     "hits": [
+      "btn-manual-up",
+      "btn-manual-up",
+      "btn-manual-up",
+      "btn-manual-up",
+      "btn-manual-up"
+     ]
+    },
+    {
+     "id": "btn-manual-down",
+     "hits": [
+      "btn-manual-down",
+      "btn-manual-down",
+      "btn-manual-down",
+      "btn-manual-down",
+      "btn-manual-down"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "844x390：▲ のタッチで跳んで着地する",
+   "ok": true,
+   "detail": {
+    "air": true
+   }
+  },
+  {
+   "name": "844x390：▼ のタッチでしゃがみ、離すと立つ",
+   "ok": true,
+   "detail": {
+    "crouched": true,
+    "stood": true
+   }
+  },
+  {
+   "name": "390x844-max：上下ボタンは 48px で縦 2 段にスティックの左に揃い、キャンバスの中にあって、ボタン・スティック・プリセットと重ならない",
+   "ok": true,
+   "detail": {
+    "up": [
+     48,
+     48
+    ],
+    "down": [
+     48,
+     48
+    ],
+    "canvasH": 673,
+    "inside": true,
+    "coarse": true,
+    "overlaps": []
+   }
+  },
+  {
+   "name": "844x390-max：上下ボタンは 48px で横 1 列にスティックの左に揃い、キャンバスの中にあって、ボタン・スティック・プリセットと重ならない",
+   "ok": true,
+   "detail": {
+    "up": [
+     48,
+     48
+    ],
+    "down": [
+     48,
+     48
+    ],
+    "canvasH": 209,
+    "inside": true,
+    "coarse": true,
+    "overlaps": []
+   }
+  },
+  {
+   "name": "pc-1280x800：pointer: coarse でなく、上下ボタンは縦 2 段",
+   "ok": true,
+   "detail": {
+    "coarse": false,
+    "direction": "column",
+    "up": [
+     48,
+     48
+    ],
+    "down": [
+     48,
+     48
+    ]
+   }
+  },
+  {
+   "name": "pc-844x390：pointer: coarse でなく、上下ボタンは縦 2 段",
+   "ok": true,
+   "detail": {
+    "coarse": false,
+    "direction": "column",
+    "up": [
+     48,
+     48
+    ],
+    "down": [
+     48,
+     48
+    ]
+   }
+  },
+  {
+   "name": "海：水深 8 m より深く、水面に浮いて目は海の上",
+   "ok": true,
+   "detail": {
+    "depthM": 11.311792439134695,
+    "z": 0.2365334794282825,
+    "eyeM": 1.6,
+    "crouch": 0,
+    "submerged": false,
+    "airborne": false,
+    "ground": -10.475258959706412,
+    "base": 0.2365334794282825,
+    "sea": 0.8365334794282825
+   }
+  },
+  {
+   "name": "水中：ステータスを開閉しても深さを保つ",
+   "ok": true,
+   "detail": {
+    "before": -1.0506665205717187,
+    "after": -1.0506665205717187
+   }
+  },
+  {
+   "name": "水中：画が水色に寄る（青・緑が赤より明らかに大きい）",
+   "ok": true,
+   "detail": {
+    "front": [
+     4.1,
+     58.7,
+     66.2
+    ],
+    "down": [
+     1.2,
+     40.7,
+     45.1
+    ]
+   }
+  },
+  {
+   "name": "水中：雨の筋と月は隠れる",
+   "ok": true,
+   "detail": {
+    "applied": {
+     "rain": false,
+     "moon": false,
+     "under": 1
+    },
+    "under": {
+     "rain": false,
+     "moon": false,
+     "under": 1
+    }
+   }
+  },
+  {
+   "name": "水中でも潮を隠していれば水の色を付けない（雨と月は元の条件）",
+   "ok": true,
+   "detail": {
+    "rain": true,
+    "moon": true,
+    "under": 0
+   }
+  },
+  {
+   "name": "水中：海面が下から見える（表だけでは見えない）",
+   "ok": true,
+   "detail": {
+    "withSeaVsNoSea": 0.9999727949453009,
+    "frontOnlyVsNoSea": 0
+   }
+  },
+  {
+   "name": "水中：Ctrl で目が海面より下",
+   "ok": true,
+   "detail": {
+    "eyeBelowSeaM": 1.8872000000000013
+   }
+  },
+  {
+   "name": "水中：海面は両面",
+   "ok": true,
+   "detail": {
+    "side": 2
+   }
+  },
+  {
+   "name": "水中：離すと深さを保つ",
+   "ok": true,
+   "detail": {
+    "dived": -1.0506665205717187,
+    "held": -1.0506665205717187
+   }
+  },
+  {
+   "name": "水中：Space で水面へ戻り、跳び出さない",
+   "ok": true,
+   "detail": {
+    "start": 1.8365334794282826,
+    "atTopHeld": 1.8365334794282826,
+    "up": 1.8365334794282826
+   }
+  },
+  {
+   "name": "浮き上がると海面は表だけに戻る",
+   "ok": true,
+   "detail": {
+    "side": 0
+   }
+  },
+  {
+   "name": "水の色の uniform は水の中の時だけ入り、浮いたら戻る",
+   "ok": true,
+   "detail": {
+    "start": 0,
+    "dived": 1,
+    "up": 0
+   }
+  },
+  {
+   "name": "浮き上がると雨の筋と月は元の表示条件に戻る",
+   "ok": true,
+   "detail": {
+    "rain": true,
+    "moon": true
+   }
+  },
+  {
+   "name": "水中：C キーで潜り、深さを保ち、水面へ戻る",
+   "ok": true,
+   "detail": {
+    "eyeBelowSeaM": 1.7620399999999452,
+    "up": 1.8365334794282826,
+    "start": 1.8365334794282826
+   }
+  },
+  {
+   "name": "水中：タッチの上下ボタンで潜り、深さを保ち、水面へ戻る",
+   "ok": true,
+   "detail": {
+    "eyeBelowSeaM": 2.0025200000001133,
+    "up": 1.8365334794282826,
+    "start": 1.8365334794282826
+   }
+  },
+  {
+   "name": "水中で視点を離れる：海面は表だけに戻る",
+   "ok": true,
+   "detail": {
+    "sideOut": 0
+   }
+  },
+  {
+   "name": "視点に入り直すと水面の高さから",
+   "ok": true,
+   "detail": {
+    "h": {
+     "z": 0.2365334794282825,
+     "eyeM": 1.6,
+     "crouch": 0,
+     "submerged": false,
+     "airborne": false,
+     "ground": -10.475258959706412,
+     "base": 0.2365334794282825,
+     "sea": 0.8365334794282825
+    },
+    "y": 1.8365334794282826
+   }
+  },
+  {
+   "name": "画面のエラーがない",
+   "ok": true,
+   "detail": []
+  }
+ ],
+ "info": {
+  "land": {
+   "base": 24.654713777007505,
+   "tapRise": 0.9877490931621153,
+   "tapAir": true,
+   "low": {
+    "eye": 1,
+    "y": 24.054713777007503
+   },
+   "after": {
+    "eye": 1.6000000000000014,
+    "y": 24.654713777007505
+   }
+  },
+  "holdRise": 0.9878238515387316,
+  "landTouch": {
+   "rise": 0.9885459701658128,
+   "air": true,
+   "back": true,
+   "low": {
+    "eye": 1,
+    "on": true
+   },
+   "after": {
+    "eye": 1.6,
+    "on": false
+   },
+   "both": {
+    "intent": {
+     "f": 1,
+     "r": 0
+    },
+    "v": {
+     "up": false,
+     "down": true,
+     "jump": false,
+     "fast": false
+    },
+    "meters": 1.680000000000001
+   },
+   "stickUp": {
+    "intent": {
+     "f": 0,
+     "r": 0
+    },
+    "v": {
+     "up": false,
+     "down": true,
+     "jump": false,
+     "fast": false
+    }
+   },
+   "keyLeft": true,
+   "padLeft": true,
+   "none": false,
+   "canceled": {
+    "v": {
+     "up": false,
+     "down": false,
+     "jump": false,
+     "fast": false
+    },
+    "on": false
+   },
+   "blurred": {
+    "v": {
+     "up": false,
+     "down": false,
+     "jump": false,
+     "fast": false
+    },
+    "on": false
+   }
+  },
+  "layout": [
+   {
+    "name": "390x844",
+    "canvas": [
+     374,
+     527
+    ],
+    "direction": "column",
+    "up": {
+     "x": 213,
+     "y": 543,
+     "size": [
+      48,
+      48
+     ]
+    },
+    "down": {
+     "x": 213,
+     "y": 599,
+     "size": [
+      48,
+      48
+     ]
+    },
+    "stick": {
+     "x": 269,
+     "y": 543,
+     "size": [
+      104,
+      104
+     ]
+    },
+    "inside": true,
+    "stickInside": true,
+    "presets": [
+     {
+      "id": "全体",
+      "inside": true
+     },
+     {
+      "id": "集落",
+      "inside": true
+     },
+     {
+      "id": "選んだ人へ",
+      "inside": true
+     },
+     {
+      "id": "btn-pov",
+      "inside": true
+     },
+     {
+      "id": "btn-pov-front",
+      "inside": true
+     }
+    ],
+    "overlaps": [],
+    "stickOverlaps": []
+   },
+   {
+    "name": "844x390",
+    "canvas": [
+     820,
+     61
+    ],
+    "direction": "row",
+    "up": {
+     "x": 607,
+     "y": 137,
+     "size": [
+      48,
+      48
+     ]
+    },
+    "down": {
+     "x": 663,
+     "y": 137,
+     "size": [
+      48,
+      48
+     ]
+    },
+    "stick": {
+     "x": 719,
+     "y": 81,
+     "size": [
+      104,
+      104
+     ]
+    },
+    "inside": true,
+    "stickInside": false,
+    "presets": [
+     {
+      "id": "全体",
+      "inside": true
+     },
+     {
+      "id": "集落",
+      "inside": true
+     },
+     {
+      "id": "選んだ人へ",
+      "inside": true
+     },
+     {
+      "id": "btn-pov",
+      "inside": true
+     },
+     {
+      "id": "btn-pov-front",
+      "inside": true
+     }
+    ],
+    "overlaps": [],
+    "stickOverlaps": [
+     [
+      "manual-stick",
+      "btn-status"
+     ]
+    ]
+   },
+   {
+    "name": "667x375",
+    "canvas": [
+     643,
+     46
+    ],
+    "direction": "row",
+    "up": {
+     "x": 430,
+     "y": 136,
+     "size": [
+      48,
+      34
+     ]
+    },
+    "down": {
+     "x": 486,
+     "y": 136,
+     "size": [
+      48,
+      34
+     ]
+    },
+    "stick": {
+     "x": 542,
+     "y": 66,
+     "size": [
+      104,
+      104
+     ]
+    },
+    "inside": true,
+    "stickInside": false,
+    "presets": [
+     {
+      "id": "全体",
+      "inside": false
+     },
+     {
+      "id": "集落",
+      "inside": false
+     },
+     {
+      "id": "選んだ人へ",
+      "inside": false
+     },
+     {
+      "id": "btn-pov",
+      "inside": false
+     },
+     {
+      "id": "btn-pov-front",
+      "inside": false
+     }
+    ],
+    "overlaps": [],
+    "stickOverlaps": [
+     [
+      "manual-stick",
+      "btn-status"
+     ]
+    ]
+   },
+   {
+    "name": "800x360",
+    "canvas": [
+     776,
+     31
+    ],
+    "direction": "row",
+    "up": {
+     "x": 563,
+     "y": 136,
+     "size": [
+      48,
+      19
+     ]
+    },
+    "down": {
+     "x": 619,
+     "y": 136,
+     "size": [
+      48,
+      19
+     ]
+    },
+    "stick": {
+     "x": 675,
+     "y": 51,
+     "size": [
+      104,
+      104
+     ]
+    },
+    "inside": true,
+    "stickInside": false,
+    "presets": [
+     {
+      "id": "全体",
+      "inside": false
+     },
+     {
+      "id": "集落",
+      "inside": false
+     },
+     {
+      "id": "選んだ人へ",
+      "inside": false
+     },
+     {
+      "id": "btn-pov",
+      "inside": false
+     },
+     {
+      "id": "btn-pov-front",
+      "inside": false
+     }
+    ],
+    "overlaps": [],
+    "stickOverlaps": [
+     [
+      "manual-stick",
+      "btn-status"
+     ]
+    ]
+   },
+   {
+    "name": "932x430",
+    "canvas": [
+     908,
+     101
+    ],
+    "direction": "row",
+    "up": {
+     "x": 695,
+     "y": 177,
+     "size": [
+      48,
+      48
+     ]
+    },
+    "down": {
+     "x": 751,
+     "y": 177,
+     "size": [
+      48,
+      48
+     ]
+    },
+    "stick": {
+     "x": 807,
+     "y": 121,
+     "size": [
+      104,
+      104
+     ]
+    },
+    "inside": true,
+    "stickInside": false,
+    "presets": [
+     {
+      "id": "全体",
+      "inside": true
+     },
+     {
+      "id": "集落",
+      "inside": true
+     },
+     {
+      "id": "選んだ人へ",
+      "inside": true
+     },
+     {
+      "id": "btn-pov",
+      "inside": true
+     },
+     {
+      "id": "btn-pov-front",
+      "inside": true
+     }
+    ],
+    "overlaps": [],
+    "stickOverlaps": [
+     [
+      "manual-stick",
+      "btn-status"
+     ],
+     [
+      "manual-stick",
+      "btn-filter"
+     ]
+    ]
+   },
+   {
+    "name": "390x844-max",
+    "canvas": [
+     374,
+     673
+    ],
+    "direction": "column",
+    "up": {
+     "x": 213,
+     "y": 649,
+     "size": [
+      48,
+      48
+     ]
+    },
+    "down": {
+     "x": 213,
+     "y": 705,
+     "size": [
+      48,
+      48
+     ]
+    },
+    "stick": {
+     "x": 269,
+     "y": 649,
+     "size": [
+      104,
+      104
+     ]
+    },
+    "inside": true,
+    "stickInside": true,
+    "presets": [
+     {
+      "id": "全体",
+      "inside": true
+     },
+     {
+      "id": "集落",
+      "inside": true
+     },
+     {
+      "id": "選んだ人へ",
+      "inside": true
+     },
+     {
+      "id": "btn-pov",
+      "inside": true
+     },
+     {
+      "id": "btn-pov-front",
+      "inside": true
+     }
+    ],
+    "overlaps": [],
+    "stickOverlaps": []
+   },
+   {
+    "name": "844x390-max",
+    "canvas": [
+     820,
+     209
+    ],
+    "direction": "row",
+    "up": {
+     "x": 607,
+     "y": 245,
+     "size": [
+      48,
+      48
+     ]
+    },
+    "down": {
+     "x": 663,
+     "y": 245,
+     "size": [
+      48,
+      48
+     ]
+    },
+    "stick": {
+     "x": 719,
+     "y": 189,
+     "size": [
+      104,
+      104
+     ]
+    },
+    "inside": true,
+    "stickInside": true,
+    "presets": [
+     {
+      "id": "全体",
+      "inside": true
+     },
+     {
+      "id": "集落",
+      "inside": true
+     },
+     {
+      "id": "選んだ人へ",
+      "inside": true
+     },
+     {
+      "id": "btn-pov",
+      "inside": true
+     },
+     {
+      "id": "btn-pov-front",
+      "inside": true
+     }
+    ],
+    "overlaps": [],
+    "stickOverlaps": [
+     [
+      "manual-stick",
+      "btn-filter"
+     ],
+     [
+      "manual-stick",
+      "btn-view-3d"
+     ],
+     [
+      "manual-stick",
+      "btn-maximize"
+     ]
+    ]
+   }
+  ],
+  "pcLayout": [
+   {
+    "name": "pc-1280x800",
+    "canvas": [
+     1256,
+     471
+    ],
+    "direction": "column",
+    "up": {
+     "x": 1099,
+     "y": 491,
+     "size": [
+      48,
+      48
+     ]
+    },
+    "down": {
+     "x": 1099,
+     "y": 547,
+     "size": [
+      48,
+      48
+     ]
+    },
+    "stick": {
+     "x": 1155,
+     "y": 491,
+     "size": [
+      104,
+      104
+     ]
+    },
+    "inside": true,
+    "stickInside": true,
+    "presets": [
+     {
+      "id": "全体",
+      "inside": true
+     },
+     {
+      "id": "集落",
+      "inside": true
+     },
+     {
+      "id": "選んだ人へ",
+      "inside": true
+     },
+     {
+      "id": "btn-pov",
+      "inside": true
+     },
+     {
+      "id": "btn-pov-front",
+      "inside": true
+     }
+    ],
+    "overlaps": [],
+    "stickOverlaps": []
+   },
+   {
+    "name": "pc-844x390",
+    "canvas": [
+     820,
+     61
+    ],
+    "direction": "column",
+    "up": {
+     "x": 663,
+     "y": 81,
+     "size": [
+      48,
+      48
+     ]
+    },
+    "down": {
+     "x": 663,
+     "y": 137,
+     "size": [
+      48,
+      48
+     ]
+    },
+    "stick": {
+     "x": 719,
+     "y": 81,
+     "size": [
+      104,
+      104
+     ]
+    },
+    "inside": false,
+    "stickInside": false,
+    "presets": [
+     {
+      "id": "全体",
+      "inside": true
+     },
+     {
+      "id": "集落",
+      "inside": true
+     },
+     {
+      "id": "選んだ人へ",
+      "inside": true
+     },
+     {
+      "id": "btn-pov",
+      "inside": true
+     },
+     {
+      "id": "btn-pov-front",
+      "inside": true
+     }
+    ],
+    "overlaps": [],
+    "stickOverlaps": [
+     [
+      "manual-stick",
+      "btn-status"
+     ]
+    ]
+   }
+  ],
+  "underColor": {
+   "front": [
+    4.1,
+    58.7,
+    66.2
+   ],
+   "down": [
+    1.2,
+    40.7,
+    45.1
+   ]
+  },
+  "rainMoon": {
+   "under": {
+    "applied": {
+     "rain": false,
+     "moon": false,
+     "under": 1
+    },
+    "under": {
+     "rain": false,
+     "moon": false,
+     "under": 1
+    },
+    "noTide": {
+     "rain": true,
+     "moon": true,
+     "under": 0
+    }
+   }
+  },
+  "underSea": {
+   "withSeaVsNoSea": 0.9999727949453009,
+   "frontOnlyVsNoSea": 0
+  },
+  "water": {
+   "start": {
+    "h": {
+     "z": 0.2365334794282825,
+     "eyeM": 1.6,
+     "crouch": 0,
+     "submerged": false,
+     "airborne": false,
+     "ground": -10.475258959706412,
+     "base": 0.2365334794282825,
+     "sea": 0.8365334794282825
+    },
+    "y": 1.8365334794282826,
+    "side": 0,
+    "under": 0
+   },
+   "dived": {
+    "h": {
+     "z": -2.650666520571719,
+     "eyeM": 1.6,
+     "crouch": 0,
+     "submerged": true,
+     "airborne": false,
+     "ground": -10.475258959706412,
+     "base": 0.2365334794282825,
+     "sea": 0.8365334794282825
+    },
+    "y": -1.0506665205717187,
+    "side": 2,
+    "under": 1
+   },
+   "held": {
+    "h": {
+     "z": -2.650666520571719,
+     "eyeM": 1.6,
+     "crouch": 0,
+     "submerged": true,
+     "airborne": false,
+     "ground": -10.475258959706412,
+     "base": 0.2365334794282825,
+     "sea": 0.8365334794282825
+    },
+    "y": -1.0506665205717187
+   },
+   "atTopHeld": {
+    "h": {
+     "z": 0.2365334794282825,
+     "eyeM": 1.6,
+     "crouch": 0,
+     "submerged": false,
+     "airborne": false,
+     "ground": -10.475258959706412,
+     "base": 0.2365334794282825,
+     "sea": 0.8365334794282825
+    },
+    "y": 1.8365334794282826
+   },
+   "up": {
+    "h": {
+     "z": 0.2365334794282825,
+     "eyeM": 1.6,
+     "crouch": 0,
+     "submerged": false,
+     "airborne": false,
+     "ground": -10.475258959706412,
+     "base": 0.2365334794282825,
+     "sea": 0.8365334794282825
+    },
+    "y": 1.8365334794282826,
+    "side": 0,
+    "under": 0
+   }
+  }
+ }
+}

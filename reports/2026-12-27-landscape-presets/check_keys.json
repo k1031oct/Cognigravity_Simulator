@@ -1,0 +1,167 @@
+{
+ "seed": 1598,
+ "part": "keys",
+ "seconds": 1208,
+ "passed": 7,
+ "failed": 0,
+ "results": [
+  {
+   "name": "上下の操作の直前と直後で状態が同じ（陸。拍は進めない）",
+   "ok": true,
+   "detail": {
+    "label": "陸",
+    "before": "3ca4510f1f3553cadbb78af2b0c377be5cbf56eefe5ec9a5643a852e9831dbe5",
+    "after": "3ca4510f1f3553cadbb78af2b0c377be5cbf56eefe5ec9a5643a852e9831dbe5",
+    "ticks": [
+     160,
+     160
+    ]
+   }
+  },
+  {
+   "name": "上下の操作の直前と直後で状態が同じ（陸の C。拍は進めない）",
+   "ok": true,
+   "detail": {
+    "label": "陸の C",
+    "before": "3ca4510f1f3553cadbb78af2b0c377be5cbf56eefe5ec9a5643a852e9831dbe5",
+    "after": "3ca4510f1f3553cadbb78af2b0c377be5cbf56eefe5ec9a5643a852e9831dbe5",
+    "ticks": [
+     160,
+     160
+    ]
+   }
+  },
+  {
+   "name": "上下の操作の直前と直後で状態が同じ（陸のタッチ。拍は進めない）",
+   "ok": true,
+   "detail": {
+    "label": "陸のタッチ",
+    "before": "3ca4510f1f3553cadbb78af2b0c377be5cbf56eefe5ec9a5643a852e9831dbe5",
+    "after": "3ca4510f1f3553cadbb78af2b0c377be5cbf56eefe5ec9a5643a852e9831dbe5",
+    "ticks": [
+     160,
+     160
+    ]
+   }
+  },
+  {
+   "name": "上下の操作の直前と直後で状態が同じ（水。拍は進めない）",
+   "ok": true,
+   "detail": {
+    "label": "水",
+    "before": "ebd0ddda92f160cf8c74abf719d7213545a84d1bd1adef284158d642ee7dbe52",
+    "after": "ebd0ddda92f160cf8c74abf719d7213545a84d1bd1adef284158d642ee7dbe52",
+    "ticks": [
+     180,
+     180
+    ]
+   }
+  },
+  {
+   "name": "上下の操作の直前と直後で状態が同じ（水の C。拍は進めない）",
+   "ok": true,
+   "detail": {
+    "label": "水の C",
+    "before": "ebd0ddda92f160cf8c74abf719d7213545a84d1bd1adef284158d642ee7dbe52",
+    "after": "ebd0ddda92f160cf8c74abf719d7213545a84d1bd1adef284158d642ee7dbe52",
+    "ticks": [
+     180,
+     180
+    ]
+   }
+  },
+  {
+   "name": "上下の操作の直前と直後で状態が同じ（水のタッチ。拍は進めない）",
+   "ok": true,
+   "detail": {
+    "label": "水のタッチ",
+    "before": "ebd0ddda92f160cf8c74abf719d7213545a84d1bd1adef284158d642ee7dbe52",
+    "after": "ebd0ddda92f160cf8c74abf719d7213545a84d1bd1adef284158d642ee7dbe52",
+    "ticks": [
+     180,
+     180
+    ]
+   }
+  },
+  {
+   "name": "画面のエラーがない",
+   "ok": true,
+   "detail": []
+  }
+ ],
+ "info": {
+  "fingerprint": {
+   "keys": {
+    "mode": "keys",
+    "pairs": [
+     {
+      "label": "陸",
+      "before": "3ca4510f1f3553cadbb78af2b0c377be5cbf56eefe5ec9a5643a852e9831dbe5",
+      "after": "3ca4510f1f3553cadbb78af2b0c377be5cbf56eefe5ec9a5643a852e9831dbe5",
+      "ticks": [
+       160,
+       160
+      ]
+     },
+     {
+      "label": "陸の C",
+      "before": "3ca4510f1f3553cadbb78af2b0c377be5cbf56eefe5ec9a5643a852e9831dbe5",
+      "after": "3ca4510f1f3553cadbb78af2b0c377be5cbf56eefe5ec9a5643a852e9831dbe5",
+      "ticks": [
+       160,
+       160
+      ]
+     },
+     {
+      "label": "陸のタッチ",
+      "before": "3ca4510f1f3553cadbb78af2b0c377be5cbf56eefe5ec9a5643a852e9831dbe5",
+      "after": "3ca4510f1f3553cadbb78af2b0c377be5cbf56eefe5ec9a5643a852e9831dbe5",
+      "ticks": [
+       160,
+       160
+      ]
+     },
+     {
+      "label": "水",
+      "before": "ebd0ddda92f160cf8c74abf719d7213545a84d1bd1adef284158d642ee7dbe52",
+      "after": "ebd0ddda92f160cf8c74abf719d7213545a84d1bd1adef284158d642ee7dbe52",
+      "ticks": [
+       180,
+       180
+      ]
+     },
+     {
+      "label": "水の C",
+      "before": "ebd0ddda92f160cf8c74abf719d7213545a84d1bd1adef284158d642ee7dbe52",
+      "after": "ebd0ddda92f160cf8c74abf719d7213545a84d1bd1adef284158d642ee7dbe52",
+      "ticks": [
+       180,
+       180
+      ]
+     },
+     {
+      "label": "水のタッチ",
+      "before": "ebd0ddda92f160cf8c74abf719d7213545a84d1bd1adef284158d642ee7dbe52",
+      "after": "ebd0ddda92f160cf8c74abf719d7213545a84d1bd1adef284158d642ee7dbe52",
+      "ticks": [
+       180,
+       180
+      ]
+     }
+    ],
+    "a": {
+     "tick": 180,
+     "motionTick": 64441,
+     "hash": "e4494c5c511ec5906984a3b29370681f318c5c3db173f55b7d4d3f8d7e75a0f2"
+    },
+    "depthM": 10.95650140861721,
+    "b": {
+     "tick": 190,
+     "motionTick": 68041,
+     "hash": "70ce0fcb9c278eb645583861a17f193699ea9a0a8db2b42e7915e67f5bec5e40"
+    },
+    "alive": true
+   }
+  }
+ }
+}

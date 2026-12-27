@@ -1,0 +1,34 @@
+{
+ "seed": 1598,
+ "part": "idle",
+ "seconds": 349,
+ "passed": 1,
+ "failed": 0,
+ "results": [
+  {
+   "name": "画面のエラーがない",
+   "ok": true,
+   "detail": []
+  }
+ ],
+ "info": {
+  "fingerprint": {
+   "idle": {
+    "mode": "idle",
+    "pairs": [],
+    "a": {
+     "tick": 180,
+     "motionTick": 64441,
+     "hash": "0e2586bcc16bee09126415e671fc8b6f2ce2ebdfbe9b67f600d4e904739f5573"
+    },
+    "depthM": 10.95650140861721,
+    "b": {
+     "tick": 190,
+     "motionTick": 68041,
+     "hash": "b68be051e624a426d9300dfa1f27f7d8e8b6e062becf8800efc5655213a025cb"
+    },
+    "alive": true
+   }
+  }
+ }
+}

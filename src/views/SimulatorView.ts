@@ -92,6 +92,8 @@ export class SimulatorView {
     this.manual = new ManualInput(
       $('manual-stick'),
       $('manual-stick-knob'),
+      $('btn-manual-up'),
+      $('btn-manual-down'),
       () => this.manualActive(),
       () => this.world3d?.povYaw() ?? null,
       (dx, dy) => {
@@ -469,7 +471,7 @@ export class SimulatorView {
     return { ...this.height.pose(), crouch, submerged, airborne, ...this.heightEnv(w, a), sea: seaAt(w, a.x, a.y) };
   }
 
-  /** 手動操作の行・高速・地図で置く・スティックの表示と押された状態 */
+  /** 手動操作の行・高速・地図で置く・スティックと上下ボタンの表示と押された状態 */
   private syncManual(): void {
     const id = this.viewModel.manualId();
     if (this.lastManualId !== null && id === null) {
@@ -485,7 +487,7 @@ export class SimulatorView {
     const btn = $('btn-manual');
     const on = id !== null;
     btn.textContent = !on ? '手動操作' : pov !== null && pov !== id ? `手動 #${id}→#${pov}` : `手動 #${id} 解除`;
-    const keys = '（Space ジャンプ・水中で上昇／Ctrl しゃがみ・水中で下降）';
+    const keys = '（Space ジャンプ・水中で上昇／Ctrl・C しゃがみ・水中で下降）';
     btn.title = !on ? 'プレイヤー視点の対象を手動で動かす' : (pov !== null && pov !== id ? `#${id} を解除して #${pov} を手動操作にする` : `#${id} の手動操作を解除して方針どおりに戻す`) + keys;
     btn.classList.toggle('is-on', on);
     btn.setAttribute('aria-pressed', String(on));
@@ -500,6 +502,7 @@ export class SimulatorView {
     fast.setAttribute('aria-pressed', String(this.manual.fastToggle));
     const stick = on && pov === id;
     $('manual-stick').classList.toggle('hidden', !stick);
+    $('manual-updown').classList.toggle('hidden', !stick);
     $('view-presets').classList.toggle('with-stick', stick);
     this.worldCanvas.style.cursor = this.placing ? 'crosshair' : '';
     this.syncManualPose();

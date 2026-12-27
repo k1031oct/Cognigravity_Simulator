@@ -71,6 +71,12 @@
           <div id="manual-stick-knob" class="manual-stick-knob"></div>
         </div>
 
+        <!-- 手動操作の上下ボタン（押している間だけ。スティックの左に、同じ条件で出す） -->
+        <div id="manual-updown" class="manual-updown hidden">
+          <button type="button" id="btn-manual-up" class="manual-updown-btn" title="上（ジャンプ・水中で上昇）" aria-label="上（ジャンプ・水中で上昇）" tabindex="-1">▲</button>
+          <button type="button" id="btn-manual-down" class="manual-updown-btn" title="下（しゃがみ・水中で下降）" aria-label="下（しゃがみ・水中で下降）" tabindex="-1">▼</button>
+        </div>
+
         <!-- 3D の視点プリセット（3D 表示中だけ） -->
         <div id="view-presets" class="hidden absolute left-2 right-16 bottom-2 z-20 flex flex-wrap-reverse gap-2">
           <button type="button" data-preset="world" class="overlay-btn overlay-btn-wide" title="全体を見る">全体</button>

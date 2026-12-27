@@ -1,0 +1,14 @@
+# 生き残りの区間（創世の世界を何も強制せず進める。脅威も人も取り除かない）
+  seed 4242：創世の民220人（highlander 110・abyssal 110・human 0。住人 220人）。長老の年齢/寿命 0.200000・N0=300423拍・N=300480拍（3.43年）
+     最も早い種族：highlander（創世の民110人、うち開始の時点にいる110人）。いちばん早く届く人は id 27・寿命 1502115拍。期限 300480拍・予算 4800拍
+     240拍（1日）：人口 highlander 115・abyssal 136・human 0 ｜ 生きている創世の民 highlander 109・abyssal 110・human 0 ｜ 領域の住人 54・28・27・26・20・15・13・10・8・6 ｜ 4e3e7224f08aa354
+     480拍（2日）：人口 highlander 115・abyssal 151・human 0 ｜ 生きている創世の民 highlander 99・abyssal 110・human 0 ｜ 領域の住人 53・34・30・26・22・21・12・11・8・5・5 ｜ 908751f12a6871f4
+     720拍（3日）：人口 highlander 105・abyssal 163・human 0 ｜ 生きている創世の民 highlander 79・abyssal 110・human 0 ｜ 領域の住人 45・34・33・29・22・22・16・14・9・4・3 ｜ c99f37e013deb248
+     960拍（4日）：人口 highlander 102・abyssal 175・human 0 ｜ 生きている創世の民 highlander 68・abyssal 110・human 0 ｜ 領域の住人 42・38・35・32・24・22・22・17・7・3・2 ｜ bc679fbb1225fd06
+     1200拍（5日）：人口 highlander 96・abyssal 186・human 0 ｜ 生きている創世の民 highlander 52・abyssal 110・human 0 ｜ 領域の住人 41・37・35・34・30・23・23・19・5・2 ｜ 00161f4fa9162863
+     1440拍（6日）：人口 highlander 96・abyssal 190・human 0 ｜ 生きている創世の民 highlander 45・abyssal 110・human 0 ｜ 領域の住人 42・37・34・31・30・25・23・20・9・3・2 ｜ cf5200315dac1354
+     1680拍（7日）：人口 highlander 97・abyssal 194・human 0 ｜ 生きている創世の民 highlander 41・abyssal 110・human 0 ｜ 領域の住人 42・37・35・33・28・26・24・20・9・3・2 ｜ f105ec31b1670782
+     1920拍（8日）：人口 highlander 91・abyssal 199・human 0 ｜ 生きている創世の民 highlander 33・abyssal 110・human 0 ｜ 領域の住人 43・37・36・30・27・25・24・21・10・2・2 ｜ 3b36a9cfb8285d50
+     2160拍（9日）：人口 highlander 91・abyssal 203・human 0 ｜ 生きている創世の民 highlander 26・abyssal 110・human 0 ｜ 領域の住人 43・38・37・28・28・25・21・21・15 ｜ 2d67286f9e7b2c29
+     2400拍（10日）：人口 highlander 90・abyssal 207・human 0 ｜ 生きている創世の民 highlander 21・abyssal 110・human 0 ｜ 領域の住人 43・39・37・32・29・25・23・17・12 ｜ d9924e207d2a455d
+     2640拍（11日）：人口 highlander 90・abyssal 211・human 0 ｜ 生きている創世の民 highlander 13・abyssal 110・human 0 ｜ 領域の住人 46・39・37・36・29・27・23・15・11 ｜ e96babd26600fc61

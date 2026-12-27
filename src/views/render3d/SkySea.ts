@@ -23,6 +23,10 @@ const SHADOW_PX = 2048;
 const DEPTH_FINE = 4;
 /** 嵐の雨・飛沫の筋の数（カメラの見ている所のまわりに散らし、嵐の升の上だけ出す） */
 const STREAKS = 3200;
+/** 水の色：海の浅い色と、深い色を浅い色へ WATER_LIFT だけ寄せた色に掛けて、少しだけ青緑へ寄せる（見た目の候補値） */
+const WATER_UP = new THREE.Color().setRGB(0.6, 1.3, 1.45);
+const WATER_DOWN = new THREE.Color().setRGB(0.6, 1.05, 1.2);
+const WATER_LIFT = 0.3;
 
 const lerpColor = (out: THREE.Color, a: string, b: string, t: number): THREE.Color => out.set(a).lerp(new THREE.Color(b), Math.max(0, Math.min(1, t)));
 const smooth = (a: number, b: number, v: number): number => {
@@ -102,6 +106,12 @@ export class SkySea {
     /** 雨の筋を散らす範囲：中心 x・z と半幅（m） */
     uRain: { value: new THREE.Vector3(0, 0, 100) },
   };
+
+  /** 潮の表示・目が水の中か・水の上なら雨の筋と月を出すか */
+  private tide = true;
+  private under = false;
+  private rainOn = false;
+  private moonOn = false;
 
   constructor(private readonly scene: THREE.Scene, private readonly shared: SharedUniforms) {
     const uniforms = { ...shared, ...this.own };
@@ -195,6 +205,12 @@ void main() {
   col = mix(col, (uHorizon * .8 + uSunCol * .16) * 1.05, foam * .75);
   float a = mix(1. - exp(-max(depth, 0.) * .55), 1., fres);
   a = max(clamp(a, .0, .97), foam * .8) * smoothstep(-.12, .04, depth);
+  if (uUnder > .5) {
+    /* 下から見た海面：真上の丸い窓は空が透けて明るく、外は水の色を映す。波で縁と明るさが揺れる（見た目の候補値） */
+    float win = smoothstep(.6, .8, dot(v, n));
+    col = mix(uWaterUp, mix(uHorizon, uZenith, .4) + uSunCol * .1, win) * clamp(1. + (n.x - n.z) * 1.2, .6, 1.4);
+    a = .97 * smoothstep(-.12, .04, depth);
+  }
   gl_FragColor = vec4(cgFog(cameraPosition, vWPos, col), a);
   ${SCREEN_OUT}
 }`,
@@ -312,8 +328,9 @@ void main() {
     u.uWind.value = Math.max(0, Math.min(1, (s.sea.waveM - 0.2) / 1.8));
     u.uSea.value = on.tide ? s.sea.level : -1e4;
     u.uSize.value = sizeM;
+    this.tide = on.tide;
     this.sea.visible = on.tide;
-    this.rain.visible = storm > 0;
+    this.rainOn = storm > 0;
     this.applyFields(s, on.tide);
 
     // 月：欠け方は月齢で描き、沈んでいれば見せない。霧で霞む
@@ -323,7 +340,8 @@ void main() {
       paintMoon(ctx, 128, 128, 116, sky.moonPhase);
       this.moonTexture.needsUpdate = true;
     }
-    this.moon.visible = on.night && sky.moonAltitude > -2;
+    this.moonOn = on.night && sky.moonAltitude > -2;
+    this.showDry();
     const mat = this.moon.material as THREE.SpriteMaterial;
     mat.opacity = Math.max(0.12, (1 - 0.8 * mist) * (1 - 0.75 * day));
     dirOf(this.moonDir, sky.moonAltitude, sky.moonAzimuth);
@@ -433,10 +451,28 @@ void main() {
     return moved || resized;
   }
 
-  /** 目が水の下にある時は、海面を裏からも描く（水の上では表だけ） */
-  setUnderwater(on: boolean): void {
+  /**
+   * sea は目が水の下にある時の、その所の海面の高さ（m。水の上なら null）。
+   * 水の下では海面を裏からも描き（水の上では表だけ）、水の色を付ける（潮を隠している時は付けない）
+   */
+  setUnderwater(sea: number | null): void {
     const m = this.sea.material as THREE.ShaderMaterial;
-    m.side = on ? THREE.DoubleSide : THREE.FrontSide;
+    m.side = sea !== null ? THREE.DoubleSide : THREE.FrontSide;
+    this.under = sea !== null && this.tide;
+    const u = this.shared;
+    u.uUnder.value = this.under ? 1 : 0;
+    if (this.under) {
+      u.uEyeSea.value = sea!;
+      u.uWaterUp.value.copy(this.own.uShallow.value).multiply(WATER_UP);
+      u.uWaterDown.value.copy(this.own.uDeep.value).lerp(this.own.uShallow.value, WATER_LIFT).multiply(WATER_DOWN);
+    }
+    this.showDry();
+  }
+
+  /** 霧をかけていない雨の筋と月は、水の中では隠す */
+  private showDry(): void {
+    this.rain.visible = this.rainOn && !this.under;
+    this.moon.visible = this.moonOn && !this.under;
   }
 
   /** 影を落とすか（重い機械では切る） */
