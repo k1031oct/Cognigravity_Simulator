@@ -215,8 +215,9 @@ async function touches(p) {
     return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
   };
   return {
-    async down(finger, sel) {
-      active.set(finger, { ...(await center(sel)), id: finger });
+    // point を渡すと、要素の中心ではなくその座標に置く
+    async down(finger, sel, point) {
+      active.set(finger, { ...(point ?? (await center(sel))), id: finger });
       await send('touchStart');
     },
     async move(finger, dx, dy) {
@@ -566,16 +567,77 @@ async function frontTap(p, t, name) {
   });
 }
 
+/** 手動操作中に、中心がいちばん上にない視点の切り替えボタン（記録だけ。解除の行が前にあるので重なる所がある） */
+const coveredPresets = (p) =>
+  p.evaluate(() =>
+    [...document.querySelectorAll('#view-presets > button')]
+      .filter((el) => el.getClientRects().length > 0)
+      .flatMap((el) => {
+        const b = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+        return el.contains(hit) ? [] : [{ id: el.id || el.textContent.trim().slice(0, 12), hit: hit?.id || hit?.tagName || null }];
+      })
+  );
+
+/** 「解除」を本物のタッチで押して手動操作が外れるのを見てから、click() で手動操作に戻す。point は押す座標（省くと中心） */
+async function releaseAndRestore(p, t, id, point) {
+  const wait60 = (fn, arg) => p.waitForFunction(fn, arg, { timeout: 60000, polling: 50 }).then(() => true, () => false);
+  await t.down(1, '#btn-manual', point);
+  await t.up(1);
+  const released = await wait60(() => window.__cgView.manual().id === null);
+  await p.evaluate(() => document.getElementById('btn-manual').click());
+  const restored = await wait60((i) => window.__cgView.manual().id === i && !document.getElementById('manual-updown').classList.contains('hidden'), id);
+  await p.evaluate(() => document.activeElement && document.activeElement.blur());
+  return { released, restored };
+}
+
+/** 解除ボタン：中心でいちばん上にあり、本物のタッチで手動操作が外れる（外した後は手動操作に戻す） */
+async function releaseTap(p, t, name, id) {
+  const covered = await coveredPresets(p);
+  const top = await p.evaluate(() => {
+    const b = document.getElementById('btn-manual').getBoundingClientRect();
+    return document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.id ?? null;
+  });
+  const r = await releaseAndRestore(p, t, id);
+  check(`${name}：「解除」は中心でいちばん上にあり、タッチで手動操作が外れる`, top === 'btn-manual' && r.released && r.restored, { top, ...r, coveredPresets: covered });
+}
+
+/**
+ * 解除ボタンが下で切れる低さ：幾何学的な中心はキャンバスの外なので、そこは判定せず記録だけして、
+ * 見えている部分の中心への本物のタッチで手動操作が外れることを見る。戻り値は置き場所の行に残す記録
+ */
+async function releaseTapClipped(p, t, name, id) {
+  const covered = await coveredPresets(p);
+  const seen = await p.evaluate(() => {
+    const rect = (el) => {
+      const b = el.getBoundingClientRect();
+      return { l: b.left, t: b.top, r: b.right, b: b.bottom };
+    };
+    const button = rect(document.getElementById('btn-manual'));
+    const canvas = rect(document.getElementById('world-canvas-container'));
+    const hit = document.elementFromPoint((button.l + button.r) / 2, (button.t + button.b) / 2);
+    const visible = { l: Math.max(button.l, canvas.l), t: Math.max(button.t, canvas.t), r: Math.min(button.r, canvas.r), b: Math.min(button.b, canvas.b) };
+    return { button, canvas, centerHit: hit?.id || hit?.tagName || null, visible };
+  });
+  const v = seen.visible;
+  const r = await releaseAndRestore(p, t, id, { x: (v.l + v.r) / 2, y: (v.t + v.b) / 2 });
+  check(`${name}：「解除」の見えている部分の中心へのタッチで手動操作が外れる`, v.l < v.r && v.t < v.b && r.released && r.restored, { visible: v, ...r });
+  return { ...seen, coveredPresets: covered };
+}
+
 /**
  * スマホの縦と横（通常の表示と最大化）：上下ボタンは 2 つともキャンバスの中にあり、スティック・視点プリセット・他のボタンと
  * 重ならない。縦はスティックの左に縦 2 段（上下がスティックと揃う）、横はスティックの左に横 1 列（下がスティックと揃う）。
  * 横の通常の表示ではスティックがキャンバスの上で切れる（上下ボタンより前からある）ので、スティックが中かは info に残すだけ。
  * スティックと右の列の重なりも同じく info に残す。通常の表示では実際に押せるかも見る。
  * 通常の表示の 844x390・667x375・800x360 は、視点の切り替えボタンが 1 行でキャンバスの中にあることも見る。
- * 低い 667x375・800x360 は上下ボタンの押しやすさと重なりも見て、667x375 は「正面」も押す。568x320・932x430 は記録だけする
+ * 低い 667x375・800x360 は上下ボタンの押しやすさと重なりも見て、「正面」も押す。800x360 は上下ボタンの高さが 25px であることも見る。
+ * 通常の表示の 844x390・667x375 は「解除」が中心でいちばん上にあってタッチで外れることを、「解除」が切れる 800x360 は
+ * 見えている部分へのタッチで外れることを見る（どれも外した後は手動操作に戻す）。568x320・932x430 は記録だけする
  */
 async function layout(p) {
   const small = p.viewportSize();
+  const { id } = await manual(p);
   const maximize = () => p.evaluate(() => document.getElementById('btn-maximize').click());
   const resize = async (width, height) => {
     await p.setViewportSize({ width, height });
@@ -604,6 +666,7 @@ async function layout(p) {
       if (!max) {
         if (width > height) presetRow(name, r);
         await pressable(p, t, name);
+        if (width === 844) await releaseTap(p, t, name, id);
       }
     }
     if (!max)
@@ -618,7 +681,13 @@ async function layout(p) {
         presetRow(g.name, r);
         check(`${g.name}：上下ボタンはキャンバスの中にあり、ボタン・スティック・プリセットと重ならない`, r.inside && r.overlaps.length === 0, { up: size(r.up), down: size(r.down), inside: r.inside, overlaps: r.overlaps });
         await pressable(p, t, g.name);
-        if (width === 667) await frontTap(p, t, g.name);
+        await frontTap(p, t, g.name);
+        if (width === 667) await releaseTap(p, t, g.name, id);
+        if (width === 800) {
+          check(`${g.name}：上下ボタンの高さは 25px`, [r.up, r.down].every((a) => near(a.b - a.t, 25, 1)), { up: size(r.up), down: size(r.down) });
+          g.release = await releaseTapClipped(p, t, g.name, id);
+          console.log(`INFO ${g.name} 解除 ${JSON.stringify(g.release)}`);
+        }
       }
   }
   await maximize();
