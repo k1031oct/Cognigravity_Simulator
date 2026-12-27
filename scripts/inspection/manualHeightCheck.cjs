@@ -652,28 +652,38 @@ async function worldTownOutsidePov(p, t, name, id) {
   };
   await tap('world');
   const left = await wait60(() => window.__cgView.pov() === null);
-  await frames(p);
-  await p.screenshot({ path: join(outDir, `outside-${name}.png`) });
-  const covered = await coveredPresets(p);
-  for (const [preset, label] of [['town', '集落'], ['world', '全体']]) {
-    const before = await p.evaluate((s) => {
-      const el = document.querySelector(s);
-      const b = el.getBoundingClientRect();
-      window.__pressed = [];
-      document.getElementById('view-presets').addEventListener('click', (e) => window.__pressed.push(e.target.closest('[data-preset]')?.dataset.preset ?? null), { once: true, capture: true });
-      return {
-        pov: window.__cgView.pov()?.id ?? null,
-        manual: window.__cgView.manual().id,
-        bar: document.getElementById('manual-bar').getClientRects().length > 0,
-        rect: [b.left, b.top, b.width, b.height],
-        top: el.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)),
-      };
-    }, sel(preset));
-    await tap(preset);
-    const reached = await wait60((k) => window.__pressed.length === 1 && window.__pressed[0] === k, preset);
+  // 停止中は、視点を離れてもボタンの表示が次の更新まで視点中のまま残る。その間と、更新した後の両方で見る。
+  // 更新は表示フィルターの開け閉めで起こす（世界の状態は変えない）
+  for (const synced of [false, true]) {
+    if (synced)
+      await p.evaluate(() => {
+        document.getElementById('btn-filter').click();
+        document.getElementById('btn-filter').click();
+      });
     await frames(p);
-    const still = (await manual(p)).id === id;
-    check(`${name}：プレイヤー視点の外で手動操作中、「${label}」は中心でいちばん上にあり、タッチが届く`, left && before.pov === null && before.manual === id && before.bar && before.top && reached && still, { ...before, reached, still, coveredPresets: covered });
+    await p.screenshot({ path: join(outDir, `outside-${synced ? 'synced' : 'stale'}-${name}.png`) });
+    const covered = await coveredPresets(p);
+    for (const [preset, label] of [['town', '集落'], ['world', '全体']]) {
+      const before = await p.evaluate((s) => {
+        const el = document.querySelector(s);
+        const b = el.getBoundingClientRect();
+        window.__pressed = [];
+        document.getElementById('view-presets').addEventListener('click', (e) => window.__pressed.push(e.target.closest('[data-preset]')?.dataset.preset ?? null), { once: true, capture: true });
+        return {
+          pov: window.__cgView.pov()?.id ?? null,
+          manual: window.__cgView.manual().id,
+          shownAsPov: document.getElementById('btn-pov').classList.contains('is-on') || document.getElementById('view-presets').classList.contains('with-stick'),
+          bar: document.getElementById('manual-bar').getClientRects().length > 0,
+          rect: [b.left, b.top, b.width, b.height],
+          top: el.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)),
+        };
+      }, sel(preset));
+      await tap(preset);
+      const reached = await wait60((k) => window.__pressed.length === 1 && window.__pressed[0] === k, preset);
+      await frames(p);
+      const still = (await manual(p)).id === id;
+      check(`${name}：プレイヤー視点の外で手動操作中（${synced ? '表示の更新後' : '離れた直後'}）、「${label}」は中心でいちばん上にあり、タッチが届く`, left && (!synced || !before.shownAsPov) && before.pov === null && before.manual === id && before.bar && before.top && reached && still, { ...before, reached, still, coveredPresets: covered });
+    }
   }
   await p.evaluate((i) => {
     document.getElementById('btn-pov').click();
