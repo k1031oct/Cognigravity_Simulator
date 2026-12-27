@@ -317,6 +317,8 @@ export class WorldAgent {
   public saltLevel = 0;
   /** 海の民：浅瀬の鉱脈がいっぱいで潮珀を吐き出せなかった最後のティック（排出の滞り。NativeProblems） */
   public shedBlockedTick = -9999;
+  /** 海の民の本人の記憶：この越境の間に、吐こうとして結節がいっぱいで吐けなかった浅瀬の場所（PlaceCapacity.capacityPlaceOf）。吐けた場所は消し、次の越境に出る時に忘れる（BandStages.shedAmber） */
+  public fullShallows: number[] = [];
   public etherealness = 0;
   public isMute = false;
 
