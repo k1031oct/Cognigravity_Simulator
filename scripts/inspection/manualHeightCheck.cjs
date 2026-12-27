@@ -5,7 +5,9 @@
  * CDP で本物のタッチを送って確かめる。水の中の色（uniform と画素）・雨の筋と月・ボタンの置き場所も見る。
  * 世界の状態ハッシュで、上下の操作が世界に書かないことも見る。
  *
- * 使い方: npx vite build && node scripts/inspection/manualHeightCheck.cjs <出力ディレクトリ>（失敗があれば終了コード 1）
+ * 使い方: npx vite build && node scripts/inspection/manualHeightCheck.cjs <出力ディレクトリ> [部分]（失敗があれば終了コード 1）
+ * 部分は flow・layout・none・idle・keys のどれか。省くと全部（layout は flow の中で見る）。部分ごとに出力先とポート
+ * （環境変数 MANUAL_CHECK_PORT。既定は 4197）を分ければ同時に走らせられる。状態ハッシュの比べは、比べる 2 つを走らせた時だけする
  */
 const { spawn, spawnSync } = require('node:child_process');
 const { mkdirSync, writeFileSync } = require('node:fs');
@@ -15,9 +17,15 @@ const { HASH_IN_PAGE, stepBeats } = require('./hashInPage.cjs');
 
 const outDir = resolve(process.argv[2] || 'reports/manual-height');
 mkdirSync(outDir, { recursive: true });
-const PORT = 4197;
+const PORT = Number(process.env.MANUAL_CHECK_PORT || 4197);
 const URL = `http://localhost:${PORT}/`;
 const SEED = 1598;
+const PARTS = ['flow', 'layout', 'none', 'idle', 'keys'];
+const PART = process.argv[3] || null;
+if (PART !== null && !PARTS.includes(PART)) {
+  console.error(`部分は ${PARTS.join('・')} のどれか: ${PART}`);
+  process.exit(2);
+}
 /** ソフトウェア描画は 1 コマに数秒かかることがある。待ちは時間ではなくコマと状態で決め、上限は長く取る */
 const LONG = 600000;
 /** 投入する拍と、その後に進める拍（投入した直後の #232 は描く窓の少し西にいて視点に入れない。60 拍後には窓の中） */
@@ -42,8 +50,8 @@ function groundGrid() {
 const errors = [];
 const t0 = Date.now();
 const log = (m) => console.log(`... ${Math.round((Date.now() - t0) / 1000)} 秒 ${m}`);
-async function openPage(browser) {
-  const page = await browser.newPage({ viewport: { width: 720, height: 480 }, hasTouch: true });
+async function openPage(browser, hasTouch = true) {
+  const page = await browser.newPage({ viewport: { width: 720, height: 480 }, hasTouch });
   page.setDefaultTimeout(LONG);
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -76,8 +84,8 @@ async function enterPov(p, id) {
 }
 
 /** 世界を作り、100 拍で 2 人を投入して 60 拍進め、3D の 1 人目の視点に入る */
-async function setup(browser) {
-  const p = await openPage(browser);
+async function setup(browser, hasTouch = true) {
+  const p = await openPage(browser, hasTouch);
   await p.fill('#seed-input', String(SEED));
   await p.click('#btn-reset');
   if ((await p.textContent('#btn-reset')).includes('本当に')) await p.click('#btn-reset');
@@ -440,52 +448,170 @@ async function landTouch(p, t, stick = true) {
   return { rise, air: tap.some((s) => s.air), back, low, after, both, stickUp, keyLeft, padLeft, none, canceled, blurred };
 }
 
+/** 上下ボタン・スティック・視点プリセット・キャンバスの置き場所を画面から読む */
+const readLayout = (p) =>
+  p.evaluate(() => {
+    const rect = (el) => {
+      const b = el.getBoundingClientRect();
+      return { id: el.id || el.textContent.trim().slice(0, 12), l: b.left, t: b.top, r: b.right, b: b.bottom };
+    };
+    const shown = (el) => el.getClientRects().length > 0;
+    const mine = ['btn-manual-up', 'btn-manual-down'].map((i) => rect(document.getElementById(i)));
+    const stick = rect(document.getElementById('manual-stick'));
+    const box = rect(document.getElementById('world-canvas-container'));
+    const others = [...document.querySelectorAll('button')].filter((b) => shown(b) && !b.classList.contains('manual-updown-btn')).map(rect);
+    const presets = [...document.querySelectorAll('#view-presets > button')].filter(shown).map(rect);
+    const hit = (a, b) => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
+    const pairs = (as, bs) => as.flatMap((a) => bs.filter((b) => hit(a, b)).map((b) => [a.id, b.id]));
+    const overlaps = [...pairs(mine, others), ...pairs(mine, [stick]), ...pairs(presets, [stick])];
+    const within = (a) => a.l >= box.l && a.t >= box.t && a.r <= box.r && a.b <= box.b;
+    return {
+      up: mine[0],
+      down: mine[1],
+      stick,
+      overlaps,
+      inside: mine.every(within),
+      stickInside: within(stick),
+      presets: presets.map((a) => ({ id: a.id, inside: within(a) })),
+      canvasW: Math.round(box.r - box.l),
+      canvasH: Math.round(box.b - box.t),
+      stickOverlaps: pairs([stick], others),
+      coarse: matchMedia('(pointer: coarse)').matches,
+      direction: getComputedStyle(document.getElementById('manual-updown')).flexDirection,
+    };
+  });
+const size = (a) => [Math.round((a.r - a.l) * 10) / 10, Math.round((a.b - a.t) * 10) / 10];
+const geometry = (name, r) => ({
+  name,
+  canvas: [r.canvasW, r.canvasH],
+  direction: r.direction,
+  up: { x: r.up.l, y: r.up.t, size: size(r.up) },
+  down: { x: r.down.l, y: r.down.t, size: size(r.down) },
+  stick: { x: r.stick.l, y: r.stick.t, size: size(r.stick) },
+  inside: r.inside,
+  stickInside: r.stickInside,
+  presets: r.presets,
+  overlaps: r.overlaps,
+  stickOverlaps: r.stickOverlaps,
+});
+
+/** 通常の表示で：ボタンの中心と四隅の内側でボタンがいちばん上にあり、本物のタッチで ▲ は跳んで着地、▼ はしゃがんで立つ */
+async function pressable(p, t, name) {
+  const top = await p.evaluate(() =>
+    ['btn-manual-up', 'btn-manual-down'].map((id) => {
+      const el = document.getElementById(id);
+      const b = el.getBoundingClientRect();
+      // 角は丸い（半径 12px）ので、丸みの内側になる 6px 入った所を見る
+      const d = 6;
+      const points = [[b.left + b.width / 2, b.top + b.height / 2], [b.left + d, b.top + d], [b.right - d, b.top + d], [b.left + d, b.bottom - d], [b.right - d, b.bottom - d]];
+      return { id, hits: points.map(([x, y]) => document.elementFromPoint(x, y)?.id ?? null) };
+    })
+  );
+  check(`${name}：上下ボタンは中心と四隅の内側でいちばん上にある`, top.every((x) => x.hits.every((h) => h === x.id)), top);
+
+  const wait60 = (fn) => p.waitForFunction(fn, undefined, { timeout: 60000, polling: 50 }).then(() => true, () => false);
+  const ys = await record(
+    p,
+    async () => {
+      await t.down(1, '#btn-manual-up');
+      await t.up(1);
+      await frames(p, 2);
+    },
+    landed(p)
+  );
+  const air = ys.some((s) => s.air);
+  check(`${name}：▲ のタッチで跳んで着地する`, air && !(await manual(p)).height.airborne, { air });
+  await t.down(1, '#btn-manual-down');
+  const crouched = await wait60(() => window.__cgView.manual().height.crouch === 1);
+  await t.up(1);
+  const stood = await wait60(() => window.__cgView.manual().height.crouch === 0);
+  check(`${name}：▼ のタッチでしゃがみ、離すと立つ`, crouched && stood, { crouched, stood });
+}
+
 /**
- * スマホの縦と横（通常の表示と最大化）：上下ボタンが、スティック・視点プリセット・他のボタンと重ならない。
- * 横の通常の表示はキャンバスが上下ボタンより低く切れるので、キャンバスの中に収まるかは高さが足りる時だけ見る。
- * スティックと右の列の重なりは上下ボタンより前からある並びなので、数えずに info に残す
+ * スマホの縦と横（通常の表示と最大化）：上下ボタンは 2 つともキャンバスの中にあり、スティック・視点プリセット・他のボタンと
+ * 重ならない。縦はスティックの左に縦 2 段（上下がスティックと揃う）、横はスティックの左に横 1 列（下がスティックと揃う）。
+ * 横の通常の表示ではスティックがキャンバスの上で切れる（上下ボタンより前からある）ので、スティックが中かは info に残すだけ。
+ * スティックと右の列の重なりも同じく info に残す。通常の表示では実際に押せるかも見る。他の横長の大きさは記録だけする
  */
 async function layout(p) {
   const small = p.viewportSize();
   const maximize = () => p.evaluate(() => document.getElementById('btn-maximize').click());
+  const resize = async (width, height) => {
+    await p.setViewportSize({ width, height });
+    await frames(p, 3);
+  };
+  const t = await touches(p);
   const rows = [];
   for (const max of [false, true]) {
     if (max) await maximize();
     for (const [width, height] of [[390, 844], [844, 390]]) {
-      await p.setViewportSize({ width, height });
-      await frames(p, 3);
-      const r = await p.evaluate(() => {
-        const rect = (el) => {
-          const b = el.getBoundingClientRect();
-          return { id: el.id || el.textContent.trim().slice(0, 12), l: b.left, t: b.top, r: b.right, b: b.bottom };
-        };
-        const shown = (el) => el.getClientRects().length > 0;
-        const mine = ['btn-manual-up', 'btn-manual-down'].map((i) => rect(document.getElementById(i)));
-        const stick = rect(document.getElementById('manual-stick'));
-        const box = rect(document.getElementById('world-canvas-container'));
-        const others = [...document.querySelectorAll('button')].filter((b) => shown(b) && !b.classList.contains('manual-updown-btn')).map(rect);
-        const presets = [...document.querySelectorAll('#view-presets > button')].filter(shown).map(rect);
-        const hit = (a, b) => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
-        const pairs = (as, bs) => as.flatMap((a) => bs.filter((b) => hit(a, b)).map((b) => [a.id, b.id]));
-        const overlaps = [...pairs(mine, others), ...pairs(mine, [stick]), ...pairs(presets, [stick])];
-        const inside = [...mine, stick].every((a) => a.l >= box.l && a.t >= box.t && a.r <= box.r && a.b <= box.b);
-        return { up: mine[0], down: mine[1], stick, overlaps, inside, canvasH: Math.round(box.b - box.t), stickOverlaps: pairs([stick], others) };
-      });
+      await resize(width, height);
+      const r = await readLayout(p);
       const name = `${width}x${height}${max ? '-max' : ''}`;
       await p.screenshot({ path: join(outDir, `layout-${name}.png`) });
-      const size = (a) => [Math.round(a.r - a.l), Math.round(a.b - a.t)];
-      rows.push({ name, canvasH: r.canvasH, inside: r.inside, stickOverlaps: r.stickOverlaps });
+      rows.push(geometry(name, r));
+      const is48 = (a) => size(a).every((v) => near(v, 48, 0.5));
+      const placed =
+        width < height
+          ? near(r.up.l, r.down.l, 0.5) && r.up.b <= r.down.t && near(r.up.t, r.stick.t, 0.5) && near(r.down.b, r.stick.b, 0.5) && r.up.r <= r.stick.l
+          : near(r.up.t, r.down.t, 0.5) && near(r.up.b, r.down.b, 0.5) && r.up.r <= r.down.l && r.down.r <= r.stick.l && near(r.down.b, r.stick.b, 0.5);
       check(
-        `${name}：上下ボタンは 48px でスティックの左に揃い、ボタン・スティック・プリセットと重ならない`,
-        r.overlaps.length === 0 && (r.canvasH < 120 || r.inside) && near(r.up.t, r.stick.t, 0.5) && near(r.down.b, r.stick.b, 0.5) && r.up.r <= r.stick.l,
-        { up: size(r.up), down: size(r.down), canvasH: r.canvasH, inside: r.inside, overlaps: r.overlaps }
+        `${name}：上下ボタンは 48px で${width < height ? '縦 2 段' : '横 1 列'}にスティックの左に揃い、キャンバスの中にあって、ボタン・スティック・プリセットと重ならない`,
+        r.coarse && r.overlaps.length === 0 && r.inside && is48(r.up) && is48(r.down) && placed,
+        { up: size(r.up), down: size(r.down), canvasH: r.canvasH, inside: r.inside, coarse: r.coarse, overlaps: r.overlaps }
       );
+      if (!max) await pressable(p, t, name);
     }
+    if (!max)
+      for (const [width, height] of [[667, 375], [800, 360], [932, 430]]) {
+        await resize(width, height);
+        const g = geometry(`${width}x${height}`, await readLayout(p));
+        await p.screenshot({ path: join(outDir, `layout-${g.name}.png`) });
+        rows.push(g);
+        console.log(`INFO ${g.name} ${JSON.stringify(g)}`);
+      }
   }
   await maximize();
   await p.setViewportSize(small);
   await frames(p, 2);
   return rows;
+}
+
+/** マウスの PC（タッチなし）は、横長でも pointer: coarse でなく、上下ボタンは縦 2 段のまま */
+async function pcLayout(browser) {
+  const { p, id } = await setup(browser, false);
+  await p.click('#btn-manual');
+  await until(p, (i) => window.__cgView.manual().id === i && !document.getElementById('manual-updown').classList.contains('hidden'), id);
+  const rows = [];
+  for (const [width, height] of [[1280, 800], [844, 390]]) {
+    await p.setViewportSize({ width, height });
+    await frames(p, 3);
+    const r = await readLayout(p);
+    const name = `pc-${width}x${height}`;
+    await p.screenshot({ path: join(outDir, `layout-${name}.png`) });
+    rows.push(geometry(name, r));
+    check(`${name}：pointer: coarse でなく、上下ボタンは縦 2 段`, !r.coarse && r.direction === 'column' && r.up.b <= r.down.t && near(r.up.l, r.down.l, 0.5), {
+      coarse: r.coarse,
+      direction: r.direction,
+      up: size(r.up),
+      down: size(r.down),
+    });
+  }
+  await p.close();
+  return rows;
+}
+
+/** 置き場所だけを見る部分（flow の中で見る分と同じ） */
+async function layoutOnly(browser) {
+  const { p, id } = await setup(browser);
+  await p.click('#btn-manual');
+  await until(p, (i) => window.__cgView.manual().id === i && !document.getElementById('manual-updown').classList.contains('hidden'), id);
+  await p.evaluate(() => document.activeElement && document.activeElement.blur());
+  log('layout: setup 完了');
+  info.layout = await layout(p);
+  await p.close();
+  info.pcLayout = await pcLayout(browser);
 }
 
 /**
@@ -632,6 +758,7 @@ async function flow(browser, grid) {
   check('上下の動きが終わると入力の描画の輪は止まる', loops === 0, { loops });
 
   info.layout = await layout(p);
+  info.pcLayout = await pcLayout(browser);
   log('flow: 置き場所');
 
   // 水の上の画
@@ -815,16 +942,21 @@ async function fingerprint(browser, mode, grid) {
       await wait(200);
     }
     browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
-    await flow(browser, grid);
-    const none = await fingerprint(browser, 'none', grid);
-    const idle = await fingerprint(browser, 'idle', grid);
-    const keys = await fingerprint(browser, 'keys', grid);
-    info.fingerprint = { none, idle, keys };
-    check('手動操作でキーなしと、Space・Ctrl・C・上下ボタンありで状態が同じ（陸の後）', idle.a.hash === keys.a.hash && idle.a.tick === keys.a.tick, { idle: idle.a, keys: keys.a });
-    check('手動操作でキーなしと、Space・Ctrl・C・上下ボタンありで状態が同じ（水の後）', idle.b.hash === keys.b.hash && idle.b.tick === keys.b.tick && idle.alive && keys.alive, { idle: idle.b, keys: keys.b });
-    for (const q of keys.pairs) check(`上下の操作の直前と直後で状態が同じ（${q.label}。拍は進めない）`, q.before === q.after && q.ticks[0] === q.ticks[1], q);
-    info.noneVsIdle = { same: none.a.hash === idle.a.hash, none: none.a, idle: idle.a };
-    console.log(`INFO 手動操作なしと手動操作（キーなし）の状態: ${info.noneVsIdle.same ? '同じ' : '違う'} ${JSON.stringify(info.noneVsIdle)}`);
+    if (PART === null || PART === 'flow') await flow(browser, grid);
+    if (PART === 'layout') await layoutOnly(browser);
+    const run = {};
+    for (const mode of ['none', 'idle', 'keys']) if (PART === null || PART === mode) run[mode] = await fingerprint(browser, mode, grid);
+    const { none, idle, keys } = run;
+    if (Object.keys(run).length > 0) info.fingerprint = run;
+    if (idle && keys) {
+      check('手動操作でキーなしと、Space・Ctrl・C・上下ボタンありで状態が同じ（陸の後）', idle.a.hash === keys.a.hash && idle.a.tick === keys.a.tick, { idle: idle.a, keys: keys.a });
+      check('手動操作でキーなしと、Space・Ctrl・C・上下ボタンありで状態が同じ（水の後）', idle.b.hash === keys.b.hash && idle.b.tick === keys.b.tick && idle.alive && keys.alive, { idle: idle.b, keys: keys.b });
+    }
+    if (keys) for (const q of keys.pairs) check(`上下の操作の直前と直後で状態が同じ（${q.label}。拍は進めない）`, q.before === q.after && q.ticks[0] === q.ticks[1], q);
+    if (none && idle) {
+      info.noneVsIdle = { same: none.a.hash === idle.a.hash, none: none.a, idle: idle.a };
+      console.log(`INFO 手動操作なしと手動操作（キーなし）の状態: ${info.noneVsIdle.same ? '同じ' : '違う'} ${JSON.stringify(info.noneVsIdle)}`);
+    }
     check('画面のエラーがない', errors.length === 0, errors);
   } catch (e) {
     check('確認が最後まで走る', false, String(e && e.stack ? e.stack : e));
@@ -833,7 +965,7 @@ async function fingerprint(browser, mode, grid) {
     stopPreview();
   }
   const failed = results.filter((r) => !r.ok).length;
-  writeFileSync(join(outDir, 'manualHeightCheck.json'), JSON.stringify({ seed: SEED, seconds: Math.round((Date.now() - t0) / 1000), passed: results.length - failed, failed, results, info }, null, 1));
+  writeFileSync(join(outDir, 'manualHeightCheck.json'), JSON.stringify({ seed: SEED, part: PART ?? 'all', seconds: Math.round((Date.now() - t0) / 1000), passed: results.length - failed, failed, results, info }, null, 1));
   console.log(`${results.length - failed} PASS / ${failed} FAIL（${Math.round((Date.now() - t0) / 1000)} 秒）`);
   process.exit(failed === 0 ? 0 : 1);
 })();
