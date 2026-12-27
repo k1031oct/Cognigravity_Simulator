@@ -3,7 +3,7 @@
  *
  * WASD・矢印キー・仮想スティックから、カメラの水平方向を基準にした前後左右の入力（前 f・右 r、長さは 1 まで）を作る。
  * 斜めでも速度を増やさない（長さ 1 に収める）。通常 1.2 m/秒、高速（Shift か「高速」ボタン）30 m/秒。
- * Space（跳ぶ・水中で上昇）と Ctrl（しゃがむ・水中で下降）は上下の入力として別に持ち、onVertical へ渡す。
+ * Space・上ボタン（跳ぶ・水中で上昇）と Ctrl・C・下ボタン（しゃがむ・水中で下降）は上下の入力として別に持ち、onVertical へ渡す。
  * 文字入力中はキーを受けない。画面から離れた時・入力が取り消された時は押したままの入力を解く。
  * 世界には触らない：動かす量（m）を onMove へ渡すだけ（Tick は進めない）。上下の入力は視点の高さだけに使う。
  */
@@ -30,7 +30,9 @@ const KEYS: Record<string, [number, number]> = {
 };
 
 /** 上下の操作のキー */
-const VERTICAL_KEYS = new Set(['Space', 'ControlLeft', 'ControlRight']);
+const VERTICAL_KEYS = new Set(['Space', 'ControlLeft', 'ControlRight', 'KeyC']);
+/** そのうち下の操作のキー */
+const DOWN_KEYS = ['ControlLeft', 'ControlRight', 'KeyC'];
 
 const isTyping = (t: EventTarget | null): boolean => {
   const el = t as HTMLElement | null;
@@ -43,7 +45,10 @@ export class ManualInput {
   private shift = false;
   /** 押している上下の操作のキー */
   private readonly vheld = new Set<string>();
-  /** Space を押した瞬間（1 コマより短く押しても跳べるように覚えておく） */
+  /** 画面の上下ボタンを押している指（pointerId） */
+  private readonly pads = { up: new Set<number>(), down: new Set<number>() };
+  private readonly padEls: Record<'up' | 'down', HTMLElement>;
+  /** Space・上ボタンを押した瞬間（1 コマより短く押しても跳べるように覚えておく） */
   private jumpLatch = false;
   /** Space の押下をこちらで受けた（離した時の「ボタンを押す」も止める） */
   private spaceTaken = false;
@@ -62,6 +67,8 @@ export class ManualInput {
   constructor(
     private readonly stickEl: HTMLElement,
     private readonly knobEl: HTMLElement,
+    upEl: HTMLElement,
+    downEl: HTMLElement,
     /** 動かしてよいか（手動対象をプレイヤー視点で見ている間だけ） */
     private readonly active: () => boolean,
     /** カメラの水平の向き（ラジアン。x の正が 0、y の正が π/2） */
@@ -73,6 +80,8 @@ export class ManualInput {
   ) {
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Shift') this.shift = true;
+      // Ctrl・Meta・Alt を伴う C は受けない（コピーなどのキー。mac では Cmd の間の keyup が来ない）
+      if (e.code === 'KeyC' && (e.ctrlKey || e.metaKey || e.altKey)) return;
       if (VERTICAL_KEYS.has(e.code)) {
         const taken = !isTyping(e.target) && this.active();
         if (e.code === 'Space') this.spaceTaken = taken;
@@ -142,6 +151,29 @@ export class ManualInput {
     this.stickEl.addEventListener('pointerup', endStick);
     this.stickEl.addEventListener('pointercancel', endStick);
     this.stickEl.addEventListener('lostpointercapture', endStick);
+    // 上下のボタン（押している間だけ。指はスティックと別に持つので、同時に使える）
+    this.padEls = { up: upEl, down: downEl };
+    for (const dir of ['up', 'down'] as const) {
+      const el = this.padEls[dir];
+      el.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!this.active()) return;
+        this.pads[dir].add(e.pointerId);
+        el.setPointerCapture(e.pointerId);
+        el.classList.add('is-on');
+        if (dir === 'up') this.jumpLatch = true;
+        this.kick();
+      });
+      const end = (e: PointerEvent): void => {
+        this.pads[dir].delete(e.pointerId);
+        if (this.pads[dir].size === 0) el.classList.remove('is-on');
+      };
+      el.addEventListener('pointerup', end);
+      el.addEventListener('pointercancel', end);
+      el.addEventListener('lostpointercapture', end);
+      el.addEventListener('contextmenu', (e) => e.preventDefault());
+    }
   }
 
   private endStick(): void {
@@ -155,6 +187,10 @@ export class ManualInput {
   releaseAll(): void {
     this.held.clear();
     this.vheld.clear();
+    for (const dir of ['up', 'down'] as const) {
+      this.pads[dir].clear();
+      this.padEls[dir].classList.remove('is-on');
+    }
     this.jumpLatch = false;
     this.shift = false;
     this.endStick();
@@ -182,7 +218,9 @@ export class ManualInput {
 
   /** 今の上下の入力 */
   vertical(): VerticalInput {
-    return { up: this.vheld.has('Space'), down: this.vheld.has('ControlLeft') || this.vheld.has('ControlRight'), jump: this.jumpLatch, fast: this.fast() };
+    const up = this.vheld.has('Space') || this.pads.up.size > 0;
+    const down = DOWN_KEYS.some((k) => this.vheld.has(k)) || this.pads.down.size > 0;
+    return { up, down, jump: this.jumpLatch, fast: this.fast() };
   }
 
   /** 入力がなくても上下の時間を進める（Tick で足場が変わって、立つ必要ができた時など） */
@@ -229,7 +267,7 @@ export class ManualInput {
       if (!this.active()) this.releaseAll();
       const { f, r } = this.intent();
       const level = f === 0 && r === 0 && this.held.size === 0 && !this.stick;
-      const upright = this.vheld.size === 0 && !this.jumpLatch && !this.busy;
+      const upright = this.vheld.size === 0 && this.pads.up.size === 0 && this.pads.down.size === 0 && !this.jumpLatch && !this.busy;
       if (level && upright) {
         this.raf = null;
         return;
