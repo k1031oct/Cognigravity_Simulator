@@ -1,0 +1,79 @@
+## reg/base
+本数 99／終了コード非0 11（うち timeout 0）／秒の合計 3733
+判定行の数（まとめ行は除く）：成立 1096、不成立 19、[OK] 12、OK 37、例外 20
+  rc=1 carryingVerification (17秒)
+  rc=1 caveInVerification (17秒)
+  rc=1 conceptVerification (17秒)
+  rc=1 informationVerification (17秒)
+  rc=1 learningVerification (16秒)
+  rc=1 necessitiesVerification (17秒)
+  rc=1 relationVerification (17秒)
+  rc=1 skillVerification (16秒)
+  rc=1 spaceVerification (25秒)
+  rc=1 speciesSocietyVerification (17秒)
+  rc=1 wGuessForceStructureCheck (21秒)
+## reg/impl
+本数 99／終了コード非0 12（うち timeout 0）／秒の合計 3740
+判定行の数（まとめ行は除く）：成立 1109、不成立 20、[OK] 12、OK 37、例外 20
+  rc=1 carryingVerification (17秒)
+  rc=1 caveInVerification (17秒)
+  rc=1 conceptVerification (17秒)
+  rc=1 informationVerification (17秒)
+  rc=1 learningVerification (17秒)
+  rc=1 necessitiesVerification (16秒)
+  rc=1 oneJudgmentStructureCheck (21秒)
+  rc=1 relationVerification (16秒)
+  rc=1 skillVerification (17秒)
+  rc=1 spaceVerification (25秒)
+  rc=1 speciesSocietyVerification (17秒)
+  rc=1 wGuessForceStructureCheck (21秒)
+
+## 除いた（伏せた）もの：経過秒 "sec"、Tick/秒 "ticksPerSec"、Tick/秒、ミリ秒、所要時間の語を伴う秒・分、メモリ量、node のプロセス番号、木の場所 base/impl、スタックの行 "    at …"（行ごと）、Node.js の版の行（行ごと）
+
+## 終了コードの変化 1
+oneJudgmentStructureCheck: rc 0 → 1
+
+## 判定行の数が変わった確認 2
+noWayStructureCheck: 成立 9→23
+oneJudgmentStructureCheck: 成立 33→32、不成立 0→1
+
+## 判定が変わった行 1
+[oneJudgmentStructureCheck]
+  base: J0. 判断の段（BandStages.ts）は .species を読まない 成立
+  impl: J0. 判断の段（BandStages.ts）は .species を読まない 【不成立】
+
+## 判定は同じで値が変わった確認 4（各確認、先頭8組まで）
+[fieldStructureCheck] 2行
+  base: （0.2 秒）
+  impl: （0.3 秒）
+  base: （13.7 秒）
+  impl: （14.0 秒）
+[kirimizuPlacesStructureCheck] 1行
+  base:     src/models/types.ts:307: kirimizuStock: number;
+  impl:     src/models/types.ts:314: kirimizuStock: number;
+[noWayStructureCheck] 1行
+  base: 成立 c1 反抗した山の民の表示がいる所で変わる：稜線→潮間帯→稜線：home→stranded→home
+  impl: 成立 c1 反抗した山の民の表示がいる所で変わる：帯2→帯4→帯2：apart→stranded→apart
+[oneJudgmentStructureCheck] 3行
+  base: 不成立 0
+  impl: 不成立 1
+  base: J0. 判断の段の並び：反抗した山の民のいる所の表示 → 夜の家族の拠点 → 引き受けた務め・職 → 形を成していない身体 → 終わりの身体 → 反抗（伴侶との暮らしより先の身体） → 伴侶を失った往復の片付け → 潮の変わり目（稜線へ歩いて帰る身体） → 伴侶との暮らし → 反抗（伴侶のない時） → 潮と生理の線（海の食料帯へ帰る身体） → 稜線へ歩いて帰る途中 → 越境中 → 霧 → 接触した相手への注意（故郷の周期の海の身体） → 故郷の帯 → 人里の暮らし
+  impl: J0. 判断の段の並び：反抗した山・海の民のいる所の表示 → 夜の家族の拠点 → 引き受けた務め・職 → 形を成していない身体 → 終わりの身体 → 反抗（伴侶との暮らしより先の身体） → 伴侶を失った往復の片付け → 潮の変わり目（稜線へ歩いて帰る身体） → 伴侶との暮らし → 反抗（伴侶のない時） → 潮と生理の線（海の食料帯へ帰る身体） → 稜線へ歩いて帰る途中 → 越境中 → 霧 → 接触した相手への注意（故郷の周期の海の身体） → 故郷の帯 → 人里の暮らし
+  base: J1. 場面「反抗者（伴侶なし・腹は満ちている）」・海の身体（海の民の身体の条件）：山の民 段「反抗（伴侶のない時）」・材料「本人の今いる位置＋帯」・行き先 (1.565, 5.727)・周期 home・帰還 なし・稜線への帰還 なし・採食の往復 false
+  impl: J1. 場面「反抗者（伴侶なし・腹は満ちている）」・海の身体（海の民の身体の条件）：山の民 段「反抗（伴侶のない時）」・材料「本人の今いる位置＋帯」・行き先 (1.565, 5.727)・周期 stranded・帰還 なし・稜線への帰還 なし・採食の往復 false
+
+## 対応の取れない行がある確認 2（各側、先頭8行まで）
+[noWayStructureCheck] base のみ 0行／impl のみ 14行
+  + 成立 c2 山：カウント・帰還の記録・行き先に触れない：残留のカウント 3（初め3）・帰還の記録 77（初め77）
+  + 成立 c3 山：職・務めの停止が続く：向かった 0/3。対照（home にした時）は向かう
+  + 成立 c4 山：反抗していない人の表示は変えない：home
+  + 成立 c1 反抗した海の民の表示がいる所で変わる：帯6→帯4→帯6：apart→stranded→apart
+  + 成立 c2 海：カウント・帰還の記録・行き先に触れない：残留のカウント 3（初め3）・帰還の記録 77（初め77）
+  + 成立 c3 海：職・務めの停止が続く：向かった 0/3。対照（home にした時）は向かう
+  + 成立 c4 海：反抗していない人の表示は変えない：home
+  + 成立 d1 海の民の湧きの場所：1000人のうち、避ける升 0。避けない引き方なら避ける升だった 0、避ける必要がないのに場所が変わった 0
+[oneJudgmentStructureCheck] base のみ 1行／impl のみ 1行
+  -     海の民 段「反抗（伴侶のない時）」・材料「本人の今いる位置＋帯」・行き先 (1.565, 5.727)・周期 home・帰還 なし・稜線への帰還 なし・採食の往復 false：同じ段・材料・行き先・状態の変化 成立
+  +     海の民 段「反抗（伴侶のない時）」・材料「本人の今いる位置＋帯」・行き先 (1.565, 5.727)・周期 stranded・帰還 なし・稜線への帰還 なし・採食の往復 false：同じ段・材料・行き先・状態の変化 成立
+
+## 出力が同じ確認 95
