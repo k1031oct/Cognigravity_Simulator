@@ -1,0 +1,770 @@
+{
+ "seed": 1598,
+ "part": "layout",
+ "seconds": 733,
+ "passed": 13,
+ "failed": 0,
+ "results": [
+  {
+   "name": "390x844：上下ボタンは 48px で縦 2 段にスティックの左に揃い、キャンバスの中にあって、ボタン・スティック・プリセットと重ならない",
+   "ok": true,
+   "detail": {
+    "up": [
+     48,
+     48
+    ],
+    "down": [
+     48,
+     48
+    ],
+    "canvasH": 527,
+    "inside": true,
+    "coarse": true,
+    "overlaps": []
+   }
+  },
+  {
+   "name": "390x844：上下ボタンは中心と四隅の内側でいちばん上にある",
+   "ok": true,
+   "detail": [
+    {
+     "id": "btn-manual-up",
+     "hits": [
+      "btn-manual-up",
+      "btn-manual-up",
+      "btn-manual-up",
+      "btn-manual-up",
+      "btn-manual-up"
+     ]
+    },
+    {
+     "id": "btn-manual-down",
+     "hits": [
+      "btn-manual-down",
+      "btn-manual-down",
+      "btn-manual-down",
+      "btn-manual-down",
+      "btn-manual-down"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "390x844：▲ のタッチで跳んで着地する",
+   "ok": true,
+   "detail": {
+    "air": true
+   }
+  },
+  {
+   "name": "390x844：▼ のタッチでしゃがみ、離すと立つ",
+   "ok": true,
+   "detail": {
+    "crouched": true,
+    "stood": true
+   }
+  },
+  {
+   "name": "844x390：上下ボタンは 48px で横 1 列にスティックの左に揃い、キャンバスの中にあって、ボタン・スティック・プリセットと重ならない",
+   "ok": true,
+   "detail": {
+    "up": [
+     48,
+     48
+    ],
+    "down": [
+     48,
+     48
+    ],
+    "canvasH": 61,
+    "inside": true,
+    "coarse": true,
+    "overlaps": []
+   }
+  },
+  {
+   "name": "844x390：上下ボタンは中心と四隅の内側でいちばん上にある",
+   "ok": true,
+   "detail": [
+    {
+     "id": "btn-manual-up",
+     "hits": [
+      "btn-manual-up",
+      "btn-manual-up",
+      "btn-manual-up",
+      "btn-manual-up",
+      "btn-manual-up"
+     ]
+    },
+    {
+     "id": "btn-manual-down",
+     "hits": [
+      "btn-manual-down",
+      "btn-manual-down",
+      "btn-manual-down",
+      "btn-manual-down",
+      "btn-manual-down"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "844x390：▲ のタッチで跳んで着地する",
+   "ok": true,
+   "detail": {
+    "air": true
+   }
+  },
+  {
+   "name": "844x390：▼ のタッチでしゃがみ、離すと立つ",
+   "ok": true,
+   "detail": {
+    "crouched": true,
+    "stood": true
+   }
+  },
+  {
+   "name": "390x844-max：上下ボタンは 48px で縦 2 段にスティックの左に揃い、キャンバスの中にあって、ボタン・スティック・プリセットと重ならない",
+   "ok": true,
+   "detail": {
+    "up": [
+     48,
+     48
+    ],
+    "down": [
+     48,
+     48
+    ],
+    "canvasH": 673,
+    "inside": true,
+    "coarse": true,
+    "overlaps": []
+   }
+  },
+  {
+   "name": "844x390-max：上下ボタンは 48px で横 1 列にスティックの左に揃い、キャンバスの中にあって、ボタン・スティック・プリセットと重ならない",
+   "ok": true,
+   "detail": {
+    "up": [
+     48,
+     48
+    ],
+    "down": [
+     48,
+     48
+    ],
+    "canvasH": 209,
+    "inside": true,
+    "coarse": true,
+    "overlaps": []
+   }
+  },
+  {
+   "name": "pc-1280x800：pointer: coarse でなく、上下ボタンは縦 2 段",
+   "ok": true,
+   "detail": {
+    "coarse": false,
+    "direction": "column",
+    "up": [
+     48,
+     48
+    ],
+    "down": [
+     48,
+     48
+    ]
+   }
+  },
+  {
+   "name": "pc-844x390：pointer: coarse でなく、上下ボタンは縦 2 段",
+   "ok": true,
+   "detail": {
+    "coarse": false,
+    "direction": "column",
+    "up": [
+     48,
+     48
+    ],
+    "down": [
+     48,
+     48
+    ]
+   }
+  },
+  {
+   "name": "画面のエラーがない",
+   "ok": true,
+   "detail": []
+  }
+ ],
+ "info": {
+  "layout": [
+   {
+    "name": "390x844",
+    "canvas": [
+     374,
+     527
+    ],
+    "direction": "column",
+    "up": {
+     "x": 213,
+     "y": 543,
+     "size": [
+      48,
+      48
+     ]
+    },
+    "down": {
+     "x": 213,
+     "y": 599,
+     "size": [
+      48,
+      48
+     ]
+    },
+    "stick": {
+     "x": 269,
+     "y": 543,
+     "size": [
+      104,
+      104
+     ]
+    },
+    "inside": true,
+    "stickInside": true,
+    "presets": [
+     {
+      "id": "全体",
+      "inside": true
+     },
+     {
+      "id": "集落",
+      "inside": true
+     },
+     {
+      "id": "選んだ人へ",
+      "inside": true
+     },
+     {
+      "id": "btn-pov",
+      "inside": true
+     },
+     {
+      "id": "btn-pov-front",
+      "inside": true
+     }
+    ],
+    "overlaps": [],
+    "stickOverlaps": []
+   },
+   {
+    "name": "844x390",
+    "canvas": [
+     820,
+     61
+    ],
+    "direction": "row",
+    "up": {
+     "x": 607,
+     "y": 137,
+     "size": [
+      48,
+      48
+     ]
+    },
+    "down": {
+     "x": 663,
+     "y": 137,
+     "size": [
+      48,
+      48
+     ]
+    },
+    "stick": {
+     "x": 719,
+     "y": 81,
+     "size": [
+      104,
+      104
+     ]
+    },
+    "inside": true,
+    "stickInside": false,
+    "presets": [
+     {
+      "id": "全体",
+      "inside": true
+     },
+     {
+      "id": "集落",
+      "inside": true
+     },
+     {
+      "id": "選んだ人へ",
+      "inside": true
+     },
+     {
+      "id": "btn-pov",
+      "inside": true
+     },
+     {
+      "id": "btn-pov-front",
+      "inside": true
+     }
+    ],
+    "overlaps": [],
+    "stickOverlaps": [
+     [
+      "manual-stick",
+      "btn-status"
+     ]
+    ]
+   },
+   {
+    "name": "667x375",
+    "canvas": [
+     643,
+     46
+    ],
+    "direction": "row",
+    "up": {
+     "x": 430,
+     "y": 136,
+     "size": [
+      48,
+      34
+     ]
+    },
+    "down": {
+     "x": 486,
+     "y": 136,
+     "size": [
+      48,
+      34
+     ]
+    },
+    "stick": {
+     "x": 542,
+     "y": 66,
+     "size": [
+      104,
+      104
+     ]
+    },
+    "inside": true,
+    "stickInside": false,
+    "presets": [
+     {
+      "id": "全体",
+      "inside": false
+     },
+     {
+      "id": "集落",
+      "inside": false
+     },
+     {
+      "id": "選んだ人へ",
+      "inside": false
+     },
+     {
+      "id": "btn-pov",
+      "inside": false
+     },
+     {
+      "id": "btn-pov-front",
+      "inside": false
+     }
+    ],
+    "overlaps": [],
+    "stickOverlaps": [
+     [
+      "manual-stick",
+      "btn-status"
+     ]
+    ]
+   },
+   {
+    "name": "800x360",
+    "canvas": [
+     776,
+     31
+    ],
+    "direction": "row",
+    "up": {
+     "x": 563,
+     "y": 136,
+     "size": [
+      48,
+      19
+     ]
+    },
+    "down": {
+     "x": 619,
+     "y": 136,
+     "size": [
+      48,
+      19
+     ]
+    },
+    "stick": {
+     "x": 675,
+     "y": 51,
+     "size": [
+      104,
+      104
+     ]
+    },
+    "inside": true,
+    "stickInside": false,
+    "presets": [
+     {
+      "id": "全体",
+      "inside": false
+     },
+     {
+      "id": "集落",
+      "inside": false
+     },
+     {
+      "id": "選んだ人へ",
+      "inside": false
+     },
+     {
+      "id": "btn-pov",
+      "inside": false
+     },
+     {
+      "id": "btn-pov-front",
+      "inside": false
+     }
+    ],
+    "overlaps": [],
+    "stickOverlaps": [
+     [
+      "manual-stick",
+      "btn-status"
+     ]
+    ]
+   },
+   {
+    "name": "932x430",
+    "canvas": [
+     908,
+     101
+    ],
+    "direction": "row",
+    "up": {
+     "x": 695,
+     "y": 177,
+     "size": [
+      48,
+      48
+     ]
+    },
+    "down": {
+     "x": 751,
+     "y": 177,
+     "size": [
+      48,
+      48
+     ]
+    },
+    "stick": {
+     "x": 807,
+     "y": 121,
+     "size": [
+      104,
+      104
+     ]
+    },
+    "inside": true,
+    "stickInside": false,
+    "presets": [
+     {
+      "id": "全体",
+      "inside": true
+     },
+     {
+      "id": "集落",
+      "inside": true
+     },
+     {
+      "id": "選んだ人へ",
+      "inside": true
+     },
+     {
+      "id": "btn-pov",
+      "inside": true
+     },
+     {
+      "id": "btn-pov-front",
+      "inside": true
+     }
+    ],
+    "overlaps": [],
+    "stickOverlaps": [
+     [
+      "manual-stick",
+      "btn-status"
+     ],
+     [
+      "manual-stick",
+      "btn-filter"
+     ]
+    ]
+   },
+   {
+    "name": "390x844-max",
+    "canvas": [
+     374,
+     673
+    ],
+    "direction": "column",
+    "up": {
+     "x": 213,
+     "y": 649,
+     "size": [
+      48,
+      48
+     ]
+    },
+    "down": {
+     "x": 213,
+     "y": 705,
+     "size": [
+      48,
+      48
+     ]
+    },
+    "stick": {
+     "x": 269,
+     "y": 649,
+     "size": [
+      104,
+      104
+     ]
+    },
+    "inside": true,
+    "stickInside": true,
+    "presets": [
+     {
+      "id": "全体",
+      "inside": true
+     },
+     {
+      "id": "集落",
+      "inside": true
+     },
+     {
+      "id": "選んだ人へ",
+      "inside": true
+     },
+     {
+      "id": "btn-pov",
+      "inside": true
+     },
+     {
+      "id": "btn-pov-front",
+      "inside": true
+     }
+    ],
+    "overlaps": [],
+    "stickOverlaps": []
+   },
+   {
+    "name": "844x390-max",
+    "canvas": [
+     820,
+     209
+    ],
+    "direction": "row",
+    "up": {
+     "x": 607,
+     "y": 245,
+     "size": [
+      48,
+      48
+     ]
+    },
+    "down": {
+     "x": 663,
+     "y": 245,
+     "size": [
+      48,
+      48
+     ]
+    },
+    "stick": {
+     "x": 719,
+     "y": 189,
+     "size": [
+      104,
+      104
+     ]
+    },
+    "inside": true,
+    "stickInside": true,
+    "presets": [
+     {
+      "id": "全体",
+      "inside": true
+     },
+     {
+      "id": "集落",
+      "inside": true
+     },
+     {
+      "id": "選んだ人へ",
+      "inside": true
+     },
+     {
+      "id": "btn-pov",
+      "inside": true
+     },
+     {
+      "id": "btn-pov-front",
+      "inside": true
+     }
+    ],
+    "overlaps": [],
+    "stickOverlaps": [
+     [
+      "manual-stick",
+      "btn-filter"
+     ],
+     [
+      "manual-stick",
+      "btn-view-3d"
+     ],
+     [
+      "manual-stick",
+      "btn-maximize"
+     ]
+    ]
+   }
+  ],
+  "pcLayout": [
+   {
+    "name": "pc-1280x800",
+    "canvas": [
+     1256,
+     471
+    ],
+    "direction": "column",
+    "up": {
+     "x": 1099,
+     "y": 491,
+     "size": [
+      48,
+      48
+     ]
+    },
+    "down": {
+     "x": 1099,
+     "y": 547,
+     "size": [
+      48,
+      48
+     ]
+    },
+    "stick": {
+     "x": 1155,
+     "y": 491,
+     "size": [
+      104,
+      104
+     ]
+    },
+    "inside": true,
+    "stickInside": true,
+    "presets": [
+     {
+      "id": "全体",
+      "inside": true
+     },
+     {
+      "id": "集落",
+      "inside": true
+     },
+     {
+      "id": "選んだ人へ",
+      "inside": true
+     },
+     {
+      "id": "btn-pov",
+      "inside": true
+     },
+     {
+      "id": "btn-pov-front",
+      "inside": true
+     }
+    ],
+    "overlaps": [],
+    "stickOverlaps": []
+   },
+   {
+    "name": "pc-844x390",
+    "canvas": [
+     820,
+     61
+    ],
+    "direction": "column",
+    "up": {
+     "x": 663,
+     "y": 81,
+     "size": [
+      48,
+      48
+     ]
+    },
+    "down": {
+     "x": 663,
+     "y": 137,
+     "size": [
+      48,
+      48
+     ]
+    },
+    "stick": {
+     "x": 719,
+     "y": 81,
+     "size": [
+      104,
+      104
+     ]
+    },
+    "inside": false,
+    "stickInside": false,
+    "presets": [
+     {
+      "id": "全体",
+      "inside": true
+     },
+     {
+      "id": "集落",
+      "inside": true
+     },
+     {
+      "id": "選んだ人へ",
+      "inside": true
+     },
+     {
+      "id": "btn-pov",
+      "inside": true
+     },
+     {
+      "id": "btn-pov-front",
+      "inside": true
+     }
+    ],
+    "overlaps": [],
+    "stickOverlaps": [
+     [
+      "manual-stick",
+      "btn-status"
+     ]
+    ]
+   }
+  ]
+ }
+}
