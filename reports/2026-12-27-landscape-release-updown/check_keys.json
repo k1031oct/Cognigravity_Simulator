@@ -1,0 +1,167 @@
+{
+ "seed": 1598,
+ "part": "keys",
+ "seconds": 1078,
+ "passed": 7,
+ "failed": 0,
+ "results": [
+  {
+   "name": "上下の操作の直前と直後で状態が同じ（陸。拍は進めない）",
+   "ok": true,
+   "detail": {
+    "label": "陸",
+    "before": "22e3476ec88418252fc62d84168a5dd60ae439a41ab021a02cea3583fc8af8ee",
+    "after": "22e3476ec88418252fc62d84168a5dd60ae439a41ab021a02cea3583fc8af8ee",
+    "ticks": [
+     160,
+     160
+    ]
+   }
+  },
+  {
+   "name": "上下の操作の直前と直後で状態が同じ（陸の C。拍は進めない）",
+   "ok": true,
+   "detail": {
+    "label": "陸の C",
+    "before": "22e3476ec88418252fc62d84168a5dd60ae439a41ab021a02cea3583fc8af8ee",
+    "after": "22e3476ec88418252fc62d84168a5dd60ae439a41ab021a02cea3583fc8af8ee",
+    "ticks": [
+     160,
+     160
+    ]
+   }
+  },
+  {
+   "name": "上下の操作の直前と直後で状態が同じ（陸のタッチ。拍は進めない）",
+   "ok": true,
+   "detail": {
+    "label": "陸のタッチ",
+    "before": "22e3476ec88418252fc62d84168a5dd60ae439a41ab021a02cea3583fc8af8ee",
+    "after": "22e3476ec88418252fc62d84168a5dd60ae439a41ab021a02cea3583fc8af8ee",
+    "ticks": [
+     160,
+     160
+    ]
+   }
+  },
+  {
+   "name": "上下の操作の直前と直後で状態が同じ（水。拍は進めない）",
+   "ok": true,
+   "detail": {
+    "label": "水",
+    "before": "6c5e859b5a4c63569e1a54a50d08206d79bf9b672e39f2bceb28ffcebf5440d6",
+    "after": "6c5e859b5a4c63569e1a54a50d08206d79bf9b672e39f2bceb28ffcebf5440d6",
+    "ticks": [
+     180,
+     180
+    ]
+   }
+  },
+  {
+   "name": "上下の操作の直前と直後で状態が同じ（水の C。拍は進めない）",
+   "ok": true,
+   "detail": {
+    "label": "水の C",
+    "before": "6c5e859b5a4c63569e1a54a50d08206d79bf9b672e39f2bceb28ffcebf5440d6",
+    "after": "6c5e859b5a4c63569e1a54a50d08206d79bf9b672e39f2bceb28ffcebf5440d6",
+    "ticks": [
+     180,
+     180
+    ]
+   }
+  },
+  {
+   "name": "上下の操作の直前と直後で状態が同じ（水のタッチ。拍は進めない）",
+   "ok": true,
+   "detail": {
+    "label": "水のタッチ",
+    "before": "6c5e859b5a4c63569e1a54a50d08206d79bf9b672e39f2bceb28ffcebf5440d6",
+    "after": "6c5e859b5a4c63569e1a54a50d08206d79bf9b672e39f2bceb28ffcebf5440d6",
+    "ticks": [
+     180,
+     180
+    ]
+   }
+  },
+  {
+   "name": "画面のエラーがない",
+   "ok": true,
+   "detail": []
+  }
+ ],
+ "info": {
+  "fingerprint": {
+   "keys": {
+    "mode": "keys",
+    "pairs": [
+     {
+      "label": "陸",
+      "before": "22e3476ec88418252fc62d84168a5dd60ae439a41ab021a02cea3583fc8af8ee",
+      "after": "22e3476ec88418252fc62d84168a5dd60ae439a41ab021a02cea3583fc8af8ee",
+      "ticks": [
+       160,
+       160
+      ]
+     },
+     {
+      "label": "陸の C",
+      "before": "22e3476ec88418252fc62d84168a5dd60ae439a41ab021a02cea3583fc8af8ee",
+      "after": "22e3476ec88418252fc62d84168a5dd60ae439a41ab021a02cea3583fc8af8ee",
+      "ticks": [
+       160,
+       160
+      ]
+     },
+     {
+      "label": "陸のタッチ",
+      "before": "22e3476ec88418252fc62d84168a5dd60ae439a41ab021a02cea3583fc8af8ee",
+      "after": "22e3476ec88418252fc62d84168a5dd60ae439a41ab021a02cea3583fc8af8ee",
+      "ticks": [
+       160,
+       160
+      ]
+     },
+     {
+      "label": "水",
+      "before": "6c5e859b5a4c63569e1a54a50d08206d79bf9b672e39f2bceb28ffcebf5440d6",
+      "after": "6c5e859b5a4c63569e1a54a50d08206d79bf9b672e39f2bceb28ffcebf5440d6",
+      "ticks": [
+       180,
+       180
+      ]
+     },
+     {
+      "label": "水の C",
+      "before": "6c5e859b5a4c63569e1a54a50d08206d79bf9b672e39f2bceb28ffcebf5440d6",
+      "after": "6c5e859b5a4c63569e1a54a50d08206d79bf9b672e39f2bceb28ffcebf5440d6",
+      "ticks": [
+       180,
+       180
+      ]
+     },
+     {
+      "label": "水のタッチ",
+      "before": "6c5e859b5a4c63569e1a54a50d08206d79bf9b672e39f2bceb28ffcebf5440d6",
+      "after": "6c5e859b5a4c63569e1a54a50d08206d79bf9b672e39f2bceb28ffcebf5440d6",
+      "ticks": [
+       180,
+       180
+      ]
+     }
+    ],
+    "a": {
+     "tick": 180,
+     "motionTick": 64441,
+     "hash": "0e2586bcc16bee09126415e671fc8b6f2ce2ebdfbe9b67f600d4e904739f5573"
+    },
+    "depthM": 10.95650140861721,
+    "b": {
+     "tick": 190,
+     "motionTick": 68041,
+     "hash": "b68be051e624a426d9300dfa1f27f7d8e8b6e062becf8800efc5655213a025cb"
+    },
+    "alive": true
+   }
+  }
+ }
+}
