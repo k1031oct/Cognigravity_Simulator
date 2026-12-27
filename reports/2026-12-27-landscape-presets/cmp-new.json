@@ -1,0 +1,1138 @@
+{
+ "touch-390x844": {
+  "coarse": true,
+  "btn-manual-up": [
+   213,
+   543,
+   48,
+   48
+  ],
+  "btn-manual-down": [
+   213,
+   599,
+   48,
+   48
+  ],
+  "manual-stick": [
+   269,
+   543,
+   104,
+   104
+  ],
+  "world-canvas-container": [
+   8,
+   129,
+   374,
+   527
+  ],
+  "preset:world": [
+   17,
+   603,
+   56,
+   44
+  ],
+  "preset:town": [
+   81,
+   603,
+   56,
+   44
+  ],
+  "preset:focus": [
+   17,
+   551,
+   95.921875,
+   44
+  ],
+  "preset:pov": [
+   17,
+   499,
+   158.34375,
+   44
+  ],
+  "preset:front": [
+   17,
+   447,
+   56,
+   44
+  ],
+  "inside": {
+   "preset:world": true,
+   "preset:town": true,
+   "preset:focus": true,
+   "preset:pov": true,
+   "preset:front": true
+  },
+  "textFits": {
+   "preset:world": true,
+   "preset:town": true,
+   "preset:focus": true,
+   "preset:pov": true,
+   "preset:front": true
+  }
+ },
+ "touch-844x390": {
+  "coarse": true,
+  "btn-manual-up": [
+   607,
+   137,
+   48,
+   48
+  ],
+  "btn-manual-down": [
+   663,
+   137,
+   48,
+   48
+  ],
+  "manual-stick": [
+   719,
+   81,
+   104,
+   104
+  ],
+  "world-canvas-container": [
+   12,
+   133,
+   820,
+   61
+  ],
+  "preset:world": [
+   21,
+   141,
+   40,
+   44
+  ],
+  "preset:town": [
+   65,
+   141,
+   40,
+   44
+  ],
+  "preset:focus": [
+   109,
+   141,
+   79.921875,
+   44
+  ],
+  "preset:pov": [
+   192.921875,
+   141,
+   142.34375,
+   44
+  ],
+  "preset:front": [
+   339.265625,
+   141,
+   40,
+   44
+  ],
+  "inside": {
+   "preset:world": true,
+   "preset:town": true,
+   "preset:focus": true,
+   "preset:pov": true,
+   "preset:front": true
+  },
+  "textFits": {
+   "preset:world": true,
+   "preset:town": true,
+   "preset:focus": true,
+   "preset:pov": true,
+   "preset:front": true
+  }
+ },
+ "touch-667x375": {
+  "coarse": true,
+  "btn-manual-up": [
+   382,
+   136,
+   72,
+   34
+  ],
+  "btn-manual-down": [
+   462,
+   136,
+   72,
+   34
+  ],
+  "manual-stick": [
+   542,
+   66,
+   104,
+   104
+  ],
+  "world-canvas-container": [
+   12,
+   133,
+   643,
+   46
+  ],
+  "preset:world": [
+   21,
+   136,
+   39.5,
+   34
+  ],
+  "preset:town": [
+   64.5,
+   136,
+   39.5,
+   34
+  ],
+  "preset:focus": [
+   108,
+   136,
+   78.640625,
+   34
+  ],
+  "preset:pov": [
+   190.640625,
+   136,
+   139.859375,
+   34
+  ],
+  "preset:front": [
+   334.5,
+   136,
+   39.5,
+   34
+  ],
+  "inside": {
+   "preset:world": true,
+   "preset:town": true,
+   "preset:focus": true,
+   "preset:pov": true,
+   "preset:front": true
+  },
+  "textFits": {
+   "preset:world": true,
+   "preset:town": true,
+   "preset:focus": true,
+   "preset:pov": true,
+   "preset:front": true
+  }
+ },
+ "touch-800x360": {
+  "coarse": true,
+  "btn-manual-up": [
+   515,
+   136,
+   72,
+   19
+  ],
+  "btn-manual-down": [
+   595,
+   136,
+   72,
+   19
+  ],
+  "manual-stick": [
+   675,
+   51,
+   104,
+   104
+  ],
+  "world-canvas-container": [
+   12,
+   133,
+   776,
+   31
+  ],
+  "preset:world": [
+   21,
+   136,
+   40,
+   19
+  ],
+  "preset:town": [
+   65,
+   136,
+   40,
+   19
+  ],
+  "preset:focus": [
+   109,
+   136,
+   79.921875,
+   19
+  ],
+  "preset:pov": [
+   192.921875,
+   136,
+   142.34375,
+   19
+  ],
+  "preset:front": [
+   339.265625,
+   136,
+   40,
+   19
+  ],
+  "inside": {
+   "preset:world": true,
+   "preset:town": true,
+   "preset:focus": true,
+   "preset:pov": true,
+   "preset:front": true
+  },
+  "textFits": {
+   "preset:world": true,
+   "preset:town": true,
+   "preset:focus": true,
+   "preset:pov": true,
+   "preset:front": true
+  }
+ },
+ "touch-568x320": {
+  "coarse": true,
+  "btn-manual-up": [
+   335,
+   123,
+   48,
+   2
+  ],
+  "btn-manual-down": [
+   391,
+   123,
+   48,
+   2
+  ],
+  "manual-stick": [
+   447,
+   19,
+   104,
+   104
+  ],
+  "world-canvas-container": [
+   8,
+   129,
+   552,
+   3
+  ],
+  "preset:world": [
+   17,
+   123,
+   35.390625,
+   2
+  ],
+  "preset:town": [
+   56.390625,
+   123,
+   35.390625,
+   2
+  ],
+  "preset:focus": [
+   95.78125,
+   123,
+   68.234375,
+   2
+  ],
+  "preset:pov": [
+   168.015625,
+   123,
+   119.59375,
+   2
+  ],
+  "preset:front": [
+   291.609375,
+   123,
+   35.390625,
+   2
+  ],
+  "inside": {
+   "preset:world": false,
+   "preset:town": false,
+   "preset:focus": false,
+   "preset:pov": false,
+   "preset:front": false
+  },
+  "textFits": {
+   "preset:world": true,
+   "preset:town": true,
+   "preset:focus": true,
+   "preset:pov": false,
+   "preset:front": true
+  }
+ },
+ "touch-932x430": {
+  "coarse": true,
+  "btn-manual-up": [
+   695,
+   177,
+   48,
+   48
+  ],
+  "btn-manual-down": [
+   751,
+   177,
+   48,
+   48
+  ],
+  "manual-stick": [
+   807,
+   121,
+   104,
+   104
+  ],
+  "world-canvas-container": [
+   12,
+   133,
+   908,
+   101
+  ],
+  "preset:world": [
+   21,
+   181,
+   40,
+   44
+  ],
+  "preset:town": [
+   65,
+   181,
+   40,
+   44
+  ],
+  "preset:focus": [
+   109,
+   181,
+   79.921875,
+   44
+  ],
+  "preset:pov": [
+   192.921875,
+   181,
+   142.34375,
+   44
+  ],
+  "preset:front": [
+   339.265625,
+   181,
+   40,
+   44
+  ],
+  "inside": {
+   "preset:world": true,
+   "preset:town": true,
+   "preset:focus": true,
+   "preset:pov": true,
+   "preset:front": true
+  },
+  "textFits": {
+   "preset:world": true,
+   "preset:town": true,
+   "preset:focus": true,
+   "preset:pov": true,
+   "preset:front": true
+  }
+ },
+ "touch-390x844-max": {
+  "coarse": true,
+  "btn-manual-up": [
+   213,
+   649,
+   48,
+   48
+  ],
+  "btn-manual-down": [
+   213,
+   705,
+   48,
+   48
+  ],
+  "manual-stick": [
+   269,
+   649,
+   104,
+   104
+  ],
+  "world-canvas-container": [
+   8,
+   89,
+   374,
+   673
+  ],
+  "preset:world": [
+   17,
+   709,
+   56,
+   44
+  ],
+  "preset:town": [
+   81,
+   709,
+   56,
+   44
+  ],
+  "preset:focus": [
+   17,
+   657,
+   95.921875,
+   44
+  ],
+  "preset:pov": [
+   17,
+   605,
+   158.34375,
+   44
+  ],
+  "preset:front": [
+   17,
+   553,
+   56,
+   44
+  ],
+  "inside": {
+   "preset:world": true,
+   "preset:town": true,
+   "preset:focus": true,
+   "preset:pov": true,
+   "preset:front": true
+  },
+  "textFits": {
+   "preset:world": true,
+   "preset:town": true,
+   "preset:focus": true,
+   "preset:pov": true,
+   "preset:front": true
+  }
+ },
+ "touch-844x390-max": {
+  "coarse": true,
+  "btn-manual-up": [
+   607,
+   245,
+   48,
+   48
+  ],
+  "btn-manual-down": [
+   663,
+   245,
+   48,
+   48
+  ],
+  "manual-stick": [
+   719,
+   189,
+   104,
+   104
+  ],
+  "world-canvas-container": [
+   12,
+   93,
+   820,
+   209
+  ],
+  "preset:world": [
+   21,
+   249,
+   40,
+   44
+  ],
+  "preset:town": [
+   65,
+   249,
+   40,
+   44
+  ],
+  "preset:focus": [
+   109,
+   249,
+   79.921875,
+   44
+  ],
+  "preset:pov": [
+   192.921875,
+   249,
+   142.34375,
+   44
+  ],
+  "preset:front": [
+   339.265625,
+   249,
+   40,
+   44
+  ],
+  "inside": {
+   "preset:world": true,
+   "preset:town": true,
+   "preset:focus": true,
+   "preset:pov": true,
+   "preset:front": true
+  },
+  "textFits": {
+   "preset:world": true,
+   "preset:town": true,
+   "preset:focus": true,
+   "preset:pov": true,
+   "preset:front": true
+  }
+ },
+ "touch-667x375-max": {
+  "coarse": true,
+  "btn-manual-up": [
+   382,
+   230,
+   72,
+   48
+  ],
+  "btn-manual-down": [
+   462,
+   230,
+   72,
+   48
+  ],
+  "manual-stick": [
+   542,
+   174,
+   104,
+   104
+  ],
+  "world-canvas-container": [
+   12,
+   93,
+   643,
+   194
+  ],
+  "preset:world": [
+   21,
+   234,
+   39.5,
+   44
+  ],
+  "preset:town": [
+   64.5,
+   234,
+   39.5,
+   44
+  ],
+  "preset:focus": [
+   108,
+   234,
+   78.640625,
+   44
+  ],
+  "preset:pov": [
+   190.640625,
+   234,
+   139.859375,
+   44
+  ],
+  "preset:front": [
+   334.5,
+   234,
+   39.5,
+   44
+  ],
+  "inside": {
+   "preset:world": true,
+   "preset:town": true,
+   "preset:focus": true,
+   "preset:pov": true,
+   "preset:front": true
+  },
+  "textFits": {
+   "preset:world": true,
+   "preset:town": true,
+   "preset:focus": true,
+   "preset:pov": true,
+   "preset:front": true
+  }
+ },
+ "touch-800x360-max": {
+  "coarse": true,
+  "btn-manual-up": [
+   515,
+   215,
+   72,
+   48
+  ],
+  "btn-manual-down": [
+   595,
+   215,
+   72,
+   48
+  ],
+  "manual-stick": [
+   675,
+   159,
+   104,
+   104
+  ],
+  "world-canvas-container": [
+   12,
+   93,
+   776,
+   179
+  ],
+  "preset:world": [
+   21,
+   219,
+   40,
+   44
+  ],
+  "preset:town": [
+   65,
+   219,
+   40,
+   44
+  ],
+  "preset:focus": [
+   109,
+   219,
+   79.921875,
+   44
+  ],
+  "preset:pov": [
+   192.921875,
+   219,
+   142.34375,
+   44
+  ],
+  "preset:front": [
+   339.265625,
+   219,
+   40,
+   44
+  ],
+  "inside": {
+   "preset:world": true,
+   "preset:town": true,
+   "preset:focus": true,
+   "preset:pov": true,
+   "preset:front": true
+  },
+  "textFits": {
+   "preset:world": true,
+   "preset:town": true,
+   "preset:focus": true,
+   "preset:pov": true,
+   "preset:front": true
+  }
+ },
+ "touch-568x320-max": {
+  "coarse": true,
+  "btn-manual-up": [
+   335,
+   181,
+   48,
+   48
+  ],
+  "btn-manual-down": [
+   391,
+   181,
+   48,
+   48
+  ],
+  "manual-stick": [
+   447,
+   125,
+   104,
+   104
+  ],
+  "world-canvas-container": [
+   8,
+   89,
+   552,
+   149
+  ],
+  "preset:world": [
+   17,
+   185,
+   35.390625,
+   44
+  ],
+  "preset:town": [
+   56.390625,
+   185,
+   35.390625,
+   44
+  ],
+  "preset:focus": [
+   95.78125,
+   185,
+   68.234375,
+   44
+  ],
+  "preset:pov": [
+   168.015625,
+   185,
+   119.59375,
+   44
+  ],
+  "preset:front": [
+   291.609375,
+   185,
+   35.390625,
+   44
+  ],
+  "inside": {
+   "preset:world": true,
+   "preset:town": true,
+   "preset:focus": true,
+   "preset:pov": true,
+   "preset:front": true
+  },
+  "textFits": {
+   "preset:world": true,
+   "preset:town": true,
+   "preset:focus": true,
+   "preset:pov": false,
+   "preset:front": true
+  }
+ },
+ "touch-932x430-max": {
+  "coarse": true,
+  "btn-manual-up": [
+   695,
+   285,
+   48,
+   48
+  ],
+  "btn-manual-down": [
+   751,
+   285,
+   48,
+   48
+  ],
+  "manual-stick": [
+   807,
+   229,
+   104,
+   104
+  ],
+  "world-canvas-container": [
+   12,
+   93,
+   908,
+   249
+  ],
+  "preset:world": [
+   21,
+   289,
+   40,
+   44
+  ],
+  "preset:town": [
+   65,
+   289,
+   40,
+   44
+  ],
+  "preset:focus": [
+   109,
+   289,
+   79.921875,
+   44
+  ],
+  "preset:pov": [
+   192.921875,
+   289,
+   142.34375,
+   44
+  ],
+  "preset:front": [
+   339.265625,
+   289,
+   40,
+   44
+  ],
+  "inside": {
+   "preset:world": true,
+   "preset:town": true,
+   "preset:focus": true,
+   "preset:pov": true,
+   "preset:front": true
+  },
+  "textFits": {
+   "preset:world": true,
+   "preset:town": true,
+   "preset:focus": true,
+   "preset:pov": true,
+   "preset:front": true
+  }
+ },
+ "pc-1280x800": {
+  "coarse": false,
+  "btn-manual-up": [
+   1099,
+   491,
+   48,
+   48
+  ],
+  "btn-manual-down": [
+   1099,
+   547,
+   48,
+   48
+  ],
+  "manual-stick": [
+   1155,
+   491,
+   104,
+   104
+  ],
+  "world-canvas-container": [
+   12,
+   133,
+   1256,
+   471
+  ],
+  "preset:world": [
+   21,
+   551,
+   56,
+   44
+  ],
+  "preset:town": [
+   85,
+   551,
+   56,
+   44
+  ],
+  "preset:focus": [
+   149,
+   551,
+   95.921875,
+   44
+  ],
+  "preset:pov": [
+   252.921875,
+   551,
+   158.34375,
+   44
+  ],
+  "preset:front": [
+   419.265625,
+   551,
+   56,
+   44
+  ],
+  "inside": {
+   "preset:world": true,
+   "preset:town": true,
+   "preset:focus": true,
+   "preset:pov": true,
+   "preset:front": true
+  },
+  "textFits": {
+   "preset:world": true,
+   "preset:town": true,
+   "preset:focus": true,
+   "preset:pov": true,
+   "preset:front": true
+  }
+ },
+ "pc-844x390": {
+  "coarse": false,
+  "btn-manual-up": [
+   663,
+   81,
+   48,
+   48
+  ],
+  "btn-manual-down": [
+   663,
+   137,
+   48,
+   48
+  ],
+  "manual-stick": [
+   719,
+   81,
+   104,
+   104
+  ],
+  "world-canvas-container": [
+   12,
+   133,
+   820,
+   61
+  ],
+  "preset:world": [
+   21,
+   141,
+   56,
+   44
+  ],
+  "preset:town": [
+   85,
+   141,
+   56,
+   44
+  ],
+  "preset:focus": [
+   149,
+   141,
+   95.921875,
+   44
+  ],
+  "preset:pov": [
+   252.921875,
+   141,
+   158.34375,
+   44
+  ],
+  "preset:front": [
+   419.265625,
+   141,
+   56,
+   44
+  ],
+  "inside": {
+   "preset:world": true,
+   "preset:town": true,
+   "preset:focus": true,
+   "preset:pov": true,
+   "preset:front": true
+  },
+  "textFits": {
+   "preset:world": true,
+   "preset:town": true,
+   "preset:focus": true,
+   "preset:pov": true,
+   "preset:front": true
+  }
+ },
+ "pc-1280x800-max": {
+  "coarse": false,
+  "btn-manual-up": [
+   1099,
+   599,
+   48,
+   48
+  ],
+  "btn-manual-down": [
+   1099,
+   655,
+   48,
+   48
+  ],
+  "manual-stick": [
+   1155,
+   599,
+   104,
+   104
+  ],
+  "world-canvas-container": [
+   12,
+   93,
+   1256,
+   619
+  ],
+  "preset:world": [
+   21,
+   659,
+   56,
+   44
+  ],
+  "preset:town": [
+   85,
+   659,
+   56,
+   44
+  ],
+  "preset:focus": [
+   149,
+   659,
+   95.921875,
+   44
+  ],
+  "preset:pov": [
+   252.921875,
+   659,
+   158.34375,
+   44
+  ],
+  "preset:front": [
+   419.265625,
+   659,
+   56,
+   44
+  ],
+  "inside": {
+   "preset:world": true,
+   "preset:town": true,
+   "preset:focus": true,
+   "preset:pov": true,
+   "preset:front": true
+  },
+  "textFits": {
+   "preset:world": true,
+   "preset:town": true,
+   "preset:focus": true,
+   "preset:pov": true,
+   "preset:front": true
+  }
+ },
+ "pc-844x390-max": {
+  "coarse": false,
+  "btn-manual-up": [
+   663,
+   189,
+   48,
+   48
+  ],
+  "btn-manual-down": [
+   663,
+   245,
+   48,
+   48
+  ],
+  "manual-stick": [
+   719,
+   189,
+   104,
+   104
+  ],
+  "world-canvas-container": [
+   12,
+   93,
+   820,
+   209
+  ],
+  "preset:world": [
+   21,
+   249,
+   56,
+   44
+  ],
+  "preset:town": [
+   85,
+   249,
+   56,
+   44
+  ],
+  "preset:focus": [
+   149,
+   249,
+   95.921875,
+   44
+  ],
+  "preset:pov": [
+   252.921875,
+   249,
+   158.34375,
+   44
+  ],
+  "preset:front": [
+   419.265625,
+   249,
+   56,
+   44
+  ],
+  "inside": {
+   "preset:world": true,
+   "preset:town": true,
+   "preset:focus": true,
+   "preset:pov": true,
+   "preset:front": true
+  },
+  "textFits": {
+   "preset:world": true,
+   "preset:town": true,
+   "preset:focus": true,
+   "preset:pov": true,
+   "preset:front": true
+  }
+ }
+}

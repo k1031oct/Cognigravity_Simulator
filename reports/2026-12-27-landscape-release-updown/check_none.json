@@ -1,0 +1,27 @@
+{
+ "seed": 1598,
+ "part": "none",
+ "seconds": 225,
+ "passed": 1,
+ "failed": 0,
+ "results": [
+  {
+   "name": "画面のエラーがない",
+   "ok": true,
+   "detail": []
+  }
+ ],
+ "info": {
+  "fingerprint": {
+   "none": {
+    "mode": "none",
+    "pairs": [],
+    "a": {
+     "tick": 180,
+     "motionTick": 64441,
+     "hash": "aa3e98201a648cddb75dad1e53f70cd0b29b52e0b21cb08ccc9ba3a238398e79"
+    }
+   }
+  }
+ }
+}

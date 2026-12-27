@@ -1,0 +1,11 @@
+<作業場所>/impl/scripts/venueVerification.ts:26
+  if (!condition) throw new Error(`検証失敗: ${message}`);
+                        ^
+
+Error: 検証失敗: 結晶化した工房へ職人が通いません
+    at assert (<作業場所>/impl/scripts/venueVerification.ts:26:25)
+    at crystalScenario (<作業場所>/impl/scripts/venueVerification.ts:98:3)
+    at runVenueVerification (<作業場所>/impl/scripts/venueVerification.ts:150:13)
+    at <anonymous> (<作業場所>/tools/call.mts:4:44)
+
+Node.js v22.24.0
