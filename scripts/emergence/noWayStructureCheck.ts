@@ -3,7 +3,7 @@
  * 使い方: npx tsx scripts/emergence/noWayStructureCheck.ts [シード]
  *  a 始まりの場所：創世の民と、始まりの土地で引く再出現・原型の場所が、岩壁・溶岩・囲いだった升でない
  *  b 記憶：輪を回りきった時だけ残り、行き先はその所（RETARGET の内）を除いて選び直され、選び直した所に着けば忘れる
- *  c 表示：反抗した山・海の民は、体の食べ・休める帯にいれば apart、離れれば stranded。残留のカウント・帰還の記録・職と務めの停止は stranded のまま変わらない
+ *  c 表示：反抗した山・海の民は、体の食べ・休める帯にいれば apart、離れれば stranded。残留のカウント・帰還の記録・職と務めの停止は stranded のまま変わらない。山へ登る前の身体でも同じ
  *  d 湧き：海の民の湧きの場所が、岩壁・溶岩・囲いだった升でない
  *  e 拠点の材：着けないと知った材場を除いて選び直し、着いて採る。ほかに材場がなければ、これまでと同じ所へ
  */
@@ -153,6 +153,32 @@ for (const [name, who, inside, outside] of [['山', a, 0.15, 0.52], ['海', o, 0
   rebelWhereaboutsStage(ctx);
   say(`c4 ${name}：反抗していない人の表示は変えない`, who.cycleState === 'home', who.cycleState);
   Object.assign(who, { x: keep.x, y: keep.y, job: keep.job, partnerId: keep.partnerId, energy: keep.energy, satiety: keep.satiety, noise: keep.noise, etherealness: keep.eth, weatherUrge: keep.w, age: keep.age, strandedCycles: 0, ridgeReturnStart: -1 });
+}
+
+// c5〜c7：山へ登る前の身体（原型・人型・意識直後）の反抗者
+for (const genesis of ['prototype', 'humanoid', 'conscious'] as const) {
+  const keep = { x: a.x, y: a.y, genesis: a.genesis, isRebel: a.isRebel, cycleState: a.cycleState, strandedCycles: a.strandedCycles, ridgeReturnStart: a.ridgeReturnStart };
+  Object.assign(a, { genesis, isRebel: true, cycleState: 'stranded', strandedCycles: 3, ridgeReturnStart: 77 });
+  const body = bodyTermsOf(a);
+  const ctx = { agent: a, env, state, rng: new SeededRandom(1), tide: 0.5, mist: 0, body };
+  const p = nearestAtLevel(a.x, a.y, 0.15);
+  const q = nearestAtLevel(a.x, a.y, 0.52);
+  const seen: string[] = [];
+  let touched = 0;
+  for (const at2 of [p, q, p]) {
+    a.x = at2.x;
+    a.y = at2.y;
+    if (rebelWhereaboutsStage(ctx) !== null) touched++;
+    seen.push(a.cycleState);
+    if (a.strandedCycles !== 3 || a.ridgeReturnStart !== 77 || a.genesis !== genesis) touched++;
+  }
+  say(`c5 登る前の身体（${genesis}）の反抗者の表示がいる所で変わる`, !body.formed && seen.join() === 'apart,stranded,apart', `帯${bandAt(p.x, p.y)}→帯${bandAt(q.x, q.y)}→帯${bandAt(p.x, p.y)}：${seen.join('→')}`);
+  say(`c6 登る前の身体（${genesis}）：カウント・帰還の記録・行き先に触れない`, touched === 0, `残留のカウント ${a.strandedCycles}（初め3）・帰還の記録 ${a.ridgeReturnStart}（初め77）`);
+  a.isRebel = false;
+  a.cycleState = 'home';
+  rebelWhereaboutsStage(ctx);
+  say(`c7 登る前の身体（${genesis}）：反抗していない人の表示は変えない`, a.cycleState === 'home', a.cycleState);
+  Object.assign(a, keep);
 }
 
 // d：海の民の湧きを、実際の processPlaceGeneration で繰り返す。同じ乱数で、避けない引き方なら避ける升になった数も数える
