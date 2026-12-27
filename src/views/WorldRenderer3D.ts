@@ -861,9 +861,10 @@ export class WorldRenderer3D {
       }
     }
     this.camera.updateMatrixWorld();
-    // プレイヤー視点の目が海面より下の時だけ、海面を裏からも描く
+    // プレイヤー視点の目が海面より下の時だけ、海面を裏からも描き、水の色を付ける
     const eye = this.camera.position;
-    this.sky.setUnderwater(!!this.pov && !!this.data && eye.y < this.localSea(this.data.scene, eye.x, eye.z));
+    const sea = this.pov && this.data ? this.localSea(this.data.scene, eye.x, eye.z) : null;
+    this.sky.setUnderwater(sea !== null && eye.y < sea ? sea : null);
     const moved = !(this.laidAt.distanceTo(this.camera.position) < Math.max(3, dist * 0.08)) || this.boostOf() !== this.boost;
     // 印（線）はプレイヤー視点では隠し、世界の物だけにする
     const alpha = this.prev ? this.alphaNow(t) : 1;

@@ -1,7 +1,8 @@
 /**
  * 手動操作の上下（しゃがむ・跳ぶ・潜る・浮く）の画面での確認
  *
- * ビルド済みの dist を vite preview で開き、Playwright（Chromium・swiftshader）で実際のキーを押して確かめる。
+ * ビルド済みの dist を vite preview で開き、Playwright（Chromium・swiftshader）で実際のキーを押し、画面の上下ボタンへ
+ * CDP で本物のタッチを送って確かめる。水の中の色（uniform と画素）・雨の筋と月・ボタンの置き場所も見る。
  * 世界の状態ハッシュで、上下の操作が世界に書かないことも見る。
  *
  * 使い方: npx vite build && node scripts/inspection/manualHeightCheck.cjs <出力ディレクトリ>（失敗があれば終了コード 1）
@@ -42,7 +43,7 @@ const errors = [];
 const t0 = Date.now();
 const log = (m) => console.log(`... ${Math.round((Date.now() - t0) / 1000)} 秒 ${m}`);
 async function openPage(browser) {
-  const page = await browser.newPage({ viewport: { width: 720, height: 480 } });
+  const page = await browser.newPage({ viewport: { width: 720, height: 480 }, hasTouch: true });
   page.setDefaultTimeout(LONG);
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -193,27 +194,67 @@ async function landKeys(p) {
   return { base, tapRise, tapAir: tap.some((s) => s.air), low, after: { eye: (await pov(p)).eyeHeightM, y: (await pov(p)).camera.y } };
 }
 
-/** 水の中の Ctrl（潜る）と Space（浮く）。between は潜ったままの間に行う */
-async function waterKeys(p, between) {
-  const start = { h: (await manual(p)).height, y: (await pov(p)).camera.y, side: await seaSide(p) };
-  await p.keyboard.down('ControlLeft');
+/**
+ * 画面へ本物のタッチを送る。指は番号で分ける。down(指, 要素) で置き、move で動かし、up で離す。
+ * cancel はすべての指を取り消す（pointercancel になる）
+ */
+async function touches(p) {
+  const cdp = await p.context().newCDPSession(p);
+  const active = new Map();
+  const send = (type, points = [...active.values()]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+  const center = async (sel) => {
+    const b = await p.locator(sel).boundingBox();
+    return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  };
+  return {
+    async down(finger, sel) {
+      active.set(finger, { ...(await center(sel)), id: finger });
+      await send('touchStart');
+    },
+    async move(finger, dx, dy) {
+      const t = active.get(finger);
+      active.set(finger, { ...t, x: t.x + dx, y: t.y + dy });
+      await send('touchMove');
+    },
+    async up(finger) {
+      // 離す指だけを touchEnd に載せる（touchMove から外すだけでは離れない）
+      const t = active.get(finger);
+      active.delete(finger);
+      await send('touchEnd', [t]);
+    },
+    async cancel() {
+      active.clear();
+      await send('touchCancel', []);
+    },
+  };
+}
+const keyCtl = (p, code) => ({ on: () => p.keyboard.down(code), off: () => p.keyboard.up(code) });
+const touchCtl = (t, sel) => ({ on: () => t.down(1, sel), off: () => t.up(1) });
+const vertical = async (p) => (await manual(p)).vertical;
+const isOn = (p, sel) => p.evaluate((s) => document.querySelector(s).classList.contains('is-on'), sel);
+const waterU = (p) => p.evaluate(() => window.__cgView.renderer().shared.uUnder.value);
+
+/** 水の中の下の操作（潜る。はじめは Ctrl）と上の操作（浮く。はじめは Space）。between は潜ったままの間に行う */
+async function waterKeys(p, between, down = keyCtl(p, 'ControlLeft'), up_ = keyCtl(p, 'Space')) {
+  const start = { h: (await manual(p)).height, y: (await pov(p)).camera.y, side: await seaSide(p), under: await waterU(p) };
+  await down.on();
   await until(p, () => {
     const h = window.__cgView.manual().height;
     return window.__cgView.pov().camera.y < h.sea - 1.5;
   });
-  await p.keyboard.up('ControlLeft');
+  await down.off();
   await frames(p);
-  const dived = { h: (await manual(p)).height, y: (await pov(p)).camera.y, side: await seaSide(p) };
+  const dived = { h: (await manual(p)).height, y: (await pov(p)).camera.y, side: await seaSide(p), under: await waterU(p) };
   await frames(p, 4);
   const held = { h: (await manual(p)).height, y: (await pov(p)).camera.y };
   if (between) await between();
-  await p.keyboard.down('Space');
+  await up_.on();
   await until(p, () => !window.__cgView.manual().height.submerged);
   await frames(p, 3);
   const atTopHeld = { h: (await manual(p)).height, y: (await pov(p)).camera.y };
-  await p.keyboard.up('Space');
+  await up_.off();
   await frames(p);
-  const up = { h: (await manual(p)).height, y: (await pov(p)).camera.y, side: await seaSide(p) };
+  const up = { h: (await manual(p)).height, y: (await pov(p)).camera.y, side: await seaSide(p), under: await waterU(p) };
   return { start, dived, held, atTopHeld, up };
 }
 
@@ -262,6 +303,219 @@ const diffRatio = (p, a, b) =>
     },
     [a, b]
   );
+
+/** 画の色の平均（R・G・B） */
+const meanRgb = (p, url) =>
+  p.evaluate(async (s) => {
+    const img = new Image();
+    img.src = s;
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = img.width;
+    c.height = img.height;
+    const g = c.getContext('2d');
+    g.drawImage(img, 0, 0);
+    const x = g.getImageData(0, 0, c.width, c.height).data;
+    const sum = [0, 0, 0];
+    for (let i = 0; i < x.length; i += 4) for (let k = 0; k < 3; k++) sum[k] += x[i + k];
+    return sum.map((v) => Math.round((v / (x.length / 4)) * 10) / 10);
+  }, url);
+const bluish = ([r, g, b]) => g > r * 1.3 && b > r * 1.3 && g - r > 15 && b - r > 15;
+
+/** C キー（Ctrl と同じ）：陸のしゃがみ・修飾キーを伴う C・文字入力中・閉じる前の確認 */
+async function cKey(p) {
+  const unload = () => p.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
+  await p.keyboard.down('KeyC');
+  await until(p, () => window.__cgView.manual().height.crouch === 1);
+  await frames(p);
+  const low = (await pov(p)).eyeHeightM;
+  const asked = await unload();
+  await p.keyboard.up('KeyC');
+  await until(p, () => window.__cgView.manual().height.crouch === 0);
+  check('陸：C でもしゃがみ、離すと立つ', near(low, 1.0) && near((await manual(p)).height.eyeM, 1.6), { low });
+  check('C を押している間は閉じる前の確認を出さない', asked === false, { asked });
+
+  // 修飾キーを伴う C（コピーなど）は受けず、既定の動作も止めない
+  const mods = [];
+  for (const mod of ['ctrlKey', 'metaKey', 'altKey']) {
+    mods.push(
+      await p.evaluate((m) => {
+        const passed = window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC', key: 'c', [m]: true, cancelable: true }));
+        const down = window.__cgView.manual().vertical.down;
+        window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyC', key: 'c' }));
+        return { m, passed, down };
+      }, mod)
+    );
+  }
+  // 実際のキーでも：Ctrl を押したまま C を押し、Ctrl だけ離すと下の入力は残らない
+  await p.keyboard.down('ControlLeft');
+  await p.keyboard.down('KeyC');
+  await p.keyboard.up('ControlLeft');
+  await frames(p);
+  const afterCtrl = (await vertical(p)).down;
+  await p.keyboard.up('KeyC');
+  await until(p, () => window.__cgView.manual().height.crouch === 0);
+  check('Ctrl・Meta・Alt を伴う C は受けない', mods.every((x) => x.passed && !x.down) && afterCtrl === false, { mods, afterCtrl });
+
+  await p.focus('#seed-input');
+  await p.keyboard.down('KeyC');
+  await frames(p, 3);
+  const typing = { down: (await vertical(p)).down, crouch: (await manual(p)).height.crouch };
+  await p.keyboard.up('KeyC');
+  await p.evaluate(() => document.activeElement && document.activeElement.blur());
+  check('文字入力中は C を受けない', !typing.down && typing.crouch === 0, typing);
+}
+
+/** 陸のタッチの上下ボタン（本物のタッチ）。stick が false なら水平に動かすスティックの項目を省く（状態のハッシュ用） */
+async function landTouch(p, t, stick = true) {
+  const UP = '#btn-manual-up';
+  const DOWN = '#btn-manual-down';
+  // 直前の操作でしゃがみから立った分がカメラに届くのを待つ
+  await frames(p);
+  const base = (await pov(p)).camera.y;
+  const tap = await record(
+    p,
+    async () => {
+      await t.down(1, UP);
+      await t.up(1);
+      await frames(p, 2);
+    },
+    landed(p)
+  );
+  const rise = Math.max(...tap.map((s) => s.y)) - base;
+  // 着地の高さは、水平に動かす前に比べる
+  const back = near((await pov(p)).camera.y, base);
+  await t.down(1, DOWN);
+  await until(p, () => window.__cgView.manual().height.crouch === 1);
+  await frames(p);
+  const low = { eye: (await pov(p)).eyeHeightM, on: await isOn(p, DOWN) };
+  await t.up(1);
+  await until(p, () => window.__cgView.manual().height.crouch === 0);
+  const after = { eye: (await manual(p)).height.eyeM, on: await isOn(p, DOWN) };
+
+  // スティックと下ボタンを別の指で同時に。スティックの指を離しても下は続く
+  let both = null;
+  let stickUp = null;
+  if (stick) {
+    const l0 = (await manual(p)).log;
+    await t.down(1, '#manual-stick');
+    await t.move(1, 0, -40);
+    await t.down(2, DOWN);
+    await until(p, (s) => window.__cgView.manual().log.seconds > s + 0.3 && window.__cgView.manual().height.crouch === 1, l0.seconds);
+    both = { intent: (await manual(p)).intent, v: await vertical(p), meters: (await manual(p)).log.meters - l0.meters };
+    await t.up(1);
+    await frames(p);
+    stickUp = { intent: (await manual(p)).intent, v: await vertical(p) };
+    await t.up(2);
+    await until(p, () => window.__cgView.manual().height.crouch === 0);
+  }
+
+  // ボタンとキー：片方を離しても、もう片方の方向は続く
+  await t.down(1, DOWN);
+  await p.keyboard.down('KeyC');
+  await t.up(1);
+  await frames(p);
+  const keyLeft = (await vertical(p)).down;
+  await t.down(1, DOWN);
+  await p.keyboard.up('KeyC');
+  await frames(p);
+  const padLeft = (await vertical(p)).down;
+  await t.up(1);
+  await frames(p);
+  const none = (await vertical(p)).down;
+  await until(p, () => window.__cgView.manual().height.crouch === 0);
+
+  // 取り消し（pointercancel）と画面から離れた時は解ける
+  await t.down(1, DOWN);
+  await until(p, () => window.__cgView.manual().height.crouch === 1);
+  await t.cancel();
+  await until(p, () => window.__cgView.manual().height.crouch === 0);
+  const canceled = { v: await vertical(p), on: await isOn(p, DOWN) };
+  await t.down(1, DOWN);
+  await until(p, () => window.__cgView.manual().height.crouch === 1);
+  await p.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await until(p, () => window.__cgView.manual().height.crouch === 0);
+  const blurred = { v: await vertical(p), on: await isOn(p, DOWN) };
+  await t.cancel();
+  return { rise, air: tap.some((s) => s.air), back, low, after, both, stickUp, keyLeft, padLeft, none, canceled, blurred };
+}
+
+/**
+ * スマホの縦と横（通常の表示と最大化）：上下ボタンが、スティック・視点プリセット・他のボタンと重ならない。
+ * 横の通常の表示はキャンバスが上下ボタンより低く切れるので、キャンバスの中に収まるかは高さが足りる時だけ見る。
+ * スティックと右の列の重なりは上下ボタンより前からある並びなので、数えずに info に残す
+ */
+async function layout(p) {
+  const small = p.viewportSize();
+  const maximize = () => p.evaluate(() => document.getElementById('btn-maximize').click());
+  const rows = [];
+  for (const max of [false, true]) {
+    if (max) await maximize();
+    for (const [width, height] of [[390, 844], [844, 390]]) {
+      await p.setViewportSize({ width, height });
+      await frames(p, 3);
+      const r = await p.evaluate(() => {
+        const rect = (el) => {
+          const b = el.getBoundingClientRect();
+          return { id: el.id || el.textContent.trim().slice(0, 12), l: b.left, t: b.top, r: b.right, b: b.bottom };
+        };
+        const shown = (el) => el.getClientRects().length > 0;
+        const mine = ['btn-manual-up', 'btn-manual-down'].map((i) => rect(document.getElementById(i)));
+        const stick = rect(document.getElementById('manual-stick'));
+        const box = rect(document.getElementById('world-canvas-container'));
+        const others = [...document.querySelectorAll('button')].filter((b) => shown(b) && !b.classList.contains('manual-updown-btn')).map(rect);
+        const presets = [...document.querySelectorAll('#view-presets > button')].filter(shown).map(rect);
+        const hit = (a, b) => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
+        const pairs = (as, bs) => as.flatMap((a) => bs.filter((b) => hit(a, b)).map((b) => [a.id, b.id]));
+        const overlaps = [...pairs(mine, others), ...pairs(mine, [stick]), ...pairs(presets, [stick])];
+        const inside = [...mine, stick].every((a) => a.l >= box.l && a.t >= box.t && a.r <= box.r && a.b <= box.b);
+        return { up: mine[0], down: mine[1], stick, overlaps, inside, canvasH: Math.round(box.b - box.t), stickOverlaps: pairs([stick], others) };
+      });
+      const name = `${width}x${height}${max ? '-max' : ''}`;
+      await p.screenshot({ path: join(outDir, `layout-${name}.png`) });
+      const size = (a) => [Math.round(a.r - a.l), Math.round(a.b - a.t)];
+      rows.push({ name, canvasH: r.canvasH, inside: r.inside, stickOverlaps: r.stickOverlaps });
+      check(
+        `${name}：上下ボタンは 48px でスティックの左に揃い、ボタン・スティック・プリセットと重ならない`,
+        r.overlaps.length === 0 && (r.canvasH < 120 || r.inside) && near(r.up.t, r.stick.t, 0.5) && near(r.down.b, r.stick.b, 0.5) && r.up.r <= r.stick.l,
+        { up: size(r.up), down: size(r.down), canvasH: r.canvasH, inside: r.inside, overlaps: r.overlaps }
+      );
+    }
+  }
+  await maximize();
+  await p.setViewportSize(small);
+  await frames(p, 2);
+  return rows;
+}
+
+/**
+ * 水の中の雨の筋と月、潮を隠した時の水の色。場面の写しを嵐・月ありにして空と海に渡す（世界の状態は変えない）。
+ * 目が水の中の時に呼ぶ
+ */
+async function rainAndMoon(p) {
+  const apply = (tide) =>
+    p.evaluate((t) => {
+      const r = window.__cgView.renderer();
+      const s = r.data.scene;
+      const stormy = { ...s, fields: { ...s.fields, storm: s.fields.storm.map(() => 1) }, sky: { ...s.sky, moonAltitude: 40 } };
+      r.sky.apply(stormy, r.sizeM, { night: true, tide: t, mist: true });
+    }, tide);
+  const read = () =>
+    p.evaluate(() => {
+      const r = window.__cgView.renderer();
+      return { rain: r.sky.rain.visible, moon: r.sky.moon.visible, under: r.shared.uUnder.value };
+    });
+  await apply(true);
+  const applied = await read();
+  await frames(p, 2);
+  const under = await read();
+  await apply(false);
+  await frames(p, 2);
+  const noTide = await read();
+  await apply(true);
+  await frames(p, 2);
+  return { applied, under, noTide };
+}
 
 /* ─────────── 画面の操作 ─────────── */
 
@@ -325,6 +579,18 @@ async function flow(browser, grid) {
   check('Ctrl を押している間だけ閉じる前の確認を出す', whileCtrl === true && (await unload()) === false, { whileCtrl });
   check('しゃがんでも水平の速さは 1.2 m/秒', near(mps, 1.2, 1e-6), { mps });
 
+  await cKey(p);
+  const t = await touches(p);
+  const tl = await landTouch(p, t);
+  info.landTouch = tl;
+  log('flow: 陸の C とタッチ');
+  check('陸：上ボタンのタッチで跳んで戻る', tl.air && tl.rise > 0.3 && tl.rise <= 1 + 1e-6 && tl.back, { riseM: tl.rise, air: tl.air, back: tl.back });
+  check('陸：下ボタンのタッチでしゃがみ、離すと立つ', near(tl.low.eye, 1.0) && tl.low.on && near(tl.after.eye, 1.6) && !tl.after.on, { low: tl.low, after: tl.after });
+  check('スティックと下ボタンを 2 本の指で同時に使え、片方を離しても他方は続く', tl.both.intent.f > 0.9 && tl.both.v.down && tl.both.meters > 0.2 && tl.stickUp.intent.f === 0 && tl.stickUp.v.down, { both: tl.both, stickUp: tl.stickUp });
+  check('ボタンとキーの片方を離しても、もう片方の下の入力は続く', tl.keyLeft && tl.padLeft && !tl.none, { keyLeft: tl.keyLeft, padLeft: tl.padLeft, none: tl.none });
+  check('pointercancel でボタンが解ける', !tl.canceled.v.down && !tl.canceled.on, tl.canceled);
+  check('画面から離れるとボタンが解ける', !tl.blurred.v.down && !tl.blurred.on, tl.blurred);
+
   // 文字入力中は Space・Ctrl を受けない
   const y0 = (await pov(p)).camera.y;
   await p.focus('#seed-input');
@@ -365,6 +631,9 @@ async function flow(browser, grid) {
   );
   check('上下の動きが終わると入力の描画の輪は止まる', loops === 0, { loops });
 
+  info.layout = await layout(p);
+  log('flow: 置き場所');
+
   // 水の上の画
   await p.click('#btn-pov-front');
   log('flow: 海へ置く');
@@ -382,7 +651,14 @@ async function flow(browser, grid) {
     await wait(1500);
     check('水中：ステータスを開閉しても深さを保つ', near((await pov(p)).camera.y, before), { before, after: (await pov(p)).camera.y });
 
-    savePng('underwater.png', await grab(p));
+    const inWater = await grab(p);
+    savePng('underwater.png', inWater);
+    info.underColor = { front: await meanRgb(p, inWater) };
+    check('水中：画が水色に寄る（青・緑が赤より明らかに大きい）', bluish(info.underColor.front), info.underColor);
+    const rm = await rainAndMoon(p);
+    info.rainMoon = { under: rm };
+    check('水中：雨の筋と月は隠れる', !rm.applied.rain && !rm.applied.moon && !rm.under.rain && !rm.under.moon && rm.under.under === 1, { applied: rm.applied, under: rm.under });
+    check('水中でも潮を隠していれば水の色を付けない（雨と月は元の条件）', rm.noTide.under === 0 && rm.noTide.rain && rm.noTide.moon, rm.noTide);
     // 見上げて、海面が下から見えるか：海面を消した画、直す前（表だけ）の画と比べる
     await p.evaluate(() => window.__cgView.look(0, -160));
     await frames(p);
@@ -402,7 +678,9 @@ async function flow(browser, grid) {
     await p.click('#btn-pov-front');
     await p.evaluate(() => window.__cgView.look(0, 160));
     await frames(p);
-    savePng('underwater-down.png', await grab(p));
+    const down = await grab(p);
+    savePng('underwater-down.png', down);
+    info.underColor.down = await meanRgb(p, down);
     await p.click('#btn-pov-front');
     await frames(p);
   });
@@ -417,6 +695,27 @@ async function flow(browser, grid) {
     up: water.up.y,
   });
   check('浮き上がると海面は表だけに戻る', water.up.side === 0, { side: water.up.side });
+  check('水の色の uniform は水の中の時だけ入り、浮いたら戻る', water.start.under === 0 && water.dived.under === 1 && water.up.under === 0, { start: water.start.under, dived: water.dived.under, up: water.up.under });
+
+  // 水の上では雨の筋と月は元の条件で出る
+  const dry = await p.evaluate(() => {
+    const sky = window.__cgView.renderer().sky;
+    return { rain: sky.rain.visible === sky.rainOn, moon: sky.moon.visible === sky.moonOn };
+  });
+  check('浮き上がると雨の筋と月は元の表示条件に戻る', dry.rain && dry.moon, dry);
+
+  for (const [name, down, up] of [
+    ['C キー', keyCtl(p, 'KeyC'), keyCtl(p, 'Space')],
+    ['タッチの上下ボタン', touchCtl(t, '#btn-manual-down'), touchCtl(t, '#btn-manual-up')],
+  ]) {
+    const w = await waterKeys(p, null, down, up);
+    check(
+      `水中：${name}で潜り、深さを保ち、水面へ戻る`,
+      w.dived.h.submerged && w.dived.y < w.dived.h.sea && near(w.held.y, w.dived.y) && !w.up.h.submerged && near(w.up.y, w.start.y),
+      { eyeBelowSeaM: w.dived.h.sea - w.dived.y, up: w.up.y, start: w.start.y }
+    );
+  }
+  log('flow: 水の C とタッチ');
 
   // 視点を離れて入り直すと、水面の立った高さから
   await p.keyboard.down('ControlLeft');
@@ -437,7 +736,15 @@ async function flow(browser, grid) {
 const BEATS_A = 20;
 const BEATS_B = 10;
 
-/** mode: 'none'（手動操作なし）・'idle'（手動操作でキーなし）・'keys'（陸と水で Space・Ctrl） */
+/** C でしゃがんで立つ（状態のハッシュ用） */
+async function cKeyOnly(p) {
+  await p.keyboard.down('KeyC');
+  await until(p, () => window.__cgView.manual().height.crouch === 1);
+  await p.keyboard.up('KeyC');
+  await until(p, () => window.__cgView.manual().height.crouch === 0);
+}
+
+/** mode: 'none'（手動操作なし）・'idle'（手動操作でキーなし）・'keys'（陸と水で Space・Ctrl・C・上下ボタン） */
 async function fingerprint(browser, mode, grid) {
   const { p, id } = await setup(browser);
   const r = { mode, pairs: [] };
@@ -454,7 +761,12 @@ async function fingerprint(browser, mode, grid) {
     await p.evaluate(() => document.activeElement && document.activeElement.blur());
     await wait(300);
   }
-  if (mode === 'keys') await around('陸', () => landKeys(p));
+  const t = await touches(p);
+  if (mode === 'keys') {
+    await around('陸', () => landKeys(p));
+    await around('陸の C', () => cKeyOnly(p));
+    await around('陸のタッチ', () => landTouch(p, t, false));
+  }
   await stepBeats(p, BEATS_A);
   await wait(500);
   r.a = await hash();
@@ -464,7 +776,11 @@ async function fingerprint(browser, mode, grid) {
       const h = window.__cgView.manual().height;
       return h.sea - h.ground;
     });
-    if (mode === 'keys') await around('水', () => waterKeys(p));
+    if (mode === 'keys') {
+      await around('水', () => waterKeys(p));
+      await around('水の C', () => waterKeys(p, null, keyCtl(p, 'KeyC')));
+      await around('水のタッチ', () => waterKeys(p, null, touchCtl(t, '#btn-manual-down'), touchCtl(t, '#btn-manual-up')));
+    }
     await stepBeats(p, BEATS_B);
     await wait(500);
     r.b = await hash();
@@ -504,9 +820,9 @@ async function fingerprint(browser, mode, grid) {
     const idle = await fingerprint(browser, 'idle', grid);
     const keys = await fingerprint(browser, 'keys', grid);
     info.fingerprint = { none, idle, keys };
-    check('手動操作でキーなしと、Space・Ctrl ありで状態が同じ（陸の後）', idle.a.hash === keys.a.hash && idle.a.tick === keys.a.tick, { idle: idle.a, keys: keys.a });
-    check('手動操作でキーなしと、Space・Ctrl ありで状態が同じ（水の後）', idle.b.hash === keys.b.hash && idle.b.tick === keys.b.tick && idle.alive && keys.alive, { idle: idle.b, keys: keys.b });
-    for (const q of keys.pairs) check(`上下のキーの直前と直後で状態が同じ（${q.label}。拍は進めない）`, q.before === q.after && q.ticks[0] === q.ticks[1], q);
+    check('手動操作でキーなしと、Space・Ctrl・C・上下ボタンありで状態が同じ（陸の後）', idle.a.hash === keys.a.hash && idle.a.tick === keys.a.tick, { idle: idle.a, keys: keys.a });
+    check('手動操作でキーなしと、Space・Ctrl・C・上下ボタンありで状態が同じ（水の後）', idle.b.hash === keys.b.hash && idle.b.tick === keys.b.tick && idle.alive && keys.alive, { idle: idle.b, keys: keys.b });
+    for (const q of keys.pairs) check(`上下の操作の直前と直後で状態が同じ（${q.label}。拍は進めない）`, q.before === q.after && q.ticks[0] === q.ticks[1], q);
     info.noneVsIdle = { same: none.a.hash === idle.a.hash, none: none.a, idle: idle.a };
     console.log(`INFO 手動操作なしと手動操作（キーなし）の状態: ${info.noneVsIdle.same ? '同じ' : '違う'} ${JSON.stringify(info.noneVsIdle)}`);
     check('画面のエラーがない', errors.length === 0, errors);
