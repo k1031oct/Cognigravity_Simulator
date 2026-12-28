@@ -75,7 +75,7 @@
 | `AppEntry (src/main.ts)` | Bootstrapper | DI（依存性注入）による Repository → Engine → ViewModel → View の結線と初期化 |
 | └─ `Repositories` | Data Access | 静的定義・履歴蓄積・ロア記事の取得および変換を担うデータ層 |
 | 　 ├─ `WorldConfigRepository` | Repository | 環境定数・施設の種類（呼び名と色だけで座標は持たない）・種族別名前プール・全6フェーズ（15分岐）定義を提供 |
-| 　 ├─ `SimulationHistoryRepository` | Repository | 時系列メトリクス（最大50,000件）の保持・集計・35列CSV文字列へのシリアライズ（末尾に領域の3列 `Settlements` `Towns` `Nations` を追加。v3.5 で生態系・食料・産業別就業・人間間抗争・共同体の9列を追加。`Food_Sufficiency_Ratio` は倉庫で食べる人間がいない時は空欄、`Active_Community_Types` は「 / 」区切り。人口列と平均値は生きた個体だけを数え、塩像・深海結晶として残る遺物は含めない（`Human_Pop` は生きている偉人を含む）） |
+| 　 ├─ `SimulationHistoryRepository` | Repository | 時系列メトリクス（最大50,000件）の保持・集計・41列CSV文字列へのシリアライズ（末尾に帯ごとの野生の食料の残量の6列 `Band1_Food_Pct`〜`Band6_Food_Pct` を追加。その帯の食料の種の残量の合計 ÷ 収容量の合計の %。その前に領域の3列 `Settlements` `Towns` `Nations` を追加。v3.5 で生態系・食料・産業別就業・人間間抗争・共同体の9列を追加。`Food_Sufficiency_Ratio` は倉庫で食べる人間がいない時は空欄、`Active_Community_Types` は「 / 」区切り。人口列と平均値は生きた個体だけを数え、塩像・深海結晶として残る遺物は含めない（`Human_Pop` は生きている偉人を含む）） |
 | 　 └─ `LoreArticleRepository` | Repository | ロアWiki全8カテゴリ・46記事（`loreArticlesCoreAndCrucible` / `loreArticlesHistoryAndCulture` / `loreArticlesLegends` / `loreArticlesItemsAndEco` / `loreArticlesEcologyAndSociety` / `loreArticlesMindAndSociety` / `loreArticlesTradeAndTongues` ほか）の検索・タイトル/エイリアス解決・逆リンク（Backlinks）算出 |
 | └─ `Models & Engine` | Domain Model | 認知重力 `W` と二元坩堝の自律生態系・歴史創発を演算するドメイン層（DOM非依存） |
 | 　 ├─ `SeededRandom` | Utility/Model | `worldSeed` に基づく決定的疑似乱数生成器（Mulberry32）。同一シードから同一の歴史を完全再現 |

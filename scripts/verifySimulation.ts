@@ -64,7 +64,7 @@ function runDeterminismTest(): void {
   const csvA = histA.exportToCsvString();
   const csvB = histB.exportToCsvString();
   assert(csvA === csvB, '同一シード 4242 の3000Tick実行結果CSVが完全一致しません');
-  assert(CSV_HEADERS.length === 35, `CSV列数が35ではありません: ${CSV_HEADERS.length}`);
+  assert(CSV_HEADERS.length === 41, `CSV列数が41ではありません: ${CSV_HEADERS.length}`);
   const firstRow = csvA.split('\n')[1] ?? '';
   assert(
     firstRow.split(',').length >= CSV_HEADERS.length,

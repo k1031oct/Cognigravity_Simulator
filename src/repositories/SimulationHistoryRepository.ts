@@ -6,7 +6,9 @@ import { humanFoodHeld } from '../engine/PopulationCarryingCapacity';
 import type { HistoryRecord } from '../models/types';
 import type { SimulationWorldState } from '../models/WorldState';
 import { computeEnvClocks } from '../models/WorldState';
-import { wildBiomassIndex } from '../models/EcosystemGrid';
+import { getSpeciesDefinition, wildBiomassIndex } from '../models/EcosystemGrid';
+import type { EcosystemState } from '../models/EcosystemGrid';
+import { BANDS } from '../data/biomes';
 import { getJobDefinition } from '../data/ecologyAndIndustries';
 import { getCommunityDefinition } from '../data/conflictsAndCommunities';
 import { isWorkingHuman } from '../engine/JobAssignment';
@@ -51,7 +53,28 @@ export const CSV_HEADERS: readonly string[] = [
   'Settlements',
   'Towns',
   'Nations',
+  // 帯ごとの野生の食料の残量（収容量に対する %）。帯1〜帯6の順
+  ...BANDS.map((b) => `Band${b}_Food_Pct`),
 ];
+
+/**
+ * 帯ごとの野生の食料の残量（%）：その帯の食料の種（product 'rawFood'）の全パッチの残量の合計 ÷ 収容量の合計。
+ * 種ごとの割合の平均ではなく、収容量の大きい種ほど重い。食料でない種（苔・薬草・木材・アシ・珊瑚）は含めない。
+ * 記録専用の読み取りで、世界の状態は変えない。並びは BANDS の順
+ */
+function bandFoodPercents(eco: EcosystemState): number[] {
+  return BANDS.map((band) => {
+    let held = 0;
+    let capacity = 0;
+    for (const sp of eco.species) {
+      const def = getSpeciesDefinition(sp.speciesId);
+      if (def.band !== band || def.product !== 'rawFood') continue;
+      for (const biomass of sp.patches) held += biomass;
+      capacity += def.carryingCapacity * sp.patches.length;
+    }
+    return capacity > 0 ? Number(((held / capacity) * 100).toFixed(2)) : 0;
+  });
+}
 
 export class SimulationHistoryRepository {
   private records: HistoryRecord[] = [];
@@ -136,6 +159,7 @@ export class SimulationHistoryRepository {
       settlements: state.territories.filter((t) => t.ruinTick === null && t.tier === 'settlement').length,
       towns: state.territories.filter((t) => t.ruinTick === null && t.tier === 'town').length,
       nations: state.nations.length,
+      bandFoodPct: bandFoodPercents(state.ecosystem),
     };
 
     this.records.push(snapshot);
@@ -160,7 +184,7 @@ export class SimulationHistoryRepository {
     return this.records.slice(-count);
   }
 
-  /** BOM付きUTF-8 35列CSV文字列へシリアライズする */
+  /** BOM付きUTF-8 41列CSV文字列へシリアライズする */
   public exportToCsvString(): string {
     const rows = this.records.map((h) =>
       [
@@ -200,6 +224,7 @@ export class SimulationHistoryRepository {
         h.settlements,
         h.towns,
         h.nations,
+        ...h.bandFoodPct,
       ].join(',')
     );
     return '\uFEFF' + [CSV_HEADERS.join(','), ...rows].join('\n');

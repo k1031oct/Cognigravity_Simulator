@@ -295,7 +295,7 @@ export interface PhaseDefinition {
   branches: PhaseBranchDefinition[];
 }
 
-/** 時系列履歴スナップショット（CSV23列対応） */
+/** 時系列履歴スナップショット（CSV41列対応） */
 export interface HistoryRecord {
   worldSeed: number;
   tick: number;
@@ -337,6 +337,8 @@ export interface HistoryRecord {
   settlements: number;
   towns: number;
   nations: number;
+  /** 帯1〜帯6の野生の食料の残量（収容量に対する %。data/biomes の BANDS の順） */
+  bandFoodPct: number[];
 }
 
 /** ロアWiki カテゴリ定義 */
