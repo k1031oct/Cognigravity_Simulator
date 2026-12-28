@@ -189,3 +189,16 @@ after workBenchStructureCheck 0 22
 base decomposer 124 5400
 after decomposer 124 5400
 base multiSeed 124 5400
+after multiSeed 124 5400
+base territory 124 5400
+base desire 0 1445
+after desire 0 1541
+after territory 124 5400
+base language 0 1298
+after language 0 1338
+base player 0 1517
+base speciesTraits 0 1394
+after player 0 1676
+after speciesTraits 0 1440
+base venue 1 1396
+after venue 1 1517
