@@ -330,6 +330,7 @@ export class SimulatorView {
       if (this.world3d?.isVisible() && e.target === this.world3d.canvas) {
         this.world3d.resetView();
         this.syncPov();
+        this.syncManual();
       }
     });
   }
@@ -574,8 +575,10 @@ export class SimulatorView {
     r.setFilter(this.filterPanel.filter);
     r.setObserve(this.viewModel.getUiState().speed === OBSERVE_SPEED);
     r.onPovLost = () => {
-      this.ticker.notify('プレイヤー視点の対象がいなくなったので、全体の視点へ戻しました');
       this.syncPov();
+      this.syncManual();
+      // syncManual も解除を知らせることがあるので、視点の知らせを後に出して残す
+      this.ticker.notify('プレイヤー視点の対象がいなくなったので、全体の視点へ戻しました');
     };
     return r;
   }
