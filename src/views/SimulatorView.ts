@@ -318,6 +318,9 @@ export class SimulatorView {
         const a = w.agents.find((x) => x.id === w.selectedId);
         if (a) this.world3d.viewFocus(a.x, a.y);
       }
+      // 停止中は次の描画が来ないので、離れた視点の操作（正面・▲▼・スティックなど）をここで隠す
+      this.syncPov();
+      this.syncManual();
     });
     $('pov-list').addEventListener('click', (e) => {
       const id = (e.target as HTMLElement).closest<HTMLElement>('[data-pov-id]')?.dataset.povId;

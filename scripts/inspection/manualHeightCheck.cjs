@@ -650,9 +650,35 @@ async function worldTownOutsidePov(p, t, name, id) {
     await t.down(1, sel(preset));
     await t.up(1);
   };
+  // 押した click の処理が終わった時点（次のコマや表示の更新を待たない）の、視点の操作の表示を写し取る
+  await p.evaluate(() => {
+    const read = () => {
+      const shown = (i) => document.getElementById(i).getClientRects().length > 0;
+      return {
+        pov: window.__cgView.pov()?.id ?? null,
+        stopped: document.getElementById('icon-play').textContent.includes('開始'),
+        tick: window.__cgInspect.state().tick,
+        povText: document.getElementById('btn-pov').textContent,
+        povOn: document.getElementById('btn-pov').classList.contains('is-on'),
+        front: shown('btn-pov-front'),
+        updown: shown('manual-updown'),
+        stick: shown('manual-stick'),
+        withStick: document.getElementById('view-presets').classList.contains('with-stick'),
+      };
+    };
+    window.__leave = { before: read(), after: null };
+    window.addEventListener('click', () => (window.__leave.after = read()), { once: true });
+  });
   await tap('world');
-  const left = await wait60(() => window.__cgView.pov() === null);
-  // 停止中は、視点を離れてもボタンの表示が次の更新まで視点中のまま残る。その間と、更新した後の両方で見る。
+  const left = await wait60(() => window.__cgView.pov() === null && window.__leave.after !== null);
+  const leave = await p.evaluate(() => window.__leave);
+  const { before: b0, after: a0 } = leave;
+  check(
+    `${name}：停止中に「全体」を押した直後、離れた視点の操作（プレイヤー視点の番号・正面・▲▼・スティック）が残らない`,
+    left && b0.stopped && b0.pov === id && b0.povOn && b0.front && b0.updown && b0.stick && a0 && a0.pov === null && a0.tick === b0.tick && a0.povText === 'プレイヤー視点' && !a0.povOn && !a0.front && !a0.updown && !a0.stick && !a0.withStick,
+    leave
+  );
+  // 離れた直後と、別の操作で表示を更新した後の両方で見る（どちらも視点の外の表示のはず）。
   // 更新は表示フィルターの開け閉めで起こす（世界の状態は変えない）
   for (const synced of [false, true]) {
     if (synced)
@@ -661,7 +687,7 @@ async function worldTownOutsidePov(p, t, name, id) {
         document.getElementById('btn-filter').click();
       });
     await frames(p);
-    await p.screenshot({ path: join(outDir, `outside-${synced ? 'synced' : 'stale'}-${name}.png`) });
+    await p.screenshot({ path: join(outDir, `outside-${synced ? 'synced' : 'just-left'}-${name}.png`) });
     const covered = await coveredPresets(p);
     for (const [preset, label] of [['town', '集落'], ['world', '全体']]) {
       const before = await p.evaluate((s) => {
@@ -682,7 +708,7 @@ async function worldTownOutsidePov(p, t, name, id) {
       const reached = await wait60((k) => window.__pressed.length === 1 && window.__pressed[0] === k, preset);
       await frames(p);
       const still = (await manual(p)).id === id;
-      check(`${name}：プレイヤー視点の外で手動操作中（${synced ? '表示の更新後' : '離れた直後'}）、「${label}」は中心でいちばん上にあり、タッチが届く`, left && (!synced || !before.shownAsPov) && before.pov === null && before.manual === id && before.bar && before.top && reached && still, { ...before, reached, still, coveredPresets: covered });
+      check(`${name}：プレイヤー視点の外で手動操作中（${synced ? '表示の更新後' : '離れた直後'}）、「${label}」は中心でいちばん上にあり、タッチが届く`, left && !before.shownAsPov && before.pov === null && before.manual === id && before.bar && before.top && reached && still, { ...before, reached, still, coveredPresets: covered });
     }
   }
   await p.evaluate((i) => {
