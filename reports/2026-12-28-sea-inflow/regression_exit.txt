@@ -202,3 +202,5 @@ after player 0 1676
 after speciesTraits 0 1440
 base venue 1 1396
 after venue 1 1517
+base crystalStructureCheck 0 637
+after crystalStructureCheck 0 647

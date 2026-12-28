@@ -68,7 +68,7 @@
   - 構造確認2本：oneJudgment・wGuessForce
   - 測定用の写しに git の履歴がないための失敗2本：signCue・voiceCue。リポジトリ本体では、2本とも「すべて成立」
 - 5,400秒で打ち切り：3本。territory は統治の区間まで判定が出て前後同じ、その後は途中。decomposer と multiSeed は前後とも出力なし
-- crystalStructureCheck：走行中
+- crystalStructureCheck：判定は前後で同じ（不成立は前後とも C3 の1件。300拍後の結節の状態のハッシュは変わった）
 
 ## 5. 検証していない項目
 
