@@ -1,0 +1,338 @@
+{
+ "seconds": 217,
+ "errors": [],
+ "hashes": {
+  "beforePress": {
+   "tick": 160,
+   "motionTick": 57241,
+   "hash": "6a3bac89ed9cfd732d696412ff623d7c39845b04805d0239769f149f5e517d33"
+  },
+  "afterPress": {
+   "tick": 160,
+   "motionTick": 57241,
+   "hash": "6a3bac89ed9cfd732d696412ff623d7c39845b04805d0239769f149f5e517d33"
+  },
+  "after30Beats": {
+   "tick": 190,
+   "motionTick": 68041,
+   "hash": "57c09d242f2cdd83413cd457ccd0ad897875fd29fc1b4ba8c465480a1afdf37a"
+  }
+ },
+ "rows": [
+  {
+   "size": "390x844",
+   "kind": "world",
+   "entered": 232,
+   "before": {
+    "pov": 232,
+    "text": "プレイヤー視点 #232",
+    "front": true,
+    "updown": true,
+    "stick": true,
+    "bar": true
+   },
+   "after": {
+    "pov": null,
+    "text": "プレイヤー視点",
+    "front": false,
+    "updown": false,
+    "stick": false,
+    "bar": true
+   }
+  },
+  {
+   "size": "390x844",
+   "kind": "town",
+   "entered": 232,
+   "before": {
+    "pov": 232,
+    "text": "プレイヤー視点 #232",
+    "front": true,
+    "updown": true,
+    "stick": true,
+    "bar": true
+   },
+   "after": {
+    "pov": 232,
+    "text": "プレイヤー視点 #232",
+    "front": true,
+    "updown": true,
+    "stick": true,
+    "bar": true
+   }
+  },
+  {
+   "size": "390x844",
+   "kind": "townStub",
+   "entered": 232,
+   "before": {
+    "pov": 232,
+    "text": "プレイヤー視点 #232",
+    "front": true,
+    "updown": true,
+    "stick": true,
+    "bar": true
+   },
+   "after": {
+    "pov": null,
+    "text": "プレイヤー視点",
+    "front": false,
+    "updown": false,
+    "stick": false,
+    "bar": true
+   }
+  },
+  {
+   "size": "390x844",
+   "kind": "focus",
+   "entered": 232,
+   "before": {
+    "pov": 232,
+    "text": "プレイヤー視点 #232",
+    "front": true,
+    "updown": true,
+    "stick": true,
+    "bar": true
+   },
+   "after": {
+    "pov": null,
+    "text": "プレイヤー視点",
+    "front": false,
+    "updown": false,
+    "stick": false,
+    "bar": true
+   }
+  },
+  {
+   "size": "390x844",
+   "kind": "front",
+   "entered": 232,
+   "before": {
+    "pov": 232,
+    "text": "プレイヤー視点 #232",
+    "front": true,
+    "updown": true,
+    "stick": true,
+    "bar": true
+   },
+   "after": {
+    "pov": 232,
+    "text": "プレイヤー視点 #232",
+    "front": true,
+    "updown": true,
+    "stick": true,
+    "bar": true
+   }
+  },
+  {
+   "size": "844x390",
+   "kind": "world",
+   "entered": 232,
+   "before": {
+    "pov": 232,
+    "text": "プレイヤー視点 #232",
+    "front": true,
+    "updown": true,
+    "stick": true,
+    "bar": true
+   },
+   "after": {
+    "pov": null,
+    "text": "プレイヤー視点",
+    "front": false,
+    "updown": false,
+    "stick": false,
+    "bar": true
+   }
+  },
+  {
+   "size": "844x390",
+   "kind": "town",
+   "entered": 232,
+   "before": {
+    "pov": 232,
+    "text": "プレイヤー視点 #232",
+    "front": true,
+    "updown": true,
+    "stick": true,
+    "bar": true
+   },
+   "after": {
+    "pov": 232,
+    "text": "プレイヤー視点 #232",
+    "front": true,
+    "updown": true,
+    "stick": true,
+    "bar": true
+   }
+  },
+  {
+   "size": "844x390",
+   "kind": "townStub",
+   "entered": 232,
+   "before": {
+    "pov": 232,
+    "text": "プレイヤー視点 #232",
+    "front": true,
+    "updown": true,
+    "stick": true,
+    "bar": true
+   },
+   "after": {
+    "pov": null,
+    "text": "プレイヤー視点",
+    "front": false,
+    "updown": false,
+    "stick": false,
+    "bar": true
+   }
+  },
+  {
+   "size": "844x390",
+   "kind": "focus",
+   "entered": 232,
+   "before": {
+    "pov": 232,
+    "text": "プレイヤー視点 #232",
+    "front": true,
+    "updown": true,
+    "stick": true,
+    "bar": true
+   },
+   "after": {
+    "pov": null,
+    "text": "プレイヤー視点",
+    "front": false,
+    "updown": false,
+    "stick": false,
+    "bar": true
+   }
+  },
+  {
+   "size": "844x390",
+   "kind": "front",
+   "entered": 232,
+   "before": {
+    "pov": 232,
+    "text": "プレイヤー視点 #232",
+    "front": true,
+    "updown": true,
+    "stick": true,
+    "bar": true
+   },
+   "after": {
+    "pov": 232,
+    "text": "プレイヤー視点 #232",
+    "front": true,
+    "updown": true,
+    "stick": true,
+    "bar": true
+   }
+  },
+  {
+   "size": "1280x800",
+   "kind": "world",
+   "entered": 232,
+   "before": {
+    "pov": 232,
+    "text": "プレイヤー視点 #232",
+    "front": true,
+    "updown": true,
+    "stick": true,
+    "bar": true
+   },
+   "after": {
+    "pov": null,
+    "text": "プレイヤー視点",
+    "front": false,
+    "updown": false,
+    "stick": false,
+    "bar": true
+   }
+  },
+  {
+   "size": "1280x800",
+   "kind": "town",
+   "entered": 232,
+   "before": {
+    "pov": 232,
+    "text": "プレイヤー視点 #232",
+    "front": true,
+    "updown": true,
+    "stick": true,
+    "bar": true
+   },
+   "after": {
+    "pov": 232,
+    "text": "プレイヤー視点 #232",
+    "front": true,
+    "updown": true,
+    "stick": true,
+    "bar": true
+   }
+  },
+  {
+   "size": "1280x800",
+   "kind": "townStub",
+   "entered": 232,
+   "before": {
+    "pov": 232,
+    "text": "プレイヤー視点 #232",
+    "front": true,
+    "updown": true,
+    "stick": true,
+    "bar": true
+   },
+   "after": {
+    "pov": null,
+    "text": "プレイヤー視点",
+    "front": false,
+    "updown": false,
+    "stick": false,
+    "bar": true
+   }
+  },
+  {
+   "size": "1280x800",
+   "kind": "focus",
+   "entered": 232,
+   "before": {
+    "pov": 232,
+    "text": "プレイヤー視点 #232",
+    "front": true,
+    "updown": true,
+    "stick": true,
+    "bar": true
+   },
+   "after": {
+    "pov": null,
+    "text": "プレイヤー視点",
+    "front": false,
+    "updown": false,
+    "stick": false,
+    "bar": true
+   }
+  },
+  {
+   "size": "1280x800",
+   "kind": "front",
+   "entered": 232,
+   "before": {
+    "pov": 232,
+    "text": "プレイヤー視点 #232",
+    "front": true,
+    "updown": true,
+    "stick": true,
+    "bar": true
+   },
+   "after": {
+    "pov": 232,
+    "text": "プレイヤー視点 #232",
+    "front": true,
+    "updown": true,
+    "stick": true,
+    "bar": true
+   }
+  }
+ ]
+}
