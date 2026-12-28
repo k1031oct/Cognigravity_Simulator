@@ -26,6 +26,9 @@ if (PART !== null && !PARTS.includes(PART)) {
   console.error(`部分は ${PARTS.join('・')} のどれか: ${PART}`);
   process.exit(2);
 }
+/** layout で見る画面の大きさを絞る（例 667x375,800x360。省くと全部）。分けて同時に走らせるため */
+const SIZES = process.env.MANUAL_CHECK_SIZES?.split(',') ?? null;
+const wanted = ([width, height]) => SIZES === null || SIZES.includes(`${width}x${height}`);
 /** ソフトウェア描画は 1 コマに数秒かかることがある。待ちは時間ではなくコマと状態で決め、上限は長く取る */
 const LONG = 600000;
 /** 投入する拍と、その後に進める拍（投入した直後の #232 は描く窓の少し西にいて視点に入れない。60 拍後には窓の中） */
@@ -603,26 +606,119 @@ async function releaseTap(p, t, name, id) {
 }
 
 /**
- * 解除ボタンが下で切れる低さ：幾何学的な中心はキャンバスの外なので、そこは判定せず記録だけして、
- * 見えている部分の中心への本物のタッチで手動操作が外れることを見る。戻り値は置き場所の行に残す記録
+ * 「全体」「集落」：プレイヤー視点の間、中心でいちばん上にあり、本物のタッチが届いて反応する。
+ * 反応は、プレイヤー視点を離れてその視点に移る（moved）か、「集落」で建物がまだない時の知らせ（noTown。視点はそのまま）。
+ * 押した後は、対象の一覧から click() でプレイヤー視点に戻す（手動操作は続いたまま）
  */
-async function releaseTapClipped(p, t, name, id) {
-  const covered = await coveredPresets(p);
-  const seen = await p.evaluate(() => {
-    const rect = (el) => {
+async function worldTownTap(p, t, name, id) {
+  const wait60 = (fn, arg) => p.waitForFunction(fn, arg, { timeout: 60000, polling: 50 }).then(() => true, () => false);
+  for (const [preset, label] of [['world', '全体'], ['town', '集落']]) {
+    const sel = `#view-presets > [data-preset="${preset}"]`;
+    const before = await p.evaluate((s) => {
+      const el = document.querySelector(s);
       const b = el.getBoundingClientRect();
-      return { l: b.left, t: b.top, r: b.right, b: b.bottom };
+      window.__pressed = [];
+      document.getElementById('view-presets').addEventListener('click', (e) => window.__pressed.push(e.target.closest('[data-preset]')?.dataset.preset ?? null), { once: true, capture: true });
+      return { pov: window.__cgView.pov()?.id ?? null, top: el.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)) };
+    }, sel);
+    await t.down(1, sel);
+    await t.up(1);
+    const NO_TOWN = 'まだ建物がないので、集落の視点はありません';
+    const responded = await wait60(([k, msg]) => window.__cgView.pov() === null || (k === 'town' && document.getElementById('ticker').textContent.includes(msg)), [preset, NO_TOWN]);
+    const response = !responded ? null : (await pov(p)) === null ? 'moved' : 'noTown';
+    const pressed = await p.evaluate(() => window.__pressed);
+    if (response === 'moved') await p.evaluate((i) => {
+      document.getElementById('btn-pov').click();
+      document.querySelector(`#pov-list:not(.hidden) [data-pov-id="${i}"]`)?.click();
+    }, id);
+    const back = await wait60((i) => window.__cgView.pov()?.id === i && !document.getElementById('manual-updown').classList.contains('hidden'), id);
+    await p.evaluate(() => document.activeElement && document.activeElement.blur());
+    await frames(p);
+    check(`${name}：プレイヤー視点の間、「${label}」は中心でいちばん上にあり、タッチが届いて反応する`, before.pov === id && before.top && responded && pressed.length === 1 && pressed[0] === preset && back, { ...before, response, pressed, back });
+  }
+}
+
+/**
+ * プレイヤー視点の外で手動操作が続いている間の「全体」「集落」：解除の行が出ていて、中心でいちばん上にあり、本物のタッチが届く。
+ * 「全体」のタッチで視点を離れ、続けて「集落」「全体」をタッチする。視点の外では押しても視点の有無が変わらないので、
+ * 届いたかは click の data-preset で見る。最後は click() でプレイヤー視点に戻す（手動操作は続いたまま）
+ */
+async function worldTownOutsidePov(p, t, name, id) {
+  const wait60 = (fn, arg) => p.waitForFunction(fn, arg, { timeout: 60000, polling: 50 }).then(() => true, () => false);
+  const sel = (preset) => `#view-presets > [data-preset="${preset}"]`;
+  const tap = async (preset) => {
+    await t.down(1, sel(preset));
+    await t.up(1);
+  };
+  // 押した click の処理が終わった時点（次のコマや表示の更新を待たない）の、視点の操作の表示を写し取る
+  await p.evaluate(() => {
+    const read = () => {
+      const shown = (i) => document.getElementById(i).getClientRects().length > 0;
+      return {
+        pov: window.__cgView.pov()?.id ?? null,
+        stopped: document.getElementById('icon-play').textContent.includes('開始'),
+        tick: window.__cgInspect.state().tick,
+        povText: document.getElementById('btn-pov').textContent,
+        povOn: document.getElementById('btn-pov').classList.contains('is-on'),
+        front: shown('btn-pov-front'),
+        updown: shown('manual-updown'),
+        stick: shown('manual-stick'),
+        withStick: document.getElementById('view-presets').classList.contains('with-stick'),
+      };
     };
-    const button = rect(document.getElementById('btn-manual'));
-    const canvas = rect(document.getElementById('world-canvas-container'));
-    const hit = document.elementFromPoint((button.l + button.r) / 2, (button.t + button.b) / 2);
-    const visible = { l: Math.max(button.l, canvas.l), t: Math.max(button.t, canvas.t), r: Math.min(button.r, canvas.r), b: Math.min(button.b, canvas.b) };
-    return { button, canvas, centerHit: hit?.id || hit?.tagName || null, visible };
+    window.__leave = { before: read(), after: null };
+    window.addEventListener('click', () => (window.__leave.after = read()), { once: true });
   });
-  const v = seen.visible;
-  const r = await releaseAndRestore(p, t, id, { x: (v.l + v.r) / 2, y: (v.t + v.b) / 2 });
-  check(`${name}：「解除」の見えている部分の中心へのタッチで手動操作が外れる`, v.l < v.r && v.t < v.b && r.released && r.restored, { visible: v, ...r });
-  return { ...seen, coveredPresets: covered };
+  await tap('world');
+  const left = await wait60(() => window.__cgView.pov() === null && window.__leave.after !== null);
+  const leave = await p.evaluate(() => window.__leave);
+  const { before: b0, after: a0 } = leave;
+  check(
+    `${name}：停止中に「全体」を押した直後、離れた視点の操作（プレイヤー視点の番号・正面・▲▼・スティック）が残らない`,
+    left && b0.stopped && b0.pov === id && b0.povOn && b0.front && b0.updown && b0.stick && a0 && a0.pov === null && a0.tick === b0.tick && a0.povText === 'プレイヤー視点' && !a0.povOn && !a0.front && !a0.updown && !a0.stick && !a0.withStick,
+    leave
+  );
+  // 離れた直後と、別の操作で表示を更新した後の両方で見る（どちらも視点の外の表示のはず）。
+  // 更新は表示フィルターの開け閉めで起こす（世界の状態は変えない）
+  for (const synced of [false, true]) {
+    if (synced)
+      await p.evaluate(() => {
+        document.getElementById('btn-filter').click();
+        document.getElementById('btn-filter').click();
+      });
+    await frames(p);
+    await p.screenshot({ path: join(outDir, `outside-${synced ? 'synced' : 'just-left'}-${name}.png`) });
+    const covered = await coveredPresets(p);
+    for (const [preset, label] of [['town', '集落'], ['world', '全体']]) {
+      const before = await p.evaluate((s) => {
+        const el = document.querySelector(s);
+        const b = el.getBoundingClientRect();
+        window.__pressed = [];
+        document.getElementById('view-presets').addEventListener('click', (e) => window.__pressed.push(e.target.closest('[data-preset]')?.dataset.preset ?? null), { once: true, capture: true });
+        return {
+          pov: window.__cgView.pov()?.id ?? null,
+          manual: window.__cgView.manual().id,
+          shownAsPov: document.getElementById('btn-pov').classList.contains('is-on') || document.getElementById('view-presets').classList.contains('with-stick'),
+          bar: document.getElementById('manual-bar').getClientRects().length > 0,
+          rect: [b.left, b.top, b.width, b.height],
+          top: el.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)),
+        };
+      }, sel(preset));
+      await tap(preset);
+      const reached = await wait60((k) => window.__pressed.length === 1 && window.__pressed[0] === k, preset);
+      await frames(p);
+      const still = (await manual(p)).id === id;
+      check(`${name}：プレイヤー視点の外で手動操作中（${synced ? '表示の更新後' : '離れた直後'}）、「${label}」は中心でいちばん上にあり、タッチが届く`, left && !before.shownAsPov && before.pov === null && before.manual === id && before.bar && before.top && reached && still, { ...before, reached, still, coveredPresets: covered });
+    }
+  }
+  await p.evaluate((i) => {
+    document.getElementById('btn-pov').click();
+    document.querySelector(`#pov-list:not(.hidden) [data-pov-id="${i}"]`)?.click();
+  }, id);
+  const back = await wait60((i) => window.__cgView.pov()?.id === i && !document.getElementById('manual-updown').classList.contains('hidden'), id);
+  await p.evaluate(() => document.activeElement && document.activeElement.blur());
+  await frames(p);
+  check(`${name}：プレイヤー視点に戻る`, back);
 }
 
 /**
@@ -632,8 +728,8 @@ async function releaseTapClipped(p, t, name, id) {
  * スティックと右の列の重なりも同じく info に残す。通常の表示では実際に押せるかも見る。
  * 通常の表示の 844x390・667x375・800x360 は、視点の切り替えボタンが 1 行でキャンバスの中にあることも見る。
  * 低い 667x375・800x360 は上下ボタンの押しやすさと重なりも見て、「正面」も押す。800x360 は上下ボタンの高さが 25px であることも見る。
- * 通常の表示の 844x390・667x375 は「解除」が中心でいちばん上にあってタッチで外れることを、「解除」が切れる 800x360 は
- * 見えている部分へのタッチで外れることを見る（どれも外した後は手動操作に戻す）。568x320・932x430 は記録だけする
+ * 通常の表示の 844x390・667x375・800x360 は、「解除」が中心でいちばん上にあってタッチで外れること（外した後は手動操作に戻す）と、
+ * プレイヤー視点の間と、視点の外で手動操作が続く間に「全体」「集落」がタッチで押せること（押した後は視点に戻す）も見る。568x320・932x430 は記録だけする
  */
 async function layout(p) {
   const small = p.viewportSize();
@@ -647,7 +743,7 @@ async function layout(p) {
   const rows = [];
   for (const max of [false, true]) {
     if (max) await maximize();
-    for (const [width, height] of [[390, 844], [844, 390]]) {
+    for (const [width, height] of [[390, 844], [844, 390]].filter(wanted)) {
       await resize(width, height);
       const r = await readLayout(p);
       const name = `${width}x${height}${max ? '-max' : ''}`;
@@ -666,11 +762,15 @@ async function layout(p) {
       if (!max) {
         if (width > height) presetRow(name, r);
         await pressable(p, t, name);
-        if (width === 844) await releaseTap(p, t, name, id);
+        if (width === 844) {
+          await releaseTap(p, t, name, id);
+          await worldTownTap(p, t, name, id);
+          await worldTownOutsidePov(p, t, name, id);
+        }
       }
     }
     if (!max)
-      for (const [width, height, checked] of [[667, 375, true], [800, 360, true], [568, 320, false], [932, 430, false]]) {
+      for (const [width, height, checked] of [[667, 375, true], [800, 360, true], [568, 320, false], [932, 430, false]].filter(wanted)) {
         await resize(width, height);
         const r = await readLayout(p);
         const g = geometry(`${width}x${height}`, r);
@@ -682,12 +782,10 @@ async function layout(p) {
         check(`${g.name}：上下ボタンはキャンバスの中にあり、ボタン・スティック・プリセットと重ならない`, r.inside && r.overlaps.length === 0, { up: size(r.up), down: size(r.down), inside: r.inside, overlaps: r.overlaps });
         await pressable(p, t, g.name);
         await frontTap(p, t, g.name);
-        if (width === 667) await releaseTap(p, t, g.name, id);
-        if (width === 800) {
-          check(`${g.name}：上下ボタンの高さは 25px`, [r.up, r.down].every((a) => near(a.b - a.t, 25, 1)), { up: size(r.up), down: size(r.down) });
-          g.release = await releaseTapClipped(p, t, g.name, id);
-          console.log(`INFO ${g.name} 解除 ${JSON.stringify(g.release)}`);
-        }
+        await releaseTap(p, t, g.name, id);
+        await worldTownTap(p, t, g.name, id);
+        await worldTownOutsidePov(p, t, g.name, id);
+        if (width === 800) check(`${g.name}：上下ボタンの高さは 25px`, [r.up, r.down].every((a) => near(a.b - a.t, 25, 1)), { up: size(r.up), down: size(r.down) });
       }
   }
   await maximize();
@@ -698,11 +796,13 @@ async function layout(p) {
 
 /** マウスの PC（タッチなし）は、横長でも pointer: coarse でなく、上下ボタンは縦 2 段のまま */
 async function pcLayout(browser) {
+  const sizes = [[1280, 800], [844, 390]].filter(wanted);
+  if (sizes.length === 0) return [];
   const { p, id } = await setup(browser, false);
   await p.click('#btn-manual');
   await until(p, (i) => window.__cgView.manual().id === i && !document.getElementById('manual-updown').classList.contains('hidden'), id);
   const rows = [];
-  for (const [width, height] of [[1280, 800], [844, 390]]) {
+  for (const [width, height] of sizes) {
     await p.setViewportSize({ width, height });
     await frames(p, 3);
     const r = await readLayout(p);

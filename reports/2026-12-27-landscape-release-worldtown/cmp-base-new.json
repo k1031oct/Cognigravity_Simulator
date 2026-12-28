@@ -1,0 +1,3030 @@
+{
+ "base": {
+  "touch-390x844": {
+   "canvas": [
+    8,
+    129,
+    374,
+    527
+   ],
+   "btn-manual": {
+    "rect": [
+     17,
+     138,
+     121.39,
+     44
+    ],
+    "pressablePct": 97,
+    "center": "btn-manual"
+   },
+   "btn-manual-fast": {
+    "rect": [
+     146.39,
+     138,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-fast"
+   },
+   "manual-stick": {
+    "rect": [
+     269,
+     543,
+     104,
+     104
+    ],
+    "pressablePct": 80,
+    "center": "manual-stick"
+   },
+   "btn-manual-up": {
+    "rect": [
+     213,
+     543,
+     48,
+     48
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-up"
+   },
+   "btn-manual-down": {
+    "rect": [
+     213,
+     599,
+     48,
+     48
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-down"
+   },
+   "world": {
+    "rect": [
+     17,
+     603,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "world"
+   },
+   "town": {
+    "rect": [
+     81,
+     603,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "town"
+   },
+   "focus": {
+    "rect": [
+     17,
+     551,
+     95.92,
+     44
+    ],
+    "pressablePct": 98,
+    "center": "focus"
+   },
+   "btn-pov": {
+    "rect": [
+     17,
+     499,
+     158.34,
+     44
+    ],
+    "pressablePct": 98,
+    "center": "btn-pov"
+   },
+   "btn-pov-front": {
+    "rect": [
+     17,
+     447,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-pov-front"
+   }
+  },
+  "touch-844x390": {
+   "canvas": [
+    12,
+    133,
+    820,
+    61
+   ],
+   "btn-manual": {
+    "rect": [
+     21,
+     142,
+     121.39,
+     44
+    ],
+    "pressablePct": 97,
+    "center": "btn-manual"
+   },
+   "btn-manual-fast": {
+    "rect": [
+     150.39,
+     142,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-fast"
+   },
+   "manual-stick": {
+    "rect": [
+     719,
+     81,
+     104,
+     104
+    ],
+    "pressablePct": 39,
+    "center": "world-canvas-container"
+   },
+   "btn-manual-up": {
+    "rect": [
+     607,
+     137,
+     48,
+     48
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-up"
+   },
+   "btn-manual-down": {
+    "rect": [
+     663,
+     137,
+     48,
+     48
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-down"
+   },
+   "world": {
+    "rect": [
+     21,
+     141,
+     40,
+     44
+    ],
+    "pressablePct": 0,
+    "center": "btn-manual"
+   },
+   "town": {
+    "rect": [
+     65,
+     141,
+     40,
+     44
+    ],
+    "pressablePct": 0,
+    "center": "btn-manual"
+   },
+   "focus": {
+    "rect": [
+     109,
+     141,
+     79.92,
+     44
+    ],
+    "pressablePct": 13,
+    "center": "focus"
+   },
+   "btn-pov": {
+    "rect": [
+     192.92,
+     141,
+     142.34,
+     44
+    ],
+    "pressablePct": 90,
+    "center": "btn-pov"
+   },
+   "btn-pov-front": {
+    "rect": [
+     339.27,
+     141,
+     40,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-pov-front"
+   }
+  },
+  "touch-667x375": {
+   "canvas": [
+    12,
+    133,
+    643,
+    46
+   ],
+   "btn-manual": {
+    "rect": [
+     21,
+     142,
+     121.39,
+     44
+    ],
+    "pressablePct": 80,
+    "center": "btn-manual"
+   },
+   "btn-manual-fast": {
+    "rect": [
+     150.39,
+     142,
+     56,
+     44
+    ],
+    "pressablePct": 80,
+    "center": "btn-manual-fast"
+   },
+   "manual-stick": {
+    "rect": [
+     542,
+     66,
+     104,
+     104
+    ],
+    "pressablePct": 24,
+    "center": "ticker"
+   },
+   "btn-manual-up": {
+    "rect": [
+     382,
+     136,
+     72,
+     40
+    ],
+    "pressablePct": 97,
+    "center": "btn-manual-up"
+   },
+   "btn-manual-down": {
+    "rect": [
+     462,
+     136,
+     72,
+     40
+    ],
+    "pressablePct": 97,
+    "center": "btn-manual-down"
+   },
+   "world": {
+    "rect": [
+     21,
+     136,
+     39.5,
+     34
+    ],
+    "pressablePct": 17,
+    "center": "btn-manual"
+   },
+   "town": {
+    "rect": [
+     64.5,
+     136,
+     39.5,
+     34
+    ],
+    "pressablePct": 15,
+    "center": "btn-manual"
+   },
+   "focus": {
+    "rect": [
+     108,
+     136,
+     78.64,
+     34
+    ],
+    "pressablePct": 25,
+    "center": "focus"
+   },
+   "btn-pov": {
+    "rect": [
+     190.64,
+     136,
+     139.86,
+     34
+    ],
+    "pressablePct": 90,
+    "center": "btn-pov"
+   },
+   "btn-pov-front": {
+    "rect": [
+     334.5,
+     136,
+     39.5,
+     34
+    ],
+    "pressablePct": 94,
+    "center": "btn-pov-front"
+   }
+  },
+  "touch-800x360": {
+   "canvas": [
+    12,
+    133,
+    776,
+    31
+   ],
+   "btn-manual": {
+    "rect": [
+     21,
+     142,
+     121.39,
+     44
+    ],
+    "pressablePct": 44,
+    "center": "sim-shell"
+   },
+   "btn-manual-fast": {
+    "rect": [
+     150.39,
+     142,
+     56,
+     44
+    ],
+    "pressablePct": 44,
+    "center": "sim-shell"
+   },
+   "manual-stick": {
+    "rect": [
+     675,
+     51,
+     104,
+     104
+    ],
+    "pressablePct": 12,
+    "center": "ticker"
+   },
+   "btn-manual-up": {
+    "rect": [
+     515,
+     136,
+     72,
+     25
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-up"
+   },
+   "btn-manual-down": {
+    "rect": [
+     595,
+     136,
+     72,
+     25
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-down"
+   },
+   "world": {
+    "rect": [
+     21,
+     136,
+     40,
+     19
+    ],
+    "pressablePct": 34,
+    "center": "btn-manual"
+   },
+   "town": {
+    "rect": [
+     65,
+     136,
+     40,
+     19
+    ],
+    "pressablePct": 32,
+    "center": "btn-manual"
+   },
+   "focus": {
+    "rect": [
+     109,
+     136,
+     79.92,
+     19
+    ],
+    "pressablePct": 42,
+    "center": "focus"
+   },
+   "btn-pov": {
+    "rect": [
+     192.92,
+     136,
+     142.34,
+     19
+    ],
+    "pressablePct": 92,
+    "center": "btn-pov"
+   },
+   "btn-pov-front": {
+    "rect": [
+     339.27,
+     136,
+     40,
+     19
+    ],
+    "pressablePct": 97,
+    "center": "btn-pov-front"
+   }
+  },
+  "touch-932x430": {
+   "canvas": [
+    12,
+    133,
+    908,
+    101
+   ],
+   "btn-manual": {
+    "rect": [
+     21,
+     142,
+     121.39,
+     44
+    ],
+    "pressablePct": 97,
+    "center": "btn-manual"
+   },
+   "btn-manual-fast": {
+    "rect": [
+     150.39,
+     142,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-fast"
+   },
+   "manual-stick": {
+    "rect": [
+     807,
+     121,
+     104,
+     104
+    ],
+    "pressablePct": 74,
+    "center": "manual-stick"
+   },
+   "btn-manual-up": {
+    "rect": [
+     695,
+     177,
+     48,
+     48
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-up"
+   },
+   "btn-manual-down": {
+    "rect": [
+     751,
+     177,
+     48,
+     48
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-down"
+   },
+   "world": {
+    "rect": [
+     21,
+     181,
+     40,
+     44
+    ],
+    "pressablePct": 89,
+    "center": "world"
+   },
+   "town": {
+    "rect": [
+     65,
+     181,
+     40,
+     44
+    ],
+    "pressablePct": 88,
+    "center": "town"
+   },
+   "focus": {
+    "rect": [
+     109,
+     181,
+     79.92,
+     44
+    ],
+    "pressablePct": 91,
+    "center": "focus"
+   },
+   "btn-pov": {
+    "rect": [
+     192.92,
+     181,
+     142.34,
+     44
+    ],
+    "pressablePct": 98,
+    "center": "btn-pov"
+   },
+   "btn-pov-front": {
+    "rect": [
+     339.27,
+     181,
+     40,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-pov-front"
+   }
+  },
+  "touch-390x844-max": {
+   "canvas": [
+    8,
+    89,
+    374,
+    673
+   ],
+   "btn-manual": {
+    "rect": [
+     17,
+     98,
+     121.39,
+     44
+    ],
+    "pressablePct": 97,
+    "center": "btn-manual"
+   },
+   "btn-manual-fast": {
+    "rect": [
+     146.39,
+     98,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-fast"
+   },
+   "manual-stick": {
+    "rect": [
+     269,
+     649,
+     104,
+     104
+    ],
+    "pressablePct": 80,
+    "center": "manual-stick"
+   },
+   "btn-manual-up": {
+    "rect": [
+     213,
+     649,
+     48,
+     48
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-up"
+   },
+   "btn-manual-down": {
+    "rect": [
+     213,
+     705,
+     48,
+     48
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-down"
+   },
+   "world": {
+    "rect": [
+     17,
+     709,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "world"
+   },
+   "town": {
+    "rect": [
+     81,
+     709,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "town"
+   },
+   "focus": {
+    "rect": [
+     17,
+     657,
+     95.92,
+     44
+    ],
+    "pressablePct": 98,
+    "center": "focus"
+   },
+   "btn-pov": {
+    "rect": [
+     17,
+     605,
+     158.34,
+     44
+    ],
+    "pressablePct": 98,
+    "center": "btn-pov"
+   },
+   "btn-pov-front": {
+    "rect": [
+     17,
+     553,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-pov-front"
+   }
+  },
+  "touch-844x390-max": {
+   "canvas": [
+    12,
+    93,
+    820,
+    209
+   ],
+   "btn-manual": {
+    "rect": [
+     21,
+     102,
+     121.39,
+     44
+    ],
+    "pressablePct": 97,
+    "center": "btn-manual"
+   },
+   "btn-manual-fast": {
+    "rect": [
+     150.39,
+     102,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-fast"
+   },
+   "manual-stick": {
+    "rect": [
+     719,
+     189,
+     104,
+     104
+    ],
+    "pressablePct": 80,
+    "center": "manual-stick"
+   },
+   "btn-manual-up": {
+    "rect": [
+     607,
+     245,
+     48,
+     48
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-up"
+   },
+   "btn-manual-down": {
+    "rect": [
+     663,
+     245,
+     48,
+     48
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-down"
+   },
+   "world": {
+    "rect": [
+     21,
+     249,
+     40,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "world"
+   },
+   "town": {
+    "rect": [
+     65,
+     249,
+     40,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "town"
+   },
+   "focus": {
+    "rect": [
+     109,
+     249,
+     79.92,
+     44
+    ],
+    "pressablePct": 97,
+    "center": "focus"
+   },
+   "btn-pov": {
+    "rect": [
+     192.92,
+     249,
+     142.34,
+     44
+    ],
+    "pressablePct": 98,
+    "center": "btn-pov"
+   },
+   "btn-pov-front": {
+    "rect": [
+     339.27,
+     249,
+     40,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-pov-front"
+   }
+  },
+  "touch-667x375-max": {
+   "canvas": [
+    12,
+    93,
+    643,
+    194
+   ],
+   "btn-manual": {
+    "rect": [
+     21,
+     102,
+     121.39,
+     44
+    ],
+    "pressablePct": 97,
+    "center": "btn-manual"
+   },
+   "btn-manual-fast": {
+    "rect": [
+     150.39,
+     102,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-fast"
+   },
+   "manual-stick": {
+    "rect": [
+     542,
+     174,
+     104,
+     104
+    ],
+    "pressablePct": 80,
+    "center": "manual-stick"
+   },
+   "btn-manual-up": {
+    "rect": [
+     382,
+     230,
+     72,
+     48
+    ],
+    "pressablePct": 98,
+    "center": "btn-manual-up"
+   },
+   "btn-manual-down": {
+    "rect": [
+     462,
+     230,
+     72,
+     48
+    ],
+    "pressablePct": 98,
+    "center": "btn-manual-down"
+   },
+   "world": {
+    "rect": [
+     21,
+     234,
+     39.5,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "world"
+   },
+   "town": {
+    "rect": [
+     64.5,
+     234,
+     39.5,
+     44
+    ],
+    "pressablePct": 95,
+    "center": "town"
+   },
+   "focus": {
+    "rect": [
+     108,
+     234,
+     78.64,
+     44
+    ],
+    "pressablePct": 98,
+    "center": "focus"
+   },
+   "btn-pov": {
+    "rect": [
+     190.64,
+     234,
+     139.86,
+     44
+    ],
+    "pressablePct": 99,
+    "center": "btn-pov"
+   },
+   "btn-pov-front": {
+    "rect": [
+     334.5,
+     234,
+     39.5,
+     44
+    ],
+    "pressablePct": 95,
+    "center": "btn-pov-front"
+   }
+  },
+  "touch-800x360-max": {
+   "canvas": [
+    12,
+    93,
+    776,
+    179
+   ],
+   "btn-manual": {
+    "rect": [
+     21,
+     102,
+     121.39,
+     44
+    ],
+    "pressablePct": 97,
+    "center": "btn-manual"
+   },
+   "btn-manual-fast": {
+    "rect": [
+     150.39,
+     102,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-fast"
+   },
+   "manual-stick": {
+    "rect": [
+     675,
+     159,
+     104,
+     104
+    ],
+    "pressablePct": 80,
+    "center": "manual-stick"
+   },
+   "btn-manual-up": {
+    "rect": [
+     515,
+     215,
+     72,
+     48
+    ],
+    "pressablePct": 98,
+    "center": "btn-manual-up"
+   },
+   "btn-manual-down": {
+    "rect": [
+     595,
+     215,
+     72,
+     48
+    ],
+    "pressablePct": 98,
+    "center": "btn-manual-down"
+   },
+   "world": {
+    "rect": [
+     21,
+     219,
+     40,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "world"
+   },
+   "town": {
+    "rect": [
+     65,
+     219,
+     40,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "town"
+   },
+   "focus": {
+    "rect": [
+     109,
+     219,
+     79.92,
+     44
+    ],
+    "pressablePct": 97,
+    "center": "focus"
+   },
+   "btn-pov": {
+    "rect": [
+     192.92,
+     219,
+     142.34,
+     44
+    ],
+    "pressablePct": 98,
+    "center": "btn-pov"
+   },
+   "btn-pov-front": {
+    "rect": [
+     339.27,
+     219,
+     40,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-pov-front"
+   }
+  },
+  "touch-932x430-max": {
+   "canvas": [
+    12,
+    93,
+    908,
+    249
+   ],
+   "btn-manual": {
+    "rect": [
+     21,
+     102,
+     121.39,
+     44
+    ],
+    "pressablePct": 97,
+    "center": "btn-manual"
+   },
+   "btn-manual-fast": {
+    "rect": [
+     150.39,
+     102,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-fast"
+   },
+   "manual-stick": {
+    "rect": [
+     807,
+     229,
+     104,
+     104
+    ],
+    "pressablePct": 80,
+    "center": "manual-stick"
+   },
+   "btn-manual-up": {
+    "rect": [
+     695,
+     285,
+     48,
+     48
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-up"
+   },
+   "btn-manual-down": {
+    "rect": [
+     751,
+     285,
+     48,
+     48
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-down"
+   },
+   "world": {
+    "rect": [
+     21,
+     289,
+     40,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "world"
+   },
+   "town": {
+    "rect": [
+     65,
+     289,
+     40,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "town"
+   },
+   "focus": {
+    "rect": [
+     109,
+     289,
+     79.92,
+     44
+    ],
+    "pressablePct": 97,
+    "center": "focus"
+   },
+   "btn-pov": {
+    "rect": [
+     192.92,
+     289,
+     142.34,
+     44
+    ],
+    "pressablePct": 98,
+    "center": "btn-pov"
+   },
+   "btn-pov-front": {
+    "rect": [
+     339.27,
+     289,
+     40,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-pov-front"
+   }
+  },
+  "pc-1280x800": {
+   "canvas": [
+    12,
+    133,
+    1256,
+    471
+   ],
+   "btn-manual": {
+    "rect": [
+     21,
+     142,
+     121.39,
+     44
+    ],
+    "pressablePct": 97,
+    "center": "btn-manual"
+   },
+   "btn-manual-fast": {
+    "rect": [
+     150.39,
+     142,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-fast"
+   },
+   "manual-stick": {
+    "rect": [
+     1155,
+     491,
+     104,
+     104
+    ],
+    "pressablePct": 80,
+    "center": "manual-stick"
+   },
+   "btn-manual-up": {
+    "rect": [
+     1099,
+     491,
+     48,
+     48
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-up"
+   },
+   "btn-manual-down": {
+    "rect": [
+     1099,
+     547,
+     48,
+     48
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-down"
+   },
+   "world": {
+    "rect": [
+     21,
+     551,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "world"
+   },
+   "town": {
+    "rect": [
+     85,
+     551,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "town"
+   },
+   "focus": {
+    "rect": [
+     149,
+     551,
+     95.92,
+     44
+    ],
+    "pressablePct": 98,
+    "center": "focus"
+   },
+   "btn-pov": {
+    "rect": [
+     252.92,
+     551,
+     158.34,
+     44
+    ],
+    "pressablePct": 99,
+    "center": "btn-pov"
+   },
+   "btn-pov-front": {
+    "rect": [
+     419.27,
+     551,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-pov-front"
+   }
+  },
+  "pc-844x390": {
+   "canvas": [
+    12,
+    133,
+    820,
+    61
+   ],
+   "btn-manual": {
+    "rect": [
+     21,
+     142,
+     121.39,
+     44
+    ],
+    "pressablePct": 4,
+    "center": "view-presets"
+   },
+   "btn-manual-fast": {
+    "rect": [
+     150.39,
+     142,
+     56,
+     44
+    ],
+    "pressablePct": 3,
+    "center": "focus"
+   },
+   "manual-stick": {
+    "rect": [
+     719,
+     81,
+     104,
+     104
+    ],
+    "pressablePct": 39,
+    "center": "world-canvas-container"
+   },
+   "btn-manual-up": {
+    "rect": [
+     663,
+     81,
+     48,
+     48
+    ],
+    "pressablePct": 0,
+    "center": "ticker"
+   },
+   "btn-manual-down": {
+    "rect": [
+     663,
+     137,
+     48,
+     48
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-down"
+   },
+   "world": {
+    "rect": [
+     21,
+     141,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "world"
+   },
+   "town": {
+    "rect": [
+     85,
+     141,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "town"
+   },
+   "focus": {
+    "rect": [
+     149,
+     141,
+     95.92,
+     44
+    ],
+    "pressablePct": 98,
+    "center": "focus"
+   },
+   "btn-pov": {
+    "rect": [
+     252.92,
+     141,
+     158.34,
+     44
+    ],
+    "pressablePct": 99,
+    "center": "btn-pov"
+   },
+   "btn-pov-front": {
+    "rect": [
+     419.27,
+     141,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-pov-front"
+   }
+  },
+  "pc-1280x800-max": {
+   "canvas": [
+    12,
+    93,
+    1256,
+    619
+   ],
+   "btn-manual": {
+    "rect": [
+     21,
+     102,
+     121.39,
+     44
+    ],
+    "pressablePct": 97,
+    "center": "btn-manual"
+   },
+   "btn-manual-fast": {
+    "rect": [
+     150.39,
+     102,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-fast"
+   },
+   "manual-stick": {
+    "rect": [
+     1155,
+     599,
+     104,
+     104
+    ],
+    "pressablePct": 80,
+    "center": "manual-stick"
+   },
+   "btn-manual-up": {
+    "rect": [
+     1099,
+     599,
+     48,
+     48
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-up"
+   },
+   "btn-manual-down": {
+    "rect": [
+     1099,
+     655,
+     48,
+     48
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-down"
+   },
+   "world": {
+    "rect": [
+     21,
+     659,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "world"
+   },
+   "town": {
+    "rect": [
+     85,
+     659,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "town"
+   },
+   "focus": {
+    "rect": [
+     149,
+     659,
+     95.92,
+     44
+    ],
+    "pressablePct": 98,
+    "center": "focus"
+   },
+   "btn-pov": {
+    "rect": [
+     252.92,
+     659,
+     158.34,
+     44
+    ],
+    "pressablePct": 99,
+    "center": "btn-pov"
+   },
+   "btn-pov-front": {
+    "rect": [
+     419.27,
+     659,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-pov-front"
+   }
+  },
+  "pc-844x390-max": {
+   "canvas": [
+    12,
+    93,
+    820,
+    209
+   ],
+   "btn-manual": {
+    "rect": [
+     21,
+     102,
+     121.39,
+     44
+    ],
+    "pressablePct": 97,
+    "center": "btn-manual"
+   },
+   "btn-manual-fast": {
+    "rect": [
+     150.39,
+     102,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-fast"
+   },
+   "manual-stick": {
+    "rect": [
+     719,
+     189,
+     104,
+     104
+    ],
+    "pressablePct": 80,
+    "center": "manual-stick"
+   },
+   "btn-manual-up": {
+    "rect": [
+     663,
+     189,
+     48,
+     48
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-up"
+   },
+   "btn-manual-down": {
+    "rect": [
+     663,
+     245,
+     48,
+     48
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-down"
+   },
+   "world": {
+    "rect": [
+     21,
+     249,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "world"
+   },
+   "town": {
+    "rect": [
+     85,
+     249,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "town"
+   },
+   "focus": {
+    "rect": [
+     149,
+     249,
+     95.92,
+     44
+    ],
+    "pressablePct": 98,
+    "center": "focus"
+   },
+   "btn-pov": {
+    "rect": [
+     252.92,
+     249,
+     158.34,
+     44
+    ],
+    "pressablePct": 99,
+    "center": "btn-pov"
+   },
+   "btn-pov-front": {
+    "rect": [
+     419.27,
+     249,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-pov-front"
+   }
+  }
+ },
+ "new": {
+  "touch-390x844": {
+   "canvas": [
+    8,
+    129,
+    374,
+    527
+   ],
+   "btn-manual": {
+    "rect": [
+     17,
+     138,
+     121.39,
+     44
+    ],
+    "pressablePct": 97,
+    "center": "btn-manual"
+   },
+   "btn-manual-fast": {
+    "rect": [
+     146.39,
+     138,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-fast"
+   },
+   "manual-stick": {
+    "rect": [
+     269,
+     543,
+     104,
+     104
+    ],
+    "pressablePct": 80,
+    "center": "manual-stick"
+   },
+   "btn-manual-up": {
+    "rect": [
+     213,
+     543,
+     48,
+     48
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-up"
+   },
+   "btn-manual-down": {
+    "rect": [
+     213,
+     599,
+     48,
+     48
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-down"
+   },
+   "world": {
+    "rect": [
+     17,
+     603,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "world"
+   },
+   "town": {
+    "rect": [
+     81,
+     603,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "town"
+   },
+   "focus": {
+    "rect": [
+     17,
+     551,
+     95.92,
+     44
+    ],
+    "pressablePct": 98,
+    "center": "focus"
+   },
+   "btn-pov": {
+    "rect": [
+     17,
+     499,
+     158.34,
+     44
+    ],
+    "pressablePct": 98,
+    "center": "btn-pov"
+   },
+   "btn-pov-front": {
+    "rect": [
+     17,
+     447,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-pov-front"
+   }
+  },
+  "touch-844x390": {
+   "canvas": [
+    12,
+    133,
+    820,
+    61
+   ],
+   "btn-manual": {
+    "rect": [
+     21,
+     142,
+     121.39,
+     44
+    ],
+    "pressablePct": 97,
+    "center": "btn-manual"
+   },
+   "btn-manual-fast": {
+    "rect": [
+     150.39,
+     142,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-fast"
+   },
+   "manual-stick": {
+    "rect": [
+     719,
+     81,
+     104,
+     104
+    ],
+    "pressablePct": 39,
+    "center": "world-canvas-container"
+   },
+   "btn-manual-up": {
+    "rect": [
+     607,
+     137,
+     48,
+     48
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-up"
+   },
+   "btn-manual-down": {
+    "rect": [
+     663,
+     137,
+     48,
+     48
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-down"
+   },
+   "world": {
+    "rect": [
+     383.27,
+     141,
+     40,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "world"
+   },
+   "town": {
+    "rect": [
+     427.27,
+     141,
+     40,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "town"
+   },
+   "focus": {
+    "rect": [
+     109,
+     141,
+     79.92,
+     44
+    ],
+    "pressablePct": 13,
+    "center": "focus"
+   },
+   "btn-pov": {
+    "rect": [
+     192.92,
+     141,
+     142.34,
+     44
+    ],
+    "pressablePct": 90,
+    "center": "btn-pov"
+   },
+   "btn-pov-front": {
+    "rect": [
+     339.27,
+     141,
+     40,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-pov-front"
+   }
+  },
+  "touch-667x375": {
+   "canvas": [
+    12,
+    133,
+    643,
+    46
+   ],
+   "btn-manual": {
+    "rect": [
+     21,
+     142,
+     121.39,
+     34
+    ],
+    "pressablePct": 97,
+    "center": "btn-manual"
+   },
+   "btn-manual-fast": {
+    "rect": [
+     150.39,
+     142,
+     56,
+     34
+    ],
+    "pressablePct": 95,
+    "center": "btn-manual-fast"
+   },
+   "manual-stick": {
+    "rect": [
+     542,
+     66,
+     104,
+     104
+    ],
+    "pressablePct": 24,
+    "center": "ticker"
+   },
+   "btn-manual-up": {
+    "rect": [
+     382,
+     136,
+     72,
+     40
+    ],
+    "pressablePct": 97,
+    "center": "btn-manual-up"
+   },
+   "btn-manual-down": {
+    "rect": [
+     462,
+     136,
+     72,
+     40
+    ],
+    "pressablePct": 97,
+    "center": "btn-manual-down"
+   },
+   "world": {
+    "rect": [
+     291,
+     136,
+     39.5,
+     34
+    ],
+    "pressablePct": 95,
+    "center": "world"
+   },
+   "town": {
+    "rect": [
+     334.5,
+     136,
+     39.5,
+     34
+    ],
+    "pressablePct": 94,
+    "center": "town"
+   },
+   "focus": {
+    "rect": [
+     21,
+     136,
+     78.64,
+     34
+    ],
+    "pressablePct": 17,
+    "center": "btn-manual"
+   },
+   "btn-pov": {
+    "rect": [
+     103.64,
+     136,
+     139.86,
+     34
+    ],
+    "pressablePct": 44,
+    "center": "btn-manual-fast"
+   },
+   "btn-pov-front": {
+    "rect": [
+     247.5,
+     136,
+     39.5,
+     34
+    ],
+    "pressablePct": 94,
+    "center": "btn-pov-front"
+   }
+  },
+  "touch-800x360": {
+   "canvas": [
+    12,
+    133,
+    776,
+    31
+   ],
+   "btn-manual": {
+    "rect": [
+     21,
+     142,
+     121.39,
+     19
+    ],
+    "pressablePct": 97,
+    "center": "btn-manual"
+   },
+   "btn-manual-fast": {
+    "rect": [
+     150.39,
+     142,
+     56,
+     19
+    ],
+    "pressablePct": 94,
+    "center": "btn-manual-fast"
+   },
+   "manual-stick": {
+    "rect": [
+     675,
+     51,
+     104,
+     104
+    ],
+    "pressablePct": 12,
+    "center": "ticker"
+   },
+   "btn-manual-up": {
+    "rect": [
+     515,
+     136,
+     72,
+     25
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-up"
+   },
+   "btn-manual-down": {
+    "rect": [
+     595,
+     136,
+     72,
+     25
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-down"
+   },
+   "world": {
+    "rect": [
+     383.27,
+     136,
+     40,
+     19
+    ],
+    "pressablePct": 97,
+    "center": "world"
+   },
+   "town": {
+    "rect": [
+     427.27,
+     136,
+     40,
+     19
+    ],
+    "pressablePct": 97,
+    "center": "town"
+   },
+   "focus": {
+    "rect": [
+     109,
+     136,
+     79.92,
+     19
+    ],
+    "pressablePct": 35,
+    "center": "focus"
+   },
+   "btn-pov": {
+    "rect": [
+     192.92,
+     136,
+     142.34,
+     19
+    ],
+    "pressablePct": 92,
+    "center": "btn-pov"
+   },
+   "btn-pov-front": {
+    "rect": [
+     339.27,
+     136,
+     40,
+     19
+    ],
+    "pressablePct": 97,
+    "center": "btn-pov-front"
+   }
+  },
+  "touch-932x430": {
+   "canvas": [
+    12,
+    133,
+    908,
+    101
+   ],
+   "btn-manual": {
+    "rect": [
+     21,
+     142,
+     121.39,
+     44
+    ],
+    "pressablePct": 97,
+    "center": "btn-manual"
+   },
+   "btn-manual-fast": {
+    "rect": [
+     150.39,
+     142,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-fast"
+   },
+   "manual-stick": {
+    "rect": [
+     807,
+     121,
+     104,
+     104
+    ],
+    "pressablePct": 74,
+    "center": "manual-stick"
+   },
+   "btn-manual-up": {
+    "rect": [
+     695,
+     177,
+     48,
+     48
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-up"
+   },
+   "btn-manual-down": {
+    "rect": [
+     751,
+     177,
+     48,
+     48
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-down"
+   },
+   "world": {
+    "rect": [
+     383.27,
+     181,
+     40,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "world"
+   },
+   "town": {
+    "rect": [
+     427.27,
+     181,
+     40,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "town"
+   },
+   "focus": {
+    "rect": [
+     109,
+     181,
+     79.92,
+     44
+    ],
+    "pressablePct": 91,
+    "center": "focus"
+   },
+   "btn-pov": {
+    "rect": [
+     192.92,
+     181,
+     142.34,
+     44
+    ],
+    "pressablePct": 98,
+    "center": "btn-pov"
+   },
+   "btn-pov-front": {
+    "rect": [
+     339.27,
+     181,
+     40,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-pov-front"
+   }
+  },
+  "touch-390x844-max": {
+   "canvas": [
+    8,
+    89,
+    374,
+    673
+   ],
+   "btn-manual": {
+    "rect": [
+     17,
+     98,
+     121.39,
+     44
+    ],
+    "pressablePct": 97,
+    "center": "btn-manual"
+   },
+   "btn-manual-fast": {
+    "rect": [
+     146.39,
+     98,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-fast"
+   },
+   "manual-stick": {
+    "rect": [
+     269,
+     649,
+     104,
+     104
+    ],
+    "pressablePct": 80,
+    "center": "manual-stick"
+   },
+   "btn-manual-up": {
+    "rect": [
+     213,
+     649,
+     48,
+     48
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-up"
+   },
+   "btn-manual-down": {
+    "rect": [
+     213,
+     705,
+     48,
+     48
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-down"
+   },
+   "world": {
+    "rect": [
+     17,
+     709,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "world"
+   },
+   "town": {
+    "rect": [
+     81,
+     709,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "town"
+   },
+   "focus": {
+    "rect": [
+     17,
+     657,
+     95.92,
+     44
+    ],
+    "pressablePct": 98,
+    "center": "focus"
+   },
+   "btn-pov": {
+    "rect": [
+     17,
+     605,
+     158.34,
+     44
+    ],
+    "pressablePct": 98,
+    "center": "btn-pov"
+   },
+   "btn-pov-front": {
+    "rect": [
+     17,
+     553,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-pov-front"
+   }
+  },
+  "touch-844x390-max": {
+   "canvas": [
+    12,
+    93,
+    820,
+    209
+   ],
+   "btn-manual": {
+    "rect": [
+     21,
+     102,
+     121.39,
+     44
+    ],
+    "pressablePct": 97,
+    "center": "btn-manual"
+   },
+   "btn-manual-fast": {
+    "rect": [
+     150.39,
+     102,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-fast"
+   },
+   "manual-stick": {
+    "rect": [
+     719,
+     189,
+     104,
+     104
+    ],
+    "pressablePct": 80,
+    "center": "manual-stick"
+   },
+   "btn-manual-up": {
+    "rect": [
+     607,
+     245,
+     48,
+     48
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-up"
+   },
+   "btn-manual-down": {
+    "rect": [
+     663,
+     245,
+     48,
+     48
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-down"
+   },
+   "world": {
+    "rect": [
+     383.27,
+     249,
+     40,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "world"
+   },
+   "town": {
+    "rect": [
+     427.27,
+     249,
+     40,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "town"
+   },
+   "focus": {
+    "rect": [
+     109,
+     249,
+     79.92,
+     44
+    ],
+    "pressablePct": 97,
+    "center": "focus"
+   },
+   "btn-pov": {
+    "rect": [
+     192.92,
+     249,
+     142.34,
+     44
+    ],
+    "pressablePct": 98,
+    "center": "btn-pov"
+   },
+   "btn-pov-front": {
+    "rect": [
+     339.27,
+     249,
+     40,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-pov-front"
+   }
+  },
+  "touch-667x375-max": {
+   "canvas": [
+    12,
+    93,
+    643,
+    194
+   ],
+   "btn-manual": {
+    "rect": [
+     21,
+     102,
+     121.39,
+     44
+    ],
+    "pressablePct": 97,
+    "center": "btn-manual"
+   },
+   "btn-manual-fast": {
+    "rect": [
+     150.39,
+     102,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-fast"
+   },
+   "manual-stick": {
+    "rect": [
+     542,
+     174,
+     104,
+     104
+    ],
+    "pressablePct": 80,
+    "center": "manual-stick"
+   },
+   "btn-manual-up": {
+    "rect": [
+     382,
+     230,
+     72,
+     48
+    ],
+    "pressablePct": 98,
+    "center": "btn-manual-up"
+   },
+   "btn-manual-down": {
+    "rect": [
+     462,
+     230,
+     72,
+     48
+    ],
+    "pressablePct": 98,
+    "center": "btn-manual-down"
+   },
+   "world": {
+    "rect": [
+     291,
+     234,
+     39.5,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "world"
+   },
+   "town": {
+    "rect": [
+     334.5,
+     234,
+     39.5,
+     44
+    ],
+    "pressablePct": 95,
+    "center": "town"
+   },
+   "focus": {
+    "rect": [
+     21,
+     234,
+     78.64,
+     44
+    ],
+    "pressablePct": 98,
+    "center": "focus"
+   },
+   "btn-pov": {
+    "rect": [
+     103.64,
+     234,
+     139.86,
+     44
+    ],
+    "pressablePct": 99,
+    "center": "btn-pov"
+   },
+   "btn-pov-front": {
+    "rect": [
+     247.5,
+     234,
+     39.5,
+     44
+    ],
+    "pressablePct": 95,
+    "center": "btn-pov-front"
+   }
+  },
+  "touch-800x360-max": {
+   "canvas": [
+    12,
+    93,
+    776,
+    179
+   ],
+   "btn-manual": {
+    "rect": [
+     21,
+     102,
+     121.39,
+     44
+    ],
+    "pressablePct": 97,
+    "center": "btn-manual"
+   },
+   "btn-manual-fast": {
+    "rect": [
+     150.39,
+     102,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-fast"
+   },
+   "manual-stick": {
+    "rect": [
+     675,
+     159,
+     104,
+     104
+    ],
+    "pressablePct": 80,
+    "center": "manual-stick"
+   },
+   "btn-manual-up": {
+    "rect": [
+     515,
+     215,
+     72,
+     48
+    ],
+    "pressablePct": 98,
+    "center": "btn-manual-up"
+   },
+   "btn-manual-down": {
+    "rect": [
+     595,
+     215,
+     72,
+     48
+    ],
+    "pressablePct": 98,
+    "center": "btn-manual-down"
+   },
+   "world": {
+    "rect": [
+     383.27,
+     219,
+     40,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "world"
+   },
+   "town": {
+    "rect": [
+     427.27,
+     219,
+     40,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "town"
+   },
+   "focus": {
+    "rect": [
+     109,
+     219,
+     79.92,
+     44
+    ],
+    "pressablePct": 97,
+    "center": "focus"
+   },
+   "btn-pov": {
+    "rect": [
+     192.92,
+     219,
+     142.34,
+     44
+    ],
+    "pressablePct": 98,
+    "center": "btn-pov"
+   },
+   "btn-pov-front": {
+    "rect": [
+     339.27,
+     219,
+     40,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-pov-front"
+   }
+  },
+  "touch-932x430-max": {
+   "canvas": [
+    12,
+    93,
+    908,
+    249
+   ],
+   "btn-manual": {
+    "rect": [
+     21,
+     102,
+     121.39,
+     44
+    ],
+    "pressablePct": 97,
+    "center": "btn-manual"
+   },
+   "btn-manual-fast": {
+    "rect": [
+     150.39,
+     102,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-fast"
+   },
+   "manual-stick": {
+    "rect": [
+     807,
+     229,
+     104,
+     104
+    ],
+    "pressablePct": 80,
+    "center": "manual-stick"
+   },
+   "btn-manual-up": {
+    "rect": [
+     695,
+     285,
+     48,
+     48
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-up"
+   },
+   "btn-manual-down": {
+    "rect": [
+     751,
+     285,
+     48,
+     48
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-down"
+   },
+   "world": {
+    "rect": [
+     383.27,
+     289,
+     40,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "world"
+   },
+   "town": {
+    "rect": [
+     427.27,
+     289,
+     40,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "town"
+   },
+   "focus": {
+    "rect": [
+     109,
+     289,
+     79.92,
+     44
+    ],
+    "pressablePct": 97,
+    "center": "focus"
+   },
+   "btn-pov": {
+    "rect": [
+     192.92,
+     289,
+     142.34,
+     44
+    ],
+    "pressablePct": 98,
+    "center": "btn-pov"
+   },
+   "btn-pov-front": {
+    "rect": [
+     339.27,
+     289,
+     40,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-pov-front"
+   }
+  },
+  "pc-1280x800": {
+   "canvas": [
+    12,
+    133,
+    1256,
+    471
+   ],
+   "btn-manual": {
+    "rect": [
+     21,
+     142,
+     121.39,
+     44
+    ],
+    "pressablePct": 97,
+    "center": "btn-manual"
+   },
+   "btn-manual-fast": {
+    "rect": [
+     150.39,
+     142,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-fast"
+   },
+   "manual-stick": {
+    "rect": [
+     1155,
+     491,
+     104,
+     104
+    ],
+    "pressablePct": 80,
+    "center": "manual-stick"
+   },
+   "btn-manual-up": {
+    "rect": [
+     1099,
+     491,
+     48,
+     48
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-up"
+   },
+   "btn-manual-down": {
+    "rect": [
+     1099,
+     547,
+     48,
+     48
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-down"
+   },
+   "world": {
+    "rect": [
+     21,
+     551,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "world"
+   },
+   "town": {
+    "rect": [
+     85,
+     551,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "town"
+   },
+   "focus": {
+    "rect": [
+     149,
+     551,
+     95.92,
+     44
+    ],
+    "pressablePct": 98,
+    "center": "focus"
+   },
+   "btn-pov": {
+    "rect": [
+     252.92,
+     551,
+     158.34,
+     44
+    ],
+    "pressablePct": 99,
+    "center": "btn-pov"
+   },
+   "btn-pov-front": {
+    "rect": [
+     419.27,
+     551,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-pov-front"
+   }
+  },
+  "pc-844x390": {
+   "canvas": [
+    12,
+    133,
+    820,
+    61
+   ],
+   "btn-manual": {
+    "rect": [
+     21,
+     142,
+     121.39,
+     44
+    ],
+    "pressablePct": 4,
+    "center": "view-presets"
+   },
+   "btn-manual-fast": {
+    "rect": [
+     150.39,
+     142,
+     56,
+     44
+    ],
+    "pressablePct": 3,
+    "center": "focus"
+   },
+   "manual-stick": {
+    "rect": [
+     719,
+     81,
+     104,
+     104
+    ],
+    "pressablePct": 39,
+    "center": "world-canvas-container"
+   },
+   "btn-manual-up": {
+    "rect": [
+     663,
+     81,
+     48,
+     48
+    ],
+    "pressablePct": 0,
+    "center": "ticker"
+   },
+   "btn-manual-down": {
+    "rect": [
+     663,
+     137,
+     48,
+     48
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-down"
+   },
+   "world": {
+    "rect": [
+     21,
+     141,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "world"
+   },
+   "town": {
+    "rect": [
+     85,
+     141,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "town"
+   },
+   "focus": {
+    "rect": [
+     149,
+     141,
+     95.92,
+     44
+    ],
+    "pressablePct": 98,
+    "center": "focus"
+   },
+   "btn-pov": {
+    "rect": [
+     252.92,
+     141,
+     158.34,
+     44
+    ],
+    "pressablePct": 99,
+    "center": "btn-pov"
+   },
+   "btn-pov-front": {
+    "rect": [
+     419.27,
+     141,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-pov-front"
+   }
+  },
+  "pc-1280x800-max": {
+   "canvas": [
+    12,
+    93,
+    1256,
+    619
+   ],
+   "btn-manual": {
+    "rect": [
+     21,
+     102,
+     121.39,
+     44
+    ],
+    "pressablePct": 97,
+    "center": "btn-manual"
+   },
+   "btn-manual-fast": {
+    "rect": [
+     150.39,
+     102,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-fast"
+   },
+   "manual-stick": {
+    "rect": [
+     1155,
+     599,
+     104,
+     104
+    ],
+    "pressablePct": 80,
+    "center": "manual-stick"
+   },
+   "btn-manual-up": {
+    "rect": [
+     1099,
+     599,
+     48,
+     48
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-up"
+   },
+   "btn-manual-down": {
+    "rect": [
+     1099,
+     655,
+     48,
+     48
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-down"
+   },
+   "world": {
+    "rect": [
+     21,
+     659,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "world"
+   },
+   "town": {
+    "rect": [
+     85,
+     659,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "town"
+   },
+   "focus": {
+    "rect": [
+     149,
+     659,
+     95.92,
+     44
+    ],
+    "pressablePct": 98,
+    "center": "focus"
+   },
+   "btn-pov": {
+    "rect": [
+     252.92,
+     659,
+     158.34,
+     44
+    ],
+    "pressablePct": 99,
+    "center": "btn-pov"
+   },
+   "btn-pov-front": {
+    "rect": [
+     419.27,
+     659,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-pov-front"
+   }
+  },
+  "pc-844x390-max": {
+   "canvas": [
+    12,
+    93,
+    820,
+    209
+   ],
+   "btn-manual": {
+    "rect": [
+     21,
+     102,
+     121.39,
+     44
+    ],
+    "pressablePct": 97,
+    "center": "btn-manual"
+   },
+   "btn-manual-fast": {
+    "rect": [
+     150.39,
+     102,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-fast"
+   },
+   "manual-stick": {
+    "rect": [
+     719,
+     189,
+     104,
+     104
+    ],
+    "pressablePct": 80,
+    "center": "manual-stick"
+   },
+   "btn-manual-up": {
+    "rect": [
+     663,
+     189,
+     48,
+     48
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-up"
+   },
+   "btn-manual-down": {
+    "rect": [
+     663,
+     245,
+     48,
+     48
+    ],
+    "pressablePct": 96,
+    "center": "btn-manual-down"
+   },
+   "world": {
+    "rect": [
+     21,
+     249,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "world"
+   },
+   "town": {
+    "rect": [
+     85,
+     249,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "town"
+   },
+   "focus": {
+    "rect": [
+     149,
+     249,
+     95.92,
+     44
+    ],
+    "pressablePct": 98,
+    "center": "focus"
+   },
+   "btn-pov": {
+    "rect": [
+     252.92,
+     249,
+     158.34,
+     44
+    ],
+    "pressablePct": 99,
+    "center": "btn-pov"
+   },
+   "btn-pov-front": {
+    "rect": [
+     419.27,
+     249,
+     56,
+     44
+    ],
+    "pressablePct": 96,
+    "center": "btn-pov-front"
+   }
+  }
+ }
+}

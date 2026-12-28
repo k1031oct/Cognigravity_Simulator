@@ -1,0 +1,78 @@
+## cmpb
+本数 100／終了コード非0 14（うち timeout 0）／秒の合計 3114
+判定行の数（まとめ行は除く）：成立 1130、不成立 20、[OK] 12、OK 37、例外 22
+  rc=1 carryingVerification (14秒)
+  rc=1 caveInVerification (14秒)
+  rc=1 conceptVerification (14秒)
+  rc=1 informationVerification (14秒)
+  rc=1 learningVerification (13秒)
+  rc=1 necessitiesVerification (13秒)
+  rc=1 oneJudgmentStructureCheck (17秒)
+  rc=1 relationVerification (14秒)
+  rc=1 signCueStructureCheck (17秒)
+  rc=1 skillVerification (14秒)
+  rc=1 spaceVerification (20秒)
+  rc=1 speciesSocietyVerification (13秒)
+  rc=1 voiceCueStructureCheck (16秒)
+  rc=1 wGuessForceStructureCheck (16秒)
+## cmpi
+本数 100／終了コード非0 13（うち timeout 0）／秒の合計 3048
+判定行の数（まとめ行は除く）：成立 1140、不成立 19、[OK] 12、OK 37、例外 22
+  rc=1 carryingVerification (13秒)
+  rc=1 caveInVerification (13秒)
+  rc=1 conceptVerification (14秒)
+  rc=1 informationVerification (14秒)
+  rc=1 learningVerification (13秒)
+  rc=1 necessitiesVerification (14秒)
+  rc=1 relationVerification (13秒)
+  rc=1 signCueStructureCheck (16秒)
+  rc=1 skillVerification (13秒)
+  rc=1 spaceVerification (21秒)
+  rc=1 speciesSocietyVerification (14秒)
+  rc=1 voiceCueStructureCheck (16秒)
+  rc=1 wGuessForceStructureCheck (17秒)
+
+## 除いた（伏せた）もの：経過秒 "sec"、Tick/秒 "ticksPerSec"、Tick/秒、ミリ秒、所要時間の語を伴う秒・分、メモリ量、node のプロセス番号、木の場所 base/impl、スタックの行 "    at …"（行ごと）、Node.js の版の行（行ごと）
+
+## 終了コードの変化 1
+oneJudgmentStructureCheck: rc 1 → 0
+
+## 判定行の数が変わった確認 2
+noWayStructureCheck: 成立 23→32
+oneJudgmentStructureCheck: 成立 32→33、不成立 1→0
+
+## 判定が変わった行 1
+[oneJudgmentStructureCheck]
+  base: J0. 判断の段（BandStages.ts）は .species を読まない 【不成立】
+  impl: J0. 判断の段（BandStages.ts）は .species を読まない 成立
+
+## 判定は同じで値が変わった確認 4（各確認、先頭8組まで）
+[fieldStructureCheck] 3行
+  base: （12.1 秒）
+  impl: （12.5 秒）
+  base: （0.5 秒）
+  impl: （0.6 秒）
+  base: （5.4 秒）
+  impl: （5.6 秒）
+[oneJudgmentStructureCheck] 1行
+  base: 不成立 1
+  impl: 不成立 0
+[signCueStructureCheck] 1行
+  base:   pid: 19155,
+  impl:   pid: 23992,
+[voiceCueStructureCheck] 1行
+  base:   pid: 19879,
+  impl:   pid: 24721,
+
+## 対応の取れない行がある確認 1（各側、先頭8行まで）
+[noWayStructureCheck] base のみ 0行／impl のみ 9行
+  + 成立 c5 登る前の身体（prototype）の反抗者の表示がいる所で変わる：帯2→帯4→帯2：apart→stranded→apart
+  + 成立 c6 登る前の身体（prototype）：カウント・帰還の記録・行き先に触れない：残留のカウント 3（初め3）・帰還の記録 77（初め77）
+  + 成立 c7 登る前の身体（prototype）：反抗していない人の表示は変えない：home
+  + 成立 c5 登る前の身体（humanoid）の反抗者の表示がいる所で変わる：帯2→帯4→帯2：apart→stranded→apart
+  + 成立 c6 登る前の身体（humanoid）：カウント・帰還の記録・行き先に触れない：残留のカウント 3（初め3）・帰還の記録 77（初め77）
+  + 成立 c7 登る前の身体（humanoid）：反抗していない人の表示は変えない：home
+  + 成立 c5 登る前の身体（conscious）の反抗者の表示がいる所で変わる：帯2→帯4→帯2：apart→stranded→apart
+  + 成立 c6 登る前の身体（conscious）：カウント・帰還の記録・行き先に触れない：残留のカウント 3（初め3）・帰還の記録 77（初め77）
+
+## 出力が同じ確認 95

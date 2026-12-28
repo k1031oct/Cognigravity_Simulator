@@ -1,0 +1,12 @@
+1日 拍240 人数249 指紋 633ae4199d88f14a 広い照合値 cd7faf5b 登る前の反抗者の人×拍 {}
+2日 拍480 人数268 指紋 6cb25f0613d85e71 広い照合値 8a415e0c 登る前の反抗者の人×拍 {"humanoid:stranded:帯の外":11,"conscious:stranded:帯の外":7}
+3日 拍720 人数285 指紋 fb2899968de72229 広い照合値 cd38e88d 登る前の反抗者の人×拍 {"humanoid:stranded:帯の外":112,"conscious:stranded:帯の外":221}
+4日 拍960 人数287 指紋 dca3083105bcd3bc 広い照合値 c912eb0 登る前の反抗者の人×拍 {"humanoid:stranded:帯の外":443,"conscious:stranded:帯の外":493}
+5日 拍1200 人数286 指紋 ab38db8cc247687a 広い照合値 b7fab2a4 登る前の反抗者の人×拍 {"humanoid:stranded:帯の外":948,"conscious:stranded:帯の外":733}
+6日 拍1440 人数284 指紋 06e72ffc7e4545ad 広い照合値 2ea90017 登る前の反抗者の人×拍 {"humanoid:stranded:帯の外":1668,"conscious:stranded:帯の外":973}
+7日 拍1680 人数286 指紋 e6a6c4dd826ce9e3 広い照合値 364919fc 登る前の反抗者の人×拍 {"humanoid:stranded:帯の外":2256,"conscious:stranded:帯の外":1372}
+8日 拍1920 人数294 指紋 131d60a5f1c787b5 広い照合値 fc950d26 登る前の反抗者の人×拍 {"humanoid:stranded:帯の外":2620,"conscious:stranded:帯の外":1836}
+9日 拍2160 人数298 指紋 dad21fe1bc902bac 広い照合値 e45a4117 登る前の反抗者の人×拍 {"humanoid:stranded:帯の外":2860,"conscious:stranded:帯の外":2556}
+10日 拍2400 人数304 指紋 104bc0c9e2e4f442 広い照合値 78f899f9 登る前の反抗者の人×拍 {"humanoid:stranded:帯の外":3100,"conscious:stranded:帯の外":3458}
+11日 拍2640 人数315 指紋 506f75c18a304deb 広い照合値 a1c3417b 登る前の反抗者の人×拍 {"humanoid:stranded:帯の外":3340,"conscious:stranded:帯の外":5128}
+12日 拍2880 人数322 指紋 6ab18ff9555036e2 広い照合値 eba84908 登る前の反抗者の人×拍 {"humanoid:stranded:帯の外":3580,"conscious:stranded:帯の外":6932,"conscious:stranded:帯の中":1,"conscious:apart:帯の中":68}
