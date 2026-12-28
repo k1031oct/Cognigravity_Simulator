@@ -1,0 +1,27 @@
+行数 252 252 ／既存35列の文字列が全行一致: True
+足した列: ['Band1_Food_Pct', 'Band2_Food_Pct', 'Band3_Food_Pct', 'Band4_Food_Pct', 'Band5_Food_Pct', 'Band6_Food_Pct']
+指紋の一致: True
+ 拍 0 ['80', '80', '80', '80', '80', '80']
+ 拍 60 ['80.33', '80.33', '80.75', '81.51', '80.99', '77.32']
+ 拍 120 ['80.66', '80.66', '81.48', '82.92', '82.13', '78.23']
+ 拍 180 ['80.98', '80.98', '82.2', '84.25', '83.21', '74.98']
+ 拍 240 ['81.3', '81.3', '82.89', '85.49', '84.15', '75.9']
+ 拍 250 ['81.3', '81.3', '82.89', '85.49', '84.15', '74.23']
+meter_1598.csv 拍 0 hash 8c3d82e1 帯5 bio/cap 80.000000 CSV 80
+meter_1598.csv 拍 0 hash 8c3d82e1 帯6 bio/cap 80.000000 CSV 80
+meter_1598.csv 拍 250 hash 52e037c4 帯5 bio/cap 84.149306 CSV 84.15
+meter_1598.csv 拍 250 hash 52e037c4 帯6 bio/cap 74.231767 CSV 74.23
+run_C002_main.csv 拍 0 hash 8c3d82e1 帯5 bio/cap 80.000000 CSV 80
+run_C002_main.csv 拍 0 hash 8c3d82e1 帯6 bio/cap 80.000000 CSV 80
+run_C002_main.csv 拍 250 hash 52e037c4 帯5 bio/cap 84.149306 CSV 84.15
+run_C002_main.csv 拍 250 hash 52e037c4 帯6 bio/cap 74.231767 CSV 74.23
+run_c4a3337.csv 拍 0 hash 8c3d82e1 帯5 bio/cap 80.000000 CSV 80
+run_c4a3337.csv 拍 0 hash 8c3d82e1 帯6 bio/cap 80.000000 CSV 80
+run_c4a3337.csv 拍 250 hash 52e037c4 帯5 bio/cap 84.149306 CSV 84.15
+run_c4a3337.csv 拍 250 hash 52e037c4 帯6 bio/cap 74.231767 CSV 74.23
+行数 102 102 ／既存35列の文字列が全行一致: True
+足した列: ['Band1_Food_Pct', 'Band2_Food_Pct', 'Band3_Food_Pct', 'Band4_Food_Pct', 'Band5_Food_Pct', 'Band6_Food_Pct']
+指紋の一致: True
+ 拍 0 ['80', '80', '80', '80', '80', '80']
+ 拍 60 ['80.33', '80.33', '80.75', '81.51', '81.1', '77.13']
+ 拍 100 ['80.33', '80.33', '80.75', '81.51', '81.1', '77.02']
