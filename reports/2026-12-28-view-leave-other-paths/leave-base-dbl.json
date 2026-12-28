@@ -1,0 +1,279 @@
+{
+ "seconds": 268,
+ "errors": [],
+ "hashes": {
+  "before-true": {
+   "tick": 160,
+   "motionTick": 57241,
+   "hash": "6a3bac89ed9cfd732d696412ff623d7c39845b04805d0239769f149f5e517d33"
+  },
+  "after-true": {
+   "tick": 160,
+   "motionTick": 57241,
+   "hash": "6a3bac89ed9cfd732d696412ff623d7c39845b04805d0239769f149f5e517d33"
+  },
+  "before-false": {
+   "tick": 160,
+   "motionTick": 57241,
+   "hash": "281187904670851b200d3f698b3d0e94027e8cec0fb0088c7a0792b5d30d76d8"
+  },
+  "after-false": {
+   "tick": 160,
+   "motionTick": 57241,
+   "hash": "281187904670851b200d3f698b3d0e94027e8cec0fb0088c7a0792b5d30d76d8"
+  },
+  "after30Beats": {
+   "tick": 190,
+   "motionTick": 68041,
+   "hash": "339d05b1a62063864861db88fda39e6c359c7de55d03c755ba5f47d49ee0ffc2"
+  }
+ },
+ "rows": [
+  {
+   "size": "390x844",
+   "kind": "dbl",
+   "manualOn": true,
+   "before": {
+    "tick": 160,
+    "pov": 232,
+    "manual": 232,
+    "text": "プレイヤー視点 #232",
+    "front": true,
+    "updown": true,
+    "stick": true,
+    "withStick": true,
+    "bar": true,
+    "barText": "手動 #232 解除"
+   },
+   "after": {
+    "tick": 160,
+    "pov": null,
+    "manual": 232,
+    "text": "プレイヤー視点",
+    "front": false,
+    "updown": true,
+    "stick": true,
+    "withStick": true,
+    "bar": true,
+    "barText": "手動 #232 解除"
+   },
+   "synced": {
+    "tick": 160,
+    "pov": null,
+    "manual": 232,
+    "text": "プレイヤー視点",
+    "front": false,
+    "updown": false,
+    "stick": false,
+    "withStick": false,
+    "bar": true,
+    "barText": "手動 #232 解除"
+   }
+  },
+  {
+   "size": "390x844",
+   "kind": "dbl",
+   "manualOn": false,
+   "before": {
+    "tick": 160,
+    "pov": 232,
+    "manual": null,
+    "text": "プレイヤー視点 #232",
+    "front": true,
+    "updown": false,
+    "stick": false,
+    "withStick": false,
+    "bar": true,
+    "barText": "手動操作"
+   },
+   "after": {
+    "tick": 160,
+    "pov": null,
+    "manual": null,
+    "text": "プレイヤー視点",
+    "front": false,
+    "updown": false,
+    "stick": false,
+    "withStick": false,
+    "bar": true,
+    "barText": "手動操作"
+   },
+   "synced": {
+    "tick": 160,
+    "pov": null,
+    "manual": null,
+    "text": "プレイヤー視点",
+    "front": false,
+    "updown": false,
+    "stick": false,
+    "withStick": false,
+    "bar": false,
+    "barText": null
+   }
+  },
+  {
+   "size": "844x390",
+   "kind": "dbl",
+   "manualOn": true,
+   "before": {
+    "tick": 160,
+    "pov": 232,
+    "manual": 232,
+    "text": "プレイヤー視点 #232",
+    "front": true,
+    "updown": true,
+    "stick": true,
+    "withStick": true,
+    "bar": true,
+    "barText": "手動 #232 解除"
+   },
+   "after": {
+    "tick": 160,
+    "pov": null,
+    "manual": 232,
+    "text": "プレイヤー視点",
+    "front": false,
+    "updown": true,
+    "stick": true,
+    "withStick": true,
+    "bar": true,
+    "barText": "手動 #232 解除"
+   },
+   "synced": {
+    "tick": 160,
+    "pov": null,
+    "manual": 232,
+    "text": "プレイヤー視点",
+    "front": false,
+    "updown": false,
+    "stick": false,
+    "withStick": false,
+    "bar": true,
+    "barText": "手動 #232 解除"
+   }
+  },
+  {
+   "size": "844x390",
+   "kind": "dbl",
+   "manualOn": false,
+   "before": {
+    "tick": 160,
+    "pov": 232,
+    "manual": null,
+    "text": "プレイヤー視点 #232",
+    "front": true,
+    "updown": false,
+    "stick": false,
+    "withStick": false,
+    "bar": true,
+    "barText": "手動操作"
+   },
+   "after": {
+    "tick": 160,
+    "pov": null,
+    "manual": null,
+    "text": "プレイヤー視点",
+    "front": false,
+    "updown": false,
+    "stick": false,
+    "withStick": false,
+    "bar": true,
+    "barText": "手動操作"
+   },
+   "synced": {
+    "tick": 160,
+    "pov": null,
+    "manual": null,
+    "text": "プレイヤー視点",
+    "front": false,
+    "updown": false,
+    "stick": false,
+    "withStick": false,
+    "bar": false,
+    "barText": null
+   }
+  },
+  {
+   "size": "1280x800",
+   "kind": "dbl",
+   "manualOn": true,
+   "before": {
+    "tick": 160,
+    "pov": 232,
+    "manual": 232,
+    "text": "プレイヤー視点 #232",
+    "front": true,
+    "updown": true,
+    "stick": true,
+    "withStick": true,
+    "bar": true,
+    "barText": "手動 #232 解除"
+   },
+   "after": {
+    "tick": 160,
+    "pov": null,
+    "manual": 232,
+    "text": "プレイヤー視点",
+    "front": false,
+    "updown": true,
+    "stick": true,
+    "withStick": true,
+    "bar": true,
+    "barText": "手動 #232 解除"
+   },
+   "synced": {
+    "tick": 160,
+    "pov": null,
+    "manual": 232,
+    "text": "プレイヤー視点",
+    "front": false,
+    "updown": false,
+    "stick": false,
+    "withStick": false,
+    "bar": true,
+    "barText": "手動 #232 解除"
+   }
+  },
+  {
+   "size": "1280x800",
+   "kind": "dbl",
+   "manualOn": false,
+   "before": {
+    "tick": 160,
+    "pov": 232,
+    "manual": null,
+    "text": "プレイヤー視点 #232",
+    "front": true,
+    "updown": false,
+    "stick": false,
+    "withStick": false,
+    "bar": true,
+    "barText": "手動操作"
+   },
+   "after": {
+    "tick": 160,
+    "pov": null,
+    "manual": null,
+    "text": "プレイヤー視点",
+    "front": false,
+    "updown": false,
+    "stick": false,
+    "withStick": false,
+    "bar": true,
+    "barText": "手動操作"
+   },
+   "synced": {
+    "tick": 160,
+    "pov": null,
+    "manual": null,
+    "text": "プレイヤー視点",
+    "front": false,
+    "updown": false,
+    "stick": false,
+    "withStick": false,
+    "bar": false,
+    "barText": null
+   }
+  }
+ ]
+}

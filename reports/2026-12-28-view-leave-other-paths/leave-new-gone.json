@@ -1,0 +1,130 @@
+{
+ "seconds": 148,
+ "errors": [],
+ "hashes": {},
+ "rows": [
+  {
+   "size": "390x844",
+   "kind": "gone",
+   "manualOn": true,
+   "before": {
+    "tick": 160,
+    "pov": 232,
+    "manual": 232,
+    "text": "プレイヤー視点 #232",
+    "front": true,
+    "updown": true,
+    "stick": true,
+    "withStick": true,
+    "bar": true,
+    "barText": "手動 #232 解除"
+   },
+   "after": {
+    "tick": 160,
+    "pov": null,
+    "manual": null,
+    "text": "プレイヤー視点",
+    "front": false,
+    "updown": false,
+    "stick": false,
+    "withStick": false,
+    "bar": false,
+    "barText": null
+   },
+   "synced": {
+    "tick": 160,
+    "pov": null,
+    "manual": null,
+    "text": "プレイヤー視点",
+    "front": false,
+    "updown": false,
+    "stick": false,
+    "withStick": false,
+    "bar": false,
+    "barText": null
+   }
+  },
+  {
+   "size": "390x844",
+   "kind": "gone",
+   "manualOn": false,
+   "before": {
+    "tick": 160,
+    "pov": 232,
+    "manual": null,
+    "text": "プレイヤー視点 #232",
+    "front": true,
+    "updown": false,
+    "stick": false,
+    "withStick": false,
+    "bar": true,
+    "barText": "手動操作"
+   },
+   "after": {
+    "tick": 160,
+    "pov": null,
+    "manual": null,
+    "text": "プレイヤー視点",
+    "front": false,
+    "updown": false,
+    "stick": false,
+    "withStick": false,
+    "bar": false,
+    "barText": null
+   },
+   "synced": {
+    "tick": 160,
+    "pov": null,
+    "manual": null,
+    "text": "プレイヤー視点",
+    "front": false,
+    "updown": false,
+    "stick": false,
+    "withStick": false,
+    "bar": false,
+    "barText": null
+   }
+  },
+  {
+   "size": "390x844",
+   "kind": "reset",
+   "manualOn": true,
+   "before": {
+    "tick": 160,
+    "pov": 232,
+    "manual": 232,
+    "text": "プレイヤー視点 #232",
+    "front": true,
+    "updown": true,
+    "stick": true,
+    "withStick": true,
+    "bar": true,
+    "barText": "手動 #232 解除"
+   },
+   "after": {
+    "tick": 0,
+    "pov": null,
+    "manual": null,
+    "text": "プレイヤー視点（未投入）",
+    "front": false,
+    "updown": false,
+    "stick": false,
+    "withStick": false,
+    "bar": false,
+    "barText": null
+   },
+   "synced": {
+    "tick": 0,
+    "pov": null,
+    "manual": null,
+    "text": "プレイヤー視点（未投入）",
+    "front": false,
+    "updown": false,
+    "stick": false,
+    "withStick": false,
+    "bar": false,
+    "barText": null
+   }
+  }
+ ]
+}
