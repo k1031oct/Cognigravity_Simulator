@@ -1,0 +1,7 @@
+投入
+{"k":"w","movedM":1.188,"askedM":1.188,"向き度":0,"eye":[1.6,1.6,1.6]}
+{"k":"d","movedM":1.196,"askedM":1.196,"向き度":90,"eye":[1.6,1.6,1.6]}
+{"k":"Space","movedM":0,"askedM":0,"向き度":null,"eye":[1.6,1.6,1.6]}
+{"k":"c","movedM":0,"askedM":0,"向き度":null,"eye":[1.6,1.6,1.6]}
+{"url":"http://localhost:4173/","keys":[{"k":"w","movedM":1.188,"askedM":1.188,"向き度":0,"eye":[1.6,1.6,1.6]},{"k":"d","movedM":1.196,"askedM":1.196,"向き度":90,"eye":[1.6,1.6,1.6]},{"k":"Space","movedM":0,"askedM":0,"向き度":null,"eye":[1.6,1.6,1.6]},{"k":"c","movedM":0,"askedM":0,"向き度":null,"eye":[1.6,1.6,1.6]}],"errors":[]}
+rc 0

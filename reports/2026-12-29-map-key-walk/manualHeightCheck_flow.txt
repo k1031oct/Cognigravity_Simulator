@@ -1,0 +1,3 @@
+FAIL 確認が最後まで走る  "page.waitForFunction: Timeout 600000ms exceeded.\n    at until (/home/user/Cognigravity_Simulator/scripts/inspection/manualHeightCheck.cjs:79:33)\n    at enterPov (/home/user/Cognigravity_Simulator/scripts/inspection/manualHeightCheck.cjs:85:9)\n    at async setup (/home/user/Cognigravity_Simulator/scripts/inspection/manualHeightCheck.cjs:104:3)\n    at async flow (/home/user/Cognigravity_Simulator/scripts/inspection/manualHeightCheck.cjs:870:21)\n    at async /home/user/Cognigravity_Simulator/scripts/inspection/manualHeightCheck.cjs:1166:43"
+0 PASS / 1 FAIL（799 秒）
+rc 1
