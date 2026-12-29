@@ -1,8 +1,10 @@
 /**
  * 介入の第2ラウンド判断5件の実走の数え上げ（合否は評価しない。src の振る舞いには触らない）。言葉は checkSix.ts の lang で見る。
  *
- * 使い方: npx tsx scripts/intervention/checkRound2.ts <goods|rush|once|terrain|voice> <シード> [投入の拍=20] [続ける拍] [方針]
+ * 使い方: npx tsx scripts/intervention/checkRound2.ts <goods|gather|sell|rush|once|terrain|voice> <シード> [投入の拍=20] [続ける拍] [方針]
  *   goods   無一物で入り、拍ごとに持ち物の増えた分を、その時の様子とともに出す。掘る行いを頼み続ける
+ *   gather  食料値を 55 に下げた介入者（強制した状態）が、自給の場所へ歩いて採るか
+ *   sell    鉱脈で6回掘り、塩貨60ずつを持つ人間12人（検査が置いた）のそばで、潮珀が塩貨に換わるか。塩貨の出どころを人ごとの増減で見る
  *   rush    人間12人を置いた場面（検査が置いた、強制した状態）で、知り合う前・後に助けを呼び、向かった人・着いた人を追う。民の声も同じ形で上げさせる
  *   once    助けを続けて頼み、何度成り立ったか・受け取った塩貨を出す
  *   terrain 投入した所のまわりの16方向へ 1,000 m ずつ歩かせ、着いた所を民の歩みの判定（walkTo）と並べる。離れた所を「地図で置く」
@@ -121,6 +123,42 @@ function follow(ids: number[], at: { x: number; y: number }, beats: number): voi
     console.log(`  拍 ${s.tick}：${f.map((o) => `#${o.id} ${dist(o, at).toFixed(0)}m${o.spatial.answering ? '（向かっている）' : ''}`).join(' ')}`);
     if (f.every((o) => !o.spatial.answering)) break;
   }
+}
+
+if (mode === 'gather') {
+  const a = insertPlayer(s, policyA as PlayerPolicy, crowd());
+  setManual(s, a.id);
+  a.satiety = 55;
+  for (let i = 0; i < len; i++) {
+    const t = a.provision;
+    if (t) for (let k = 0; k < 40 && dist(a, t) > 10; k++) moveManual(s, ((t.x - a.x) * s.scale.sizeM * 10) / dist(a, t), ((t.y - a.y) * s.scale.sizeM * 10) / dist(a, t));
+    const f0 = held(a);
+    stepBeat(e);
+    if (t || held(a) !== f0) console.log(`拍 ${s.tick}：${t ? `自給の場所まで ${dist(a, t).toFixed(0)}m・採れた計 ${t.got.toFixed(3)}` : '自給に出ていない'}｜${held(a)}｜食料値 ${a.satiety.toFixed(0)}・体力 ${a.energy.toFixed(0)}｜${a.intent}`);
+  }
+}
+
+if (mode === 'sell') {
+  const n = [...s.shiohakuNodes].sort((p, q) => q.value - p.value)[0];
+  const a = insertPlayer(s, policyA as PlayerPolicy, n);
+  setManual(s, a.id);
+  placeManual(s, n.x, n.y);
+  for (let k = 0; k < 6; k++) act({ kind: 'dig' });
+  const hs = settle(a, 4);
+  for (const h of hs) h.wealth = 60;
+  console.log(`掘った後：${held(a)}`);
+  for (let i = 0; i < len; i++) {
+    const h = hs.find((x) => s.agents.includes(x));
+    if (h) placeManual(s, h.x + M(2), h.y);
+    const w = new Map(s.agents.map((o) => [o.id, o.wealth]));
+    const f0 = held(a);
+    stepBeat(e);
+    if (a.wealth > w.get(a.id)! + 1e-9) {
+      const paid = s.agents.filter((o) => o !== a && (w.get(o.id) ?? 0) - o.wealth > 0.02 + 0.005 * (w.get(o.id) ?? 0)).map((o) => `#${o.id} ${(o.wealth - w.get(o.id)!).toFixed(3)}`);
+      console.log(`拍 ${s.tick} 塩貨 +${(a.wealth - w.get(a.id)!).toFixed(3)}｜減った人 ${paid.join(' ') || 'なし'}｜前 ${f0}｜後 ${held(a)}`);
+    }
+  }
+  console.log(`終わり：${held(a)}`);
 }
 
 if (mode === 'rush' || mode === 'once') {

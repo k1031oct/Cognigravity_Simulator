@@ -1,0 +1,6 @@
+100 452e22f0b61595afa5a3e86d82fa388897bcd0664c5a599e626362e34e4e431b {"highlander":110,"abyssal":121} terr 10 chron 6 rec 0 stores 0 org 13 87s
+200 77b45343b1f54e876a5a7bf9a623529d1b1825cdffb737fa0aae12b68d8cf91c {"highlander":115,"abyssal":132} terr 10 chron 9 rec 9 stores 0 org 14 196s
+300 ff84953e748578483c295f18590028551db49553baf6372d3f1a0c31c0f1cc5e {"highlander":114,"abyssal":143} terr 10 chron 12 rec 36 stores 0 org 15 321s
+400 9e3c208d0911b8f448e4523a90e4b031bcc4fc10629bf96388044c2e2f34575e {"highlander":114,"abyssal":150} terr 11 chron 13 rec 41 stores 0 org 15 461s
+500 fbd52fee03f08883c822a3c443e253e275c1b8c13fb23c82fa59c0b9b179a2df {"highlander":113,"abyssal":155} terr 11 chron 13 rec 19 stores 0 org 15 600s
+600 c030c4348cfe134e137c1dbaed6168d531adec560aea9e2a759cf158c69b5926 {"highlander":109,"abyssal":160} terr 11 chron 13 rec 49 stores 0 org 15 741s

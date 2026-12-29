@@ -50,7 +50,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     return { id: a.id, people15m: near(a) };
   });
   await click('#btn-pc-control');
-  await wait(3000);
+  // 3D の始まりと視点の切り替えを待つ（ソフトウェア描画では遅い。始まらなければ、視点なしで続ける）
+  await page.waitForFunction(() => window.__cgView.pov()?.id != null, null, { timeout: 90000 }).catch(() => {});
   res.inserted = await world();
   res.heldAtStart = await page.evaluate(() => { const s = window.__cgInspect.state(); const a = s.agents.find((x) => x.id === s.players.manualId); return { 塩貨: a.wealth, 蓄え: a.larder, 潮珀: a.spatial.amber, 手袋: a.hasGloves, 道具: a.hasTool, 武具: a.hasWeapon }; });
   res.pov = await page.evaluate(() => window.__cgView.pov()?.id ?? null);
