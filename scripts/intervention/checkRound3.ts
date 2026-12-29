@@ -9,7 +9,7 @@
  *           [hold] を付けると、呼べる時まで体力を 50・食料値を 80 に留める（癒えない傷の代わり。飢えや傷で先に亡くならないように。強制した状態）
  *   wait    投入の直後から、課題で助けを呼べるようになるまで。民が自分の番で上げた声の、課題を引き受けてからの拍も数える
  *   lang    海の民の輪で聞き続け、選べる言葉の移り変わりと、選んだ時・選ばない時の語りの通じ方を出す
- *   hash    [拍数] 介入なしの状態ハッシュ（100拍ごと）と、襲われた困りごと・声・駆けつけの数
+ *   hash    [拍数] 介入なしの状態ハッシュ（100拍ごと。困りごとの印を外したものも）と、襲われた困りごと・声・駆けつけの数
  */
 import { WorldConfigRepository } from '../../src/repositories/WorldConfigRepository';
 import { SimulationHistoryRepository } from '../../src/repositories/SimulationHistoryRepository';
@@ -289,6 +289,13 @@ if (mode === 'hash') {
         voices++;
       }
     }
-    if (s.tick % 100 === 0) console.log(`${s.tick} ${stateHash(s)} 人 ${s.agents.length}・襲われた困りごと ${troubles.size - voices}・その声 ${voices}・襲撃 ${JSON.stringify(s.threatEncounters.hitsOn)}・駆けつけ ${counts('駆けつけ:')}`);
+    if (s.tick % 100 !== 0) continue;
+    // 困りごとの印だけを外したハッシュ：これが基準と同じなら、歴史はまだ分かれていない
+    const marks = s.agents.filter((o) => o.attacked).map((o) => [o, o.attacked!] as const);
+    const full = stateHash(s);
+    for (const [o] of marks) delete o.attacked;
+    const bare = stateHash(s);
+    for (const [o, m] of marks) o.attacked = m;
+    console.log(`${s.tick} ${full} 印を外すと ${bare} 人 ${s.agents.length}・襲われた困りごと ${troubles.size - voices}・その声 ${voices}・襲撃 ${JSON.stringify(s.threatEncounters.hitsOn)}・駆けつけ ${counts('駆けつけ:')}`);
   }
 }
