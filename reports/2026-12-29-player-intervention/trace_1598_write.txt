@@ -1,0 +1,20 @@
+シード 1598・経路 write・投入の拍 100（#232、山寄り母語）
+拍 105：write 成「「潮珀鉱脈」を木札に残した」 聞き手 []
+  +0拍 違いのある人 0（うち直接聞いた人 0）{} 位置の差の最大 0.00m・片方だけにいる人 0 ids=[]
+拍 106：write 否「近くに同じことを記した記録がある」 聞き手 []
+  +1拍 違いのある人 0（うち直接聞いた人 0）{} 位置の差の最大 0.00m・片方だけにいる人 0 ids=[]
+拍 107：write 否「近くに同じことを記した記録がある」 聞き手 []
+  +2拍 違いのある人 0（うち直接聞いた人 0）{} 位置の差の最大 0.00m・片方だけにいる人 0 ids=[]
+  +3拍 違いのある人 0（うち直接聞いた人 0）{} 位置の差の最大 0.00m・片方だけにいる人 0 ids=[]
+  +4拍 違いのある人 0（うち直接聞いた人 0）{} 位置の差の最大 0.00m・片方だけにいる人 0 ids=[]
+  +5拍 違いのある人 0（うち直接聞いた人 0）{} 位置の差の最大 0.00m・片方だけにいる人 0 ids=[]
+  +20拍 違いのある人 0（うち直接聞いた人 0）{} 位置の差の最大 0.00m・片方だけにいる人 0
+  +40拍 違いのある人 0（うち直接聞いた人 0）{} 位置の差の最大 0.00m・片方だけにいる人 0
+  +60拍 違いのある人 0（うち直接聞いた人 0）{} 位置の差の最大 0.00m・片方だけにいる人 0
+  +75拍 違いのある人 0（うち直接聞いた人 0）{} 位置の差の最大 0.00m・片方だけにいる人 0
+行いの直前まで2つの世界のハッシュが同じ：true
+{"tick":104,"kind":"write","ok":true,"topic":"vein","knewBefore":0,"direct":0,"reached":0,"chronicle":[]}
+{"tick":105,"kind":"write","ok":false,"direct":0,"reached":0,"chronicle":[]}
+{"tick":106,"kind":"write","ok":false,"direct":0,"reached":0,"chronicle":[]}
+行いなし {"tick":180,"humans":0,"highlanders":111,"abyssals":129,"chronicled":1,"hungerShare":0,"territories":5,"governed":0,"organizations":12,"wSd":[0,0,0,0],"meanSToPlayers":null,"trades":0,"obstructions":0,"pacts":0,"records":81,"interpreters":0,"carriers":0,"orgs":12,"renownTop":["p197:126","p110:50","p76:46"],"chronicle":["67:ウサロ"],"dug":0,"stores":0,"hash":"f77ea8e7bc50"}
+行いあり {"tick":180,"humans":0,"highlanders":111,"abyssals":129,"chronicled":1,"hungerShare":0,"territories":5,"governed":0,"organizations":12,"wSd":[0,0,0,0],"meanSToPlayers":null,"trades":0,"obstructions":0,"pacts":0,"records":82,"interpreters":0,"carriers":0,"orgs":12,"renownTop":["p197:126","p110:50","p76:46"],"chronicle":["67:ウサロ"],"dug":0,"stores":0,"hash":"fe5a637f6154"}

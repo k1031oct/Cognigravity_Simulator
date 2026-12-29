@@ -1,0 +1,16 @@
+シード 1598・経路 build・投入の拍 100（#232、山寄り母語）
+拍 101：build 成「ここに住まいを建てた」 聞き手 []
+  +0拍 違いのある人 3（うち直接聞いた人 0）{"接触":3} 位置の差の最大 0.00m・片方だけにいる人 0 ids=[28,105,109]
+  +1拍 違いのある人 4（うち直接聞いた人 0）{"接触":4} 位置の差の最大 0.00m・片方だけにいる人 0 ids=[28,45,105,109]
+  +2拍 違いのある人 3（うち直接聞いた人 0）{"接触":3} 位置の差の最大 0.00m・片方だけにいる人 0 ids=[28,105,109]
+  +3拍 違いのある人 3（うち直接聞いた人 0）{"接触":3} 位置の差の最大 0.00m・片方だけにいる人 0 ids=[28,105,109]
+  +4拍 違いのある人 3（うち直接聞いた人 0）{"接触":3} 位置の差の最大 0.00m・片方だけにいる人 0 ids=[28,105,109]
+  +5拍 違いのある人 0（うち直接聞いた人 0）{} 位置の差の最大 0.00m・片方だけにいる人 0 ids=[]
+  +20拍 違いのある人 8（うち直接聞いた人 0）{"記憶":4,"身体":6,"接触":2} 位置の差の最大 0.00m・片方だけにいる人 0
+  +29拍 違いのある人 8（うち直接聞いた人 0）{"記憶":4,"身体":6,"接触":2} 位置の差の最大 0.00m・片方だけにいる人 0
+行いの直前まで2つの世界のハッシュが同じ：true
+{"tick":100,"kind":"build","ok":true,"direct":0,"reached":0,"chronicle":[]}
+記憶が初めて違った順（行いからの拍:番号）：6:#105 6:#1 6:#110 10:#109（計 4人）
+Wが初めて違った順（行いからの拍:番号）：（計 0人）
+行いなし {"tick":130,"humans":0,"highlanders":110,"abyssals":124,"chronicled":1,"hungerShare":0,"territories":5,"governed":0,"organizations":12,"wSd":[0,0,0,0],"meanSToPlayers":null,"trades":0,"obstructions":0,"pacts":0,"records":15,"interpreters":0,"carriers":0,"orgs":12,"renownTop":["p197:121","p103:43","p71:41"],"chronicle":["67:ウサロ"],"dug":0,"stores":0,"hash":"09129d435802"}
+行いあり {"tick":130,"humans":0,"highlanders":110,"abyssals":124,"chronicled":1,"hungerShare":0,"territories":5,"governed":0,"organizations":12,"wSd":[0,0,0,0],"meanSToPlayers":null,"trades":0,"obstructions":0,"pacts":0,"records":15,"interpreters":0,"carriers":0,"orgs":12,"renownTop":["p197:121","p103:43","p95:41"],"chronicle":["67:ウサロ"],"dug":0,"stores":0,"hash":"cb5d3f8c35f1"}
