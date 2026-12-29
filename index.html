@@ -33,8 +33,8 @@
       <!-- 一行表示窓（通知とエラーもここ。溢れる時だけ横に流れる） -->
       <div id="ticker" class="ticker" role="status" aria-live="polite"><span id="ticker-text" class="ticker-text"></span></div>
 
-      <!-- 世界キャンバス -->
-      <div id="world-canvas-container" class="relative flex-1 min-h-0 bg-slate-950 rounded-xl border border-slate-800/80 overflow-hidden">
+      <!-- 世界キャンバス（114px は、介入の行いの行が先に縮んで残す高さ。内側 112px に上下ボタンと上下の行が収まる） -->
+      <div id="world-canvas-container" class="relative flex-[1_1_114px] min-h-0 bg-slate-950 rounded-xl border border-slate-800/80 overflow-hidden">
         <canvas id="world-canvas"></canvas>
 
         <!-- 右上のアイコン（ステータス・表示フィルター・2D/3D・最大化） -->
@@ -105,29 +105,32 @@
       <!-- プレイヤー投入中のみ：方針・資産・食料値・体力 -->
       <div id="player-row" class="info-row hidden"></div>
 
-      <!-- 介入者の行い：手動操作の人がいる間だけ。頼んだ行いは次の Tick で、1拍に1つまで行う -->
+      <!-- 介入者の行い：手動操作の人がいる間だけ。頼んだ行いは次の Tick で、1拍に1つまで行う。
+           高さが足りない時は行の中だけをスクロールし、低い画面（style.css）では畳んで「介入の行い ▴」から開く -->
       <div id="act-row" class="catbox catbox-row act-row hidden" role="group" aria-label="介入の行い">
         <span class="catlabel">介入の行い</span>
-        <label class="act-info" title="声に出す言葉。話せるほど覚えた言葉だけを選べる">話す言葉 <select id="act-lang" class="field" aria-label="話す言葉"></select></label>
-        <button type="button" data-act="tell" data-topic="event" class="btn btn-outline" title="覚えている、いちばん大きな出来事を語る">語る：出来事</button>
-        <button type="button" data-act="tell" data-topic="threat" class="btn btn-outline" title="見聞きした脅威の場所を語る">語る：脅威</button>
-        <button type="button" data-act="tell" data-topic="vein" class="btn btn-outline" title="見聞きした鉱脈の場所を語る">語る：鉱脈</button>
-        <button type="button" data-act="tell" data-topic="recipe" class="btn btn-outline" title="知っている作り方を語る">語る：作り方</button>
-        <button type="button" data-act="write" class="btn btn-outline" title="覚えていることを、この場に書き残す">書き残す</button>
-        <button type="button" data-act="dig" class="btn btn-outline" title="そばの鉱脈を掘る（潮の低い間）">掘る</button>
-        <button type="button" data-act="gather" class="btn btn-outline" title="いまいる場所で、手の届く野の食べ物を採り始める。ここにいる間、拍ごとに少しずつ採れる（場所の残り・潮・霧・体力しだい）">採る</button>
-        <button type="button" data-act="sell" class="btn btn-outline" title="掘って住まいへ持ち帰った潮珀を、そばにいる、潮珀を仕事で使う人へ売り込む。値は相手との折り合いで決まる">売り込む：潮珀</button>
-        <button type="button" data-act="store" class="btn btn-outline" title="手元の食べ物を1日分まで、この場に置く">食べ物を置く</button>
-        <button type="button" data-act="build" class="btn btn-outline" title="いまいる場所に住まいを建てる">建てる</button>
-        <button type="button" data-act="give" data-goods="food" class="btn btn-outline" title="見えていて手の届く、いちばん近い人へ、手元の食べ物を1日分まで渡す">渡す：食べ物</button>
-        <button type="button" data-act="give" data-goods="coin" class="btn btn-outline" title="いちばん近い人へ、右の量の塩貨を渡す">渡す：塩貨</button>
-        <input id="act-coin" type="number" min="0" step="1" value="1" class="field w-16 font-mono" aria-label="渡す塩貨の量" />
-        <button type="button" data-act="give" data-goods="gloves" class="btn btn-outline" title="いちばん近い人へ、手元に余っている手袋を1つ渡す">渡す：手袋</button>
-        <button type="button" data-act="help" class="btn btn-outline" title="抱えている困りごとで、骨笛で1度だけ助けを求める（課題は行き詰まってから、脅威に襲われた時はすぐ）。塩貨を分けるか、駆けつけるかは、聞き取った人しだい">助けを呼ぶ</button>
-        <button type="button" data-act="fight" class="btn btn-outline" title="次の拍に、見えている脅威と戦う。手が届く間合いでは、こちらも傷を負う">戦う</button>
-        <button type="button" id="btn-beat-1" class="btn btn-gold" title="次の拍まで進める">⏭ 1拍</button>
-        <button type="button" id="btn-beat-20" class="btn btn-gold" title="20拍進める（進めている間に押すと中止）">⏭ 20拍</button>
-        <span id="act-info" class="act-info"></span>
+        <div class="act-list">
+          <label class="act-info" title="声に出す言葉。話せるほど覚えた言葉だけを選べる">話す言葉 <select id="act-lang" class="field" aria-label="話す言葉"></select></label>
+          <button type="button" data-act="tell" data-topic="event" class="btn btn-outline" title="覚えている、いちばん大きな出来事を語る">語る：出来事</button>
+          <button type="button" data-act="tell" data-topic="threat" class="btn btn-outline" title="見聞きした脅威の場所を語る">語る：脅威</button>
+          <button type="button" data-act="tell" data-topic="vein" class="btn btn-outline" title="見聞きした鉱脈の場所を語る">語る：鉱脈</button>
+          <button type="button" data-act="tell" data-topic="recipe" class="btn btn-outline" title="知っている作り方を語る">語る：作り方</button>
+          <button type="button" data-act="write" class="btn btn-outline" title="覚えていることを、この場に書き残す">書き残す</button>
+          <button type="button" data-act="dig" class="btn btn-outline" title="そばの鉱脈を掘る（潮の低い間）">掘る</button>
+          <button type="button" data-act="gather" class="btn btn-outline" title="いまいる場所で、手の届く野の食べ物を採り始める。ここにいる間、拍ごとに少しずつ採れる（場所の残り・潮・霧・体力しだい）">採る</button>
+          <button type="button" data-act="sell" class="btn btn-outline" title="掘って住まいへ持ち帰った潮珀を、そばにいる、潮珀を仕事で使う人へ売り込む。値は相手との折り合いで決まる">売り込む：潮珀</button>
+          <button type="button" data-act="store" class="btn btn-outline" title="手元の食べ物を1日分まで、この場に置く">食べ物を置く</button>
+          <button type="button" data-act="build" class="btn btn-outline" title="いまいる場所に住まいを建てる">建てる</button>
+          <button type="button" data-act="give" data-goods="food" class="btn btn-outline" title="見えていて手の届く、いちばん近い人へ、手元の食べ物を1日分まで渡す">渡す：食べ物</button>
+          <button type="button" data-act="give" data-goods="coin" class="btn btn-outline" title="いちばん近い人へ、右の量の塩貨を渡す">渡す：塩貨</button>
+          <input id="act-coin" type="number" min="0" step="1" value="1" class="field w-16 font-mono" aria-label="渡す塩貨の量" />
+          <button type="button" data-act="give" data-goods="gloves" class="btn btn-outline" title="いちばん近い人へ、手元に余っている手袋を1つ渡す">渡す：手袋</button>
+          <button type="button" data-act="help" class="btn btn-outline" title="抱えている困りごとで、骨笛で1度だけ助けを求める（課題は行き詰まってから、脅威に襲われた時はすぐ）。塩貨を分けるか、駆けつけるかは、聞き取った人しだい">助けを呼ぶ</button>
+          <button type="button" data-act="fight" class="btn btn-outline" title="次の拍に、見えている脅威と戦う。手が届く間合いでは、こちらも傷を負う">戦う</button>
+          <button type="button" id="btn-beat-1" class="btn btn-gold" title="次の拍まで進める">⏭ 1拍</button>
+          <button type="button" id="btn-beat-20" class="btn btn-gold" title="20拍進める（進めている間に押すと中止）">⏭ 20拍</button>
+          <span id="act-info" class="act-info"></span>
+        </div>
       </div>
 
       <!-- 操作行：左に実行、右に創世（1行で、狭い幅でも折り返さない） -->
@@ -156,6 +159,8 @@
         <button id="btn-pc-insert" type="button" class="btn btn-primary">＋ 投入</button>
         <button id="btn-pc-control" type="button" class="btn btn-accent" title="投入して、その人の目で見ながら自分で動かす">🧭 投入して操作</button>
         <button id="btn-pc-compare" type="button" class="btn btn-outline" title="同じシードで介入しなかった世界を同じ Tick まで進めて比べる">⚖ 比較</button>
+        <!-- 低い画面で、手動操作の人がいる間だけ -->
+        <button id="btn-act-fold" type="button" class="btn btn-outline act-fold hidden" title="介入の行いを開く・閉じる" aria-controls="act-row" aria-expanded="false">介入の行い ▴</button>
       </div>
 
       <!-- ステータス（右側へ重なる1つのウィンドウ。内部は wiki 型のサイドメニュー） -->

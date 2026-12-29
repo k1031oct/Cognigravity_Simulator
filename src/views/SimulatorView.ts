@@ -208,6 +208,7 @@ export class SimulatorView {
         this.viewModel.orderAct(goods === 'coin' ? { kind, goods, amount: Number(($('act-coin') as HTMLInputElement).value) || 0 } : { kind, goods });
       } else this.viewModel.orderAct({ kind });
     });
+    $('btn-act-fold').addEventListener('click', () => this.setActsOpen(!$('act-row').classList.contains('is-open')));
     const lang = $('act-lang') as HTMLSelectElement;
     for (let l = 0; l < LANG_COUNT; l++) lang.add(new Option(`${LANG_SHORT[l as LangId]}の言葉`, String(l)));
     lang.addEventListener('change', () => {
@@ -479,7 +480,11 @@ export class SimulatorView {
   private syncActs(): void {
     const st = this.viewModel.actStatus();
     $('act-row').classList.toggle('hidden', st === null);
-    if (!st) return;
+    $('btn-act-fold').classList.toggle('hidden', st === null);
+    if (!st) {
+      this.setActsOpen(false);
+      return;
+    }
     for (const b of $('act-row').querySelectorAll<HTMLButtonElement>('[data-topic]')) b.disabled = !st.can[b.dataset.topic as TellTopic];
     const pct = (v: number): string => `${Math.round(v * 100)}%`;
     const near = st.nearest ? `・近い人 #${st.nearest.id} ${Math.round(st.nearest.meters)}m（言葉：聞いてわかる ${pct(st.nearest.mine)}・${LANG_SHORT[st.nearest.lang]}の言葉で話して通じる ${pct(st.nearest.theirs)}）` : '・見える所に人はいない';
@@ -491,6 +496,15 @@ export class SimulatorView {
     ($('act-row').querySelector('[data-act="help"]') as HTMLButtonElement).disabled = !st.trouble || st.trouble.asked || st.trouble.wait > 0;
     const trouble = `・困りごと ${st.trouble ? `「${st.trouble.label}」${st.trouble.asked ? '（助けは求めた）' : st.trouble.wait > 0 ? `（助けを呼べるまで${st.trouble.wait}拍）` : ''}` : 'なし'}`;
     $('act-info').textContent = `体力 ${Math.round(st.energy)}${trouble}・声の届く所 ${st.hearers}人${near}${st.waiting > 0 ? `・待ち ${st.waiting}` : ''}`;
+  }
+
+  /** 低い画面で畳んである介入の行いの行を開く・閉じる（ほかの画面では行は出たままで、見え方は変わらない） */
+  private setActsOpen(open: boolean): void {
+    $('act-row').classList.toggle('is-open', open);
+    const b = $('btn-act-fold');
+    b.classList.toggle('is-on', open);
+    b.setAttribute('aria-expanded', String(open));
+    b.textContent = `介入の行い ${open ? '▾' : '▴'}`;
   }
 
   /** 手動対象をプレイヤー視点で見ている間だけ、入力で動かす */
