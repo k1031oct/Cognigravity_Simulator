@@ -130,6 +130,9 @@ export function spatialStep(state: SimulationWorldState, a: WorldAgent, dx: numb
   const aid = rescueWay(state, a);
   if (aid) return aid.stop ? { ux, uy, mul: 0, rel: 0 } : { ux: aid.ux, uy: aid.uy, mul, rel: 1, leave: true };
 
+  // 助けを求める声へ駆けつけている人は、自分の用事へは歩かない（声の方へは VoiceRush が反応の力で押す）
+  if (s.answering) return { ux, uy, mul: 0, rel: 0 };
+
   // 予兆のある穴・深い穴を避けると決めた人
   const flee = avoidOmens(state, a, dx, dy) ?? avoidCaves(state, a, dx, dy) ?? avoidDens(state, a, dx, dy);
   if (flee) return flee.stop ? { ux, uy, mul: 0, rel: 0 } : { ux: flee.ux, uy: flee.uy, mul, rel: 1, leave: true };

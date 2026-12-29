@@ -18,7 +18,7 @@ import { orderAct, tellable } from '../../src/engine/PlayerActs';
 import type { PlayerOrder, PlayerPolicy, TellTopic } from '../../src/models/PlayerTypes';
 import type { SimulationWorldState } from '../../src/models/WorldState';
 import { WorldAgent, langOf } from '../../src/models/WorldAgent';
-import { LANG_SHORT, understanding, type LangId } from '../../src/models/LanguageTypes';
+import { LANG_SHORT, speaksLearned, understanding, type LangId } from '../../src/models/LanguageTypes';
 import { denPlace } from '../../src/engine/space/ThreatDens';
 import { launchFromDen } from '../../src/engine/ThreatSystem';
 import { homelandAtLevel, terrainLevelAt } from '../../src/models/Geography';
@@ -99,7 +99,7 @@ if (mode === 'lang') {
   setManual(s, a.id);
   const L = (withA === 'abyssal' ? 4 : 0) as LangId;
   console.log(`シード ${seed}・#${a.id}（${LANG_SHORT[langOf(a)]}母語、習熟 [${a.langSkill}]）、相手は${LANG_SHORT[L]}の輪`);
-  console.log('拍 | 相手の言葉の習熟 | 聞いてわかる割合 | 民が自分の言葉をわかる割合（会った人の平均） | この間の語り：声の届いた聞き手・取れた・取れなかった | 民の声：届いた・取れた');
+  console.log('拍 | 相手の言葉の習熟 | 聞いてわかる割合 | その言葉を話せる割合 | 民が自分の言葉をわかる割合（会った人の平均） | この間の語り：声の届いた聞き手・取れた・取れなかった | 民の声：届いた・取れた');
   let told = 0;
   let got = 0;
   let lost = 0;
@@ -111,7 +111,7 @@ if (mode === 'lang') {
   const row = (): void => {
     const f = s.agents.filter((o) => met.has(o.id));
     const theirs = f.reduce((t, o) => t + understanding(o, langOf(a)), 0) / Math.max(1, f.length);
-    console.log(`${s.tick} | ${a.langSkill[L].toFixed(3)} | ${understanding(a, L).toFixed(3)} | ${theirs.toFixed(3)}（${f.length}人） | ${told}・${got}・${lost} | ${hears}拍・新しい話 ${news}`);
+    console.log(`${s.tick} | ${a.langSkill[L].toFixed(3)} | ${understanding(a, L).toFixed(3)} | 話せる ${speaksLearned(a, L).toFixed(3)} | ${theirs.toFixed(3)}（${f.length}人） | ${told}・${got}・${lost} | ${hears}拍・新しい話 ${news}`);
     told = got = lost = hears = news = 0;
   };
   row();
@@ -209,8 +209,10 @@ if (mode === 'humans') {
   const a = insertPlayer(s, policyA as PlayerPolicy, c);
   setManual(s, a.id);
   console.log(`人間 ${hs.length}人（母語 ${hs.map((h) => LANG_SHORT[langOf(h)]).join('・')}）、介入者 #${a.id}（${LANG_SHORT[langOf(a)]}）`);
-  // 手袋は、検査が手元に1つ置いた細工物で確かめる（介入者の持ち物の出どころは未決定）
+  // 介入者は無一物で入るので、手渡しの確かめに使う物は、検査が手元に置く（強制した状態）
   a.larder.wares = 1;
+  a.larder.food.salted_fish = 3;
+  a.wealth = 20;
   const by = (o: WorldAgent): Record<string, number> => ({ 食べ物: Object.values(o.larder.food).reduce((x, y) => x + y, 0), 塩貨: o.wealth, 手袋: (o.hasGloves ? 1 : 0) + o.larder.wares });
   const sumAll = (): Record<string, number> => { const t: Record<string, number> = {}; for (const o of s.agents) for (const [k, v] of Object.entries(by(o))) t[k] = (t[k] ?? 0) + v; return t; };
   for (const o of [{ kind: 'give', goods: 'food' }, { kind: 'give', goods: 'coin', amount: 5 }, { kind: 'give', goods: 'coin' }, { kind: 'give', goods: 'gloves' }, { kind: 'give', goods: 'gloves' }] as PlayerOrder[]) {

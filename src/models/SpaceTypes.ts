@@ -564,6 +564,8 @@ export interface AgentSpatial {
   /** 崩れた穴の中に閉じ込められている（いなければ null）・助けに掘りに行く穴 */
   trapped: Trapped | null;
   rescue: { placeId: number; until: number } | null;
+  /** 助けを求める声の聞こえた場所へ駆けつけている（engine/VoiceRush。向かっていない人はキー自体を持たない） */
+  answering?: { callerId: number; x: number; y: number; until: number };
   /** 人が埋まるのを見た・自分が埋まった最後のティック（なければ −1） */
   caveinTick: number;
   /** 気づいた予兆（場所 id → 何巡目×4＋段） */

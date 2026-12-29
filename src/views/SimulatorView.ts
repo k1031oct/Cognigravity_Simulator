@@ -35,6 +35,7 @@ import { GROUND_COLS, GROUND_PER_X, GROUND_PER_Y, GROUND_ROWS } from '../models/
 import type { WorldAgent } from '../models/WorldAgent';
 import { renderInspector, renderLegendSlots, renderLogs, renderMetrics, renderPlayers } from './StatusContentRenderer';
 import { WORLD_SPAN } from '../data/worldScale';
+import { LANG_SHORT } from '../models/LanguageTypes';
 
 /** 創世の確認：1回目から 2回目までの猶予（ms） */
 const RESET_CONFIRM_MS = 4000;
@@ -282,13 +283,14 @@ export class SimulatorView {
       if (drag?.moved) return;
       const { fx, fy } = frac(e);
       const p = this.worldRenderer.toWorld(fx, fy);
-      // 地図で置く：次の地図の操作（押した位置）へ手動対象を即座に置き、配置待ちを終える
+      // 地図で置く：次に押した位置が、手動対象のいまいる場所の中なら、そこへ動かして待ちを終える（離れた所へは置けない）
       if (this.placing) {
         this.placing = false;
-        const at = this.viewModel.placeManual(p.x, p.y);
+        const at = this.viewModel.placeNearby(p.x, p.y);
         // 置き直した所では立った高さから
         this.height.reset();
-        if (at) this.ticker.notify(`#${this.viewModel.manualId()} を (${at.x.toFixed(4)}, ${at.y.toFixed(4)}) へ置きました`);
+        if (at) this.ticker.notify(`#${this.viewModel.manualId()} が (${at.x.toFixed(4)}, ${at.y.toFixed(4)}) へ動きました`);
+        else if (at === false) this.ticker.notify('離れた所へは置けません。いまいる場所の中だけです（遠くへは歩いて行きます）');
         this.syncManual();
         this.redraw();
         return;
@@ -429,7 +431,7 @@ export class SimulatorView {
     });
     $('btn-manual-place').addEventListener('click', () => {
       this.placing = !this.placing;
-      if (this.placing) this.ticker.notify('地図を押した位置へ置きます');
+      if (this.placing) this.ticker.notify('いまいる場所の中で、地図を押した位置へ動きます');
       this.syncManual();
     });
     $('btn-manual-fast').addEventListener('click', () => {
@@ -445,8 +447,11 @@ export class SimulatorView {
     if (!st) return;
     for (const b of $('act-row').querySelectorAll<HTMLButtonElement>('[data-topic]')) b.disabled = !st.can[b.dataset.topic as TellTopic];
     const pct = (v: number): string => `${Math.round(v * 100)}%`;
-    const near = st.nearest ? `・近い人 #${st.nearest.id} ${Math.round(st.nearest.meters)}m（言葉：聞いてわかる ${pct(st.nearest.mine)}・話して通じる ${pct(st.nearest.theirs)}）` : '・見える所に人はいない';
-    $('act-info').textContent = `体力 ${Math.round(st.energy)}・声の届く所 ${st.hearers}人${near}${st.waiting > 0 ? `・待ち ${st.waiting}` : ''}`;
+    const near = st.nearest ? `・近い人 #${st.nearest.id} ${Math.round(st.nearest.meters)}m（言葉：聞いてわかる ${pct(st.nearest.mine)}・${LANG_SHORT[st.nearest.lang]}の言葉で話して通じる ${pct(st.nearest.theirs)}）` : '・見える所に人はいない';
+    // 助けを呼べるのは、困りごとを抱えている時に1度だけ（民と同じ）
+    ($('act-row').querySelector('[data-act="help"]') as HTMLButtonElement).disabled = !st.trouble || st.trouble.asked;
+    const trouble = `・困りごと ${st.trouble ? `「${st.trouble.label}」${st.trouble.asked ? '（助けは求めた）' : ''}` : 'なし'}`;
+    $('act-info').textContent = `体力 ${Math.round(st.energy)}${trouble}・声の届く所 ${st.hearers}人${near}${st.waiting > 0 ? `・待ち ${st.waiting}` : ''}`;
   }
 
   /** 手動対象をプレイヤー視点で見ている間だけ、入力で動かす */

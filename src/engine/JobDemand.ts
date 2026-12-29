@@ -29,7 +29,7 @@ import { seenUsesRaw } from './OwnRawUse';
 import { freshOutlets, noteOutlet } from './WorkRounds';
 import { noteOwnGoods, ownWorkFor } from './OwnGoods';
 import { langOf } from '../models/WorldAgent';
-import { speaksNoWords, understanding } from '../models/LanguageTypes';
+import { clarityBetween, speaksNoWords } from '../models/LanguageTypes';
 import { bumpUpbringing } from './Upbringing';
 
 /**
@@ -206,7 +206,7 @@ export function tellWantAround(state: SimulationWorldState, asker: WorldAgent, k
     if (told >= TELL_MAX) break;
     if (o === asker || !isSocialBeing(o) || Math.hypot(o.x - asker.x, o.y - asker.y) > reach) continue;
     const lang = langOf(asker);
-    tellWant(state, asker, o, kind, short, route, langOf(o) === lang ? 1 : understanding(o, lang));
+    tellWant(state, asker, o, kind, short, route, langOf(o) === lang ? 1 : clarityBetween(asker, o));
     told++;
   }
   if (told === 0) noteCausal(state, `demand:伝達:${route}:そばに誰もいない`);

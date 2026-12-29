@@ -62,7 +62,7 @@
         <!-- 手動確認モード（左上。プレイヤー視点の対象を直接動かす。2D/3D どちらでも対象の #id と解除を出す） -->
         <div id="manual-bar" class="hidden absolute top-2 left-2 right-16 z-20 flex flex-wrap gap-2">
           <button type="button" id="btn-manual" class="overlay-btn overlay-btn-wide" title="プレイヤー視点の対象を手動で動かす" aria-pressed="false">手動操作</button>
-          <button type="button" id="btn-manual-place" class="overlay-btn overlay-btn-wide hidden" title="次に地図を押した位置へ対象を置く" aria-pressed="false">地図で置く</button>
+          <button type="button" id="btn-manual-place" class="overlay-btn overlay-btn-wide hidden" title="いまいる場所の中（60 m）で、次に地図を押した位置へ動く。離れた所へは置けない" aria-pressed="false">地図で置く</button>
           <button type="button" id="btn-manual-fast" class="overlay-btn overlay-btn-wide hidden" title="高速（30 m/秒。Shift を押している間も）" aria-pressed="false">高速</button>
         </div>
 
@@ -120,7 +120,7 @@
         <button type="button" data-act="give" data-goods="coin" class="btn btn-outline" title="いちばん近い人へ、右の量の塩貨を渡す">渡す：塩貨</button>
         <input id="act-coin" type="number" min="0" step="1" value="1" class="field w-16 font-mono" aria-label="渡す塩貨の量" />
         <button type="button" data-act="give" data-goods="gloves" class="btn btn-outline" title="いちばん近い人へ、手元に余っている手袋を1つ渡す">渡す：手袋</button>
-        <button type="button" data-act="help" class="btn btn-outline" title="骨笛で助けを求める。聞き取った人が応えるかは、その人しだい">助けを呼ぶ</button>
+        <button type="button" data-act="help" class="btn btn-outline" title="抱えている困りごとについて、骨笛で1度だけ助けを求める。塩貨を分けるか、駆けつけるかは、聞き取った人しだい">助けを呼ぶ</button>
         <button type="button" data-act="fight" class="btn btn-outline" title="次の拍に、見えている脅威と戦う。手が届く間合いでは、こちらも傷を負う">戦う</button>
         <button type="button" id="btn-beat-1" class="btn btn-gold" title="次の拍まで進める">⏭ 1拍</button>
         <button type="button" id="btn-beat-20" class="btn btn-gold" title="20拍進める（進めている間に押すと中止）">⏭ 20拍</button>

@@ -108,7 +108,7 @@ const coinSnap = (xs: WorldAgent[]): string => JSON.stringify(xs.map((x) => [Num
   // 2026-12-21 判断15 から、未成年の子の声（ChildVoice.processChildVoices）も broadcastSos の後に answerChildVoice を呼ぶ
   const files = ['src/engine/SimulationEngine.ts', 'src/engine/MissionSystem.ts', 'src/engine/ParentHandOff.ts', 'src/engine/Family.ts', 'src/engine/InformationSituations.ts', 'src/engine/PopulationCarryingCapacity.ts', 'src/engine/ChildVoice.ts'];
   const callers = files.filter((f) => /answerChildVoice\(/.test(src(f)));
-  const afterVoice = /const heard = broadcastSos\(state, a, m\.kind\);\s*answerChildVoice\(state, a, heard\);/.test(ms);
+  const afterVoice = /const heard = broadcastSos\(state, a, detail\);\s*(?:\/\/.*\s*)*answerChildVoice\(state, a, heard\);/.test(ms);
   const cvs = src('src/engine/ChildVoice.ts');
   const afterChild = /const heard = broadcastSos\(state, c, HUNGER_VOICE\);[\s\S]*?answerChildVoice\(state, c, heard\)/.test(cvs);
   out.push(`V0. answerChildVoice を呼ぶのは声（broadcastSos）の後だけ（MissionSystem.callForHelp・ChildVoice）：${callers.join('、')}、callForHelp 直後 ${afterVoice}、ChildVoice 声の後 ${afterChild} ${ok(callers.length === 2 && callers.includes('src/engine/MissionSystem.ts') && callers.includes('src/engine/ChildVoice.ts') && afterVoice && afterChild)}`);

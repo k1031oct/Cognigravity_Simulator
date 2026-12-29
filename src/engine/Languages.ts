@@ -22,7 +22,7 @@ import { mechanisms } from './Mechanisms';
 import type { SimulationWorldState } from '../models/WorldState';
 import { appendWorldLog } from '../models/WorldState';
 import { langOf, type WorldAgent } from '../models/WorldAgent';
-import { LANG_COUNT, LANG_SHORT, PRACTICAL_UNDERSTANDING, speaksNoWords, understanding, type LangId } from '../models/LanguageTypes';
+import { LANG_COUNT, LANG_SHORT, PRACTICAL_UNDERSTANDING, mutualClarity, speaksLearned, speaksNoWords, understanding, type LangId } from '../models/LanguageTypes';
 import { metersToNorm } from '../data/worldScale';
 import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import { nearbyAgents } from './InformationPropagation';
@@ -111,6 +111,27 @@ export function hearLanguage(state: SimulationWorldState, a: WorldAgent, lang: L
   gain(state, a, lang, LEARN_PER_HEAR * learnRate(a), via);
 }
 
+/**
+ * 声を出す時の言葉と、その話せる割合。民は母語（割合1）。介入者は、声の届く範囲で姿を捉えているいちばん近い人へ話しかけるとみなし、
+ * その人の言葉を覚えて話せれば（LanguageTypes.speaksLearned）その言葉で、話せなければ母語で話す。1回の声は1つの言葉で、まわりの人もその言葉で聞く
+ */
+export function voiceLang(state: SimulationWorldState, speaker: WorldAgent, range: number): { lang: LangId; level: number } {
+  const own = langOf(speaker);
+  if (!speaker.player) return { lang: own, level: 1 };
+  let near: WorldAgent | null = null;
+  let best = range;
+  for (const o of nearbyAgents(state, speaker.x, speaker.y, range)) {
+    if (o === speaker) continue;
+    const d = Math.hypot(o.x - speaker.x, o.y - speaker.y);
+    if (d > best || (near && d === best) || !perceivesPerson(state, speaker, o)) continue;
+    best = d;
+    near = o;
+  }
+  // 習熟のある言葉が1つもない未定着の子には、合わせる言葉がない
+  const level = near && !speaksNoWords(near) ? speaksLearned(speaker, langOf(near)) : 0;
+  return near && level > 0 ? { lang: langOf(near), level } : { lang: own, level: 1 };
+}
+
 /** 仲介した人の記録。重なると通訳・外交官的役割になる */
 export function noteMediation(state: SimulationWorldState, m: WorldAgent, a: WorldAgent, b: WorldAgent, kind: MediationKind): void {
   m.mediations++;
@@ -157,9 +178,8 @@ export function noteMediation(state: SimulationWorldState, m: WorldAgent, a: Wor
  * - 当人どうしは、応じた人のうち、自分たちが覚えている担い手と予期（interpretTrust。当人の記憶）の強い人を先に頼り、
  *   覚えがなければいちばん近い人に頼る（同じなら id の小さい人）。応じる人の取り持つ技（相手の内側）は見ない
  */
-export function findMediator(state: SimulationWorldState, a: WorldAgent, b: WorldAgent, meters = MEDIATE_M): WorldAgent | null {
+export function findMediator(state: SimulationWorldState, a: WorldAgent, b: WorldAgent, meters = MEDIATE_M, la: LangId = langOf(a)): WorldAgent | null {
   const r = metersToNorm(state.scale, meters);
-  const la = langOf(a);
   const lb = langOf(b);
   let best: WorldAgent | null = null;
   let bestKnown = 0;
@@ -220,9 +240,9 @@ function noteUnmediated(state: SimulationWorldState, to: number[], a: WorldAgent
   }
 }
 
-/** 会話の仲介：話し手の言葉がわからなかった聞き手に、近くの人が取り持って伝える。取り持った人を返す */
-export function mediateTalk(state: SimulationWorldState, speaker: WorldAgent, listener: WorldAgent): WorldAgent | null {
-  const m = findMediator(state, speaker, listener);
+/** 会話の仲介：話し手の言葉（lang。いま声に出した言葉）がわからなかった聞き手に、近くの人が取り持って伝える。取り持った人を返す */
+export function mediateTalk(state: SimulationWorldState, speaker: WorldAgent, listener: WorldAgent, lang: LangId = langOf(speaker)): WorldAgent | null {
+  const m = findMediator(state, speaker, listener, MEDIATE_M, lang);
   if (!m) {
     noteUnmediated(state, state.languages.unmediatedTalk, speaker, listener, MEDIATE_M);
     noteInterpreterOutOfReach(state, speaker, listener);
@@ -259,7 +279,7 @@ export function tradeUnderstood(state: SimulationWorldState, b: WorldAgent, s: W
   hearLanguage(state, b, lsr);
   hearLanguage(state, s, lb);
   const ls = state.languages;
-  const mutual = Math.min(understanding(b, lsr), understanding(s, lb));
+  const mutual = mutualClarity(b, s);
   if (mutual >= PRACTICAL_UNDERSTANDING || hash01(b.id, s.id, state.tick) < TRADE_GESTURE + (1 - TRADE_GESTURE) * mutual) {
     ls.tradeForeignOk++;
     return true;

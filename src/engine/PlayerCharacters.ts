@@ -6,6 +6,7 @@
  * 投入された人は年を取らず（盛りの年に留まる）、倒れても立ち上がり、職の見直しで職を変えず、毎ティック方針の W を保ち、方針に沿って行動し続ける：
  *   伝道者：いちばん人の多い集まり場へ行き、覚えていることを1生活日に1度、余分に語る（InformationPropagation.utter。受け取り方は聞き手の側の既存の規則）
  *   調停者：妨害の多い領域の組を行き来する。言葉は民と同じく聞いて覚える（初めから話せはしない）。両方の言葉が実用水準になれば仲介に選ばれうる
+ *   （どの方針でも、介入者だけは、実用水準まで覚えた言葉をその習熟に応じて話せる。LanguageTypes.speaksLearned）
  *   守護者：住む領域の集まり場にいる。職は傭兵なので、見えた脅威には民の戦う者と同じく向かう（ThreatReaction）
  *   開拓者：人の住む所から1.5km 以上離れた土地に、自分の住まいを構えて畑を拓く
  *   商人：食料の余っている領域で買い（buyToLarder）、飢えている領域の集まり場へ運んで売る。運ぶ担い手として隊商も率いる
@@ -14,7 +15,8 @@
  *   冒険者：世界の端の8地点を決まった順に巡る（着くまで同じ地点を目指す）（鉱脈や脅威は通りがかりに見る）
  * ほかの人の W・恨み・濁り・住まい・売り買いの締め出しを直接書き換える行いは、2026-12-29 の決定で外した。伝道者は「語る」に置き換え、
  * 調停者の恨み・隠者の濁り・開拓者の呼び寄せ・守護者の締め出しは、対応する既存の入口がないので止めている。
- * 身体：疲労と傷は民と同じ仕組みで受ける（手で動かした分も、歩いた分だけ同じ式で疲れる）。倒れない・年を取らない、だけが民と違う。
+ * 持ち物：何も持たずに入る。
+ * 身体：疲労と傷は民と同じ仕組みで受ける（手で動かした分も、同じ地形に遮られ、歩いた分だけ同じ式で疲れる）。倒れない・年を取らない、だけが民と違う。
  * NPC との信頼は S=(1+cos)/2 で、毎日 1km 以内の人間との S の平均と S≥0.9 の人の数、入った組織を記録する。
  * 介入なしのベースラインとの比較は interventionMetrics を同じシード・同じ tick の世界どうしで比べる（scripts/playerComparison.ts・画面の比較）。
  */
@@ -27,13 +29,13 @@ import { calcAffinity } from '../utils/math';
 import { POLICIES, type PlayerPolicy, type PlayerRecord } from '../models/PlayerTypes';
 import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import { metersToNorm, clampWorld } from '../data/worldScale';
-import { addFood, preservedFoodTotal, rawFoodTotal } from '../models/EcosystemGrid';
-import { gatherPlace } from './Venues';
+import { preservedFoodTotal, rawFoodTotal } from '../models/EcosystemGrid';
+import { gatherPlace, isAt } from './Venues';
 import { buyToLarder } from './Trade';
 import { writeWhatIKnow } from './RecordedMedia';
 import { personalDailyFoodNeed } from './PopulationCarryingCapacity';
 import { geoIndex, nearestInLevels, homelandX, homelandAtLevel, useGeography } from '../models/Geography';
-import { canStartAt } from './space/Barriers';
+import { canStartAt, walkTo } from './space/Barriers';
 import { bodyPace } from './space/SpatialMovement';
 import { bodySpeed } from './ReactionMove';
 import { BEAT_SECONDS, BODY_DAMPING } from '../data/timeScale';
@@ -99,10 +101,9 @@ export function insertPlayer(state: SimulationWorldState, policy: PlayerPolicy, 
   a.newbornChecked = true;
   a.energy = 95;
   a.satiety = 90;
-  a.wealth = 20;
   a.job = def.job;
   a.role = `介入者（${def.label}）`;
-  addFood(a.larder, 'salted_fish', 3 * personalDailyFoodNeed(a));
+  // 持ち物は何も持たずに入る（2026-12-29 の決定。塩貨・食べ物・道具・衣は、生まれた人と同じく 0。世界の中で手に入れた分だけを持つ）
   if (policy === 'merchant') a.carrier = true;
   state.agents.push(a);
   agentsChanged(state);
@@ -408,7 +409,7 @@ export function setManual(state: SimulationWorldState, id: number | null): World
   return a;
 }
 
-/** 手動操作の対象を正規化座標へ置く（世界の範囲へ制限）。置いた座標を返す */
+/** 検査の道具だけが使う：手動操作の対象を、歩かせずに正規化座標へ置く（世界の範囲へ制限）。画面からは placeNearby・moveManual だけ */
 export function placeManual(state: SimulationWorldState, x: number, y: number): { x: number; y: number } | null {
   const a = manualAgent(state);
   if (!a) return null;
@@ -428,17 +429,36 @@ function tireByWalking(state: SimulationWorldState, a: WorldAgent, ux: number, u
   bodyPace(state, a, ux, uy, Infinity, ((d / speed) * state.dayPace) / BEAT_SECONDS, false);
 }
 
-/** 手動操作の対象を m 単位で動かす（dx：x の正、dy：y の正＝海の方）。歩いた分だけ疲れる */
+/**
+ * 手で (x, y) へまっすぐ歩く。民の歩みと同じ所で止まる：岩壁・段差・溶岩に塞がれた向きへは進まず、沿う向きへ滑る（space/Barriers.walkTo）。
+ * 崩れた穴に閉じ込められている間は動けない。歩けた分だけ疲れる
+ */
+function walkManual(state: SimulationWorldState, a: WorldAgent, x: number, y: number): { x: number; y: number } {
+  useGeography(state.worldSeed);
+  const from = { x: a.x, y: a.y };
+  const to = a.spatial.trapped ? from : walkTo(from.x, from.y, clampWorld(x, MANUAL_MIN), clampWorld(y, MANUAL_MIN));
+  const d = Math.hypot(to.x - from.x, to.y - from.y);
+  if (d > 0) tireByWalking(state, a, (to.x - from.x) / d, (to.y - from.y) / d, d);
+  a.x = to.x;
+  a.y = to.y;
+  holdStill(a);
+  return { x: a.x, y: a.y };
+}
+
+/** 手動操作の対象を m 単位で動かす（dx：x の正、dy：y の正＝海の方）。地形に遮られ、歩いた分だけ疲れる */
 export function moveManual(state: SimulationWorldState, dxM: number, dyM: number): { x: number; y: number } | null {
   const a = manualAgent(state);
+  return a ? walkManual(state, a, a.x + metersToNorm(state.scale, dxM), a.y + metersToNorm(state.scale, dyM)) : null;
+}
+
+/**
+ * 地図で置く：本人がいまいる場所（Venues.isAt の内。手渡し・食べ物を置く時の「その場」と同じ）の中だけ。離れた所は false（遠くへは置けない）。
+ * 置くのではなく歩くので、地形に遮られ、疲れる
+ */
+export function placeNearby(state: SimulationWorldState, x: number, y: number): { x: number; y: number } | false | null {
+  const a = manualAgent(state);
   if (!a) return null;
-  const from = { x: a.x, y: a.y };
-  useGeography(state.worldSeed);
-  const nx = clampWorld(a.x + metersToNorm(state.scale, dxM), MANUAL_MIN);
-  const ny = clampWorld(a.y + metersToNorm(state.scale, dyM), MANUAL_MIN);
-  const d = Math.hypot(nx - from.x, ny - from.y);
-  if (d > 0) tireByWalking(state, a, (nx - from.x) / d, (ny - from.y) / d, d);
-  return placeManual(state, nx, ny);
+  return isAt(state, a, { x, y }) ? walkManual(state, a, x, y) : false;
 }
 
 /** Tick の初めに手動対象の位置を覚え、終わりに戻す（入力がなければ Tick が進んでも座標を変えない。務めや用事でも動かさない） */

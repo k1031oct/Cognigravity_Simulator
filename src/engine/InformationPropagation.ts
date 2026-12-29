@@ -23,7 +23,7 @@ import { tellWant } from './JobDemand';
 import { LANG_SHORT, highestSkillLang, speaksNoWords, understanding } from '../models/LanguageTypes';
 import { bumpUpbringing } from './Upbringing';
 import { langOf } from '../models/WorldAgent';
-import { hearLanguage, mediateTalk } from './Languages';
+import { hearLanguage, mediateTalk, voiceLang } from './Languages';
 import { noteContact } from './Relations';
 import { guessOf, hearVoice, seeSign, speechCue } from './WInference';
 import { noteWI } from './WInferenceMeter';
@@ -287,7 +287,8 @@ export function utter(
   const sent: InformationPacket = code ? { ...packet, x: speaker.x, y: speaker.y, detail: code } : packet;
   const mistLoss = 1 - def.mistNoise * mistOf(speaker, env) * (close ? 0.5 : 1);
   const spoken = isLanguageChannel(channel);
-  const lang = langOf(speaker);
+  // 民は母語。介入者だけは、覚えて実用水準に達した相手の言葉で、その割合だけ話せる（Languages.voiceLang）
+  const { lang, level } = voiceLang(state, speaker, range);
   for (const l of nearbyAgents(state, speaker.x, speaker.y, range)) {
     if (l === speaker || !isInformationAgent(l)) continue;
     if (Math.abs(l.x - speaker.x) > range || Math.abs(l.y - speaker.y) > range) continue;
@@ -300,6 +301,7 @@ export function utter(
     if (spoken) {
       clarity = understanding(l, lang);
       if (clarity < 1) hearLanguage(state, l, lang);
+      clarity *= level;
     }
     // 2026-12-21 ユーザー判断：ふだんの語り・呼びかけの声が届いた（言葉の理解を掛ける前の正確さが閾値以上。下の talkLost と同じ届き方）こと自体を、
     // 聞き手の推量の手がかりにする（言葉で取れたかは問わない。緊急の声・手話は WInference.voiceCue が除く）。届かなかった聞き手には付かない
@@ -314,14 +316,14 @@ export function utter(
       // 言葉の隔たりで取れなかった時は、両方の言葉がわかる人が近くにいれば取り持つ（一段の伝え直しで正確さが落ちる）
       const lost = spoken && Math.min(def.maxFidelity, plain) >= UNDERSTAND_FIDELITY;
       if (lost) state.languages.talkLost++;
-      viaMediator = lost ? mediateTalk(state, speaker, l) : null;
+      viaMediator = lost ? mediateTalk(state, speaker, l, lang) : null;
       if (!viaMediator) {
         stats.garbled++;
         continue;
       }
-      got = Math.min(def.maxFidelity, plain * RELAY_DECAY * understanding(viaMediator, lang));
+      got = Math.min(def.maxFidelity, plain * RELAY_DECAY * understanding(viaMediator, lang) * level);
       // 人づての言葉なので、話し手との関係の記憶は半分の重みで残る
-      clarity = 0.5 * understanding(viaMediator, lang);
+      clarity = 0.5 * understanding(viaMediator, lang) * level;
       if (got < UNDERSTAND_FIDELITY) {
         stats.garbled++;
         bump(meterOf(state).trust.mediatedOutcome, `${sent.topic}:garbled`);

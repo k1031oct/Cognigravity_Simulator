@@ -14,7 +14,7 @@ import { BODY_PUSH, BODY_PUSH_SALTED } from '../data/timeScale';
 import { bodyPace } from './space/SpatialMovement';
 
 export type ReactionMode = 'flee' | 'approach';
-export type ReactionKind = '見えている脅威' | '記録の場所' | '通訳（見えている）' | '通訳（最後に見た場所）';
+export type ReactionKind = '見えている脅威' | '記録の場所' | '通訳（見えている）' | '通訳（最後に見た場所）' | '助けを求める声';
 
 export interface ReactionGoal {
   /** 向かう点・離れる点 */

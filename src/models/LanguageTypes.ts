@@ -207,3 +207,31 @@ export function understanding(listener: Speaker, lang: LangId): number {
   if (base >= 1) return 1;
   return base + (1 - base) * (listener.langSkill[lang] ?? 0);
 }
+
+/* ─────────── 介入者の話す言葉（2026-12-29 の決定。民には効かない） ─────────── */
+
+type LearnedSpeaker = Speaker & { player?: unknown };
+
+/**
+ * 介入者 a が、覚えた言葉 lang をどれだけ話せるか（0＝話せない）。聞いて積み上がった習熟があり、その言葉の理解が実用水準
+ * （PRACTICAL_UNDERSTANDING。バイリンガルを数える線と同じ）に達していれば、理解と同じ割合で話せる。
+ * 理解は習熟から決まる（understanding）ので、聞けば上がり、聞かずに習熟が衰えれば下がり、線を切れば話せなくなる。
+ * 民はいつも 0（大人は母語でしか話さない。spokenLang のまま）
+ */
+export function speaksLearned(a: LearnedSpeaker, lang: LangId): number {
+  if (!a.player || lang === spokenLang(a) || (a.langSkill[lang] ?? 0) <= 0) return 0;
+  const u = understanding(a, lang);
+  return u >= PRACTICAL_UNDERSTANDING ? u : 0;
+}
+
+/** 一人の相手へ話した時の通じ方：話し手の母語を聞き手がわかる割合。介入者が聞き手の言葉を話せれば、その割合との高い方 */
+export function clarityBetween(speaker: LearnedSpeaker, listener: Speaker): number {
+  const plain = understanding(listener, spokenLang(speaker));
+  return speaker.player ? Math.max(plain, speaksLearned(speaker, spokenLang(listener))) : plain;
+}
+
+/** 二人の話し合いの通じ方：互いの母語の理解の低い方。介入者が相手の言葉を話せれば、その言葉で話し合う */
+export function mutualClarity(a: LearnedSpeaker, b: LearnedSpeaker): number {
+  const plain = Math.min(understanding(a, spokenLang(b)), understanding(b, spokenLang(a)));
+  return a.player || b.player ? Math.max(plain, speaksLearned(a, spokenLang(b)), speaksLearned(b, spokenLang(a))) : plain;
+}

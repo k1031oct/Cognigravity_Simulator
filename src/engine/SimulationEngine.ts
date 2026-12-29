@@ -60,6 +60,7 @@ import { processEstates } from './Inheritance';
 import { processGreatCrystal } from './GreatCrystal';
 import { processMissions } from './MissionSystem';
 import { moveThreats, processThreats } from './ThreatSystem';
+import { stepVoiceRush } from './VoiceRush';
 import { advanceBody, moveAgentFor } from '../models/AgentMotion';
 import { BEAT_SECONDS, DEFAULT_DAY_PACE, periodicDue } from '../data/timeScale';
 import { moveParked, ticksBeforeBeat, type ParkedOptions, type ParkedStats } from './ParkedMotion';
@@ -347,6 +348,7 @@ export class SimulationEngine {
     processWildPredators(state, rng);
     processDens(state, rng);
     processThreats(state, rng, env.tideLevel, env.mistLevel);
+    stepVoiceRush(state);
     processInformation(state, env);
     // 聞いた脅威の場所に着いた人が確かめる（話し手への信頼。SpeakerTrust）
     processTrustChecks(state);

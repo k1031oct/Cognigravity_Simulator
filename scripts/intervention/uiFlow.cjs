@@ -52,6 +52,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await click('#btn-pc-control');
   await wait(3000);
   res.inserted = await world();
+  res.heldAtStart = await page.evaluate(() => { const s = window.__cgInspect.state(); const a = s.agents.find((x) => x.id === s.players.manualId); return { 塩貨: a.wealth, 蓄え: a.larder, 潮珀: a.spatial.amber, 手袋: a.hasGloves, 道具: a.hasTool, 武具: a.hasWeapon }; });
   res.pov = await page.evaluate(() => window.__cgView.pov()?.id ?? null);
   res.actRow = await page.isVisible('#act-row');
   res.info = await page.textContent('#act-info');
@@ -78,13 +79,24 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     me.x = o.x + 2 / s.scale.sizeM;
     me.y = o.y;
   });
+  // 地図で置く：離れた所は断られる（画面のまん中から外れた所を押す）
+  const before = (await world()).at;
+  await click('#btn-manual-place');
+  const box = await page.locator('#world-canvas').boundingBox();
+  await page.mouse.click(box.x + box.width * 0.2, box.y + box.height * 0.2);
+  await wait(300);
+  const afterPlace = (await world()).at;
+  res.placeFar = { movedM: Math.hypot(afterPlace[0] - before[0], afterPlace[1] - before[1]) * 6100, toast: await page.textContent('#ticker') };
   res.tellable = await page.$$eval('#act-row [data-topic]', (bs) => bs.map((b) => [b.textContent, !b.disabled]));
   const topic = await page.$('#act-row [data-topic]:not([disabled])');
   if (topic) await topic.click();
   await click('#act-row [data-act="store"]');
   await click('#act-row [data-act="write"]');
   // 手渡す・助けを呼ぶ・戦う（1拍に1つずつ、下の20拍の間に行われる）
-  for (const sel of ['[data-goods="food"]', '[data-goods="coin"]', '[data-goods="gloves"]', '[data-act="help"]', '[data-act="fight"]']) await click(`#act-row ${sel}`);
+  for (const sel of ['[data-goods="food"]', '[data-goods="coin"]', '[data-goods="gloves"]', '[data-act="fight"]']) await click(`#act-row ${sel}`);
+  // 助けを呼ぶのは、困りごとを抱えていて、まだ求めていない時だけ押せる
+  res.helpEnabled = await page.$eval('#act-row [data-act="help"]', (b) => !b.disabled);
+  if (res.helpEnabled) await click('#act-row [data-act="help"]');
   res.queued = (await world()).orders;
   res.toast = await page.textContent('#ticker');
   res.actsNow = (await world()).acts.length;

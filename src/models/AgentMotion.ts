@@ -84,9 +84,9 @@ export const minSpaceOf = (pull: number, push: number, repel: number, k: number)
 /**
  * 用事の移動が伴侶への接近維持より先か（2026-12-26 正本指示）：採食の往復の間は、伴侶へ引く力を働かせない。
  * W の引力による接近が既に従っている順（AgentInteraction.wApproachHeldBy：生理と既に始まっている身体の往復が先）と同じ。
- * 伝い歩きの間も同じ（moveAgent）。往復・伝い歩きが終われば、いつもの接近維持に戻る
+ * 伝い歩きの間も同じ（moveAgent）。往復・伝い歩きが終われば、いつもの接近維持に戻る。助けを求める声へ向かう途中（engine/VoiceRush）も用事の移動とみなす
  */
-export const errandFirst = (a: WorldAgent): boolean => a.forage !== null;
+export const errandFirst = (a: WorldAgent): boolean => a.forage !== null || !!a.spatial.answering;
 
 const alive = (state: SimulationWorldState, o: WorldAgent): boolean => o.energy > 0 && state.agents.includes(o);
 

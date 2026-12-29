@@ -12,9 +12,8 @@
 import type { SimulationWorldState } from '../../models/WorldState';
 import type { WorldAgent } from '../../models/WorldAgent';
 import { metersToNorm } from '../../data/worldScale';
-import { speaksNoWords, understanding } from '../../models/LanguageTypes';
+import { clarityBetween, speaksNoWords } from '../../models/LanguageTypes';
 import { bumpUpbringing } from '../Upbringing';
-import { langOf } from '../../models/WorldAgent';
 import { GROW_TEACH, growIntellect } from '../LearningVectors';
 import { nearbyAgents } from '../InformationPropagation';
 import { perceivesPerson } from '../InterpreterSense';
@@ -86,7 +85,7 @@ export function askTheWay(state: SimulationWorldState, a: WorldAgent, teachM: nu
     bumpThreatSpace(state, '道を教わる:尋ねたが教わるほどの道ではなかった');
     return false;
   }
-  const clear = understanding(a, langOf(guide));
+  const clear = clarityBetween(guide, a);
   for (const [cell, n] of guide.spatial.known) {
     const got = Math.floor(n * clear);
     if (got > (a.spatial.known.get(cell) ?? 0)) a.spatial.known.set(cell, got);

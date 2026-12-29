@@ -105,7 +105,7 @@ async function setup(browser, hasTouch = true) {
   return { p, id: ids[0] };
 }
 
-/** 2D の地図の「地図で置く」で、描く窓の中の深い海へ対象を置き、3D の視点へ戻る */
+/** 描く窓の中の深い海へ対象を立たせ、3D の視点へ戻る（「地図で置く」は 2026-12-29 から離れた所へ置けないので、検査が座標を直接置く） */
 async function placeInSea(p, id, grid) {
   const origin = await p.evaluate(() => window.__cgView.renderer().rawScene.origin);
   await p.click('#btn-view-3d');
@@ -139,9 +139,12 @@ async function placeInSea(p, id, grid) {
   );
   if (!spot) throw new Error('描く窓の中に深い海がない');
   // 押すとフォーカスが残るので、キーの確認の前に外す
-  await p.click('#btn-manual-place');
-  const box = await p.locator('#world-canvas').boundingBox();
-  await p.mouse.click(box.x + spot.fx * box.width, box.y + spot.fy * box.height);
+  await p.evaluate(([fx, fy, who]) => {
+    const w = window.__cgView.toWorld2d(fx, fy);
+    const a = window.__cgInspect.state().agents.find((x) => x.id === who);
+    a.x = w.x;
+    a.y = w.y;
+  }, [spot.fx, spot.fy, id]);
   await wait(500);
   await p.click('#btn-view-3d');
   await wait(3000);
