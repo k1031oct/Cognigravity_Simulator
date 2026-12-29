@@ -47,3 +47,18 @@ print('\n## 山の民が食べた源泉と獲った帯（11,500拍より後の�
 for name, rows in (('対照', C), ('縮めた', S)):
     x = [r for r in rows if int(r['beat']) > 11500]
     print(name, {k: round(sum(float(r[k] or 0) for r in x), 2) for k in C[0] if k.startswith('hl_')})
+
+print('\n## 餓死した人の帯・年齢（消えた直前。11,500拍より後）と、人口の段ごとの率')
+for name, e, rows in (('対照', ec, C), ('縮めた', es, S)):
+    g = [x.split(':') for r in e if int(r['beat']) > 11500 for x in r['gone'].split()]
+    ages = sorted(int(x[3]) for x in g)
+    bands = {b: sum(x[1] == b for x in g) for b in sorted({x[1] for x in g})}
+    print(name, f"記録に出た {len(g)} 人、帯ごと {bands}、年齢 {ages[0]}〜{ages[-1]}（中央 {ages[len(ages)//2]}）" if g else 'なし')
+    late = [r for r in rows if int(r['beat']) > 11500]
+    for lo, hi in ((0, 100), (100, 110), (110, 999)):
+        x = [r for r in late if lo <= int(r['pop_highlander']) < hi]
+        pb = sum(int(r['pop_highlander']) * 250 for r in x)
+        k = sum(int(r['starved_highlander']) for r in x)
+        print(f"  区間末の人口 {lo}〜{hi-1}: {len(x)} 区間、餓死 {k}、10万人拍あたり {k/pb*1e5:.2f}" if pb else f'  {lo}〜{hi-1}: なし')
+    avg = sum(int(r['pop_highlander']) for r in late if int(r['beat']) <= 17000 and r['mark'] != 'placed') / 22
+    print(f'  11,750〜17,000拍の平均人口 {avg:.1f}、死んだ人など減った計 {sum(int(r["out_highlander"]) for r in late)}')
