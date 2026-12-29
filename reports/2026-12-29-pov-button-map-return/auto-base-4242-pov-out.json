@@ -1,0 +1,33 @@
+{
+ "seed": "4242",
+ "warm": "10",
+ "scenes": {
+  "pov-out": {
+   "target": 222,
+   "before": {
+    "is3d": true,
+    "pov": null
+   },
+   "clickMs": 50721,
+   "after": {
+    "is3d": true,
+    "pov": null,
+    "mapKeys": false,
+    "povKeys": false,
+    "sizeM": 6100,
+    "motionTick": 3270,
+    "ticker": "#222 は場面にいないので、プレイヤー視点に入れません（描く範囲の外なら、2D の地図に戻すと WASD・矢印で歩けます）"
+   },
+   "keyD": {
+    "dxM": null,
+    "dyM": null,
+    "ticks": 0
+   },
+   "end": {
+    "is3d": true,
+    "pov": null
+   }
+  }
+ },
+ "errors": []
+}
