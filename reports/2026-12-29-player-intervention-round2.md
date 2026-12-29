@@ -114,5 +114,5 @@ zip はこの作業のセッションに添付した。フォルダごと展開�
 - モデル運用：実装・検証・報告を1つのセッション（Opus）で行った。`CLAUDE.md` の「主作業は Sonnet」に沿った切り替え、委譲、相談役への相談はしていない
 - 既存の検査を2か所直した。`childVoiceRawStructureCheck` は、前回の変更 `f1cd1b4` で関数の書き方が変わり、基準の時点で一致しなくなっていたので合わせた（直した後は全項目成立）。`scripts/inspection/` の2本は、遠くへ置く操作が前提だった所を直した（直した後の実行はしていない）
 - 変更ファイル：新規 `src/engine/VoiceRush.ts`・`scripts/intervention/checkRound2.ts`。変更は `src/engine` の `MissionSystem`・`ChildVoice`・`PlayerActs`・`PlayerCharacters`・`Languages`・`InformationPropagation`・`JobDemand`・`Skills`・`TradeLedger`・`ReactionMove`・`SimulationEngine`・`space/CaveIns`・`space/SpatialMovement`・`space/WayTelling`、`src/models` の `LanguageTypes`・`PlayerTypes`・`SpaceTypes`・`AgentInteraction`・`AgentMotion`、`SimulatorViewModel`・`SimulatorView`・`StatusContentRenderer`、`index.html`、`DATA_FLOW.md`、`scripts/`
-- 完了通知メール：まだ送っていない（この後、1回試して結果をここへ書く）
+- 完了通知メール：送れなかった。Gmail プラグインの送信を1回試したが、認証の接続エラー（`Incompatible auth server: does not support dynamic client registration`）になった。前回と同じエラー。ほかの手段では送っていない
 - 生の出力：[2026-12-29-player-intervention-round2/](2026-12-29-player-intervention-round2/)
