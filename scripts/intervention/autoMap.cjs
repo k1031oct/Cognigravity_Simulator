@@ -79,7 +79,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     await page.screenshot({ path: `${out}/${seed}-${name}.png`, timeout: 300000 });
     // ほかに何も押さずに、そのままキーを1秒押す（視点の中はソフトウェア描画の1コマが1秒を超えることがあるので、動き始めるまで最長20秒）
     // 視点に入っただけで手動操作の人がいない時（範囲の中）は、「手動操作」を押してから
-    if (after.manualId == null) await page.click('#btn-manual');
+    if (after.manualId == null && (await page.isVisible('#btn-manual'))) await page.click('#btn-manual');
     const p = await look();
     const m0 = await page.evaluate(() => window.__cgView.manual().log.meters);
     await page.keyboard.down('d');
