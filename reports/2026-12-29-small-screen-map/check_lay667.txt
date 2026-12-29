@@ -1,0 +1,24 @@
+... 183 秒 layout: setup 完了
+PASS 390x844：上下ボタンは 48px で縦 2 段にスティックの左に揃い、キャンバスの中にあって、ボタン・スティック・プリセットと重ならない  {"up":[48,48],"down":[48,48],"canvasH":208,"inside":true,"coarse":true,"overlaps":[]}
+PASS 390x844：上下ボタンは中心と四隅の内側でいちばん上にある  [{"id":"btn-manual-up","hits":["btn-manual-up","btn-manual-up","btn-manual-up","btn-manual-up","btn-manual-up"]},{"id":"btn-manual-down","hits":["btn-manual-down","btn-manual-down","btn-manual-down","btn-manual-down","btn-manual-down"]}]
+PASS 390x844：▲ のタッチで跳んで着地する  {"air":true}
+PASS 390x844：▼ のタッチでしゃがみ、離すと立つ  {"crouched":true,"stood":true}
+INFO 667x375 {"name":"667x375","canvas":[643,46],"direction":"row","up":{"x":382,"y":136,"size":[72,40]},"down":{"x":462,"y":136,"size":[72,40]},"stick":{"x":542,"y":66,"size":[104,104]},"inside":true,"stickInside":false,"presets":[{"id":"全体","inside":true,"top":136,"size":[39.5,34],"fits":true},{"id":"集落","inside":true,"top":136,"size":[39.5,34],"fits":true},{"id":"選んだ人へ","inside":true,"top":136,"size":[78.6,34],"fits":true},{"id":"btn-pov","inside":true,"top":136,"size":[139.9,34],"fits":true},{"id":"btn-pov-front","inside":true,"top":136,"size":[39.5,34],"fits":true}],"overlaps":[],"stickOverlaps":[["manual-stick","btn-status"]]}
+PASS 667x375：視点の切り替えボタンは「選んだ人へ」「正面」も含めて 1 行に並び、文字がはみ出さず、すべてキャンバスの中にある  {"canvasW":643,"canvasH":46,"coarse":true,"presets":[{"id":"全体","inside":true,"top":136,"size":[39.5,34],"fits":true},{"id":"集落","inside":true,"top":136,"size":[39.5,34],"fits":true},{"id":"選んだ人へ","inside":true,"top":136,"size":[78.6,34],"fits":true},{"id":"btn-pov","inside":true,"top":136,"size":[139.9,34],"fits":true},{"id":"btn-pov-front","inside":true,"top":136,"size":[39.5,34],"fits":true}]}
+PASS 667x375：上下ボタンはキャンバスの中にあり、ボタン・スティック・プリセットと重ならない  {"up":[72,40],"down":[72,40],"inside":true,"overlaps":[]}
+PASS 667x375：上下ボタンは中心と四隅の内側でいちばん上にある  [{"id":"btn-manual-up","hits":["btn-manual-up","btn-manual-up","btn-manual-up","btn-manual-up","btn-manual-up"]},{"id":"btn-manual-down","hits":["btn-manual-down","btn-manual-down","btn-manual-down","btn-manual-down","btn-manual-down"]}]
+PASS 667x375：▲ のタッチで跳んで着地する  {"air":true}
+PASS 667x375：▼ のタッチでしゃがみ、離すと立つ  {"crouched":true,"stood":true}
+PASS 667x375：「正面」は中心でいちばん上にあり、タッチで基本の向きに戻る  {"top":"btn-pov-front","before":[0.6,-0.3],"reset":true}
+PASS 667x375：「解除」は中心でいちばん上にあり、タッチで手動操作が外れる  {"top":"btn-manual","released":true,"restored":true,"coveredPresets":[{"id":"選んだ人へ","hit":"btn-manual"},{"id":"btn-pov","hit":"btn-manual-fast"}]}
+PASS 667x375：プレイヤー視点の間、「全体」は中心でいちばん上にあり、タッチが届いて反応する  {"pov":232,"top":true,"response":"moved","pressed":["world"],"back":true}
+PASS 667x375：プレイヤー視点の間、「集落」は中心でいちばん上にあり、タッチが届いて反応する  {"pov":232,"top":true,"response":"noTown","pressed":["town"],"back":true}
+PASS 667x375：停止中に「全体」を押した直後、離れた視点の操作（プレイヤー視点の番号・正面・▲▼・スティック）が残らない  {"before":{"pov":232,"stopped":true,"tick":160,"povText":"プレイヤー視点 #232","povOn":true,"front":true,"updown":true,"stick":true,"withStick":true},"after":{"pov":null,"stopped":true,"tick":160,"povText":"プレイヤー視点","povOn":false,"front":false,"updown":false,"stick":false,"withStick":false}}
+PASS 667x375：プレイヤー視点の外で手動操作中（離れた直後）、「集落」は中心でいちばん上にあり、タッチが届く  {"pov":null,"manual":232,"shownAsPov":false,"bar":true,"rect":[347.140625,136,40,34],"top":true,"reached":true,"still":true,"coveredPresets":[]}
+PASS 667x375：プレイヤー視点の外で手動操作中（離れた直後）、「全体」は中心でいちばん上にあり、タッチが届く  {"pov":null,"manual":232,"shownAsPov":false,"bar":true,"rect":[303.140625,136,40,34],"top":true,"reached":true,"still":true,"coveredPresets":[]}
+PASS 667x375：プレイヤー視点の外で手動操作中（表示の更新後）、「集落」は中心でいちばん上にあり、タッチが届く  {"pov":null,"manual":232,"shownAsPov":false,"bar":true,"rect":[347.140625,136,40,34],"top":true,"reached":true,"still":true,"coveredPresets":[]}
+PASS 667x375：プレイヤー視点の外で手動操作中（表示の更新後）、「全体」は中心でいちばん上にあり、タッチが届く  {"pov":null,"manual":232,"shownAsPov":false,"bar":true,"rect":[303.140625,136,40,34],"top":true,"reached":true,"still":true,"coveredPresets":[]}
+PASS 667x375：プレイヤー視点に戻る
+PASS 390x844-max：上下ボタンは 48px で縦 2 段にスティックの左に揃い、キャンバスの中にあって、ボタン・スティック・プリセットと重ならない  {"up":[48,48],"down":[48,48],"canvasH":354,"inside":true,"coarse":true,"overlaps":[]}
+PASS 画面のエラーがない  []
+21 PASS / 0 FAIL（406 秒）
