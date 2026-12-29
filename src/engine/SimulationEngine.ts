@@ -269,7 +269,8 @@ export class SimulationEngine {
     const state = this.state;
     const dtBeats = (ticks * state.dayPace) / BEAT_SECONDS;
     for (const a of state.agents) {
-      moveAgentFor(a, state, ticks, dtBeats, meter);
+      // 手で動かす人の歩みと疲れは、動かした時に済んでいる（PlayerCharacters.moveManual）
+      if (a.id !== state.players.manualId) moveAgentFor(a, state, ticks, dtBeats, meter);
       const advance = (): void => advanceBody(a, state, env, dtBeats);
       if (state.hasLocalEconomies && (a.species === 'human' || a.job !== null)) withAgentEconomy(state, a, advance);
       else advance();

@@ -1,0 +1,19 @@
+シード 1598・経路 write・投入の拍 100（#232、海寄り母語）
+拍 105：write 成「「潮珀鉱脈」を塩華アシ紙に残した」 聞き手 []
+  +0拍 違いのある人 0（うち直接聞いた人 0）{} 位置の差の最大 0.00m・片方だけにいる人 0 ids=[]
+  +1拍 違いのある人 0（うち直接聞いた人 0）{} 位置の差の最大 0.00m・片方だけにいる人 0 ids=[]
+  +2拍 違いのある人 0（うち直接聞いた人 0）{} 位置の差の最大 0.00m・片方だけにいる人 0 ids=[]
+  +3拍 違いのある人 0（うち直接聞いた人 0）{} 位置の差の最大 0.00m・片方だけにいる人 0 ids=[]
+  +4拍 違いのある人 0（うち直接聞いた人 0）{} 位置の差の最大 0.00m・片方だけにいる人 0 ids=[]
+  +5拍 違いのある人 0（うち直接聞いた人 0）{} 位置の差の最大 0.00m・片方だけにいる人 0 ids=[]
+  +20拍 違いのある人 0（うち直接聞いた人 0）{} 位置の差の最大 0.00m・片方だけにいる人 0
+  +40拍 違いのある人 0（うち直接聞いた人 0）{} 位置の差の最大 0.00m・片方だけにいる人 0
+  +60拍 違いのある人 0（うち直接聞いた人 0）{} 位置の差の最大 0.00m・片方だけにいる人 0
+  +75拍 違いのある人 0（うち直接聞いた人 0）{} 位置の差の最大 0.00m・片方だけにいる人 0
+行いの直前まで2つの世界のハッシュが同じ：true
+書いた話を覚えている人 #232（human）：witness・拍 104・正確さ 1.00
+{"tick":104,"kind":"write","ok":true,"topic":"vein","knewBefore":0,"direct":0,"reached":0,"chronicle":[]}
+記憶が初めて違った順（行いからの拍:番号）：（計 0人）
+Wが初めて違った順（行いからの拍:番号）：（計 0人）
+行いなし {"tick":180,"humans":0,"highlanders":110,"abyssals":129,"chronicled":1,"hungerShare":0,"territories":5,"governed":0,"organizations":12,"wSd":[0,0,0,0],"meanSToPlayers":null,"trades":0,"obstructions":0,"pacts":0,"records":62,"interpreters":0,"carriers":0,"orgs":12,"renownTop":["p197:127","p110:53","p71:42"],"chronicle":["67:ウサロ"],"dug":0,"stores":0,"hash":"a8500e44c647"}
+行いあり {"tick":180,"humans":0,"highlanders":110,"abyssals":129,"chronicled":1,"hungerShare":0,"territories":5,"governed":0,"organizations":12,"wSd":[0,0,0,0],"meanSToPlayers":null,"trades":0,"obstructions":0,"pacts":0,"records":63,"interpreters":0,"carriers":0,"orgs":12,"renownTop":["p197:127","p110:53","p71:42"],"chronicle":["67:ウサロ"],"dug":0,"stores":0,"hash":"fdf2622025e0"}

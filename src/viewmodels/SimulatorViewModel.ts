@@ -11,7 +11,7 @@ import { WorldConfigRepository as ConfigRepoClass } from '../repositories/WorldC
 import { SimulationHistoryRepository as HistoryRepoClass } from '../repositories/SimulationHistoryRepository';
 import { insertPlayer, interventionMetrics, manualAgent, moveManual, placeManual, setManual, type InterventionMetrics } from '../engine/PlayerCharacters';
 import { PLAYER_ACT_LABELS, POLICIES, type PlayerOrder, type PlayerPolicy } from '../models/PlayerTypes';
-import { aroundPlayer, orderAct, tellable } from '../engine/PlayerActs';
+import { aroundPlayer, orderAct, tellable, type Nearest } from '../engine/PlayerActs';
 import { ticksBeforeBeat } from '../engine/ParkedMotion';
 import { BEAT_SECONDS } from '../data/timeScale';
 import {
@@ -352,7 +352,7 @@ export class SimulatorViewModel {
     if (!this.running && !this.bulk) this.engine.step();
     const waiting = world.players.orders?.length ?? 0;
     const last = world.players.acts?.[world.players.acts.length - 1];
-    if (waiting > 0) this.notifyToast(`「${PLAYER_ACT_LABELS[order.kind]}」を頼みました（待ち ${waiting}。行いは1拍に1つ、語るのは4拍おきです）`);
+    if (waiting > 0) this.notifyToast(`「${PLAYER_ACT_LABELS[order.kind]}」を頼みました（待ち ${waiting}。行いは1拍に1つ、語る・助けを呼ぶのは4拍おきです）`);
     else if (last) this.notifyToast(`${PLAYER_ACT_LABELS[last.kind]}：${last.note}`);
   }
 
@@ -363,12 +363,12 @@ export class SimulatorViewModel {
   }
 
   /** 手動の人の、行いの様子（手動の人がいなければ null） */
-  public actStatus(): { id: number; waiting: number; can: Record<'event' | 'threat' | 'vein' | 'recipe', boolean>; hearers: number; nearest: { id: number; meters: number } | null } | null {
+  public actStatus(): { id: number; waiting: number; can: Record<'event' | 'threat' | 'vein' | 'recipe', boolean>; energy: number; hearers: number; nearest: Nearest | null } | null {
     const world = this.engine.getState();
     const a = manualAgent(world);
     if (!a) return null;
     const can = { event: !!tellable(world, a, 'event'), threat: !!tellable(world, a, 'threat'), vein: !!tellable(world, a, 'vein'), recipe: !!tellable(world, a, 'recipe') };
-    return { id: a.id, waiting: world.players.orders?.length ?? 0, can, ...aroundPlayer(world, a) };
+    return { id: a.id, energy: a.energy, waiting: world.players.orders?.length ?? 0, can, ...aroundPlayer(world, a) };
   }
 
   /** 画面を今の世界の状態で描き直す（世界は変えない。検査用の進行の後など） */

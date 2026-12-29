@@ -39,7 +39,8 @@ import { dispose } from './WorkRounds';
 import { bumpFamily } from './FamilyMeter';
 import { noteOriginKin } from './NativeOrigin';
 
-export type HandOffGoods = 'coin' | 'gloves';
+/** food は介入者の手渡しだけ（民の家族の食事は PopulationCarryingCapacity の道を通る） */
+export type HandOffGoods = 'coin' | 'gloves' | 'food';
 
 /** 手渡しの記録（渡した親・受けた子の両方の handOffs に入る） */
 export interface HandOffRecord {
@@ -51,7 +52,7 @@ export interface HandOffRecord {
 }
 
 const P = '手渡し:';
-const LABEL: Record<HandOffGoods, string> = { coin: '塩貨', gloves: '手袋' };
+const LABEL: Record<HandOffGoods, string> = { coin: '塩貨', gloves: '手袋', food: '食べ物' };
 const bump = (state: SimulationWorldState, k: string, n = 1): void => bumpFamily(state, P + k, n);
 
 /** 親の塩貨の確保分：本人と扶養分の食費の蓄え（food_security の目標と同じ式）＋本人の「買う」課題の目標額（食費の課題以外） */
@@ -75,7 +76,7 @@ export function childrenOf(state: SimulationWorldState, p: WorldAgent): WorldAge
  * 塩貨が声なしで渡った記録は測定で数える（構造上0。判断へは戻さない）
  */
 export function recordHandOff(state: SimulationWorldState, p: WorldAgent, c: WorldAgent, goods: HandOffGoods, amount: number, viaVoice = false): void {
-  if (goods === 'coin' && !viaVoice) bump(state, '声なしで渡った塩貨（件）');
+  if (goods === 'coin' && !viaVoice && !p.player) bump(state, '声なしで渡った塩貨（件）');
   const r: HandOffRecord = { tick: state.tick, fromId: p.id, toId: c.id, goods, amount };
   p.handOffs.push(r);
   c.handOffs.push({ ...r });

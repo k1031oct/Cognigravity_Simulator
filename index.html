@@ -116,6 +116,12 @@
         <button type="button" data-act="dig" class="btn btn-outline" title="そばの鉱脈を掘る（潮の低い間）">掘る</button>
         <button type="button" data-act="store" class="btn btn-outline" title="手元の食べ物を1日分まで、この場に置く">食べ物を置く</button>
         <button type="button" data-act="build" class="btn btn-outline" title="いまいる場所に住まいを建てる">建てる</button>
+        <button type="button" data-act="give" data-goods="food" class="btn btn-outline" title="見えていて手の届く、いちばん近い人へ、手元の食べ物を1日分まで渡す">渡す：食べ物</button>
+        <button type="button" data-act="give" data-goods="coin" class="btn btn-outline" title="いちばん近い人へ、右の量の塩貨を渡す">渡す：塩貨</button>
+        <input id="act-coin" type="number" min="0" step="1" value="1" class="field w-16 font-mono" aria-label="渡す塩貨の量" />
+        <button type="button" data-act="give" data-goods="gloves" class="btn btn-outline" title="いちばん近い人へ、手元に余っている手袋を1つ渡す">渡す：手袋</button>
+        <button type="button" data-act="help" class="btn btn-outline" title="骨笛で助けを求める。聞き取った人が応えるかは、その人しだい">助けを呼ぶ</button>
+        <button type="button" data-act="fight" class="btn btn-outline" title="次の拍に、見えている脅威と戦う。手が届く間合いでは、こちらも傷を負う">戦う</button>
         <button type="button" id="btn-beat-1" class="btn btn-gold" title="次の拍まで進める">⏭ 1拍</button>
         <button type="button" id="btn-beat-20" class="btn btn-gold" title="20拍進める（進めている間に押すと中止）">⏭ 20拍</button>
         <span id="act-info" class="act-info"></span>

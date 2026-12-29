@@ -35,28 +35,28 @@ export const POLICIES: Record<PlayerPolicy, PolicyDefinition> = {
     category: 'society',
     w: [0.1, 0.8, 0, 0.5],
     job: 'storyteller',
-    summary: 'いちばん人の多い集まり場で語り続け、300m 以内の信じてくれる人（S が高い人）の W を自分の方へ寄せる',
+    summary: 'いちばん人の多い集まり場へ行き、覚えていることを語る。聞いた人がどう受け取るかは、その人の言葉の理解と、話し手への見方しだい',
   },
   mediator: {
     label: '調停者',
     category: 'society',
     w: [0.4, 0.6, 0.3, 0.3],
     job: 'broker',
-    summary: '三言語を話し、妨害や揉め事の多い領域どうしを行き来して言葉を取り持ち、恨みを鎮める',
+    summary: '妨害や揉め事の多い領域どうしを行き来する。言葉は聞いて覚え、両方の言葉がわかるようになれば取り持つ（恨みを鎮める行いは止めている）',
   },
   guardian: {
     label: '守護者',
     category: 'society',
     w: [0.3, 0.3, 0, 0.7],
     job: 'mercenary',
-    summary: '住む領域の集まり場を守り、そばにいる信頼する人（S が高い人）の売り買いを締め出しから守る',
+    summary: '住む領域の集まり場に立ち、見えた脅威に向かって戦う（売り買いを締め出しから守る行いは止めている）',
   },
   pioneer: {
     label: '開拓者',
     category: 'livelihood',
     w: [0.8, 0, 0.2, 0.1],
     job: 'farmer',
-    summary: '人の住む所から離れた土地に住まいを構えて畑を拓き、ついて来る人（S が高い人）を呼び寄せる',
+    summary: '人の住む所から離れた土地に住まいを構えて畑を拓く（人を呼び寄せる行いは止めている）',
   },
   merchant: {
     label: '商人',
@@ -77,7 +77,7 @@ export const POLICIES: Record<PlayerPolicy, PolicyDefinition> = {
     category: 'outside',
     w: [0.6, -0.5, -0.5, 0],
     job: 'forester',
-    summary: '人から離れた稜線のそばで暮らし、訪ねてきた人の心の濁りを鎮める',
+    summary: '人から離れた稜線のそばで暮らす（訪ねてきた人の濁りを鎮める行いは止めている）',
   },
   adventurer: {
     label: '冒険者',
@@ -96,7 +96,7 @@ export interface PlayerRecord {
   policy: PlayerPolicy;
   insertedTick: number;
   endedTick: number | null;
-  /** 方針ごとの行い（寄せた人・呼び寄せた人・書いた記録・取り持った回数・守った売り買い・運んだ量・鎮めた人・歩いた区画） */
+  /** 方針ごとの行い（語りを聞き取った人・書いた記録・売った量・巡った地点。止めている行いは 0 のまま） */
   acts: number;
   /** 1km 以内の人間との S の平均（毎日の標本）と、S≥0.9 の人の数 */
   trustSum: number;
@@ -119,12 +119,29 @@ export interface PlayerState {
   orders?: PlayerOrder[];
   /** 行った行いと、その後の跡（同上） */
   acts?: PlayerAct[];
+  /** 戦うと頼まれて、次の拍の脅威への応じ方（engine/ThreatReaction）を待っている間だけ持つ。拍の終わりに消える */
+  fight?: PlayerFight;
+}
+
+export interface PlayerFight {
+  agentId: number;
+  actId: number;
+  /** 見えていたいちばん近い脅威までの距離（m） */
+  seenM?: number;
+  /** 手が届いて打った脅威の種類と、削った体力 */
+  struck?: { kind: string; harm: number };
 }
 
 /* ─────────── 介入者の行い（engine/PlayerActs） ─────────── */
 
 export type TellTopic = 'threat' | 'vein' | 'event' | 'recipe';
-export type PlayerOrder = { kind: 'tell'; topic: TellTopic } | { kind: 'write' } | { kind: 'dig' } | { kind: 'store' } | { kind: 'build' };
+export type PlayerOrder = { kind: 'tell'; topic: TellTopic } | { kind: 'write' } | { kind: 'dig' } | { kind: 'store' } | { kind: 'build' }
+  /** 手渡す。amount は食べ物・塩貨の量（渡す本人が決める。省けば、食べ物は1日分、塩貨は民の親の手渡しと同じ「余り」） */
+  | { kind: 'give'; goods: GiveGoods; amount?: number }
+  | { kind: 'help' } | { kind: 'fight' };
+
+export type GiveGoods = 'food' | 'coin' | 'gloves';
+export const GIVE_LABELS: Record<GiveGoods, string> = { food: '食べ物', coin: '塩貨', gloves: '手袋' };
 
 export const PLAYER_ACT_LABELS: Record<PlayerOrder['kind'], string> = {
   tell: '語る',
@@ -132,6 +149,9 @@ export const PLAYER_ACT_LABELS: Record<PlayerOrder['kind'], string> = {
   dig: '掘る',
   store: '食べ物を置く',
   build: '建てる',
+  give: '手渡す',
+  help: '助けを呼ぶ',
+  fight: '戦う',
 };
 export const TELL_TOPIC_LABELS: Record<TellTopic, string> = { event: '出来事', threat: '脅威', vein: '鉱脈', recipe: '作り方' };
 
@@ -163,18 +183,23 @@ export interface PlayerAct {
   storeId?: number;
   takesBefore?: number;
   taken?: number;
+  /** 手渡した物 */
+  goods?: GiveGoods;
+  /** 戦った時の、頼んだ時と拍の終わりの体力・その間に脅威の傷を受けたか */
+  energy?: [number, number];
+  wounded?: boolean;
 }
 
 export const createPlayerState = (): PlayerState => ({ list: [] });
 
 /** 方針ごとの行いの呼び名 */
 export const POLICY_ACT_LABELS: Record<PlayerPolicy, string> = {
-  evangelist: 'W を寄せた人',
-  mediator: '鎮めた恨み',
-  guardian: '締め出しから守った売り買い',
-  pioneer: '呼び寄せた人',
+  evangelist: '語りを聞き取った人（延べ）',
+  mediator: '鎮めた恨み（止めている）',
+  guardian: '締め出しから守った売り買い（止めている）',
+  pioneer: '呼び寄せた人（止めている）',
   merchant: '運んで売った食料',
   recorder: '書き残した記録',
-  hermit: '濁りを鎮めた人',
+  hermit: '濁りを鎮めた人（止めている）',
   adventurer: '巡った地点',
 };

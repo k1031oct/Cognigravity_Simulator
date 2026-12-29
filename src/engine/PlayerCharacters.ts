@@ -4,15 +4,17 @@
  * 投入：選んだ方針の W を持つ大人の人間を、指定の場所（なければ人のいちばん多い領域の集まり場）に生む。生む時の揺らぎは
  * 世界のシード乱数を使わず（投入の tick と方針から作る別の乱数列）、投入しなかった世界と同じ乱数の流れを保つ。
  * 投入された人は年を取らず（盛りの年に留まる）、倒れても立ち上がり、職の見直しで職を変えず、毎ティック方針の W を保ち、方針に沿って行動し続ける：
- *   伝道者：いちばん人の多い集まり場へ行き、300m 以内の S≥0.6 の人の W を 0.03×S だけ自分へ寄せる（S が低い人は寄らない）
- *   調停者：三言語を実用水準で話す（会話・交渉の仲介に選ばれ、通訳・外交官的役割に育つ）。妨害の多い領域の組を行き来し、
- *           300m 以内の S≥0.5 の人の恨みを鎮める
- *   守護者：住む領域の集まり場にいて、300m 以内にいる S≥0.5 の人の売り買いを締め出しから守る（TradeLedger.crossDealBlocked）
- *   開拓者：人の住む所から1.5km 以上離れた土地に住まいを構えて畑を拓き、2km 以内の領域に住まない S≥0.6 の人を1日1人呼び寄せる
+ *   伝道者：いちばん人の多い集まり場へ行き、覚えていることを1生活日に1度、余分に語る（InformationPropagation.utter。受け取り方は聞き手の側の既存の規則）
+ *   調停者：妨害の多い領域の組を行き来する。言葉は民と同じく聞いて覚える（初めから話せはしない）。両方の言葉が実用水準になれば仲介に選ばれうる
+ *   守護者：住む領域の集まり場にいる。職は傭兵なので、見えた脅威には民の戦う者と同じく向かう（ThreatReaction）
+ *   開拓者：人の住む所から1.5km 以上離れた土地に、自分の住まいを構えて畑を拓く
  *   商人：食料の余っている領域で買い（buyToLarder）、飢えている領域の集まり場へ運んで売る。運ぶ担い手として隊商も率いる
  *   記録者：領域の集まり場を順に巡り、覚えている大事なことを毎日書き残す
- *   隠者：人から離れた稜線のそばで暮らし、150m 以内に来た S≥0.7 の人の心の濁りを10鎮める
+ *   隠者：人から離れた稜線のそばで暮らす
  *   冒険者：世界の端の8地点を決まった順に巡る（着くまで同じ地点を目指す）（鉱脈や脅威は通りがかりに見る）
+ * ほかの人の W・恨み・濁り・住まい・売り買いの締め出しを直接書き換える行いは、2026-12-29 の決定で外した。伝道者は「語る」に置き換え、
+ * 調停者の恨み・隠者の濁り・開拓者の呼び寄せ・守護者の締め出しは、対応する既存の入口がないので止めている。
+ * 身体：疲労と傷は民と同じ仕組みで受ける（手で動かした分も、歩いた分だけ同じ式で疲れる）。倒れない・年を取らない、だけが民と違う。
  * NPC との信頼は S=(1+cos)/2 で、毎日 1km 以内の人間との S の平均と S≥0.9 の人の数、入った組織を記録する。
  * 介入なしのベースラインとの比較は interventionMetrics を同じシード・同じ tick の世界どうしで比べる（scripts/playerComparison.ts・画面の比較）。
  */
@@ -21,8 +23,7 @@ import type { SimulationWorldState } from '../models/WorldState';
 import { agentsChanged, appendWorldLog } from '../models/WorldState';
 import { WorldAgent } from '../models/WorldAgent';
 import { SeededRandom } from '../utils/prng';
-import { calcAffinity, clamp } from '../utils/math';
-import { drawnBy, wForce } from './WForces';
+import { calcAffinity } from '../utils/math';
 import { POLICIES, type PlayerPolicy, type PlayerRecord } from '../models/PlayerTypes';
 import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import { metersToNorm, clampWorld } from '../data/worldScale';
@@ -31,7 +32,12 @@ import { gatherPlace } from './Venues';
 import { buyToLarder } from './Trade';
 import { writeWhatIKnow } from './RecordedMedia';
 import { personalDailyFoodNeed } from './PopulationCarryingCapacity';
-import { nearestInLevels, homelandX, homelandAtLevel } from '../models/Geography';
+import { geoIndex, nearestInLevels, homelandX, homelandAtLevel, useGeography } from '../models/Geography';
+import { canStartAt } from './space/Barriers';
+import { bodyPace } from './space/SpatialMovement';
+import { bodySpeed } from './ReactionMove';
+import { BEAT_SECONDS, BODY_DAMPING } from '../data/timeScale';
+import { speakOwn } from './InformationSituations';
 
 const DAY_PHASE = 23;
 const m = (state: SimulationWorldState, meters: number): number => metersToNorm(state.scale, meters);
@@ -40,14 +46,43 @@ function liveTerritories(state: SimulationWorldState) {
   return state.territories.filter((t) => t.ruinTick === null && t.memberIds.length > 0);
 }
 
-/** 人のいちばん多い領域の集まり場（領域がなければ人間の重心） */
+/** 周りの人とみなす近さ（m）。信頼の標本と、投入できる「民の近く」で同じ */
+const AROUND_M = 1000;
+
+/** 人のいちばん多い領域の集まり場（領域がなければ人間の重心、人間もいなければ周りに人のいちばん多い民のそば） */
 function busiestPlace(state: SimulationWorldState): { x: number; y: number } {
   let best = null as (typeof state.territories)[number] | null;
   for (const t of liveTerritories(state)) if (!best || t.memberIds.length > best.memberIds.length) best = t;
   if (best) return { x: best.x, y: best.y };
   const hs = state.agents.filter((a) => a.species === 'human' && !a.player);
-  if (hs.length === 0) return homelandAtLevel(homelandX(0.5), 0.47);
+  if (hs.length === 0) {
+    const folk = state.agents.filter((a) => !a.player);
+    const r = m(state, AROUND_M);
+    let most = -1;
+    let at: { x: number; y: number } | null = null;
+    for (const a of folk) {
+      const n = folk.filter((o) => Math.hypot(o.x - a.x, o.y - a.y) <= r).length;
+      if (n > most) {
+        most = n;
+        at = { x: a.x, y: a.y };
+      }
+    }
+    return at ?? homelandAtLevel(homelandX(0.5), 0.47);
+  }
   return { x: hs.reduce((s, a) => s + a.x, 0) / hs.length, y: hs.reduce((s, a) => s + a.y, 0) / hs.length };
+}
+
+/**
+ * 投入できる所（2026-12-29 の決定）：集落（生きた領域の広がりの内）か、いまいる民から AROUND_M の内なら、その場所（岩壁・段差で立てない升なら最寄りの立てる升）。
+ * どちらでもなければ、これまでどおり人の住める高さの最寄りの所。世界のどこでもには投入できない
+ */
+export function insertionPoint(state: SimulationWorldState, place: { x: number; y: number }): { x: number; y: number } {
+  const r = m(state, AROUND_M);
+  const nearFolk =
+    liveTerritories(state).some((t) => Math.hypot(t.x - place.x, t.y - place.y) <= t.radius) ||
+    state.agents.some((a) => !a.player && Math.hypot(a.x - place.x, a.y - place.y) <= r);
+  if (!nearFolk) return nearestInLevels(place.x, place.y, 0.34, 0.6);
+  return canStartAt(geoIndex(place.x, place.y)) ? { x: place.x, y: place.y } : nearestInLevels(place.x, place.y, 0, 1, canStartAt);
 }
 
 /** 方針の人を投入する。投入した人を返す */
@@ -56,7 +91,7 @@ export function insertPlayer(state: SimulationWorldState, policy: PlayerPolicy, 
   const place = at ?? busiestPlace(state);
   // 世界の乱数の流れを消費しない別の乱数列（投入しなかった世界とのずれを、投入した人の行いだけにする）
   const rng = new SeededRandom((state.worldSeed * 7919 + state.tick * 31 + policy.length * 101) >>> 0);
-  const p = nearestInLevels(place.x, place.y, 0.34, 0.6);
+  const p = insertionPoint(state, place);
   const a = new WorldAgent(state.nextId++, 'human', p.x, p.y, state, rng);
   a.player = policy;
   a.w = [...def.w];
@@ -68,7 +103,6 @@ export function insertPlayer(state: SimulationWorldState, policy: PlayerPolicy, 
   a.job = def.job;
   a.role = `介入者（${def.label}）`;
   addFood(a.larder, 'salted_fish', 3 * personalDailyFoodNeed(a));
-  if (policy === 'mediator') for (const l of [1, 2, 3]) a.langSkill[l] = 1;
   if (policy === 'merchant') a.carrier = true;
   state.agents.push(a);
   agentsChanged(state);
@@ -88,22 +122,6 @@ export function insertPlayer(state: SimulationWorldState, policy: PlayerPolicy, 
   state.players.list.push(rec);
   appendWorldLog(state, `🧭【介入】${def.label}の方針を持つ #${a.id} がこの世界に降り立ちました。`, 'text-fuchsia-300');
   return a;
-}
-
-/** 守護者のそばにいる、守護者を信頼する人か（締め出しから守られる） */
-export function guardedBy(state: SimulationWorldState, a: WorldAgent): boolean {
-  if (state.players.list.length === 0) return false;
-  const r = m(state, 300);
-  for (const p of state.agents) {
-    if (p.player !== 'guardian' || p === a) continue;
-    if (Math.abs(p.x - a.x) > r || Math.abs(p.y - a.y) > r || Math.hypot(p.x - a.x, p.y - a.y) > r) continue;
-    if (drawnBy(a.w, p.w)) {
-      const rec = state.players.list.find((x) => x.agentId === p.id);
-      if (rec) rec.acts++;
-      return true;
-    }
-  }
-  return false;
 }
 
 function setTarget(state: SimulationWorldState, a: WorldAgent, x: number, y: number, intent: string): void {
@@ -155,7 +173,7 @@ export function processPlayers(state: SimulationWorldState): void {
     if (state.tick % FOOD_DAY_TICKS !== DAY_PHASE) continue;
     act(state, a, rec);
     // 信頼の様子：1km 以内の人間との S
-    const around = near(state, a, 1000);
+    const around = near(state, a, AROUND_M);
     if (around.length > 0) {
       let s = 0;
       let close = 0;
@@ -180,14 +198,8 @@ function act(state: SimulationWorldState, a: WorldAgent, rec: PlayerRecord): voi
     case 'evangelist': {
       const p = busiestPlace(state);
       setTarget(state, a, p.x, p.y, '人の集まる所で語り、信じる人を導く');
-      for (const o of near(state, a, 300)) {
-        // 聞く側から見た引力（斥力が上回れば聞かない。WForces）。方針ボットの見直しは第3段階
-        const f = wForce(o.w, a.w);
-        if (f.pull <= 0 || f.push > f.pull) continue;
-        const s = f.pull;
-        for (let i = 0; i < 4; i++) o.w[i] = clamp(o.w[i] + 0.03 * s * (a.w[i] - o.w[i]), -1, 1);
-        rec.acts++;
-      }
+      // 語る：ほかの人のふだんの会話と同じ入口。W が動くかどうかは、聞き手の側の接触の記憶と推量で決まる
+      rec.acts += speakOwn(state, a).length;
       break;
     }
     case 'mediator': {
@@ -204,18 +216,12 @@ function act(state: SimulationWorldState, a: WorldAgent, rec: PlayerRecord): voi
       const ts = liveTerritories(state);
       const pick = best ? ts.find((t) => t.id === best![day % 2]) ?? ts[day % Math.max(1, ts.length)] : ts[day % Math.max(1, ts.length)];
       const p = pick ? { x: pick.x, y: pick.y } : busiestPlace(state);
-      setTarget(state, a, p.x, p.y, '言葉と恨みを取り持ちに、揉める領域を行き来する');
-      for (const o of near(state, a, 300)) {
-        if (o.grudgeUntil > state.tick && drawnBy(o.w, a.w)) {
-          o.grudgeUntil = state.tick;
-          rec.acts++;
-        }
-      }
+      setTarget(state, a, p.x, p.y, '言葉を取り持ちに、揉める領域を行き来する');
       break;
     }
     case 'guardian': {
       const p = a.territoryId !== null ? gatherPlace(state, a) : busiestPlace(state);
-      setTarget(state, a, p.x, p.y, '集まり場に立ち、信頼する人の売り買いを守る');
+      setTarget(state, a, p.x, p.y, '集まり場に立ち、脅威に備える');
       break;
     }
     case 'pioneer': {
@@ -237,15 +243,6 @@ function act(state: SimulationWorldState, a: WorldAgent, rec: PlayerRecord): voi
         a.homeY = spot.y;
       }
       setTarget(state, a, a.homeX, a.homeY, '拓いた土地の畑を耕す');
-      // 領域に住まない、信頼する人を1日1人呼び寄せる
-      const cand = near(state, a, 2000).filter((o) => o.territoryId === null && o.homeX !== a.homeX && drawnBy(o.w, a.w));
-      if (cand.length > 0) {
-        const o = cand.reduce((x, y) => (x.id < y.id ? x : y));
-        const home = nearestInLevels(clampWorld(a.homeX + 0.01 * Math.cos(o.id), 0.05), a.homeY + 0.01 * Math.sin(o.id), 0.34, 0.6);
-        o.homeX = home.x;
-        o.homeY = home.y;
-        rec.acts++;
-      }
       break;
     }
     case 'merchant': {
@@ -284,12 +281,6 @@ function act(state: SimulationWorldState, a: WorldAgent, rec: PlayerRecord): voi
     }
     case 'hermit': {
       setTarget(state, a, 0.08 + (a.id % 3) * 0.02, 0.33, '人から離れた稜線のそばで暮らす');
-      for (const o of near(state, a, 150)) {
-        if (drawnBy(o.w, a.w) && o.noise > 10) {
-          o.noise -= 10;
-          rec.acts++;
-        }
-      }
       break;
     }
     case 'adventurer': {
@@ -394,12 +385,15 @@ function holdStill(a: WorldAgent): void {
   a.vy = 0;
   a.foodSource = null;
   a.demandAt = null;
+  // 手で動かす人は、判断の行き先へは歩かない（歩いていない分まで疲れさせない）
+  a.motion = null;
 }
 
 /** 手動操作を始める（id=null で解除）。別の人へ切り替えると前の対象は解除され、方針 AI へ戻る */
 export function setManual(state: SimulationWorldState, id: number | null): WorldAgent | null {
   // 待っている行い（PlayerActs）は、頼んだ人だけのもの。対象を替える・解く時は取りやめる
   if (id !== state.players.manualId && state.players.orders) state.players.orders = [];
+  if (id !== state.players.manualId) delete state.players.fight;
   if (id === null) {
     delete state.players.manualId;
     return null;
@@ -424,11 +418,27 @@ export function placeManual(state: SimulationWorldState, x: number, y: number): 
   return { x: a.x, y: a.y };
 }
 
-/** 手動操作の対象を m 単位で動かす（dx：x の正、dy：y の正＝海の方） */
+/**
+ * 手で (ux, uy) の向きへ d（正規化座標）歩いた分だけ疲れる。民の歩み（SpatialMovement.bodyPace）と同じ式で、
+ * かかった長さは、同じ身体・足元で民がその距離を歩く定常の速さ（押す力 × 減衰）から出す。操作の速さ（高速）では変わらない
+ */
+function tireByWalking(state: SimulationWorldState, a: WorldAgent, ux: number, uy: number, d: number): void {
+  const mul = bodyPace(state, a, ux, uy, Infinity, 0, false);
+  const speed = (bodySpeed(a) * mul * BODY_DAMPING) / (1 - BODY_DAMPING);
+  bodyPace(state, a, ux, uy, Infinity, ((d / speed) * state.dayPace) / BEAT_SECONDS, false);
+}
+
+/** 手動操作の対象を m 単位で動かす（dx：x の正、dy：y の正＝海の方）。歩いた分だけ疲れる */
 export function moveManual(state: SimulationWorldState, dxM: number, dyM: number): { x: number; y: number } | null {
   const a = manualAgent(state);
   if (!a) return null;
-  return placeManual(state, a.x + metersToNorm(state.scale, dxM), a.y + metersToNorm(state.scale, dyM));
+  const from = { x: a.x, y: a.y };
+  useGeography(state.worldSeed);
+  const nx = clampWorld(a.x + metersToNorm(state.scale, dxM), MANUAL_MIN);
+  const ny = clampWorld(a.y + metersToNorm(state.scale, dyM), MANUAL_MIN);
+  const d = Math.hypot(nx - from.x, ny - from.y);
+  if (d > 0) tireByWalking(state, a, (nx - from.x) / d, (ny - from.y) / d, d);
+  return placeManual(state, nx, ny);
 }
 
 /** Tick の初めに手動対象の位置を覚え、終わりに戻す（入力がなければ Tick が進んでも座標を変えない。務めや用事でも動かさない） */

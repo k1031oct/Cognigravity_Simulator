@@ -1,0 +1,61 @@
+拍 101 .space.field.mist
+拍 101 .space.field.windX
+拍 101 .space.field.windY
+拍 101 .space.field.damp
+拍 101 .space.field.hollow
+拍 101 .space.terrain.stats
+拍 101 .space.places
+拍 101 .space.nextPlaceId
+拍 101 .space.sight.scene
+拍 101 .space.stats.dugWork
+拍 101 .space.stats.amberMined
+拍 101 .space.stats.mistSum
+拍 101 .space.stats.windSum
+拍 101 .space.stats.indoorSamples
+拍 101 .space.load.loadedSteps
+拍 101 .space.load.loadedSpeedSum
+拍 101 .space.load.loadFatigue
+拍 101 .space.fatigue.bySource
+拍 101 .ripples
+拍 101 .shiohakuNodes
+拍 101 .ecosystem.plots.farm:5:13
+拍 101 .skills.uses.miner
+拍 101 .skills.uses.farmer
+拍 102 .kirimizuPlaces
+拍 104 .space.sight.stats
+拍 104 .space.occlusion.stats
+拍 104 .necessities.cloth.rawSum
+拍 104 .necessities.cloth.feltSum
+拍 114 .space.perception.noticed
+拍 114 .space.perception.bySpecies
+拍 115 人の足元の mist が最初に違った：#36（highlander・3453m）1.820444009552932e-19 / 1.8204440095529412e-19
+拍 120 .space.social
+拍 125 .sandArts
+拍 125 .infoRecords
+拍 127 .relationStats.evicted
+拍 127 人の足元の wind が最初に違った：#15（highlander・5974m）0.015311842769917 / 0.015311842769917008
+拍 127 人の足元の heat が最初に違った：#15（highlander・5974m）0.03101049603024577 / 0.031010496030245784
+拍 127 人の x が最初に違った：#111（abyssal・掘った所から 2933m）5.367784442324716 / 5.367784328407426
+拍 127 人の y が最初に違った：#111（abyssal・掘った所から 2933m）6.70726961750859 / 6.707269625743493
+拍 127 人の足元の lastX が最初に違った：#111（abyssal・2933m）5.367786253660886 / 5.367786163531133
+拍 127 人の足元の lastY が最初に違った：#111（abyssal・2933m）6.707269705286521 / 6.707269716572598
+拍 127 人の energy が最初に違った：#158（abyssal・掘った所から 3042m）98.31427390694333 / 98.31427391420368
+拍 128 .space.field.trodden
+拍 128 .space.vegetation.touched：違う升 1/345600・最大 3.00e+0
+拍 128 .space.vegetation.treads
+拍 128 .space.stats.chances
+拍 128 .space.stats.treads
+拍 128 .relationStats.talk
+拍 128 .relationStats.positive
+拍 128 .relationStats.negative
+拍 128 .relationStats.talkGain
+拍 128 .relationStats.talkLoss
+拍 128 .infoStats.deliveries
+拍 128 .infoStats.corruptions
+拍 128 .infoStats.nextPacketId
+拍 128 人の noise が最初に違った：#112（abyssal・掘った所から 2936m）16.137685705218487 / 16.277685705218488
+拍 128 人の足元の placeId が最初に違った：#112（abyssal・2936m）4466 / null
+拍 128 人の足元の windX が最初に違った：#123（abyssal・3065m）0.05151530725663896 / 0.08216433616337702
+拍 128 人の足元の windY が最初に違った：#123（abyssal・3065m）-0.03908687964281604 / -0.05323960628565683
+拍 128 人の足元の cell が最初に違った：#123（abyssal・3065m）25846 / 25845
+拍 130 .communities
