@@ -1,12 +1,13 @@
 /**
  * 介入の判断6件の実走の数え上げ（合否は評価しない。src の振る舞いには触らない）。
  *
- * 使い方: npx tsx scripts/intervention/checkSix.ts <lang|body|humans|place|read|digpath> <シード> [投入の拍=100] [続ける拍=300] [方針=recorder] [lang の相手=highlander|abyssal]
+ * 使い方: npx tsx scripts/intervention/checkSix.ts <lang|body|humans|place|read|digpath|preach> <シード> [投入の拍=100] [続ける拍=300] [方針=recorder] [lang の相手=highlander|abyssal]
  *   lang   人の輪の中に立ち、4拍おきに語りながら民の会話を聞く。言葉の習熟・理解と、語りの通じ方を20拍ごとに出す
  *   body   脅威のそばで戦い、体力・傷・休んだ後の戻り方を拍ごとに出す。同じ場所の民の体力も並べる。歩いた分の疲れも出す
  *   humans 人間のいる場面（検査が人間の大人を集落に置いた、強制した状態）で、手渡し・助けを呼ぶ・語る・締め出しの各行いを通す
  *   place  投入を頼んだ場所と、実際に立った場所
  *   read   記録を書き、読める所（3m）へ民を1人だけ4拍立たせて（強制した状態）元の場所へ戻し、読んだ後に人づてで広がるかを見る
+ *   preach 手動にしない伝道者を、検査が置いた人間12人のそばへ投入し、方針の語りの拍（tick%240＝23）の前後で、聞き取った人と、その人たちの W・記憶を見る
  *   digpath 同じ世界を2つ進め、片方だけで掘り、世界の状態のどの部分がいつ違い始めたかを順に出す
  */
 import { WorldConfigRepository } from '../../src/repositories/WorldConfigRepository';
@@ -327,6 +328,30 @@ if (mode === 'digpath') {
       if (!y) continue;
       for (const k of ['x', 'y', 'energy', 'noise', 'satiety', 'etherealness'] as const) if (x[k] !== y[k] && !keys.has(k)) { keys.add(k); console.log(`拍 ${s.tick} 人の ${k} が最初に違った：#${x.id}（${x.species}・掘った所から ${dist(x, n).toFixed(0)}m）${x[k]} / ${y[k]}`); }
       for (const k of Object.keys(x.spatial) as (keyof typeof x.spatial)[]) { const u = x.spatial[k]; if (typeof u === 'number' && u !== y.spatial[k] && !keys.has(`spatial.${k}`)) { keys.add(`spatial.${k}`); console.log(`拍 ${s.tick} 人の足元の ${k} が最初に違った：#${x.id}（${x.species}・${dist(x, n).toFixed(0)}m）${u} / ${y.spatial[k]}`); } }
+    }
+  }
+}
+
+if (mode === 'preach') {
+  const hs = settle(crowd(s, 'highlander'));
+  const a = insertPlayer(s, 'evangelist', hs[0]);
+  const rec = s.players.list[0];
+  for (let k = 0; k < len; k++) {
+    const day = (s.tick + 1) % 240 === 23;
+    if (day) {
+      // 強制した状態：語る拍の直前に、人間の1人の 2m 横へ立たせる
+      while (ticksBeforeBeat(s) > 0) e.step();
+      a.x = hs[0].x + M(2);
+      a.y = hs[0].y;
+      a.vx = a.vy = 0;
+    }
+    const w0 = new Map(s.agents.map((o) => [o.id, JSON.stringify(o.w)]));
+    const n0 = rec.acts;
+    stepBeat(e);
+    if (day) {
+      const m = tellable(s, a, 'event');
+      const kept = hs.filter((o) => JSON.stringify(o.w) === w0.get(o.id)).length;
+      console.log(`拍 ${s.tick}：伝道者の話「${m?.packet.detail ?? 'なし'}」、語りを聞き取った人 ${rec.acts - n0}人。15m の内の人間 ${hs.filter((o) => dist(o, a) <= 15).length}人、話を覚えている人間 ${hs.filter((o) => m && o.eventMemories.some((q) => q.packet.rootId === m.packet.rootId)).length}人、この拍に W が動かなかった人間 ${kept}/${hs.length}人`);
     }
   }
 }

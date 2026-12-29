@@ -1,0 +1,25 @@
+失敗 carryingVerification 検証失敗: 運び売り 2 回目が成功しません
+失敗 caveInVerification 検証失敗: 見た人の学習の問題になっていない、または見えない人が見たことになっています
+失敗 conceptVerification 検証失敗: 飢えを減らした概念が定着せず、名前が付きません（使われた undefined・前 undefined・後 undefined）
+失敗 informationVerification 検証失敗: 潮珀共鳴が水の中で遠くへ届きません
+失敗 learningVerification 検証失敗: 塩化と霧の毒（同じ閾値超過型）の類似が知性で分かれません: 0.838 / 0.977
+失敗 necessitiesVerification 検証失敗: 曝露の失敗のあと、衣も住まいも作られていません
+失敗 relationVerification 検証失敗: 関係値の正負が非対称の重みに合いません（継承 0.170・財力 0.088）
+失敗 skillVerification 検証失敗: 稼いでいる人から技を教われません
+失敗 spaceVerification 検証失敗: 谷に霧が残っていません（谷 0.08・平野 0.11）
+失敗 speciesSocietyVerification 検証失敗: 海の民の学習が種族別に数えられません: {"human":0,"abyssal":1,"highlander":0}
+失敗 venueVerification 検証失敗: 結晶化した工房へ職人が通いません
+通過 biomeVerification 39s
+通過 birthChainVerification 435s
+通過 historyVerification 14s
+通過 languageVerification 1486s
+通過 ledgerVerification 23s
+通過 medicineVerification 166s
+通過 natural {"text":"自然の実行（seed 4242、Tick 600 に8方針を投入し800tick）：全員が方針の職と W のまま行動し続け、NPC との S の平均 標本なし（NPC の人間がいない）、人間 0","key":"287,288,289,290,291,292,293,294|0.0000:0.000000|0.0000:0.000000|0.0000:0.000000|0.0000:0.000000|0.0000:0.000000|1.0000:0.000000|0.0000:0.000000|0.0000:0.000000|0|0"}
+通過 occlusionVerification 22s
+通過 organizationVerification 37s
+通過 scenes 5方針の1生活日で周りの人の W・恨み・濁り・住まいは変わらず、締め出しは守護者なし 23/40・あり 17/40、調停者の習熟は0から、開拓者は領域から 28020m に住まい
+通過 sightVerification 37s
+通過 societyVerification 34s
+通過 terrainVerification 73s
+通過 trustScene 置いた NPC との S の平均の幅 0.38
