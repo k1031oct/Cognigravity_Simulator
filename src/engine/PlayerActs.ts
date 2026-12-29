@@ -9,7 +9,10 @@
  *   建てる     → Exposure.buildDwellingAt（いまいる場所に、手の届く帯の材で）
  *   手渡す     → 民の親から子への手渡し（ParentHandOff・ChildVoiceHandOff）と同じ移転：見えていて AT_VENUE_M の内にいる相手へ、
  *                本人の手元から減った分だけ相手の手元が増える。身に着けた手袋は渡さず、手元の細工物だけ。記録は両者の handOffs
- *   助けを呼ぶ → MissionSystem.callForHelp（民の助けを求める声。本人の課題1つに1度だけ。塩貨を分けるか・駆けつけるかは、聞き取った人の状態と推量で決まる）
+ *   助けを呼ぶ → MissionSystem.callForHelp（民の助けを求める声。本人の困りごと（課題・襲われて負った傷）1つに1度だけで、民と同じ長さを待つ。塩貨を分けるか・駆けつけるかは、聞き取った人の状態と推量で決まる）
+ *   採る       → SelfProvision.provisionHere（民の自給の一巡りを、いまいる場所で始める。拍ごとの採れる量・枯渇・引き上げる条件は民と同じ）
+ *   売り込む   → Trade.offerHeldRaw（民が集まり場で潮珀を売り込むのと同じ計算。売れるのは住まいへ持ち帰った潮珀だけで、相手は、その原料を
+ *                仕事で使っているのが見えている人だけ）
  *   戦う       → ThreatReaction（次の拍に、戦う民と同じ応じ方をする。打つ強さも、脅威から受ける傷も民と同じ）
  *
  * いつ：頼まれた行いは待ち行列に入り、次の Tick の初めに、その時の位置で行う（拍まで待つと、相手が歩いて離れてしまう）。
@@ -35,21 +38,22 @@ import { eventToShare, noteToldEvent } from './Renown';
 import { canWrite, memoryWorthRecording, writeWhatIKnow } from './RecordedMedia';
 import { DWELLING_BUILD_MIN_ENERGY, buildDwellingAt } from './Exposure';
 import { depositHere } from './space/FoodStores';
+import { provisionHere } from './SelfProvision';
 import { restsFromDigging } from './space/CaveOmens';
 import { RESCUE_TICKS } from './space/CaveIns';
 import { personalDailyFoodNeed } from './PopulationCarryingCapacity';
-import { foodHeld } from './Trade';
+import { foodHeld, offerHeldRaw, sellable } from './Trade';
 import { startRound } from './WorkRounds';
 import { veinsInSight } from './VeinSight';
 import { perceivesPerson } from './InterpreterSense';
 import { manualAgent } from './PlayerCharacters';
-import { MISSION_LABELS, callForHelp } from './MissionSystem';
+import { TROUBLE_LABELS, callForHelp, helpWait, type Trouble } from './MissionSystem';
 import { coinKeepOf, glovesShortOf, recordHandOff } from './ParentHandOff';
 import { dispose } from './WorkRounds';
 import { isAt } from './Venues';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import { langOf } from '../models/WorldAgent';
-import { speaksLearned, understanding, type LangId } from '../models/LanguageTypes';
+import { clarityBetween, speakableLangs, understanding, voiceLang, type LangId } from '../models/LanguageTypes';
 import { FOOD_ITEMS } from '../data/foodItems';
 import { addFood } from '../models/EcosystemGrid';
 import { THREAT_DEFINITIONS, type ThreatKind } from '../data/threats';
@@ -73,20 +77,34 @@ export function tellable(state: SimulationWorldState, a: WorldAgent, topic: Tell
   return usableMemory(state, m, UNDERSTAND_FIDELITY) ? m : null;
 }
 
-/** いちばん近い人と、言葉の通じ方（mine：本人が相手の言葉をわかる割合、theirs：本人の話が相手に通じる割合。覚えて話せる言葉ならその割合） */
+/** 話す言葉を選ぶ。選べるのは、母語と、話せる線（LanguageTypes.speaksLearned）に達した言葉だけ。選べなければ false */
+export function choosePlayerLang(a: WorldAgent, lang: LangId): boolean {
+  if (!a.player || !speakableLangs(a).includes(lang)) return false;
+  if (lang === langOf(a)) delete a.playerLang;
+  else a.playerLang = lang;
+  return true;
+}
+
+/** いちばん近い人と、言葉の通じ方（mine：本人が相手の言葉をわかる割合、theirs：いま話す言葉で、本人の話が相手に通じる割合） */
 export interface Nearest {
   id: number;
   meters: number;
   mine: number;
   theirs: number;
-  /** その人へ話す時に使う言葉と、母語でない（覚えて話せる）言葉か */
+  /** いま声に出す言葉（画面で選んだ言葉か、母語） */
   lang: LangId;
-  learned: boolean;
 }
 
-/** 画面の表示用：いま抱えている困りごと（課題）と、もう助けを求めたか */
-export function troubleOf(a: WorldAgent): { label: string; asked: boolean } | null {
-  return a.mission ? { label: MISSION_LABELS[a.mission.kind], asked: !!a.mission.askedHelp } : null;
+/** 助けを求める困りごと：課題と襲われて負った傷のうち、まだ求めていないもの、その中では先に呼べるもの（同じなら傷） */
+function troubleToAsk(state: SimulationWorldState, a: WorldAgent): Trouble | null {
+  const ts = [a.attacked, a.mission].filter((t): t is Trouble => !!t);
+  return ts.length === 0 ? null : ts.reduce((p, q) => (!!q.askedHelp !== !!p.askedHelp ? (p.askedHelp ? q : p) : helpWait(state, q) < helpWait(state, p) ? q : p));
+}
+
+/** 画面の表示用：いま抱えている困りごとと、もう助けを求めたか、あと何拍で呼べるか（民と同じ長さを待つ） */
+export function troubleOf(state: SimulationWorldState, a: WorldAgent): { label: string; asked: boolean; wait: number } | null {
+  const t = troubleToAsk(state, a);
+  return t && { label: TROUBLE_LABELS[t.kind], asked: !!t.askedHelp, wait: helpWait(state, t) };
 }
 
 /** 画面の表示用：いま声の届く所にいる人の数と、本人が姿を捉えているいちばん近い人（読むだけ。聞き取れるかは言葉・霧・濁りで決まる） */
@@ -105,9 +123,7 @@ export function aroundPlayer(state: SimulationWorldState, a: WorldAgent): { hear
     }
   }
   if (!near) return { hearers, nearest: null };
-  const level = speaksLearned(a, langOf(near));
-  const lang = level > 0 ? langOf(near) : langOf(a);
-  return { hearers, nearest: { id: near.id, meters: best * state.scale.sizeM, mine: understanding(a, langOf(near)), theirs: level > 0 ? level : understanding(near, lang), lang, learned: level > 0 } };
+  return { hearers, nearest: { id: near.id, meters: best * state.scale.sizeM, mine: understanding(a, langOf(near)), theirs: clarityBetween(a, near), lang: voiceLang(a).lang } };
 }
 
 /* ─────────────── 行う ─────────────── */
@@ -276,14 +292,19 @@ function give(state: SimulationWorldState, a: WorldAgent, goods: GiveGoods, amou
 }
 
 function help(state: SimulationWorldState, a: WorldAgent, act: PlayerAct): void {
-  // 民と同じく、本人の抱えている課題（困りごと）について1度だけ
-  const m = a.mission;
+  // 民と同じく、本人の抱えている困りごとについて、行き詰まって（STUCK_TICKS たって）から1度だけ
+  const m = troubleToAsk(state, a);
   if (!m) {
-    act.note = '助けを求める困りごと（課題）を抱えていない';
+    act.note = '助けを求める困りごとを抱えていない';
     return;
   }
   if (m.askedHelp) {
-    act.note = `「${MISSION_LABELS[m.kind]}」では、もう助けを求めた（1つの困りごとに1度だけ）`;
+    act.note = `「${TROUBLE_LABELS[m.kind]}」では、もう助けを求めた（1つの困りごとに1度だけ）`;
+    return;
+  }
+  const wait = helpWait(state, m);
+  if (wait > 0) {
+    act.note = `「${TROUBLE_LABELS[m.kind]}」で助けを求められるのは、あと${wait}拍たってから`;
     return;
   }
   const { heard, answered, went } = callForHelp(state, a, m);
@@ -294,7 +315,59 @@ function help(state: SimulationWorldState, a: WorldAgent, act: PlayerAct): void 
   act.ok = heard.length > 0;
   const coin = answered ? `、#${answered.helper.id} が塩貨を ${answered.amount.toFixed(2)} 分けた` : '';
   const rush = went.length > 0 ? `、${went.length}人がこちらへ向かった` : '';
-  act.note = act.ok ? `「${MISSION_LABELS[m.kind]}」で助けを求め、${heard.length}人が聞き取り${coin}${rush}${coin || rush ? '' : '、応える人はいなかった'}` : '声を聞き取った人がいなかった';
+  act.note = act.ok ? `「${TROUBLE_LABELS[m.kind]}」で助けを求め、${heard.length}人が聞き取り${coin}${rush}${coin || rush ? '' : '、応える人はいなかった'}` : '声を聞き取った人がいなかった';
+}
+
+/** 採る：自給の一巡りを、いまいる場所で始める。採るのは次の拍から（provisionStep）で、結果は observePlayerActs が書く */
+function gather(state: SimulationWorldState, a: WorldAgent, act: PlayerAct): void {
+  const trip = provisionHere(state, a);
+  if (typeof trip === 'string') {
+    act.note = trip;
+    return;
+  }
+  const running = state.players.acts?.find((x) => x.trip === trip);
+  if (running) {
+    act.note = 'もうここで採っている';
+    return;
+  }
+  act.trip = trip;
+  act.gotBefore = trip.got;
+  act.qty = 0;
+  act.note = 'ここで食べ物を採り始めた';
+}
+
+/** 売り込む：住まいへ持ち帰った潮珀を、そばにいて、それを仕事で使っているのが見えている人へ */
+function sell(state: SimulationWorldState, a: WorldAgent, act: PlayerAct): void {
+  if (a.spatial.trapped) {
+    act.note = '閉じ込められていて売り込めない';
+    return;
+  }
+  if (sellable(a, 'rawShiohaku') < 0.5) {
+    act.note = a.spatial.amber > 0 ? '掘った潮珀は、住まいへ持ち帰るまで売れない' : '売り込めるほどの潮珀を持っていない';
+    return;
+  }
+  const deals: NonNullable<PlayerAct['deals']> = [];
+  act.qty = offerHeldRaw(state, a, ['rawShiohaku'], (b, qty, coin, food) => deals.push({ toId: b.id, qty, coin, food }));
+  act.deals = deals;
+  act.direct = deals.map((d) => d.toId);
+  act.ok = deals.length > 0;
+  act.note = act.ok
+    ? deals.map((d) => `#${d.toId} に潮珀を ${d.qty.toFixed(2)} 渡し、${d.coin > 0 ? `塩貨を ${d.coin.toFixed(2)}` : `食べ物を ${d.food.toFixed(2)}`} 受け取った`).join('、')
+    : '売れなかった（潮珀を仕事で使う人がそばに見えないか、折り合わなかった）';
+}
+
+/** 採る一巡りの様子を記す。終わったら（民と同じ条件。provisionStep）結果をログに残す */
+function settleGather(state: SimulationWorldState, act: PlayerAct): void {
+  const trip = act.trip!;
+  const a = state.agents.find((x) => x.id === act.agentId);
+  act.qty = trip.got - (act.gotBefore ?? 0);
+  act.ok = act.qty > 1e-6;
+  const running = a?.provision === trip;
+  act.note = running ? `ここで食べ物を採っている（${trip.worked}拍で ${act.qty.toFixed(2)}）` : act.ok ? `食べ物を ${act.qty.toFixed(2)} 採った（${trip.worked}拍）` : '何も採れなかった';
+  if (running) return;
+  delete act.trip;
+  delete act.gotBefore;
+  appendWorldLog(state, `🧭【介入】#${act.agentId}（${PLAYER_ACT_LABELS.gather}）：${act.note}。`, act.ok ? 'text-fuchsia-300' : 'text-slate-400');
 }
 
 /** 戦うと決める。応じるのは次の拍（ThreatReaction）で、結果は observePlayerActs が書く */
@@ -371,6 +444,12 @@ export function processPlayerActs(state: SimulationWorldState, env: EnvClocks): 
     case 'fight':
       fight(state, a, act);
       break;
+    case 'gather':
+      gather(state, a, act);
+      break;
+    case 'sell':
+      sell(state, a, act);
+      break;
   }
   acts.push(act);
   appendWorldLog(state, `🧭【介入】#${a.id}（${PLAYER_ACT_LABELS[act.kind]}）：${act.note}。`, act.ok ? 'text-fuchsia-300' : 'text-slate-400');
@@ -382,6 +461,7 @@ export function processPlayerActs(state: SimulationWorldState, env: EnvClocks): 
  * 毎拍の終わり：行いの跡を外から数える。世界の判断には戻さない。
  * - reached：語った・書いた話を、その後に新しく覚えた人（直接聞いた人も、人づて・記録・別の目撃で知った人も含む）
  * - chronicle：その話が語っている人・物のうち、行いの後に年代記へ記されたもの
+ * - qty（採る）：自給の一巡りで、頼んだ後に採れた量
  * - taken：置いた食べ物が、その場で取られた回数
  * - arrived：助けを求めた声に向かった人のうち、その後に声の場所へ着いた人
  * 前後の関係を示すだけで、「介入のせいで起きた」とは言い切らない（介入しなかった世界との比較は画面の「比較」と scripts/intervention）
@@ -391,6 +471,7 @@ export function observePlayerActs(state: SimulationWorldState): void {
   const acts = state.players.acts;
   if (!acts || acts.length === 0) return;
   for (const act of acts) {
+    if (act.trip) settleGather(state, act);
     // 助けを求めた声の場所へ、向かっている長さの内に着いた人
     for (const id of state.tick - act.tick <= RESCUE_TICKS ? (act.went ?? []) : []) {
       if (act.arrived!.includes(id)) continue;

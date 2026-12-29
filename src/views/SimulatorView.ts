@@ -35,7 +35,7 @@ import { GROUND_COLS, GROUND_PER_X, GROUND_PER_Y, GROUND_ROWS } from '../models/
 import type { WorldAgent } from '../models/WorldAgent';
 import { renderInspector, renderLegendSlots, renderLogs, renderMetrics, renderPlayers } from './StatusContentRenderer';
 import { WORLD_SPAN } from '../data/worldScale';
-import { LANG_SHORT } from '../models/LanguageTypes';
+import { LANG_COUNT, LANG_SHORT, type LangId } from '../models/LanguageTypes';
 
 /** 創世の確認：1回目から 2回目までの猶予（ms） */
 const RESET_CONFIRM_MS = 4000;
@@ -198,6 +198,12 @@ export class SimulatorView {
         const goods = b.dataset.goods as GiveGoods;
         this.viewModel.orderAct(goods === 'coin' ? { kind, goods, amount: Number(($('act-coin') as HTMLInputElement).value) || 0 } : { kind, goods });
       } else this.viewModel.orderAct({ kind });
+    });
+    const lang = $('act-lang') as HTMLSelectElement;
+    for (let l = 0; l < LANG_COUNT; l++) lang.add(new Option(`${LANG_SHORT[l as LangId]}の言葉`, String(l)));
+    lang.addEventListener('change', () => {
+      this.viewModel.choosePlayerLang(Number(lang.value) as LangId);
+      lang.blur();
     });
     $('btn-beat-1').addEventListener('click', () => this.viewModel.advanceBeats(1));
     $('btn-beat-20').addEventListener('click', () => this.viewModel.advanceBeats(20));
@@ -448,9 +454,13 @@ export class SimulatorView {
     for (const b of $('act-row').querySelectorAll<HTMLButtonElement>('[data-topic]')) b.disabled = !st.can[b.dataset.topic as TellTopic];
     const pct = (v: number): string => `${Math.round(v * 100)}%`;
     const near = st.nearest ? `・近い人 #${st.nearest.id} ${Math.round(st.nearest.meters)}m（言葉：聞いてわかる ${pct(st.nearest.mine)}・${LANG_SHORT[st.nearest.lang]}の言葉で話して通じる ${pct(st.nearest.theirs)}）` : '・見える所に人はいない';
-    // 助けを呼べるのは、困りごとを抱えている時に1度だけ（民と同じ）
-    ($('act-row').querySelector('[data-act="help"]') as HTMLButtonElement).disabled = !st.trouble || st.trouble.asked;
-    const trouble = `・困りごと ${st.trouble ? `「${st.trouble.label}」${st.trouble.asked ? '（助けは求めた）' : ''}` : 'なし'}`;
+    // 話す言葉：話せる線に達した言葉だけを選べる
+    const lang = $('act-lang') as HTMLSelectElement;
+    for (const o of lang.options) o.disabled = !st.speaks.includes(Number(o.value) as LangId);
+    if (document.activeElement !== lang) lang.value = String(st.voice);
+    // 助けを呼べるのは、困りごとに行き詰まってから1度だけ（待つ長さも民と同じ）
+    ($('act-row').querySelector('[data-act="help"]') as HTMLButtonElement).disabled = !st.trouble || st.trouble.asked || st.trouble.wait > 0;
+    const trouble = `・困りごと ${st.trouble ? `「${st.trouble.label}」${st.trouble.asked ? '（助けは求めた）' : st.trouble.wait > 0 ? `（助けを呼べるまで${st.trouble.wait}拍）` : ''}` : 'なし'}`;
     $('act-info').textContent = `体力 ${Math.round(st.energy)}${trouble}・声の届く所 ${st.hearers}人${near}${st.waiting > 0 ? `・待ち ${st.waiting}` : ''}`;
   }
 

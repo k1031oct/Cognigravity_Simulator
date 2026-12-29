@@ -210,7 +210,7 @@ export function understanding(listener: Speaker, lang: LangId): number {
 
 /* ─────────── 介入者の話す言葉（2026-12-29 の決定。民には効かない） ─────────── */
 
-type LearnedSpeaker = Speaker & { player?: unknown };
+type LearnedSpeaker = Speaker & { player?: unknown; playerLang?: LangId };
 
 /**
  * 介入者 a が、覚えた言葉 lang をどれだけ話せるか（0＝話せない）。聞いて積み上がった習熟があり、その言葉の理解が実用水準
@@ -224,14 +224,34 @@ export function speaksLearned(a: LearnedSpeaker, lang: LangId): number {
   return u >= PRACTICAL_UNDERSTANDING ? u : 0;
 }
 
-/** 一人の相手へ話した時の通じ方：話し手の母語を聞き手がわかる割合。介入者が聞き手の言葉を話せれば、その割合との高い方 */
-export function clarityBetween(speaker: LearnedSpeaker, listener: Speaker): number {
-  const plain = understanding(listener, spokenLang(speaker));
-  return speaker.player ? Math.max(plain, speaksLearned(speaker, spokenLang(listener))) : plain;
+/** いま声に出す言葉と、その話せる割合 */
+export interface VoiceLang {
+  lang: LangId;
+  level: number;
 }
 
-/** 二人の話し合いの通じ方：互いの母語の理解の低い方。介入者が相手の言葉を話せれば、その言葉で話し合う */
+/**
+ * 声に出す言葉。民は母語（割合1）。介入者は、画面で選んだ言葉（WorldAgent.playerLang）をいま話せれば（speaksLearned）その言葉で、
+ * 選んでいない・習熟が衰えて話せなくなった時は母語で話す。相手に合わせて自動で替えることはしない（2026-12-29 第3ラウンドの決定）
+ */
+export function voiceLang(a: LearnedSpeaker): VoiceLang {
+  const own = spokenLang(a);
+  const level = a.player && a.playerLang !== undefined ? speaksLearned(a, a.playerLang) : 0;
+  return level > 0 ? { lang: a.playerLang!, level } : { lang: own, level: 1 };
+}
+
+/** 一人の相手へ話した時の通じ方：話し手がいま声に出す言葉を、聞き手がわかる割合 */
+export function clarityBetween(speaker: LearnedSpeaker, listener: Speaker): number {
+  const v = voiceLang(speaker);
+  return understanding(listener, v.lang) * v.level;
+}
+
+/** 二人の話し合いの通じ方：互いがいま声に出す言葉の通じ方の低い方 */
 export function mutualClarity(a: LearnedSpeaker, b: LearnedSpeaker): number {
-  const plain = Math.min(understanding(a, spokenLang(b)), understanding(b, spokenLang(a)));
-  return a.player || b.player ? Math.max(plain, speaksLearned(a, spokenLang(b)), speaksLearned(b, spokenLang(a))) : plain;
+  return Math.min(clarityBetween(b, a), clarityBetween(a, b));
+}
+
+/** 介入者が話す言葉として選べる言葉：母語と、話せる線に達した言葉（並び順） */
+export function speakableLangs(a: LearnedSpeaker): LangId[] {
+  return ([0, 1, 2, 3, 4] as LangId[]).filter((l) => l === spokenLang(a) || speaksLearned(a, l) > 0);
 }

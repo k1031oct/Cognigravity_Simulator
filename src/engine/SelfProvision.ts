@@ -191,6 +191,27 @@ function threatNear(state: SimulationWorldState, a: WorldAgent, x: number, y: nu
   return Math.hypot(m.packet.x - x, m.packet.y - y) <= infoDistance(state.scale, 'deedSee') * THREAT_AVOID;
 }
 
+/** 持ち帰りたい量（一巡り。本人と養う家族の分） */
+const tripTarget = (a: WorldAgent): number => (personalDailyFoodNeed(a) + a.familyNeed) * HOLD_DAYS * 1.5;
+
+/**
+ * 介入者の「採る」（PlayerActs）：行き先を選ばず、いまいる場所で自給の一巡りを始める。この後は民の自給と同じ provisionStep が、
+ * 拍ごとの採れる量・枯渇・体力の費え・引き上げる条件（GATHER_TICKS・荷・傷・疲れ）を決める。始められなければ理由を返す
+ */
+export function provisionHere(state: SimulationWorldState, a: WorldAgent): ProvisionTrip | string {
+  if (a.workCapacity <= 0 || a.spatial.trapped) return '閉じ込められていて採れない';
+  if (a.energy < MIN_ENERGY) return '体力が足りず、採りに出られない';
+  const now = a.provision;
+  // 自分の判断で出ていた自給の途中なら、行き先だけをここに替えて続ける（採れた分は引き継ぐ）
+  if (now && atSpot(state, a, now)) return now;
+  a.provision = { start: state.tick, x: a.x, y: a.y, src: 'own', target: tripTarget(a), got: now?.got ?? 0, worked: 0, startM: 0, arrived: -1, steps: 0 };
+  c(state, '試行');
+  return a.provision;
+}
+
+/** 着いたとみなす距離の内か：80m と、目的地へ押す力の止まる距離の広いほう */
+const atSpot = (state: SimulationWorldState, a: WorldAgent, t: ProvisionTrip): boolean => Math.hypot(a.x - t.x, a.y - t.y) <= Math.max(metersToNorm(state.scale, ARRIVE_M), TARGET_PUSH_STOP);
+
 /**
  * 自給の一歩（HumanBehavior から呼ぶ）。出かけていれば行き先を返す。出かけないなら null
  */
@@ -206,7 +227,7 @@ export function provisionStep(state: SimulationWorldState, a: WorldAgent, tideLe
       c(state, '見送り:覚えている脅威が近い');
       return null;
     }
-    t = a.provision = { start: state.tick, x: spot.x, y: spot.y, src: spot.src, target: (personalDailyFoodNeed(a) + a.familyNeed) * HOLD_DAYS * 1.5, got: 0, worked: 0, startM: Math.hypot(a.x - spot.x, a.y - spot.y) * state.scale.sizeM, arrived: -1, steps: 0 };
+    t = a.provision = { start: state.tick, x: spot.x, y: spot.y, src: spot.src, target: tripTarget(a), got: 0, worked: 0, startM: Math.hypot(a.x - spot.x, a.y - spot.y) * state.scale.sizeM, arrived: -1, steps: 0 };
     c(state, '試行');
     if (a.familyNeed > 0) c(state, '家族の分も採りに出た');
   }

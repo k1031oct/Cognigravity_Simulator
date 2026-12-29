@@ -394,6 +394,8 @@ function hitPrey(state: SimulationWorldState, t: Threat): void {
     // 巣から出た獣に襲われた（同じ獣の続けての傷は1件）
     if (t.denId !== undefined && (a.lastThreatHitBy !== t.id || state.tick - a.lastThreatHitTick > 24)) noteDenAttack(state, a, t.denId);
     a.lastThreatHitTick = state.tick;
+    // 襲われたことは、癒えるまで一つの困りごとになる（続けて襲われても、初めの1件のまま。MissionSystem.reviewAttacked）
+    a.attacked ??= { kind: 'attacked', since: state.tick };
     a.lastThreatHitBy = t.id;
     if (isPredatorKind(t.kind) || isApexKind(t.kind)) noteHumanHarm(state, t.id, damageOf(t));
     t.fed += t.kind === 'twobreath_crab' ? 0 : damageOf(t);

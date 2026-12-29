@@ -14,6 +14,9 @@
  *        破綻は反抗思想（rebellion）に変わる：破綻の瞬間に +5、さらに最近の破綻率に応じて見直しごとに溜まる
  *        （どちらも × (1 − 同調性)）。反抗思想は塩一揆・反逆者化・襲撃の火種になる。
  *
+ * 課題とは別に、脅威に襲われて負った傷も、助けを求める困りごとになる（2026-12-29 の決定。reviewAttacked）。待つ長さ（STUCK_TICKS）・
+ * 1つの困りごとに1度・声の道は課題と同じ。課題の座は取らず、果たせなかった不満も残さない。
+ *
  * 物品は作り手の手元にあり、近くの作り手と塩貨で売り買いする。市場はなく、値段は言い値と付け値の釣り合いで成る（Trade）。代金は売り手へ直接渡る。
  *   手袋・防護具（量産品・工房の作り手）：塩貨の溶解を抑える・毒を防ぐ
  *   道具（tools・道具職人）：仕事の進みが 1.15 倍。1日に約3% × 扱いの粗さ（w1・w4 が低いほど壊しやすい）の確率で壊れる
@@ -71,6 +74,16 @@ export interface Mission {
   fromDesire?: boolean;
 }
 
+/** 脅威に襲われて負った傷の困りごと。since は、癒えないうちの最初に襲われたティック */
+export interface AttackTrouble {
+  kind: 'attacked';
+  since: number;
+  askedHelp?: boolean;
+}
+
+/** 助けを求められる困りごと：課題か、襲われて負った傷 */
+export type Trouble = Mission | AttackTrouble;
+
 export const MISSION_LABELS: Record<MissionKind, string> = {
   food_security: '数日分の食費を蓄える',
   gloves: '亜鉛手袋を手に入れる',
@@ -80,6 +93,8 @@ export const MISSION_LABELS: Record<MissionKind, string> = {
   salt_cure: '塩化を治す診療代を工面する',
   clear_mind: '霧水で濁りを晴らす',
 };
+
+export const TROUBLE_LABELS: Record<Trouble['kind'], string> = { ...MISSION_LABELS, attacked: '脅威に襲われて負った傷を癒す' };
 
 /** 診療代（サービスの料金）。物品の値段は売り手と買い手の売り買いで決まる（Trade） */
 export const SALT_CURE_FEE = 3;
@@ -247,8 +262,14 @@ function raiseHelpVoice(state: SimulationWorldState, a: WorldAgent, detail: stri
   return { heard, answered, went: rushToVoice(state, a, heard) };
 }
 
-/** ④ 助けを求める（1つの課題に1度だけ。介入者の「助けを呼ぶ」も同じ印 askedHelp を使うので、自分の番の声と合わせて1度） */
-export function callForHelp(state: SimulationWorldState, a: WorldAgent, m: Mission): HelpVoice {
+/** あと何拍たてば、この困りごとで助けを求められるか（0 なら求められる）。民も介入者も STUCK_TICKS だけ待つ */
+export const helpWait = (state: SimulationWorldState, t: Trouble): number => Math.max(0, t.since + STUCK_TICKS - state.tick);
+
+/** 自分の番で声を上げるか。手で動かしている人が声を上げるかは、プレイヤーが決める（PlayerActs の「助けを呼ぶ」） */
+const callsByItself = (state: SimulationWorldState, a: WorldAgent, t: Trouble): boolean => !t.askedHelp && helpWait(state, t) === 0 && a.id !== state.players.manualId;
+
+/** ④ 助けを求める（1つの困りごとに1度だけ。介入者の「助けを呼ぶ」も同じ印 askedHelp を使う） */
+export function callForHelp(state: SimulationWorldState, a: WorldAgent, m: Trouble): HelpVoice {
   m.askedHelp = true;
   const voice = raiseHelpVoice(state, a, m.kind);
   const { answered } = voice;
@@ -261,20 +282,20 @@ export function callForHelp(state: SimulationWorldState, a: WorldAgent, m: Missi
   return voice;
 }
 
-function logSos(state: SimulationWorldState, a: WorldAgent, m: Mission, helper: WorldAgent | null): void {
+function logSos(state: SimulationWorldState, a: WorldAgent, m: Trouble, helper: WorldAgent | null): void {
   if (state.tick - state.missionStats.lastSosLogTick < SOS_LOG_INTERVAL) return;
   state.missionStats.lastSosLogTick = state.tick;
   const who = `#${a.id}`;
   if (helper) {
     appendWorldLog(
       state,
-      `🤝【助け合い】${who}が「${MISSION_LABELS[m.kind]}」に行き詰まって助けを求め、思いの近い#${helper.id}が塩貨を分けました。`,
+      `🤝【助け合い】${who}が「${TROUBLE_LABELS[m.kind]}」に行き詰まって助けを求め、思いの近い#${helper.id}が塩貨を分けました。`,
       'text-teal-300'
     );
   } else {
     appendWorldLog(
       state,
-      `🆘【助けを求める声】${who}は「${MISSION_LABELS[m.kind]}」に行き詰まり、骨笛で助けを求めましたが、応える者はいませんでした。`,
+      `🆘【助けを求める声】${who}は「${TROUBLE_LABELS[m.kind]}」に行き詰まり、骨笛で助けを求めましたが、応える者はいませんでした。`,
       'text-orange-300'
     );
   }
@@ -358,7 +379,7 @@ function advanceMission(state: SimulationWorldState, a: WorldAgent, m: Mission):
   }
 
   // 行き詰まったら一度だけ助けを求める。それでも果たせないまま期限が来たら課題は消える
-  if (state.tick - m.since >= STUCK_TICKS && !m.askedHelp) {
+  if (callsByItself(state, a, m)) {
     // 受け取った量は呼び手の不足に合わせていない（VoiceResponder）。食費・診療代の課題は本人の手持ちが目標に届いた時だけ果たす
     if (callForHelp(state, a, m).answered && (m.kind === 'food_security' || m.kind === 'salt_cure' ? a.wealth >= m.target : tryBuy(state, a, m.kind))) {
       finish(true);
@@ -383,14 +404,31 @@ export function processMissions(state: SimulationWorldState, rng: SeededRandom):
   }
 }
 
+/** 傷が癒えたとみなす体力の欠け。塩化の課題（saltLevel < 25 で要らなくなる）・治療の対象になる傷（Medicine の 0.25 の帯域）と同じ線 */
+const WOUND_HEALED_LACK = 25;
+
+/**
+ * 襲われて負った傷の困りごとの見直し：手当てを受けた（Medicine が襲われた印 lastThreatHitTick を消す）か、体力の欠けが戻れば消える。
+ * 癒えないまま STUCK_TICKS たてば、課題と同じく1度だけ助けを求める。読むのは本人の体だけ
+ */
+function reviewAttacked(state: SimulationWorldState, a: WorldAgent, t: AttackTrouble): void {
+  if (a.lastThreatHitTick < t.since || 100 - a.energy < WOUND_HEALED_LACK) {
+    delete a.attacked;
+    return;
+  }
+  if (callsByItself(state, a, t)) callForHelp(state, a, t);
+}
+
 /** 一人の課題を見直して進める */
 function reviewMission(state: SimulationWorldState, a: WorldAgent, rng: SeededRandom): void {
   {
     if (!isAdultCitizen(a)) {
       a.mission = null;
+      if (a.attacked) delete a.attacked;
       return;
     }
     wearItems(a, rng);
+    if (a.attacked) reviewAttacked(state, a, a.attacked);
 
     if (a.mission && isMissionObsolete(state, a, a.mission)) {
       a.mission = null;

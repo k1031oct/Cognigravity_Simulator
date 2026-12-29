@@ -306,6 +306,10 @@ export class WorldAgent {
   /** 信念型ミッション（BeliefMissions）と、次の課題までの溜まり */
   public beliefMission: BeliefMission | null = null;
   public zealCharge = 0;
+  /** 脅威に襲われて負った傷の困りごと（MissionSystem.reviewAttacked。襲われていない・癒えた人はキーを持たない） */
+  declare public attacked?: import('../engine/MissionSystem').AttackTrouble;
+  /** 介入者だけ：画面で選んだ、声に出す言葉（選んでいなければキーを持たず、母語で話す。LanguageTypes.voiceLang） */
+  declare public playerLang?: LangId;
   /** 最後に自然の脅威から傷を受けたティック */
   public lastThreatHitTick = -9999;
   /** 最後に紛争・脅威で傷を負ったティック（医療の「傷」の判定。Medicine） */

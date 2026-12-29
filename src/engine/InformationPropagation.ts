@@ -20,10 +20,10 @@
 
 import { noteContactSource } from './CopresenceMeter';
 import { tellWant } from './JobDemand';
-import { LANG_SHORT, highestSkillLang, speaksNoWords, understanding } from '../models/LanguageTypes';
+import { LANG_SHORT, highestSkillLang, speaksNoWords, understanding, voiceLang } from '../models/LanguageTypes';
 import { bumpUpbringing } from './Upbringing';
 import { langOf } from '../models/WorldAgent';
-import { hearLanguage, mediateTalk, voiceLang } from './Languages';
+import { hearLanguage, mediateTalk } from './Languages';
 import { noteContact } from './Relations';
 import { guessOf, hearVoice, seeSign, speechCue } from './WInference';
 import { noteWI } from './WInferenceMeter';
@@ -287,8 +287,8 @@ export function utter(
   const sent: InformationPacket = code ? { ...packet, x: speaker.x, y: speaker.y, detail: code } : packet;
   const mistLoss = 1 - def.mistNoise * mistOf(speaker, env) * (close ? 0.5 : 1);
   const spoken = isLanguageChannel(channel);
-  // 民は母語。介入者だけは、覚えて実用水準に達した相手の言葉で、その割合だけ話せる（Languages.voiceLang）
-  const { lang, level } = voiceLang(state, speaker, range);
+  // 民は母語。介入者だけは、覚えて実用水準に達した言葉を画面で選んで、その割合だけ話せる（LanguageTypes.voiceLang）
+  const { lang, level } = voiceLang(speaker);
   for (const l of nearbyAgents(state, speaker.x, speaker.y, range)) {
     if (l === speaker || !isInformationAgent(l)) continue;
     if (Math.abs(l.x - speaker.x) > range || Math.abs(l.y - speaker.y) > range) continue;

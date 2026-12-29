@@ -17,7 +17,7 @@ import { insertPlayer, moveManual, placeManual, placeNearby, setManual } from '.
 import { orderAct, tellable, troubleOf } from '../../src/engine/PlayerActs';
 import type { PlayerOrder, PlayerPolicy, TellTopic } from '../../src/models/PlayerTypes';
 import { WorldAgent, langOf } from '../../src/models/WorldAgent';
-import { voiceLang } from '../../src/engine/Languages';
+import { voiceLang } from '../../src/models/LanguageTypes';
 import { callForHelp } from '../../src/engine/MissionSystem';
 import { walkTo } from '../../src/engine/space/Barriers';
 import { guessOf } from '../../src/engine/WInference';
@@ -96,7 +96,7 @@ if (mode === 'goods') {
     if (up.length > 0 || way) console.log(`拍 ${s.tick} ${up.length > 0 ? `増えた ${up.map((k) => `${k} +${(now[k] - (was[k] ?? 0)).toFixed(3)}`).join('・')}` : '増えない'}｜${src || '—'}｜${way}｜食料値 ${a.satiety.toFixed(0)}｜${a.intent}`);
     was = now;
   }
-  console.log(`終わり（拍 ${s.tick}）：${held(a)}。食料値 ${a.satiety.toFixed(1)}・体力 ${a.energy.toFixed(1)}・困りごと ${troubleOf(a)?.label ?? 'なし'}`);
+  console.log(`終わり（拍 ${s.tick}）：${held(a)}。食料値 ${a.satiety.toFixed(1)}・体力 ${a.energy.toFixed(1)}・困りごと ${troubleOf(s, a)?.label ?? 'なし'}`);
   console.log(`増えた分の計：${Object.entries(got).map(([k, v]) => `${k} ${v.toFixed(3)}`).join('・') || 'なし'}`);
 }
 
@@ -171,12 +171,12 @@ if (mode === 'rush' || mode === 'once') {
     const live = hs.filter((x) => s.agents.includes(x));
     const near = live.find((x) => guessOf(x, a.id)) ?? live[0] ?? c;
     placeManual(s, near.x + M(150), near.y);
-    for (let k = 0; k < 70 && !troubleOf(a); k++) stepBeat(e);
+    for (let k = 0; k < 70 && !troubleOf(s, a); k++) stepBeat(e);
     if (live[0]) {
       const o = s.agents.includes(near) ? near : live[0];
       placeManual(s, o.x + M(150), o.y);
     }
-    const t = troubleOf(a);
+    const t = troubleOf(s, a);
     console.log(`${label}：困りごと ${t ? `${t.label}${t.asked ? '（もう求めた）' : ''}` : 'なし'}`);
     const w0 = a.wealth;
     console.log(`  ${act({ kind: 'help' })}（塩貨 ${w0.toFixed(2)}→${a.wealth.toFixed(2)}）`);
@@ -231,7 +231,7 @@ if (mode === 'rush' || mode === 'once') {
     for (let k = 0; k < 6; k++) {
       const h = hs.find((x) => s.agents.includes(x));
       if (h) placeManual(s, h.x + M(5), h.y);
-      const t = troubleOf(a);
+      const t = troubleOf(s, a);
       const w0 = a.wealth;
       console.log(`${k + 1}回目（困りごと ${t?.label ?? 'なし'}）：${act({ kind: 'help' })}`);
       sum += Math.max(0, a.wealth - w0);
@@ -288,7 +288,7 @@ if (mode === 'voice') {
   for (const a of s.agents) {
     if (a.player) continue;
     if (a.langSkill.some((v, l) => l !== langOf(a) && v > 0)) able++;
-    if (voiceLang(s, a, M(30)).lang === langOf(a)) native++;
+    if (voiceLang(a).lang === langOf(a)) native++;
     else other++;
   }
   console.log(`拍 ${s.tick}：民 ${native + other}人のうち、母語で話す ${native}・母語でない言葉で話す ${other}（よその言葉の習熟を持つ民 ${able}人）`);

@@ -8,6 +8,7 @@
 import type { CognitionVector } from './types';
 import type { EventSubject } from './InformationTypes';
 import type { JobId } from '../data/ecologyAndIndustries';
+import type { ProvisionTrip } from '../engine/SelfProvision';
 
 export type PlayerPolicy = 'evangelist' | 'mediator' | 'guardian' | 'pioneer' | 'merchant' | 'recorder' | 'hermit' | 'adventurer';
 
@@ -138,7 +139,9 @@ export type TellTopic = 'threat' | 'vein' | 'event' | 'recipe';
 export type PlayerOrder = { kind: 'tell'; topic: TellTopic } | { kind: 'write' } | { kind: 'dig' } | { kind: 'store' } | { kind: 'build' }
   /** 手渡す。amount は食べ物・塩貨の量（渡す本人が決める。省けば、食べ物は1日分、塩貨は民の親の手渡しと同じ「余り」） */
   | { kind: 'give'; goods: GiveGoods; amount?: number }
-  | { kind: 'help' } | { kind: 'fight' };
+  | { kind: 'help' } | { kind: 'fight' }
+  /** 採る：いまいる場所で自給の一巡りを始める。売り込む：手元の潮珀を、そばの使う人へ売る */
+  | { kind: 'gather' } | { kind: 'sell' };
 
 export type GiveGoods = 'food' | 'coin' | 'gloves';
 export const GIVE_LABELS: Record<GiveGoods, string> = { food: '食べ物', coin: '塩貨', gloves: '手袋' };
@@ -152,6 +155,8 @@ export const PLAYER_ACT_LABELS: Record<PlayerOrder['kind'], string> = {
   give: '手渡す',
   help: '助けを呼ぶ',
   fight: '戦う',
+  gather: '採る',
+  sell: '売り込む',
 };
 export const TELL_TOPIC_LABELS: Record<TellTopic, string> = { event: '出来事', threat: '脅威', vein: '鉱脈', recipe: '作り方' };
 
@@ -181,8 +186,13 @@ export interface PlayerAct {
   trouble?: string;
   went?: number[];
   arrived?: number[];
-  /** 掘った・置いた量 */
+  /** 掘った・置いた・採った・売った量 */
   qty?: number;
+  /** 採っている間だけ持つ：本人の自給の一巡り（a.provision と同じ物）と、頼んだ時にもう採れていた量 */
+  trip?: ProvisionTrip;
+  gotBefore?: number;
+  /** 売り込みで成った売り買い（相手・渡した潮珀・受け取った塩貨と食べ物） */
+  deals?: { toId: number; qty: number; coin: number; food: number }[];
   /** 置いた蓄えと、そこから取られた回数 */
   storeId?: number;
   takesBefore?: number;

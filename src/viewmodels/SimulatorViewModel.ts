@@ -11,7 +11,8 @@ import { WorldConfigRepository as ConfigRepoClass } from '../repositories/WorldC
 import { SimulationHistoryRepository as HistoryRepoClass } from '../repositories/SimulationHistoryRepository';
 import { insertPlayer, interventionMetrics, manualAgent, moveManual, placeNearby, setManual, type InterventionMetrics } from '../engine/PlayerCharacters';
 import { PLAYER_ACT_LABELS, POLICIES, type PlayerOrder, type PlayerPolicy } from '../models/PlayerTypes';
-import { aroundPlayer, troubleOf, orderAct, tellable, type Nearest } from '../engine/PlayerActs';
+import { aroundPlayer, choosePlayerLang, troubleOf, orderAct, tellable, type Nearest } from '../engine/PlayerActs';
+import { speakableLangs, voiceLang, type LangId } from '../models/LanguageTypes';
 import { ticksBeforeBeat } from '../engine/ParkedMotion';
 import { BEAT_SECONDS } from '../data/timeScale';
 import {
@@ -363,12 +364,18 @@ export class SimulatorViewModel {
   }
 
   /** 手動の人の、行いの様子（手動の人がいなければ null） */
-  public actStatus(): { id: number; waiting: number; can: Record<'event' | 'threat' | 'vein' | 'recipe', boolean>; energy: number; hearers: number; nearest: Nearest | null; trouble: { label: string; asked: boolean } | null } | null {
+  public actStatus(): { id: number; waiting: number; can: Record<'event' | 'threat' | 'vein' | 'recipe', boolean>; energy: number; hearers: number; nearest: Nearest | null; trouble: ReturnType<typeof troubleOf>; voice: LangId; speaks: LangId[] } | null {
     const world = this.engine.getState();
     const a = manualAgent(world);
     if (!a) return null;
     const can = { event: !!tellable(world, a, 'event'), threat: !!tellable(world, a, 'threat'), vein: !!tellable(world, a, 'vein'), recipe: !!tellable(world, a, 'recipe') };
-    return { id: a.id, energy: a.energy, waiting: world.players.orders?.length ?? 0, can, trouble: troubleOf(a), ...aroundPlayer(world, a) };
+    return { id: a.id, energy: a.energy, waiting: world.players.orders?.length ?? 0, can, trouble: troubleOf(world, a), voice: voiceLang(a).lang, speaks: speakableLangs(a), ...aroundPlayer(world, a) };
+  }
+
+  /** 手動の人の話す言葉を選ぶ（話せる言葉だけ。世界は進めない） */
+  public choosePlayerLang(lang: LangId): void {
+    const a = manualAgent(this.engine.getState());
+    if (a && !choosePlayerLang(a, lang)) this.notifyToast('その言葉は、まだ話せるほど覚えていません');
   }
 
   /** 画面を今の世界の状態で描き直す（世界は変えない。検査用の進行の後など） */

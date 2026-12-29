@@ -640,13 +640,14 @@ function accepts(state: SimulationWorldState, b: WorldAgent, o: WorldAgent, kind
 /**
  * 手元の原料を、その原料を使う人へ売り込む（docs/self-provisioning-work-round-fix-spec-2026-12-14.md 2章）。
  * 相手は売り手のそば（売り買いの届く範囲）にいて、その原料を仕事で使う人だけ。塩貨で折り合えば売り、相手に塩貨がなく
- * 売り手が食料を要るなら、相手の余りの食料と交換する。売れた・交換した量を返す
+ * 売り手が食料を要るなら、相手の余りの食料と交換する。売れた・交換した量を返す。
+ * 介入者の「売り込む」（PlayerActs）も同じ計算を通る。kinds は売り込む品（民はすべての原料）、onDeal は成った売り買いを呼び手へ知らせるだけ
  */
-export function offerHeldRaw(state: SimulationWorldState, s: WorldAgent): number {
+export function offerHeldRaw(state: SimulationWorldState, s: WorldAgent, kinds: readonly RawKind[] = RAW_KINDS, onDeal?: (b: WorldAgent, qty: number, coin: number, food: number) => void): number {
   if (s.spatial.trapped) return 0;
   const r = tradeReach(state);
   let moved = 0;
-  for (const kind of RAW_KINDS) {
+  for (const kind of kinds) {
     let stock = sellable(s, kind);
     if (stock < 0.5) continue;
     const buyers: WorldAgent[] = [];
@@ -681,6 +682,7 @@ export function offerHeldRaw(state: SimulationWorldState, s: WorldAgent): number
             noteFlow(state, kind, 'sold', qty);
             noteFlow(state, kind, 'traded_coin', paid);
             noteCausal(state, `barter:${kind}:売り込んで売れた`);
+            onDeal?.(b, qty, paid, 0);
             stock -= qty;
             moved += qty;
             continue;
@@ -697,6 +699,7 @@ export function offerHeldRaw(state: SimulationWorldState, s: WorldAgent): number
           takeGood(s.larder, kind, qty);
           b.larder[kind] += qty;
           noteBarter(state, s, b, kind, qty, food, '原料を食料と交換した');
+          onDeal?.(b, qty, 0, food);
           stock -= qty;
           moved += qty;
           continue;

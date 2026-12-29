@@ -34,7 +34,7 @@ const simple: PlayerOrder = kind === 'give' ? { kind, goods: (goodsB ?? 'food') 
 const insertAt = Number(insertA);
 const end = Number(endA);
 const times = Number(timesA);
-const POLICY: Record<PlayerOrder['kind'], PlayerPolicy> = { tell: 'evangelist', write: 'recorder', dig: 'pioneer', store: 'merchant', build: 'pioneer', give: 'merchant', help: 'merchant', fight: 'adventurer' };
+const POLICY: Record<PlayerOrder['kind'], PlayerPolicy> = { tell: 'evangelist', write: 'recorder', dig: 'pioneer', store: 'merchant', build: 'pioneer', give: 'merchant', help: 'merchant', fight: 'adventurer', gather: 'recorder', sell: 'pioneer' };
 
 const make = (): SimulationEngine => new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), seed);
 const worlds = [make(), make()] as const;
