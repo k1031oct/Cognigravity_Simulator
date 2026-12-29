@@ -109,5 +109,5 @@ zip はこの作業のセッションに添付した。フォルダごと展開�
 - モデル運用：実装・検証・報告を1つのセッションで行った。`CLAUDE.md` の「主作業は Sonnet」に沿った切り替え、委譲、相談役への相談はしていない。`docs/delegation/` は今もリポジトリにない
 - 検査 `scripts/playerVerification.ts` は、伝道者が W を寄せる・守護者が締め出しを消す・調停者が三言語を話す、を正しい動きとして確かめていた。決定に合わせて「書き換えない」「初めから話せない」の確認に変えた
 - 変更ファイル：`src/engine` の `PlayerActs`・`PlayerCharacters`・`ThreatReaction`・`MissionSystem`・`ParentHandOff`・`InformationSituations`・`TradeLedger`・`SimulationEngine`、`src/models/PlayerTypes`、`SimulatorViewModel`、`SimulatorView`、`index.html`、`DATA_FLOW.md`、`scripts/playerVerification.ts`、`scripts/intervention/`（`checkSix.ts` は新規）
-- 完了通知メール：まだ送っていない（終わり次第、ここへ書く）
+- 完了通知メール：送れなかった。Gmail プラグインの送信を1回試したが、認証の接続エラー（`Incompatible auth server: does not support dynamic client registration`）になった。ほかの手段では送っていない
 - 生の出力：[2026-12-29-player-intervention-six/](2026-12-29-player-intervention-six/)
