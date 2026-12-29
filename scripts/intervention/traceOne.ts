@@ -68,6 +68,8 @@ const views: Record<string, (a: WorldAgent) => unknown> = {
   手元: (a) => [a.larder.food, a.wealth, a.spatial.amber],
   位置: (a) => [a.x, a.y],
 };
+/** 人ごとに、もう一方の世界と初めて違った拍（中身の種類ごと） */
+const firstDiff = new Map<number, Record<string, number>>();
 function diff(): { ids: number[]; what: Record<string, number>; only: number; movedM: number } {
   const other = new Map(idle.getState().agents.map((a) => [a.id, a]));
   const ids: number[] = [];
@@ -86,6 +88,9 @@ function diff(): { ids: number[]; what: Record<string, number>; only: number; mo
     for (const [k, f] of Object.entries(views)) {
       if (JSON.stringify(f(a)) === JSON.stringify(f(b))) continue;
       what[k] = (what[k] ?? 0) + 1;
+      const f0 = firstDiff.get(a.id) ?? {};
+      f0[k] ??= acted.getState().tick;
+      firstDiff.set(a.id, f0);
       d = true;
     }
     if (d) ids.push(a.id);
@@ -144,6 +149,9 @@ for (let t = insertAt; t < end; t++) {
     console.log(`拍 ${s.tick}：${last.kind} ${last.ok ? '成' : '否'}「${last.note}」 聞き手 [${last.direct}]`);
     if (first < 0) first = s.tick;
   }
+  // 初めて違った拍を取りこぼさないよう、行いの後は毎拍突き合わせる（表示は間引く）
+  const shownBeat = s.tick - first < 6 || (s.tick - first) % 20 === 0 || t === end - 1;
+  if (first > 0 && !shownBeat) diff();
   if (first > 0 && (s.tick - first < 6 || (s.tick - first) % 20 === 0 || t === end - 1)) {
     const d = diff();
     const lineage = d.ids.filter((id) => acts.some((x) => x.direct.includes(id))).length;
@@ -159,5 +167,26 @@ const pick = (w: SimulationEngine): unknown => {
   const s = w.getState();
   return { ...interventionMetrics(s), orgs: s.organizations.length, renownTop: Object.entries(s.renown).sort((a, b) => b[1].value - a[1].value).slice(0, 3).map(([k, v]) => `${k}:${v.value}`), chronicle: s.chronicleEntries.map((e) => `${e.birthTick}:${e.rawName}`), dug: s.space.stats.dugWork, stores: s.space.stores.list.length, hash: stateHash(s).slice(0, 12) };
 };
+// 年代記の食い違い：片方の世界にだけある項目の、語られている人と起点の行い
+const keyOf = (e: SimulationWorldState['chronicleEntries'][number]): string => `${e.subjectKind}${e.subjectId}`;
+for (const [label, w, o] of [['行いありだけ', acted, idle], ['行いなしだけ', idle, acted]] as const) {
+  const have = new Set(o.getState().chronicleEntries.map(keyOf));
+  for (const e of w.getState().chronicleEntries) {
+    if (have.has(keyOf(e))) continue;
+    const id = e.subjectId;
+    const other = o.getState().agents.find((a) => a.id === id);
+    const me = w.getState().agents.find((a) => a.id === id);
+    console.log(
+      `年代記・${label}：${e.birthTick}拍 ${e.fullName}（${e.subjectKind}#${id}）起点「${e.originDeed}」${e.originTick}拍。本人が初めて違った拍 ${JSON.stringify(firstDiff.get(id) ?? null)}、親 [${me ? [me.motherId, me.fatherId] : '不在'}]、もう一方の世界に同じ番号の人 ${other ? 'いる' : 'いない'}、もう一方の世界での語る人 ${o.getState().renown[`p${id}`]?.value ?? 0}`
+    );
+  }
+}
+{
+  // 違いの広がり：記憶・W が初めて違った人の数を、行いからの拍で並べる
+  for (const k of ['記憶', 'W']) {
+    const beats = [...firstDiff.entries()].filter(([, v]) => v[k] !== undefined).map(([id, v]) => [v[k] - first, id]).sort((p, q) => p[0] - q[0]);
+    console.log(`${k}が初めて違った順（行いからの拍:番号）：${beats.slice(0, 24).map(([b, id]) => `${b}:#${id}`).join(' ')}（計 ${beats.length}人）`);
+  }
+}
 console.log('行いなし', JSON.stringify(pick(idle)));
 console.log('行いあり', JSON.stringify(pick(acted)));

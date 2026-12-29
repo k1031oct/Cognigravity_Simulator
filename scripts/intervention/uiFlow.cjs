@@ -62,14 +62,30 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     await page.keyboard.up('w');
   }
   res.moved = (await world()).at;
-  // 相手のそばへ（2D の「地図で置く」と同じ入口の値を、検査用に直接は触らず、いまの位置のまま行う）
-  res.beat1 = await beats('#btn-beat-1');
+  // ソフトウェア描画では 3D のまま進めるととても遅いので、拍を進める間は 2D の地図に戻す（手動操作と行いの行は残る）
+  await click('#btn-view-3d');
+  res.actRow2d = await page.isVisible('#act-row');
+  // 投入したばかりの人は、まだ何も見聞きしていない。語れる話ができるまで（最大12拍）1拍ずつ待ち、語る直前に近い人のそばへ立つ
+  res.waited = [];
+  for (let k = 0; k < 12; k++) {
+    res.waited.push(await beats('#btn-beat-1'));
+    if (await page.$('#act-row [data-topic]:not([disabled])')) break;
+  }
+  await page.evaluate(() => {
+    const s = window.__cgInspect.state();
+    const me = s.agents.find((x) => x.id === s.players.manualId);
+    const o = s.agents.filter((x) => x !== me).reduce((p, q) => (Math.hypot(q.x - me.x, q.y - me.y) < Math.hypot(p.x - me.x, p.y - me.y) ? q : p));
+    me.x = o.x + 2 / s.scale.sizeM;
+    me.y = o.y;
+  });
   res.tellable = await page.$$eval('#act-row [data-topic]', (bs) => bs.map((b) => [b.textContent, !b.disabled]));
-  await click('#act-row [data-act="store"]');
   const topic = await page.$('#act-row [data-topic]:not([disabled])');
   if (topic) await topic.click();
+  await click('#act-row [data-act="store"]');
   await click('#act-row [data-act="write"]');
   res.queued = (await world()).orders;
+  res.toast = await page.textContent('#ticker');
+  res.actsNow = (await world()).acts.length;
   await beats('#btn-beat-1');
   res.afterOne = (await world()).acts.map((a) => [a.tick, a.kind, a.ok, a.note]);
   await shot('2-act');
