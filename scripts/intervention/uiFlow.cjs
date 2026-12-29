@@ -95,7 +95,10 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await click('#act-row [data-act="write"]');
   // 手渡す・助けを呼ぶ・戦う（1拍に1つずつ、下の20拍の間に行われる）
   for (const sel of ['[data-goods="food"]', '[data-goods="coin"]', '[data-goods="gloves"]', '[data-act="fight"]']) await click(`#act-row ${sel}`);
-  // 助けを呼ぶのは、困りごとを抱えていて、まだ求めていない時だけ押せる
+  // 話す言葉の選び口・採る・売り込む
+  res.langs = await page.$$eval('#act-lang option', (os) => os.map((o) => [o.textContent, !o.disabled, o.selected]));
+  for (const k of ['gather', 'sell']) await click(`#act-row [data-act="${k}"]`);
+  // 助けを呼ぶのは、困りごとに行き詰まって（民と同じ拍数だけ待って）から、まだ求めていない時だけ押せる
   res.helpEnabled = await page.$eval('#act-row [data-act="help"]', (b) => !b.disabled);
   if (res.helpEnabled) await click('#act-row [data-act="help"]');
   res.queued = (await world()).orders;
