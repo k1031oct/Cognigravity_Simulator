@@ -135,7 +135,8 @@ export class WorldCanvasRenderer {
     const show = (k: FilterKey): boolean => filter.has(k);
     const dpr = window.devicePixelRatio || 1;
     const w = Math.max(300, this.container.clientWidth || 600);
-    const h = Math.max(300, this.container.clientHeight || 460);
+    // 高さは枠のとおりに描く（下限を置くと、低い枠で絵が縦に縮む）。460 は枠の高さがまだ取れない時の仮の値
+    const h = this.container.clientHeight || 460;
 
     if (this.canvas.width !== Math.floor(w * dpr) || this.canvas.height !== Math.floor(h * dpr)) {
       this.canvas.width = Math.floor(w * dpr);
