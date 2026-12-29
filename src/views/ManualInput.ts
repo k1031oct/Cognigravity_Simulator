@@ -2,6 +2,7 @@
  * 手動確認モードの入力（docs/player-manual-inspection-and-screenshot-spec-2026-12-13.md）
  *
  * WASD・矢印キー・仮想スティックから、カメラの水平方向を基準にした前後左右の入力（前 f・右 r、長さは 1 まで）を作る。
+ * 2D の地図では、同じキーと同じ速さで、画面の上を前として歩く（上下の入力とスティックは 3D の視点だけ）。
  * 斜めでも速度を増やさない（長さ 1 に収める）。通常 1.2 m/秒、高速（Shift か「高速」ボタン）30 m/秒。
  * Space・上ボタン（跳ぶ・水中で上昇）と Ctrl・C・下ボタン（しゃがむ・水中で下降）は上下の入力として別に持ち、onVertical へ渡す。
  * 文字入力中はキーを受けない。画面から離れた時・入力が取り消された時は押したままの入力を解く。
@@ -71,7 +72,9 @@ export class ManualInput {
     downEl: HTMLElement,
     /** 動かしてよいか（手動対象をプレイヤー視点で見ている間だけ） */
     private readonly active: () => boolean,
-    /** カメラの水平の向き（ラジアン。x の正が 0、y の正が π/2） */
+    /** 2D の地図でキーで歩かせてよいか（手動対象がいて、地図を見ている間だけ） */
+    private readonly mapActive: () => boolean,
+    /** 前の向き（ラジアン。x の正が 0、y の正が π/2）。3D はカメラの水平の向き、2D の地図は画面の上 */
     private readonly yaw: () => number | null,
     /** 動かす量（m。x の正・y の正） */
     private readonly onMove: (dxM: number, dyM: number) => void,
@@ -92,7 +95,9 @@ export class ManualInput {
         this.kick();
         return;
       }
-      if (!(e.code in KEYS) || isTyping(e.target) || !this.active()) return;
+      if (!(e.code in KEYS) || isTyping(e.target) || !this.canWalk()) return;
+      // 地図では、一覧の選択などほかで使ったキーと、Ctrl・Meta・Alt を伴うキー（保存・戻るなど）は受けない
+      if (!this.active() && (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey)) return;
       e.preventDefault();
       this.held.add(e.code);
       this.kick();
@@ -176,6 +181,11 @@ export class ManualInput {
     }
   }
 
+  /** 水平に動かしてよいか（3D の視点か、2D の地図） */
+  private canWalk(): boolean {
+    return this.active() || this.mapActive();
+  }
+
   private endStick(): void {
     this.stickPointer = null;
     this.stick = null;
@@ -248,7 +258,7 @@ export class ManualInput {
   private moveBy(dt: number): void {
     const { f, r } = this.intent();
     const yaw = this.yaw();
-    if ((f === 0 && r === 0) || yaw === null || !this.active()) return;
+    if ((f === 0 && r === 0) || yaw === null || !this.canWalk()) return;
     const mps = this.fast() ? MANUAL_FAST_MPS : MANUAL_WALK_MPS;
     const d = ManualInput.displacement(yaw, f, r, mps, dt);
     this.log.seconds += dt;
@@ -264,7 +274,7 @@ export class ManualInput {
       const now = performance.now();
       const dt = Math.min(MAX_DT, (now - this.lastAt) / 1000);
       this.lastAt = now;
-      if (!this.active()) this.releaseAll();
+      if (!this.canWalk()) this.releaseAll();
       const { f, r } = this.intent();
       const level = f === 0 && r === 0 && this.held.size === 0 && !this.stick;
       const upright = this.vheld.size === 0 && this.pads.up.size === 0 && this.pads.down.size === 0 && !this.jumpLatch && !this.busy;

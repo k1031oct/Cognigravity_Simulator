@@ -9,7 +9,7 @@
  *   建てる     → Exposure.buildDwellingAt（いまいる場所に、手の届く帯の材で）
  *   手渡す     → 民の親から子への手渡し（ParentHandOff・ChildVoiceHandOff）と同じ移転：見えていて AT_VENUE_M の内にいる相手へ、
  *                本人の手元から減った分だけ相手の手元が増える。身に着けた手袋は渡さず、手元の細工物だけ。記録は両者の handOffs
- *   助けを呼ぶ → MissionSystem.callForHelp（民の助けを求める声。本人の困りごと（課題・襲われて負った傷）1つに1度だけで、民と同じ長さを待つ。塩貨を分けるか・駆けつけるかは、聞き取った人の状態と推量で決まる）
+ *   助けを呼ぶ → MissionSystem.callForHelp（民の助けを求める声。本人の困りごと（課題・脅威に襲われたこと）1つに1度だけで、課題では民と同じ長さを待ち、襲われた時は待たない。塩貨を分けるか・駆けつけるかは、聞き取った人の状態と推量で決まる）
  *   採る       → SelfProvision.provisionHere（民の自給の一巡りを、いまいる場所で始める。拍ごとの採れる量・枯渇・引き上げる条件は民と同じ）
  *   売り込む   → Trade.offerHeldRaw（民が集まり場で潮珀を売り込むのと同じ計算。売れるのは住まいへ持ち帰った潮珀だけで、相手は、その原料を
  *                仕事で使っているのが見えている人だけ）
@@ -95,13 +95,13 @@ export interface Nearest {
   lang: LangId;
 }
 
-/** 助けを求める困りごと：課題と襲われて負った傷のうち、まだ求めていないもの、その中では先に呼べるもの（同じなら傷） */
+/** 助けを求める困りごと：課題と脅威に襲われたことのうち、まだ求めていないもの、その中では先に呼べるもの（同じなら襲われたこと） */
 function troubleToAsk(state: SimulationWorldState, a: WorldAgent): Trouble | null {
   const ts = [a.attacked, a.mission].filter((t): t is Trouble => !!t);
   return ts.length === 0 ? null : ts.reduce((p, q) => (!!q.askedHelp !== !!p.askedHelp ? (p.askedHelp ? q : p) : helpWait(state, q) < helpWait(state, p) ? q : p));
 }
 
-/** 画面の表示用：いま抱えている困りごとと、もう助けを求めたか、あと何拍で呼べるか（民と同じ長さを待つ） */
+/** 画面の表示用：いま抱えている困りごとと、もう助けを求めたか、あと何拍で呼べるか（民と同じ） */
 export function troubleOf(state: SimulationWorldState, a: WorldAgent): { label: string; asked: boolean; wait: number } | null {
   const t = troubleToAsk(state, a);
   return t && { label: TROUBLE_LABELS[t.kind], asked: !!t.askedHelp, wait: helpWait(state, t) };
@@ -292,7 +292,7 @@ function give(state: SimulationWorldState, a: WorldAgent, goods: GiveGoods, amou
 }
 
 function help(state: SimulationWorldState, a: WorldAgent, act: PlayerAct): void {
-  // 民と同じく、本人の抱えている困りごとについて、行き詰まって（STUCK_TICKS たって）から1度だけ
+  // 民と同じく、本人の抱えている困りごとについて、1度だけ（課題は行き詰まって STUCK_TICKS たってから、襲われた時はすぐ。helpWait）
   const m = troubleToAsk(state, a);
   if (!m) {
     act.note = '助けを求める困りごとを抱えていない';

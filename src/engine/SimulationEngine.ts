@@ -58,7 +58,7 @@ import { processUnsold } from './Trade';
 import { processWorkRounds } from './WorkRounds';
 import { processEstates } from './Inheritance';
 import { processGreatCrystal } from './GreatCrystal';
-import { processMissions } from './MissionSystem';
+import { processAttacked, processMissions } from './MissionSystem';
 import { moveThreats, processThreats } from './ThreatSystem';
 import { stepVoiceRush } from './VoiceRush';
 import { advanceBody, moveAgentFor } from '../models/AgentMotion';
@@ -334,6 +334,8 @@ export class SimulationEngine {
     processParentHandOff(state);
     // 飢えで体が削られ始めた未成年の子が、自分で助けを求める声を上げる。聞き取り知覚した親が余りの塩貨を渡す（ChildVoice。判断15）
     processChildVoices(state);
+    // 脅威に襲われた人が、大人も子も、待たずに1度だけ助けを求める。脅威を見失えばその困りごとは終わる（MissionSystem）
+    processAttacked(state);
     processMissions(state, rng);
     // 個体の id 引き（医療・学習・概念で使う。このティックの繁殖より前の顔ぶれ）
     const byId = new Map<number, WorldAgent>();

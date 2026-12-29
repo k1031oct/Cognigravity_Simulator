@@ -14,8 +14,8 @@
  *        破綻は反抗思想（rebellion）に変わる：破綻の瞬間に +5、さらに最近の破綻率に応じて見直しごとに溜まる
  *        （どちらも × (1 − 同調性)）。反抗思想は塩一揆・反逆者化・襲撃の火種になる。
  *
- * 課題とは別に、脅威に襲われて負った傷も、助けを求める困りごとになる（2026-12-29 の決定。reviewAttacked）。待つ長さ（STUCK_TICKS）・
- * 1つの困りごとに1度・声の道は課題と同じ。課題の座は取らず、果たせなかった不満も残さない。
+ * 課題とは別に、脅威に襲われたことも、助けを求める困りごとになる（2026-12-29 の決定。processAttacked）。1つの困りごとに1度・声の道は課題と同じ。
+ * 違いは、待たずに呼べること・子どもも呼ぶこと・脅威を見失えば（傷が残っていても）終わること。課題の座は取らず、果たせなかった不満も残さない。
  *
  * 物品は作り手の手元にあり、近くの作り手と塩貨で売り買いする。市場はなく、値段は言い値と付け値の釣り合いで成る（Trade）。代金は売り手へ直接渡る。
  *   手袋・防護具（量産品・工房の作り手）：塩貨の溶解を抑える・毒を防ぐ
@@ -35,6 +35,7 @@ import type { WorldAgent } from '../models/WorldAgent';
 import type { SeededRandom } from '../utils/prng';
 import type { JobId } from '../data/ecologyAndIndustries';
 import { getJobDefinition } from '../data/ecologyAndIndustries';
+import { TOPIC_DEFINITIONS } from '../data/informationChannels';
 import { clamp } from '../utils/math';
 import { useOwn } from './OwnedStock';
 import { purchasedFoodShare } from './FoodMarket';
@@ -74,14 +75,14 @@ export interface Mission {
   fromDesire?: boolean;
 }
 
-/** 脅威に襲われて負った傷の困りごと。since は、癒えないうちの最初に襲われたティック */
+/** 脅威に襲われた困りごと。since は、脅威を見失わないうちの最初に襲われたティック */
 export interface AttackTrouble {
   kind: 'attacked';
   since: number;
   askedHelp?: boolean;
 }
 
-/** 助けを求められる困りごと：課題か、襲われて負った傷 */
+/** 助けを求められる困りごと：課題か、脅威に襲われたこと */
 export type Trouble = Mission | AttackTrouble;
 
 export const MISSION_LABELS: Record<MissionKind, string> = {
@@ -94,7 +95,7 @@ export const MISSION_LABELS: Record<MissionKind, string> = {
   clear_mind: '霧水で濁りを晴らす',
 };
 
-export const TROUBLE_LABELS: Record<Trouble['kind'], string> = { ...MISSION_LABELS, attacked: '脅威に襲われて負った傷を癒す' };
+export const TROUBLE_LABELS: Record<Trouble['kind'], string> = { ...MISSION_LABELS, attacked: '襲ってきた脅威から身を守る' };
 
 /** 診療代（サービスの料金）。物品の値段は売り手と買い手の売り買いで決まる（Trade） */
 export const SALT_CURE_FEE = 3;
@@ -262,8 +263,8 @@ function raiseHelpVoice(state: SimulationWorldState, a: WorldAgent, detail: stri
   return { heard, answered, went: rushToVoice(state, a, heard) };
 }
 
-/** あと何拍たてば、この困りごとで助けを求められるか（0 なら求められる）。民も介入者も STUCK_TICKS だけ待つ */
-export const helpWait = (state: SimulationWorldState, t: Trouble): number => Math.max(0, t.since + STUCK_TICKS - state.tick);
+/** あと何拍たてば、この困りごとで助けを求められるか（0 なら求められる）。民も介入者も、課題では STUCK_TICKS だけ待ち、脅威に襲われた時は待たない */
+export const helpWait = (state: SimulationWorldState, t: Trouble): number => (t.kind === 'attacked' ? 0 : Math.max(0, t.since + STUCK_TICKS - state.tick));
 
 /** 自分の番で声を上げるか。手で動かしている人が声を上げるかは、プレイヤーが決める（PlayerActs の「助けを呼ぶ」） */
 const callsByItself = (state: SimulationWorldState, a: WorldAgent, t: Trouble): boolean => !t.askedHelp && helpWait(state, t) === 0 && a.id !== state.players.manualId;
@@ -404,19 +405,29 @@ export function processMissions(state: SimulationWorldState, rng: SeededRandom):
   }
 }
 
-/** 傷が癒えたとみなす体力の欠け。塩化の課題（saltLevel < 25 で要らなくなる）・治療の対象になる傷（Medicine の 0.25 の帯域）と同じ線 */
-const WOUND_HEALED_LACK = 25;
+/**
+ * 脅威を見失ったか：最後に襲われた・知覚した（目か耳。ThreatReaction の threatSeen）拍から、脅威の目撃の記憶が古びる長さ（TOPIC_DEFINITIONS）が過ぎた。
+ * 読むのは本人が知りえたことだけ（脅威が今どこにいるか・人から聞いた噂・傷の残りは読まない）
+ */
+const lostThreat = (state: SimulationWorldState, a: WorldAgent, t: AttackTrouble): boolean =>
+  state.tick - Math.max(t.since, a.lastThreatHitTick, a.spatial.threatSeen) > TOPIC_DEFINITIONS.threat.memoryTicks;
 
 /**
- * 襲われて負った傷の困りごとの見直し：手当てを受けた（Medicine が襲われた印 lastThreatHitTick を消す）か、体力の欠けが戻れば消える。
- * 癒えないまま STUCK_TICKS たてば、課題と同じく1度だけ助けを求める。読むのは本人の体だけ
+ * 毎拍：襲われた困りごと。脅威を見失えば終わり（再び襲われれば新しい困りごと。ThreatSystem.hitPrey）、まだ助けを求めていなければ、
+ * 待たずに1度だけ声を上げる。大人も子どもも同じ（子の飢えの声 ChildVoice も毎拍・待ちなし）
  */
-function reviewAttacked(state: SimulationWorldState, a: WorldAgent, t: AttackTrouble): void {
-  if (a.lastThreatHitTick < t.since || 100 - a.energy < WOUND_HEALED_LACK) {
-    delete a.attacked;
-    return;
+export function processAttacked(state: SimulationWorldState): void {
+  for (const a of state.agents) {
+    const t = a.attacked;
+    if (!t) continue;
+    if (!isSocialBeing(a) || lostThreat(state, a, t)) {
+      delete a.attacked;
+      continue;
+    }
+    if (!callsByItself(state, a, t)) continue;
+    if (state.hasLocalEconomies) withAgentEconomyScoped(state, a, () => callForHelp(state, a, t));
+    else callForHelp(state, a, t);
   }
-  if (callsByItself(state, a, t)) callForHelp(state, a, t);
 }
 
 /** 一人の課題を見直して進める */
@@ -424,11 +435,9 @@ function reviewMission(state: SimulationWorldState, a: WorldAgent, rng: SeededRa
   {
     if (!isAdultCitizen(a)) {
       a.mission = null;
-      if (a.attacked) delete a.attacked;
       return;
     }
     wearItems(a, rng);
-    if (a.attacked) reviewAttacked(state, a, a.attacked);
 
     if (a.mission && isMissionObsolete(state, a, a.mission)) {
       a.mission = null;
