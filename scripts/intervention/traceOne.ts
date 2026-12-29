@@ -3,7 +3,7 @@
  * 片方だけで行いを頼む。拍ごとに個体を突き合わせ、最初に違いが出た人・違いの中身・広がりを出す。
  * 2つの世界は行いの拍まで完全に同じなので、違いはすべて行いから始まる。src の振る舞いには触らない（読むだけ）。
  *
- * 使い方: npx tsx scripts/intervention/traceOne.ts <シード> <tell|write|dig|store|build> <投入の拍> <終わりの拍> [行いの回数=1]
+ * 使い方: npx tsx scripts/intervention/traceOne.ts <シード> <tell|write|dig|store|build|give:food|give:coin|give:gloves|help|fight> <投入の拍> <終わりの拍> [行いの回数=1]
  */
 import { WorldConfigRepository } from '../../src/repositories/WorldConfigRepository';
 import { SimulationHistoryRepository } from '../../src/repositories/SimulationHistoryRepository';
@@ -12,13 +12,12 @@ import { insertPlayer, interventionMetrics, placeManual, setManual } from '../..
 import { memoryWorthRecording } from '../../src/engine/RecordedMedia';
 import { SPEAK_INTERVAL } from '../../src/engine/InformationPropagation';
 import { orderAct, tellable } from '../../src/engine/PlayerActs';
-import type { PlayerOrder, PlayerPolicy, TellTopic } from '../../src/models/PlayerTypes';
+import type { GiveGoods, PlayerOrder, PlayerPolicy, TellTopic } from '../../src/models/PlayerTypes';
 import type { SimulationWorldState } from '../../src/models/WorldState';
 import type { WorldAgent } from '../../src/models/WorldAgent';
 import { langOf } from '../../src/models/WorldAgent';
 import { LANG_SHORT } from '../../src/models/LanguageTypes';
 import { digTideLimit } from '../../src/models/HumanBehavior';
-import { nearestInLevels } from '../../src/models/Geography';
 import { metersToNorm } from '../../src/data/worldScale';
 import { infoDistance } from '../../src/data/informationChannels';
 import { computeEnvClocks } from '../../src/models/WorldState';
@@ -29,11 +28,13 @@ import { stepBeat } from '../timescale/clock';
 declare const process: { argv: string[] };
 const [seedA, kindA, insertA, endA, timesA = '1'] = process.argv.slice(2);
 const seed = Number(seedA);
-const kind = kindA as PlayerOrder['kind'];
+const [kindB, goodsB] = kindA.split(':');
+const kind = kindB as PlayerOrder['kind'];
+const simple: PlayerOrder = kind === 'give' ? { kind, goods: (goodsB ?? 'food') as GiveGoods } : ({ kind } as PlayerOrder);
 const insertAt = Number(insertA);
 const end = Number(endA);
 const times = Number(timesA);
-const POLICY: Record<PlayerOrder['kind'], PlayerPolicy> = { tell: 'evangelist', write: 'recorder', dig: 'pioneer', store: 'merchant', build: 'pioneer' };
+const POLICY: Record<PlayerOrder['kind'], PlayerPolicy> = { tell: 'evangelist', write: 'recorder', dig: 'pioneer', store: 'merchant', build: 'pioneer', give: 'merchant', help: 'merchant', fight: 'adventurer' };
 
 const make = (): SimulationEngine => new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), seed);
 const worlds = [make(), make()] as const;
@@ -49,12 +50,17 @@ function spot(s: SimulationWorldState): { x: number; y: number } {
     const n = [...s.shiohakuNodes].sort((p, q) => q.value - p.value)[0];
     return { x: n.x, y: n.y };
   }
+  // 戦うなら、いま出ている脅威のうち人にいちばん近いもののそば
+  if (kind === 'fight' && s.threats.length > 0) {
+    const far = (t: { x: number; y: number }): number => Math.min(...s.agents.filter((a) => !a.player).map((a) => Math.hypot(a.x - t.x, a.y - t.y)));
+    const t = s.threats.reduce((p, q) => (far(q) < far(p) ? q : p));
+    return { x: t.x + metersToNorm(s.scale, 2), y: t.y };
+  }
   const r = metersToNorm(s.scale, 15);
   const heard = new Set((s.players.acts ?? []).flatMap((x) => x.direct));
-  // 投入できるのは人の住める段なので、そこから 1km 以内にいる人だけを相手にする
-  const near = s.agents.filter((a) => !a.player && Math.hypot(nearestInLevels(a.x, a.y, 0.34, 0.6).x - a.x, nearestInLevels(a.x, a.y, 0.34, 0.6).y - a.y) < metersToNorm(s.scale, 1000));
+  const near = s.agents.filter((a) => !a.player);
   const score = (a: WorldAgent): number =>
-    kind === 'store' ? -a.satiety : near.filter((o) => !heard.has(o.id) && Math.hypot(o.x - a.x, o.y - a.y) <= r).length;
+    kind === 'store' || kind === 'give' ? -a.satiety : near.filter((o) => !heard.has(o.id) && Math.hypot(o.x - a.x, o.y - a.y) <= r).length;
   const best = near.reduce((p, q) => (score(q) > score(p) ? q : p));
   return { x: best.x + metersToNorm(s.scale, 2), y: best.y };
 }
@@ -68,6 +74,8 @@ const views: Record<string, (a: WorldAgent) => unknown> = {
   手元: (a) => [a.larder.food, a.wealth, a.spatial.amber],
   位置: (a) => [a.x, a.y],
 };
+/** 行いの後、最初に違いの出た人の、種類ごとの最初の1人（どの道で届いたかを読むため） */
+const firstOf = new Map<string, string>();
 /** 人ごとに、もう一方の世界と初めて違った拍（中身の種類ごと） */
 const firstDiff = new Map<number, Record<string, number>>();
 function diff(): { ids: number[]; what: Record<string, number>; only: number; movedM: number } {
@@ -90,6 +98,13 @@ function diff(): { ids: number[]; what: Record<string, number>; only: number; mo
       what[k] = (what[k] ?? 0) + 1;
       const f0 = firstDiff.get(a.id) ?? {};
       f0[k] ??= acted.getState().tick;
+      if (!firstOf.has(k)) {
+        const s = acted.getState();
+        const me = player(s);
+        const act = s.players.acts?.[0];
+        const m = (x: { x: number; y: number }): number => Math.round(Math.hypot(a.x - x.x, a.y - x.y) * s.scale.sizeM);
+        firstOf.set(k, `拍 ${s.tick} #${a.id}（${a.species}・${a.intent}／行いなし：${b.intent}）介入者から ${m(me)}m・行いの場所から ${act ? m(act) : '—'}m。あり ${JSON.stringify(f(a)).slice(0, 400)} なし ${JSON.stringify(f(b)).slice(0, 400)}`);
+      }
       firstDiff.set(a.id, f0);
       d = true;
     }
@@ -131,7 +146,7 @@ for (let t = insertAt; t < end; t++) {
       if (memoryWorthRecording(s, me)) order = { kind };
     } else if (kind === 'dig') {
       if (computeEnvClocks(s).tideLevel < digTideLimit(me) - 0.05) order = { kind };
-    } else order = { kind };
+    } else if (kind !== 'fight' || s.threats.some((x) => !x.retreating)) order = simple;
   }
   if (order) {
     if (first < 0) same = `${stateHash(idle.getState()) === stateHash(s)}`;
@@ -160,8 +175,15 @@ for (let t = insertAt; t < end; t++) {
   }
 }
 console.log(`行いの直前まで2つの世界のハッシュが同じ：${same}`);
+for (const [k, v] of firstOf) console.log(`最初に違った ${k}：${v}`);
+{
+  // 書いた記録を読んで知った人と、その人たちから先へ人づてに知った人
+  const s = acted.getState();
+  const w = (s.players.acts ?? []).find((x) => x.kind === 'write' && x.rootId !== undefined);
+  if (w) for (const a of s.agents) for (const m of [...a.eventMemories, ...Object.values(a.knownMemories)]) if (m && m.packet.rootId === w.rootId) console.log(`書いた話を覚えている人 #${a.id}（${a.species}）：${m.via}・拍 ${m.heardTick}・正確さ ${m.fidelity.toFixed(2)}`);
+}
 for (const act of acted.getState().players.acts ?? []) {
-  console.log(JSON.stringify({ tick: act.tick, kind: act.kind, ok: act.ok, topic: act.topic, knewBefore: act.knewBefore?.length, direct: act.direct.length, reached: act.reached.length, chronicle: act.chronicle, qty: act.qty, taken: act.taken }));
+  console.log(JSON.stringify({ tick: act.tick, kind: act.kind, ok: act.ok, topic: act.topic, knewBefore: act.knewBefore?.length, direct: act.direct.length, reached: act.reached.length, chronicle: act.chronicle, goods: act.goods, energy: act.energy, wounded: act.wounded, qty: act.qty, taken: act.taken }));
 }
 const pick = (w: SimulationEngine): unknown => {
   const s = w.getState();

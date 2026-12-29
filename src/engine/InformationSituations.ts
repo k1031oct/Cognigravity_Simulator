@@ -201,6 +201,16 @@ export function processInformation(state: SimulationWorldState, env: EnvClocks):
   processRecordedMedia(state, env);
 }
 
+/** 本人のいちばん伝えたい記憶を、いま一度だけ語る（介入者の伝道者。ふだんの会話と同じ選び方・同じ発話）。意味が取れた者を返す */
+export function speakOwn(state: SimulationWorldState, a: WorldAgent): WorldAgent[] {
+  const channel = channelFor(a);
+  const m = memoryToShare(state, a, channel);
+  if (!m) return [];
+  const heard = utter(state, computeEnvClocks(state), a, m.packet, m.fidelity, channel);
+  if (m.packet.topic === 'event') noteToldEvent(state, m as EventMemory);
+  return heard;
+}
+
 /** ⑦ 助けを求める声（MissionSystem の ④）。意味が取れた者を返す */
 export function broadcastSos(state: SimulationWorldState, a: WorldAgent, detail: string): WorldAgent[] {
   const env = computeEnvClocks(state);

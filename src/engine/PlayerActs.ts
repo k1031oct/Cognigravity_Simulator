@@ -7,6 +7,10 @@
  *   掘る       → HumanBehavior.mineVein（人間の採掘と同じ計算。鉱脈が減り、穴・洞窟・粗い場に跡が残る）
  *   食べ物を置く → space/FoodStores.depositHere（その場にいて気づいた人だけが、腹の減った時に食べる）
  *   建てる     → Exposure.buildDwellingAt（いまいる場所に、手の届く帯の材で）
+ *   手渡す     → 民の親から子への手渡し（ParentHandOff・ChildVoiceHandOff）と同じ移転：見えていて AT_VENUE_M の内にいる相手へ、
+ *                本人の手元から減った分だけ相手の手元が増える。身に着けた手袋は渡さず、手元の細工物だけ。記録は両者の handOffs
+ *   助けを呼ぶ → MissionSystem.raiseHelpVoice（民の助けを求める声。応えるかは、聞き取った人の余りと推量で決まる）
+ *   戦う       → ThreatReaction（次の拍に、戦う民と同じ応じ方をする。打つ強さも、脅威から受ける傷も民と同じ）
  *
  * いつ：頼まれた行いは待ち行列に入り、次の Tick の初めに、その時の位置で行う（拍まで待つと、相手が歩いて離れてしまう）。
  *       ほかの人の行いが拍ごとに1回なのに合わせて、1拍に1つまで。語る間隔は、ほかの人のふだんの会話と同じ SPEAK_INTERVAL。
@@ -20,7 +24,7 @@ import type { SimulationWorldState } from '../models/WorldState';
 import type { WorldAgent } from '../models/WorldAgent';
 import type { EnvClocks } from '../models/types';
 import type { EventMemory, KnownMemory } from '../models/InformationTypes';
-import { PLAYER_ACT_LABELS, type PlayerAct, type PlayerOrder, type TellTopic } from '../models/PlayerTypes';
+import { GIVE_LABELS, PLAYER_ACT_LABELS, type GiveGoods, type PlayerAct, type PlayerOrder, type TellTopic } from '../models/PlayerTypes';
 import { digTideLimit, mineVein } from '../models/HumanBehavior';
 import { SeededRandom } from '../utils/prng';
 import { infoDistance } from '../data/informationChannels';
@@ -38,6 +42,16 @@ import { startRound } from './WorkRounds';
 import { veinsInSight } from './VeinSight';
 import { perceivesPerson } from './InterpreterSense';
 import { manualAgent } from './PlayerCharacters';
+import { raiseHelpVoice } from './MissionSystem';
+import { coinKeepOf, glovesShortOf, recordHandOff } from './ParentHandOff';
+import { dispose } from './WorkRounds';
+import { isAt } from './Venues';
+import { isSocialBeing } from '../models/SpeciesSociety';
+import { langOf } from '../models/WorldAgent';
+import { understanding } from '../models/LanguageTypes';
+import { FOOD_ITEMS } from '../data/foodItems';
+import { addFood } from '../models/EcosystemGrid';
+import { THREAT_DEFINITIONS, type ThreatKind } from '../data/threats';
 
 /** 人間が鉱脈に着いたとみなす近さ（HumanBehavior の採掘と同じ） */
 const AT_VEIN = 0.04;
@@ -58,8 +72,16 @@ export function tellable(state: SimulationWorldState, a: WorldAgent, topic: Tell
   return usableMemory(state, m, UNDERSTAND_FIDELITY) ? m : null;
 }
 
+/** いちばん近い人と、言葉の通じ方（mine：本人が相手の言葉をわかる割合、theirs：相手が本人の言葉をわかる割合） */
+export interface Nearest {
+  id: number;
+  meters: number;
+  mine: number;
+  theirs: number;
+}
+
 /** 画面の表示用：いま声の届く所にいる人の数と、本人が姿を捉えているいちばん近い人（読むだけ。聞き取れるかは言葉・霧・濁りで決まる） */
-export function aroundPlayer(state: SimulationWorldState, a: WorldAgent): { hearers: number; nearest: { id: number; meters: number } | null } {
+export function aroundPlayer(state: SimulationWorldState, a: WorldAgent): { hearers: number; nearest: Nearest | null } {
   const range = transmissionRange(state, channelFor(a), a, computeEnvClocks(state));
   let hearers = 0;
   let near: WorldAgent | null = null;
@@ -73,7 +95,7 @@ export function aroundPlayer(state: SimulationWorldState, a: WorldAgent): { hear
       near = o;
     }
   }
-  return { hearers, nearest: near ? { id: near.id, meters: best * state.scale.sizeM } : null };
+  return { hearers, nearest: near ? { id: near.id, meters: best * state.scale.sizeM, mine: understanding(a, langOf(near)), theirs: understanding(near, langOf(a)) } : null };
 }
 
 /* ─────────────── 行う ─────────────── */
@@ -177,6 +199,108 @@ function build(state: SimulationWorldState, a: WorldAgent, act: PlayerAct): void
   act.note = 'ここに住まいを建てた';
 }
 
+/** 手渡せる相手：本人に見えていて、手の届く場（AT_VENUE_M）にいる、いちばん近い人 */
+function receiverOf(state: SimulationWorldState, a: WorldAgent): WorldAgent | null {
+  let best: WorldAgent | null = null;
+  let bd = Infinity;
+  for (const o of state.agents) {
+    if (o === a || !isSocialBeing(o) || !isAt(state, o, a)) continue;
+    const d = Math.hypot(o.x - a.x, o.y - a.y);
+    if (d < bd && perceivesPerson(state, a, o)) {
+      bd = d;
+      best = o;
+    }
+  }
+  return best;
+}
+
+function give(state: SimulationWorldState, a: WorldAgent, goods: GiveGoods, amount: number | undefined, act: PlayerAct): void {
+  act.goods = goods;
+  const o = receiverOf(state, a);
+  if (!o) {
+    act.note = '手の届く所に、渡せる人がいない';
+    return;
+  }
+  const asked = amount !== undefined && Number.isFinite(amount) ? Math.max(0, amount) : undefined;
+  let given = 0;
+  if (goods === 'food') {
+    let left = Math.min(foodHeld(a), asked ?? personalDailyFoodNeed(a));
+    // 置く時（FoodStores.depositHere）と同じく、長く持つ物から渡す
+    for (let i = FOOD_ITEMS.length - 1; i >= 0 && left > 1e-9; i--) {
+      const id = FOOD_ITEMS[i].id;
+      const take = Math.min(a.larder.food[id], left);
+      if (take <= 0) continue;
+      a.larder.food[id] -= take;
+      addFood(o.larder, id, take);
+      left -= take;
+      given += take;
+    }
+    dispose(state, a, 'food', given, 'given');
+    if (given <= 1e-9) act.note = '渡せる食べ物を持っていない';
+  } else if (goods === 'coin') {
+    given = Math.min(a.wealth, asked ?? Math.max(0, a.wealth - coinKeepOf(state, a)));
+    if (given <= 1e-9) act.note = a.wealth > 0 ? '渡せる余りの塩貨がない' : '塩貨を持っていない';
+    else {
+      // 贈る側の支出・受ける側の稼ぎには数えない（ChildVoiceHandOff と同じ）
+      a.wealth -= given;
+      a.dayExemptLoss += given;
+      o.wealth += given;
+      o.dayExemptLoss -= given;
+    }
+  } else if (a.larder.wares < 1) act.note = '手元に余りの手袋がない（身に着けた手袋は渡さない）';
+  else if (!glovesShortOf(o)) act.note = `#${o.id} はもう手袋を持っている`;
+  else {
+    a.larder.wares -= 1;
+    dispose(state, a, 'wares', 1, 'given');
+    o.hasGloves = true;
+    given = 1;
+  }
+  if (given <= 1e-9) return;
+  recordHandOff(state, a, o, goods, given);
+  act.ok = true;
+  act.qty = given;
+  act.direct = [o.id];
+  act.note = `#${o.id} に${GIVE_LABELS[goods]}を ${goods === 'gloves' ? '1つ' : given.toFixed(2)} 渡した`;
+}
+
+function help(state: SimulationWorldState, a: WorldAgent, act: PlayerAct): void {
+  const { heard, answered } = raiseHelpVoice(state, a, PLAYER_ACT_LABELS.help);
+  act.direct = heard.map((o) => o.id);
+  act.ok = heard.length > 0;
+  act.note = !act.ok ? '声を聞き取った人がいなかった' : answered ? `${heard.length}人が聞き取り、#${answered.helper.id} が塩貨を ${answered.amount.toFixed(2)} 分けた` : `${heard.length}人が聞き取ったが、応える人はいなかった`;
+}
+
+/** 戦うと決める。応じるのは次の拍（ThreatReaction）で、結果は observePlayerActs が書く */
+function fight(state: SimulationWorldState, a: WorldAgent, act: PlayerAct): void {
+  if (a.workCapacity <= 0) {
+    act.note = '閉じ込められていて戦えない';
+    return;
+  }
+  act.energy = [a.energy, a.energy];
+  act.note = '構えた（次の拍に、見えている脅威へ応じる）';
+  state.players.fight = { agentId: a.id, actId: act.id };
+}
+
+/** 拍の終わり：戦った結果を記す */
+function settleFight(state: SimulationWorldState): void {
+  const f = state.players.fight;
+  if (!f) return;
+  delete state.players.fight;
+  const act = state.players.acts?.find((x) => x.id === f.actId);
+  const a = state.agents.find((x) => x.id === f.agentId);
+  if (!act || !a) return;
+  act.energy = [act.energy?.[0] ?? a.energy, a.energy];
+  act.wounded = a.lastThreatHitTick >= act.tick;
+  act.ok = !!f.struck;
+  const body = `体力 ${act.energy[0].toFixed(0)}→${act.energy[1].toFixed(0)}${act.wounded ? '、傷を負った' : ''}`;
+  act.note = f.struck
+    ? `${THREAT_DEFINITIONS[f.struck.kind as ThreatKind].label}と戦い、${f.struck.harm.toFixed(2)} 削った（${body}）`
+    : f.seenM !== undefined
+      ? `見えている脅威に手が届かなかった（${Math.round(f.seenM)}m。${body}）`
+      : '見えている脅威がいなかった';
+  appendWorldLog(state, `🧭【介入】#${a.id}（${PLAYER_ACT_LABELS.fight}）：${act.note}。`, act.ok ? 'text-fuchsia-300' : 'text-slate-400');
+}
+
 /** Tick の初め：待っている行いを1つ行う。頼まれていなければ何もしない */
 export function processPlayerActs(state: SimulationWorldState, env: EnvClocks): void {
   const orders = state.players.orders;
@@ -192,7 +316,7 @@ export function processPlayerActs(state: SimulationWorldState, env: EnvClocks): 
   // 1拍に1つまで（掘る量・体力の費えなどは、既存の仕組みが拍1つ分として決めている）
   if (acts.some((x) => x.agentId === a.id && x.tick === state.tick)) return;
   // 声を出す間隔は、ほかの人のふだんの会話と同じ
-  if (order.kind === 'tell' && acts.some((x) => x.kind === 'tell' && x.agentId === a.id && state.tick - x.tick < SPEAK_INTERVAL)) return;
+  if ((order.kind === 'tell' || order.kind === 'help') && acts.some((x) => (x.kind === 'tell' || x.kind === 'help') && x.agentId === a.id && state.tick - x.tick < SPEAK_INTERVAL)) return;
   orders.shift();
   const act: PlayerAct = { id: acts.length + 1, tick: state.tick, agentId: a.id, kind: order.kind, x: a.x, y: a.y, ok: false, note: '', direct: [], reached: [], chronicle: [] };
   switch (order.kind) {
@@ -211,6 +335,15 @@ export function processPlayerActs(state: SimulationWorldState, env: EnvClocks): 
     case 'build':
       build(state, a, act);
       break;
+    case 'give':
+      give(state, a, order.goods, order.amount, act);
+      break;
+    case 'help':
+      help(state, a, act);
+      break;
+    case 'fight':
+      fight(state, a, act);
+      break;
   }
   acts.push(act);
   appendWorldLog(state, `🧭【介入】#${a.id}（${PLAYER_ACT_LABELS[act.kind]}）：${act.note}。`, act.ok ? 'text-fuchsia-300' : 'text-slate-400');
@@ -226,6 +359,7 @@ export function processPlayerActs(state: SimulationWorldState, env: EnvClocks): 
  * 前後の関係を示すだけで、「介入のせいで起きた」とは言い切らない（介入しなかった世界との比較は画面の「比較」と scripts/intervention）
  */
 export function observePlayerActs(state: SimulationWorldState): void {
+  settleFight(state);
   const acts = state.players.acts;
   if (!acts || acts.length === 0) return;
   for (const act of acts) {

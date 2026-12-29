@@ -15,7 +15,7 @@ import type { RecordsViewModel } from '../viewmodels/RecordsViewModel';
 import type { SimulatorUiState } from '../state/SimulatorUiState';
 import type { RecordsTab } from '../state/RecordsUiState';
 import type { DisplayFilter } from '../state/DisplayFilter';
-import { POLICIES, type PlayerOrder, type TellTopic } from '../models/PlayerTypes';
+import { POLICIES, type GiveGoods, type PlayerOrder, type TellTopic } from '../models/PlayerTypes';
 import { OBSERVE_SPEED } from '../viewmodels/SimulatorViewModel';
 import { WorldCanvasRenderer } from './WorldCanvasRenderer';
 import { WorldRenderer3D } from './WorldRenderer3D';
@@ -192,7 +192,11 @@ export class SimulatorView {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
       if (!b) return;
       const kind = b.dataset.act as PlayerOrder['kind'];
-      this.viewModel.orderAct(kind === 'tell' ? { kind, topic: b.dataset.topic as TellTopic } : { kind });
+      if (kind === 'tell') this.viewModel.orderAct({ kind, topic: b.dataset.topic as TellTopic });
+      else if (kind === 'give') {
+        const goods = b.dataset.goods as GiveGoods;
+        this.viewModel.orderAct(goods === 'coin' ? { kind, goods, amount: Number(($('act-coin') as HTMLInputElement).value) || 0 } : { kind, goods });
+      } else this.viewModel.orderAct({ kind });
     });
     $('btn-beat-1').addEventListener('click', () => this.viewModel.advanceBeats(1));
     $('btn-beat-20').addEventListener('click', () => this.viewModel.advanceBeats(20));
@@ -440,8 +444,9 @@ export class SimulatorView {
     $('act-row').classList.toggle('hidden', st === null);
     if (!st) return;
     for (const b of $('act-row').querySelectorAll<HTMLButtonElement>('[data-topic]')) b.disabled = !st.can[b.dataset.topic as TellTopic];
-    const near = st.nearest ? `・近い人 #${st.nearest.id} ${Math.round(st.nearest.meters)}m` : '・見える所に人はいない';
-    $('act-info').textContent = `声の届く所 ${st.hearers}人${near}${st.waiting > 0 ? `・待ち ${st.waiting}` : ''}`;
+    const pct = (v: number): string => `${Math.round(v * 100)}%`;
+    const near = st.nearest ? `・近い人 #${st.nearest.id} ${Math.round(st.nearest.meters)}m（言葉：聞いてわかる ${pct(st.nearest.mine)}・話して通じる ${pct(st.nearest.theirs)}）` : '・見える所に人はいない';
+    $('act-info').textContent = `体力 ${Math.round(st.energy)}・声の届く所 ${st.hearers}人${near}${st.waiting > 0 ? `・待ち ${st.waiting}` : ''}`;
   }
 
   /** 手動対象をプレイヤー視点で見ている間だけ、入力で動かす */

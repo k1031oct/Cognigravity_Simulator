@@ -47,9 +47,12 @@ export function isDefender(a: WorldAgent): boolean {
   return a.workCapacity > 0 && (a.job === 'mercenary' || a.hasWeapon || isHunter(a));
 }
 
+/** 介入者が、この拍に戦うと決めた（engine/PlayerActs）。応じ方・打つ強さ・受ける傷は、戦う民と同じ */
+const choseToFight = (state: SimulationWorldState, a: WorldAgent): boolean => state.players.fight?.agentId === a.id && a.workCapacity > 0;
+
 /** 向かって戦うか：戦う者・襲撃を決めた者・飢えて狩る者（獲物になる脅威＝肉のあるもの） */
 function engages(state: SimulationWorldState, a: WorldAgent, meat: number): { engage: boolean; action: ThreatAction } {
-  const defender = isDefender(a) || a.spatial.raidUntil > state.tick;
+  const defender = isDefender(a) || a.spatial.raidUntil > state.tick || choseToFight(state, a);
   const hunting = hunts(a) && !isDefender(a) && meat > 0;
   return { engage: defender || hunting, action: defender ? '防衛' : '狩り' };
 }
@@ -72,7 +75,7 @@ export function reactToThreats(state: SimulationWorldState, prey: WorldAgent[], 
     const list = seen.get(a);
     if (list) {
       a.spatial.threatSeen = state.tick;
-      const chaser = hunts(a) || isDefender(a);
+      const chaser = hunts(a) || isDefender(a) || choseToFight(state, a);
       for (const s of list) {
         // 退く脅威は追わない。ただし狩る者・戦う者は、傷ついて退く獲物を追って仕留めにかかる
         if (s.t.retreating && !(chaser && s.t.wounded)) continue;
@@ -103,6 +106,9 @@ function reactToSeen(state: SimulationWorldState, a: WorldAgent, vis: SeenThreat
   const nearest = vis.t;
   const nd = vis.d;
   const def = THREAT_DEFINITIONS[nearest.kind];
+  // 介入の跡（読むだけ。判断には使わない）
+  const fight = choseToFight(state, a) ? state.players.fight! : null;
+  if (fight) fight.seenM = nd * state.scale.sizeM;
   const hunting = hunts(a) && !isDefender(a);
   if (hunting && nearest.kind !== 'memory_jelly' && def.meat > 0 && (a.id + state.tick) % 24 === 0) state.threatEncounters.hunts[a.species]++;
   if (nd < GUIDE_RADIUS && tryGuide(state, a, nearest)) return;
@@ -114,7 +120,9 @@ function reactToSeen(state: SimulationWorldState, a: WorldAgent, vis: SeenThreat
       setReaction(state, a, { x: nearest.x, y: nearest.y, mode: 'approach', stop: CONTACT * 0.5, kind: '見えている脅威', action });
       noteReactionTarget(state, a, vis.by);
     } else {
-      nearest.hp -= 0.6 * a.combatPower * (a.job === 'mercenary' ? 1.5 : 1) * (a.hasWeapon ? 1.5 : 1);
+      const harm = 0.6 * a.combatPower * (a.job === 'mercenary' ? 1.5 : 1) * (a.hasWeapon ? 1.5 : 1);
+      nearest.hp -= harm;
+      if (fight) fight.struck = { kind: nearest.kind, harm };
       nearest.lastHitBy = a.id;
     }
   } else if (nd < FLEE_RADIUS) {

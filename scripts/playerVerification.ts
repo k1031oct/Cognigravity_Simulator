@@ -2,8 +2,8 @@
  * プレイヤーキャラクターの投入の場面検証（docs/necessities-commerce-spec-2026-12-11.md 8章）
  *
  * - 投入した人は方針の W・職を持ち、年を取らず倒れず、毎日方針に沿った行き先へ向かい続ける（単発の目的ではない）
- * - S が信頼度として働く：伝道者は S の高い人の W だけを寄せ、守護者は信頼する人だけを締め出しから守る
- * - 調停者は三言語を話し、開拓者は人の住む所から離れて住まいを構える
+ * - 方針の行いは、ほかの人の W・恨み・濁り・住まい・締め出しを直接書き換えない（2026-12-29 の決定）
+ * - 調停者も初めから言葉は通じず、開拓者は人の住む所から離れて住まいを構える
  * - 方針ごとに NPC との S の平均が違う（W の偏りで組める相手が変わる）
  * - 同じシード・同じ投入は同じ結果になり（決定性）、介入なしのベースラインと同じ指標で比べられる
  */
@@ -11,7 +11,6 @@
 import { createInitialWorldState, type SimulationWorldState } from '../src/models/WorldState';
 import { WorldAgent } from '../src/models/WorldAgent';
 import { SeededRandom } from '../src/utils/prng';
-import { calcAffinity } from '../src/utils/math';
 import type { CognitionVector } from '../src/models/types';
 import type { Territory } from '../src/models/TerritoryTypes';
 import { POLICIES, POLICY_ORDER } from '../src/models/PlayerTypes';
@@ -48,23 +47,24 @@ function toDay(state: SimulationWorldState): void {
 }
 
 function scenes(): string {
-  // 伝道者：S の高い人だけが寄る
+  // 方針の行い：1生活日の行いで、周りの人の W・恨み・濁り・住まいがどれも変わらない（伝道者は語る記憶を持たせていないので声も出ない）
   const state = createInitialWorldState(11);
   state.agents = [];
   const rng = new SeededRandom(11);
-  const believer = npc(state, rng, 0.5, 0.45, [0.2, 0.6, 0.1, 0.4]);
-  const doubter = npc(state, rng, 0.5005, 0.45, [0.1, -0.6, 0.6, -0.4]);
-  const ev = insertPlayer(state, 'evangelist', { x: 0.5, y: 0.45 });
-  ev.x = 0.5;
-  ev.y = 0.45;
-  const b0 = calcAffinity(ev.w, believer.w);
-  const d0 = [...doubter.w];
+  const folk = [npc(state, rng, 0.5, 0.45, [0.2, 0.6, 0.1, 0.4]), npc(state, rng, 0.5005, 0.45, [0.1, -0.6, 0.6, -0.4])];
+  for (const o of folk) {
+    o.grudgeUntil = 1e6;
+    o.noise = 50;
+  }
+  const seen = (): string => JSON.stringify(folk.map((o) => [o.w, o.grudgeUntil, o.noise, o.homeX, o.homeY]));
+  const before = seen();
+  const ps = (['evangelist', 'mediator', 'guardian', 'pioneer', 'hermit'] as const).map((p) => insertPlayer(state, p, { x: 0.5, y: 0.45 }));
   toDay(state);
-  assert(calcAffinity(ev.w, believer.w) > b0, '伝道者が信頼する人（S が高い人）の W を寄せません');
-  assert(doubter.w.every((v, i) => v === d0[i]), '伝道者が信頼しない人（S が低い人）まで寄せています');
+  assert(seen() === before, '方針の行いが、周りの人の W・恨み・濁り・住まいを直接書き換えています');
+  const ev = ps[0];
   assert(ev.task?.kind === 'player' && ev.job === POLICIES.evangelist.job, '伝道者が方針の行き先と職を持ちません');
 
-  // 守護者：信頼する人を締め出しから守る（敵意のある地元の締め出しを、守護者がそばにいると受けない）
+  // 守護者：そばにいても、敵意のある地元の締め出しは消えない（締め出しの判断は地元の人のもの）
   const s2 = createInitialWorldState(12);
   s2.agents = [];
   s2.territories = [];
@@ -95,17 +95,17 @@ function scenes(): string {
     s2.tick++;
     if (crossDealBlocked(s2, outsider, host, 'food')) blockedGuarded++;
   }
-  assert(blockedAlone > 0 && blockedGuarded === 0, `守護者が信頼する人を締め出しから守りません（${blockedAlone}→${blockedGuarded}）`);
+  assert(blockedAlone > 0 && blockedGuarded > 0, `守護者がそばにいると締め出しが消えています（${blockedAlone}→${blockedGuarded}）`);
 
-  // 調停者は三言語を話す。開拓者は人の住む所から離れて住まいを構える
+  // 調停者は初めから三言語を話せない。開拓者は人の住む所から離れて住まいを構える
   const med = insertPlayer(s2, 'mediator', { x: 0.5, y: 0.45 });
-  assert([1, 2, 3].every((l) => isPractical(med, l as 1 | 2 | 3)), '調停者が三言語を話しません');
+  assert(med.langSkill.every((v) => v === 0) && [1, 2, 3].filter((l) => isPractical(med, l as 1 | 2 | 3)).length === 1, '調停者が初めから母語以外を話せます');
   const pio = insertPlayer(s2, 'pioneer', { x: 0.3, y: 0.45 });
   toDay(s2);
   const dMin = Math.min(...s2.territories.map((t) => Math.hypot(t.x - pio.homeX, t.y - pio.homeY)));
   const far = metersToNorm(s2.scale, 1500);
   assert(dMin >= far, `開拓者が人の住む所から離れて住まいを構えません（${((dMin / far) * 1500).toFixed(0)}m）`);
-  return `伝道者が寄せた人 S ${b0.toFixed(3)}→${calcAffinity(ev.w, believer.w).toFixed(3)}（S の低い人は動かず）、守護者のそばの締め出し ${blockedAlone}/40→${blockedGuarded}/40、調停者は三言語、開拓者は領域から ${((dMin / far) * 1500).toFixed(0)}m に住まい`;
+  return `5方針の1生活日で周りの人の W・恨み・濁り・住まいは変わらず、締め出しは守護者なし ${blockedAlone}/40・あり ${blockedGuarded}/40、調停者の習熟は0から、開拓者は領域から ${((dMin / far) * 1500).toFixed(0)}m に住まい`;
 }
 
 /**

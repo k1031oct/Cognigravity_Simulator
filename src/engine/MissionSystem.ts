@@ -221,21 +221,30 @@ function tryBuy(state: SimulationWorldState, a: WorldAgent, kind: MissionKind): 
   return true;
 }
 
-/** ④ 助けを求める。応えた者がいれば塩貨を受け取って true */
-function callForHelp(state: SimulationWorldState, a: WorldAgent, m: Mission): boolean {
+/** 助けを求める声を上げ、聞き取った者の応えを受ける（民の課題の行き詰まりと、介入者の「助けを呼ぶ」が同じ道を通る） */
+export function raiseHelpVoice(state: SimulationWorldState, a: WorldAgent, detail: string): { heard: WorldAgent[]; answered: ReturnType<typeof answerVoice> } {
   // 骨笛の声は霧と水に減衰する。聞き取れた人間だけが応えられる（InformationPropagation）
-  const heard = broadcastSos(state, a, m.kind);
+  const heard = broadcastSos(state, a, detail);
   // 声を聞き取り、子を知覚した親は、子の課題を読まずに自分の余りを手渡す（2026-12-21 判断8・候補B。ChildVoiceHandOff）
   answerChildVoice(state, a, heard);
   // 既存の応え手：呼び手の課題・不足・本物の W を読まず、応え手自身の余りと呼び手についての推量で応える（2026-12-21 判断16。VoiceResponder）
   const answered = answerVoice(state, a, heard);
+  if (answered) {
+    const helper = answered.helper;
+    reportDeed(state, helper, 'rescue', 1, `#${helper.id}が行き詰まった#${a.id}に塩貨を分けた`, {
+      alsoAbout: [{ kind: 'person', id: a.id }],
+    });
+  }
+  return { heard, answered };
+}
+
+/** ④ 助けを求める。応えた者がいれば塩貨を受け取って true */
+function callForHelp(state: SimulationWorldState, a: WorldAgent, m: Mission): boolean {
+  const { answered } = raiseHelpVoice(state, a, m.kind);
   state.missionStats.sos++;
   if (answered) {
     const helper = answered.helper;
     state.missionStats.helped++;
-    reportDeed(state, helper, 'rescue', 1, `#${helper.id}が行き詰まった#${a.id}に塩貨を分けた`, {
-      alsoAbout: [{ kind: 'person', id: a.id }],
-    });
     logSos(state, a, m, helper);
     return true;
   }
