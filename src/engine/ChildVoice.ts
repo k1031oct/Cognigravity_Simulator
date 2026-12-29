@@ -19,6 +19,7 @@ import { purchasedFoodShare } from './FoodMarket';
 import { STARVING_SATIETY } from './PopulationCarryingCapacity';
 import { broadcastSos } from './InformationSituations';
 import { answerChildVoice } from './ChildVoiceHandOff';
+import { rushToVoice } from './VoiceRush';
 import { bumpFamily } from './FamilyMeter';
 
 const P = '声:子:';
@@ -44,6 +45,7 @@ export function processChildVoices(state: SimulationWorldState): number {
     bumpFamily(state, P + '聞き取った人（人数の計）', heard.length);
     if (heard.length === 0) bumpFamily(state, P + '誰にも聞き取られなかった（件）');
     const given = answerChildVoice(state, c, heard);
+    rushToVoice(state, c, heard);
     if (given > 0) bumpFamily(state, P + '声から塩貨が渡った（件。親の数ではなく声の数）');
     n++;
   }

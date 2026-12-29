@@ -9,9 +9,9 @@ import type { SimulationHistoryRepository } from '../repositories/SimulationHist
 import { SimulationEngine as EngineClass } from '../engine/SimulationEngine';
 import { WorldConfigRepository as ConfigRepoClass } from '../repositories/WorldConfigRepository';
 import { SimulationHistoryRepository as HistoryRepoClass } from '../repositories/SimulationHistoryRepository';
-import { insertPlayer, interventionMetrics, manualAgent, moveManual, placeManual, setManual, type InterventionMetrics } from '../engine/PlayerCharacters';
+import { insertPlayer, interventionMetrics, manualAgent, moveManual, placeNearby, setManual, type InterventionMetrics } from '../engine/PlayerCharacters';
 import { PLAYER_ACT_LABELS, POLICIES, type PlayerOrder, type PlayerPolicy } from '../models/PlayerTypes';
-import { aroundPlayer, orderAct, tellable, type Nearest } from '../engine/PlayerActs';
+import { aroundPlayer, troubleOf, orderAct, tellable, type Nearest } from '../engine/PlayerActs';
 import { ticksBeforeBeat } from '../engine/ParkedMotion';
 import { BEAT_SECONDS } from '../data/timeScale';
 import {
@@ -330,9 +330,9 @@ export class SimulatorViewModel {
     else this.notifyToast(`#${id} は手動操作にできません`);
   }
 
-  /** 手動操作の対象を正規化座標へ置く（画面は呼び出し側で描き直す） */
-  public placeManual(x: number, y: number): { x: number; y: number } | null {
-    return placeManual(this.engine.getState(), x, y);
+  /** 地図で置く：手動操作の対象がいまいる場所の中だけ（離れた所は false。画面は呼び出し側で描き直す） */
+  public placeNearby(x: number, y: number): { x: number; y: number } | false | null {
+    return placeNearby(this.engine.getState(), x, y);
   }
 
   /** 手動操作の対象を m 単位で動かす（Tick は進めない。画面は呼び出し側で描き直す） */
@@ -363,12 +363,12 @@ export class SimulatorViewModel {
   }
 
   /** 手動の人の、行いの様子（手動の人がいなければ null） */
-  public actStatus(): { id: number; waiting: number; can: Record<'event' | 'threat' | 'vein' | 'recipe', boolean>; energy: number; hearers: number; nearest: Nearest | null } | null {
+  public actStatus(): { id: number; waiting: number; can: Record<'event' | 'threat' | 'vein' | 'recipe', boolean>; energy: number; hearers: number; nearest: Nearest | null; trouble: { label: string; asked: boolean } | null } | null {
     const world = this.engine.getState();
     const a = manualAgent(world);
     if (!a) return null;
     const can = { event: !!tellable(world, a, 'event'), threat: !!tellable(world, a, 'threat'), vein: !!tellable(world, a, 'vein'), recipe: !!tellable(world, a, 'recipe') };
-    return { id: a.id, energy: a.energy, waiting: world.players.orders?.length ?? 0, can, ...aroundPlayer(world, a) };
+    return { id: a.id, energy: a.energy, waiting: world.players.orders?.length ?? 0, can, trouble: troubleOf(a), ...aroundPlayer(world, a) };
   }
 
   /** 画面を今の世界の状態で描き直す（世界は変えない。検査用の進行の後など） */

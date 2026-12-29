@@ -130,6 +130,7 @@ export function renderPlayers(world: SimulationWorldState, viewModel: SimulatorV
         const after: string[] = [];
         if (x.rootId !== undefined) after.push(`後でこの話を新しく知った人 <b class="font-mono text-slate-100">${x.reached.length}</b>`);
         if (x.taken !== undefined) after.push(`取られた回数 <b class="font-mono text-slate-100">${x.taken}</b>`);
+        if (x.went?.length) after.push(`駆けつけた人 <b class="font-mono text-slate-100">${x.arrived?.length ?? 0}</b>／向かった人 <b class="font-mono text-slate-100">${x.went.length}</b>`);
         for (const c of x.chronicle) after.push(`📖 拍 ${c.tick} に年代記へ：${escapeHtml(c.name)}`);
         return `<div class="border-t border-slate-800 py-1 text-[11px] leading-relaxed"><span class="font-mono text-slate-500">拍 ${x.tick}</span> <b class="${x.ok ? 'text-fuchsia-200' : 'text-slate-500'}">${PLAYER_ACT_LABELS[x.kind]}${x.topic && x.kind === 'tell' ? `（${TELL_TOPIC_LABELS[x.topic]}）` : ''}</b> <span class="text-slate-300">${escapeHtml(x.note)}</span>${after.length > 0 ? `<div class="text-slate-400">${after.join('・')}</div>` : ''}</div>`;
       })

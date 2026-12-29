@@ -9,7 +9,7 @@
  *   建てる     → Exposure.buildDwellingAt（いまいる場所に、手の届く帯の材で）
  *   手渡す     → 民の親から子への手渡し（ParentHandOff・ChildVoiceHandOff）と同じ移転：見えていて AT_VENUE_M の内にいる相手へ、
  *                本人の手元から減った分だけ相手の手元が増える。身に着けた手袋は渡さず、手元の細工物だけ。記録は両者の handOffs
- *   助けを呼ぶ → MissionSystem.raiseHelpVoice（民の助けを求める声。応えるかは、聞き取った人の余りと推量で決まる）
+ *   助けを呼ぶ → MissionSystem.callForHelp（民の助けを求める声。本人の課題1つに1度だけ。塩貨を分けるか・駆けつけるかは、聞き取った人の状態と推量で決まる）
  *   戦う       → ThreatReaction（次の拍に、戦う民と同じ応じ方をする。打つ強さも、脅威から受ける傷も民と同じ）
  *
  * いつ：頼まれた行いは待ち行列に入り、次の Tick の初めに、その時の位置で行う（拍まで待つと、相手が歩いて離れてしまう）。
@@ -36,19 +36,20 @@ import { canWrite, memoryWorthRecording, writeWhatIKnow } from './RecordedMedia'
 import { DWELLING_BUILD_MIN_ENERGY, buildDwellingAt } from './Exposure';
 import { depositHere } from './space/FoodStores';
 import { restsFromDigging } from './space/CaveOmens';
+import { RESCUE_TICKS } from './space/CaveIns';
 import { personalDailyFoodNeed } from './PopulationCarryingCapacity';
 import { foodHeld } from './Trade';
 import { startRound } from './WorkRounds';
 import { veinsInSight } from './VeinSight';
 import { perceivesPerson } from './InterpreterSense';
 import { manualAgent } from './PlayerCharacters';
-import { raiseHelpVoice } from './MissionSystem';
+import { MISSION_LABELS, callForHelp } from './MissionSystem';
 import { coinKeepOf, glovesShortOf, recordHandOff } from './ParentHandOff';
 import { dispose } from './WorkRounds';
 import { isAt } from './Venues';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import { langOf } from '../models/WorldAgent';
-import { understanding } from '../models/LanguageTypes';
+import { speaksLearned, understanding, type LangId } from '../models/LanguageTypes';
 import { FOOD_ITEMS } from '../data/foodItems';
 import { addFood } from '../models/EcosystemGrid';
 import { THREAT_DEFINITIONS, type ThreatKind } from '../data/threats';
@@ -72,12 +73,20 @@ export function tellable(state: SimulationWorldState, a: WorldAgent, topic: Tell
   return usableMemory(state, m, UNDERSTAND_FIDELITY) ? m : null;
 }
 
-/** いちばん近い人と、言葉の通じ方（mine：本人が相手の言葉をわかる割合、theirs：相手が本人の言葉をわかる割合） */
+/** いちばん近い人と、言葉の通じ方（mine：本人が相手の言葉をわかる割合、theirs：本人の話が相手に通じる割合。覚えて話せる言葉ならその割合） */
 export interface Nearest {
   id: number;
   meters: number;
   mine: number;
   theirs: number;
+  /** その人へ話す時に使う言葉と、母語でない（覚えて話せる）言葉か */
+  lang: LangId;
+  learned: boolean;
+}
+
+/** 画面の表示用：いま抱えている困りごと（課題）と、もう助けを求めたか */
+export function troubleOf(a: WorldAgent): { label: string; asked: boolean } | null {
+  return a.mission ? { label: MISSION_LABELS[a.mission.kind], asked: !!a.mission.askedHelp } : null;
 }
 
 /** 画面の表示用：いま声の届く所にいる人の数と、本人が姿を捉えているいちばん近い人（読むだけ。聞き取れるかは言葉・霧・濁りで決まる） */
@@ -95,7 +104,10 @@ export function aroundPlayer(state: SimulationWorldState, a: WorldAgent): { hear
       near = o;
     }
   }
-  return { hearers, nearest: near ? { id: near.id, meters: best * state.scale.sizeM, mine: understanding(a, langOf(near)), theirs: understanding(near, langOf(a)) } : null };
+  if (!near) return { hearers, nearest: null };
+  const level = speaksLearned(a, langOf(near));
+  const lang = level > 0 ? langOf(near) : langOf(a);
+  return { hearers, nearest: { id: near.id, meters: best * state.scale.sizeM, mine: understanding(a, langOf(near)), theirs: level > 0 ? level : understanding(near, lang), lang, learned: level > 0 } };
 }
 
 /* ─────────────── 行う ─────────────── */
@@ -264,10 +276,25 @@ function give(state: SimulationWorldState, a: WorldAgent, goods: GiveGoods, amou
 }
 
 function help(state: SimulationWorldState, a: WorldAgent, act: PlayerAct): void {
-  const { heard, answered } = raiseHelpVoice(state, a, PLAYER_ACT_LABELS.help);
+  // 民と同じく、本人の抱えている課題（困りごと）について1度だけ
+  const m = a.mission;
+  if (!m) {
+    act.note = '助けを求める困りごと（課題）を抱えていない';
+    return;
+  }
+  if (m.askedHelp) {
+    act.note = `「${MISSION_LABELS[m.kind]}」では、もう助けを求めた（1つの困りごとに1度だけ）`;
+    return;
+  }
+  const { heard, answered, went } = callForHelp(state, a, m);
+  act.trouble = m.kind;
   act.direct = heard.map((o) => o.id);
+  act.went = went.map((o) => o.id);
+  act.arrived = [];
   act.ok = heard.length > 0;
-  act.note = !act.ok ? '声を聞き取った人がいなかった' : answered ? `${heard.length}人が聞き取り、#${answered.helper.id} が塩貨を ${answered.amount.toFixed(2)} 分けた` : `${heard.length}人が聞き取ったが、応える人はいなかった`;
+  const coin = answered ? `、#${answered.helper.id} が塩貨を ${answered.amount.toFixed(2)} 分けた` : '';
+  const rush = went.length > 0 ? `、${went.length}人がこちらへ向かった` : '';
+  act.note = act.ok ? `「${MISSION_LABELS[m.kind]}」で助けを求め、${heard.length}人が聞き取り${coin}${rush}${coin || rush ? '' : '、応える人はいなかった'}` : '声を聞き取った人がいなかった';
 }
 
 /** 戦うと決める。応じるのは次の拍（ThreatReaction）で、結果は observePlayerActs が書く */
@@ -356,6 +383,7 @@ export function processPlayerActs(state: SimulationWorldState, env: EnvClocks): 
  * - reached：語った・書いた話を、その後に新しく覚えた人（直接聞いた人も、人づて・記録・別の目撃で知った人も含む）
  * - chronicle：その話が語っている人・物のうち、行いの後に年代記へ記されたもの
  * - taken：置いた食べ物が、その場で取られた回数
+ * - arrived：助けを求めた声に向かった人のうち、その後に声の場所へ着いた人
  * 前後の関係を示すだけで、「介入のせいで起きた」とは言い切らない（介入しなかった世界との比較は画面の「比較」と scripts/intervention）
  */
 export function observePlayerActs(state: SimulationWorldState): void {
@@ -363,6 +391,12 @@ export function observePlayerActs(state: SimulationWorldState): void {
   const acts = state.players.acts;
   if (!acts || acts.length === 0) return;
   for (const act of acts) {
+    // 助けを求めた声の場所へ、向かっている長さの内に着いた人
+    for (const id of state.tick - act.tick <= RESCUE_TICKS ? (act.went ?? []) : []) {
+      if (act.arrived!.includes(id)) continue;
+      const o = state.agents.find((x) => x.id === id);
+      if (o && Math.hypot(o.x - act.x, o.y - act.y) <= infoDistance(state.scale, 'arrive')) act.arrived!.push(id);
+    }
     if (act.rootId !== undefined) {
       const skip = new Set([...(act.knewBefore ?? []), ...act.reached, act.agentId]);
       for (const o of state.agents) if (!skip.has(o.id) && remembers(o, act.rootId)) act.reached.push(o.id);

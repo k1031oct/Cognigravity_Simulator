@@ -38,7 +38,7 @@ import {
   type LedgerOutcome,
   type ObstructionKind,
 } from '../models/LedgerTypes';
-import { understanding } from '../models/LanguageTypes';
+import { mutualClarity, understanding } from '../models/LanguageTypes';
 import { territoryLabel } from '../models/TerritoryTypes';
 import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
 import { asymmetricInfluence, relationTo } from './Relations';
@@ -487,7 +487,7 @@ function negotiate(state: SimulationWorldState, a: WorldAgent, other: number, by
     return;
   }
   // 言葉：通じなければ、両方の言葉がわかる人（通訳・外交官的役割）が取り持つ
-  const mutual = Math.min(understanding(a, langOf(c)), understanding(c, langOf(a)));
+  const mutual = mutualClarity(a, c);
   let mediator: WorldAgent | null = null;
   if (mutual < 0.5) {
     mediator = findMediator(state, a, c, 2000);

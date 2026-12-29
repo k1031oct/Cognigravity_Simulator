@@ -43,10 +43,10 @@ const CRAWL_USE = 0.3;
 /** 閉じ込められている間、問題として考え直す間隔・助けを呼ぶ間隔 */
 const THINK_INTERVAL = 12;
 const CALL_INTERVAL = 4;
-/** 呼ぶ声の届く距離（m。霧で縮む）・助けに向かう長さ・向かう人に要る体力 */
+/** 呼ぶ声の届く距離（m。霧で縮む）・助けに向かう長さ・向かう人に要る体力（後の2つは、助けを求める声へ駆けつける人も同じ。engine/VoiceRush） */
 const CALL_M = 300;
-const RESCUE_TICKS = 60;
-const RESCUE_ENERGY = 35;
+export const RESCUE_TICKS = 60;
+export const RESCUE_ENERGY = 35;
 /** 助けに行く：見知った人はこの関係値から、知らない人の声にはこの近似率から */
 const FRIEND = 0.1;
 /** 深い穴とみなす深さ（洞窟と呼べる深さの半分）・崩れる範囲（縁からの m）・近くにいるとみなす距離・機会を数える間隔（CaveOmens と同じ） */

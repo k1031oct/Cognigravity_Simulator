@@ -44,6 +44,7 @@ import { askForRecipe, broadcastSos, learnRecipeByPractice } from './Information
 import { reportDeed } from './Renown';
 import { answerChildVoice } from './ChildVoiceHandOff';
 import { answerVoice } from './VoiceResponder';
+import { rushToVoice } from './VoiceRush';
 import { satisfyDesire } from './Desires';
 
 export type MissionKind = 'food_security' | 'gloves' | 'tool' | 'weapon' | 'salt_cure' | 'clear_mind' | 'gear';
@@ -221,8 +222,15 @@ function tryBuy(state: SimulationWorldState, a: WorldAgent, kind: MissionKind): 
   return true;
 }
 
+/** 助けを求める声の結末：聞き取った人・塩貨を分けた人・声の方へ向かった人 */
+export interface HelpVoice {
+  heard: WorldAgent[];
+  answered: ReturnType<typeof answerVoice>;
+  went: WorldAgent[];
+}
+
 /** 助けを求める声を上げ、聞き取った者の応えを受ける（民の課題の行き詰まりと、介入者の「助けを呼ぶ」が同じ道を通る） */
-export function raiseHelpVoice(state: SimulationWorldState, a: WorldAgent, detail: string): { heard: WorldAgent[]; answered: ReturnType<typeof answerVoice> } {
+function raiseHelpVoice(state: SimulationWorldState, a: WorldAgent, detail: string): HelpVoice {
   // 骨笛の声は霧と水に減衰する。聞き取れた人間だけが応えられる（InformationPropagation）
   const heard = broadcastSos(state, a, detail);
   // 声を聞き取り、子を知覚した親は、子の課題を読まずに自分の余りを手渡す（2026-12-21 判断8・候補B。ChildVoiceHandOff）
@@ -235,21 +243,22 @@ export function raiseHelpVoice(state: SimulationWorldState, a: WorldAgent, detai
       alsoAbout: [{ kind: 'person', id: a.id }],
     });
   }
-  return { heard, answered };
+  // 駆けつける応え：聞き取った人が一人ずつ、自分の状態と呼び手についての推量で、声の場所へ向かうかを決める（2026-12-29。VoiceRush）
+  return { heard, answered, went: rushToVoice(state, a, heard) };
 }
 
-/** ④ 助けを求める。応えた者がいれば塩貨を受け取って true */
-function callForHelp(state: SimulationWorldState, a: WorldAgent, m: Mission): boolean {
-  const { answered } = raiseHelpVoice(state, a, m.kind);
+/** ④ 助けを求める（1つの課題に1度だけ。介入者の「助けを呼ぶ」も同じ印 askedHelp を使うので、自分の番の声と合わせて1度） */
+export function callForHelp(state: SimulationWorldState, a: WorldAgent, m: Mission): HelpVoice {
+  m.askedHelp = true;
+  const voice = raiseHelpVoice(state, a, m.kind);
+  const { answered } = voice;
   state.missionStats.sos++;
   if (answered) {
     const helper = answered.helper;
     state.missionStats.helped++;
     logSos(state, a, m, helper);
-    return true;
-  }
-  logSos(state, a, m, null);
-  return false;
+  } else logSos(state, a, m, null);
+  return voice;
 }
 
 function logSos(state: SimulationWorldState, a: WorldAgent, m: Mission, helper: WorldAgent | null): void {
@@ -350,9 +359,8 @@ function advanceMission(state: SimulationWorldState, a: WorldAgent, m: Mission):
 
   // 行き詰まったら一度だけ助けを求める。それでも果たせないまま期限が来たら課題は消える
   if (state.tick - m.since >= STUCK_TICKS && !m.askedHelp) {
-    m.askedHelp = true;
     // 受け取った量は呼び手の不足に合わせていない（VoiceResponder）。食費・診療代の課題は本人の手持ちが目標に届いた時だけ果たす
-    if (callForHelp(state, a, m) && (m.kind === 'food_security' || m.kind === 'salt_cure' ? a.wealth >= m.target : tryBuy(state, a, m.kind))) {
+    if (callForHelp(state, a, m).answered && (m.kind === 'food_security' || m.kind === 'salt_cure' ? a.wealth >= m.target : tryBuy(state, a, m.kind))) {
       finish(true);
       return;
     }

@@ -16,11 +16,11 @@ import { remembers } from './space/Sight';
 import { bumpInfoLearn } from './InfoLearnMeter';
 import { atWorkNow } from './OwnedStock';
 import type { SimulationWorldState } from '../models/WorldState';
-import { langOf, type WorldAgent } from '../models/WorldAgent';
+import type { WorldAgent } from '../models/WorldAgent';
 import { isJobSkill, skillLabel, tallySkill, type Skill, type SkillId } from '../models/SkillTypes';
 import type { TradeKind } from '../models/CommerceTypes';
 import { FOOD_DAY_TICKS } from '../data/ecologyAndIndustries';
-import { speaksNoWords, understanding } from '../models/LanguageTypes';
+import { clarityBetween, speaksNoWords } from '../models/LanguageTypes';
 import { bumpUpbringing } from './Upbringing';
 import { isSocialBeing } from '../models/SpeciesSociety';
 import { metersToNorm } from '../data/worldScale';
@@ -235,6 +235,6 @@ export function learnTrade(state: SimulationWorldState, a: WorldAgent): boolean 
     return false;
   }
   bumpInfoLearn(state, `稼ぎの道を教わる:${bestSeen ? '荷を運ぶ姿を見た覚えのある人' : '知覚しているいちばん近い人'}に会って教わった`);
-  learnFrom(state, a, best, skill, skill, understanding(a, langOf(best)));
+  learnFrom(state, a, best, skill, skill, clarityBetween(best, a));
   return true;
 }

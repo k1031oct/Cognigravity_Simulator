@@ -43,11 +43,12 @@ export { FORCE_REFERENCE_SIDE_M, TARGET_PUSH_STOP } from './AgentMotion';
 
 /**
  * W の引力による局所的な接近を抑える理由（生理と既に始まっている身体の往復が先）。抑えないなら null。
- * 帰還中（homeward）・伴侶の採食の往復中（forage）・伴侶がいる（既存の接近維持）・海と山の民が既存の生理の線を下回っている
+ * 帰還中（homeward）・伴侶の採食の往復中（forage）・助けを求める声へ向かう途中（answering。engine/VoiceRush）・伴侶がいる（既存の接近維持）・海と山の民が既存の生理の線を下回っている
  */
 function wApproachHeldBy(a: WorldAgent): string | null {
   if (a.homeward) return '帰還中';
   if (a.forage) return '採食の往復中';
+  if (a.spatial.answering) return '助けを求める声へ向かう途中';
   if (a.partnerId !== null) return '伴侶あり（既存の接近維持）';
   if (inNativeMetabolism(a) && (a.satiety < HUNGRY_NATIVE || a.energy < AWAY_MIN_ENERGY)) return '生理の線以下';
   return null;

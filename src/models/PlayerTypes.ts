@@ -177,6 +177,10 @@ export interface PlayerAct {
   reached: number[];
   /** 語った人・物のうち、行いの後に年代記に記されたもの */
   chronicle: { entryId: string; name: string; tick: number }[];
+  /** 助けを求めた困りごと（課題の種類）・声の場所へ向かった人・そのうち着いた人 */
+  trouble?: string;
+  went?: number[];
+  arrived?: number[];
   /** 掘った・置いた量 */
   qty?: number;
   /** 置いた蓄えと、そこから取られた回数 */
