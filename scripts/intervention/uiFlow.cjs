@@ -25,7 +25,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       const a = s.agents.find((x) => x.id === s.players.manualId);
       return { tick: s.tick, motionTick: s.motionTick, manual: s.players.manualId ?? null, at: a ? [a.x, a.y] : null, orders: s.players.orders?.length ?? 0, acts: s.players.acts ?? [] };
     });
-  const click = (sel) => page.click(sel, { timeout: 60000 });
+  const click = (sel) => page.click(sel, { timeout: 900000 });
   /** ボタンで進め、一括実行の終わりを待つ */
   const beats = async (sel) => {
     const t0 = (await world()).tick;
