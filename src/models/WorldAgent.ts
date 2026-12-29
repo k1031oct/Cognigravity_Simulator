@@ -306,7 +306,7 @@ export class WorldAgent {
   /** 信念型ミッション（BeliefMissions）と、次の課題までの溜まり */
   public beliefMission: BeliefMission | null = null;
   public zealCharge = 0;
-  /** 脅威に襲われて負った傷の困りごと（MissionSystem.reviewAttacked。襲われていない・癒えた人はキーを持たない） */
+  /** 脅威に襲われた困りごと（MissionSystem.processAttacked。襲われていない・脅威を見失った人はキーを持たない） */
   declare public attacked?: import('../engine/MissionSystem').AttackTrouble;
   /** 介入者だけ：画面で選んだ、声に出す言葉（選んでいなければキーを持たず、母語で話す。LanguageTypes.voiceLang） */
   declare public playerLang?: LangId;
