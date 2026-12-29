@@ -85,12 +85,15 @@ function route(from, to) {
   res.povAtStart = await page.evaluate(() => window.__cgView.pov()?.id ?? null);
   res.povToast = await page.textContent('#ticker');
 
-  // 3D の全体の視点のままのキー（動かないはず）
-  await page.keyboard.down('w');
-  await wait(1000);
-  await page.keyboard.up('w');
-  res.keyIn3dNoPov = short(await me());
-  await click('#btn-view-3d');
+  // 視点に入れなければ画面が自分で 2D の地図へ戻る（3d34cc5 から）。戻らない版では、3D の全体の視点のままのキー（動かないはず）を見てから戻す
+  res.backTo2d = !(await page.$('#btn-view-3d.is-on'));
+  if (!res.backTo2d) {
+    await page.keyboard.down('w');
+    await wait(1000);
+    await page.keyboard.up('w');
+    res.keyIn3dNoPov = short(await me());
+    await click('#btn-view-3d');
+  }
   await shot(`${seed}-1-map`);
 
   // 1回押して歩く。キーごとの向き・速さ
