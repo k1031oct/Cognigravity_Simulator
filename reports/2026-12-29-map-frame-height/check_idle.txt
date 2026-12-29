@@ -1,0 +1,4 @@
+... 230 秒 fingerprint idle: setup 完了
+PASS 画面のエラーがない  []
+1 PASS / 0 FAIL（351 秒）
+exit 0

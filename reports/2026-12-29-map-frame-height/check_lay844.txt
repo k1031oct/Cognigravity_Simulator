@@ -1,0 +1,20 @@
+... 273 秒 layout: setup 完了
+PASS 844x390：上下ボタンは 48px で横 1 列にスティックの左に揃い、キャンバスの中にあって、ボタン・スティック・プリセットと重ならない  {"up":[48,48],"down":[48,48],"canvasH":61,"inside":true,"coarse":true,"overlaps":[]}
+PASS 844x390：視点の切り替えボタンは「選んだ人へ」「正面」も含めて 1 行に並び、文字がはみ出さず、すべてキャンバスの中にある  {"canvasW":820,"canvasH":61,"coarse":true,"presets":[{"id":"全体","inside":true,"top":141,"size":[40,44],"fits":true},{"id":"集落","inside":true,"top":141,"size":[40,44],"fits":true},{"id":"選んだ人へ","inside":true,"top":141,"size":[79.9,44],"fits":true},{"id":"btn-pov","inside":true,"top":141,"size":[142.3,44],"fits":true},{"id":"btn-pov-front","inside":true,"top":141,"size":[40,44],"fits":true}]}
+PASS 844x390：上下ボタンは中心と四隅の内側でいちばん上にある  [{"id":"btn-manual-up","hits":["btn-manual-up","btn-manual-up","btn-manual-up","btn-manual-up","btn-manual-up"]},{"id":"btn-manual-down","hits":["btn-manual-down","btn-manual-down","btn-manual-down","btn-manual-down","btn-manual-down"]}]
+PASS 844x390：▲ のタッチで跳んで着地する  {"air":true}
+PASS 844x390：▼ のタッチでしゃがみ、離すと立つ  {"crouched":true,"stood":true}
+PASS 844x390：「解除」は中心でいちばん上にあり、タッチで手動操作が外れる  {"top":"btn-manual","released":true,"restored":true,"coveredPresets":[]}
+PASS 844x390：プレイヤー視点の間、「全体」は中心でいちばん上にあり、タッチが届いて反応する  {"pov":232,"top":true,"response":"moved","pressed":["world"],"back":true}
+PASS 844x390：プレイヤー視点の間、「集落」は中心でいちばん上にあり、タッチが届いて反応する  {"pov":232,"top":true,"response":"noTown","pressed":["town"],"back":true}
+PASS 844x390：停止中に「全体」を押した直後、離れた視点の操作（プレイヤー視点の番号・正面・▲▼・スティック）が残らない  {"before":{"pov":232,"stopped":true,"tick":160,"povText":"プレイヤー視点 #232","povOn":true,"front":true,"updown":true,"stick":true,"withStick":true},"after":{"pov":null,"stopped":true,"tick":160,"povText":"プレイヤー視点","povOn":false,"front":false,"updown":false,"stick":false,"withStick":false}}
+PASS 844x390：プレイヤー視点の外で手動操作中（離れた直後）、「集落」は中心でいちばん上にあり、タッチが届く  {"pov":null,"manual":232,"shownAsPov":false,"bar":true,"rect":[347.140625,141,40,44],"top":true,"reached":true,"still":true,"coveredPresets":[]}
+PASS 844x390：プレイヤー視点の外で手動操作中（離れた直後）、「全体」は中心でいちばん上にあり、タッチが届く  {"pov":null,"manual":232,"shownAsPov":false,"bar":true,"rect":[303.140625,141,40,44],"top":true,"reached":true,"still":true,"coveredPresets":[]}
+PASS 844x390：プレイヤー視点の外で手動操作中（表示の更新後）、「集落」は中心でいちばん上にあり、タッチが届く  {"pov":null,"manual":232,"shownAsPov":false,"bar":true,"rect":[347.140625,141,40,44],"top":true,"reached":true,"still":true,"coveredPresets":[]}
+PASS 844x390：プレイヤー視点の外で手動操作中（表示の更新後）、「全体」は中心でいちばん上にあり、タッチが届く  {"pov":null,"manual":232,"shownAsPov":false,"bar":true,"rect":[303.140625,141,40,44],"top":true,"reached":true,"still":true,"coveredPresets":[]}
+PASS 844x390：プレイヤー視点に戻る
+PASS 844x390-max：上下ボタンは 48px で横 1 列にスティックの左に揃い、キャンバスの中にあって、ボタン・スティック・プリセットと重ならない  {"up":[48,48],"down":[48,48],"canvasH":114,"inside":true,"coarse":true,"overlaps":[]}
+PASS pc-844x390：pointer: coarse でなく、上下ボタンは縦 2 段  {"coarse":false,"direction":"column","up":[48,48],"down":[48,48]}
+PASS 画面のエラーがない  []
+17 PASS / 0 FAIL（836 秒）
+exit 0
