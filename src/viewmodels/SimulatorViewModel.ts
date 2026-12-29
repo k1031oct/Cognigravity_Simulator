@@ -10,7 +10,10 @@ import { SimulationEngine as EngineClass } from '../engine/SimulationEngine';
 import { WorldConfigRepository as ConfigRepoClass } from '../repositories/WorldConfigRepository';
 import { SimulationHistoryRepository as HistoryRepoClass } from '../repositories/SimulationHistoryRepository';
 import { insertPlayer, interventionMetrics, manualAgent, moveManual, placeManual, setManual, type InterventionMetrics } from '../engine/PlayerCharacters';
-import { POLICIES, type PlayerPolicy } from '../models/PlayerTypes';
+import { PLAYER_ACT_LABELS, POLICIES, type PlayerOrder, type PlayerPolicy } from '../models/PlayerTypes';
+import { aroundPlayer, orderAct, tellable } from '../engine/PlayerActs';
+import { ticksBeforeBeat } from '../engine/ParkedMotion';
+import { BEAT_SECONDS } from '../data/timeScale';
 import {
   type AppTabMode,
   buildSimulatorUiState,
@@ -54,6 +57,7 @@ export class SimulatorViewModel {
     this.engine = engine;
     this.configRepo = configRepo;
     this.historyRepo = historyRepo;
+    this.paceLog = [{ at: 0, pace: engine.getState().dayPace }];
     this.uiState = this.computeUiState();
   }
 
@@ -97,10 +101,15 @@ export class SimulatorViewModel {
     this.emitChange();
   }
 
+  /** この世界で「一日の早さ」を変えた Tick と値（介入しなかった世界を同じ条件で進めるため。変えた前の値は最初の1件） */
+  private paceLog: { at: number; pace: number }[] = [];
+
   /** 設定「一日の早さ」を切り替える（動きの速さは変わらず、暦だけが早く進む） */
   public cycleDayPace(): void {
     const idx = DAY_PACE_OPTIONS.indexOf(this.engine.getState().dayPace as (typeof DAY_PACE_OPTIONS)[number]);
     this.engine.setDayPace(DAY_PACE_OPTIONS[(idx + 1) % DAY_PACE_OPTIONS.length]);
+    const world = this.engine.getState();
+    this.paceLog.push({ at: world.motionTick, pace: world.dayPace });
     this.emitChange();
   }
 
@@ -171,6 +180,7 @@ export class SimulatorViewModel {
     this.comparison = null;
     this.engine.initSimulation(customSeed);
     const state = this.engine.getState();
+    this.paceLog = [{ at: 0, pace: state.dayPace }];
     const seed = state.worldSeed;
     this.notifyToast(
       (customSeed !== undefined
@@ -192,12 +202,13 @@ export class SimulatorViewModel {
   }
 
   /** 方針を持つプレイヤーキャラクターを投入する（個体を選んでいればそのそば、なければ人のいちばん多い所） */
-  public insertPlayer(policy: PlayerPolicy): void {
+  public insertPlayer(policy: PlayerPolicy): number {
     const world = this.engine.getState();
     const sel = world.selectedId !== null ? world.agents.find((a) => a.id === world.selectedId) : undefined;
     const a = insertPlayer(world, policy, sel ? { x: sel.x, y: sel.y } : undefined);
     world.selectedId = a.id;
     this.notifyToast(`${POLICIES[policy].label}の方針を持つ #${a.id} を投入しました（Tick ${world.motionTick}）`);
+    return a.id;
   }
 
   /**
@@ -216,7 +227,11 @@ export class SimulatorViewModel {
     const target = world.motionTick;
     const current = interventionMetrics(world);
     const base = new EngineClass(new ConfigRepoClass(), new HistoryRepoClass(), world.worldSeed);
-    base.setDayPace(world.dayPace);
+    // 途中で「一日の早さ」を変えていれば、同じ Tick で同じように変える
+    const paces = this.paceLog.filter((p) => p.at <= target);
+    const pace = (): void => {
+      while (paces.length > 0 && paces[0].at <= base.getState().motionTick) base.setDayPace(paces.shift()!.pace);
+    };
     this.notifyToast(`介入しなかった世界 #${world.worldSeed} を Tick ${target} まで進めています…`);
     const chunk = (): void => {
       if (this.engine.getState() !== world) {
@@ -224,7 +239,10 @@ export class SimulatorViewModel {
         this.comparing = false;
         return;
       }
-      for (let k = 0; k < 200 && base.getState().motionTick < target; k++) base.step();
+      for (let k = 0; k < 200 && base.getState().motionTick < target; k++) {
+        pace();
+        base.step();
+      }
       if (base.getState().motionTick < target) {
         setTimeout(chunk, 0);
         return;
@@ -320,6 +338,37 @@ export class SimulatorViewModel {
   /** 手動操作の対象を m 単位で動かす（Tick は進めない。画面は呼び出し側で描き直す） */
   public moveManual(dxM: number, dyM: number): { x: number; y: number } | null {
     return moveManual(this.engine.getState(), dxM, dyM);
+  }
+
+  /* ─────────── 介入者の行い（engine/PlayerActs） ─────────── */
+
+  /** 手動の人へ行いを頼む。行うのは次の Tick。止まっている時は、その場で行えるように 1 Tick だけ進める */
+  public orderAct(order: PlayerOrder): void {
+    const world = this.engine.getState();
+    if (!orderAct(world, order)) {
+      this.notifyToast('行いを頼めるのは、手動操作にした人だけです');
+      return;
+    }
+    if (!this.running && !this.bulk) this.engine.step();
+    const waiting = world.players.orders?.length ?? 0;
+    const last = world.players.acts?.[world.players.acts.length - 1];
+    if (waiting > 0) this.notifyToast(`「${PLAYER_ACT_LABELS[order.kind]}」を頼みました（待ち ${waiting}。行いは1拍に1つ、語るのは4拍おきです）`);
+    else if (last) this.notifyToast(`${PLAYER_ACT_LABELS[last.kind]}：${last.note}`);
+  }
+
+  /** 拍を n 回進める（通常の進行と同じ engine.step() を、必要な Tick の数だけ。一括実行と同じく実行中に押すと中止） */
+  public advanceBeats(n: number): void {
+    const world = this.engine.getState();
+    this.toggleBulkRun(ticksBeforeBeat(world) + 1 + Math.max(0, n - 1) * Math.ceil(BEAT_SECONDS / world.dayPace));
+  }
+
+  /** 手動の人の、行いの様子（手動の人がいなければ null） */
+  public actStatus(): { id: number; waiting: number; can: Record<'event' | 'threat' | 'vein' | 'recipe', boolean>; hearers: number; nearest: { id: number; meters: number } | null } | null {
+    const world = this.engine.getState();
+    const a = manualAgent(world);
+    if (!a) return null;
+    const can = { event: !!tellable(world, a, 'event'), threat: !!tellable(world, a, 'threat'), vein: !!tellable(world, a, 'vein'), recipe: !!tellable(world, a, 'recipe') };
+    return { id: a.id, waiting: world.players.orders?.length ?? 0, can, ...aroundPlayer(world, a) };
   }
 
   /** 画面を今の世界の状態で描き直す（世界は変えない。検査用の進行の後など） */

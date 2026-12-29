@@ -58,6 +58,40 @@ import { levelOf, nearestAtLevel } from './Geography';
 /** 自宅で休んで体力を戻せる近さ（既存の値。体力35未満の自宅休息と夜の休息で同じ） */
 const HOME_REST_NEAR = 0.05;
 
+/** 潮の低い間だけ掘れる（財の偏差の強い者は、少し高い潮でも掘る） */
+export const digTideLimit = (agent: WorldAgent): number => (agent.w[2] > 0.45 ? 0.72 : 0.55);
+
+/** 鉱脈に着いている人が1拍だけ掘る。room は掘ってよい量（本人の見込み）。掘れた量を返す（0 なら背負いきれない）。介入者の採掘（PlayerActs）も同じ計算を通る */
+export function mineVein(state: SimulationWorldState, agent: WorldAgent, node: SimulationWorldState['shiohakuNodes'][number], room: number, rng: SeededRandom): number {
+  // 掘れる量は、現場で働いたティックごとに、体（体力・働ける力）・道具・技能と鉱脈の残りで決まり、
+  // 背負える分と売り先の見込みの分を超えない（着いたティックに持ちきれる量を即時に得ない。2章）
+  const pace = DIG_PER_TICK * (0.55 + 0.6 * clamp(agent.energy / 100, 0, 1)) * agent.workCapacity * (agent.hasTool ? TOOL_WORK_BONUS : 1) * (1 + skillLevel(agent, 'miner'));
+  const take = fitLoad(state, agent, 'amber', Math.min(pace, node.value, room), AMBER_KG, 0.01);
+  if (take > 0) {
+    // 独りで掘ることは「商いの日」にしない（活動の種類だけで W を動かさない。2026-12-20 その12 A-個体 14）
+    // 掘ったのは塩貨ではなく潮珀（持ち主と重さと場所のある物）。収入は売れた時だけ（docs/human-emergence-stage1-fix-spec-2026-12-14.md 1章）
+    markWork(state, agent);
+    practise(state, agent, 'miner');
+    addMade(agent, take);
+    noteFlow(state, 'rawShiohaku', 'produced', take);
+    // 掘った跡は穴になって残り、潮珀は掘った人とともに住まいへ動く（engine/space）
+    digAt(state, node.x, node.y, take / 20, agent, '干潟の潮珀を掘った');
+    agent.spatial.amber += take;
+    agent.spatial.amberX = node.x;
+    agent.spatial.amberY = node.y;
+    state.space.stats.amberMined += take;
+    agent.noise += 10 * (take / node.value);
+    agent.w[2] = clamp(agent.w[2] + 0.025 * (take / Math.max(take, pace)), -1, 1);
+    agent.gainTransgression(rng.range(3.5, 8.5) * Math.min(1, take / Math.max(1e-6, pace)), state);
+    node.value -= take;
+    if (node.value < 1) {
+      const idx = state.shiohakuNodes.indexOf(node);
+      if (idx !== -1) state.shiohakuNodes.splice(idx, 1);
+    }
+  }
+  return take;
+}
+
 /**
  * 人間個体の次の目標座標および施設利用・採掘・クラフト効果を計算する
  */
@@ -285,7 +319,7 @@ export function behaveHuman(
         return { x: patient.x, y: patient.y };
       }
     }
-    const tideLimit = agent.w[2] > 0.45 ? 0.72 : 0.55;
+    const tideLimit = digTideLimit(agent);
     // 掘るのは、掘った潮珀の行き先（自分で使う・知っている買い手・依頼）の見込みがある間だけ。
     // 貨幣の不足そのものは掘る理由にしない（docs/self-provisioning-work-round-fix-spec-2026-12-14.md 2章）
     const digRoom = digAllowance(state, agent) - (agent.larder.rawShiohaku + agent.spatial.amber);
@@ -313,32 +347,7 @@ export function behaveHuman(
       agent.intent = '独自人間周期[昼]：干潟で潮珀採掘';
       if (Math.hypot(agent.x - node.x, agent.y - node.y) < 0.04) {
         if (rumor?.node === node) confirmVeinRumor(state, agent);
-        // 掘れる量は、現場で働いたティックごとに、体（体力・働ける力）・道具・技能と鉱脈の残りで決まり、
-        // 背負える分と売り先の見込みの分を超えない（着いたティックに持ちきれる量を即時に得ない。2章）
-        const pace = DIG_PER_TICK * (0.55 + 0.6 * clamp(agent.energy / 100, 0, 1)) * agent.workCapacity * (agent.hasTool ? TOOL_WORK_BONUS : 1) * (1 + skillLevel(agent, 'miner'));
-        const take = fitLoad(state, agent, 'amber', Math.min(pace, node.value, digRoom), AMBER_KG, 0.01);
-        if (take > 0) {
-          // 独りで掘ることは「商いの日」にしない（活動の種類だけで W を動かさない。2026-12-20 その12 A-個体 14）
-          // 掘ったのは塩貨ではなく潮珀（持ち主と重さと場所のある物）。収入は売れた時だけ（docs/human-emergence-stage1-fix-spec-2026-12-14.md 1章）
-          markWork(state, agent);
-          practise(state, agent, 'miner');
-          addMade(agent, take);
-          noteFlow(state, 'rawShiohaku', 'produced', take);
-          // 掘った跡は穴になって残り、潮珀は掘った人とともに住まいへ動く（engine/space）
-          digAt(state, node.x, node.y, take / 20, agent, '干潟の潮珀を掘った');
-          agent.spatial.amber += take;
-          agent.spatial.amberX = node.x;
-          agent.spatial.amberY = node.y;
-          state.space.stats.amberMined += take;
-          agent.noise += 10 * (take / node.value);
-          agent.w[2] = clamp(agent.w[2] + 0.025 * (take / Math.max(take, pace)), -1, 1);
-          agent.gainTransgression(rng.range(3.5, 8.5) * Math.min(1, take / Math.max(1e-6, pace)), state);
-          node.value -= take;
-          if (node.value < 1) {
-            const idx = state.shiohakuNodes.indexOf(node);
-            if (idx !== -1) state.shiohakuNodes.splice(idx, 1);
-          }
-        } else {
+        if (mineVein(state, agent, node, digRoom, rng) <= 0) {
           // 背負いきれず掘れない：住まいへ持ち帰ってからまた来る（持ち帰った時に作り終えとする。SpaceSystem）
           agent.intent = '独自人間周期[昼]：掘った潮珀が重く、住まいへ持ち帰る';
           return { x: agent.homeX, y: agent.homeY };

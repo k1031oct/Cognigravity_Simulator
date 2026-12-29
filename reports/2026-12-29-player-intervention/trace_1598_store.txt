@@ -1,0 +1,22 @@
+シード 1598・経路 store・投入の拍 100（#232、山寄り母語）
+拍 101：store 成「食べ物を 0.90 置いた」 聞き手 []
+  +0拍 違いのある人 0（うち直接聞いた人 0）{} 位置の差の最大 0.00m・片方だけにいる人 0 ids=[]
+拍 102：store 成「食べ物を 0.90 置いた」 聞き手 []
+  +1拍 違いのある人 0（うち直接聞いた人 0）{} 位置の差の最大 0.00m・片方だけにいる人 0 ids=[]
+拍 103：store 成「食べ物を 0.90 置いた」 聞き手 []
+  +2拍 違いのある人 2（うち直接聞いた人 0）{"身体":2} 位置の差の最大 0.00m・片方だけにいる人 0 ids=[55,79]
+  +3拍 違いのある人 2（うち直接聞いた人 0）{"身体":2} 位置の差の最大 0.00m・片方だけにいる人 0 ids=[55,79]
+  +4拍 違いのある人 2（うち直接聞いた人 0）{"身体":2} 位置の差の最大 0.00m・片方だけにいる人 0 ids=[55,79]
+  +5拍 違いのある人 3（うち直接聞いた人 0）{"身体":3} 位置の差の最大 0.00m・片方だけにいる人 0 ids=[10,55,79]
+  +20拍 違いのある人 5（うち直接聞いた人 0）{"身体":5} 位置の差の最大 0.00m・片方だけにいる人 0
+  +40拍 違いのある人 7（うち直接聞いた人 0）{"身体":7} 位置の差の最大 0.00m・片方だけにいる人 0
+  +60拍 違いのある人 7（うち直接聞いた人 0）{"身体":7} 位置の差の最大 0.00m・片方だけにいる人 0
+  +80拍 違いのある人 7（うち直接聞いた人 0）{"身体":7} 位置の差の最大 0.00m・片方だけにいる人 0
+  +100拍 違いのある人 7（うち直接聞いた人 0）{"身体":7} 位置の差の最大 0.00m・片方だけにいる人 0
+  +119拍 違いのある人 6（うち直接聞いた人 0）{"身体":6} 位置の差の最大 0.00m・片方だけにいる人 0
+行いの直前まで2つの世界のハッシュが同じ：true
+{"tick":100,"kind":"store","ok":true,"direct":0,"reached":0,"chronicle":[],"qty":0.9,"taken":8}
+{"tick":101,"kind":"store","ok":true,"direct":0,"reached":0,"chronicle":[],"qty":0.9,"taken":8}
+{"tick":102,"kind":"store","ok":true,"direct":0,"reached":0,"chronicle":[],"qty":0.8997727418620056,"taken":8}
+行いなし {"tick":220,"humans":0,"highlanders":114,"abyssals":134,"chronicled":1,"hungerShare":0,"territories":5,"governed":0,"organizations":12,"wSd":[0,0,0,0],"meanSToPlayers":null,"trades":0,"obstructions":0,"pacts":0,"records":78,"interpreters":0,"carriers":0,"orgs":12,"renownTop":["p197:130","p164:71","p110:48"],"chronicle":["67:ウサロ"],"dug":0,"stores":0,"hash":"f3c971f473c8"}
+行いあり {"tick":220,"humans":0,"highlanders":114,"abyssals":134,"chronicled":1,"hungerShare":0,"territories":5,"governed":0,"organizations":12,"wSd":[0,0,0,0],"meanSToPlayers":null,"trades":0,"obstructions":0,"pacts":0,"records":78,"interpreters":0,"carriers":0,"orgs":12,"renownTop":["p197:130","p164:71","p110:48"],"chronicle":["67:ウサロ"],"dug":0,"stores":0,"hash":"6404e4196936"}

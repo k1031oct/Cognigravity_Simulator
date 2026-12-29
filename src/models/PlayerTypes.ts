@@ -6,6 +6,7 @@
  */
 
 import type { CognitionVector } from './types';
+import type { EventSubject } from './InformationTypes';
 import type { JobId } from '../data/ecologyAndIndustries';
 
 export type PlayerPolicy = 'evangelist' | 'mediator' | 'guardian' | 'pioneer' | 'merchant' | 'recorder' | 'hermit' | 'adventurer';
@@ -114,6 +115,54 @@ export interface PlayerState {
    * 使っていない時はキー自体を持たない（状態ハッシュを変えない）。同時に1人だけ
    */
   manualId?: number;
+  /** 手動の人へ頼んで、まだ行っていない行い（使っていない時はキー自体を持たない。engine/PlayerActs） */
+  orders?: PlayerOrder[];
+  /** 行った行いと、その後の跡（同上） */
+  acts?: PlayerAct[];
+}
+
+/* ─────────── 介入者の行い（engine/PlayerActs） ─────────── */
+
+export type TellTopic = 'threat' | 'vein' | 'event' | 'recipe';
+export type PlayerOrder = { kind: 'tell'; topic: TellTopic } | { kind: 'write' } | { kind: 'dig' } | { kind: 'store' } | { kind: 'build' };
+
+export const PLAYER_ACT_LABELS: Record<PlayerOrder['kind'], string> = {
+  tell: '語る',
+  write: '書き残す',
+  dig: '掘る',
+  store: '食べ物を置く',
+  build: '建てる',
+};
+export const TELL_TOPIC_LABELS: Record<TellTopic, string> = { event: '出来事', threat: '脅威', vein: '鉱脈', recipe: '作り方' };
+
+/** 行いの記録。ok・note・direct は行った拍の結果、残りはその後に外から数えた跡（判断には使わない） */
+export interface PlayerAct {
+  id: number;
+  tick: number;
+  agentId: number;
+  kind: PlayerOrder['kind'];
+  x: number;
+  y: number;
+  ok: boolean;
+  note: string;
+  /** その場で聞き取った人 */
+  direct: number[];
+  /** 語った・書いた話の、元の出来事と、語られている人・物 */
+  topic?: TellTopic;
+  rootId?: number;
+  about?: EventSubject[];
+  /** 行う前からその話を知っていた人 */
+  knewBefore?: number[];
+  /** 行いの後に、その話を新しく覚えた人（人づて・記録・別の目撃を含む） */
+  reached: number[];
+  /** 語った人・物のうち、行いの後に年代記に記されたもの */
+  chronicle: { entryId: string; name: string; tick: number }[];
+  /** 掘った・置いた量 */
+  qty?: number;
+  /** 置いた蓄えと、そこから取られた回数 */
+  storeId?: number;
+  takesBefore?: number;
+  taken?: number;
 }
 
 export const createPlayerState = (): PlayerState => ({ list: [] });

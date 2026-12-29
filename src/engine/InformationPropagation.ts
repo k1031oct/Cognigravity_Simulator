@@ -231,7 +231,7 @@ function airDamping(channel: CommChannel, speaker: WorldAgent, env: EnvClocks): 
 }
 
 /** この様式でいま届く距離 */
-function transmissionRange(state: SimulationWorldState, channel: CommChannel, speaker: WorldAgent, env: EnvClocks): number {
+export function transmissionRange(state: SimulationWorldState, channel: CommChannel, speaker: WorldAgent, env: EnvClocks): number {
   const def = CHANNEL_DEFINITIONS[channel];
   let range = channelBaseRange(state.scale, channel) * airDamping(channel, speaker, env);
   if (isInWater(state, speaker, env.tideLevel)) range *= def.waterFactor;

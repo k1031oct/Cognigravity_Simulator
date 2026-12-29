@@ -137,7 +137,7 @@ export function inscribe(
 }
 
 /** 記録に残したい記憶（作り方・偉人の結末の噂・鉱脈・脅威の順で、正確なもの）。長く残る媒体には、すぐ古びる脅威の目撃は刻まない */
-function memoryWorthRecording(state: SimulationWorldState, a: WorldAgent, lasting = false): KnownMemory | null {
+export function memoryWorthRecording(state: SimulationWorldState, a: WorldAgent, lasting = false): KnownMemory | null {
   for (const topic of lasting ? (['recipe', 'event', 'vein'] as const) : (['recipe', 'event', 'vein', 'threat'] as const)) {
     const m = topic === 'event' ? biggestLastingEvent(a) : a.knownMemories[topic];
     if (usableMemory(state, m, 0.5)) return m;
@@ -212,7 +212,7 @@ function writeRecord(state: SimulationWorldState, a: WorldAgent, m: KnownMemory)
   return true;
 }
 
-function canWrite(a: WorldAgent): boolean {
+export function canWrite(a: WorldAgent): boolean {
   // 2026-12-20 判断2：習熟のある言葉が1つもない未定着の人は言葉で書かない（欄の既定値の言葉で書く経路を残さない）
   return isSocialBeing(a) && !a.isMute && a.w[1] > WRITER_MIN_W2 && a.isAdultAge && !speaksNoWords(a);
 }

@@ -15,7 +15,7 @@ import type { RecordsViewModel } from '../viewmodels/RecordsViewModel';
 import type { SimulatorUiState } from '../state/SimulatorUiState';
 import type { RecordsTab } from '../state/RecordsUiState';
 import type { DisplayFilter } from '../state/DisplayFilter';
-import { POLICIES } from '../models/PlayerTypes';
+import { POLICIES, type PlayerOrder, type TellTopic } from '../models/PlayerTypes';
 import { OBSERVE_SPEED } from '../viewmodels/SimulatorViewModel';
 import { WorldCanvasRenderer } from './WorldCanvasRenderer';
 import { WorldRenderer3D } from './WorldRenderer3D';
@@ -97,7 +97,9 @@ export class SimulatorView {
       () => this.manualActive(),
       () => this.world3d?.povYaw() ?? null,
       (dx, dy) => {
-        if (this.viewModel.moveManual(dx, dy)) this.syncManualPose();
+        if (!this.viewModel.moveManual(dx, dy)) return;
+        this.syncManualPose();
+        this.syncActs();
       },
       (dt, v) => this.stepVertical(dt, v)
     );
@@ -179,6 +181,21 @@ export class SimulatorView {
 
     $('btn-export').addEventListener('click', () => void this.exportCsv());
     $('btn-pc-insert').addEventListener('click', () => this.viewModel.insertPlayer(this.policy.policy));
+    $('btn-pc-control').addEventListener('click', () => {
+      const id = this.viewModel.insertPlayer(this.policy.policy);
+      this.viewModel.setManual(id);
+      if (!this.is3d()) this.toggle3d();
+      // 3D を始められない機械では、2D の地図で「地図で置く」から動かす
+      if (this.is3d()) this.enterPov(id);
+    });
+    $('act-row').addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
+      if (!b) return;
+      const kind = b.dataset.act as PlayerOrder['kind'];
+      this.viewModel.orderAct(kind === 'tell' ? { kind, topic: b.dataset.topic as TellTopic } : { kind });
+    });
+    $('btn-beat-1').addEventListener('click', () => this.viewModel.advanceBeats(1));
+    $('btn-beat-20').addEventListener('click', () => this.viewModel.advanceBeats(20));
     $('btn-pc-compare').addEventListener('click', () => {
       this.viewModel.compareBaseline();
       this.status.open('players');
@@ -417,6 +434,16 @@ export class SimulatorView {
     });
   }
 
+  /** 介入の行いの行：手動の人がいる間だけ。語れる記憶のない話題は押せない */
+  private syncActs(): void {
+    const st = this.viewModel.actStatus();
+    $('act-row').classList.toggle('hidden', st === null);
+    if (!st) return;
+    for (const b of $('act-row').querySelectorAll<HTMLButtonElement>('[data-topic]')) b.disabled = !st.can[b.dataset.topic as TellTopic];
+    const near = st.nearest ? `・近い人 #${st.nearest.id} ${Math.round(st.nearest.meters)}m` : '・見える所に人はいない';
+    $('act-info').textContent = `声の届く所 ${st.hearers}人${near}${st.waiting > 0 ? `・待ち ${st.waiting}` : ''}`;
+  }
+
   /** 手動対象をプレイヤー視点で見ている間だけ、入力で動かす */
   private manualActive(): boolean {
     const id = this.viewModel.manualId();
@@ -486,6 +513,7 @@ export class SimulatorView {
       this.ticker.notify(`手動操作の対象 #${this.lastManualId} がいなくなったので、手動操作を解除しました`);
     }
     this.lastManualId = id;
+    this.syncActs();
     const pov = this.is3d() ? (this.world3d?.povId() ?? null) : null;
     $('manual-bar').classList.toggle('hidden', id === null && pov === null);
     const btn = $('btn-manual');

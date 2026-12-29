@@ -43,6 +43,7 @@ import { processLanguages } from './Languages';
 import { processUpbringing } from './Upbringing';
 import { processLedgers } from './TradeLedger';
 import { holdManualBegin, holdManualEnd, processPlayers } from './PlayerCharacters';
+import { observePlayerActs, processPlayerActs } from './PlayerActs';
 import { processCivilization } from './CivilizationSystem';
 import { processBelief } from './BeliefSystem';
 import { forEachEconomy, withAgentEconomy } from './LocalEconomy';
@@ -189,6 +190,7 @@ export class SimulationEngine {
    */
   public step(ticks = 1): StepResult {
     const state = this.state;
+    this.actForPlayer();
     const prevSec = state.calendarSec;
     state.motionTick += ticks;
     const nowSec = prevSec + ticks * state.dayPace;
@@ -242,6 +244,7 @@ export class SimulationEngine {
     const state = this.state;
     const ticks = Math.min(limit, ticksBeforeBeat(state));
     if (ticks < 1) return { ...this.step(1), ticks: 1 };
+    this.actForPlayer();
     useGeography(state.worldSeed);
     WorldAgent.currentTick = state.tick;
     const held = holdManualBegin(state);
@@ -249,6 +252,16 @@ export class SimulationEngine {
     moveParked(state, ticks, options, stats);
     holdManualEnd(state, held);
     return { chronicled: null, newCivilizationStarted: false, ticks };
+  }
+
+  /** 介入者の行い：手動の人に頼まれた行いを、Tick の初めに、いまの位置で1つ行う（頼まれていなければ何もしない。PlayerActs） */
+  private actForPlayer(): void {
+    const state = this.state;
+    if (!state.players.orders?.length) return;
+    useGeography(state.worldSeed);
+    WorldAgent.currentTick = state.tick;
+    this.indexAgents();
+    processPlayerActs(state, computeEnvClocks(state));
   }
 
   /** 移動（個体・脅威）と身体の連続の率を進める */
@@ -373,6 +386,8 @@ export class SimulationEngine {
     // 関係記憶の接触の終わり（測定のみ：このティックに蓄積されなかった開いた一続きを、観測できる状態で閉じる）
     sweepRelations(state);
     holdManualEnd(state, manualHeld);
+    // 介入の跡（外から読むだけ。判断には戻さない）
+    observePlayerActs(state);
 
     this.historyRepo.recordSnapshot(state);
     const chronicled = state.chronicleEntries.length > chronicleCount ? state.chronicleEntries[state.chronicleEntries.length - 1] : null;
