@@ -1,0 +1,37 @@
+{
+ "seed": "1598",
+ "warm": "10",
+ "scenes": {
+  "out-from-other-pov": {
+   "target": null,
+   "before": {
+    "manualId": 222,
+    "is3d": true,
+    "pov": 222
+   },
+   "clickMs": 23597,
+   "after": {
+    "manualId": 223,
+    "is3d": false,
+    "pov": null,
+    "mapKeys": true,
+    "povKeys": false,
+    "x": 5.376612941579304,
+    "y": 6.713710861429109,
+    "sizeM": 6100,
+    "motionTick": 3270,
+    "ticker": "#223 は場面にいないので、2D の地図に戻しました。WASD・矢印で歩けます"
+   },
+   "keyD": {
+    "dxM": 1.19,
+    "dyM": 0,
+    "ticks": 0
+   },
+   "end": {
+    "is3d": false,
+    "pov": null
+   }
+  }
+ },
+ "errors": []
+}

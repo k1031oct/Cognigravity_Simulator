@@ -274,8 +274,10 @@ canvas {
 }
 .pov-item:hover, .pov-item:focus-visible { background: #1e293b; border-color: #475569; }
 .pov-item.is-on { background: #0f766e; border-color: #5eead4; }
-/* 介入の行い（手動操作の間だけ。狭い幅では折り返す） */
-.act-row { flex-wrap: wrap; }
+/* 介入の行い（手動操作の間だけ。狭い幅では折り返す）。高さが足りない時は、地図の枠より先にこの行が 1 段ぶんまで縮み、中をスクロールする */
+.act-row { flex: 0 9999 auto; min-height: 62px; align-items: stretch; }
+.act-list { display: flex; flex-wrap: wrap; align-items: center; gap: inherit; flex: 1 1 auto; min-width: 0; overflow-y: auto; }
+.act-fold { display: none; }
 .act-row.hidden { display: none; }
 .act-row .btn:disabled { opacity: 0.4; cursor: default; }
 .act-info { font-size: 11px; color: #94a3b8; }
@@ -377,6 +379,14 @@ canvas {
 /* 最大化：ページ内の固定表示（ブラウザの全画面 API は使わない）。一行表示窓とプレイヤー投入欄を隠す */
 .sim-shell.is-max { position: fixed; inset: 0; z-index: 40; background: #0c1a1c; }
 .sim-shell.is-max #ticker, .sim-shell.is-max #pc-panel, .sim-shell.is-max #player-row { display: none !important; }
+
+/* 低い画面（通常の表示）：介入の行いの行は畳み、投入欄の「介入の行い ▴」で操作行の上に重ねて開く。地図の枠は、行いの行の分は縮まない。
+   開いても 2 段ぶんの高さまでにして、地図の枠にある「手動 解除」を覆わない。最大化の間は投入欄がないので畳まない */
+@media (max-height: 500px) {
+  .sim-shell:not(.is-max) .act-fold { display: inline-flex; }
+  .sim-shell:not(.is-max) .act-row:not(.is-open) { display: none; }
+  .sim-shell:not(.is-max) .act-row.is-open { position: absolute; left: 12px; right: 12px; bottom: 80px; z-index: 25; max-height: 112px; margin: 0; background: #0c1a1c; }
+}
 
 /* フィルターの行 */
 .filter-row { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 6px; border-radius: 10px; cursor: pointer; font-size: 12px; color: #cbd5e1; }

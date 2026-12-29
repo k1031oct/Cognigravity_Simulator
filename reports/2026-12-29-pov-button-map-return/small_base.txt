@@ -1,0 +1,3 @@
+720x480 {"before":{"top":133,"h":183},"after":{"map":{"top":133,"h":2},"actRow":{"top":181,"h":185},"btn":{"top":142,"h":44},"hit":"player-row"}}
+1100x700 {"before":{"top":133,"h":403},"after":{"map":{"top":133,"h":223},"actRow":{"top":402,"h":135},"btn":{"top":142,"h":44},"hit":"btn-manual"}}
+1480x860 {"before":{"top":133,"h":563},"after":{"map":{"top":133,"h":405},"actRow":{"top":584,"h":112},"btn":{"top":142,"h":44},"hit":"btn-manual"}}

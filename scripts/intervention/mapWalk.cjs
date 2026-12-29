@@ -3,10 +3,11 @@
  * → 描く範囲の中の民のそばまで → 3D の視点に入る → 介入を続ける。ほかに、岩壁へキーで押し続けた時と、キーを受けてはいけない場面も見る。
  * 移動はすべて実際のキー入力（岩壁の場面だけは、検査が介入者を壁の手前へ置く）。合否は評価せず、見えた値を JSON で出す。
  *
- * 使い方: node scripts/intervention/mapWalk.cjs <URL> <画像の出力先> <shutMap.ts の JSON> [シード=1598] [投入前に進める拍=40]
+ * 使い方: node scripts/intervention/mapWalk.cjs <URL> <画像の出力先> <shutMap.ts の JSON> [シード=1598] [投入前に進める拍=40] [入り方=control]
+ * 入り方：control＝「投入して操作」、pov＝「投入」だけして 3D を開き「プレイヤー視点」ボタンで選ぶ
  */
 const { chromium } = require('playwright');
-const [target, out, shutFile, seed = '1598', warm = '40'] = process.argv.slice(2);
+const [target, out, shutFile, seed = '1598', warm = '40', via = 'control'] = process.argv.slice(2);
 const G = JSON.parse(require('fs').readFileSync(shutFile, 'utf8'));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -46,7 +47,7 @@ function route(from, to) {
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   await page.goto(target);
   await page.waitForFunction(() => !!window.__cgInspect, null, { timeout: 120000 });
-  const res = { seed, warm };
+  const res = { seed, warm, via };
   const me = () =>
     page.evaluate(() => {
       const s = window.__cgInspect.state();
@@ -79,7 +80,11 @@ function route(from, to) {
     s.selectedId = a.id;
     return { id: a.id, species: a.species, people60m: near(a), outside: outs.length, all: s.agents.length };
   }, G.home);
-  await click('#btn-pc-control');
+  if (via === 'pov') {
+    await click('#btn-pc-insert');
+    await click('#btn-view-3d');
+    await click('#btn-pov');
+  } else await click('#btn-pc-control');
   await wait(3000);
   res.inserted = short(await me());
   res.povAtStart = await page.evaluate(() => window.__cgView.pov()?.id ?? null);

@@ -1,0 +1,33 @@
+{
+ "seed": "4242",
+ "warm": "10",
+ "scenes": {
+  "pov-in": {
+   "target": 222,
+   "before": {
+    "is3d": true,
+    "pov": null
+   },
+   "clickMs": 41177,
+   "after": {
+    "is3d": true,
+    "pov": 222,
+    "mapKeys": false,
+    "povKeys": false,
+    "sizeM": 6100,
+    "motionTick": 3270,
+    "ticker": "伝道者の方針を持つ #222 を投入しました（Tick 3270）"
+   },
+   "keyD": {
+    "dxM": 0.31,
+    "dyM": 0.02,
+    "ticks": 0
+   },
+   "end": {
+    "is3d": true,
+    "pov": 222
+   }
+  }
+ },
+ "errors": []
+}

@@ -1,0 +1,36 @@
+{
+ "seed": "1598",
+ "warm": "10",
+ "scenes": {
+  "in-from-map": {
+   "target": null,
+   "before": {
+    "is3d": false,
+    "pov": null
+   },
+   "clickMs": 12683,
+   "after": {
+    "manualId": 222,
+    "is3d": true,
+    "pov": 222,
+    "mapKeys": false,
+    "povKeys": true,
+    "x": 5.364779120670262,
+    "y": 6.710955457565769,
+    "sizeM": 6100,
+    "motionTick": 3270,
+    "ticker": "#222 を手動操作にしました（務め・用事・速度を解除。WASD・矢印・スティックで動かします）"
+   },
+   "keyD": {
+    "dxM": 0.13,
+    "dyM": 0.01,
+    "ticks": 0
+   },
+   "end": {
+    "is3d": true,
+    "pov": 222
+   }
+  }
+ },
+ "errors": []
+}

@@ -196,15 +196,7 @@ export class SimulatorView {
       this.viewModel.setManual(id);
       if (!this.is3d()) this.toggle3d();
       // 3D を始められない機械では、2D の地図で「地図で置く」から動かす
-      if (!this.is3d() || this.enterPov(id)) return;
-      // 視点に入れない人（描く範囲の外など）は、2D の地図へ戻してすぐキーで歩けるようにする（2026-12-29 の決定）
-      this.toggle3d();
-      const a = this.viewModel.getWorldState().agents.find((x) => x.id === id);
-      if (a) {
-        this.worldRenderer.keepInView(a.x, a.y);
-        this.redraw();
-      }
-      this.ticker.notify(`#${id} は場面にいないので、2D の地図に戻しました。WASD・矢印で歩けます`);
+      if (this.is3d()) this.enterPovOrMap(id);
     });
     $('act-row').addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
@@ -216,6 +208,7 @@ export class SimulatorView {
         this.viewModel.orderAct(goods === 'coin' ? { kind, goods, amount: Number(($('act-coin') as HTMLInputElement).value) || 0 } : { kind, goods });
       } else this.viewModel.orderAct({ kind });
     });
+    $('btn-act-fold').addEventListener('click', () => this.setActsOpen(!$('act-row').classList.contains('is-open')));
     const lang = $('act-lang') as HTMLSelectElement;
     for (let l = 0; l < LANG_COUNT; l++) lang.add(new Option(`${LANG_SHORT[l as LangId]}の言葉`, String(l)));
     lang.addEventListener('change', () => {
@@ -370,7 +363,7 @@ export class SimulatorView {
     });
     $('pov-list').addEventListener('click', (e) => {
       const id = (e.target as HTMLElement).closest<HTMLElement>('[data-pov-id]')?.dataset.povId;
-      if (id) this.enterPov(Number(id));
+      if (id) this.enterPovOrMap(Number(id));
     });
     this.container.addEventListener('dblclick', (e) => {
       if (this.world3d?.isVisible() && e.target === this.world3d.canvas) {
@@ -394,7 +387,7 @@ export class SimulatorView {
     const ps = this.livePlayers();
     if (ps.length === 0) return;
     if (ps.length === 1 && this.world3d?.povId() === null) {
-      this.enterPov(ps[0].id);
+      this.enterPovOrMap(ps[0].id);
       return;
     }
     // 複数なら一覧から選ぶ（視点中に押しても、対象を切り替える一覧を開く）
@@ -414,6 +407,24 @@ export class SimulatorView {
     $('pov-list').classList.add('hidden');
   }
 
+  /**
+   * 視点に入る。入れない人（描く範囲の外など）は、2D の地図へ戻してすぐキーで歩けるようにする（2026-12-29 の決定）。
+   * 手動操作の人がいなければ、選んだ人を手動操作にする。ほかの人を手動操作にしている間は、その人のまま（視点を選んでも手動の対象は替えない）
+   */
+  private enterPovOrMap(id: number): void {
+    if (this.enterPov(id)) return;
+    if (this.viewModel.manualId() === null) this.viewModel.setManual(id);
+    if (this.is3d()) this.toggle3d();
+    const a = this.viewModel.getWorldState().agents.find((x) => x.id === id);
+    if (a) {
+      this.worldRenderer.keepInView(a.x, a.y);
+      this.redraw();
+    }
+    const walker = this.viewModel.manualId();
+    const how = walker === null || walker === id ? 'WASD・矢印で歩けます' : `WASD・矢印で歩くのは、手動操作中の #${walker} です`;
+    this.ticker.notify(`#${id} は場面にいないので、2D の地図に戻しました。${how}`);
+  }
+
   /** 視点に入れたら true */
   private enterPov(id: number): boolean {
     this.closePovList();
@@ -423,7 +434,6 @@ export class SimulatorView {
     // 視点を離れた後に入り直す・別の人へ移る時は、立った高さから
     if (this.world3d.povId() !== id) this.height.reset();
     const entered = this.world3d.enterPov(id);
-    if (!entered) this.ticker.notify(`#${id} は場面にいないので、プレイヤー視点に入れません（描く範囲の外なら、2D の地図に戻すと WASD・矢印で歩けます）`, true);
     this.syncPov();
     this.syncManual();
     return entered;
@@ -470,7 +480,11 @@ export class SimulatorView {
   private syncActs(): void {
     const st = this.viewModel.actStatus();
     $('act-row').classList.toggle('hidden', st === null);
-    if (!st) return;
+    $('btn-act-fold').classList.toggle('hidden', st === null);
+    if (!st) {
+      this.setActsOpen(false);
+      return;
+    }
     for (const b of $('act-row').querySelectorAll<HTMLButtonElement>('[data-topic]')) b.disabled = !st.can[b.dataset.topic as TellTopic];
     const pct = (v: number): string => `${Math.round(v * 100)}%`;
     const near = st.nearest ? `・近い人 #${st.nearest.id} ${Math.round(st.nearest.meters)}m（言葉：聞いてわかる ${pct(st.nearest.mine)}・${LANG_SHORT[st.nearest.lang]}の言葉で話して通じる ${pct(st.nearest.theirs)}）` : '・見える所に人はいない';
@@ -482,6 +496,15 @@ export class SimulatorView {
     ($('act-row').querySelector('[data-act="help"]') as HTMLButtonElement).disabled = !st.trouble || st.trouble.asked || st.trouble.wait > 0;
     const trouble = `・困りごと ${st.trouble ? `「${st.trouble.label}」${st.trouble.asked ? '（助けは求めた）' : st.trouble.wait > 0 ? `（助けを呼べるまで${st.trouble.wait}拍）` : ''}` : 'なし'}`;
     $('act-info').textContent = `体力 ${Math.round(st.energy)}${trouble}・声の届く所 ${st.hearers}人${near}${st.waiting > 0 ? `・待ち ${st.waiting}` : ''}`;
+  }
+
+  /** 低い画面で畳んである介入の行いの行を開く・閉じる（ほかの画面では行は出たままで、見え方は変わらない） */
+  private setActsOpen(open: boolean): void {
+    $('act-row').classList.toggle('is-open', open);
+    const b = $('btn-act-fold');
+    b.classList.toggle('is-on', open);
+    b.setAttribute('aria-expanded', String(open));
+    b.textContent = `介入の行い ${open ? '▾' : '▴'}`;
   }
 
   /** 手動対象をプレイヤー視点で見ている間だけ、入力で動かす */
