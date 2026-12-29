@@ -196,7 +196,15 @@ export class SimulatorView {
       this.viewModel.setManual(id);
       if (!this.is3d()) this.toggle3d();
       // 3D を始められない機械では、2D の地図で「地図で置く」から動かす
-      if (this.is3d()) this.enterPov(id);
+      if (!this.is3d() || this.enterPov(id)) return;
+      // 視点に入れない人（描く範囲の外など）は、2D の地図へ戻してすぐキーで歩けるようにする（2026-12-29 の決定）
+      this.toggle3d();
+      const a = this.viewModel.getWorldState().agents.find((x) => x.id === id);
+      if (a) {
+        this.worldRenderer.keepInView(a.x, a.y);
+        this.redraw();
+      }
+      this.ticker.notify(`#${id} は場面にいないので、2D の地図に戻しました。WASD・矢印で歩けます`);
     });
     $('act-row').addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
@@ -406,16 +414,19 @@ export class SimulatorView {
     $('pov-list').classList.add('hidden');
   }
 
-  private enterPov(id: number): void {
+  /** 視点に入れたら true */
+  private enterPov(id: number): boolean {
     this.closePovList();
-    if (!this.world3d) return;
+    if (!this.world3d) return false;
     // 停止中でも入れるように、今の状態で場面を組んでから入る
     this.world3d.update(this.viewModel.getWorldState(), this.viewModel.getUiState().envClocks);
     // 視点を離れた後に入り直す・別の人へ移る時は、立った高さから
     if (this.world3d.povId() !== id) this.height.reset();
-    if (!this.world3d.enterPov(id)) this.ticker.notify(`#${id} は場面にいないので、プレイヤー視点に入れません（描く範囲の外なら、2D の地図に戻すと WASD・矢印で歩けます）`, true);
+    const entered = this.world3d.enterPov(id);
+    if (!entered) this.ticker.notify(`#${id} は場面にいないので、プレイヤー視点に入れません（描く範囲の外なら、2D の地図に戻すと WASD・矢印で歩けます）`, true);
     this.syncPov();
     this.syncManual();
+    return entered;
   }
 
   /** プレイヤー視点のボタン（未投入なら無効）・正面ボタン */
@@ -467,7 +478,7 @@ export class SimulatorView {
     const lang = $('act-lang') as HTMLSelectElement;
     for (const o of lang.options) o.disabled = !st.speaks.includes(Number(o.value) as LangId);
     if (document.activeElement !== lang) lang.value = String(st.voice);
-    // 助けを呼べるのは、困りごとに行き詰まってから1度だけ（待つ長さも民と同じ）
+    // 助けを呼べるのは、1つの困りごとに1度だけ（課題は行き詰まってから、襲われた時はすぐ。民と同じ）
     ($('act-row').querySelector('[data-act="help"]') as HTMLButtonElement).disabled = !st.trouble || st.trouble.asked || st.trouble.wait > 0;
     const trouble = `・困りごと ${st.trouble ? `「${st.trouble.label}」${st.trouble.asked ? '（助けは求めた）' : st.trouble.wait > 0 ? `（助けを呼べるまで${st.trouble.wait}拍）` : ''}` : 'なし'}`;
     $('act-info').textContent = `体力 ${Math.round(st.energy)}${trouble}・声の届く所 ${st.hearers}人${near}${st.waiting > 0 ? `・待ち ${st.waiting}` : ''}`;
