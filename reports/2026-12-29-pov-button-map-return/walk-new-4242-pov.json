@@ -1,0 +1,210 @@
+{
+ "seed": "4242",
+ "warm": "40",
+ "via": "pov",
+ "target": {
+  "id": 152,
+  "species": "abyssal",
+  "people60m": 53,
+  "outside": 75,
+  "all": 224
+ },
+ "inserted": {
+  "tick": 40,
+  "x": 3.00211,
+  "y": 7.0006,
+  "energy": 95,
+  "inHome": false
+ },
+ "povAtStart": null,
+ "povToast": "#225 は場面にいないので、2D の地図に戻しました。WASD・矢印で歩けます",
+ "backTo2d": true,
+ "keys": [
+  {
+   "key": "w",
+   "dxM": 0,
+   "dyM": -1.19,
+   "seconds": 0.99
+  },
+  {
+   "key": "s",
+   "dxM": 0,
+   "dyM": 1.19,
+   "seconds": 1
+  },
+  {
+   "key": "a",
+   "dxM": -1.2,
+   "dyM": 0,
+   "seconds": 1
+  },
+  {
+   "key": "d",
+   "dxM": 1.19,
+   "dyM": 0,
+   "seconds": 0.99
+  },
+  {
+   "key": "ArrowUp",
+   "dxM": 0,
+   "dyM": -1.2,
+   "seconds": 1
+  },
+  {
+   "key": "ArrowDown",
+   "dxM": 0,
+   "dyM": 1.19,
+   "seconds": 0.99
+  },
+  {
+   "key": "ArrowLeft",
+   "dxM": -1.19,
+   "dyM": 0,
+   "seconds": 0.99
+  },
+  {
+   "key": "ArrowRight",
+   "dxM": 1.2,
+   "dyM": 0,
+   "seconds": 1
+  }
+ ],
+ "ignored": {
+  "シード欄に入力中": 0,
+  "ステータスを開いている間": 0,
+  "ロアのタブ": 0,
+  "Ctrl を伴う D": 0,
+  "Space": 0
+ },
+ "goal": {
+  "id": 224,
+  "species": "abyssal",
+  "straightM": 1480,
+  "routeCells": 83
+ },
+ "walkSeconds": 70,
+ "waypointsReached": "84/84",
+ "walk": {
+  "from": {
+   "tick": 40,
+   "x": 3.00211,
+   "y": 7.0006,
+   "energy": 94.999,
+   "inHome": false
+  },
+  "to": {
+   "tick": 40,
+   "x": 3.18342,
+   "y": 6.84002,
+   "energy": 94.704,
+   "inHome": true
+  },
+  "walkedM": 2086,
+  "energyUsed": 0.295,
+  "通れない側へ抜けた回数": 0,
+  "trail": [
+   {
+    "tick": 40,
+    "x": 3.00211,
+    "y": 6.95136,
+    "energy": 94.973,
+    "inHome": true
+   },
+   {
+    "tick": 40,
+    "x": 3.00211,
+    "y": 6.9021,
+    "energy": 94.928,
+    "inHome": true
+   },
+   {
+    "tick": 40,
+    "x": 3.00211,
+    "y": 6.85284,
+    "energy": 94.881,
+    "inHome": true
+   },
+   {
+    "tick": 40,
+    "x": 3.03858,
+    "y": 6.84006,
+    "energy": 94.834,
+    "inHome": true
+   },
+   {
+    "tick": 40,
+    "x": 3.08786,
+    "y": 6.84006,
+    "energy": 94.79,
+    "inHome": true
+   },
+   {
+    "tick": 40,
+    "x": 3.13719,
+    "y": 6.84006,
+    "energy": 94.746,
+    "inHome": true
+   }
+  ]
+ },
+ "info": "体力 95・困りごと なし・声の届く所 0人・近い人 #224 9m（言葉：聞いてわかる 49%・海寄りの言葉で話して通じる 49%）",
+ "pov": 225,
+ "povWalkM": 0.12,
+ "act": {
+  "acts": [
+   {
+    "id": 1,
+    "tick": 40,
+    "agentId": 225,
+    "kind": "gather",
+    "x": 3.1834015552344677,
+    "y": 6.84000176863295,
+    "ok": false,
+    "note": "ここで食べ物を採り始めた",
+    "direct": [],
+    "reached": [],
+    "chronicle": [],
+    "trip": {
+     "start": 40,
+     "x": 3.1834015552344677,
+     "y": 6.84000176863295,
+     "src": "own",
+     "target": 1.35,
+     "got": 0,
+     "worked": 0,
+     "startM": 0,
+     "arrived": -1,
+     "steps": 0
+    },
+    "gotBefore": 0,
+    "qty": 0
+   }
+  ],
+  "waiting": 0
+ },
+ "actToast": "採る：ここで食べ物を採り始めた",
+ "wall": {
+  "cell": [
+   662,
+   1898
+  ],
+  "edgeX": 3.453125,
+  "from": {
+   "tick": 40,
+   "x": 3.45052,
+   "y": 6.59201,
+   "energy": 94.704,
+   "inHome": true
+  },
+  "to": {
+   "tick": 40,
+   "x": 3.45312,
+   "y": 6.59201,
+   "energy": 94.7,
+   "inHome": true
+  },
+  "askedM": 179.7,
+  "movedM": 15.85
+ },
+ "errors": []
+}
