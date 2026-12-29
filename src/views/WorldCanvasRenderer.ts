@@ -80,6 +80,15 @@ export class WorldCanvasRenderer {
     this.clampView();
   }
 
+  /** 世界の座標 (x, y) が画面に入るように表示をずらす（倍率は変えない）。画面の外なら中心に、端に近ければ余白の内まで */
+  public keepInView(x: number, y: number): void {
+    const MARGIN = 0.15;
+    const fx = 0.5 + (x / WORLD_SPAN - this.centerX) * this.zoom;
+    const fy = 0.5 + (y / WORLD_SPAN - this.centerY) * this.zoom;
+    if (fx < 0 || fx > 1 || fy < 0 || fy > 1) this.panBy(0.5 - fx, 0.5 - fy);
+    else this.panBy(clamp(fx, MARGIN, 1 - MARGIN) - fx, clamp(fy, MARGIN, 1 - MARGIN) - fy);
+  }
+
   /** 世界全体の表示に戻す */
   public resetView(): void {
     this.zoom = 1;

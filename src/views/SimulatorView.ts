@@ -42,6 +42,9 @@ const RESET_CONFIRM_MS = 4000;
 /** 記録庫の件数をメニューに出す間隔（ms） */
 const COUNTS_MS = 1000;
 
+/** 2D の地図で歩く時の前の向き：画面の上（y の負＝山の方） */
+const MAP_UP = -Math.PI / 2;
+
 const $ = (id: string): HTMLElement => document.getElementById(id)!;
 
 export class SimulatorView {
@@ -96,9 +99,15 @@ export class SimulatorView {
       $('btn-manual-up'),
       $('btn-manual-down'),
       () => this.manualActive(),
-      () => this.world3d?.povYaw() ?? null,
+      () => this.mapWalkActive(),
+      () => (this.is3d() ? (this.world3d?.povYaw() ?? null) : MAP_UP),
       (dx, dy) => {
-        if (!this.viewModel.moveManual(dx, dy)) return;
+        const at = this.viewModel.moveManual(dx, dy);
+        if (!at) return;
+        if (!this.is3d()) {
+          this.worldRenderer.keepInView(at.x, at.y);
+          this.redraw();
+        }
         this.syncManualPose();
         this.syncActs();
       },
@@ -120,7 +129,7 @@ export class SimulatorView {
       resetPerf: () => this.world3d?.resetPerf(),
       look: (dx: number, dy: number) => this.world3d?.lookBy(dx, dy),
       stepTimes: () => this.viewModel.getObserveStepTimes(),
-      manual: () => ({ id: this.viewModel.manualId(), active: this.manualActive(), placing: this.placing, fast: this.manual.fast(), intent: this.manual.intent(), log: { ...this.manual.log }, vertical: this.manual.vertical(), height: this.heightInfo() }),
+      manual: () => ({ id: this.viewModel.manualId(), active: this.manualActive(), map: this.mapWalkActive(), placing: this.placing, fast: this.manual.fast(), intent: this.manual.intent(), log: { ...this.manual.log }, vertical: this.manual.vertical(), height: this.heightInfo() }),
       manualStep: (dt: number) => this.manual.stepBy(dt),
       shot: () => this.lastShot,
       toWorld2d: (fx: number, fy: number) => this.worldRenderer.toWorld(fx, fy),
@@ -404,7 +413,7 @@ export class SimulatorView {
     this.world3d.update(this.viewModel.getWorldState(), this.viewModel.getUiState().envClocks);
     // 視点を離れた後に入り直す・別の人へ移る時は、立った高さから
     if (this.world3d.povId() !== id) this.height.reset();
-    if (!this.world3d.enterPov(id)) this.ticker.notify(`#${id} は場面にいないので、プレイヤー視点に入れません`, true);
+    if (!this.world3d.enterPov(id)) this.ticker.notify(`#${id} は場面にいないので、プレイヤー視点に入れません（描く範囲の外なら、2D の地図に戻すと WASD・矢印で歩けます）`, true);
     this.syncPov();
     this.syncManual();
   }
@@ -468,6 +477,11 @@ export class SimulatorView {
   private manualActive(): boolean {
     const id = this.viewModel.manualId();
     return id !== null && this.is3d() && this.world3d!.povId() === id && !this.status.isOpen();
+  }
+
+  /** 2D の地図を見ている間も、手動対象をキーで歩かせる（描く範囲の外にいて視点に入れない人も動かせるように。2026-12-29 の決定） */
+  private mapWalkActive(): boolean {
+    return this.viewModel.manualId() !== null && !this.is3d() && !this.status.isOpen() && this.viewModel.getUiState().activeTab === 'simulator';
   }
 
   /** 3D のカメラを手動対象の今の位置へ（Tick の組み直しを待たない） */
@@ -539,7 +553,7 @@ export class SimulatorView {
     const btn = $('btn-manual');
     const on = id !== null;
     btn.textContent = !on ? '手動操作' : pov !== null && pov !== id ? `手動 #${id}→#${pov}` : `手動 #${id} 解除`;
-    const keys = '（Space ジャンプ・水中で上昇／Ctrl・C しゃがみ・水中で下降）';
+    const keys = this.is3d() ? '（Space ジャンプ・水中で上昇／Ctrl・C しゃがみ・水中で下降）' : '（地図の上で WASD・矢印で歩く。画面の上が前、Shift で高速）';
     btn.title = !on ? 'プレイヤー視点の対象を手動で動かす' : (pov !== null && pov !== id ? `#${id} を解除して #${pov} を手動操作にする` : `#${id} の手動操作を解除して方針どおりに戻す`) + keys;
     btn.classList.toggle('is-on', on);
     btn.setAttribute('aria-pressed', String(on));
