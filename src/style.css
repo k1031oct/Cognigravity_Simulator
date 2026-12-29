@@ -274,6 +274,11 @@ canvas {
 }
 .pov-item:hover, .pov-item:focus-visible { background: #1e293b; border-color: #475569; }
 .pov-item.is-on { background: #0f766e; border-color: #5eead4; }
+/* 介入の行い（手動操作の間だけ。狭い幅では折り返す） */
+.act-row { flex-wrap: wrap; }
+.act-row.hidden { display: none; }
+.act-row .btn:disabled { opacity: 0.4; cursor: default; }
+.act-info { font-size: 11px; color: #94a3b8; }
 /* 手動操作の仮想スティック（右下。ドラッグで見回すキャンバスとは別の要素で受ける） */
 .manual-stick {
   position: absolute;

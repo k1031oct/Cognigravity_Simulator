@@ -498,9 +498,11 @@ export function newDwelling(state: SimulationWorldState, a: WorldAgent, x: numbe
   return { x, y, integrity: 1, species: a.species, builtTick: state.tick, fatigue: 0, sign: 0, noticedSign: 0 };
 }
 
+/** これより体力が低ければ住まいを建て始めない */
+export const DWELLING_BUILD_MIN_ENERGY = 35;
 /** 対策：住まいを建てる（故郷に、種族の材で） */
 export function buildDwelling(state: SimulationWorldState, a: WorldAgent): boolean {
-  if (a.energy < 35 || (a.dwelling && a.dwelling.integrity > 0.6)) return false;
+  if (a.energy < DWELLING_BUILD_MIN_ENERGY || (a.dwelling && a.dwelling.integrity > 0.6)) return false;
   return buildDwellingAt(state, a, a.homeX, a.homeY, 'normal') !== null;
 }
 

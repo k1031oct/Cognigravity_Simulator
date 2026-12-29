@@ -5,7 +5,7 @@
 import type { SimulationWorldState } from '../models/WorldState';
 import type { SimulatorViewModel } from '../viewmodels/SimulatorViewModel';
 import type { SimulatorUiState } from '../state/SimulatorUiState';
-import { POLICIES, POLICY_ACT_LABELS } from '../models/PlayerTypes';
+import { PLAYER_ACT_LABELS, POLICIES, POLICY_ACT_LABELS, TELL_TOPIC_LABELS } from '../models/PlayerTypes';
 import type { InterventionMetrics } from '../engine/PlayerCharacters';
 
 function escapeHtml(raw: string): string {
@@ -118,6 +118,23 @@ export function renderPlayers(world: SimulationWorldState, viewModel: SimulatorV
       })
       .join('');
   }
+  // 介入の行いと、その後の跡（engine/PlayerActs。新しい順）
+  const acts = world.players.acts ?? [];
+  const actBox = document.getElementById('pc-acts');
+  if (actBox) {
+    actBox.classList.toggle('hidden', acts.length === 0);
+    actBox.innerHTML = `<h4 class="text-xs font-bold text-fuchsia-300 mb-1">行いと、その後</h4>${[...acts]
+      .reverse()
+      .slice(0, 30)
+      .map((x) => {
+        const after: string[] = [];
+        if (x.rootId !== undefined) after.push(`後でこの話を新しく知った人 <b class="font-mono text-slate-100">${x.reached.length}</b>`);
+        if (x.taken !== undefined) after.push(`取られた回数 <b class="font-mono text-slate-100">${x.taken}</b>`);
+        for (const c of x.chronicle) after.push(`📖 拍 ${c.tick} に年代記へ：${escapeHtml(c.name)}`);
+        return `<div class="border-t border-slate-800 py-1 text-[11px] leading-relaxed"><span class="font-mono text-slate-500">拍 ${x.tick}</span> <b class="${x.ok ? 'text-fuchsia-200' : 'text-slate-500'}">${PLAYER_ACT_LABELS[x.kind]}${x.topic && x.kind === 'tell' ? `（${TELL_TOPIC_LABELS[x.topic]}）` : ''}</b> <span class="text-slate-300">${escapeHtml(x.note)}</span>${after.length > 0 ? `<div class="text-slate-400">${after.join('・')}</div>` : ''}</div>`;
+      })
+      .join('')}<p class="mt-1 text-[10px] text-slate-500">人づて・記録・別の目撃で知った人も数えます。行いのせいで起きたとは限りません。</p>`;
+  }
   const box = document.getElementById('pc-compare');
   if (!box) return;
   const cmp = viewModel.getComparison();
@@ -129,7 +146,9 @@ export function renderPlayers(world: SimulationWorldState, viewModel: SimulatorV
   box.classList.remove('hidden');
   const rows: [string, (m: InterventionMetrics) => string][] = [
     ['人間（介入者を除く）', (m) => String(m.humans)],
-    ['飢えの割合', (m) => `${(100 * m.hungerShare).toFixed(0)}%`],
+    ['山の民・海の民', (m) => `${m.highlanders}・${m.abyssals}`],
+    ['年代記に記された人・物', (m) => String(m.chronicled)],
+    ['人間の飢えの割合', (m) => `${(100 * m.hungerShare).toFixed(0)}%`],
     ['生きた領域・統治', (m) => `${m.territories}・${m.governed}`],
     ['組織', (m) => String(m.organizations)],
     ['W の標準偏差', (m) => m.wSd.map((v) => v.toFixed(2)).join(' / ')],

@@ -105,6 +105,22 @@
       <!-- プレイヤー投入中のみ：方針・資産・食料値・体力 -->
       <div id="player-row" class="info-row hidden"></div>
 
+      <!-- 介入者の行い：手動操作の人がいる間だけ。頼んだ行いは次の Tick で、1拍に1つまで行う -->
+      <div id="act-row" class="catbox catbox-row act-row hidden" role="group" aria-label="介入の行い">
+        <span class="catlabel">介入の行い</span>
+        <button type="button" data-act="tell" data-topic="event" class="btn btn-outline" title="覚えている、いちばん大きな出来事を語る">語る：出来事</button>
+        <button type="button" data-act="tell" data-topic="threat" class="btn btn-outline" title="見聞きした脅威の場所を語る">語る：脅威</button>
+        <button type="button" data-act="tell" data-topic="vein" class="btn btn-outline" title="見聞きした鉱脈の場所を語る">語る：鉱脈</button>
+        <button type="button" data-act="tell" data-topic="recipe" class="btn btn-outline" title="知っている作り方を語る">語る：作り方</button>
+        <button type="button" data-act="write" class="btn btn-outline" title="覚えていることを、この場に書き残す">書き残す</button>
+        <button type="button" data-act="dig" class="btn btn-outline" title="そばの鉱脈を掘る（潮の低い間）">掘る</button>
+        <button type="button" data-act="store" class="btn btn-outline" title="手元の食べ物を1日分まで、この場に置く">食べ物を置く</button>
+        <button type="button" data-act="build" class="btn btn-outline" title="いまいる場所に住まいを建てる">建てる</button>
+        <button type="button" id="btn-beat-1" class="btn btn-gold" title="次の拍まで進める">⏭ 1拍</button>
+        <button type="button" id="btn-beat-20" class="btn btn-gold" title="20拍進める（進めている間に押すと中止）">⏭ 20拍</button>
+        <span id="act-info" class="act-info"></span>
+      </div>
+
       <!-- 操作行：左に実行、右に創世（1行で、狭い幅でも折り返さない） -->
       <div id="control-row" class="control-row">
         <div class="catbox" role="group" aria-label="実行">
@@ -129,6 +145,7 @@
           <div id="pc-policy-list" class="policy-dd-list hidden" role="listbox" tabindex="-1"></div>
         </div>
         <button id="btn-pc-insert" type="button" class="btn btn-primary">＋ 投入</button>
+        <button id="btn-pc-control" type="button" class="btn btn-accent" title="投入して、その人の目で見ながら自分で動かす">🧭 投入して操作</button>
         <button id="btn-pc-compare" type="button" class="btn btn-outline" title="同じシードで介入しなかった世界を同じ Tick まで進めて比べる">⚖ 比較</button>
       </div>
 
@@ -304,6 +321,7 @@
           <h3 class="status-h">プレイヤー</h3>
           <p id="pc-policy-desc" class="text-[11px] text-slate-400 mb-2"></p>
           <div id="pc-list" class="space-y-2"></div>
+          <div id="pc-acts" class="hidden mt-3"></div>
           <div id="pc-compare" class="hidden mt-3"></div>
         </section>
         <section data-section="chronicle" class="status-sec hidden">

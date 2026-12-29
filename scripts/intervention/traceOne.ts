@@ -1,0 +1,163 @@
+/**
+ * 介入の因果の追跡（1シード×1経路）：同じシードの世界を2つ、同じ拍に同じ人を投入して手動にし、
+ * 片方だけで行いを頼む。拍ごとに個体を突き合わせ、最初に違いが出た人・違いの中身・広がりを出す。
+ * 2つの世界は行いの拍まで完全に同じなので、違いはすべて行いから始まる。src の振る舞いには触らない（読むだけ）。
+ *
+ * 使い方: npx tsx scripts/intervention/traceOne.ts <シード> <tell|write|dig|store|build> <投入の拍> <終わりの拍> [行いの回数=1]
+ */
+import { WorldConfigRepository } from '../../src/repositories/WorldConfigRepository';
+import { SimulationHistoryRepository } from '../../src/repositories/SimulationHistoryRepository';
+import { SimulationEngine } from '../../src/engine/SimulationEngine';
+import { insertPlayer, interventionMetrics, placeManual, setManual } from '../../src/engine/PlayerCharacters';
+import { memoryWorthRecording } from '../../src/engine/RecordedMedia';
+import { SPEAK_INTERVAL } from '../../src/engine/InformationPropagation';
+import { orderAct, tellable } from '../../src/engine/PlayerActs';
+import type { PlayerOrder, PlayerPolicy, TellTopic } from '../../src/models/PlayerTypes';
+import type { SimulationWorldState } from '../../src/models/WorldState';
+import type { WorldAgent } from '../../src/models/WorldAgent';
+import { langOf } from '../../src/models/WorldAgent';
+import { LANG_SHORT } from '../../src/models/LanguageTypes';
+import { digTideLimit } from '../../src/models/HumanBehavior';
+import { nearestInLevels } from '../../src/models/Geography';
+import { metersToNorm } from '../../src/data/worldScale';
+import { infoDistance } from '../../src/data/informationChannels';
+import { computeEnvClocks } from '../../src/models/WorldState';
+// @ts-expect-error 型宣言のない検査用の道具
+import { stateHash } from '../parallel/stateHash.mjs';
+import { stepBeat } from '../timescale/clock';
+
+declare const process: { argv: string[] };
+const [seedA, kindA, insertA, endA, timesA = '1'] = process.argv.slice(2);
+const seed = Number(seedA);
+const kind = kindA as PlayerOrder['kind'];
+const insertAt = Number(insertA);
+const end = Number(endA);
+const times = Number(timesA);
+const POLICY: Record<PlayerOrder['kind'], PlayerPolicy> = { tell: 'evangelist', write: 'recorder', dig: 'pioneer', store: 'merchant', build: 'pioneer' };
+
+const make = (): SimulationEngine => new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), seed);
+const worlds = [make(), make()] as const;
+const [idle, acted] = worlds;
+const player = (s: SimulationWorldState): WorldAgent => s.agents.find((a) => a.id === s.players.manualId)!;
+
+/**
+ * 行く場所（検査が操作する人の代わりに選ぶ。世界の側の判断ではない）：掘るなら大きな鉱脈、食べ物なら腹の減った人のそば、
+ * ほかは、まだ聞いていない人が 15m（ふつうの声の届く距離）以内にいちばん多い人のそば。相手から 2m に立つ
+ */
+function spot(s: SimulationWorldState): { x: number; y: number } {
+  if (kind === 'dig') {
+    const n = [...s.shiohakuNodes].sort((p, q) => q.value - p.value)[0];
+    return { x: n.x, y: n.y };
+  }
+  const r = metersToNorm(s.scale, 15);
+  const heard = new Set((s.players.acts ?? []).flatMap((x) => x.direct));
+  // 投入できるのは人の住める段なので、そこから 1km 以内にいる人だけを相手にする
+  const near = s.agents.filter((a) => !a.player && Math.hypot(nearestInLevels(a.x, a.y, 0.34, 0.6).x - a.x, nearestInLevels(a.x, a.y, 0.34, 0.6).y - a.y) < metersToNorm(s.scale, 1000));
+  const score = (a: WorldAgent): number =>
+    kind === 'store' ? -a.satiety : near.filter((o) => !heard.has(o.id) && Math.hypot(o.x - a.x, o.y - a.y) <= r).length;
+  const best = near.reduce((p, q) => (score(q) > score(p) ? q : p));
+  return { x: best.x + metersToNorm(s.scale, 2), y: best.y };
+}
+
+const views: Record<string, (a: WorldAgent) => unknown> = {
+  // 話の番号（id・rootId）は、誰かの聞き違いが1つ増えるだけで後の番号がずれるので、中身で比べる
+  記憶: (a) => [a.eventMemories.map((m) => [m.packet.originTick, m.packet.originId, m.packet.topic, m.packet.about, m.fidelity]), Object.values(a.knownMemories).map((m) => m && [m.packet.topic, m.packet.originTick, m.packet.x, m.packet.y, m.fidelity])],
+  接触: (a) => (a.contacts ?? []).map((c) => [c.fromId, c.strength, c.s, c.influence]),
+  W: (a) => a.w,
+  身体: (a) => [a.satiety, a.energy, a.noise],
+  手元: (a) => [a.larder.food, a.wealth, a.spatial.amber],
+  位置: (a) => [a.x, a.y],
+};
+function diff(): { ids: number[]; what: Record<string, number>; only: number; movedM: number } {
+  const other = new Map(idle.getState().agents.map((a) => [a.id, a]));
+  const ids: number[] = [];
+  const what: Record<string, number> = {};
+  let only = 0;
+  let movedM = 0;
+  for (const a of acted.getState().agents) {
+    if (a.player) continue;
+    const b = other.get(a.id);
+    if (!b) {
+      only++;
+      continue;
+    }
+    let d = false;
+    movedM = Math.max(movedM, Math.hypot(a.x - b.x, a.y - b.y) * acted.getState().scale.sizeM);
+    for (const [k, f] of Object.entries(views)) {
+      if (JSON.stringify(f(a)) === JSON.stringify(f(b))) continue;
+      what[k] = (what[k] ?? 0) + 1;
+      d = true;
+    }
+    if (d) ids.push(a.id);
+  }
+  return { ids, what, only, movedM };
+}
+
+for (let i = 0; i < insertAt; i++) worlds.forEach(stepBeat);
+for (const w of worlds) {
+  const s = w.getState();
+  const p = insertPlayer(s, POLICY[kind], spot(s));
+  setManual(s, p.id);
+  // 投入の決まり（人の住める段の最寄り）で離れた所に立つことがあるので、手動操作で目当ての所へ動かす
+  // 語る・書く経路は、まず鉱脈のそばに立って自分の目で見る（見ていないことは語れない）
+  const n = kind === 'tell' || kind === 'write' ? s.shiohakuNodes[0] : null;
+  const at = n ? { x: n.x, y: n.y - infoDistance(s.scale, 'veinSee') / 2 } : spot(s);
+  placeManual(s, at.x, at.y);
+}
+console.log(`シード ${seed}・経路 ${kind}・投入の拍 ${insertAt}（#${player(acted.getState()).id}、${LANG_SHORT[langOf(player(acted.getState()))]}母語）`);
+
+let done = 0;
+let shown = 0;
+let first = -1;
+let same = '';
+const log: unknown[] = [];
+for (let t = insertAt; t < end; t++) {
+  const s = acted.getState();
+  const me = player(s);
+  let order: PlayerOrder | null = null;
+  if (done < times && (s.players.orders?.length ?? 0) === 0) {
+    if (kind === 'tell') {
+      // いちばん確かに覚えている話を語る
+      const known = (['event', 'vein', 'threat', 'recipe'] as TellTopic[]).filter((x) => tellable(s, me, x)).sort((x, y) => tellable(s, me, y)!.fidelity - tellable(s, me, x)!.fidelity);
+      const topic = known[0];
+      const last = [...(s.players.acts ?? [])].reverse().find((x) => x.kind === 'tell');
+      if (topic && (!last || s.tick - last.tick >= SPEAK_INTERVAL)) order = { kind, topic };
+    } else if (kind === 'write') {
+      if (memoryWorthRecording(s, me)) order = { kind };
+    } else if (kind === 'dig') {
+      if (computeEnvClocks(s).tideLevel < digTideLimit(me) - 0.05) order = { kind };
+    } else order = { kind };
+  }
+  if (order) {
+    if (first < 0) same = `${stateHash(idle.getState()) === stateHash(s)}`;
+    // 両方の世界で同じ所へ動かし、片方だけで頼む
+    const p = spot(s);
+    if (kind !== 'dig' || done === 0) for (const w of worlds) placeManual(w.getState(), p.x, p.y);
+    orderAct(s, order);
+    done++;
+  }
+  worlds.forEach(stepBeat);
+  const acts = s.players.acts ?? [];
+  const last = acts[acts.length - 1];
+  if (last && last.id > shown) {
+    shown = last.id;
+    console.log(`拍 ${s.tick}：${last.kind} ${last.ok ? '成' : '否'}「${last.note}」 聞き手 [${last.direct}]`);
+    if (first < 0) first = s.tick;
+  }
+  if (first > 0 && (s.tick - first < 6 || (s.tick - first) % 20 === 0 || t === end - 1)) {
+    const d = diff();
+    const lineage = d.ids.filter((id) => acts.some((x) => x.direct.includes(id))).length;
+    console.log(`  +${s.tick - first}拍 違いのある人 ${d.ids.length}（うち直接聞いた人 ${lineage}）${JSON.stringify(d.what)} 位置の差の最大 ${d.movedM.toFixed(2)}m・片方だけにいる人 ${d.only}${s.tick - first < 6 ? ` ids=[${d.ids.slice(0, 12)}]` : ''}`);
+    log.push(d);
+  }
+}
+console.log(`行いの直前まで2つの世界のハッシュが同じ：${same}`);
+for (const act of acted.getState().players.acts ?? []) {
+  console.log(JSON.stringify({ tick: act.tick, kind: act.kind, ok: act.ok, topic: act.topic, knewBefore: act.knewBefore?.length, direct: act.direct.length, reached: act.reached.length, chronicle: act.chronicle, qty: act.qty, taken: act.taken }));
+}
+const pick = (w: SimulationEngine): unknown => {
+  const s = w.getState();
+  return { ...interventionMetrics(s), orgs: s.organizations.length, renownTop: Object.entries(s.renown).sort((a, b) => b[1].value - a[1].value).slice(0, 3).map(([k, v]) => `${k}:${v.value}`), chronicle: s.chronicleEntries.map((e) => `${e.birthTick}:${e.rawName}`), dug: s.space.stats.dugWork, stores: s.space.stores.list.length, hash: stateHash(s).slice(0, 12) };
+};
+console.log('行いなし', JSON.stringify(pick(idle)));
+console.log('行いあり', JSON.stringify(pick(acted)));

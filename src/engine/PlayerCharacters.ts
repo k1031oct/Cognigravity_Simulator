@@ -316,6 +316,10 @@ export function notePlayerSale(state: SimulationWorldState, seller: WorldAgent, 
 export interface InterventionMetrics {
   tick: number;
   humans: number;
+  highlanders: number;
+  abyssals: number;
+  /** 年代記に記された人・物（過去の文明紀を含む） */
+  chronicled: number;
   hungerShare: number;
   territories: number;
   governed: number;
@@ -350,6 +354,9 @@ export function interventionMetrics(state: SimulationWorldState): InterventionMe
   return {
     tick: state.tick,
     humans: hs.length,
+    highlanders: state.agents.filter((a) => a.species === 'highlander').length,
+    abyssals: state.agents.filter((a) => a.species === 'abyssal').length,
+    chronicled: state.archivedChronicles.length + state.chronicleEntries.length,
     hungerShare: hs.length > 0 ? hs.filter((a) => a.satiety < 15).length / hs.length : 0,
     territories: live.length,
     governed: live.filter((t) => t.government).length,
@@ -391,6 +398,8 @@ function holdStill(a: WorldAgent): void {
 
 /** 手動操作を始める（id=null で解除）。別の人へ切り替えると前の対象は解除され、方針 AI へ戻る */
 export function setManual(state: SimulationWorldState, id: number | null): WorldAgent | null {
+  // 待っている行い（PlayerActs）は、頼んだ人だけのもの。対象を替える・解く時は取りやめる
+  if (id !== state.players.manualId && state.players.orders) state.players.orders = [];
   if (id === null) {
     delete state.players.manualId;
     return null;

@@ -52,7 +52,7 @@ const SHARE_TOPICS: readonly InfoTopic[] = ['threat', 'vein', 'event', 'recipe']
 const EVENT_TALK_WEIGHT = 0.3;
 
 /** ふだん話す様式（失語した人間は指折り手話） */
-function channelFor(a: WorldAgent): CommChannel {
+export function channelFor(a: WorldAgent): CommChannel {
   return a.species === 'human' && a.isMute ? 'finger_sign' : NATIVE_CHANNEL[a.species];
 }
 
