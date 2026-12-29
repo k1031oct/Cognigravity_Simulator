@@ -31,7 +31,7 @@ const SIZES = process.env.MANUAL_CHECK_SIZES?.split(',') ?? null;
 const wanted = ([width, height]) => SIZES === null || SIZES.includes(`${width}x${height}`);
 /** ソフトウェア描画は 1 コマに数秒かかることがある。待ちは時間ではなくコマと状態で決め、上限は長く取る */
 const LONG = 600000;
-/** 投入する拍と、その後に進める拍（投入した直後の #232 は描く窓の少し西にいて視点に入れない。60 拍後には窓の中） */
+/** 投入する拍と、その後に進める拍 */
 const INSERT_BEAT = 100;
 const AFTER_INSERT = 60;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -47,6 +47,12 @@ const near = (a, b, tol = 1e-6) => Math.abs(a - b) <= tol;
 /** 地面の升の数（ページの外で定数を読む） */
 function groundGrid() {
   const r = spawnSync('npx', ['tsx', '-e', "import('./src/models/SpaceTypes.ts').then((m) => console.log(JSON.stringify({ perX: m.GROUND_PER_X, perY: m.GROUND_PER_Y, cols: m.GROUND_COLS })))"], { encoding: 'utf8' });
+  return JSON.parse(r.stdout.trim().split('\n').pop());
+}
+
+/** 描く範囲（homeland()）の左上（ページの外でシードの地理から求める） */
+function homeCorner() {
+  const r = spawnSync('npx', ['tsx', '-e', `import('./src/models/Geography.ts').then((m) => { m.useGeography(${SEED}); console.log(JSON.stringify(m.homeland())); })`], { encoding: 'utf8' });
   return JSON.parse(r.stdout.trim().split('\n').pop());
 }
 
@@ -86,7 +92,20 @@ async function enterPov(p, id) {
   await frames(p);
 }
 
-/** 世界を作り、100 拍で 2 人を投入して 60 拍進め、3D の 1 人目の視点に入る */
+/** 描く範囲の中の陸にいる民のうち、範囲の端からいちばん遠い人を選ぶ（投入は選んだ人の所になる。範囲の外の人には視点で入れない） */
+const pickInside = (p) =>
+  p.evaluate(([h, g]) => {
+    const s = window.__cgInspect.state();
+    const t = s.space.terrain;
+    const edge = (a) => Math.min(a.x - h.x, h.x + 1 - a.x, a.y - h.y, h.y + 1 - a.y);
+    const land = (a) => t.height[Math.floor(a.y * g.perY) * g.cols + Math.floor(a.x * g.perX)] > t.seaLevel + 1;
+    const c = s.agents.filter((a) => edge(a) > 0 && land(a)).sort((a, b) => edge(b) - edge(a))[0];
+    if (!c) throw new Error('描く範囲の中の陸に民がいない');
+    s.selectedId = c.id;
+    return { id: c.id, species: c.species, x: c.x, y: c.y, edge: edge(c) };
+  }, [homeCorner(), groundGrid()]);
+
+/** 世界を作り、100 拍で描く範囲の中に 2 人を投入して 60 拍進め、3D の 1 人目の視点に入る */
 async function setup(browser, hasTouch = true) {
   const p = await openPage(browser, hasTouch);
   await p.fill('#seed-input', String(SEED));
@@ -94,6 +113,7 @@ async function setup(browser, hasTouch = true) {
   if ((await p.textContent('#btn-reset')).includes('本当に')) await p.click('#btn-reset');
   await wait(300);
   await stepBeats(p, INSERT_BEAT);
+  info.picked = await pickInside(p);
   await p.click('#btn-pc-insert');
   await p.click('#btn-pc-insert');
   await stepBeats(p, AFTER_INSERT);

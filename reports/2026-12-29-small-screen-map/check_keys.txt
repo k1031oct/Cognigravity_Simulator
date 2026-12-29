@@ -1,0 +1,9 @@
+... 162 秒 fingerprint keys: setup 完了
+PASS 上下の操作の直前と直後で状態が同じ（陸。拍は進めない）  {"label":"陸","before":"aa7ffb1af9c3acafbc46edac889cfb7d5490249bf62be60e86cbaf98a978aba9","after":"aa7ffb1af9c3acafbc46edac889cfb7d5490249bf62be60e86cbaf98a978aba9","ticks":[160,160]}
+PASS 上下の操作の直前と直後で状態が同じ（陸の C。拍は進めない）  {"label":"陸の C","before":"aa7ffb1af9c3acafbc46edac889cfb7d5490249bf62be60e86cbaf98a978aba9","after":"aa7ffb1af9c3acafbc46edac889cfb7d5490249bf62be60e86cbaf98a978aba9","ticks":[160,160]}
+PASS 上下の操作の直前と直後で状態が同じ（陸のタッチ。拍は進めない）  {"label":"陸のタッチ","before":"aa7ffb1af9c3acafbc46edac889cfb7d5490249bf62be60e86cbaf98a978aba9","after":"aa7ffb1af9c3acafbc46edac889cfb7d5490249bf62be60e86cbaf98a978aba9","ticks":[160,160]}
+PASS 上下の操作の直前と直後で状態が同じ（水。拍は進めない）  {"label":"水","before":"35cfd07f0f6e7f5d5489dac0278656b0bd0743b1b5047b473fd773f73fbded11","after":"35cfd07f0f6e7f5d5489dac0278656b0bd0743b1b5047b473fd773f73fbded11","ticks":[180,180]}
+PASS 上下の操作の直前と直後で状態が同じ（水の C。拍は進めない）  {"label":"水の C","before":"35cfd07f0f6e7f5d5489dac0278656b0bd0743b1b5047b473fd773f73fbded11","after":"35cfd07f0f6e7f5d5489dac0278656b0bd0743b1b5047b473fd773f73fbded11","ticks":[180,180]}
+PASS 上下の操作の直前と直後で状態が同じ（水のタッチ。拍は進めない）  {"label":"水のタッチ","before":"35cfd07f0f6e7f5d5489dac0278656b0bd0743b1b5047b473fd773f73fbded11","after":"35cfd07f0f6e7f5d5489dac0278656b0bd0743b1b5047b473fd773f73fbded11","ticks":[180,180]}
+PASS 画面のエラーがない  []
+7 PASS / 0 FAIL（817 秒）

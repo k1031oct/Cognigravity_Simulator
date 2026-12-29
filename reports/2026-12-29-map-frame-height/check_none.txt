@@ -1,0 +1,4 @@
+... 230 秒 fingerprint none: setup 完了
+PASS 画面のエラーがない  []
+1 PASS / 0 FAIL（245 秒）
+exit 0

@@ -1,0 +1,53 @@
+... 166 秒 flow: setup 完了
+PASS 手動操作が切れている時、ボタンの上の Space はボタンを押す（対照）
+PASS ボタンを押した直後の Space で手動操作が切れない  {"focus":"btn-manual","id":232}
+PASS 手動操作の間のボタンの説明にキーがある  "#232 の手動操作を解除して方針どおりに戻す（Space ジャンプ・水中で上昇／Ctrl・C しゃがみ・水中で下降）"
+PASS 陸：手動操作の目の位置は、手動でない時と同じ  {"unmanualY":20.94158205709669,"y":20.94158205709669}
+PASS 投入した所は陸で、目は 1.6 m  {"z":19.341582057096687,"eyeM":1.6,"crouch":0,"submerged":false,"airborne":false,"ground":19.341582057096687,"base":19.341582057096687,"sea":0.8021280044760153}
+PASS 水の上では海面は表だけ
+... 255 秒 flow: 陸のキー
+PASS 陸：Space（短い押下）で目が上がる  {"riseM":0.9902765506544959}
+PASS 陸：着地して元の高さ  {"base":20.94158205709669,"y":20.94158205709669}
+PASS 陸：Ctrl で目が 1.0 m  {"eye":1,"y":20.341582057096687}
+PASS 陸：Ctrl を離すと 1.6 m  {"eye":1.6000000000000014,"y":20.94158205709669}
+PASS 陸：Space を押し続けても跳んで戻る  {"riseM":0.9893833768183562}
+PASS 陸：右の Ctrl でもしゃがむ
+PASS Ctrl を押している間だけ閉じる前の確認を出す  {"whileCtrl":true}
+PASS しゃがんでも水平の速さは 1.2 m/秒  {"mps":1.2}
+PASS 陸：C でもしゃがみ、離すと立つ  {"low":1}
+PASS C を押している間は閉じる前の確認を出さない  {"asked":false}
+PASS Ctrl・Meta・Alt を伴う C は受けない  {"mods":[{"m":"ctrlKey","passed":true,"down":false},{"m":"metaKey","passed":true,"down":false},{"m":"altKey","passed":true,"down":false}],"afterCtrl":false}
+PASS 文字入力中は C を受けない  {"down":false,"crouch":0}
+... 537 秒 flow: 陸の C とタッチ
+PASS 陸：上ボタンのタッチで跳んで戻る  {"riseM":0.9891539521093229,"air":true,"back":true}
+PASS 陸：下ボタンのタッチでしゃがみ、離すと立つ  {"low":{"eye":1,"on":true},"after":{"eye":1.6,"on":false}}
+PASS スティックと下ボタンを 2 本の指で同時に使え、片方を離しても他方は続く  {"both":{"intent":{"f":1,"r":0},"v":{"up":false,"down":true,"jump":false,"fast":false},"meters":1.8000000000000012},"stickUp":{"intent":{"f":0,"r":0},"v":{"up":false,"down":true,"jump":false,"fast":false}}}
+PASS ボタンとキーの片方を離しても、もう片方の下の入力は続く  {"keyLeft":true,"padLeft":true,"none":false}
+PASS pointercancel でボタンが解ける  {"v":{"up":false,"down":false,"jump":false,"fast":false},"on":false}
+PASS 画面から離れるとボタンが解ける  {"v":{"up":false,"down":false,"jump":false,"fast":false},"on":false}
+PASS 文字入力中は Space・Ctrl を受けない  {"v":{"up":false,"down":false,"jump":false,"fast":false},"h":{"z":19.380952453998606,"eyeM":1.6,"crouch":0,"submerged":false,"airborne":false,"ground":19.380952453998606,"base":19.380952453998606,"sea":0.8021280044760153},"y":20.980952453998608}
+PASS 跳んでいる最中の blur：着地して入力は解ける  {"h":{"z":19.380952453998606,"eyeM":1.6,"crouch":0,"submerged":false,"airborne":false,"ground":19.380952453998606,"base":19.380952453998606,"sea":0.8021280044760153},"v":{"up":false,"down":false,"jump":false,"fast":false}}
+PASS 上下の動きが終わると入力の描画の輪は止まる  {"loops":0}
+... 588 秒 flow: 置き場所
+... 599 秒 flow: 海へ置く
+PASS 海：水深 8 m より深く、水面に浮いて目は海の上  {"depthM":11.420616487776995,"z":0.2365334794282825,"eyeM":1.6,"crouch":0,"submerged":false,"airborne":false,"ground":-10.584083008348712,"base":0.2365334794282825,"sea":0.8365334794282825}
+PASS 水中：ステータスを開閉しても深さを保つ  {"before":-0.9258665205717187,"after":-0.9258665205717187}
+PASS 水中：画が水色に寄る（青・緑が赤より明らかに大きい）  {"front":[3.8,59.5,67.3]}
+PASS 水中：雨の筋と月は隠れる  {"applied":{"rain":false,"moon":false,"under":1},"under":{"rain":false,"moon":false,"under":1}}
+PASS 水中でも潮を隠していれば水の色を付けない（雨と月は元の条件）  {"rain":true,"moon":true,"under":0}
+PASS 水中：海面が下から見える（表だけでは見えない）  {"withSeaVsNoSea":0.9998807554144494,"frontOnlyVsNoSea":0}
+... 860 秒 flow: 水のキー
+PASS 水中：Ctrl で目が海面より下  {"eyeBelowSeaM":1.7624000000000013}
+PASS 水中：海面は両面  {"side":2}
+PASS 水中：離すと深さを保つ  {"dived":-0.9258665205717187,"held":-0.9258665205717187}
+PASS 水中：Space で水面へ戻り、跳び出さない  {"start":1.8365334794282826,"atTopHeld":1.8365334794282826,"up":1.8365334794282826}
+PASS 浮き上がると海面は表だけに戻る  {"side":0}
+PASS 水の色の uniform は水の中の時だけ入り、浮いたら戻る  {"start":0,"dived":1,"up":0}
+PASS 浮き上がると雨の筋と月は元の表示条件に戻る  {"rain":true,"moon":true}
+PASS 水中：C キーで潜り、深さを保ち、水面へ戻る  {"eyeBelowSeaM":1.766720000000113,"up":1.8365334794282826,"start":1.8365334794282826}
+PASS 水中：タッチの上下ボタンで潜り、深さを保ち、水面へ戻る  {"eyeBelowSeaM":2.011520000000113,"up":1.8365334794282826,"start":1.8365334794282826}
+... 1098 秒 flow: 水の C とタッチ
+PASS 水中で視点を離れる：海面は表だけに戻る  {"sideOut":0}
+PASS 視点に入り直すと水面の高さから  {"h":{"z":0.2365334794282825,"eyeM":1.6,"crouch":0,"submerged":false,"airborne":false,"ground":-10.584083008348712,"base":0.2365334794282825,"sea":0.8365334794282825},"y":1.8365334794282826}
+PASS 画面のエラーがない  []
+45 PASS / 0 FAIL（1197 秒）
