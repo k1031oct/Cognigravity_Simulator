@@ -61,7 +61,7 @@
 | 決定性 | 介入した走行（種 1598・書く・拍180）を2回走らせ、出力が一致（`fdf2622025e0`） |
 | 型チェック | 失敗は既存の3件だけ（`socialRemainderStructureCheck.ts`）。新規0 |
 | `vite build` | 成功 |
-| 部品別 | 23種のうち、通過12・失敗11。失敗した relation・information・necessities・carrying・skill・speciesSociety・space・caveIn・learning・concept の10種は、基準でも同じ内容で失敗した。残る venue（「結晶化した工房へ職人が通いません」）は、基準側の結果を@@VENUE@@ |
+| 部品別 | 23種のうち、通過12・失敗11。失敗した11種（relation・information・necessities・carrying・skill・speciesSociety・space・caveIn・learning・concept・venue）は、すべて基準でも同じ内容で失敗した |
 | 介入者の検査（`playerVerification`） | 通過（上の12に含む）。一括では25分の時間切れになったので、3つの場面に分けて走らせた。800拍の自然な走行は2回で同じ結果 |
 
 ### exe
@@ -109,5 +109,5 @@ zip はこの作業のセッションに添付した。フォルダごと展開�
 - モデル運用：実装・検証・報告を1つのセッションで行った。`CLAUDE.md` の「主作業は Sonnet」に沿った切り替え、委譲、相談役への相談はしていない。`docs/delegation/` は今もリポジトリにない
 - 検査 `scripts/playerVerification.ts` は、伝道者が W を寄せる・守護者が締め出しを消す・調停者が三言語を話す、を正しい動きとして確かめていた。決定に合わせて「書き換えない」「初めから話せない」の確認に変えた
 - 変更ファイル：`src/engine` の `PlayerActs`・`PlayerCharacters`・`ThreatReaction`・`MissionSystem`・`ParentHandOff`・`InformationSituations`・`TradeLedger`・`SimulationEngine`、`src/models/PlayerTypes`、`SimulatorViewModel`、`SimulatorView`、`index.html`、`DATA_FLOW.md`、`scripts/playerVerification.ts`、`scripts/intervention/`（`checkSix.ts` は新規）
-- 完了通知メール：まだ送っていない（終わり次第、ここへ書く）
+- 完了通知メール：送れなかった。Gmail プラグインの送信を1回試したが、認証の接続エラー（`Incompatible auth server: does not support dynamic client registration`）になった。ほかの手段では送っていない
 - 生の出力：[2026-12-29-player-intervention-six/](2026-12-29-player-intervention-six/)
