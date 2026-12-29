@@ -83,6 +83,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   if (topic) await topic.click();
   await click('#act-row [data-act="store"]');
   await click('#act-row [data-act="write"]');
+  // 手渡す・助けを呼ぶ・戦う（1拍に1つずつ、下の20拍の間に行われる）
+  for (const sel of ['[data-goods="food"]', '[data-goods="coin"]', '[data-goods="gloves"]', '[data-act="help"]', '[data-act="fight"]']) await click(`#act-row ${sel}`);
   res.queued = (await world()).orders;
   res.toast = await page.textContent('#ticker');
   res.actsNow = (await world()).acts.length;
@@ -93,6 +95,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await click('#btn-pc-compare');
   await page.waitForFunction(() => document.querySelector('#pc-compare table'), null, { timeout: 900000 });
   res.compare = await page.$$eval('#pc-compare tr', (rs) => rs.map((r) => [...r.children].map((c) => c.textContent).join(' | ')));
+  res.infoAfter = await page.textContent('#act-info');
+  res.actsAll = (await world()).acts.map((x) => [x.tick, x.kind, x.goods ?? '', x.ok, x.note]);
   res.actsPanel = await page.textContent('#pc-acts');
   await page.evaluate(() => document.getElementById('pc-acts').scrollIntoView());
   await shot('3-after');

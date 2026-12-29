@@ -1,11 +1,13 @@
 /**
  * 介入の判断6件の実走の数え上げ（合否は評価しない。src の振る舞いには触らない）。
  *
- * 使い方: npx tsx scripts/intervention/checkSix.ts <lang|body|humans|place> <シード> [投入の拍=100] [続ける拍=300] [方針=recorder] [lang の相手=highlander|abyssal]
+ * 使い方: npx tsx scripts/intervention/checkSix.ts <lang|body|humans|place|read|digpath> <シード> [投入の拍=100] [続ける拍=300] [方針=recorder] [lang の相手=highlander|abyssal]
  *   lang   人の輪の中に立ち、4拍おきに語りながら民の会話を聞く。言葉の習熟・理解と、語りの通じ方を20拍ごとに出す
  *   body   脅威のそばで戦い、体力・傷・休んだ後の戻り方を拍ごとに出す。同じ場所の民の体力も並べる。歩いた分の疲れも出す
  *   humans 人間のいる場面（検査が人間の大人を集落に置いた、強制した状態）で、手渡し・助けを呼ぶ・語る・締め出しの各行いを通す
  *   place  投入を頼んだ場所と、実際に立った場所
+ *   read   記録を書き、読める所（3m）へ民を1人だけ4拍立たせて（強制した状態）元の場所へ戻し、読んだ後に人づてで広がるかを見る
+ *   digpath 同じ世界を2つ進め、片方だけで掘り、世界の状態のどの部分がいつ違い始めたかを順に出す
  */
 import { WorldConfigRepository } from '../../src/repositories/WorldConfigRepository';
 import { SimulationHistoryRepository } from '../../src/repositories/SimulationHistoryRepository';
@@ -22,6 +24,7 @@ import { homelandAtLevel, terrainLevelAt } from '../../src/models/Geography';
 import { SeededRandom } from '../../src/utils/prng';
 import { metersToNorm } from '../../src/data/worldScale';
 import { THREAT_DEFINITIONS } from '../../src/data/threats';
+import { ticksBeforeBeat } from '../../src/engine/ParkedMotion';
 import { stepBeat } from '../timescale/clock';
 
 declare const process: { argv: string[] };
@@ -47,6 +50,21 @@ function talkers(st: SimulationWorldState, species: string): WorldAgent {
   const speaks = folk.filter((a) => a.w[1] > -0.3 && (a.eventMemories.length > 0 || Object.values(a.knownMemories).some(Boolean)));
   const n = (a: WorldAgent): number => speaks.filter((o) => dist(o, a) <= 15).length;
   return folk.reduce((p, q) => (n(q) > n(p) ? q : p));
+}
+/** 強制した状態：c のそばに人間の大人を12人置く */
+function settle(c: { x: number; y: number }): WorldAgent[] {
+  const rng = new SeededRandom(seed);
+  const hs: WorldAgent[] = [];
+  for (let k = 0; k < 12; k++) {
+    const h = new WorldAgent(s.nextId++, 'human', c.x + M(4 * (k % 4)), c.y + M(4 * Math.floor(k / 4)), s, rng);
+    h.age = Math.round(h.maxAge * 0.4);
+    h.newbornChecked = true;
+    h.wealth = 60;
+    hs.push(h);
+  }
+  s.agents.push(...hs);
+  s.agentGrid = null;
+  return hs;
 }
 const act = (o: PlayerOrder): string => {
   orderAct(s, o);
@@ -186,17 +204,7 @@ if (mode === 'body') {
 if (mode === 'humans') {
   // 強制した状態：山の民の輪のそばに、人間の大人を12人置く（世界の自然な成り立ちではない）
   const c = crowd(s, 'highlander');
-  const rng = new SeededRandom(seed);
-  const hs: WorldAgent[] = [];
-  for (let k = 0; k < 12; k++) {
-    const h = new WorldAgent(s.nextId++, 'human', c.x + M(4 * (k % 4)), c.y + M(4 * Math.floor(k / 4)), s, rng);
-    h.age = Math.round(h.maxAge * 0.4);
-    h.newbornChecked = true;
-    h.wealth = 60;
-    hs.push(h);
-  }
-  s.agents.push(...hs);
-  s.agentGrid = null;
+  const hs = settle(c);
   const a = insertPlayer(s, policyA as PlayerPolicy, c);
   setManual(s, a.id);
   console.log(`人間 ${hs.length}人（母語 ${hs.map((h) => LANG_SHORT[langOf(h)]).join('・')}）、介入者 #${a.id}（${LANG_SHORT[langOf(a)]}）`);
@@ -232,4 +240,91 @@ if (mode === 'humans') {
   const alive = hs.filter((x) => s.agents.includes(x));
   console.log(`拍 ${s.tick}：置いた人間のうち ${alive.length}人が残る。介入者への推量を持つ人間 ${alive.filter((x) => x.contacts.some((q) => q.fromId === a.id && q.guessW)).length}人。介入者が民の言葉から得た習熟 [${a.langSkill.map((v) => v.toFixed(2))}]、人間の側の習熟（介入者の言葉） ${alive.map((x) => x.langSkill[langOf(a)].toFixed(2)).join(' ')}`);
   for (const x of s.players.acts!) if (x.kind === 'tell') console.log(`  語り 拍 ${x.tick}：直接 ${x.direct.length}・後で知った ${x.reached.length}`);
+}
+
+if (mode === 'read') {
+  // 相手は withA の種族（海の中では、塩華アシ紙は水没ですぐ読めなくなる）
+  const c = crowd(s, withA === 'human' ? 'highlander' : withA);
+  const a = insertPlayer(s, 'recorder', c);
+  setManual(s, a.id);
+  const n = s.shiohakuNodes[0];
+  placeManual(s, n.x + M(5), n.y);
+  for (let k = 0; k < 8 && !a.knownMemories.vein; k++) stepBeat(e);
+  placeManual(s, c.x + M(2), c.y);
+  console.log(`書く ${act({ kind: 'write' })}（#${a.id}・${LANG_SHORT[langOf(a)]}）`);
+  const w = s.players.acts!.at(-1)!;
+  const r = s.infoRecords.find((x) => x.authorId === a.id);
+  console.log(`記録の判読度 書いた拍 ${r?.legibility.toFixed(3) ?? 'もうない'}`);
+  // 介入者は離れる（手動の間も、ふだんの会話の番では民と同じく声で話すので、記録だけの道にする）
+  placeManual(s, c.x + M(3000), c.y);
+  // human なら、書いた後に、検査が人間12人を記録の 60m 横へ置き、その1人に読ませる
+  if (withA === 'human') settle({ x: c.x + M(60), y: c.y });
+  // 読み手：この話をまだ知らず、まわりに人の多い民（話す人・鉱脈を隠さない人を先に見る）
+  const folk = s.agents.filter((o) => !o.player && o.species === (withA as string) && o.knownMemories.vein?.packet.rootId !== w.rootId).sort((p, q) => Number(q.w[1] > -0.3 && !(q.w[2] > 0.3 && q.w[2] > q.w[1])) - Number(p.w[1] > -0.3 && !(p.w[2] > 0.3 && p.w[2] > p.w[1])));
+  const o = folk.reduce((p, q) => (s.agents.filter((x) => dist(x, q) <= 15).length > s.agents.filter((x) => dist(x, p) <= 15).length ? q : p));
+  const back = { x: o.x, y: o.y };
+  for (let k = 0; k < 4 && r; k++) {
+    // 拍の間（360 Tick）に歩いて離れるので、読む番の来る拍の直前に立たせる
+    while (ticksBeforeBeat(s) > 0) e.step();
+    o.x = r.x + M(1);
+    o.y = r.y;
+    stepBeat(e);
+  }
+  console.log(`4拍後の判読度 ${r?.legibility.toFixed(3)}・記録は${r && s.infoRecords.includes(r) ? '残っている' : '失われた'}`);
+  o.x = back.x;
+  o.y = back.y;
+  const via = (x: WorldAgent): string | undefined => { const m = [...Object.values(x.knownMemories), ...x.eventMemories].find((y) => y!.packet.rootId === w.rootId); return m ? `${m.via}・正確さ ${m.fidelity.toFixed(2)}・拍 ${m.heardTick}` : undefined; };
+  console.log(`読み手 #${o.id}（${o.species}、介入者の言葉をわかる割合 ${understanding(o, langOf(a)).toFixed(2)}）：${via(o) ?? '読んだが意味が取れなかった／読まなかった'}`);
+  for (let k = 0; k < len; k++) stepBeat(e);
+  for (const x of s.agents) if (x !== a && via(x)) console.log(`  覚えている人 #${x.id}（${x.species}）：${via(x)}`);
+  console.log(`拍 ${s.tick}：後でこの話を知った人（跡の数え上げ） [${w.reached}]`);
+}
+
+if (mode === 'digpath') {
+  const e2 = new SimulationEngine(new WorldConfigRepository(), new SimulationHistoryRepository(), seed);
+  for (let i = 0; i < at; i++) stepBeat(e2);
+  const b = e2.getState();
+  const n = [...s.shiohakuNodes].sort((p, q) => q.value - p.value)[0];
+  for (const w of [s, b]) {
+    const p = insertPlayer(w, 'pioneer', n);
+    setManual(w, p.id);
+    placeManual(w, n.x, n.y);
+  }
+  const seen = new Set<string>();
+  const cmp = (path: string, x: unknown, y: unknown, depth: number): void => {
+    if (x === y || seen.has(path)) return;
+    if (typeof x === 'object' && x && typeof y === 'object' && y && depth > 0 && !ArrayBuffer.isView(x) && !Array.isArray(x) && !(x instanceof Map)) {
+      for (const k of Object.keys(x)) if (k !== 'players' && k !== 'logs' && k !== 'agentGrid' && k !== 'nextLogId') cmp(`${path}.${k}`, (x as Record<string, unknown>)[k], (y as Record<string, unknown>)[k], depth - 1);
+      return;
+    }
+    const f = (v: unknown): string => JSON.stringify(v instanceof Map ? [...v] : ArrayBuffer.isView(v) ? [...(v as unknown as number[])] : v, (k, v) => (k === 'infoPacket' ? undefined : v)) ?? '';
+    if (path === '.agents') return;
+    let same: boolean;
+    try { same = f(x) === f(y); } catch { return; }
+    if (same) return;
+    seen.add(path);
+    if (ArrayBuffer.isView(x)) {
+      const X = x as unknown as number[];
+      const Y = y as unknown as number[];
+      let c = 0;
+      let mx = 0;
+      for (let i = 0; i < X.length; i++) if (X[i] !== Y[i]) { c++; mx = Math.max(mx, Math.abs(X[i] - Y[i])); }
+      console.log(`拍 ${s.tick} ${path}：違う升 ${c}/${X.length}・最大 ${mx.toExponential(2)}`);
+    } else console.log(`拍 ${s.tick} ${path}`);
+  };
+  const keys = new Set<string>();
+  for (let i = 0; i < len; i++) {
+    if ((s.players.acts ?? []).filter((x) => x.ok).length < 6 && !s.players.orders?.length) orderAct(s, { kind: 'dig' });
+    stepBeat(e);
+    stepBeat(e2);
+    cmp('', s, b, 3);
+    const other = new Map(b.agents.map((x) => [x.id, x]));
+    for (const x of s.agents) {
+      if (x.player) continue;
+      const y = other.get(x.id);
+      if (!y) continue;
+      for (const k of ['x', 'y', 'energy', 'noise', 'satiety', 'etherealness'] as const) if (x[k] !== y[k] && !keys.has(k)) { keys.add(k); console.log(`拍 ${s.tick} 人の ${k} が最初に違った：#${x.id}（${x.species}・掘った所から ${dist(x, n).toFixed(0)}m）${x[k]} / ${y[k]}`); }
+      for (const k of Object.keys(x.spatial) as (keyof typeof x.spatial)[]) { const u = x.spatial[k]; if (typeof u === 'number' && u !== y.spatial[k] && !keys.has(`spatial.${k}`)) { keys.add(`spatial.${k}`); console.log(`拍 ${s.tick} 人の足元の ${k} が最初に違った：#${x.id}（${x.species}・${dist(x, n).toFixed(0)}m）${u} / ${y.spatial[k]}`); } }
+    }
+  }
 }

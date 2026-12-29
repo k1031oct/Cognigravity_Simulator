@@ -1,0 +1,23 @@
+シード 1598・経路 give・投入の拍 100（#232、山寄り母語）
+拍 101：give 成「#3 に食べ物を 0.90 渡した」 聞き手 [3]
+  +0拍 違いのある人 1（うち直接聞いた人 1）{"手元":1} 位置の差の最大 0.00m・片方だけにいる人 0 ids=[3]
+拍 102：give 成「#3 に食べ物を 0.90 渡した」 聞き手 [3]
+  +1拍 違いのある人 1（うち直接聞いた人 1）{"手元":1} 位置の差の最大 0.00m・片方だけにいる人 0 ids=[3]
+拍 103：give 成「#3 に食べ物を 0.90 渡した」 聞き手 [3]
+  +2拍 違いのある人 1（うち直接聞いた人 1）{"手元":1} 位置の差の最大 0.00m・片方だけにいる人 0 ids=[3]
+  +3拍 違いのある人 1（うち直接聞いた人 1）{"手元":1} 位置の差の最大 0.00m・片方だけにいる人 0 ids=[3]
+  +4拍 違いのある人 1（うち直接聞いた人 1）{"手元":1} 位置の差の最大 0.00m・片方だけにいる人 0 ids=[3]
+  +5拍 違いのある人 1（うち直接聞いた人 1）{"手元":1} 位置の差の最大 0.00m・片方だけにいる人 0 ids=[3]
+  +20拍 違いのある人 1（うち直接聞いた人 1）{"手元":1} 位置の差の最大 0.00m・片方だけにいる人 0
+  +40拍 違いのある人 1（うち直接聞いた人 1）{"身体":1,"手元":1} 位置の差の最大 0.00m・片方だけにいる人 0
+  +59拍 違いのある人 1（うち直接聞いた人 1）{"身体":1,"手元":1} 位置の差の最大 0.00m・片方だけにいる人 0
+行いの直前まで2つの世界のハッシュが同じ：true
+最初に違った 手元：拍 101 #3（highlander・干潮のタイダルゾーンへ下山／行いなし：干潮のタイダルゾーンへ下山）介入者から 23m・行いの場所から 23m。あり [{"milk":0,"fish":0,"meat":0,"kelp":0,"greens":0,"eggs":0,"pickled_greens":0,"fermented_kelp":0,"salted_fish":0.8999242430361369,"goat_cheese":0,"cured_meat":0,"salted_eggs":0},0,0] なし [{"milk":0,"fish":0,"meat":0,"kelp":0,"greens":0,"eggs":0,"pickled_greens":0,"fermented_kelp":0,"salted_fish":0,"goat_cheese":0,"cured_meat":0,"salted_eggs":0},0,0]
+最初に違った 身体：拍 123 #3（highlander・干潮のタイダルゾーンへ下山／行いなし：干潮のタイダルゾーンへ下山）介入者から 42m・行いの場所から 38m。あり [69.625,78.39646397209918,21.995078448671848] なし [54.625,78.39646397209918,21.995078448671848]
+{"tick":100,"kind":"give","ok":true,"direct":1,"reached":0,"chronicle":[],"goods":"food","qty":0.9}
+{"tick":101,"kind":"give","ok":true,"direct":1,"reached":0,"chronicle":[],"goods":"food","qty":0.9}
+{"tick":102,"kind":"give","ok":true,"direct":1,"reached":0,"chronicle":[],"goods":"food","qty":0.8997727418620056}
+記憶が初めて違った順（行いからの拍:番号）：（計 0人）
+Wが初めて違った順（行いからの拍:番号）：（計 0人）
+行いなし {"tick":160,"humans":0,"highlanders":109,"abyssals":127,"chronicled":1,"hungerShare":0,"territories":5,"governed":0,"organizations":12,"wSd":[0,0,0,0],"meanSToPlayers":null,"trades":0,"obstructions":0,"pacts":0,"records":24,"interpreters":0,"carriers":0,"orgs":12,"renownTop":["p197:124","p110:46","p104:40"],"chronicle":["67:ウサロ"],"dug":0,"stores":0,"hash":"7983c34b458d"}
+行いあり {"tick":160,"humans":0,"highlanders":109,"abyssals":127,"chronicled":1,"hungerShare":0,"territories":5,"governed":0,"organizations":12,"wSd":[0,0,0,0],"meanSToPlayers":null,"trades":0,"obstructions":0,"pacts":0,"records":24,"interpreters":0,"carriers":0,"orgs":12,"renownTop":["p197:124","p110:46","p104:40"],"chronicle":["67:ウサロ"],"dug":0,"stores":0,"hash":"8d10c0f05ec2"}
