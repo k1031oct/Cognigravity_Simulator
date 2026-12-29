@@ -48,7 +48,7 @@ export function rushToVoice(state: SimulationWorldState, a: WorldAgent, heard: r
     const f = wForce(x.w, g);
     if (f.pull <= 0 || f.pull < f.push) continue;
     s.answering = { callerId: a.id, x: a.x, y: a.y, until: state.tick + RESCUE_TICKS };
-    headFor(state, x, s.answering);
+    if (!state.reactionGoals.has(x.id)) headFor(state, x, s.answering);
     // 次の拍の判断を待たずに、自分の用事を置く
     if (x.motion) {
       x.motion.rel = 0;
