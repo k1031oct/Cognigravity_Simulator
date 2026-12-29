@@ -61,7 +61,7 @@
 | 決定性 | 介入した走行（種 1598・書く・拍180）を2回走らせ、出力が一致（`fdf2622025e0`） |
 | 型チェック | 失敗は既存の3件だけ（`socialRemainderStructureCheck.ts`）。新規0 |
 | `vite build` | 成功 |
-| 部品別 | 23種のうち、通過12・失敗11。失敗した relation・information・necessities・carrying・skill・speciesSociety・space・caveIn・learning・concept の10種は、基準でも同じ内容で失敗した。残る venue（「結晶化した工房へ職人が通いません」）は、基準側の結果を@@VENUE@@ |
+| 部品別 | 23種のうち、通過12・失敗11。失敗した11種（relation・information・necessities・carrying・skill・speciesSociety・space・caveIn・learning・concept・venue）は、すべて基準でも同じ内容で失敗した |
 | 介入者の検査（`playerVerification`） | 通過（上の12に含む）。一括では25分の時間切れになったので、3つの場面に分けて走らせた。800拍の自然な走行は2回で同じ結果 |
 
 ### exe

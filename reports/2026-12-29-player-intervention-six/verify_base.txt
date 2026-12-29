@@ -7,3 +7,4 @@
 失敗 skillVerification 検証失敗: 稼いでいる人から技を教われません
 失敗 spaceVerification 検証失敗: 谷に霧が残っていません（谷 0.08・平野 0.11）
 失敗 speciesSocietyVerification 検証失敗: 海の民の学習が種族別に数えられません: {"human":0,"abyssal":1,"highlander":0}
+失敗 venueVerification 検証失敗: 結晶化した工房へ職人が通いません
