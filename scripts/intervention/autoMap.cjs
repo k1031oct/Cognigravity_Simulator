@@ -55,26 +55,26 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     } else if (open3d) await page.click('#btn-view-3d');
     if (run) await page.click('#btn-toggle');
     await pick(where === 'in');
-    let target = null;
+    let who = null;
     if (byPov) {
       // 「投入」だけして（手動操作にはしない）、3D の全体の視点（povFirst なら別の人を手動操作でその視点）から選ぶ
       await page.click('#btn-pc-insert');
-      target = await page.evaluate(() => window.__cgInspect.state().players.list.at(-1).agentId);
+      who = await page.evaluate(() => window.__cgInspect.state().players.list.at(-1).agentId);
     }
     const before = await page.evaluate(() => ({ manualId: window.__cgInspect.state().players.manualId, is3d: document.querySelector('#btn-view-3d').classList.contains('is-on'), pov: window.__cgView.pov()?.id ?? null }));
     const t0 = Date.now();
     if (byPov) {
       await page.click('#btn-pov');
-      if (await page.isVisible('#pov-list')) await page.click(`#pov-list [data-pov-id="${target}"]`);
+      if (await page.isVisible('#pov-list')) await page.click(`#pov-list [data-pov-id="${who}"]`);
     } else await page.click('#btn-pc-control');
     const after = await look();
     // 選んだ人が地図の画面に入っているか（0〜1 が画面の中）
-    if (target !== null && !after.is3d) after.targetOnMap = await page.evaluate((id) => {
+    if (who !== null && !after.is3d) after.targetOnMap = await page.evaluate((id) => {
       const a = window.__cgInspect.state().agents.find((x) => x.id === id);
       const p = window.__cgView.toWorld2d(0, 0);
       const q = window.__cgView.toWorld2d(1, 1);
       return { fx: +((a.x - p.x) / (q.x - p.x)).toFixed(3), fy: +((a.y - p.y) / (q.y - p.y)).toFixed(3) };
-    }, target);
+    }, who);
     const clickMs = Date.now() - t0;
     await page.screenshot({ path: `${out}/${seed}-${name}.png`, timeout: 300000 });
     // ほかに何も押さずに、そのままキーを1秒押す（視点の中はソフトウェア描画の1コマが1秒を超えることがあるので、動き始めるまで最長20秒）
@@ -88,7 +88,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     await page.keyboard.up('d');
     await wait(100);
     const q = await look();
-    res.scenes[name] = { target, before, clickMs, after, keyD: { dxM: +((q.x - p.x) * p.sizeM).toFixed(2), dyM: +((q.y - p.y) * p.sizeM).toFixed(2), ticks: q.motionTick - p.motionTick }, end: { is3d: q.is3d, pov: q.pov } };
+    res.scenes[name] = { target: who, before, clickMs, after, keyD: { dxM: +((q.x - p.x) * p.sizeM).toFixed(2), dyM: +((q.y - p.y) * p.sizeM).toFixed(2), ticks: q.motionTick - p.motionTick }, end: { is3d: q.is3d, pov: q.pov } };
     await page.close();
   };
   const SCENES = {
