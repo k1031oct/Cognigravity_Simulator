@@ -467,7 +467,7 @@ export class SimulatorView {
     const lang = $('act-lang') as HTMLSelectElement;
     for (const o of lang.options) o.disabled = !st.speaks.includes(Number(o.value) as LangId);
     if (document.activeElement !== lang) lang.value = String(st.voice);
-    // 助けを呼べるのは、困りごとに行き詰まってから1度だけ（待つ長さも民と同じ）
+    // 助けを呼べるのは、1つの困りごとに1度だけ（課題は行き詰まってから、襲われた時はすぐ。民と同じ）
     ($('act-row').querySelector('[data-act="help"]') as HTMLButtonElement).disabled = !st.trouble || st.trouble.asked || st.trouble.wait > 0;
     const trouble = `・困りごと ${st.trouble ? `「${st.trouble.label}」${st.trouble.asked ? '（助けは求めた）' : st.trouble.wait > 0 ? `（助けを呼べるまで${st.trouble.wait}拍）` : ''}` : 'なし'}`;
     $('act-info').textContent = `体力 ${Math.round(st.energy)}${trouble}・声の届く所 ${st.hearers}人${near}${st.waiting > 0 ? `・待ち ${st.waiting}` : ''}`;
